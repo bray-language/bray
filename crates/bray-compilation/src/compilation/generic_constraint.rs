@@ -11,6 +11,7 @@ mod instantiation;
 mod named_members;
 mod predicate;
 mod query;
+mod use_needs;
 
 // rust-style: allow(separate-test-module, reason = "the tests compile whole programs through constraint selection, caching and growth together")
 #[cfg(test)]
@@ -24,3 +25,4 @@ pub(super) use generic_needs::WrittenNeeds;
 pub(super) use header::{
     enclosing_header_constraints, enclosing_header_type_constraints, implementation_header_constraints,
 };
+pub(super) use use_needs::UseNeeds;

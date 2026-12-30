@@ -17,6 +17,7 @@ use bray_symbols::{
 use bray_target::TargetProfile;
 
 use super::codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
+use super::generic_use::GenericUse;
 
 /// Exact declaration-owned executable template selected from an imported implementation artifact.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -508,6 +509,8 @@ pub(crate) enum CompilationFactKey {
     TraitImplementationConformance(ImplementationSymbolId),
     /// Static constraints for one exact generic declaration instance.
     GenericConstraintSatisfaction(GenericConstraintObligationKey),
+    /// What a generic declaration needs for the arguments of one use.
+    UseNeeds(GenericUse),
     /// The selected implementation witness for one exact requirement.
     ImplementationSelection(ImplementationRequirementKey),
     /// Whether an implementation of the refined trait promises what the trait refinement in the requirement restates.
@@ -609,6 +612,7 @@ impl CompilationFactKey {
                 | Self::ImplementationCandidateSet(_)
                 | Self::TraitImplementationConformance(_)
                 | Self::GenericConstraintSatisfaction(_)
+                | Self::UseNeeds(_)
                 | Self::ImplementationSelection(_)
                 | Self::RefinementConformance(..)
                 | Self::ImplementationParticipation(_)
@@ -671,6 +675,7 @@ impl CompilationFactKey {
             | Self::ImplementationCandidateSet(_)
             | Self::TraitImplementationConformance(_)
             | Self::GenericConstraintSatisfaction(_)
+            | Self::UseNeeds(_)
             | Self::ImplementationSelection(_)
             | Self::RefinementConformance(..)
             | Self::ImportedSemanticRecord(_)

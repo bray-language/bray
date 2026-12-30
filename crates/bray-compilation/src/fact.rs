@@ -7,6 +7,7 @@ mod completion;
 mod diagnostic;
 mod error;
 mod fingerprint;
+mod generic_use;
 mod key;
 mod priority;
 mod records;
@@ -41,6 +42,7 @@ pub(crate) use codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
 pub(crate) use completion::complete_symbol;
 pub(crate) use diagnostic::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
 pub(crate) use fingerprint::{CompilationInputKey, CompilationInputs};
+pub(crate) use generic_use::GenericUse;
 pub(crate) use key::{
     CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey, ImportedConstantCodeAddress,
     ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey, RuntimeNativeIndexQueryIdentity,

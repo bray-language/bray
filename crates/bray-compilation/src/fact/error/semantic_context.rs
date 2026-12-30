@@ -354,6 +354,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "generic_constraint_satisfaction"
         }
+        Fact::UseNeeds(used) => {
+            fields.push(identity_field("generic_use", used));
+
+            "use_needs"
+        }
         Fact::ImplementationSelection(requirement) => {
             push_implementation_requirement(fields, *requirement);
 

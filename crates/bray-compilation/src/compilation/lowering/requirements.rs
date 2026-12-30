@@ -685,7 +685,7 @@ impl Compilation {
 pub(in crate::compilation) struct SelectedInvocation {
     pub(in crate::compilation) callable: CallableInstanceData,
     /// The type and the trait that select the implementation when a trait member is called for a generic type.
-    constraint: Option<ImplementationRequirementKey>,
+    pub(in crate::compilation) constraint: Option<ImplementationRequirementKey>,
 }
 
 impl SelectedInvocation {

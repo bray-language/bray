@@ -206,6 +206,69 @@ fn a_call_that_selects_an_implementation_follows_its_constants() {
 }
 
 #[test]
+fn a_call_of_a_trait_default_follows_its_constants_for_each_type() {
+    assert_divisions(
+        r#"
+            trait Halved
+            {
+                const COUNT: usize;
+
+                func half() -> usize
+                {
+                    const HALF: usize = 10 / Self.COUNT;
+
+                    return HALF;
+                }
+            }
+
+            struct One {}
+
+            impl OneHalved = One(Halved) { const COUNT: usize = 1; }
+
+            struct Zero {}
+
+            impl ZeroHalved = Zero(Halved) { const COUNT: usize = 0; }
+
+            func half_of<T>(pos value: &T) -> usize with(T: Halved) { return value.half(); }
+
+            func constrained(pos one: &One, pos zero: &Zero) -> usize { return half_of(one) + half_of(zero); }
+
+            func direct(pos one: &One, pos zero: &Zero) -> usize { return one.half() + zero.half(); }
+        "#,
+        &["half_of(zero)", "zero.half()"],
+    );
+}
+
+#[test]
+fn an_operator_of_a_generic_declaration_follows_the_constants_of_its_implementation() {
+    assert_divisions(
+        r#"
+            struct Row<const N: usize> { first: i32; }
+
+            impl RowAdd = Row<N>(Add<Row<N>>)
+            {
+                type Output = usize;
+
+                func add(pos rhs: &Row<N>) -> usize
+                {
+                    const HALF: usize = 10 / N;
+
+                    return HALF;
+                }
+            }
+
+            func sum<T>(pos left: &T, pos right: &T) -> usize with(T: Add<T>, T(Add<T>).Output == usize)
+            {
+                return left.* + right.*;
+            }
+
+            func sums(pos good: &Row<1>, pos bad: &Row<0>) -> usize { return sum(good, good) + sum(bad, bad); }
+        "#,
+        &["sum(bad, bad)"],
+    );
+}
+
+#[test]
 fn a_declaration_that_applies_itself_to_other_arguments_is_searched_once() {
     assert_divisions(
         r#"

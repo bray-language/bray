@@ -244,6 +244,7 @@ impl Compilation {
                 implementation_candidate_sets: FactCellMap::new(),
                 trait_implementation_conformance: FactCellMap::new(),
                 generic_constraint_satisfaction: FactCellMap::new(),
+                use_needs: FactCellMap::new(),
                 implementation_selections: FactCellMap::new(),
                 refinement_conformance: FactCellMap::new(),
                 iteration_sources: FactCellMap::new(),
