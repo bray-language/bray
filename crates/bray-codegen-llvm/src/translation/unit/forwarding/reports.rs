@@ -24,8 +24,9 @@ pub(in crate::translation::unit) struct ForwardedReports {
 pub(in crate::translation::unit) enum ReportDestination {
     /// The storage its only use initializes.
     Place(MirPlace),
-    /// The incoming outcome, because its block panics directly to the caller.
-    Outcome,
+    /// The incoming outcome, because its block panics directly to the caller. A unit without an outcome writes the
+    /// storage that the block panics with, if there is one.
+    Outcome(Option<MirPlace>),
 }
 
 impl ForwardedReports {
@@ -389,16 +390,36 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
             });
 
             // The block's direct panic to the caller holds every use of the report.
-            let direct = match terminator {
+            let is_direct = |raised: &MirOperand| match terminator {
                 MirTerminatorKind::Panic { report, .. } => {
-                    report == &value && super::super::propagation::direct_panic(unit, terminator)
+                    report == raised && super::super::propagation::direct_panic(unit, terminator)
                 }
-                MirTerminatorKind::PropagatePanic { report, .. } => report == &value,
+                MirTerminatorKind::PropagatePanic { report, .. } => report == raised,
                 _ => false,
             };
 
-            if position + 1 == operations.len() && uses.get(&result) == Some(&panic_uses) && direct {
-                forwarded.results.insert(*operation_id, ReportDestination::Outcome);
+            if position + 1 == operations.len() && uses.get(&result) == Some(&panic_uses) && is_direct(&value) {
+                forwarded.results.insert(*operation_id, ReportDestination::Outcome(None));
+                forwarded.direct_panics.insert(id);
+
+                continue;
+            }
+
+            // The panic can also take the report from a temporary, which nothing reads afterwards.
+            if let [moved] = operations[position + 1..]
+                && let Some(place) = super::super::propagation::moved_report(
+                    unit,
+                    unit.operation(moved).expect("MIR block retains its operations").kind(),
+                    &value,
+                )
+                && uses.get(&result) == Some(&1)
+                && is_direct(&MirOperand::Move(place.clone()))
+            {
+                forwarded
+                    .results
+                    .insert(*operation_id, ReportDestination::Outcome(Some(place.clone())));
+
+                forwarded.moves.insert(moved);
                 forwarded.direct_panics.insert(id);
 
                 continue;
@@ -780,7 +801,56 @@ mod tests {
 
         let reports = forwarded_reports(&unit, |_| true, None);
 
-        assert!(matches!(reports.result(construction), Some(super::ReportDestination::Outcome)));
+        assert!(matches!(
+            reports.result(construction),
+            Some(super::ReportDestination::Outcome(None))
+        ));
+
+        assert!(reports.is_direct_panic(block));
+    }
+
+    #[test]
+    fn directly_propagated_temporaries_build_in_the_outcome() {
+        let mut stored = None;
+
+        let (unit, construction, block, primary) = constructed(|builder, block, report, primary| {
+            let source = MirSourceAnchor::from(bray_testing::test_bound_unit(612).key().source());
+            let runtime = builder.target().runtime_abi();
+
+            let store = builder
+                .push_operation(
+                    block,
+                    source.clone(),
+                    MirOperationKind::Store {
+                        kind: MirStoreKind::Initialize,
+                        destination: primary.clone(),
+                        value: report,
+                    },
+                    None,
+                )
+                .expect("fixture operation must fit its identity space");
+
+            stored = Some(store.operation());
+
+            builder.set_terminator(
+                block,
+                source,
+                MirTerminatorKind::PropagatePanic {
+                    report: MirOperand::Move(primary.clone()),
+                    runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, runtime),
+                },
+            );
+        });
+
+        let reports = forwarded_reports(&unit, |_| true, None);
+
+        // A unit without an outcome still panics with the temporary.
+        assert!(matches!(
+            reports.result(construction),
+            Some(super::ReportDestination::Outcome(Some(place))) if *place == primary
+        ));
+
+        assert!(reports.is_forwarded(stored.expect("the fixture stores its report")));
         assert!(reports.is_direct_panic(block));
     }
 

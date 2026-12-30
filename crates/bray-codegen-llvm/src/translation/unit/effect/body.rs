@@ -349,15 +349,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         operation: bray_ir::MirOperationId,
     ) -> Result<Option<inkwell::values::PointerValue<'context>>, CodegenFailure> {
-        match self.forwarded_reports.result(operation) {
-            Some(super::super::forwarding::ReportDestination::Place(place)) => {
+        let place = match self.forwarded_reports.result(operation) {
+            Some(super::super::forwarding::ReportDestination::Place(place)) => Some(place.clone()),
+            Some(super::super::forwarding::ReportDestination::Outcome(place)) => {
                 let place = place.clone();
 
-                self.place(&place).map(Some)
+                if let Some(outcome) = self.direct_panic_outcome_report()? {
+                    return Ok(Some(outcome));
+                }
+
+                place
             }
-            Some(super::super::forwarding::ReportDestination::Outcome) => Ok(self.direct_panic_outcome_report()?),
-            None => Ok(None),
-        }
+            None => None,
+        };
+
+        place.map(|place| self.place(&place)).transpose()
     }
 
     fn translate_panic_report(

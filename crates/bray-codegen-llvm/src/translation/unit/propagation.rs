@@ -110,7 +110,7 @@ fn empty_route<'unit>(
 }
 
 /// Returns the temporary that receives the report, when an operation only moves it there.
-fn moved_report<'unit>(
+pub(super) fn moved_report<'unit>(
     unit: &MirUnit,
     operation: &'unit MirOperationKind,
     report: &MirOperand,
