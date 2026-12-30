@@ -13,7 +13,6 @@ use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
-use super::super::terms::evaluates_default;
 use super::super::writes::WriteSet;
 use super::declared::{BorrowRules, ClosedStorage, InputBorrows, StoredBorrows};
 use super::ends::EmptyEnds;
@@ -471,32 +470,32 @@ impl<'body> LoanAnalysis<'body> {
         let inputs = call.arguments().iter().map(|argument| {
             let position = call.input_position(argument);
 
-            let (borrows, stored) = match (&declared, call.target()) {
+            let (borrows, stored) = match (&declared, facts) {
                 (Some(declared), _) => (declared.input(position), declared.stored(position)),
                 // The caller hands the inputs over after the default value has seen them, so the default can't store a borrow
                 // of their own storage. The check of its body makes sure of that.
-                (None, _) if facts.is_some() || evaluates_default(kind) => {
-                    let stored = if facts.is_none_or(|facts| facts.hands_on(position)) {
+                (None, Some(facts)) => {
+                    let stored = if facts.hands_on(position) {
                         StoredBorrows::Kept
                     } else {
                         StoredBorrows::Nothing
                     };
 
-                    let kept = facts.is_none_or(|facts| facts.lends(position));
+                    let kept = facts.lends(position);
 
                     (InputBorrows::Lent { kept, stored: false }, stored)
                 }
-                (None, MirCallTarget::Predicate(_)) => {
+                (None, None) if matches!(call.target(), MirCallTarget::Predicate(_)) => {
                     (InputBorrows::Lent { kept: false, stored: false }, StoredBorrows::Nothing)
                 }
-                (None, _) => (InputBorrows::Owned, StoredBorrows::Kept),
+                (None, None) => (InputBorrows::Owned, StoredBorrows::Kept),
             };
 
             HandedInput {
                 operand: argument.value(),
                 position,
                 borrows,
-                is_staged: declared.is_none() && (facts.is_some() || evaluates_default(kind)),
+                is_staged: facts.is_some(),
                 stored,
                 leads_to_lent: declared.as_ref().is_none_or(|declared| declared.leads_to_lent(position)),
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),

@@ -19,8 +19,8 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind, MirProjection,
-    MirUnit,
+    MirBlockId, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind,
+    MirProjection, MirUnit,
 };
 use bray_lowering::EndCalls;
 use bray_source::{SourceSpan, TextRange};
@@ -198,7 +198,18 @@ impl Compilation {
         let constants = self.semantic_value_store()?;
         let own = self.body_callable(key)?;
 
-        let called_values = self.called_values(&mir);
+        let defaults = self.default_values(&mir, key, cancellation)?;
+        let mut called_values = self.called_values(&mir);
+
+        // What is known about a default value says more than the type of the function in the table of a trait view.
+        for id in defaults.keys() {
+            let operation = mir.operation(*id).expect("a default value is evaluated by the body");
+
+            if let Some(value) = indirect_callee(operation.kind()) {
+                called_values.remove(value);
+            }
+        }
+
         let viewed_methods = self.viewed_methods(&mir, cancellation)?;
         let dividing = self.dividing_callees(&mir, cancellation)?;
 
@@ -228,8 +239,6 @@ impl Compilation {
 
         let (call_parts, body_parts) =
             self.placed_parts(&mir, own_inputs.as_deref(), &callee, &declared, cancellation)?;
-
-        let defaults = self.default_values(&mir, key, cancellation)?;
 
         let (body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
 

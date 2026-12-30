@@ -539,6 +539,10 @@ fn a_default_value_stores_a_borrow_through_an_earlier_argument() {
             read_later("holder: Holder = { slot = none }", "holder.keep(&local)", "holder.slot"),
             &[DiagnosticKind::CheckingEscapingStorageDependency],
         ),
+        (
+            read_later(slot, "tool.keep(&mut slot, &local)", "slot").replace("read()", "read(pos tool: &view Tool)"),
+            &[DiagnosticKind::CheckingEscapingStorageDependency],
+        ),
         (same_scope.to_owned(), &[]),
     ] {
         let source = format!(
@@ -546,6 +550,12 @@ fn a_default_value_stores_a_borrow_through_an_earlier_argument() {
 
             struct Holder {{ mut slot: (&u32)?; }}
             struct Lent {{ value: &u32; }}
+
+            trait Tool
+            {{
+                func keep(pos slot: &mut (&u32)?, pos value: &u32, count: i32 = {{ slot.* = value; yield 1; }}) -> i32
+                    executes(pure);
+            }}
 
             func keep(pos slot: &mut (&u32)?, pos value: &u32, count: i32 = {{ slot.* = value; yield 1; }}) -> i32
                 executes(pure)

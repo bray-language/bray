@@ -61,7 +61,7 @@ impl Compilation {
 
     /// Returns what is known about the value of each argument and field that a body leaves to a default. A default value
     /// can depend on itself through the arguments that its calls omit, so its body doesn't look into the defaults that
-    /// lead back to it.
+    /// lead back to it. Every such value has facts, which say nothing about it when nothing is known.
     pub(super) fn default_values(
         &self,
         mir: &MirUnit,
@@ -86,32 +86,32 @@ impl Compilation {
                 continue;
             };
 
+            let unknown = || CallFacts::new([], call.arguments().len(), true);
+
             if let Some(own) = own
                 && self.default_leads_to(provider, own, cancellation)?
             {
                 // Its body says nothing about its value then. The default of a `const` function's parameter still keeps
                 // what `const` promises, and the recursion check reports a cycle that doesn't end.
-                if let Some(called) = self.declared_unit_key(provider, BoundUnitKind::RuntimeDefault)?
+                let facts = if let Some(called) = self.declared_unit_key(provider, BoundUnitKind::RuntimeDefault)?
                     && self.unit_requires_constant_evaluation(&called, cancellation)?
                 {
-                    let inputs = self.default_inputs(&called, cancellation)?.len();
-
-                    let facts = CallFacts::new([], inputs, true)
+                    unknown()
                         .with_properties(CallableConstness::Constant.execution_properties().iter().copied())
                         .with_capacity_need(
                             self.holds_owner_with_capacity(call.result().completion_type(), cancellation)?,
                         )
-                        .with_constness(true);
+                        .with_constness(true)
+                } else {
+                    unknown()
+                };
 
-                    defaults.insert(id, facts);
-                }
+                defaults.insert(id, facts);
 
                 continue;
             }
 
-            let Some(facts) = self.known_call_facts(provider, cancellation)? else {
-                continue;
-            };
+            let facts = self.known_call_facts(provider, cancellation)?.unwrap_or_else(unknown);
 
             let facts = facts
                 .map_conditions(|condition| constants.substitute_constant_term(condition, substitution))

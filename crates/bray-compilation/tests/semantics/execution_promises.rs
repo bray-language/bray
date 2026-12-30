@@ -163,26 +163,39 @@ fn a_pure_body_changes_nothing_through_a_borrow_inside_an_input() {
 
 #[test]
 fn a_default_value_changes_what_an_earlier_argument_leads_to() {
-    for expected in [1, 5] {
-        let source = format!(
-            "module app;
+    let callers = [
+        ("", "bump(&mut number)"),
+        ("pos tool: &view Tool", "tool.bump(&mut number)"),
+    ];
 
-            func bump(pos number: &mut u32, count: i32 = {{ number.* = 7; yield 1; }}) -> i32 {{ return count; }}
+    for (input, call) in callers {
+        for expected in [1, 5] {
+            let source = format!(
+                "module app;
 
-            func shown() -> u32
-                ensures(result == {expected})
-            {{
-                let mut number: u32 = 1;
+                func bump(pos number: &mut u32, count: i32 = {{ number.* = 7; yield 1; }}) -> i32 {{ return count; }}
 
-                _ = bump(&mut number);
+                trait Tool
+                {{
+                    func bump(pos number: &mut u32, count: i32 = {{ number.* = 7; yield 1; }}) -> i32
+                        executes(pure);
+                }}
 
-                return number;
-            }}"
-        );
+                func shown({input}) -> u32
+                    ensures(result == {expected})
+                {{
+                    let mut number: u32 = 1;
 
-        let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+                    _ = {call};
 
-        assert_eq!(kinds, [DiagnosticKind::CheckingPostconditionNotProven], "{expected}");
+                    return number;
+                }}"
+            );
+
+            let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+            assert_eq!(kinds, [DiagnosticKind::CheckingPostconditionNotProven], "{call}: {expected}");
+        }
     }
 }
 
