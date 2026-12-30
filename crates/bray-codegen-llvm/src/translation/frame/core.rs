@@ -285,8 +285,7 @@ fn translate_cancellation_entry<'context>(
 
     builder.position_at_end(block);
 
-    let parameter =
-        crate::native::frame_parameter_index(request.target(), ProtectedFrameOperation::CancellationEntry, 0);
+    let parameter = crate::native::FRAME_PARAMETER;
 
     let context = integer_pointer(&builder, function, parameter, types)?;
 
@@ -303,33 +302,29 @@ fn translate_cancellation_entry<'context>(
         .build_store(requested, types.context().i8_type().const_int(1, false))
         .map_err(CodegenFailure::backend_library)?;
 
-    let context = function
-        .get_nth_param(parameter)
-        .expect("protected-frame translation requires an established mapping or value");
+    call_frame_operation(&builder, function, resume)?;
 
-    let frame = instance
-        .protected_frame_identity()
-        .expect("protected-frame translation requires an established mapping or value");
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
-    let progress = crate::native::invoke_function(
-        types.context(),
-        &builder,
-        request.target(),
-        &CodegenSymbolKey::ProtectedFrame { frame, operation: ProtectedFrameOperation::Resume },
-        resume,
-        &[context.into()],
-        "frame.cancel.progress",
-    )?
-    .expect("protected-frame translation requires an established mapping or value");
+    Ok(())
+}
 
-    crate::native::return_frame_result(
-        types.context(),
-        &builder,
-        function,
-        request.target(),
-        ProtectedFrameOperation::CancellationEntry,
-        progress,
-    )?;
+/// Calls an operation of the same frame, which writes the progress for its caller.
+pub(super) fn call_frame_operation<'context>(
+    builder: &inkwell::builder::Builder<'context>,
+    caller: FunctionValue<'context>,
+    operation: FunctionValue<'context>,
+) -> Result<(), CodegenFailure> {
+    let [progress, frame] = [0, 1].map(|index| {
+        caller
+            .get_nth_param(index)
+            .expect("the first parameters of a frame operation are its progress and its frame")
+            .into()
+    });
+
+    builder
+        .build_call(operation, &[progress, frame], "")
+        .map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }

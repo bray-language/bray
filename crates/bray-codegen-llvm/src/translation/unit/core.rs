@@ -258,7 +258,6 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) frame_broadcast: bool,
     pub(super) frame_layout: Option<&'types FrameLayout<'context>>,
     pub(super) frame_dispatch: Option<BasicBlock<'context>>,
-    pub(super) frame_progress: Option<BasicValueEnum<'context>>,
 }
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -486,7 +485,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame_broadcast: false,
             frame_layout: None,
             frame_dispatch: None,
-            frame_progress: None,
         })
     }
 
@@ -581,7 +579,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame_broadcast,
             frame_layout: Some(frame_layout),
             frame_dispatch: Some(dispatch),
-            frame_progress: None,
         })
     }
 
@@ -700,25 +697,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(fallback);
 
-        let failure = crate::native::frame_progress_type(self.types.context()).const_named_struct(&[
-            self.types.context().i32_type().const_int(4, false).into(),
-            self.types.context().i32_type().const_zero().into(),
+        self.return_broadcast_outcome(
+            bray_runtime_abi::NativeFrameProgressKind::RUNTIME_FAILURE,
             self.types.context().i64_type().const_zero().into(),
-            crate::native::panic_report_type(self.types.context()).const_zero().into(),
-        ]);
-
-        self.return_frame_progress(failure.into())?;
+        )?;
 
         Ok(())
     }
 
     pub(super) fn frame_context_argument(&self) -> inkwell::values::IntValue<'context> {
         self.function
-            .get_nth_param(crate::native::frame_parameter_index(
-                self.request.target(),
-                bray_runtime_interface::ProtectedFrameOperation::Resume,
-                0,
-            ))
+            .get_nth_param(crate::native::FRAME_PARAMETER)
             .and_then(super::support::int_value)
             .expect("protected-frame resume function must carry its context argument")
     }
