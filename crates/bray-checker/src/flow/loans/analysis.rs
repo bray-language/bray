@@ -104,6 +104,7 @@ impl<'body> LoanAnalysis<'body> {
 
         let mut copied = self.copy_behind(
             state,
+            storage,
             &state.reference(self.loans, storage, projections),
             &projections[dereference..],
         );
@@ -125,13 +126,19 @@ impl<'body> LoanAnalysis<'body> {
         copied
     }
 
-    /// Returns the loans that a copy of a place behind a reference may hold. `held` is what the reference holds, and
-    /// `projections` start at the dereference.
-    fn copy_behind(&self, state: &LoanState, held: &Held, projections: &[MirProjection]) -> HeldValue {
+    /// Returns the loans that a copy of a place behind a reference in `storage` may hold. `held` is what the reference
+    /// holds, and `projections` start at the dereference.
+    fn copy_behind(
+        &self,
+        state: &LoanState,
+        storage: MirStorageId,
+        held: &Held,
+        projections: &[MirProjection],
+    ) -> HeldValue {
         self.copy_from_borrowed(state, held, projections).unwrap_or_else(|| {
             let mut reached = state.reached_through(self.loans, held);
 
-            self.loans.narrow_behind(&held.own, projections, &mut reached);
+            self.loans.add_unnamed_behind(storage, &held.own, &mut reached);
 
             Held::anywhere(reached).into()
         })
@@ -166,7 +173,7 @@ impl<'body> LoanAnalysis<'body> {
                     .position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference));
 
                 copied.add(&match dereference {
-                    Some(dereference) => self.copy_behind(state, &held, &rest[dereference..]),
+                    Some(dereference) => self.copy_behind(state, loan.place().storage(), &held, &rest[dereference..]),
                     None => held.into(),
                 });
 

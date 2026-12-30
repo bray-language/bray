@@ -767,13 +767,53 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
 
             func hit_through_a_local(pos counts: &Counts) writes(counts.hits)
             {
-                let own = counts;
-                let hits = own.hits;
+                let hits = counts.hits;
 
                 add(hits);
             }
 
             func missed(pos counts: &Counts) writes(counts.hits) { add(counts.misses); }
+
+            struct Node { count: &core.atomic.Atomic<usize>; link: &Node; }
+
+            func next(pos node: &Node) writes(node.link.count) { add(node.link.count); }
+
+            func behind_a_link(pos node: &Node) writes(node.count)
+            {
+                let own = &node.link.*;
+
+                add(own.count);
+            }
+
+            func behind_a_link_and_a_part(pos meters: &mut Meters, pos node: &Node) writes(meters.first, node.count)
+            {
+                let own = &node.link.*;
+
+                meters.first.count = own.count;
+
+                reset(&mut meters.first);
+            }
+
+            func after_next(pos node: &Node) writes(node.link.count)
+            {
+                let following = node.link;
+
+                add(following.link.count);
+            }
+
+            func every(pos node: &Node) writes(node.link.count)
+            {
+                let mut current = node;
+                let mut left: u32 = 3;
+
+                while left > 0
+                {
+                    add(current.link.count);
+
+                    current = current.link;
+                    left -= 1;
+                }
+            }
 
             struct Log { mut at: usize; count: &core.atomic.Atomic<usize>; }
 
@@ -793,6 +833,10 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
             "reset(&mut meters.first)",
             "add(self.counts.hits)",
             "add(counts.misses)",
+            "add(own.count)",
+            "reset(&mut meters.first)",
+            "add(following.link.count)",
+            "add(current.link.count)",
         ],
     );
 }
