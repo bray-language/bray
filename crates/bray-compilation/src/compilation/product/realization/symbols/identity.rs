@@ -1,5 +1,7 @@
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::product::realization::names::{binary_symbol_name, generated_instance_symbol_name};
+use crate::compilation::product::realization::names::{
+    binary_symbol_name, generated_instance_symbol_name, generated_symbol_name,
+};
 use crate::compilation::product::realization::support::source_backed_symbol_key;
 use crate::compilation::product::specialization::ConcreteCodegenInstance;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -76,8 +78,13 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
 
         let Some(callable) = realization.callable_instance() else {
-            let MirUnitKey::ImportedExecutable(executable) = realization.key().template() else {
-                return generated_instance_symbol_name(target, linkage, realization.key());
+            let executable = match realization.key().template() {
+                MirUnitKey::ImportedExecutable(executable) => executable,
+                // The key of a source definition has numbers of this product.
+                MirUnitKey::Bound(_) => {
+                    return generated_symbol_name(target, linkage, "instance", &(product, realization.key()));
+                }
+                _ => return generated_instance_symbol_name(target, linkage, realization.key()),
             };
 
             // The number of an imported symbol only means something in this compilation, and the linker merges equal names.
