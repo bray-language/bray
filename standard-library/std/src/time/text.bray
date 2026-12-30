@@ -1,8 +1,9 @@
 trusted module std.time;
 
 using std.format;
-using std.numeric;
 using internal std.format;
+using std.hash;
+using std.numeric;
 
 /// Enough room for the longest text, which has a year far outside the calendar and the name of a time zone.
 internal const TEXT_CAPACITY: usize = 128;
@@ -26,6 +27,15 @@ impl ParseErrorEquatable = ParseError(Equatable<ParseError>)
     func equals(pos rhs: &ParseError) -> bool
     {
         return self.position == rhs.position;
+    }
+}
+
+impl ParseErrorHashable = ParseError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.position(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
