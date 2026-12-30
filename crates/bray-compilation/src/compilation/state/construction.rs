@@ -238,6 +238,7 @@ impl Compilation {
                 declared_type_requirements: FactCellMap::new(),
                 borrowed_inputs: FactCellMap::new(),
                 codegen_lifecycle_needs: Mutex::new(BTreeMap::new()),
+                codegen_selections: Default::default(),
                 type_associated_implementation_index: FactCell::new(),
                 implemented_traits: FactCell::new(),
                 implementation_indexes: FactCellMap::new(),

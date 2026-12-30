@@ -6,6 +6,7 @@ use bray_symbols::{
 };
 
 use super::instance::ConcreteCodegenInstance;
+use super::kept::CallSelection;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
 use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
@@ -17,6 +18,7 @@ use crate::compilation::product::specialization::identity::encoding::structural_
 use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
 
+#[derive(Clone)]
 pub(in crate::compilation::product) enum ConcreteCodegenCallee {
     Instance(ConcreteCodegenInstance),
     Conversion(bray_ir::SelectedConversion),
@@ -233,7 +235,16 @@ impl Compilation {
         default_provider: Option<bray_symbols::DefaultValueProvider>,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
-        let callee = self.concrete_codegen_selected_callee(owner, demand, default_provider, cancellation)?;
+        // The kept calls outlive the bodies that this one comes from.
+        let call = CallSelection {
+            owner: owner.key().clone(),
+            callable: demand.selection().clone(),
+            default_provider,
+        };
+
+        let callee = self.state.codegen_selections.callee(call, || {
+            self.concrete_codegen_selected_callee(owner, demand, default_provider, cancellation)
+        })?;
 
         Ok(match callee {
             ConcreteCodegenCallee::Instance(callee) if demand.completes_directly() => {
