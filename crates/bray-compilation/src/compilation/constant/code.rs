@@ -8,8 +8,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
-use crate::compilation::substitution::identity_substitution;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError, ImportedConstantCodeAddress};
 
 impl Compilation {
@@ -66,7 +65,7 @@ impl Compilation {
             owner,
             ordinal,
             ty,
-            substitution: identity_substitution(values, generic_owner, &visible_generic_parameters(symbols, owner))?,
+            substitution: self.own_arguments(generic_owner, cancellation)?,
             trait_self,
         })
     }

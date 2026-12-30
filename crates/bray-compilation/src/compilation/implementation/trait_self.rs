@@ -9,7 +9,8 @@ use bray_symbols::{
 
 use super::{implementation_instance_requirement, own_implementation_instance};
 use crate::compilation::Compilation;
-use crate::compilation::binder::{binding_query_error, imported_implementation};
+use crate::compilation::binder::{binding_query_error, imported_implementation, visible_generic_parameters};
+use crate::compilation::substitution::identity_substitution;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -115,15 +116,49 @@ impl Compilation {
             .iter()
             .map(|requirement| ConstraintReference::new(owner, requirement.position))
             .chain([ConstraintReference::of_trait_self(owner)])
-            .map(|constraint| {
-                let subject = ConstraintSubject::ContextualSelf(context);
-
-                SatisfiedConstraint::new(constraint, ConstraintChoice::Constraint { constraint, subject })
-            })
+            .map(|constraint| satisfied_by_itself(constraint, context))
             .collect::<Vec<_>>();
 
         values
             .intern_generic_substitution(substitution.with_choices(choices))
+            .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    /// Returns the generic arguments with which a declaration names itself. A trait's member that has constraints about
+    /// `Self` leaves them to what satisfies them where it is used.
+    pub(in crate::compilation) fn own_arguments(
+        &self,
+        owner: GenericOwnerId,
+        cancellation: &CancellationToken,
+    ) -> Result<GenericSubstitutionId, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let symbols = self.symbol_graph()?;
+        let identity = identity_substitution(values, owner, &visible_generic_parameters(symbols, owner.symbol()))?;
+
+        let Some(context @ SelfTypeContext::Trait(_)) = symbols.enclosing_self_type_context(owner.symbol()) else {
+            return Ok(identity);
+        };
+
+        let mut choices = Vec::new();
+
+        for requirement in self.constraint_requirements(owner, identity, cancellation)?.value() {
+            if self.is_about_trait_self(requirement.constraint, cancellation)? {
+                choices.push(satisfied_by_itself(
+                    ConstraintReference::new(owner, requirement.position),
+                    context,
+                ));
+            }
+        }
+
+        if choices.is_empty() {
+            return Ok(identity);
+        }
+
+        // The arguments are shared.
+        let substitution = values.generic_substitution_data(identity).clone().with_choices(choices);
+
+        values
+            .intern_generic_substitution(substitution)
             .map_err(FactQueryError::SemanticValueStore)
     }
 
@@ -225,4 +260,11 @@ impl Compilation {
 
 pub(in crate::compilation) fn contextual_owner(context: SelfTypeContext) -> GenericOwnerId {
     GenericOwnerId::try_new(context.symbol()).expect("what has a `Self` is a generic declaration")
+}
+
+/// Leaves a constraint open that only the implementation of a trait satisfies.
+fn satisfied_by_itself(constraint: ConstraintReference, context: SelfTypeContext) -> SatisfiedConstraint {
+    let subject = ConstraintSubject::ContextualSelf(context);
+
+    SatisfiedConstraint::new(constraint, ConstraintChoice::Constraint { constraint, subject })
 }

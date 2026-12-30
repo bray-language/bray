@@ -168,6 +168,32 @@ trait Counted
     {
         return Self(Measured).SIZE;
     }
+
+    static const func count_in_steps() -> usize
+        with(Self: Measured)
+    {
+        const TOTAL: usize =
+        {
+            let mut total: usize = 0;
+
+            for index in total..Self(Measured).SIZE
+            {
+                total += 1;
+            }
+
+            yield total;
+        };
+
+        return TOTAL;
+    }
+
+    func longer_size(pos size: usize) -> usize
+        with(Self: Measured)
+        requires(assert(size > Self(Measured).SIZE))
+        ensures(assert(result > Self(Measured).SIZE))
+    {
+        return size;
+    }
 }
 
 impl TextCounted = Text(Counted) {}
@@ -175,7 +201,7 @@ impl TextCounted = Text(Counted) {}
 const func count_through<T>() -> usize
     with(T: Counted, T: Measured)
 {
-    return T(Counted).count();
+    return T(Counted).count() + T(Counted).count_in_steps();
 }
 
 // The members themselves need `Text: Measured`, which this package chooses at each use of them.
@@ -186,6 +212,15 @@ func member_sizes<T>() -> usize
     const COUNT: usize = T(Measured).SIZE * 100 + count_through<Text>() * 10;
 
     return COUNT + text.item_size();
+}
+
+// The size that the member's contract speaks of is the one that this package chooses.
+func longer_size<T>(pos size: usize) -> usize
+    with(T: Measured)
+{
+    let text: Text = {};
+
+    return T(Measured).SIZE * 10 + text.longer_size(size);
 }
 
 struct Letter {}

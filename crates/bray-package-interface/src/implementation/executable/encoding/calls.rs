@@ -80,7 +80,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 match reference {
                     bray_ir::MirPredicateReference::Clause { callable, ordinal } => {
                         self.wire.write_number(0);
-                        self.callable_instance(callable.instance())?;
+                        self.called_instance(callable.instance(), call.trait_dispatch())?;
                         callable.abi().visit(self)?;
                         self.wire.write_number(ordinal.raw());
                     }

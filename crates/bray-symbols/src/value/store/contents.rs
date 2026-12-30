@@ -131,7 +131,12 @@ impl ContentsOf<'_> {
         // were chosen for constraints.
         let is_generic = self.references(data).is_generic() || !data.choices().is_empty();
 
+        let trait_self = data
+            .contextual_self()
+            .map(|(_, subject)| self.reference(SemanticReference::Type(subject)));
+
         arguments
+            .chain(trait_self)
             .fold(Contents::default(), Contents::and)
             .and_if(is_generic, Contents::GENERIC)
     }
