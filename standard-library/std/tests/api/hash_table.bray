@@ -250,3 +250,74 @@ func a_reproducible_set_finds_its_values()
     assert(!names.contains(&"two"));
     std.testing.assert_equal(&names, &std.collection.HashSet<string>.from(["three", "one"]));
 }
+
+@test
+func every_iteration_visits_each_item_once()
+{
+    // The tables have groups of eight buckets. Removed keys leave gaps, and even empty groups.
+    for count in [0 as u64, 1, 7, 8, 9, 100, 1000]
+    {
+        for step in [1 as u64, 2, 50]
+        {
+            let mut map: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
+            let mut set: std.collection.HashSet<u64> = std.collection.HashSet<u64>();
+            let mut expected: std.collection.List<u64> = std.collection.List<u64>();
+
+            for key in 0..count
+            {
+                map.insert(key, key);
+                set.insert(key);
+            }
+
+            for key in 0..count
+            {
+                if key % step == 0
+                {
+                    expected.push(key);
+                }
+                else
+                {
+                    map.remove(&key);
+                    set.remove(&key);
+                }
+            }
+
+            for (key, value) in &mut map
+            {
+                value.* += key.* + 1;
+            }
+
+            let mut read: std.collection.List<u64> = std.collection.List<u64>();
+            let mut taken: std.collection.List<u64> = std.collection.List<u64>();
+            let mut members: std.collection.List<u64> = std.collection.List<u64>();
+            let mut taken_members: std.collection.List<u64> = std.collection.List<u64>();
+
+            for (key, value) in map
+            {
+                std.testing.assert_equal(value, &(key.* * 2 + 1));
+                read.push(key.*);
+            }
+
+            for (key, _) in move map
+            {
+                taken.push(key);
+            }
+
+            for member in set
+            {
+                members.push(member.*);
+            }
+
+            for member in move set
+            {
+                taken_members.push(member);
+            }
+
+            for visited in [&mut read, &mut taken, &mut members, &mut taken_members]
+            {
+                visited.sort_unstable();
+                assert(visited.* == expected);
+            }
+        }
+    }
+}
