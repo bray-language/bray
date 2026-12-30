@@ -310,6 +310,36 @@ fn a_loop_over_borrowed_elements_does_not_check_them_for_null() {
 
 #[test]
 #[ignore = "tier:native"]
+fn a_found_element_is_not_checked_for_null() {
+    let ir = library_ir(
+        "
+        module app;
+
+        public func combined(pos numbers: &[u64; 100], pos positions: &[usize; 50]) -> u64
+        {
+            let mut combination: u64 = 0;
+
+            for position in positions.*
+            {
+                let mut found: (&u64)? = none;
+
+                if position.* < 100 { found = &numbers.*[position.*]; }
+
+                if let ?number = found { combination = combination ^ number.*; }
+            }
+
+            return combination;
+        }
+        ",
+        OptimizationLevel::Full,
+    );
+
+    assert!(ir.contains("xor i64"), "{ir}");
+    assert!(!ir.contains("ptr null") && !ir.contains(", null"), "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn a_generic_function_waits_in_the_frame_of_its_caller() {
     // The caller owns a task while it waits. The frames stay apart only if the callee owns one as well.
     for (element, value, frames) in [("u64", "7", 2), ("Task<u64>", "count().start()", 3)] {
