@@ -258,3 +258,44 @@ fn a_wrong_member_type_names_the_types_of_the_implementation() {
         );
     }
 }
+
+#[test]
+fn an_implementation_can_repeat_a_requirement_about_its_own_type() {
+    let declarations = "const func good<T>(pos value: &T) -> bool executes(pure, total) { return true; }
+        const func fits<Target, Source>(pos value: &Source) -> bool executes(pure, total) { return true; }
+        trait Cut {
+            func whole() requires(good<Self>(&self));
+            func into<Target>() requires(fits<Target, Self>(&self));
+        }
+        struct A { count: usize; }
+        struct B { count: usize; }
+        impl ACut = A(Cut) {
+            func whole() requires(good<A>(&self)) {}
+            func into<Target>() requires(fits<Target, A>(&self)) {}
+        }
+        impl BCut = B(Cut) {
+            func whole() requires(good<Self>(&self)) {}
+            func into<Goal>() requires(fits<Goal, Self>(&self)) {}
+        }";
+
+    assert_eq!(errors(declarations), []);
+}
+
+#[test]
+fn a_requirement_about_self_holds_for_the_implementing_type_in_bodies_and_calls() {
+    let declarations = "const func fits<Target, Source>(pos value: Source) -> bool with(Source: Copyable) executes(pure, total) { return true; }
+        func cut<Target, Source>(pos value: Source) -> Target
+            with(Source: Copyable) requires(fits<Target, Source>(value)) { panic(\"\"); }
+        trait Cut with(Self: Copyable) {
+            func into<Target>() -> Target requires(fits<Target, Self>(self));
+        }
+        impl NumberCut = T(Cut) with(T: Copyable, integer<T>()) {
+            func into<Target>() -> Target { return cut<Target, T>(self); }
+        }
+        func through_type(pos value: i64) -> u8 requires(fits<u8, i64>(value)) { return value.into<u8>(); }
+        func through_parameter<T>(pos value: T) -> u8 with(T: Copyable, T: Cut) requires(fits<u8, T>(value)) {
+            return value.into<u8>();
+        }";
+
+    assert_eq!(errors(declarations), []);
+}
