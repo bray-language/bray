@@ -1,5 +1,6 @@
 module bray.standard_library_tests.time_zone;
 
+using std.collection;
 using std.hash;
 using std.numeric;
 using std.testing;
@@ -104,6 +105,50 @@ func local_times_can_repeat_or_be_skipped()
             at(eastern, "2025-01-01T13:00:00Z")
         )
     );
+}
+
+@test
+func answers_about_local_times_print_and_are_keys()
+{
+    let eastern: std.time.TimeZone = zone("America/New_York");
+    let once: std.time.LocalTimeResolution = eastern.resolve(local("2024-07-01T08:00:00"));
+    let twice: std.time.LocalTimeResolution = eastern.resolve(local("2024-11-03T01:30:00"));
+    let skipped: std.time.LocalTimeResolution = eastern.resolve(local("2024-03-10T02:30:00"));
+
+    std.testing.assert_equal(&f"{once}".to_string(), &"2024-07-01T08:00:00-04:00[America/New_York]");
+
+    std.testing.assert_equal(
+        &f"{twice}".to_string(),
+        &"2024-11-03T01:30:00-04:00[America/New_York] or 2024-11-03T01:30:00-05:00[America/New_York]",
+    );
+
+    let last: string = "2024-03-10T01:59:59.999999999-05:00[America/New_York]";
+
+    std.testing.assert_equal(
+        &f"{skipped}".to_string(),
+        &f"between {last} and 2024-03-10T03:00:00-04:00[America/New_York]".to_string(),
+    );
+
+    let answers: std.collection.HashSet<std.time.LocalTimeResolution> = std.collection.HashSet<
+        std.time.LocalTimeResolution
+    >.from([once, twice, skipped, once]);
+
+    std.testing.assert_equal(&answers.length(), &3);
+    assert(answers.contains(&twice));
+
+    std.testing.assert_equal(&f"{std.time.DateAdjustment.Clamp}".to_string(), &"clamp");
+
+    let rules: std.collection.HashSet<std.time.DateAdjustment> = std.collection.HashSet<std.time.DateAdjustment>.from(
+        [std.time.DateAdjustment.Clamp, std.time.DateAdjustment.Reject, std.time.DateAdjustment.Clamp]
+    );
+
+    std.testing.assert_equal(&rules.length(), &2);
+
+    let failures: std.collection.HashSet<std.time.TimeZoneError> = std.collection.HashSet<std.time.TimeZoneError>.from(
+        [std.time.TimeZoneError.Unknown, std.time.TimeZoneError.Unavailable]
+    );
+
+    assert(failures.contains(&std.time.TimeZoneError.Unknown));
 }
 
 func offset_at(pos zone: std.time.TimeZone, pos text: string) -> i32

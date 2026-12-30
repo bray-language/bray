@@ -36,6 +36,35 @@ impl DateAdjustmentEquatable = DateAdjustment(Equatable<DateAdjustment>)
     }
 }
 
+impl DateAdjustmentHashable = DateAdjustment(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let chosen: bool = self matches DateAdjustment.Clamp;
+
+        chosen(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl DateAdjustmentFormat = DateAdjustment(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let name: string = match self
+        {
+            case DateAdjustment.Reject { yield "reject"; }
+            case DateAdjustment.Clamp { yield "clamp"; }
+        };
+
+        return internal std.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
+    }
+}
+
 /// A day of the Gregorian calendar, which also counts for the time before its introduction.
 ///
 /// The years go from -32767 to 32767. Year 0 is the year before year 1.

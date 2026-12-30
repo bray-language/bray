@@ -78,7 +78,7 @@ func timestamps_before_1970_count_nanoseconds_forward()
 
     assert(early.checked_add(std.time.Duration(1, nanoseconds = 750000000)) == std.time.Timestamp(0));
     assert(std.time.Timestamp(0).checked_subtract(std.time.Duration(1, nanoseconds = 750000000)) == early);
-    assert(early.duration_since(std.time.Timestamp(0)) == std.time.Duration(-2, nanoseconds = 250000000));
+    assert(early - std.time.Timestamp(0) == std.time.Duration(-2, nanoseconds = 250000000));
 }
 
 @test
@@ -196,7 +196,7 @@ func parsing_reports_the_first_wrong_byte()
 @test
 func duration_arithmetic_carries_and_reports_overflow()
 {
-    let half: std.time.Duration = std.time.Duration(0, nanoseconds = 500000000);
+    let half: std.time.Duration = std.time.Duration.milliseconds(500);
     let longest: std.time.Duration = std.time.Duration(i64.MAX, nanoseconds = 999999999);
     let back: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
 
@@ -210,6 +210,63 @@ func duration_arithmetic_carries_and_reports_overflow()
     );
 
     assert(std.time.Duration(i64.MIN).checked_subtract(std.time.Duration(1)) matches none);
+}
+
+@test
+func durations_move_times_and_are_the_distance_between_them()
+{
+    let half: std.time.Duration = std.time.Duration.milliseconds(500);
+    let longest: std.time.Duration = std.time.Duration(i64.MAX, nanoseconds = 999999999);
+    let start: std.time.Timestamp = std.time.Timestamp(-1);
+
+    assert(half + half == std.time.Duration(1));
+    assert(half - std.time.Duration(1) == std.time.Duration(-1, nanoseconds = 500000000));
+    assert(start + half == std.time.Timestamp(-1, nanoseconds = 500000000));
+    assert(start - half == std.time.Timestamp(-2, nanoseconds = 500000000));
+    assert(start + half - start == half);
+    assert(start - (start + half) == std.time.Duration(0) - half);
+
+    let mut deadline: std.time.Timestamp = start;
+
+    deadline += std.time.Duration(3);
+
+    assert(deadline == std.time.Timestamp(2));
+
+    let first: std.time.Timestamp = std.time.Timestamp(i64.MIN);
+    let last: std.time.Timestamp = std.time.Timestamp(i64.MAX);
+
+    assert(last.checked_subtract(first) matches none);
+    assert(last.checked_subtract(start) matches none);
+    assert(start.checked_subtract(first) == std.time.Duration(i64.MAX));
+
+    _ = std.testing.assert_error<std.time.Duration, PanicReport>(catch longest + half);
+    _ = std.testing.assert_error<std.time.Duration, PanicReport>(catch std.time.Duration(i64.MIN) - half);
+    _ = std.testing.assert_error<std.time.Duration, PanicReport>(catch last - first);
+    _ = std.testing.assert_error<std.time.Timestamp, PanicReport>(catch last + std.time.Duration(1));
+    _ = std.testing.assert_error<std.time.Timestamp, PanicReport>(catch first - half);
+}
+
+/// The longest negative number of milliseconds, which a duration holds exactly.
+const FIRST_MILLISECOND: std.time.Duration = std.time.Duration.milliseconds(i64.MIN);
+
+@test
+func durations_come_from_other_units()
+{
+    assert(std.time.Duration.hours(2) == std.time.Duration(7200));
+    assert(std.time.Duration.minutes(-3) == std.time.Duration(-180));
+    assert(std.time.Duration.milliseconds(1500) == std.time.Duration(1, nanoseconds = 500000000));
+    assert(std.time.Duration.milliseconds(-1) == std.time.Duration(-1, nanoseconds = 999000000));
+    assert(std.time.Duration.milliseconds(-2000) == std.time.Duration(-2));
+    assert(std.time.Duration.microseconds(1000001) == std.time.Duration(1, nanoseconds = 1000));
+    assert(std.time.Duration.microseconds(-1) == std.time.Duration(-1, nanoseconds = 999999000));
+    assert(FIRST_MILLISECOND == std.time.Duration(-9223372036854776, nanoseconds = 192000000));
+
+    let hours: i64 = i64.MAX / 3600;
+
+    assert(std.time.Duration.hours(hours) == std.time.Duration(hours * 3600));
+
+    _ = std.testing.assert_error<std.time.Duration, PanicReport>(catch std.time.Duration.hours(hours + 1));
+    _ = std.testing.assert_error<std.time.Duration, PanicReport>(catch std.time.Duration.minutes(i64.MIN));
 }
 
 @test

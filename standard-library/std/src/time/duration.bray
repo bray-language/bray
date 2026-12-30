@@ -26,6 +26,32 @@ struct Duration
         };
     }
 
+    /// Creates a duration from hours.
+    const construct hours(pos count: i64) -> Self
+        requires(assert(count >= i64.MIN / 3600 && count <= i64.MAX / 3600, "a duration can hold the hours"))
+    {
+        return Self(count * 3600);
+    }
+
+    /// Creates a duration from minutes.
+    const construct minutes(pos count: i64) -> Self
+        requires(assert(count >= i64.MIN / 60 && count <= i64.MAX / 60, "a duration can hold the minutes"))
+    {
+        return Self(count * 60);
+    }
+
+    /// Creates a duration from thousandths of a second.
+    const construct milliseconds(pos count: i64) -> Self
+    {
+        return duration_of_parts<1_000>(count);
+    }
+
+    /// Creates a duration from millionths of a second.
+    const construct microseconds(pos count: i64) -> Self
+    {
+        return duration_of_parts<1_000_000>(count);
+    }
+
     /// Returns the whole seconds, rounded down.
     func seconds() -> i64
         executes(pure, total)
@@ -38,6 +64,11 @@ struct Duration
         executes(pure, total)
     {
         return self.subsecond;
+    }
+
+    internal func total_nanoseconds() -> i128
+    {
+        return self.whole_seconds as i128 * NANOSECONDS_PER_SECOND as i128 + self.subsecond as i128;
     }
 
     /// Returns the sum, or none when a duration can't hold it.
@@ -60,6 +91,36 @@ struct Duration
         }
 
         return none;
+    }
+}
+
+/// Adds two durations. Panics when a duration can't hold the sum.
+impl DurationAdd = Duration(Add<Duration>)
+{
+    type Output = Duration;
+
+    func add(pos rhs: &Duration) -> Duration
+    {
+        return match self.checked_add(rhs.*)
+        {
+            case ?sum { yield sum; }
+            case none { panic("a duration must be able to hold the sum"); }
+        };
+    }
+}
+
+/// Subtracts a duration from another. Panics when a duration can't hold the difference.
+impl DurationSubtract = Duration(Subtract<Duration>)
+{
+    type Output = Duration;
+
+    func subtract(pos rhs: &Duration) -> Duration
+    {
+        return match self.checked_subtract(rhs.*)
+        {
+            case ?difference { yield difference; }
+            case none { panic("a duration must be able to hold the difference"); }
+        };
     }
 }
 
@@ -102,7 +163,7 @@ impl DurationFormat = Duration(std.format.Format<Destination>)
         // The nanoseconds of a negative duration count toward zero, but its text counts away from zero.
         if self.whole_seconds < 0
         {
-            let total: i128 = -(self.whole_seconds as i128 * NANOSECONDS_PER_SECOND as i128 + self.subsecond as i128);
+            let total: i128 = -self.total_nanoseconds();
 
             text.append_byte(b"-"[0]);
 
@@ -154,4 +215,17 @@ internal func fitting_time(pos seconds: i128, nanoseconds: u32) -> (i64, u32)?
         case Ok(fitting) { return (fitting, nanoseconds); }
         case Error(_) { return none; }
     }
+}
+
+/// Returns a duration of `count` parts of which a second has `PER_SECOND`.
+internal const func duration_of_parts<const PER_SECOND: i64>(pos count: i64) -> Duration
+    with(PER_SECOND > 0)
+{
+    let part: i64 = floor_remainder<PER_SECOND>(count) * (NANOSECONDS_PER_SECOND as i64 / PER_SECOND);
+
+    return
+    {
+        whole_seconds = floor_divide<PER_SECOND>(count),
+        subsecond = std.numeric.truncate_to<u32>(part),
+    };
 }
