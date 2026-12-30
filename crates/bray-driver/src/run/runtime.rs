@@ -1,7 +1,8 @@
 use std::env;
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
-use bray_compilation::SelectedTarget;
+use bray_compilation::{Compilation, SelectedTarget};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
@@ -38,6 +39,44 @@ pub(super) fn join_runtime_resolution(
     loading.map_or(Ok(None), |loading| {
         loading.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
+}
+
+/// Prepares the native libraries for planning on a thread of its own, once the runtime is loaded.
+pub(super) struct NativePreparation {
+    runtime: Receiver<RuntimeResolution>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl NativePreparation {
+    pub(super) fn spawn(compilation: Compilation, loading: Option<std::thread::JoinHandle<RuntimeResolution>>) -> Self {
+        let (loaded, runtime) = std::sync::mpsc::channel();
+
+        let thread = std::thread::spawn(move || {
+            let resolution = join_runtime_resolution(loading);
+            let runtime = resolution.as_ref().ok().cloned();
+
+            // A build that failed early no longer needs the libraries.
+            if loaded.send(resolution).is_ok()
+                && let Some(runtime) = runtime
+            {
+                compilation.prepare_native_libraries(runtime.as_ref());
+            }
+        });
+
+        Self { runtime, thread }
+    }
+
+    /// Waits for the runtime, but not for the libraries, so that a failed check is reported at once.
+    pub(super) fn runtime(&self) -> RuntimeResolution {
+        self.runtime
+            .recv()
+            .expect("the preparation must pass on the runtime that it loaded")
+    }
+
+    /// Waits for the libraries.
+    pub(super) fn finish(self) {
+        self.thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+    }
 }
 
 fn resolve_runtime(
