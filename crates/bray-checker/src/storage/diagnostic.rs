@@ -367,16 +367,27 @@ pub fn misaligned_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
+/// Why a value can't end on a successful exit.
+pub enum UnfinishedCause {
+    /// In a synchronous body, its end has to wait.
+    Waits,
+    /// Its end can return an error that no code receives.
+    CanFail {
+        /// The method that finishes the value, if its type has one.
+        finishing: Option<DiagnosticName>,
+    },
+}
+
 /// Reports the values that end on a successful exit although their end can return an error that no code receives or, in
-/// a synchronous body, has to wait. Each value comes with whether its end only has to wait.
+/// a synchronous body, has to wait.
 pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unit: &bray_ir::MirUnit,
-    unfinished: &[(crate::flow::UnfinishedEnd, bool)],
+    unfinished: &[(crate::flow::UnfinishedEnd, UnfinishedCause)],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for (crate::flow::UnfinishedEnd { exit, place, part, .. }, waits) in unfinished {
+    for (crate::flow::UnfinishedEnd { exit, place, part, .. }, cause) in unfinished {
         let operation = unit.operation(*exit).expect("an exit belongs to its body");
 
         let bray_ir::MirSourceAnchor::Source(source) = operation.source() else {
@@ -385,14 +396,20 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let span = request.source(source.source_anchor()).span();
 
-        let (kind, note) = match waits {
-            true => (
+        let (kind, note) = match cause {
+            UnfinishedCause::Waits => (
                 DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-                DiagnosticNoteKind::FinishBeforeSynchronousEnd,
+                DiagnosticNote::new(DiagnosticNoteKind::FinishBeforeSynchronousEnd),
             ),
-            false => (
+            UnfinishedCause::CanFail { finishing: Some(method) } => (
                 DiagnosticKind::CheckingUnresolvedFinalization,
-                DiagnosticNoteKind::ResolveFinalization,
+                DiagnosticNote::new(DiagnosticNoteKind::CallFinishingMethod)
+                    // The note keeps the name, which the cause only lends.
+                    .with_arg(DiagnosticArg::declaration_name(method.clone())),
+            ),
+            UnfinishedCause::CanFail { finishing: None } => (
+                DiagnosticKind::CheckingUnresolvedFinalization,
+                DiagnosticNote::new(DiagnosticNoteKind::ResolveFinalization),
             ),
         };
 
@@ -400,7 +417,7 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
             .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), place.ty())?))
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
-            .with_note(DiagnosticNote::new(note));
+            .with_note(note);
 
         let is_unknown = matches!(
             request.context().semantic_values().type_data(*part),

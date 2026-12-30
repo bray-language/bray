@@ -326,6 +326,8 @@ define_diagnostic_categories! {
     UseBuiltInImplementation,
     /// Complete or transfer the finalization obligation before ownership ends.
     ResolveFinalization,
+    /// Call the method that lets the value end without an error.
+    CallFinishingMethod,
     /// Generic code can ask for a type whose values can end anywhere.
     RequireDisposableType,
     /// Supply or expose a trusted condition at its callable boundary.
@@ -653,6 +655,7 @@ impl DiagnosticNoteKind {
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
+            Self::CallFinishingMethod => "call_finishing_method",
             Self::RequireDisposableType => "require_disposable_type",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::StateEndOfRequirement => "state_end_of_requirement",
