@@ -440,7 +440,8 @@ impl Compilation {
     }
 
     /// Returns the constraints of an implementation, in terms of its own generic parameters, with the implementations that
-    /// it states for them.
+    /// it states for them. Constraints that ask for the same requirement and don't state the same are left out, because
+    /// the code of the implementation can't tell them apart, and its types have to agree with its code.
     pub(in crate::compilation) fn stated_implementations(
         &self,
         implementation: ImplementationInstanceId,
@@ -449,20 +450,32 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let substitution = values.implementation_instance_data(implementation).substitution();
         let data = values.generic_substitution_data(substitution);
+        let constraints = self.constraint_requirements(data.owner(), substitution, cancellation)?;
+        let choice_of = |position| data.choice(&ConstraintReference::new(data.owner(), position));
 
-        self.constraint_requirements(data.owner(), substitution, cancellation)?
-            .value()
-            .iter()
-            .filter_map(|constraint| {
-                match data.choice(&ConstraintReference::new(data.owner(), constraint.position))? {
-                    ConstraintChoice::Implementation { implementation, nested, .. } => Some(
-                        self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation)
-                            .map(|instance| (constraint.constraint, instance)),
-                    ),
-                    ConstraintChoice::Constraint { .. } => None,
-                }
-            })
-            .collect()
+        let mut stated = Vec::new();
+
+        for constraint in constraints.value() {
+            let choice = choice_of(constraint.position);
+
+            let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = choice else {
+                continue;
+            };
+
+            let is_ambiguous = constraints
+                .value()
+                .iter()
+                .any(|other| other.required == constraint.required && choice_of(other.position) != choice);
+
+            if !is_ambiguous {
+                let instance =
+                    self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation)?;
+
+                stated.push((constraint.constraint, instance));
+            }
+        }
+
+        Ok(stated)
     }
 
     /// Returns the implementation that a generic instance states for a requirement of its constraints, or the one that
