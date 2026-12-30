@@ -125,3 +125,71 @@ fn a_generic_implementation_can_name_the_constant_that_a_length_needs() {
         assert_eq!(kinds, expected, "{written}");
     }
 }
+
+#[test]
+fn a_generic_member_of_a_trait_uses_the_types_of_its_receiver() {
+    let source = r#"module app;
+
+        trait Sink
+        {
+            type Failure;
+
+            func required<Value>(pos value: &Value) -> Result<&Self, Failure>;
+
+            func generic<Value>(pos value: &Value, other: &Self) -> Result<unit, Failure>
+            {
+                _ = value;
+                _ = other;
+
+                return Ok(unit);
+            }
+
+            func pair<Value>(pos value: &Value, failure: Failure? = none) -> Failure?
+            {
+                _ = value;
+
+                return failure;
+            }
+        }
+
+        struct Counter {}
+
+        impl CounterSink = Counter(Sink)
+        {
+            type Failure = i32;
+
+            func required<Value>(pos value: &Value) -> Result<&Self, Failure>
+            {
+                _ = value;
+
+                return Ok(&self);
+            }
+        }
+
+        func open<S>(pos sink: &S) -> Result<unit, S(Sink).Failure>
+            with(S: Sink)
+        {
+            let first: Result<unit, S(Sink).Failure> = sink.generic(&5, other = sink);
+
+            try first;
+
+            return sink(Sink).generic(&"text", other = sink);
+        }
+
+        func known<S>(pos sink: &S) -> i32?
+            with(S: Sink, S(Sink).Failure == i32)
+        {
+            return sink.pair(&5, failure = 3);
+        }
+
+        func closed(pos counter: &Counter)
+        {
+            let first: Result<unit, i32> = counter.generic(&5, other = counter);
+            let second: Result<unit, i32> = counter(Sink).generic(&5, other = counter);
+            let third: Result<&Counter, i32> = counter.required(&5);
+            let fourth: i32? = counter.pair(&5, failure = 7);
+            let fifth: Result<unit, i32> = open(counter);
+        }"#;
+
+    assert_eq!(source_errors(source), []);
+}

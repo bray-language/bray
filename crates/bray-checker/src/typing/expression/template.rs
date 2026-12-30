@@ -251,7 +251,20 @@ where
         return Ok(None);
     };
 
-    let signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
+    // The types of a trait's function can name the `Self` that stands for the type it is called on.
+    let typed = match template.inherited_self() {
+        Some((context, subject)) => values
+            .intern_generic_substitution(
+                values
+                    .generic_substitution_data(substitution)
+                    .clone()
+                    .with_contextual_self(context, subject),
+            )
+            .expect("the arguments of a trait's function intern with its receiver type"),
+        None => substitution,
+    };
+
+    let signature = match resolve_signature(request, template.signature(), typed, diagnostics)? {
         TemplateResolution::Resolved(signature) => signature,
         TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
     };
