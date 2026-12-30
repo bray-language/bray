@@ -8,7 +8,7 @@ use super::encoding::StructuralValueEncoder;
 use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::FactQueryError;
 
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(in crate::compilation::product) enum StructuralSemanticValue {
     Symbol(AnySymbolId),
     Type(TypeId),
