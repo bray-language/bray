@@ -82,7 +82,12 @@ impl Isolations<'_, '_> {
             None => self.target_type(given)?,
         };
 
-        let mut place = self.way_from(&name, WayBack::default())?;
+        let way = match last {
+            Some(_) => WayBack::default(),
+            None => WayBack::to_holder(ty),
+        };
+
+        let mut place = self.way_from(&name, way)?;
 
         // Whoever changes the place can also change what it leads to, so it has to lead where it led at the start.
         if loans.carries_borrows(ty) {

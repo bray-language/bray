@@ -739,6 +739,8 @@ fn a_body_reaches_a_named_part_through_a_copied_or_borrowed_way() {
             set_first_behind(leaves);
             set_leaf(leaves.a);
         }",
+        "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a) { let a = &mut leaves.a; a.* = other; }",
+        "func f(pos leaves: &mut Leaves) writes(leaves.a.*) { let a = &mut leaves.a; a.c = 1; }",
         "func f(pos slot: &mut Slot) writes(slot.leaf) { if let ?leaf = slot.leaf { set_leaf(leaf); } }",
     ];
 
@@ -857,6 +859,28 @@ fn a_way_that_leads_elsewhere_reaches_no_named_part() {
                 row.leaves[at].c = 1;
             }",
             "row.leaves[at].c = 1",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a.*) { leaves.a = other; }",
+            "leaves.a = other",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a.*)
+            {
+                let a = &mut leaves.a;
+
+                a.* = other;
+            }",
+            "a.* = other",
+        ),
+        (
+            "func f(pos entry: &mut Entry, pos other: &Node) writes(entry.link.*)
+            {
+                let link = &mut entry.link;
+
+                link.* = other;
+            }",
+            "link.* = other",
         ),
         (
             "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a)

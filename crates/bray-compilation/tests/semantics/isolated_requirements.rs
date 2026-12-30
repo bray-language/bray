@@ -702,6 +702,22 @@ fn a_slice_is_isolated_like_the_sequence_that_it_is_a_part_of() {
 }
 
 #[test]
+fn an_element_stays_where_it_is_when_the_body_changes_the_sequence() {
+    assert_accepted(
+        "func pass(pos slot: &Slot, index: usize) requires(index < 2)
+        {
+            let mut items: [Bytes; 2] = [{ count = 1 }, { count = 2 }];
+
+            items[0].count = 3;
+            apart(&items[index], slot);
+
+            items[1] = { count = 4 };
+            apart(&items[index], slot);
+        }",
+    );
+}
+
+#[test]
 fn an_isolation_behind_a_reference_ends_when_the_body_replaces_that_reference() {
     let replace = |body: &str| {
         format!(

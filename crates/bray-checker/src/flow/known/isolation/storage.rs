@@ -124,40 +124,46 @@ impl<'a, 'body> Isolations<'a, 'body> {
         let mut name = overlay(name).0;
 
         loop {
-            // What the body put in place of a part has its own way.
-            if let K::Projection(part, whole) = name.kind()
-                && let Some((_, replaced)) = overlay(whole).1.iter().find(|(written, _)| written == part)
-            {
-                name = overlay(replaced).0;
-
-                continue;
-            }
-
-            // An element of a sequence can be any one that the body replaced.
-            let sequence = match name.kind() {
-                K::Projection(part, whole) if is_element(*part) => Some(whole),
-                K::Element(whole, _) | K::Slice { sequence: whole, .. } => Some(whole),
-                _ => None,
-            };
-
-            if sequence.is_some_and(|whole| !overlay(whole).1.is_empty()) {
-                return None;
-            }
-
             name = match name.kind() {
                 K::Projection(part, whole) => {
-                    self.step_back(*part, whole, &mut way);
+                    let ty = self.part_type(*part, whole);
+                    let leads_on = way.leads_on() || self.is_reference(ty, &way);
+
+                    // The part still lies where it did, but what the body put there leads on from somewhere else.
+                    if leads_on
+                        && let Some((_, replaced)) = overlay(whole).1.iter().find(|(written, _)| written == part)
+                    {
+                        name = overlay(replaced).0;
+
+                        continue;
+                    }
+
+                    self.step_back(*part, ty, &mut way);
+
+                    if is_element(*part) && way.leads_on() && has_replaced_parts(whole) {
+                        return None;
+                    }
 
                     whole
                 }
                 K::Element(whole, _) => {
-                    self.step_back(StorageProjection::AnyElement, whole, &mut way);
+                    let part = StorageProjection::AnyElement;
+
+                    self.step_back(part, self.part_type(part, whole), &mut way);
+
+                    if way.leads_on() && has_replaced_parts(whole) {
+                        return None;
+                    }
 
                     whole
                 }
                 // A slice is where the elements themselves lie, also when they are references.
                 K::Slice { sequence: whole, .. } => {
                     way.steps.push(AccessPathStep::Element);
+
+                    if way.leads_on() && has_replaced_parts(whole) {
+                        return None;
+                    }
 
                     whole
                 }
@@ -171,11 +177,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
 
                     let storage = place.storage();
 
-                    // The term of a reference stands for its target.
-                    if let TypeData::Borrow { kind, .. } = self.premises.constants.type_data(self.storage_type(storage))
-                    {
-                        way.leave_reference(*kind == BorrowKind::Shared);
-                    }
+                    self.leave_reference_in(Some(self.storage_type(storage)), &mut way);
 
                     return Some(way.from(storage));
                 }
@@ -184,15 +186,30 @@ impl<'a, 'body> Isolations<'a, 'body> {
         }
     }
 
-    /// Adds the steps to a part of a value, from the last one to the first one. A part that the body doesn't select itself
-    /// may be a reference.
-    fn step_back(&self, part: StorageProjection, whole: &ExecutionCondition, way: &mut WayBack) {
+    /// Whether the term of a value of a type stands for the target of a reference, with `way` as the steps after it. A
+    /// value whose type the body doesn't show may be a reference.
+    fn is_reference(&self, ty: Option<TypeId>, way: &WayBack) -> bool {
+        ty.is_none_or(|ty| {
+            matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. }) && !way.ends_at_holder(ty)
+        })
+    }
+
+    /// Adds the step to the target of a value that is a reference.
+    fn leave_reference_in(&self, ty: Option<TypeId>, way: &mut WayBack) {
+        if self.is_reference(ty, way) {
+            way.leave_reference(ty.is_some_and(|ty| {
+                matches!(
+                    self.premises.constants.type_data(ty),
+                    TypeData::Borrow { kind: BorrowKind::Shared, .. }
+                )
+            }));
+        }
+    }
+
+    /// Adds the steps to a part of a value, from the last one to the first one.
+    fn step_back(&self, part: StorageProjection, ty: Option<TypeId>, way: &mut WayBack) {
         if !part.is_raw_place() {
-            match self.part_type(part, whole).map(|ty| self.premises.constants.type_data(ty)) {
-                Some(TypeData::Borrow { kind, .. }) => way.leave_reference(*kind == BorrowKind::Shared),
-                Some(_) => {}
-                None => way.leave_reference(false),
-            }
+            self.leave_reference_in(ty, way);
         }
 
         match part {
@@ -271,6 +288,10 @@ impl<'a, 'body> Isolations<'a, 'body> {
     }
 }
 
+fn has_replaced_parts(value: &ExecutionCondition) -> bool {
+    !overlay(value).1.is_empty()
+}
+
 /// Whether a part is one of many in a sequence, so that another name can stand for the same one.
 const fn is_element(part: StorageProjection) -> bool {
     !matches!(
@@ -296,9 +317,26 @@ pub(super) struct WayBack {
     is_owned: bool,
     /// Whether a reference on the way is a shared borrow.
     is_shared: bool,
+    /// The type of the reference that the place itself holds. The term of the place stands for its target, which the way
+    /// doesn't lead to.
+    held: Option<TypeId>,
 }
 
 impl WayBack {
+    /// The way to a place that holds a value of a type.
+    pub(super) fn to_holder(ty: TypeId) -> Self {
+        Self { held: Some(ty), ..Self::default() }
+    }
+
+    fn ends_at_holder(&self, ty: TypeId) -> bool {
+        self.steps.is_empty() && self.held == Some(ty)
+    }
+
+    /// Whether the way leads through a reference, a raw pointer or a box so far.
+    fn leads_on(&self) -> bool {
+        self.steps.contains(&AccessPathStep::Target)
+    }
+
     fn leave_reference(&mut self, is_shared: bool) {
         self.is_shared |= is_shared;
         self.within.get_or_insert(self.steps.len());
