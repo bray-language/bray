@@ -11,7 +11,7 @@ use crate::{
 
 use super::converge::call_selection_request;
 use super::materialize::{dependency_progress, materialize_call_candidates};
-use super::prepare::{PreparedCall, SelectedExpressions};
+use super::prepare::PreparedCall;
 use super::stated::stated_arguments;
 
 pub(super) fn defer_callable_selection<C>(
@@ -119,10 +119,12 @@ where
     Ok(SessionProgress::Complete(()))
 }
 
-pub(super) fn add_candidate_expectations<C>(
+/// Expects of the arguments of some calls what the candidates of each call agree on.
+pub(super) fn add_candidate_expectations<'prepared, C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
-    prepared: &SelectedExpressions<'_>,
+    member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    calls: impl IntoIterator<Item = &'prepared PreparedCall>,
     session: &mut ExpressionTypeSession<'_, C>,
 ) -> Result<SessionProgress<()>, CheckerQueryError<C::UpstreamError>>
 where
@@ -132,7 +134,7 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    for prepared_call in &prepared.calls {
+    for prepared_call in calls {
         if request.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
@@ -141,7 +143,7 @@ where
             request,
             types,
             prepared_call,
-            &prepared.member_targets,
+            member_targets,
             session.is_final(prepared_call.expression),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
@@ -168,8 +170,7 @@ where
             add_parameter_expectations(request, [(candidate, false)].into_iter(), call.arguments(), session);
         }
 
-        let Some(candidates) = viable_candidates(request, types, prepared_call, &prepared.member_targets, candidates)?
-        else {
+        let Some(candidates) = viable_candidates(request, types, prepared_call, member_targets, candidates)? else {
             return Ok(SessionProgress::Cancelled);
         };
 
