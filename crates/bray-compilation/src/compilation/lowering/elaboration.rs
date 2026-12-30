@@ -23,12 +23,10 @@ use bray_ir::{
     MirProjection, MirUnit,
 };
 use bray_lowering::EndCalls;
-use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolGraph,
-    TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TargetInputs,
+    TypeData, TypeId,
 };
-use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::callees::{called, declared_instance, declared_operation};
@@ -761,40 +759,6 @@ impl Compilation {
                 .type_representation(values, ty)
                 .is_some_and(is_plain),
         }
-    }
-
-    /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the
-    /// declaration up to its parameters stands for it.
-    pub(super) fn input_span(
-        &self,
-        symbols: &SymbolGraph,
-        callable: CallableSymbolId,
-        position: u32,
-    ) -> Option<SourceSpan> {
-        let (parameters, receiver) = symbols.callable_parameters_and_receiver(callable)?;
-
-        let position = usize::try_from(position).expect("positions fit in usize");
-
-        let Some(position) = position.checked_sub(usize::from(receiver.is_some())) else {
-            let declaration = symbols.declaration_syntax_anchor(callable.into_any())?;
-            let mut header = None;
-
-            let root = declaration.find_node(|anchor| self.syntax(anchor))?;
-
-            walk_direct_child_nodes(&root, |child| {
-                if child.kind() == SyntaxKind::ParameterList {
-                    header = Some(root.source().span(TextRange::new(root.range().start(), child.range().end())));
-                }
-
-                SyntaxWalkControl::SkipChildren
-            });
-
-            return header;
-        };
-
-        let parameter = symbols.declaration_syntax_anchor((*parameters.get(position)?).into())?;
-
-        Some(parameter.span())
     }
 }
 

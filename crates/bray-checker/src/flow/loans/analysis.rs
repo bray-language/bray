@@ -1,80 +1,23 @@
-use std::collections::BTreeSet;
-
-use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
+use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     ConversionTarget, MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirMemoryOperation,
     MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
     MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeData};
+use bray_symbols::{ExecutionProperty, TypeData};
 
-use super::super::dataflow::{ForwardAnalysis, ForwardResults, solve_forward};
-use super::super::dense::{DenseIndex, DenseSet};
+use super::super::dataflow::ForwardAnalysis;
+use super::super::dense::DenseSet;
 use super::super::facts::BodyFacts;
-use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
 use super::super::writes::WriteSet;
-use super::declared::{BorrowRules, ClosedStorage, InputBorrows, StoredBorrows};
-use super::ends::EmptyEnds;
+use super::declared::{ClosedStorage, InputBorrows, StoredBorrows};
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
 use super::model::LoanId;
 use super::places::Loans;
 use super::rows::built_parts;
 use super::state::{LoanState, UnseenStores, is_behind_reference, reference_depth};
-
-/// The loans of one body and what may hold each of them, at every point of the body.
-pub struct BodyLoans<'body> {
-    pub(in crate::flow) loans: Loans<'body>,
-    pub(in crate::flow) held: ForwardResults<LoanState>,
-    /// Which storage holds a value at every point of the body. The end of a value that isn't there runs no code.
-    pub(in crate::flow) initialized: ForwardResults<InitializationState>,
-}
-
-impl<'body> BodyLoans<'body> {
-    /// Solves the loans of one body.
-    pub fn new(
-        unit: &'body MirUnit,
-        facts: &'body BodyFacts,
-        values: &'body SemanticValueStore,
-        rules: BorrowRules<'body>,
-    ) -> Self {
-        let initialized = solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts));
-        let mut loans = Loans::new(unit, facts, values, rules);
-
-        loans.empty_ends = EmptyEnds::new(unit, facts, &initialized);
-
-        Self {
-            held: solve_forward(unit, facts, &LoanAnalysis::new(unit, facts, &loans)),
-            initialized,
-            loans,
-        }
-    }
-
-    /// Solves the loans of a body again after some of its copies became moves.
-    pub fn with_facts(&self, unit: &'body MirUnit, facts: &'body BodyFacts, values: &'body SemanticValueStore) -> Self {
-        Self::new(unit, facts, values, self.loans.rules)
-    }
-
-    /// Returns the parts below borrowed places that writes through shared borrows can change. The body doesn't name them
-    /// itself.
-    pub fn shared_change_parts(&self) -> BTreeSet<StorageProjection> {
-        (0..self.loans.loans.len())
-            .filter_map(|index| self.loans.shared_changes(LoanId::from_index(index)).1)
-            .flat_map(|paths| paths.iter().flat_map(|path| path.iter().copied()).collect::<Vec<_>>())
-            .collect()
-    }
-
-    /// Returns whether the body's declaration has an `isolated(...)` postcondition.
-    pub fn states_isolation(&self) -> bool {
-        self.loans.rules.body.is_some_and(|declared| !declared.isolated.is_empty())
-    }
-
-    /// Returns what the body may change, when a clause of its declaration says it.
-    pub fn declared_writes(&self) -> Option<&'body WriteSet> {
-        self.loans.rules.body.and_then(|declared| declared.writes.as_ref())
-    }
-}
 
 /// Tracks which storage and values may hold each loan.
 #[derive(Clone, Copy)]

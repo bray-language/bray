@@ -10,13 +10,16 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CheckedConstraintKind, GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract,
-    SymbolQueryRequest, TraitSymbolId, TypeId,
+    SymbolQueryRequest, TraitSymbolId, TraitTypeMemberSymbolId, TypeId,
 };
 use bray_target::TargetProfile;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, symbol_ancestry};
 use crate::compilation::generic_constraint::{enclosing_header_type_constraints, generic_constraint_scope};
+use crate::compilation::implementation::{
+    TypeValuedMemberResolution, fulfilled_member_type, implementation_fulfillments,
+};
 use crate::fact::{CancellationToken, FactQueryError};
 
 pub(super) type CheckerQueryError = bray_checker::CheckerQueryError<FactQueryError>;
@@ -55,11 +58,55 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         self
     }
 
+    /// Returns the type that an implementation gives for a type member of its trait.
+    pub(super) fn member_type_of(
+        &self,
+        instance: ImplementationInstanceId,
+        member: TraitTypeMemberSymbolId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> CheckerQueryResult<Option<TypeId>> {
+        let data = self.semantic_values().implementation_instance_data(instance);
+
+        let fulfillments =
+            implementation_fulfillments(&self.binding_context, data.definition()).map_err(checker_query_error)?;
+
+        let resolved = fulfilled_member_type(&self.binding_context, fulfillments.types, member, diagnostics)
+            .map_err(checker_query_error)?;
+
+        let mut ty = match resolved {
+            TypeValuedMemberResolution::Resolved(ty) => ty,
+            TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => {
+                return Ok(None);
+            }
+        };
+
+        let states_implementations = !self
+            .semantic_values()
+            .generic_substitution_data(data.substitution())
+            .choices()
+            .is_empty();
+
+        if states_implementations && !self.semantic_values().type_is_normal(ty) {
+            let context = self.for_member_of(instance).map_err(checker_query_error)?;
+            let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
+
+            ty = normalizer.normalize_type(ty)?;
+            diagnostics.add_range(normalizer.take_diagnostics());
+        }
+
+        let ty = self
+            .semantic_values()
+            .substitute_type(ty, data.substitution())
+            .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
+
+        Ok(Some(ty))
+    }
+
     /// Returns a context for the open type that an implementation gives for a type member. It resolves only the members
     /// that a constraint with a stated implementation gives. The current package can't always select the same one, because
     /// another package may use it only inside. The type has to be open, because with its arguments two constraints can ask
     /// for the same requirement and state different implementations.
-    pub(super) fn for_member_of(&self, implementation: ImplementationInstanceId) -> Result<Self, FactQueryError> {
+    fn for_member_of(&self, implementation: ImplementationInstanceId) -> Result<Self, FactQueryError> {
         let mut context = Self::new(self.binding_context);
 
         context.stated_implementations = Some(

@@ -20,9 +20,7 @@ use super::context::{
     CheckerQueryResult, CompilationCheckerContext, checker_binder_error, checker_query_error, checker_source,
 };
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::compilation::implementation::{
-    TypeValuedMemberResolution, fulfilled_member_type, has_overlap, implementation_fulfillments,
-};
+use crate::compilation::implementation::has_overlap;
 use crate::fact::FactQueryError;
 
 impl CheckerRequestContext for CompilationCheckerContext<'_> {
@@ -570,41 +568,9 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             (instance, diagnostics)
         };
 
-        let data = self.semantic_values().implementation_instance_data(instance);
+        let ty = self.member_type_of(instance, member, &mut diagnostics)?;
 
-        let fulfillments =
-            implementation_fulfillments(&self.binding_context, data.definition()).map_err(checker_query_error)?;
-
-        let resolved = fulfilled_member_type(&self.binding_context, fulfillments.types, member, &mut diagnostics)
-            .map_err(checker_query_error)?;
-
-        let mut ty = match resolved {
-            TypeValuedMemberResolution::Resolved(ty) => ty,
-            TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => {
-                return Ok(DiagnosticResult::new(None, diagnostics));
-            }
-        };
-
-        let states_implementations = !self
-            .semantic_values()
-            .generic_substitution_data(data.substitution())
-            .choices()
-            .is_empty();
-
-        if states_implementations && !self.semantic_values().type_is_normal(ty) {
-            let context = self.for_member_of(instance).map_err(checker_query_error)?;
-            let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
-
-            ty = normalizer.normalize_type(ty)?;
-            diagnostics.add_range(normalizer.take_diagnostics());
-        }
-
-        let ty = self
-            .semantic_values()
-            .substitute_type(ty, data.substitution())
-            .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
-
-        Ok(DiagnosticResult::new(Some(ty), diagnostics))
+        Ok(DiagnosticResult::new(ty, diagnostics))
     }
 
     fn storage_declaration_type(

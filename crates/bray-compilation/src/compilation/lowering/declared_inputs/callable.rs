@@ -6,10 +6,12 @@ use bray_bound_tree::BoundUnitKey;
 use bray_checker::flow::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
+use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeId,
+    CallableSignatureTemplate, CallableSymbolId, SymbolGraph, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeId,
 };
+use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::borrows::TypeContents;
 use super::super::callees::called;
@@ -71,6 +73,40 @@ pub(super) struct CallTerms<'terms> {
 }
 
 impl Compilation {
+    /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the
+    /// declaration up to its parameters stands for it.
+    pub(in crate::compilation::lowering) fn input_span(
+        &self,
+        symbols: &SymbolGraph,
+        callable: CallableSymbolId,
+        position: u32,
+    ) -> Option<SourceSpan> {
+        let (parameters, receiver) = symbols.callable_parameters_and_receiver(callable)?;
+
+        let position = usize::try_from(position).expect("positions fit in usize");
+
+        let Some(position) = position.checked_sub(usize::from(receiver.is_some())) else {
+            let declaration = symbols.declaration_syntax_anchor(callable.into_any())?;
+            let mut header = None;
+
+            let root = declaration.find_node(|anchor| self.syntax(anchor))?;
+
+            walk_direct_child_nodes(&root, |child| {
+                if child.kind() == SyntaxKind::ParameterList {
+                    header = Some(root.source().span(TextRange::new(root.range().start(), child.range().end())));
+                }
+
+                SyntaxWalkControl::SkipChildren
+            });
+
+            return header;
+        };
+
+        let parameter = symbols.declaration_syntax_anchor((*parameters.get(position)?).into())?;
+
+        Some(parameter.span())
+    }
+
     /// Returns what the declaration of a body, and of each callable that it calls, says about the borrows it gets.
     pub(in crate::compilation::lowering) fn declared_callees(
         &self,
