@@ -85,11 +85,7 @@ internal func write_to_output(pos sink: &mut PrintSink, line_ending: string) -> 
 
     try output.write_all(text);
 
-    match consume output.flush()
-    {
-        case Ok(_) { return Ok(unit); }
-        case Error(error) { return Error(prefixed_error(error, prefix = text.length())); }
-    }
+    return output.flush();
 }
 
 internal func write_or_panic(pos sink: &mut PrintSink, line_ending: string)
@@ -183,26 +179,4 @@ func print_line<Value>(pos value: Value)
     _ = value.format(&mut sink, &std.format.Options());
 
     write_or_panic(&mut sink, line_ending = "\n");
-}
-
-/// Writes a value and flushes standard output. An error says how many bytes were written before it.
-async func print_async<Value>(pos value: Value) -> Result<unit, IoError>
-    with(Value: std.format.Format<PrintSink>, disposable<Value>())
-{
-    let mut sink = PrintSink();
-
-    _ = value.format(&mut sink, &std.format.Options());
-
-    return write_to_output(&mut sink, line_ending = "");
-}
-
-/// Writes a value and a line ending, then flushes standard output. An error says how many bytes were written before it.
-async func print_line_async<Value>(pos value: Value) -> Result<unit, IoError>
-    with(Value: std.format.Format<PrintSink>, disposable<Value>())
-{
-    let mut sink = PrintSink();
-
-    _ = value.format(&mut sink, &std.format.Options());
-
-    return write_to_output(&mut sink, line_ending = "\n");
 }

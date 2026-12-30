@@ -3,7 +3,7 @@ trusted internal module bray.runtime.observation;
 using core.target;
 using core.atomic;
 using std.fs;
-using std.io;
+using internal std.io;
 using std.numeric;
 using std.path;
 using std.process;
@@ -45,7 +45,7 @@ trusted internal func fatal(pos message: string) -> never
 
     while written < bytes.length()
     {
-        match consume std.io.write_standard_error_unlocked(&bytes[written..bytes.length()])
+        match consume internal std.io.write_standard_error_unlocked(&bytes[written..bytes.length()])
         {
             case Ok(count) { written += count; }
             case Error(_) { break; }

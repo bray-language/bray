@@ -49,12 +49,10 @@ of any type that has `std.format.Format<PrintSink>` and write its text with ordi
 copyable values need no explicit borrow. A borrow prints like the value that it reaches, so `print_line(&path)` leaves
 `path` with the caller. The text is complete before standard output is acquired, so a value can print something else
 while it is formatted. Both return `unit` on success and panic if acquiring standard output, writing text or the line
-ending, or flushing fails. Both flush before returning. `print_line` appends one `\n` byte. `print_async` and
-`print_line_async` are fallible and return `Result<unit, IoError>` with exact accepted progress, including text accepted
-before a line-ending or flush failure. Callers that need to handle synchronous output failures use a standard-output
-writer. `write_all`, `write_all_async`, `read_exact`, and `read_exact_async` expose complete byte-transfer failures and
-exact progress. The `Reader`, `Writer`, `AsyncReader`, and `AsyncWriter` operations expose individual partial transfers
-for buffering, streaming, and resource adapters.
+ending, or flushing fails. Both flush before returning. `print_line` appends one `\n` byte. Callers that need to handle
+output failures use a standard-output writer. `write_all`, `write_all_async`, `read_exact`, and `read_exact_async` expose
+complete byte-transfer failures and exact progress. The `Reader`, `Writer`, `AsyncReader`, and `AsyncWriter` operations
+expose individual partial transfers for buffering, streaming, and resource adapters.
 
 ```bray
 using std.io;
