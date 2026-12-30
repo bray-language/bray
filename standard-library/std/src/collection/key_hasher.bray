@@ -66,8 +66,8 @@ internal func choose_first_hash_secret()
 
 /// Hashes the keys of hash maps and hash sets.
 ///
-/// A table with a random secret uses SipHash with one round for each word and three at the end. A reproducible table
-/// uses `std.hash.StableHasher`.
+/// A table with a random secret uses SipHash with one round for each word and three at the end. Most components fit
+/// into one word. A reproducible table uses `std.hash.StableHasher`.
 struct KeyHasher
 {
     internal reproducible: bool;
@@ -115,8 +115,8 @@ struct KeyHasher
 
     /// Returns the hash of the components written so far.
     ///
-    /// SipHash also mixes in the length of its message. Here every component has the same size, and the components of
-    /// one key are never the beginning of those of another key, so the length adds nothing.
+    /// SipHash also mixes in the length of its message. Here a component of two words has a mark between them, and the
+    /// components of one key are never the beginning of those of another key, so the length adds nothing.
     internal mut func finish() -> usize
     {
         if self.reproducible
@@ -146,7 +146,16 @@ impl KeyHasherSink = KeyHasher(std.hash.HashSink)
         }
 
         self.write_word(std.numeric.truncate_to<u64>(value));
-        self.write_word(std.numeric.truncate_to<u64>(value >> 64));
+
+        let high: u64 = std.numeric.truncate_to<u64>(value >> 64);
+
+        if high != 0
+        {
+            // The mark keeps one wide component apart from two components of one word.
+            self.state2 ^= 0xee;
+
+            self.write_word(high);
+        }
     }
 }
 
