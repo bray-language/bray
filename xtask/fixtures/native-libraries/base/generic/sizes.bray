@@ -237,3 +237,60 @@ func counts() -> usize
 {
     return Letter(Counted).count() * 10 + Text(Counted).count();
 }
+
+trait Weighed
+{
+    const UNIT: usize;
+
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return 1;
+        }
+    ) -> usize?;
+}
+
+trait SurelyWeighed = Weighed
+{
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return Self(Weighed).UNIT;
+        }
+    ) -> usize;
+}
+
+impl TextWeight = Text(Weighed)
+{
+    const UNIT: usize = 4;
+
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return 1;
+        }
+    ) -> usize
+    {
+        return give();
+    }
+}
+
+func weight_of<S>(pos subject: &S) -> usize
+    with(S: SurelyWeighed)
+{
+    return subject.weight();
+}
+
+func viewed_weight(pos subject: &view SurelyWeighed) -> usize
+{
+    return subject.weight();
+}
+
+// The default argument of the refinement asks for the unit that this package chooses for `Text`.
+func weights<T>() -> usize
+    with(T: Weighed)
+{
+    let text: Text = {};
+
+    return T(Weighed).UNIT * 100 + weight_of(&text) * 10 + viewed_weight(&text);
+}

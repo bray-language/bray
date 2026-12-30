@@ -15,11 +15,28 @@ using fixture.base.sizes.neighbor;
 using fixture.base.sizes.neighbor_distance;
 using fixture.base.sizes.shown_sizes;
 using fixture.base.sizes.walked_distances;
+using fixture.base.sizes.Weighed;
+using fixture.base.sizes.weights;
 
 // The base package has another implementation, which no `using` brings in here.
 impl OwnSize = fixture.base.sizes.Text(fixture.base.sizes.Measured)
 {
     const SIZE: usize = 7;
+}
+
+impl OwnWeight = fixture.base.sizes.Text(fixture.base.sizes.Weighed)
+{
+    const UNIT: usize = 7;
+
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return 1;
+        }
+    ) -> usize
+    {
+        return give() + 1;
+    }
 }
 
 // Each use keeps the implementation of the package that chooses the type, also where both end in one function.
@@ -35,6 +52,7 @@ func verify_sizes()
     assert(fixture.base.sizes.member_sizes<fixture.base.sizes.Text>() == 784);
     assert(fixture.base.sizes.longer_size<fixture.base.sizes.Text>(5) == 75);
     assert(fixture.base.sizes.counts() == 14);
+    assert(fixture.base.sizes.weights<fixture.base.sizes.Text>() == 744);
     assert(named_distance(&fixture.base.sizes.neighbor()) == 4);
 }
 

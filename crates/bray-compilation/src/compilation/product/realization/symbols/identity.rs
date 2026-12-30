@@ -9,7 +9,7 @@ use crate::fact::FactQueryError;
 use bray_base::StableDigestHasher;
 use bray_binder::BindingQueryContext;
 use bray_codegen::{CodegenLinkage, CodegenTarget};
-use bray_ir::MirUnitKey;
+use bray_ir::{MirExecutableTemplateId, MirUnitKey};
 use bray_runtime_interface::BinarySymbolName;
 use bray_symbols::{AnySymbolId, PackageIdentity, SymbolKey};
 use std::hash::{Hash, Hasher};
@@ -112,7 +112,8 @@ impl Compilation {
                     )
                     .into()
                 }),
-            MirUnitKey::ImportedExecutable(provider) => {
+            // A lambda in a default belongs to the provider of the default, but isn't the provider.
+            MirUnitKey::ImportedExecutable(provider) if provider.template() == MirExecutableTemplateId::ROOT => {
                 let binding_context = self.binding_context(cancellation)?;
                 let provider = provider.owner();
 
@@ -123,6 +124,7 @@ impl Compilation {
             }
             MirUnitKey::ExternalRuntimeDefault(provider) => Ok(Some(*provider)),
             MirUnitKey::Bound(_)
+            | MirUnitKey::ImportedExecutable(_)
             | MirUnitKey::ExecutableHost(_)
             | MirUnitKey::Predicate(_)
             | MirUnitKey::GeneratedLifecycle(_)
