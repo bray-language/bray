@@ -134,7 +134,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Call(ExecutionCallee::Default(provider, _), ..) => {
             default_value(scope, *provider)?
         }
-        crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => {
+        crate::ExecutionConditionKind::Call(callable, _, arguments, _) => {
             let path = declaration_path(scope.context(), callable.symbol())?;
 
             application(scope, None, path, callable.substitution(), arguments, budget)?

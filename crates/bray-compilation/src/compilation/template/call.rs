@@ -102,13 +102,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             call.dispatch_implementation(),
         );
 
-        let witnesses = call
-            .resolution()
-            .implementation_witnesses()
-            .iter()
-            .map(|witness| self.implementation_reference(*witness))
-            .collect::<Vec<_>>();
-
         let mut inputs = self.call_inputs(call)?;
         let offset = u32::from(call.receiver().is_some());
 
@@ -136,8 +129,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             let provider = (*provider).into();
 
             let default =
-                CheckedTemplateOperation::ordered_call(provider, substitution, preceding, 0..count, dispatch.clone())
-                    .with_implementation_witnesses(witnesses.iter().cloned());
+                CheckedTemplateOperation::ordered_call(provider, substitution, preceding, 0..count, dispatch.clone());
 
             let default = self.called(default, *ty)?;
             let value = self.push_node(default, *ty);
@@ -149,8 +141,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let CallInputs { arguments, ordinals } = inputs;
 
         let mut operation =
-            CheckedTemplateOperation::ordered_call(declaration, substitution, arguments, ordinals, dispatch)
-                .with_implementation_witnesses(witnesses);
+            CheckedTemplateOperation::ordered_call(declaration, substitution, arguments, ordinals, dispatch);
 
         // Code can call a function that isn't declared `const` when its body turns out to have a constant value.
         if self.kind.runs_code() && call.constness() != bray_symbols::CallableConstness::Constant {

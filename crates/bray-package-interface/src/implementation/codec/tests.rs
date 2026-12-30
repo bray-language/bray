@@ -33,14 +33,14 @@ fn specialization_keys_round_trip_complete_structured_symbol_keys() {
             ImplementationSpecializationArgumentKind::Type,
             [7; 32],
         )],
-        [ImplementationSpecializationWitness::new(
-            ImplementationExternalSymbolIdentity::new(&witness),
-            [],
-        )],
         crate::test_support::implementation_configuration(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,
         [],
-    );
+    )
+    .with_contextual_self(Some(ImplementationSpecializationWitness::new(
+        ImplementationExternalSymbolIdentity::new(&witness),
+        [],
+    )));
 
     let mut encoder = WireEncoder::new();
 

@@ -8,8 +8,8 @@ use bray_bound_tree::BoundUnitKey;
 use bray_ir::{MirBlockKind, MirOperationKind, MirSourceAnchor, MirStorageKind, MirUnit, MirUnitKind, MirValueOrigin};
 use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId,
-    TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, TraitApplicationId, TypeId,
 };
 
 #[cfg(test)]
@@ -44,6 +44,20 @@ pub trait ExecutableTemplateEncodeContext {
 
     /// Maps one applied trait.
     fn trait_application_id(&mut self, id: TraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error>;
+
+    /// Returns a requirement that the template relies on, with what satisfies it here.
+    fn stated_requirement(
+        &self,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<ImplementationRequirementKey, Self::Error>;
+
+    /// Returns the arguments of a trait's member for a call through `requirement`, with what satisfies the constraints of
+    /// the member here.
+    fn stated_member_use(
+        &self,
+        member: GenericSubstitutionId,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<GenericSubstitutionId, Self::Error>;
 
     /// Maps one selected implementation instance.
     fn implementation_instance_id(

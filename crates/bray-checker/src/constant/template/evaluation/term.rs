@@ -48,45 +48,29 @@ where
         Ok(self.intern_value(ty, kind))
     }
 
-    /// Returns the implementation choices that a call saved and those around it, in lookup priority order.
-    fn witnesses(&self, saved: &[ImplementationInstanceId]) -> Vec<ImplementationInstanceId> {
-        saved.iter().chain(self.implementation_witnesses).copied().collect()
-    }
-
     fn evaluate_predicate(
         &mut self,
         predicate: bray_symbols::PredicateInstanceData,
         arguments: &[ConstantTermId],
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let witnesses = self.witnesses(&[]);
-
-        let Some((predicate, implementation)) = self.select_predicate(predicate, &witnesses)? else {
+        let Some((predicate, implementation)) = self.select_predicate(predicate)? else {
             return Ok(super::support::recovery_value(self.context.semantic_values(), ty));
         };
 
-        self.evaluate_invocation(
-            crate::ConstantCallTarget::Predicate(predicate),
-            implementation,
-            &[],
-            arguments,
-            ty,
-        )
+        self.evaluate_invocation(crate::ConstantCallTarget::Predicate(predicate), implementation, arguments, ty)
     }
 
     fn evaluate_invocation(
         &mut self,
         target: crate::ConstantCallTarget,
         implementation: Option<ImplementationInstanceId>,
-        witnesses: &[ImplementationInstanceId],
         arguments: &[ConstantTermId],
         recovery_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let witnesses = self.witnesses(witnesses);
-
         let contract = self
             .resolver
-            .contract(&target, implementation, &witnesses)
+            .contract(&target, implementation)
             .map_err(|error| self.record_query_failure(error))?;
 
         self.diagnostics.add_range(contract.diagnostics().iter().cloned());
@@ -109,8 +93,7 @@ where
 
         let limits = self.nested_limits()?;
 
-        let request = ConstantCallRequest::new(target, implementation, arguments, contract.result(), limits)
-            .with_implementation_witnesses(witnesses);
+        let request = ConstantCallRequest::new(target, implementation, arguments, contract.result(), limits);
 
         self.resolve_call(&request, contract.result())
     }
@@ -171,7 +154,6 @@ where
                 );
 
                 evaluator.selected_implementation = self.selected_implementation;
-                evaluator.implementation_witnesses = self.implementation_witnesses;
                 evaluator.contextual_self = self.contextual_self;
                 evaluator.arguments = &observed;
 
@@ -369,47 +351,26 @@ where
             evaluate_constant_reference(evaluator, term, ty)
         }
         ConstantTermData::Code(code) => {
-            evaluator.evaluate_invocation(crate::ConstantCallTarget::Code(*code), None, &[], &[], ty)
+            evaluator.evaluate_invocation(crate::ConstantCallTarget::Code(*code), None, &[], ty)
         }
-        ConstantTermData::Call {
-            callable,
-            implementation,
-            arguments,
-            implementation_witnesses,
-        } => {
+        ConstantTermData::Call { callable, implementation, arguments } => {
             let mut callable = *evaluator.context.semantic_values().callable_instance_data(*callable);
             let mut selected = implementation.and_then(bray_symbols::CallImplementation::selected);
 
             if let Some(requirement) = implementation.and_then(bray_symbols::CallImplementation::required) {
-                let witnesses = evaluator.witnesses(implementation_witnesses);
-
-                let (function, witness) = evaluator.select_callable(callable, requirement, &witnesses)?;
+                let (function, witness) = evaluator.select_callable(callable, requirement)?;
 
                 callable = function;
                 selected = Some(witness);
             }
 
-            evaluator.evaluate_invocation(
-                crate::ConstantCallTarget::Declaration(callable),
-                selected,
-                implementation_witnesses,
-                arguments,
-                ty,
-            )
+            evaluator.evaluate_invocation(crate::ConstantCallTarget::Declaration(callable), selected, arguments, ty)
         }
-        ConstantTermData::DefaultValue {
-            provider,
-            substitution,
-            implementation,
-            implementation_witnesses,
-            arguments,
-        } => {
+        ConstantTermData::DefaultValue { provider, substitution, implementation, arguments } => {
             let selected = match implementation {
                 Some(bray_symbols::CallImplementation::Selected(implementation)) => Some(*implementation),
                 Some(bray_symbols::CallImplementation::Required(requirement)) => {
-                    let witnesses = evaluator.witnesses(implementation_witnesses);
-
-                    Some(evaluator.select_implementation(*requirement, &witnesses)?)
+                    Some(evaluator.select_implementation(*requirement)?)
                 }
                 None => None,
             };
@@ -417,7 +378,6 @@ where
             evaluator.evaluate_invocation(
                 crate::ConstantCallTarget::Default(*provider, *substitution),
                 selected,
-                implementation_witnesses,
                 arguments,
                 ty,
             )
@@ -616,9 +576,7 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
 
     let result = match data {
         ConstantTermData::TraitConstant { requirement, member } => {
-            evaluator
-                .resolver
-                .resolve_trait_constant(*requirement, *member, None, call_depth)
+            evaluator.resolver.resolve_trait_constant(*requirement, *member, call_depth)
         }
         ConstantTermData::DefinitionApplication { definition, substitution, selected_implementation } => {
             let witness = selected_implementation.or_else(|| {

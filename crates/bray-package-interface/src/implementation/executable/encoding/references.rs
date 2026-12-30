@@ -164,6 +164,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         &mut self,
         requirement: bray_symbols::ImplementationRequirementKey,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        let requirement = Self::semantic(self.context.stated_requirement(requirement))?;
+
         self.ty(requirement.subject())?;
 
         self.trait_application(requirement.trait_application())

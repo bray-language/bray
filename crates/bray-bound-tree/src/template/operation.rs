@@ -161,12 +161,6 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         state_inputs: Option<Arc<[u32]>>,
         /// The memory that the call can change. The memory after the call is its only state output.
         memory: Option<CheckedTemplateNodeId>,
-        /// Saved implementation declarations and generic applications in lookup priority order.
-        #[expect(
-            clippy::type_complexity,
-            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
-        )]
-        implementation_witnesses: Arc<[(I::Symbol<AnySymbolId>, I::Substitution)]>,
         /// The exact selected witness source when dispatch requires one.
         dispatch: Option<CheckedTemplateDispatch<I>>,
     },
@@ -409,7 +403,6 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             ordinals: shared_slice(ordinals),
             state_inputs: None,
             memory: None,
-            implementation_witnesses: Arc::from([]),
             dispatch,
         }
     }
@@ -429,25 +422,9 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             ordinals: shared_slice(ordinals),
             state_inputs: None,
             memory: None,
-            implementation_witnesses: Arc::from([]),
             dispatch,
         }
     }
-
-    /// Retains concrete implementation choices independently of the callable's dispatch route.
-    pub fn with_implementation_witnesses(
-        mut self,
-        witnesses: impl IntoIterator<Item = (I::Symbol<AnySymbolId>, I::Substitution)>,
-    ) -> Self {
-        let Self::Call { implementation_witnesses, .. } = &mut self else {
-            panic!("only invocation operations retain implementation witnesses");
-        };
-
-        *implementation_witnesses = shared_slice(witnesses);
-
-        self
-    }
-
     /// Returns the value snapshot supplying one declared mutable call input.
     pub fn state_argument(&self, ordinal: u32) -> Option<CheckedTemplateNodeId> {
         let Self::Call {

@@ -164,41 +164,21 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 self.call(block, call)
             }
-            ConstantTermData::Call {
-                callable,
-                arguments,
-                implementation,
-                implementation_witnesses,
-            } => {
+            ConstantTermData::Call { callable, arguments, implementation } => {
                 let (block, values) = self.term_arguments(block, arguments, ty)?;
 
                 let callable = self.context.semantic_values().callable_instance_data(*callable);
 
-                let call = self.context.predicate_instance_call(
-                    *callable,
-                    *implementation,
-                    implementation_witnesses,
-                    values,
-                )?;
+                let call = self.context.predicate_instance_call(*callable, *implementation, values)?;
 
                 self.call(block, call)
             }
-            ConstantTermData::DefaultValue {
-                provider,
-                substitution,
-                implementation,
-                implementation_witnesses,
-                arguments,
-            } => {
+            ConstantTermData::DefaultValue { provider, substitution, implementation, arguments } => {
                 let (block, values) = self.term_arguments(block, arguments, ty)?;
 
-                let call = self.context.predicate_default_call(
-                    *provider,
-                    *substitution,
-                    *implementation,
-                    implementation_witnesses,
-                    values,
-                )?;
+                let call = self
+                    .context
+                    .predicate_default_call(*provider, *substitution, *implementation, values)?;
 
                 self.call(block, call)
             }

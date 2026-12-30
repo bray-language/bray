@@ -34,8 +34,7 @@ impl CompilationCheckerContext<'_> {
         let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
             self.binding_context.compilation(),
             self.binding_context.cancellation(),
-        )
-        .with_implementation_witnesses(&self.implementation_witnesses);
+        );
 
         let result_type =
             bray_checker::representation_type_for_context(self, bray_compiler_known::RepresentationRole::ScalarUsize);

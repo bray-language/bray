@@ -1,6 +1,7 @@
 use bray_bound_tree::{BoundUnit, BoundUnitKey, CheckedTemplateKind};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_symbols::SemanticValue;
 
 use super::{SourceTemplate, SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
@@ -160,6 +161,20 @@ impl Compilation {
         )?;
 
         let (template, template_diagnostics) = template.into_parts();
+
+        let declaration = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("a unit belongs to a declaration");
+
+        let stating = self.stating_map(declaration, cancellation)?;
+
+        let template = match (template, stating) {
+            (Some(SourceTemplate { template, sources }), Some(mut stating)) => {
+                Some(SourceTemplate { template: template.map_ids(&mut stating)?, sources })
+            }
+            (template, _) => template,
+        };
 
         Ok(DiagnosticResult::new(template, diagnostics.merged(&template_diagnostics)))
     }

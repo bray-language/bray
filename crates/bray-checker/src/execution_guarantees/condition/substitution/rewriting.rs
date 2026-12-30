@@ -261,13 +261,9 @@ impl EqualityRewrite<'_> {
             ),
             K::Operation(operator, operands) => ExecutionCondition::operation(*operator, rewrite_all(operands)),
             K::Predicate(predicate, operands) => ExecutionCondition::predicate(*predicate, rewrite_all(operands)),
-            K::Call(callable, implementation, witnesses, operands, returned) => ExecutionCondition::call(
-                *callable,
-                *implementation,
-                witnesses.iter().copied(),
-                rewrite_all(operands),
-                *returned,
-            ),
+            K::Call(callable, implementation, operands, returned) => {
+                ExecutionCondition::call(*callable, *implementation, rewrite_all(operands), *returned)
+            }
             _ => value.clone(),
         };
 

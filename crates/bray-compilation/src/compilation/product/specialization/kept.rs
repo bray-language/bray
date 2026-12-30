@@ -1,9 +1,9 @@
 use std::hash::Hash;
 use std::sync::Mutex;
 
-use bray_codegen::{CodegenGenericArgument, CodegenInstanceKey};
+use bray_codegen::{CodegenGenericArgument, CodegenInstanceKey, CodegenSpecialization};
 use bray_ir::MirCallableSelection;
-use bray_symbols::{DefaultValueProvider, GenericArgument, ImplementationInstanceId, ImplementationRequirementKey};
+use bray_symbols::{DefaultValueProvider, GenericArgument, GenericSubstitutionId, ImplementationInstanceId};
 use hashbrown::HashMap;
 
 use super::identity::content::StructuralSemanticValue;
@@ -14,9 +14,10 @@ use super::selection::ConcreteCodegenCallee;
 #[derive(Default)]
 pub(in crate::compilation) struct KeptSelections {
     callees: Mutex<HashMap<CallSelection, ConcreteCodegenCallee>>,
-    provided: Mutex<HashMap<ImplementationInstanceId, ProvidedRequirement>>,
+    trait_selfs: Mutex<HashMap<ImplementationInstanceId, GenericSubstitutionId>>,
     identities: Mutex<HashMap<StructuralSemanticValue, [u8; 32]>>,
     arguments: Mutex<HashMap<GenericArgument, CodegenGenericArgument>>,
+    specializations: Mutex<HashMap<GenericSubstitutionId, CodegenSpecialization>>,
 }
 
 /// A call in the body of a concrete instance, wherever the call stands in it.
@@ -25,14 +26,6 @@ pub(super) struct CallSelection {
     pub(super) owner: CodegenInstanceKey,
     pub(super) callable: MirCallableSelection,
     pub(super) default_provider: Option<DefaultValueProvider>,
-}
-
-/// The type and the trait application that an implementation provides.
-#[derive(Clone, Copy)]
-pub(super) struct ProvidedRequirement {
-    pub(super) written: ImplementationRequirementKey,
-    /// The same with the integers of the target in place of `isize` and `usize`.
-    pub(super) realized: ImplementationRequirementKey,
 }
 
 impl KeptSelections {
@@ -44,12 +37,13 @@ impl KeptSelections {
         kept(&self.callees, call, select)
     }
 
-    pub(super) fn provided<E>(
+    /// Returns what the `Self` of a trait stands for in the code that an implementation takes from it.
+    pub(in crate::compilation) fn trait_self<E>(
         &self,
-        witness: ImplementationInstanceId,
-        find: impl FnOnce() -> Result<ProvidedRequirement, E>,
-    ) -> Result<ProvidedRequirement, E> {
-        kept(&self.provided, witness, find)
+        implementation: ImplementationInstanceId,
+        find: impl FnOnce() -> Result<GenericSubstitutionId, E>,
+    ) -> Result<GenericSubstitutionId, E> {
+        kept(&self.trait_selfs, implementation, find)
     }
 
     /// Returns the identity of a value that is the same in every build.
@@ -68,6 +62,14 @@ impl KeptSelections {
         find: impl FnOnce() -> Result<CodegenGenericArgument, E>,
     ) -> Result<CodegenGenericArgument, E> {
         kept(&self.arguments, argument, find)
+    }
+
+    pub(super) fn specialization<E>(
+        &self,
+        substitution: GenericSubstitutionId,
+        find: impl FnOnce() -> Result<CodegenSpecialization, E>,
+    ) -> Result<CodegenSpecialization, E> {
+        kept(&self.specializations, substitution, find)
     }
 }
 

@@ -19,7 +19,6 @@ impl ConstantCallResolver for UnusedTemplateResolver {
         &self,
         _target: &crate::ConstantCallTarget,
         _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-        _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>> {
         panic!("this fixture evaluates checked nodes without semantic contract queries")
     }
@@ -30,6 +29,14 @@ impl ConstantCallResolver for UnusedTemplateResolver {
 }
 
 impl ConstantTemplateResolver for UnusedTemplateResolver {
+    fn implementation_self(
+        &self,
+        _declaration: bray_symbols::AnySymbolId,
+        _implementation: bray_symbols::ImplementationInstanceId,
+    ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>> {
+        panic!("this fixture has no implementations");
+    }
+
     fn requirement_template(
         &self,
         _target: &crate::ConstantCallTarget,
@@ -51,7 +58,6 @@ impl ConstantTemplateResolver for UnusedTemplateResolver {
         &self,
         _requirement: bray_symbols::ImplementationRequirementKey,
         _member: bray_symbols::TraitConstantMemberSymbolId,
-        _implementation: Option<bray_symbols::ImplementationInstanceId>,
         _call_depth: u32,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
         panic!("this fixture does not evaluate trait constant references");

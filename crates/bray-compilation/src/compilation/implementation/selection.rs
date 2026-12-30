@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    CheckedConstraintKind, ImplementationInstanceData, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSelectionCandidate, ImplementationSelectionQuery, ProofOutcome,
+    CheckedConstraintKind, ConstraintChoice, ImplementationInstanceData, ImplementationRequirementKey,
+    ImplementationSelection, ImplementationSelectionCandidate, ImplementationSelectionQuery, ProofOutcome,
 };
 
 use super::super::Compilation;
@@ -38,6 +38,10 @@ impl Compilation {
         >,
         FactQueryError,
     > {
+        if let Some(selection) = self.stated_selection(key, cancellation)? {
+            return Ok(selection);
+        }
+
         let cell = self.state.implementation_selections.cell(key);
 
         let result = cell.get_or_compute(
@@ -65,8 +69,39 @@ impl Compilation {
             return self.implementation_selection_result_with_cancellation(key, cancellation);
         }
 
+        if let Some(selection) = self.stated_selection(key, cancellation)? {
+            return Ok(selection);
+        }
+
         self.compute_implementation_selection(key, ConstraintEvidence::new(evidence), cancellation)
             .map(Arc::new)
+    }
+
+    /// Returns what a requirement that states its implementation selects. The caller of open code chooses what satisfies
+    /// a constraint.
+    fn stated_selection(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Arc<DiagnosticResult<ImplementationSelection>>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let selection = match values.stated_choice(requirement.trait_application()) {
+            None => return Ok(None),
+            Some(ConstraintChoice::Constraint { .. }) => ImplementationSelection::Deferred,
+            Some(ConstraintChoice::Implementation { implementation, nested, .. }) => {
+                let application = values
+                    .with_stated_choice(requirement.trait_application(), None)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                let plain = ImplementationRequirementKey::new(requirement.subject(), application);
+
+                self.stated_implementation_instance(*implementation, nested, plain, cancellation)
+                    .map(ImplementationSelection::Selected)?
+            }
+        };
+
+        Ok(Some(Arc::new(DiagnosticResult::without_diagnostics(selection))))
     }
 
     pub(in crate::compilation) fn requirement_is_concrete(

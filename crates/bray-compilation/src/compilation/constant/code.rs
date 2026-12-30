@@ -57,12 +57,8 @@ impl Compilation {
             .find_map(GenericOwnerId::try_new)
             .expect("code stands in a declaration that can be generic");
 
-        let subject = match symbols.enclosing_self_type_context(owner) {
-            Some(context @ SelfTypeContext::Trait(_)) => Some(
-                values
-                    .intern_type(TypeData::ContextualSelf(context))
-                    .map_err(FactQueryError::SemanticValueStore)?,
-            ),
+        let trait_self = match symbols.enclosing_self_type_context(owner) {
+            Some(SelfTypeContext::Trait(definition)) => Some(self.open_trait_self(definition, cancellation)?),
             _ => None,
         };
 
@@ -71,7 +67,7 @@ impl Compilation {
             ordinal,
             ty,
             substitution: identity_substitution(values, generic_owner, &visible_generic_parameters(symbols, owner))?,
-            subject,
+            trait_self,
         })
     }
 

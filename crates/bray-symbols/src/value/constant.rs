@@ -10,8 +10,8 @@ use crate::{
 };
 
 use super::{
-    CallableInstanceId, ConstantCallable, ConstantCode, ConstantTermId, ConstantValueId, ImplementationInstanceId,
-    IntegerConstant, RealConstantBits, TargetSizedIntegerType, TypeId,
+    CallableInstanceId, ConstantCallable, ConstantCode, ConstantTermId, ConstantValueId, IntegerConstant,
+    RealConstantBits, TargetSizedIntegerType, TypeId,
 };
 
 /// The closed payload of one typed constant-evaluation value.
@@ -500,8 +500,6 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         callable: I::CallableInstance,
         /// The implementation that supplies the body, when the callable belongs to a trait.
         implementation: Option<crate::CallImplementation<I>>,
-        /// Saved implementation choices in lookup priority order.
-        implementation_witnesses: Arc<[I::ImplementationInstance]>,
         /// Ordered argument terms.
         arguments: Arc<[I::ConstantTerm]>,
     },
@@ -534,8 +532,6 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         substitution: I::Substitution,
         /// The implementation that a call to a trait's function selects.
         implementation: Option<crate::CallImplementation<I>>,
-        /// Saved implementation choices in lookup priority order.
-        implementation_witnesses: Arc<[I::ImplementationInstance]>,
         /// The receiver and the arguments before the omitted one, which the default can read.
         arguments: Arc<[I::ConstantTerm]>,
     },
@@ -610,13 +606,11 @@ impl ConstantTermData {
     pub fn call(
         callable: CallableInstanceId,
         implementation: Option<crate::CallImplementation>,
-        implementation_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
         arguments: impl IntoIterator<Item = ConstantTermId>,
     ) -> Self {
         Self::Call {
             callable,
             implementation,
-            implementation_witnesses: shared_slice(implementation_witnesses),
             arguments: shared_slice(arguments),
         }
     }

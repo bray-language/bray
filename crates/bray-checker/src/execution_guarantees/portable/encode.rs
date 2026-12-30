@@ -1,5 +1,4 @@
 use hashbrown::HashMap;
-use std::sync::Arc;
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
@@ -356,23 +355,19 @@ impl<'a> ConditionEncoder<'a> {
                     _ => return Ok(None),
                 }
             }
-            K::Call(callable, implementation, witnesses, arguments, returned) => {
+            K::Call(callable, implementation, arguments, returned) => {
                 let Some(arguments) = self.encode_all(arguments)? else {
                     return Ok(None);
                 };
 
                 let call = match callable {
-                    ExecutionCallee::Function(function) => ConstantTermData::call(
-                        values.intern_callable_instance(*function)?,
-                        *implementation,
-                        witnesses.iter().copied(),
-                        arguments,
-                    ),
+                    ExecutionCallee::Function(function) => {
+                        ConstantTermData::call(values.intern_callable_instance(*function)?, *implementation, arguments)
+                    }
                     ExecutionCallee::Default(provider, substitution) => ConstantTermData::DefaultValue {
                         provider: *provider,
                         substitution: *substitution,
                         implementation: *implementation,
-                        implementation_witnesses: Arc::clone(witnesses),
                         arguments: arguments.into(),
                     },
                 };

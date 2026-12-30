@@ -14,8 +14,8 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericOwnerId,
-    GenericSubstitutionId, ImplementationInstanceId, SemanticReference, SemanticValueStore, TraitApplicationId,
-    TypeData, TypeExpressionTemplate, TypeId,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
+    SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -142,6 +142,40 @@ impl<'a> SemanticExporter<'a> {
         self.scope = outer;
 
         exported
+    }
+
+    /// Returns a requirement that the exported code relies on, with what satisfies it here.
+    pub(super) fn stated_requirement(
+        &self,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<ImplementationRequirementKey, PackageInterfaceExportError> {
+        self.compilation
+            .stated_requirement(requirement, self.scope, &self.compilation.state.cancellation)
+            .map_err(super::super::fact_query_export_error)
+    }
+
+    /// Returns the arguments of a trait's member for a use that the exported code makes, with what satisfies its constraints
+    /// here.
+    pub(super) fn stated_member_use(
+        &self,
+        member: GenericSubstitutionId,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<GenericSubstitutionId, PackageInterfaceExportError> {
+        self.compilation
+            .stated_member_use(member, requirement, self.scope, &self.compilation.state.cancellation)
+            .map_err(super::super::fact_query_export_error)
+    }
+
+    pub(super) fn requirement_id(
+        &mut self,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<(InterfaceTypeId, InterfaceTraitApplicationId), PackageInterfaceExportError> {
+        let requirement = self.stated_requirement(requirement)?;
+
+        Ok((
+            self.type_id(requirement.subject())?,
+            self.trait_application_id(requirement.trait_application())?,
+        ))
     }
 
     /// Returns the key of a semantic value in the maps of exported values. A value without generic parameters is the same
@@ -280,7 +314,19 @@ impl<'a> SemanticExporter<'a> {
                     return Err(incomplete_type());
                 }
 
-                let ty = self.value(data)?;
+                let ty = match data {
+                    TypeData::TypeValuedMemberProjection { subject, application, member } => {
+                        let requirement =
+                            self.stated_requirement(ImplementationRequirementKey::new(*subject, *application))?;
+
+                        self.value(&TypeData::TypeValuedMemberProjection {
+                            subject: *subject,
+                            application: requirement.trait_application(),
+                            member: *member,
+                        })?
+                    }
+                    data => self.value(data)?,
+                };
 
                 let exported = InterfaceTypeId::new(index(self.types.len())?);
                 self.types.push(ty);

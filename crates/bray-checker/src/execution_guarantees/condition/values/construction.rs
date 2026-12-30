@@ -56,7 +56,6 @@ impl ExecutionCondition {
     pub(crate) fn call(
         callable: impl Into<super::super::model::ExecutionCallee>,
         implementation: Option<bray_symbols::CallImplementation>,
-        witnesses: impl IntoIterator<Item = bray_symbols::ImplementationInstanceId>,
         mut arguments: Vec<Self>,
         returned: Option<super::super::ExecutionCallResult>,
     ) -> Self {
@@ -70,13 +69,7 @@ impl ExecutionCondition {
             }
         }
 
-        ExecutionCondition::new(K::Call(
-            callable.into(),
-            implementation,
-            bray_base::shared_slice(witnesses),
-            arguments.into(),
-            returned,
-        ))
+        ExecutionCondition::new(K::Call(callable.into(), implementation, arguments.into(), returned))
     }
 
     pub(crate) fn coerce(

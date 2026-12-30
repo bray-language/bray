@@ -831,6 +831,19 @@ mod tests {
         ) -> Result<crate::InterfaceTraitApplicationId, ()> {
             Err(())
         }
+        fn stated_requirement(
+            &self,
+            requirement: bray_symbols::ImplementationRequirementKey,
+        ) -> Result<bray_symbols::ImplementationRequirementKey, ()> {
+            Ok(requirement)
+        }
+        fn stated_member_use(
+            &self,
+            member: bray_symbols::GenericSubstitutionId,
+            _: bray_symbols::ImplementationRequirementKey,
+        ) -> Result<bray_symbols::GenericSubstitutionId, ()> {
+            Ok(member)
+        }
         fn implementation_instance_id(
             &mut self,
             _: bray_symbols::ImplementationInstanceId,

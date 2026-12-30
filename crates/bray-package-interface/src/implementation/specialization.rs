@@ -31,6 +31,8 @@ pub enum ImplementationSpecializationArgumentKind {
     Type,
     /// A fully evaluated constant value.
     Constant,
+    /// What satisfies the constraints of the declaration.
+    Choices,
 }
 
 /// Stable structural identity of one concrete generic argument.
@@ -92,7 +94,6 @@ impl ImplementationSpecializationWitness {
 pub struct PackageImplementationSpecializationKey {
     declaration: ImplementationExternalSymbolIdentity,
     substitution: Arc<[ImplementationSpecializationArgument]>,
-    witnesses: Arc<[ImplementationSpecializationWitness]>,
     contextual_self: Option<ImplementationSpecializationWitness>,
     configuration: PackageImplementationConfiguration,
     template_schema_revision: ImplementationTemplateSchemaRevision,
@@ -104,7 +105,6 @@ impl PackageImplementationSpecializationKey {
     pub fn new(
         declaration: ImplementationExternalSymbolIdentity,
         substitution: impl IntoIterator<Item = ImplementationSpecializationArgument>,
-        witnesses: impl IntoIterator<Item = ImplementationSpecializationWitness>,
         configuration: PackageImplementationConfiguration,
         template_schema_revision: ImplementationTemplateSchemaRevision,
         dependencies: impl IntoIterator<Item = InterfaceDependency>,
@@ -112,7 +112,6 @@ impl PackageImplementationSpecializationKey {
         Self {
             declaration,
             substitution: shared_slice(substitution),
-            witnesses: sorted_unique_shared_slice(witnesses),
             contextual_self: None,
             configuration,
             template_schema_revision,
@@ -132,14 +131,9 @@ impl PackageImplementationSpecializationKey {
         &self.declaration
     }
 
-    /// Returns the canonical concrete substitution in parameter order.
+    /// Returns the concrete arguments in parameter order, and then what satisfies the constraints.
     pub fn substitution(&self) -> &[ImplementationSpecializationArgument] {
         &self.substitution
-    }
-
-    /// Returns selected implementation witnesses in canonical order.
-    pub fn witnesses(&self) -> &[ImplementationSpecializationWitness] {
-        &self.witnesses
     }
 
     /// Returns the witness that supplies contextual `Self`, when the declaration is the default body of a trait member.

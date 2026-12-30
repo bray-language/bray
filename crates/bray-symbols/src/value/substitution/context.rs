@@ -176,6 +176,9 @@ impl SubstitutionMap<'_> {
                 }
                 ConstraintChoice::Constraint { constraint, subject } => {
                     match self.substitution.generic().and_then(|outer| outer.choice(constraint)) {
+                        Some(ConstraintChoice::Implementation { nested, is_own: true, .. }) if nested.is_empty() => {
+                            continue;
+                        }
                         // The nested choices are shared.
                         Some(choice) => choice.clone(),
                         // Without a stated choice, the package that supplies the type selects the implementation.

@@ -491,7 +491,7 @@ mod tests {
             ordinal: 24,
             ty,
             substitution,
-            subject: Some(ty),
+            trait_self: Some(substitution),
         };
 
         let values = [
@@ -556,7 +556,6 @@ mod tests {
             Term::Call {
                 callable: InterfaceCallableInstanceId::new(18),
                 implementation: Some(CallImplementation::Selected(InterfaceImplementationInstanceId::new(19))),
-                implementation_witnesses: [].into(),
                 arguments: [term].into(),
             },
             Term::PredicateCall {
@@ -569,7 +568,6 @@ mod tests {
                 provider: symbol(22),
                 substitution,
                 implementation: None,
-                implementation_witnesses: [].into(),
                 arguments: [term].into(),
             },
             Term::Every {

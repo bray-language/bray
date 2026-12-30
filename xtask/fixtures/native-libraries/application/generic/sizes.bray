@@ -1,0 +1,39 @@
+module sizes;
+
+using fixture.base.sizes.AnyShown;
+using fixture.base.sizes.Measured;
+using fixture.base.sizes.Neighbor;
+using fixture.base.sizes.Text;
+using fixture.base.sizes.TextNear;
+using fixture.base.sizes.array_sizes;
+using fixture.base.sizes.constant_sizes;
+using fixture.base.sizes.generated_sizes;
+using fixture.base.sizes.neighbor;
+using fixture.base.sizes.neighbor_distance;
+using fixture.base.sizes.shown_sizes;
+using fixture.base.sizes.walked_distances;
+
+// The base package has another implementation, which no `using` brings in here.
+impl OwnSize = Text(Measured)
+{
+    const SIZE: usize = 7;
+}
+
+// Each use keeps the implementation of the package that chooses the type, also where both end in one function.
+func verify_sizes()
+{
+    let text: Text = {};
+
+    assert(constant_sizes<Text>() == 7004);
+    assert(generated_sizes<Text>() == 4007);
+    assert(array_sizes<Text>() == 7004);
+    assert(shown_sizes(&text) == 7004);
+    assert(walked_distances(&text) == 4008);
+    assert(named_distance(&neighbor()) == 4);
+}
+
+// The type that this package writes is the type of the imported value.
+func named_distance(pos neighbor: &Neighbor<Text>) -> usize
+{
+    return neighbor_distance(neighbor);
+}

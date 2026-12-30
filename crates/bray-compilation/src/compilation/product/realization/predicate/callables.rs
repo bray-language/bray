@@ -3,8 +3,8 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirDefaultOwner, MirOperand};
 use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
-    CallImplementation, CallableDefinitionId, CallableInstanceData, CallableSignature, GenericSubstitutionId,
-    ImplementationInstanceId, TypeData, TypeId,
+    CallImplementation, CallableDefinitionId, CallableInstanceData, CallableSignature, GenericSubstitutionId, TypeData,
+    TypeId,
 };
 
 use super::super::synthetic::CompilationSyntheticLoweringContext;
@@ -17,7 +17,6 @@ impl CompilationSyntheticLoweringContext<'_> {
         &self,
         callable: CallableInstanceData,
         implementation: Option<CallImplementation>,
-        witnesses: &[ImplementationInstanceId],
     ) -> Result<(CallableSignature, Vec<TypeId>), CodegenPreparationError> {
         let binding = self.compilation.binding_context(self.cancellation)?;
         let symbol = callable.definition().symbol();
@@ -38,12 +37,7 @@ impl CompilationSyntheticLoweringContext<'_> {
         };
 
         let checker = CompilationCheckerContext::new(binding)
-            .with_implementation_witnesses(
-                witnesses
-                    .iter()
-                    .copied()
-                    .chain(implementation.and_then(CallImplementation::selected)),
-            )
+            .with_implementation_witnesses(implementation.and_then(CallImplementation::selected))
             .with_contextual_self(contextual_self)?;
 
         let mut diagnostics = DiagnosticBag::new();
@@ -104,7 +98,6 @@ impl CompilationSyntheticLoweringContext<'_> {
         provider: bray_symbols::DefaultValueProvider,
         substitution: GenericSubstitutionId,
         implementation: Option<CallImplementation>,
-        witnesses: &[ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), CodegenPreparationError> {
         let (definition, ordinal) = self.default_parameter(provider)?;
@@ -112,7 +105,7 @@ impl CompilationSyntheticLoweringContext<'_> {
         let ordinal = usize::try_from(ordinal).expect("parameter ordinal fits host");
         let callable = CallableInstanceData::new(definition, substitution);
 
-        let (signature, parameters) = self.predicate_callable_signature(callable, implementation, witnesses)?;
+        let (signature, parameters) = self.predicate_callable_signature(callable, implementation)?;
 
         let expected = ordinal + usize::from(signature.receiver().is_some());
 
@@ -143,7 +136,7 @@ impl CompilationSyntheticLoweringContext<'_> {
                     MirCallableReference::new(callable, ty.abi()),
                     implementation.and_then(CallImplementation::required),
                     None,
-                    witnesses.iter().copied(),
+                    implementation.and_then(CallImplementation::selected),
                 )),
                 provider,
             },

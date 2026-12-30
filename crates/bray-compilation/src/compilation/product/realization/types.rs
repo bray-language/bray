@@ -9,16 +9,14 @@ use bray_codegen::{
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirPatternPredicate, MirTerminatorKind, MirUnit};
-use bray_symbols::{GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticReference, TypeData, TypeId};
+use bray_symbols::{GenericSubstitutionId, NamedTypeSymbolId, SemanticReference, TypeData, TypeId};
 use bray_target::{TargetLayoutContract, TargetValueLayout};
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::super::basic_types::BasicType;
 use super::super::super::checker::CompilationCheckerContext;
-use super::super::super::substitution::open_named_type;
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::{implementation_subject, substitute_contextual_self};
 use super::support::{
     callable_mapping, callable_type_signature, closed_array_length, codegen_checker_error, pointer_mapping,
     target_layout_contract,
@@ -230,23 +228,8 @@ impl Compilation {
             return Ok(ty);
         }
 
-        let ty = self.substitute_codegen_type(ty, substitution, cancellation)?;
-        let binding_context = self.binding_context(cancellation)?;
-
-        let contextual_self = instance
-            .map(|instance| self.codegen_instance_contextual_self(instance, cancellation))
-            .transpose()?
-            .flatten();
-
-        let ty = substitute_contextual_self(values, ty, contextual_self)?;
-
-        let checker = CompilationCheckerContext::new(binding_context).with_implementation_witnesses(
-            instance
-                .into_iter()
-                .flat_map(ConcreteCodegenInstance::implementation_witnesses)
-                .copied(),
-        );
-
+        let ty = self.substitute_codegen_type(ty, substitution, instance, cancellation)?;
+        let checker = CompilationCheckerContext::new(self.binding_context(cancellation)?);
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, substitution);
 
         let ty = normalizer.normalize_type(ty).map_err(codegen_checker_error)?;
@@ -279,12 +262,10 @@ impl Compilation {
             .codegen_instance_contextual_self(owner, cancellation)?
             .and_then(|substitution| values.generic_substitution_data(substitution).contextual_self());
 
-        let checker = CompilationCheckerContext::new(binding_context)
-            .with_implementation_witnesses(owner.implementation_witnesses().iter().copied());
+        let checker = CompilationCheckerContext::new(binding_context);
 
         let mut diagnostics = DiagnosticBag::new();
 
-        // An unconstrained callee does not inherit the caller's associated-type witnesses.
         let arguments = data
             .bindings()
             .iter()
@@ -323,62 +304,22 @@ impl Compilation {
         Ok(bray_symbols::CallableInstanceData::new(callable.definition(), substitution))
     }
 
+    /// Returns a type that the code of an instance or a member of a declaration names, with the arguments in place of the
+    /// generic parameters and of `Self`.
     pub(in crate::compilation::product) fn substitute_codegen_type(
         &self,
         ty: TypeId,
         substitution: Option<GenericSubstitutionId>,
+        instance: Option<&ConcreteCodegenInstance>,
         cancellation: &CancellationToken,
-    ) -> Result<TypeId, FactQueryError> {
-        let ty = self.resolve_codegen_contextual_self(ty, cancellation)?;
-
-        let Some(substitution) = substitution else {
-            return Ok(ty);
+    ) -> Result<TypeId, CodegenPreparationError> {
+        let mut arguments = match (instance, substitution) {
+            (Some(instance), Some(_)) => self.instance_arguments(instance, cancellation)?,
+            (None, Some(substitution)) => self.member_arguments(substitution, cancellation)?,
+            (_, None) => return Ok(ty),
         };
 
-        let values = self.semantic_value_store()?;
-
-        let ty = values
-            .substitute_type(ty, substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let data = values.type_data(ty);
-
-        match data {
-            TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
-                let binding = self.binding_context(cancellation)?;
-                let declared = open_named_type(&binding, *definition)?;
-
-                values
-                    .substitute_type(declared, substitution)
-                    .map_err(FactQueryError::SemanticValueStore)
-            }
-            TypeData::Borrow { kind, target } => {
-                let target = self.substitute_codegen_type(*target, Some(substitution), cancellation)?;
-
-                values
-                    .intern_type(TypeData::Borrow { kind: *kind, target })
-                    .map_err(FactQueryError::SemanticValueStore)
-            }
-            _ => Ok(ty),
-        }
-    }
-
-    pub(super) fn resolve_codegen_contextual_self(
-        &self,
-        ty: TypeId,
-        cancellation: &CancellationToken,
-    ) -> Result<TypeId, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        let data = values.type_data(ty);
-
-        let TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) = data else {
-            return Ok(ty);
-        };
-
-        let binding_context = self.binding_context(cancellation)?;
-
-        implementation_subject(&binding_context, *implementation)
+        arguments.ty(ty)
     }
 
     pub(super) fn classify_codegen_callable_types(

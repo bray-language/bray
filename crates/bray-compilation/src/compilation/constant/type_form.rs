@@ -82,8 +82,7 @@ impl Compilation {
                 [left, right],
                 result_type,
                 limits,
-            )
-            .with_implementation_witnesses([witness]);
+            );
 
             let result = self.constant_call_with_cancellation(&request, cancellation)?;
 

@@ -27,7 +27,6 @@ where
             return Err(TermFailure::invalid_expression(expression));
         }
 
-        let witnesses = call.resolution().implementation_witnesses();
         let offset = usize::from(call.receiver().is_some());
         let mut supplied = vec![None; call.arguments().len() + offset];
 
@@ -102,7 +101,7 @@ where
             return Err(TermFailure::invalid_expression(expression));
         };
 
-        self.build_call_terms(expression, callable, call.implementation(), witnesses, arguments)
+        self.build_call_terms(expression, callable, call.implementation(), arguments)
     }
 
     fn build_selected_conversion(
@@ -175,7 +174,6 @@ where
             expression,
             callable,
             selected_implementation.map(bray_symbols::CallImplementation::Selected),
-            selected_implementation.as_slice(),
             arguments,
         )
     }
@@ -185,7 +183,6 @@ where
         expression: BoundExpressionId,
         callable: CallableInstanceData,
         implementation: Option<bray_symbols::CallImplementation>,
-        implementation_witnesses: &[ImplementationInstanceId],
         arguments: impl IntoIterator<Item = ConstantTermId>,
     ) -> Result<ConstantTermId, TermFailure> {
         let Some(resolver) = self.input.call_resolver() else {
@@ -206,11 +203,6 @@ where
                 panic!("build_call_terms must satisfy its checked construction contract: {error:?}")
             });
 
-        Ok(self.intern_term(ConstantTermData::call(
-            callable,
-            implementation,
-            implementation_witnesses.iter().copied(),
-            arguments,
-        )))
+        Ok(self.intern_term(ConstantTermData::call(callable, implementation, arguments)))
     }
 }

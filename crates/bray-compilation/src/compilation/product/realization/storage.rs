@@ -165,7 +165,7 @@ impl Compilation {
         }
 
         for reference in self.codegen_static_references_for_mir(owner, instance.mir(), cancellation) {
-            let (instance, _, _) = self.concrete_codegen_static_selection(owner, &*reference?, cancellation)?;
+            let (instance, _) = self.concrete_codegen_static_selection(owner, &*reference?, cancellation)?;
 
             let template = self.static_instance_template(instance.template().declaration())?;
 

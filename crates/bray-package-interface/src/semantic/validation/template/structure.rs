@@ -389,15 +389,11 @@ fn validate_operation_references(
         InterfaceCheckedTemplateOperation::Lambda(lambda) => {
             validate_reference(context, &lambda.owner)?;
 
-            for ty in std::iter::once(lambda.ty).chain(lambda.subject) {
-                validate_index(Field::Type, ty.raw(), context.semantics.types.len())?;
-            }
+            validate_index(Field::Type, lambda.ty.raw(), context.semantics.types.len())?;
 
-            validate_index(
-                Field::Substitution,
-                lambda.substitution.raw(),
-                context.semantics.substitutions.len(),
-            )?;
+            for substitution in std::iter::once(lambda.substitution).chain(lambda.trait_self) {
+                validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
+            }
         }
         InterfaceCheckedTemplateOperation::CallValue { arguments, ordinals, .. } => {
             validate_call_ordinals(ordinals, arguments.len())?;
@@ -406,7 +402,6 @@ fn validate_operation_references(
             callable,
             substitution,
             dispatch,
-            implementation_witnesses,
             arguments,
             ordinals,
             state_inputs,
@@ -425,12 +420,6 @@ fn validate_operation_references(
             }
 
             validate_call_references(context, callable, *substitution, dispatch.as_ref())?;
-
-            for (implementation, substitution) in implementation_witnesses.iter() {
-                validate_implementation_reference(context, implementation)?;
-
-                validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
-            }
         }
         InterfaceCheckedTemplateOperation::Index { call, .. }
         | InterfaceCheckedTemplateOperation::Slice { call, .. } => {

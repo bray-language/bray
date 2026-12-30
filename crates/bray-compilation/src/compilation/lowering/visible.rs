@@ -649,7 +649,6 @@ impl Compilation {
         let contract = self.constant_call_contract(
             &ConstantCallTarget::Declaration(function),
             Some(implementation),
-            &[implementation],
             cancellation,
         )?;
 

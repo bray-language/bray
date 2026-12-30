@@ -111,9 +111,21 @@ impl<I: SemanticIds> ConstraintReference<I> {
         Self { declaration, position }
     }
 
+    /// Creates the reference to what a trait says about its `Self`, that it implements the trait. It has the last
+    /// position, which no constraint that the trait states can have. In the application of a trait, its choice is what
+    /// satisfies the requirement that the application belongs to.
+    pub const fn of_trait_self(definition: I::Symbol<GenericOwnerId>) -> Self {
+        Self::new(definition, u32::MAX)
+    }
+
     /// Returns the declaration that states the constraint.
     pub fn declaration(&self) -> I::Symbol<GenericOwnerId> {
         self.declaration.clone()
+    }
+
+    /// Returns the position among the trait constraints of the declaration.
+    pub const fn position(&self) -> u32 {
+        self.position
     }
 }
 
@@ -142,6 +154,24 @@ impl<I: SemanticIds> SatisfiedConstraint<I> {
     /// Returns what satisfies the constraint.
     pub const fn choice(&self) -> &ConstraintChoice<I> {
         &self.choice
+    }
+}
+
+impl SatisfiedConstraint {
+    /// Returns the same choice without the marks for what the current package selects too. Other packages know the choice
+    /// by the same identity.
+    #[must_use]
+    pub fn without_own_marks(&self) -> Self {
+        let choice = match &self.choice {
+            ConstraintChoice::Implementation { implementation, nested, .. } => ConstraintChoice::Implementation {
+                implementation: *implementation,
+                nested: nested.iter().map(Self::without_own_marks).collect(),
+                is_own: false,
+            },
+            choice @ ConstraintChoice::Constraint { .. } => choice.clone(),
+        };
+
+        Self::new(self.constraint, choice)
     }
 }
 

@@ -9,8 +9,9 @@ use bray_checker::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    CheckedConstraintKind, GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract,
-    SymbolQueryRequest, TraitSymbolId, TraitTypeMemberSymbolId, TypeId,
+    CheckedConstraintKind, GenericOwnerId, IdMap, ImplementationInstanceId, ImplementationRequirementKey,
+    SelfTypeContext, SemanticReference, SymbolQueryContract, SymbolQueryRequest, TraitSymbolId,
+    TraitTypeMemberSymbolId, TypeData, TypeId,
 };
 use bray_target::TargetProfile;
 
@@ -28,8 +29,6 @@ pub(super) type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, Fact
 pub(in crate::compilation) struct CompilationCheckerContext<'compilation> {
     pub(super) binding_context: CompilationBindingContext<'compilation>,
     pub(super) implementation_witnesses: Arc<[ImplementationInstanceId]>,
-    /// The constraints that have a stated implementation, while the open type of a type member is looked at.
-    pub(super) stated_implementations: Option<Vec<(ImplementationRequirementKey, ImplementationInstanceId)>>,
     pub(super) type_equalities: DiagnosticResult<Vec<(TypeId, TypeId)>>,
     /// The unit that the context is for, whose surroundings say something about generic parameters.
     pub(super) unit: Option<BoundUnitKey>,
@@ -42,7 +41,6 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         Self {
             binding_context,
             implementation_witnesses: Arc::from([]),
-            stated_implementations: None,
             type_equalities: DiagnosticResult::new(Vec::new(), DiagnosticBag::new()),
             unit: None,
             known_constraints: OnceLock::new(),
@@ -80,6 +78,29 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             }
         };
 
+        if !self.semantic_values().is_generic(SemanticReference::Type(ty)) {
+            return Ok(Some(ty));
+        }
+
+        // The arguments replace what `Self` stands for too.
+        let context = SelfTypeContext::Implementation(data.definition());
+
+        let written = self
+            .semantic_values()
+            .intern_type(TypeData::ContextualSelf(context))
+            .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
+
+        let subject = self
+            .binding_context
+            .compilation()
+            .self_subject(written, self.binding_context.cancellation())
+            .map_err(checker_query_error)?;
+
+        ty = self
+            .semantic_values()
+            .substitute_contextual_self(ty, context, subject)
+            .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
+
         let states_implementations = !self
             .semantic_values()
             .generic_substitution_data(data.substitution())
@@ -87,11 +108,15 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             .is_empty();
 
         if states_implementations && !self.semantic_values().type_is_normal(ty) {
-            let context = self.for_member_of(instance).map_err(checker_query_error)?;
-            let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
+            let compilation = self.binding_context.compilation();
 
-            ty = normalizer.normalize_type(ty)?;
-            diagnostics.add_range(normalizer.take_diagnostics());
+            // With the arguments, two constraints can ask for the same requirement and state different implementations.
+            if let Some(mut stating) = compilation
+                .stating_map(data.definition().into_any(), self.binding_context.cancellation())
+                .map_err(checker_query_error)?
+            {
+                ty = stating.ty(&ty).map_err(checker_query_error)?;
+            }
         }
 
         let ty = self
@@ -100,22 +125,6 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
 
         Ok(Some(ty))
-    }
-
-    /// Returns a context for the open type that an implementation gives for a type member. It resolves only the members
-    /// that a constraint with a stated implementation gives. The current package can't always select the same one, because
-    /// another package may use it only inside. The type has to be open, because with its arguments two constraints can ask
-    /// for the same requirement and state different implementations.
-    fn for_member_of(&self, implementation: ImplementationInstanceId) -> Result<Self, FactQueryError> {
-        let mut context = Self::new(self.binding_context);
-
-        context.stated_implementations = Some(
-            self.binding_context
-                .compilation()
-                .stated_implementations(implementation, self.binding_context.cancellation())?,
-        );
-
-        Ok(context)
     }
 
     pub(in crate::compilation) fn with_type_constraints(

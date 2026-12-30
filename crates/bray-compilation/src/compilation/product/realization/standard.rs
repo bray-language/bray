@@ -20,7 +20,7 @@ impl Compilation {
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let callable = self.standard_library_helper_callable(helper, cancellation)?;
 
-        self.concrete_codegen_callable(callable, [], cancellation)
+        self.concrete_codegen_callable(callable, cancellation)
     }
 
     pub(in crate::compilation) fn standard_library_helper_callable(

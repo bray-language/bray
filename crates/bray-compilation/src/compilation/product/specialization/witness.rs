@@ -1,186 +1,20 @@
-use std::collections::BTreeMap;
-
 use bray_codegen::CodegenImplementationWitness;
-use bray_symbols::{
-    AnySymbolId, ConstraintChoice, ConstraintReference, GenericOwnerId, GenericSubstitutionId,
-    ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    SatisfiedConstraint, SelfTypeContext,
-};
+use bray_symbols::{ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection};
 
-use super::instance::ConcreteCodegenInstance;
-use super::kept::ProvidedRequirement;
+use super::instance::ContextualSelfWitness;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
-use crate::compilation::implementation::implementation_instance_requirement;
-use crate::compilation::product::realization::{
-    substitute_contextual_self, substitute_contextual_self_in_application, substitute_contextual_self_in_substitution,
-};
-use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
-use crate::fact::{CancellationToken, FactQueryError};
-
-/// What satisfies one trait constraint of a concrete instance.
-struct CodegenConstraintChoice {
-    constraint: ConstraintReference,
-    witness: ImplementationInstanceId,
-    /// Whether the substitution of the instance states it.
-    is_stated: bool,
-}
+use crate::fact::CancellationToken;
 
 impl Compilation {
-    pub(in crate::compilation::product) fn concrete_codegen_matching_witness(
-        &self,
-        witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-        requirement: ImplementationRequirementKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<ImplementationInstanceId>, CodegenPreparationError> {
-        for witness in witnesses {
-            // The header of an implementation has its integers as written.
-            if requirement == self.provided_codegen_requirement(witness, cancellation)?.realized {
-                return Ok(Some(witness));
-            }
-        }
-
-        Ok(None)
-    }
-
-    fn provided_codegen_requirement(
-        &self,
-        witness: ImplementationInstanceId,
-        cancellation: &CancellationToken,
-    ) -> Result<ProvidedRequirement, CodegenPreparationError> {
-        self.state.codegen_selections.provided(witness, || {
-            let binding_context = self.binding_context(cancellation)?;
-            let written = implementation_instance_requirement(&binding_context, witness)?;
-            let realized = self.realize_codegen_requirement(written)?;
-
-            Ok(ProvidedRequirement { written, realized })
-        })
-    }
-
-    pub(in crate::compilation::product) fn concrete_codegen_forwarded_constraint_witnesses(
-        &self,
-        owner: &ConcreteCodegenInstance,
-        symbol: AnySymbolId,
-        substitution: GenericSubstitutionId,
-        direct_witnesses: &[ImplementationInstanceId],
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let available = direct_witnesses
-            .iter()
-            .chain(owner.implementation_witnesses())
-            .copied()
-            .collect::<Vec<_>>();
-
-        self.concrete_codegen_callable_witnesses(symbol, substitution, &available, cancellation)
-    }
-
-    /// Returns the implementations that satisfy the trait constraints of a callable and of the type or implementation
-    /// that contains it.
-    pub(in crate::compilation::product) fn concrete_codegen_callable_witnesses(
-        &self,
-        symbol: AnySymbolId,
-        substitution: GenericSubstitutionId,
-        available: &[ImplementationInstanceId],
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let mut forwarded = Vec::new();
-
-        // A member also dispatches through the constraints of the type or the implementation that contains it.
-        for declaration in self.constrained_declarations(symbol, cancellation)? {
-            forwarded.extend(self.concrete_codegen_constraint_witnesses(
-                declaration,
-                substitution,
-                available,
-                cancellation,
-            )?);
-        }
-
-        Ok(forwarded)
-    }
-
-    /// Adds what the use of a trait member hands over for the conditions of the trait and of the member about `Self`.
-    /// `implementation` is the one that the use reaches, and `witnesses` already has what its own constraints need.
-    pub(in crate::compilation::product) fn add_trait_member_witnesses(
-        &self,
-        witnesses: &mut Vec<ImplementationInstanceId>,
-        owner: &ConcreteCodegenInstance,
-        (member, substitution): (AnySymbolId, GenericSubstitutionId),
-        implementation: ImplementationInstanceId,
-        cancellation: &CancellationToken,
-    ) -> Result<(), CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-        let instance = values.implementation_instance_data(implementation);
-        let conditions = self.trait_condition_implementations(instance.definition(), cancellation)?;
-
-        witnesses.extend(self.concrete_codegen_demand_witnesses(&conditions, Some(instance.substitution()), None)?);
-
-        // Most members have no conditions of their own, and working out what `Self` stands for takes long.
-        if let Some(declaration) = GenericOwnerId::try_new(member)
-            && !self
-                .constraint_requirements(declaration, substitution, cancellation)?
-                .value()
-                .is_empty()
-        {
-            let requirement = self.provided_codegen_requirement(implementation, cancellation)?.written;
-            let definition = values.trait_application_data(requirement.trait_application()).definition();
-            let available = [witnesses.as_slice(), owner.implementation_witnesses()].concat();
-
-            let contextual_self = self.codegen_trait_self(
-                SelfTypeContext::Trait(definition),
-                requirement,
-                Some(substitution),
-                &available,
-                cancellation,
-            )?;
-
-            let choices = self.concrete_codegen_constraint_choices(
-                declaration,
-                substitution,
-                Some(contextual_self),
-                &available,
-                cancellation,
-            )?;
-
-            witnesses.extend(choices.into_iter().map(|choice| choice.witness));
-        }
-
-        self.add_private_codegen_witnesses(witnesses, owner, cancellation)
-    }
-
-    /// Returns the implementations that satisfy the trait constraints of an implementation. The `available` ones are
-    /// those of the code that uses it, because this package can't select an implementation that another one keeps.
-    pub(in crate::compilation::product) fn concrete_codegen_implementation_constraint_witnesses(
-        &self,
-        implementation: ImplementationInstanceId,
-        available: &[ImplementationInstanceId],
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-
-        let instance = values.implementation_instance_data(implementation);
-
-        let owner = GenericOwnerId::try_new(instance.definition().into_any()).ok_or_else(|| {
-            ProductQueryFailure::missing(
-                ProductQueryContext::Implementation(implementation),
-                ProductDataKind::GenericOwner,
-            )
-        })?;
-
-        self.concrete_codegen_constraint_witnesses(owner, instance.substitution(), available, cancellation)
-    }
-
     /// Replaces the associated types in a requirement, such as `[i32; 3](Iterable).Cursor`, with the types that the
-    /// available implementations and the declared ones give them.
+    /// implementations give them.
     pub(in crate::compilation::product) fn normalize_codegen_requirement(
         &self,
-        available: &[ImplementationInstanceId],
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationRequirementKey, CodegenPreparationError> {
-        let context = self
-            .checker_context(cancellation)?
-            .with_implementation_witnesses(available.iter().copied());
-
+        let context = self.checker_context(cancellation)?;
         let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
 
         let subject = normalizer
@@ -200,283 +34,47 @@ impl Compilation {
         Ok(ImplementationRequirementKey::new(subject, application))
     }
 
-    pub(in crate::compilation::product) fn concrete_codegen_requirement_witness(
+    /// Returns the implementation that a requirement without open types states, or the one that this package selects.
+    pub(in crate::compilation::product) fn codegen_implementation(
         &self,
-        available: impl IntoIterator<Item = ImplementationInstanceId>,
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
-        let available = available.into_iter().collect::<Vec<_>>();
-        let requirement = self.normalize_codegen_requirement(&available, requirement, cancellation)?;
-        let realized = self.realize_codegen_requirement(requirement)?;
-
-        if let Some(witness) = self.concrete_codegen_matching_witness(available, realized, cancellation)? {
-            return Ok(witness);
-        }
-
-        // Selection matches implementation headers as they are written, so it takes the requirement as written too.
-
+        let requirement = self.normalize_codegen_requirement(requirement, cancellation)?;
         let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
         if selection.diagnostics().has_errors() {
             return Err(CodegenPreparationError::Diagnostics(selection.diagnostics().clone()));
         }
 
-        let ImplementationSelection::Selected(witness) = selection.value() else {
+        let ImplementationSelection::Selected(implementation) = selection.value() else {
             panic!(
-                "product ImplementationSelectionMismatch construction failed: requirement={:?}, actual={:?}",
-                requirement,
+                "a checked requirement selects an implementation: {requirement:?}, actual: {:?}",
                 selection.value()
             );
         };
 
-        self.realize_codegen_witness(*witness)
+        self.realize_codegen_witness(*implementation)
     }
 
-    /// Returns the implementations that satisfy the trait constraints of a declaration. Those that the substitution
-    /// states come first, then the `available` ones, and then the ones that this package selects.
-    pub(in crate::compilation::product) fn concrete_codegen_constraint_witnesses(
+    /// Returns the implementation that gives the code of a trait its `Self`, with its identity.
+    pub(in crate::compilation::product) fn contextual_self_witness(
         &self,
-        owner: GenericOwnerId,
-        substitution: GenericSubstitutionId,
-        available: &[ImplementationInstanceId],
+        implementation: ImplementationInstanceId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let witnesses = self.concrete_codegen_constraint_choices(owner, substitution, None, available, cancellation)?;
+    ) -> Result<ContextualSelfWitness, CodegenPreparationError> {
+        let implementation = self.realize_codegen_witness(implementation)?;
+        let data = self.semantic_value_store()?.implementation_instance_data(implementation);
 
-        Ok(witnesses.into_iter().map(|choice| choice.witness).collect())
-    }
+        let definition =
+            self.portable_codegen_symbol_key(&self.binding_context(cancellation)?, data.definition().into_any())?;
 
-    /// Adds the implementations that the conditions of `witnesses` need and that only the caller knows, so it hands them
-    /// over with the call. No substitution states those for a condition about the `Self` of a trait. What this package
-    /// selects anyway stays out, because the same function would otherwise have several identities.
-    pub(super) fn add_private_codegen_witnesses(
-        &self,
-        witnesses: &mut Vec<ImplementationInstanceId>,
-        owner: &ConcreteCodegenInstance,
-        cancellation: &CancellationToken,
-    ) -> Result<(), CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-        let available = [witnesses.as_slice(), owner.implementation_witnesses()].concat();
-        let mut pending = witnesses.clone();
-        let mut visited = hashbrown::HashSet::new();
+        let specialization = self.codegen_specialization(data.substitution())?;
 
-        while let Some(witness) = pending.pop() {
-            if !visited.insert(witness) {
-                continue;
-            }
+        let identity = CodegenImplementationWitness::try_new(definition, specialization)
+            .expect("the key of an implementation names an implementation");
 
-            let instance = values.implementation_instance_data(witness);
-
-            let declaration = GenericOwnerId::try_new(instance.definition().into_any())
-                .expect("an implementation is a generic declaration");
-
-            for CodegenConstraintChoice { witness: needed, is_stated, .. } in self.concrete_codegen_constraint_choices(
-                declaration,
-                instance.substitution(),
-                None,
-                &available,
-                cancellation,
-            )? {
-                if !is_stated && !witnesses.contains(&needed) && !self.selects_codegen_witness(needed, cancellation)? {
-                    witnesses.push(needed);
-                }
-
-                pending.push(needed);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Returns how a type states that an implementation satisfies one of its constraints, or nothing where the current
-    /// package selects the same. The types of imported code leave out the same choices.
-    pub(in crate::compilation::product) fn codegen_witness_choice(
-        &self,
-        witness: ImplementationInstanceId,
-        available: &[ImplementationInstanceId],
-        cancellation: &CancellationToken,
-    ) -> Result<Option<ConstraintChoice>, CodegenPreparationError> {
-        let instance = self.semantic_value_store()?.implementation_instance_data(witness);
-        let implementation = instance.definition();
-
-        let declaration =
-            GenericOwnerId::try_new(implementation.into_any()).expect("an implementation is a generic declaration");
-
-        let mut nested = Vec::new();
-
-        for choice in self.concrete_codegen_constraint_choices(
-            declaration,
-            instance.substitution(),
-            None,
-            available,
-            cancellation,
-        )? {
-            if let Some(stated) = self.codegen_witness_choice(choice.witness, available, cancellation)? {
-                nested.push(SatisfiedConstraint::new(choice.constraint, stated));
-            }
-        }
-
-        // Every implementation that participates in this package has a trait here.
-        let is_own = self
-            .implemented_traits(cancellation)?
-            .value()
-            .trait_of(implementation)
-            .is_some();
-
-        Ok((!is_own || !nested.is_empty()).then(|| ConstraintChoice::Implementation {
-            implementation,
-            nested: nested.into(),
-            is_own,
-        }))
-    }
-
-    /// Returns whether this package selects an implementation for what it provides.
-    fn selects_codegen_witness(
-        &self,
-        witness: ImplementationInstanceId,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, CodegenPreparationError> {
-        let requirement = self.provided_codegen_requirement(witness, cancellation)?.written;
-        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
-
-        match selection.value() {
-            ImplementationSelection::Selected(selected) => Ok(self.realize_codegen_witness(*selected)? == witness),
-            _ => Ok(false),
-        }
-    }
-
-    /// Returns the implementation for each trait constraint of a declaration.
-    fn concrete_codegen_constraint_choices(
-        &self,
-        owner: GenericOwnerId,
-        substitution: GenericSubstitutionId,
-        contextual_self: Option<GenericSubstitutionId>,
-        available: &[ImplementationInstanceId],
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<CodegenConstraintChoice>, CodegenPreparationError> {
-        let (requirements, diagnostics) = self.constraint_requirements(owner, substitution, cancellation)?.into_parts();
-
-        if diagnostics.has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(diagnostics));
-        }
-
-        let values = self.semantic_value_store()?;
-        let data = values.generic_substitution_data(substitution);
-
-        requirements
-            .into_iter()
-            .map(|requirement| {
-                let constraint = ConstraintReference::new(owner, requirement.position);
-
-                let (witness, is_stated) = match data.choice(&constraint) {
-                    Some(ConstraintChoice::Implementation { implementation, nested, .. }) => {
-                        let instance = self.stated_implementation_instance(
-                            *implementation,
-                            nested,
-                            requirement.required,
-                            cancellation,
-                        )?;
-
-                        (self.realize_codegen_witness(instance)?, true)
-                    }
-                    Some(choice @ ConstraintChoice::Constraint { .. }) => {
-                        panic!("a concrete instance names the implementations of its constraints: {choice:?}")
-                    }
-                    None => {
-                        let required = ImplementationRequirementKey::new(
-                            substitute_contextual_self(values, requirement.required.subject(), contextual_self)?,
-                            substitute_contextual_self_in_application(
-                                values,
-                                requirement.required.trait_application(),
-                                contextual_self,
-                            )?,
-                        );
-
-                        let witness = self.concrete_codegen_requirement_witness(
-                            available.iter().copied(),
-                            required,
-                            cancellation,
-                        )?;
-
-                        (witness, false)
-                    }
-                };
-
-                Ok(CodegenConstraintChoice { constraint, witness, is_stated })
-            })
-            .collect()
-    }
-
-    pub(super) fn concrete_codegen_demand_witnesses(
-        &self,
-        witnesses: &[ImplementationInstanceId],
-        owner_substitution: Option<GenericSubstitutionId>,
-        contextual_self: Option<GenericSubstitutionId>,
-    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-
-        witnesses
-            .iter()
-            .map(|witness| -> Result<_, CodegenPreparationError> {
-                let data = values.implementation_instance_data(*witness);
-
-                let substitution = match owner_substitution {
-                    Some(owner) => values
-                        .substitute_generic_substitution(data.substitution(), owner)
-                        .map_err(FactQueryError::SemanticValueStore)?,
-                    None => data.substitution(),
-                };
-
-                let substitution = substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
-
-                let substitution = self.realize_codegen_substitution(substitution)?;
-
-                values
-                    .intern_implementation_instance(ImplementationInstanceData::new(data.definition(), substitution))
-                    .map_err(|error| FactQueryError::SemanticValueStore(error).into())
-            })
-            .collect()
-    }
-
-    pub(in crate::compilation::product) fn concrete_codegen_witnesses(
-        &self,
-        witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<(CodegenImplementationWitness, ImplementationInstanceId)>, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-        let binding_context = self.binding_context(cancellation)?;
-        let mut concrete = BTreeMap::new();
-
-        for witness in witnesses {
-            let witness = self.realize_codegen_witness(witness)?;
-            let data = values.implementation_instance_data(witness);
-
-            let definition = self.portable_codegen_symbol_key(&binding_context, data.definition().into_any())?;
-
-            let specialization = self.codegen_specialization(data.substitution())?;
-
-            let identity =
-                CodegenImplementationWitness::try_new(definition.clone(), specialization).unwrap_or_else(|| {
-                    let actual = definition.kind();
-
-                    panic!(
-                        "implementation witness requires an implementation key: key={definition:?}, actual={actual:?}"
-                    );
-                });
-
-            match concrete.insert(identity.clone(), witness) {
-                Some(existing) if existing != witness => {
-                    panic!(
-                        "product ConflictingImplementationWitness construction failed: identity={:?}, existing={:?}, actual={:?}",
-                        identity, existing, witness
-                    );
-                }
-                Some(_) | None => {}
-            }
-        }
-
-        Ok(concrete.into_iter().collect())
+        Ok((identity, implementation))
     }
 }
 

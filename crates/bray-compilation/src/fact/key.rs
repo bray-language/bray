@@ -222,7 +222,6 @@ pub(crate) struct ConstantInstanceQueryKey {
 pub(crate) struct ConstantCallQueryKey {
     invocation: bray_checker::ConstantCallTarget,
     selected_implementation: Option<ImplementationInstanceId>,
-    implementation_witnesses: Arc<[ImplementationInstanceId]>,
     arguments: Arc<[ConstantValueId]>,
     memory: Option<ConstantValueId>,
     result_type: TypeId,
@@ -258,7 +257,6 @@ impl IterationSourceQueryKey {
 pub(crate) struct ConstantCallDependencyKey {
     invocation: bray_checker::ConstantCallTarget,
     selected_implementation: Option<ImplementationInstanceId>,
-    implementation_witnesses: Arc<[ImplementationInstanceId]>,
     arguments: Arc<[ConstantValueId]>,
     memory: Option<ConstantValueId>,
     result_type: TypeId,
@@ -278,7 +276,6 @@ impl ConstantCallQueryKey {
         Self {
             invocation,
             selected_implementation,
-            implementation_witnesses: bray_base::shared_slice(selected_implementation),
             arguments: arguments.into(),
             memory: None,
             result_type,
@@ -287,16 +284,6 @@ impl ConstantCallQueryKey {
             observation: false,
             checked_caller: false,
         }
-    }
-
-    pub(crate) fn with_implementation_witnesses(mut self, witnesses: &[ImplementationInstanceId]) -> Self {
-        self.implementation_witnesses = Arc::from(witnesses);
-
-        self
-    }
-
-    pub(crate) fn implementation_witnesses(&self) -> &[ImplementationInstanceId] {
-        &self.implementation_witnesses
     }
 
     pub(crate) fn with_observation(mut self, observation: bool) -> Self {
@@ -358,7 +345,6 @@ impl ConstantCallQueryKey {
             invocation: self.invocation.clone(),
             observation: self.observation,
             selected_implementation: self.selected_implementation,
-            implementation_witnesses: Arc::clone(&self.implementation_witnesses),
             arguments: Arc::clone(&self.arguments),
             memory: self.memory,
             result_type: self.result_type,

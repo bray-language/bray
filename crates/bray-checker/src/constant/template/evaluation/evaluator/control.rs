@@ -8,7 +8,10 @@ use bray_bound_tree::{
     CheckedTemplateShortCircuitKind,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId, TypeId};
+use bray_symbols::{
+    ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId, SemanticValueStore,
+    SemanticValueStoreError, TypeId,
+};
 use std::collections::BTreeSet;
 
 pub(in crate::constant::template::evaluation) struct TemplateEvaluator<'evaluation, C>
@@ -20,9 +23,7 @@ where
     pub(in crate::constant::template::evaluation) substitution: Option<GenericSubstitutionId>,
     pub(in crate::constant::template::evaluation) selected_implementation:
         Option<bray_symbols::ImplementationInstanceId>,
-    pub(in crate::constant::template::evaluation) implementation_witnesses:
-        &'evaluation [bray_symbols::ImplementationInstanceId],
-    pub(in crate::constant::template::evaluation) contextual_self: Option<(bray_symbols::SelfTypeContext, TypeId)>,
+    pub(in crate::constant::template::evaluation) contextual_self: Option<GenericSubstitutionId>,
     pub(in crate::constant::template::evaluation) arguments: &'evaluation [ConstantValueId],
     /// The variables of the callers, when an argument has a place in them.
     pub(in crate::constant::template::evaluation) memory: Option<ConstantValueId>,
@@ -62,7 +63,6 @@ where
             template,
             substitution,
             selected_implementation: None,
-            implementation_witnesses: &[],
             contextual_self: None,
             arguments: &[],
             memory: None,
@@ -83,48 +83,14 @@ where
 
     pub(in crate::constant::template::evaluation) fn bind_implementation_self(
         &mut self,
-        symbol: bray_symbols::AnySymbolId,
-        witness: Option<bray_symbols::ImplementationInstanceId>,
+        declaration: bray_symbols::AnySymbolId,
+        implementation: Option<bray_symbols::ImplementationInstanceId>,
     ) -> Result<(), TemplateEvaluationFailure> {
-        if let Some(witness) = witness
-            && let Some(context) = self
-                .context
-                .enclosing_self_type_context(symbol)
-                .map_err(|error| self.record_query_failure(error))?
-        {
-            let implementation = self.context.semantic_values().implementation_instance_data(witness);
-
-            let subject = self
-                .context
-                .implementation_subject_type(implementation.definition())
+        if let Some(implementation) = implementation {
+            self.contextual_self = self
+                .resolver
+                .implementation_self(declaration, implementation)
                 .map_err(|error| self.record_query_failure(error))?;
-
-            self.diagnostics.extend(subject.diagnostics().iter().cloned());
-
-            let subject = self
-                .context
-                .semantic_values()
-                .substitute_type(*subject.value(), implementation.substitution())
-                .expect("selected implementation retains its subject arguments");
-
-            self.contextual_self = Some((context, subject));
-        }
-
-        Ok(())
-    }
-
-    /// Makes `Self` in the code of a trait stand for the type that the code runs for.
-    pub(in crate::constant::template::evaluation) fn bind_code_self(
-        &mut self,
-        code: &bray_symbols::ConstantCode,
-    ) -> Result<(), TemplateEvaluationFailure> {
-        if let Some(subject) = code.subject {
-            let context = self
-                .context
-                .enclosing_self_type_context(code.owner)
-                .map_err(|error| self.record_query_failure(error))?;
-
-            self.contextual_self = context.map(|context| (context, subject));
         }
 
         Ok(())
@@ -138,19 +104,7 @@ where
         &mut self,
         ty: TypeId,
     ) -> Result<TypeId, TemplateEvaluationFailure> {
-        let ty = self.substitution.map_or(ty, |substitution| {
-            self.context
-                .semantic_values()
-                .substitute_type(ty, substitution)
-                .expect("checked evaluation retains a valid type substitution")
-        });
-
-        let ty = self.contextual_self.map_or(ty, |(context, subject)| {
-            self.context
-                .semantic_values()
-                .substitute_contextual_self(ty, context, subject)
-                .expect("selected constant retains its Self binding")
-        });
+        let ty = self.substituted(ty, SemanticValueStore::substitute_type);
 
         let normalized = self.types.normalize_type(ty);
 
@@ -169,38 +123,31 @@ where
         &self,
         term: bray_symbols::ConstantTermId,
     ) -> bray_symbols::ConstantTermId {
-        let term = self.substitution.map_or(term, |substitution| {
-            self.context
-                .semantic_values()
-                .substitute_constant_term(term, substitution)
-                .expect("checked evaluation retains a valid constant substitution")
-        });
-
-        self.contextual_self.map_or(term, |(context, subject)| {
-            self.context
-                .semantic_values()
-                .substitute_contextual_self_in_constant_term(term, context, subject)
-                .expect("selected constant term retains its Self binding")
-        })
+        self.substituted(term, SemanticValueStore::substitute_constant_term)
     }
 
     pub(in crate::constant::template::evaluation) fn substitute_arguments(
         &self,
         arguments: GenericSubstitutionId,
     ) -> GenericSubstitutionId {
-        let arguments = self.substitution.map_or(arguments, |substitution| {
-            self.context
-                .semantic_values()
-                .substitute_generic_substitution(arguments, substitution)
-                .expect("checked evaluation retains valid generic arguments")
-        });
+        self.substituted(arguments, SemanticValueStore::substitute_generic_substitution)
+    }
 
-        self.contextual_self.map_or(arguments, |(context, subject)| {
-            self.context
-                .semantic_values()
-                .substitute_contextual_self_in_substitution(arguments, context, subject)
-                .expect("selected call arguments retain their Self binding")
-        })
+    /// Replaces the generic parameters of the template, and then `Self`.
+    fn substituted<T>(
+        &self,
+        value: T,
+        substitute: impl Fn(&SemanticValueStore, T, GenericSubstitutionId) -> Result<T, SemanticValueStoreError>,
+    ) -> T {
+        let values = self.context.semantic_values();
+
+        [self.substitution, self.contextual_self]
+            .into_iter()
+            .flatten()
+            .fold(value, |value, substitution| {
+                substitute(values, value, substitution)
+                    .expect("a checked template takes the arguments of its declaration")
+            })
     }
 
     pub(in crate::constant::template::evaluation) fn evaluate_generic_inputs(
@@ -404,7 +351,7 @@ where
                 let lambda = bray_symbols::ConstantCode {
                     ty,
                     substitution: self.substitute_arguments(lambda.substitution),
-                    subject: lambda.subject.map(|subject| self.instantiate_type(subject)).transpose()?,
+                    trait_self: lambda.trait_self.map(|trait_self| self.substitute_arguments(trait_self)),
                     ..*lambda
                 };
 
@@ -421,7 +368,6 @@ where
                 state_inputs,
                 memory,
                 dispatch,
-                implementation_witnesses,
             } => self.evaluate_call(
                 owner,
                 state_inputs.as_deref(),
@@ -431,7 +377,6 @@ where
                 arguments,
                 ordinals,
                 dispatch.as_ref(),
-                implementation_witnesses,
                 ty,
             ),
             CheckedTemplateOperation::Convert { value, target } => {

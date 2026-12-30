@@ -277,11 +277,10 @@ fn decode_term(
         ConstantTermData::Typed { term, ty } => {
             let condition = decode_part(values, *term, inputs, parts)?;
 
-            if let K::Call(callable, implementation, witnesses, operands, _) = condition.kind() {
+            if let K::Call(callable, implementation, operands, _) = condition.kind() {
                 ExecutionCondition::new(K::Call(
                     *callable,
                     *implementation,
-                    Arc::clone(witnesses),
                     operands.clone(),
                     Some(ExecutionCallResult::new(values, *ty)),
                 ))
@@ -432,37 +431,26 @@ fn decode_term(
                 decode_part(values, *right, inputs, parts)?,
             ],
         ),
-        ConstantTermData::Call {
-            callable,
-            arguments,
-            implementation,
-            implementation_witnesses,
-        } => ExecutionCondition::call(
+        ConstantTermData::Call { callable, arguments, implementation } => ExecutionCondition::call(
             *values.callable_instance_data(*callable),
             *implementation,
-            implementation_witnesses.iter().copied(),
             arguments
                 .iter()
                 .map(|argument| decode_part(values, *argument, inputs, parts))
                 .collect::<Result<_, _>>()?,
             None,
         ),
-        ConstantTermData::DefaultValue {
-            provider,
-            substitution,
-            implementation,
-            implementation_witnesses,
-            arguments,
-        } => ExecutionCondition::call(
-            ExecutionCallee::Default(*provider, *substitution),
-            *implementation,
-            implementation_witnesses.iter().copied(),
-            arguments
-                .iter()
-                .map(|argument| decode_part(values, *argument, inputs, parts))
-                .collect::<Result<_, _>>()?,
-            None,
-        ),
+        ConstantTermData::DefaultValue { provider, substitution, implementation, arguments } => {
+            ExecutionCondition::call(
+                ExecutionCallee::Default(*provider, *substitution),
+                *implementation,
+                arguments
+                    .iter()
+                    .map(|argument| decode_part(values, *argument, inputs, parts))
+                    .collect::<Result<_, _>>()?,
+                None,
+            )
+        }
         ConstantTermData::PredicateCall { predicate, arguments } => ExecutionCondition::predicate(
             *predicate,
             arguments

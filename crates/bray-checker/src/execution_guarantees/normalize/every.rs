@@ -144,7 +144,7 @@ where
     let end = array_length(values, source_type, returned.ty).unwrap_or_else(|| {
         let sequence = sequence.descriptor(ExecutionDescriptorKind::Reference);
 
-        ExecutionCondition::call(length, None, [], vec![sequence], Some(returned))
+        ExecutionCondition::call(length, None, vec![sequence], Some(returned))
     });
 
     let element = sequence.element(variable.clone());

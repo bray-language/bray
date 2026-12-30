@@ -635,7 +635,6 @@ mod tests {
                     terms.push(InterfaceConstantTerm::Call {
                         callable: InterfaceCallableInstanceId::new(0),
                         implementation: Some(CallImplementation::Required((InterfaceTypeId::new(0), application))),
-                        implementation_witnesses: [].into(),
                         arguments: [].into(),
                     });
                 }

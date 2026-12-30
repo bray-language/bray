@@ -41,13 +41,9 @@ impl ExecutionCondition {
             K::Discriminant(value) => map(value).discriminant(),
             K::Descriptor(kind, value) => map(value).descriptor(*kind),
             K::ValueAlias(left, right) => Self::value_alias(map(left), map(right)),
-            K::Call(callable, implementation, witnesses, operands, returned) => Self::call(
-                *callable,
-                *implementation,
-                witnesses.iter().copied(),
-                operands.iter().map(&mut map).collect(),
-                *returned,
-            ),
+            K::Call(callable, implementation, operands, returned) => {
+                Self::call(*callable, *implementation, operands.iter().map(&mut map).collect(), *returned)
+            }
             K::Predicate(predicate, operands) => Self::predicate(*predicate, operands.iter().map(&mut map).collect()),
             K::Trusted(value) => self.map_wrapped_child(value, &mut map, K::Trusted),
             K::Borrowed(value) => map(value).borrowed(),
@@ -145,7 +141,7 @@ impl ExecutionCondition {
             K::Element(..) | K::Slice { .. } | K::Updated { .. } => {
                 components.insert(bray_bound_tree::StorageProjection::AnyElement);
             }
-            K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
+            K::Call(_, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
             K::BodyValue(_, ty) | K::BodyOwner(_, ty) | K::Position(super::ConditionPosition { ty, .. }) => {
                 types.insert(*ty);
             }
@@ -206,7 +202,7 @@ impl super::ExecutionConditionKind {
             | K::Present(value)
             | K::Repeated(value)
             | K::Entry { condition: value, .. } => (Some(value), None, &[][..], &[][..]),
-            K::Operation(_, operands) | K::Predicate(_, operands) | K::Call(_, _, _, operands, _) => {
+            K::Operation(_, operands) | K::Predicate(_, operands) | K::Call(_, _, operands, _) => {
                 (None, None, operands.as_ref(), &[][..])
             }
             K::Boolean(_)

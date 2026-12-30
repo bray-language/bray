@@ -114,7 +114,7 @@ impl Compilation {
         reference: &StaticReferenceSelection,
         cancellation: &CancellationToken,
     ) -> Result<[u8; 32], CodegenPreparationError> {
-        let (selected, _, _) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
+        let (selected, _) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
 
         let mut hasher = StableDigestHasher::new();
 
@@ -165,7 +165,7 @@ impl Compilation {
 
                 let contract = self.native_static_contract(reference, cancellation)?;
 
-                let (selected, _, _) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
+                let (selected, _) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
 
                 let template = self.static_instance_template(reference.template().declaration())?;
 

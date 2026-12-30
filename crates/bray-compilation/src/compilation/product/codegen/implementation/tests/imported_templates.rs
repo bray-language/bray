@@ -280,13 +280,18 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
-    // The wrapper member dispatches through `S: Source`, so its instance carries that witness.
+    // The wrapper member dispatches through `S: Source`, so the identity of its instance names what satisfies that.
     let reachability = compilation
         .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     assert!(reachability.graph().instances().iter().any(|instance| {
-        matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)) && instance.key().witnesses().len() == 2
+        matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
+            && matches!(
+                instance.key().specialization(),
+                CodegenSpecialization::Generic(arguments)
+                    if matches!(arguments.last(), Some(CodegenGenericArgument::Choices(_)))
+            )
     }));
 
     realize_codegen_mappings(&compilation, &reachability);

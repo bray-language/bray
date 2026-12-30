@@ -2,7 +2,7 @@ use super::super::super::specialization::ConcreteCodegenInstance;
 use super::super::support::invocation_signature;
 use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::{CodegenPreparationError, Compilation};
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::CancellationToken;
 use bray_base::StableDigestHasher;
 use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping};
 use bray_ir::{MirPredicateReference, MirUnit, MirUnitId, MirUnitKey};
@@ -22,7 +22,7 @@ impl Compilation {
                 if let bray_ir::MirOperationKind::Call(call) = operation
                     && let Some(requirement) = call.trait_dispatch()
                 {
-                    return self.dispatched_clause(owner, (*callable, *ordinal), call, requirement, cancellation);
+                    return self.dispatched_clause(owner, (*callable, *ordinal), requirement, cancellation);
                 }
 
                 // A body that checks its own postconditions passes on the implementation that it runs for, which gives a
@@ -49,14 +49,7 @@ impl Compilation {
                 )
             }
             MirPredicateReference::Condition { condition, input_types } => {
-                let values = self.semantic_value_store()?;
-
-                let condition = match owner.substitution() {
-                    Some(substitution) => values
-                        .substitute_constant_term(*condition, substitution)
-                        .map_err(FactQueryError::SemanticValueStore)?,
-                    None => *condition,
-                };
+                let condition = self.instance_arguments(owner, cancellation)?.constant_term(*condition)?;
 
                 let types = input_types
                     .iter()
@@ -71,77 +64,26 @@ impl Compilation {
                     cancellation,
                 )?;
 
-                return Ok(ConcreteCodegenInstance::closed_helper(owner, MirUnitKey::Predicate(key))
-                    .expect("closed predicate retains its established witness context"));
+                return Ok(ConcreteCodegenInstance::closed_helper(owner, MirUnitKey::Predicate(key)));
             }
             MirPredicateReference::Predicate(predicate) => {
-                let values = self.semantic_value_store()?;
-
-                let mut predicate = *predicate;
-
-                if let Some(parent) = owner.substitution() {
-                    predicate = values
-                        .substitute_value(&predicate, parent)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-                }
-
-                let mut used = None;
+                let mut predicate = self.instance_arguments(owner, cancellation)?.predicate(*predicate)?;
+                let mut contextual_self = None;
 
                 if let Some(requirement) = predicate.requirement() {
-                    let requirement = match self.codegen_instance_contextual_self(owner, cancellation)? {
-                        Some(contextual_self) => {
-                            predicate = values
-                                .substitute_value(&predicate, contextual_self)
-                                .map_err(FactQueryError::SemanticValueStore)?;
-
-                            predicate.requirement().expect("substitution keeps the requirement")
-                        }
-                        None => requirement,
-                    };
-
-                    let member = (predicate.definition().into_any(), predicate.substitution());
-
-                    let witness = self.concrete_codegen_requirement_witness(
-                        owner.implementation_witnesses().iter().copied(),
-                        requirement,
-                        cancellation,
-                    )?;
+                    let implementation = self.codegen_implementation(requirement, cancellation)?;
 
                     predicate = self
-                        .implemented_predicate(predicate, witness, cancellation)?
+                        .implemented_predicate(predicate, implementation, cancellation)?
                         .expect("a checked implementation has the predicates of its trait");
 
-                    used = Some((witness, member));
+                    // The body of a trait's own predicate speaks of the type that the implementation is for.
+                    if matches!(predicate.definition(), PredicateDefinitionSymbolId::TraitMember(_)) {
+                        contextual_self = Some(self.contextual_self_witness(implementation, cancellation)?);
+                    }
                 }
 
                 let substitution = self.realize_codegen_substitution(predicate.substitution())?;
-                let declaration = values.generic_substitution_data(substitution).owner();
-
-                let mut witnesses = self.concrete_codegen_constraint_witnesses(
-                    declaration,
-                    substitution,
-                    owner.implementation_witnesses(),
-                    cancellation,
-                )?;
-
-                if let Some((implementation, member)) = used {
-                    witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(
-                        implementation,
-                        owner.implementation_witnesses(),
-                        cancellation,
-                    )?);
-
-                    witnesses.push(implementation);
-
-                    self.add_trait_member_witnesses(&mut witnesses, owner, member, implementation, cancellation)?;
-                }
-
-                // The body of a trait's own predicate speaks of the type that the implementation is for.
-                let contextual_self_witness = used
-                    .map(|(implementation, _)| implementation)
-                    .filter(|_| matches!(predicate.definition(), PredicateDefinitionSymbolId::TraitMember(_)));
-
-                let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
                 let reference = MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
                     predicate.definition(),
@@ -155,8 +97,7 @@ impl Compilation {
                     MirUnitKey::Predicate(key),
                     substitution,
                     specialization,
-                    &witnesses,
-                    contextual_self_witness,
+                    contextual_self,
                     owner.key().target().clone(),
                 ));
             }
@@ -164,8 +105,7 @@ impl Compilation {
 
         let key = self.predicate_key(reference, context.key().specialization(), cancellation)?;
 
-        Ok(ConcreteCodegenInstance::inherited_helper(&context, MirUnitKey::Predicate(key))
-            .expect("selected predicate inherits its established specialization"))
+        Ok(ConcreteCodegenInstance::inherited_helper(&context, MirUnitKey::Predicate(key)))
     }
 
     /// Returns the check of a condition of a trait member that a call dispatches to.
@@ -173,19 +113,14 @@ impl Compilation {
         &self,
         owner: &ConcreteCodegenInstance,
         (callable, ordinal): (bray_ir::MirCallableReference, bray_symbols::SymbolOrdinal),
-        call: &bray_ir::MirCall,
         requirement: bray_symbols::ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
-        let witnesses = call.witnesses().iter().map(|witness| witness.witness()).collect::<Vec<_>>();
+        let (instance, implementation) =
+            self.concrete_codegen_dispatched_declaration(owner, callable.instance(), requirement, cancellation)?;
 
-        let (instance, witnesses, implementation) = self.concrete_codegen_dispatched_declaration(
-            owner,
-            callable.instance(),
-            requirement,
-            &witnesses,
-            cancellation,
-        )?;
+        let substitution = self.realize_codegen_substitution(instance.substitution())?;
+        let instance = bray_symbols::CallableInstanceData::new(instance.definition(), substitution);
 
         let reference = MirPredicateReference::Clause {
             callable: bray_ir::MirCallableReference::new(instance, callable.abi()),
@@ -194,14 +129,12 @@ impl Compilation {
 
         let specialization = self.codegen_specialization(instance.substitution())?;
         let key = self.predicate_key(reference, &specialization, cancellation)?;
-        let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
         Ok(ConcreteCodegenInstance::specialized_helper(
             MirUnitKey::Predicate(key),
             instance.substitution(),
             specialization,
-            &witnesses,
-            Some(implementation),
+            Some(self.contextual_self_witness(implementation, cancellation)?),
             owner.key().target().clone(),
         ))
     }

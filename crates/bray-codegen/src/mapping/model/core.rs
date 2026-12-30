@@ -458,14 +458,12 @@ mod tests {
         let first_key = CodegenInstanceKey::new(
             mir.key().clone(),
             CodegenSpecialization::generic([CodegenGenericArgument::Type(CodegenValueKey::new([1; 32]))]),
-            [],
             mir.target().clone(),
         );
 
         let second_key = CodegenInstanceKey::new(
             mir.key().clone(),
             CodegenSpecialization::generic([CodegenGenericArgument::Type(CodegenValueKey::new([2; 32]))]),
-            [],
             mir.target().clone(),
         );
 
