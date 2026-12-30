@@ -336,22 +336,27 @@ fn awaited_call<'unit>(
 
     let (mut length, mut next) = (2, operations.next()?);
 
-    let future = match frame {
-        MirOperand::Value(future) => *future,
-        MirOperand::Move(slot) => match next.1.kind() {
-            MirOperationKind::Store {
-                kind: MirStoreKind::Initialize,
-                destination,
-                value: MirOperand::Value(future),
-            } if destination == slot && slot.projections().is_empty() => {
-                length += 1;
-                next = operations.next()?;
+    // Each expression that passes the future on moves it into a slot of its own.
+    let mut awaited = frame;
 
-                *future
-            }
+    let future = loop {
+        let slot = match awaited {
+            MirOperand::Value(future) => break *future,
+            MirOperand::Move(slot) if slot.projections().is_empty() => slot,
             _ => return None,
-        },
-        _ => return None,
+        };
+
+        let MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value } = next.1.kind() else {
+            return None;
+        };
+
+        if destination != slot {
+            return None;
+        }
+
+        awaited = value;
+        length += 1;
+        next = operations.next()?;
     };
 
     let mut discharged = None;

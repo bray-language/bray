@@ -342,20 +342,28 @@ fn a_found_element_is_not_checked_for_null() {
 #[ignore = "tier:native"]
 fn a_generic_function_waits_in_the_frame_of_its_caller() {
     // The caller owns a task while it waits. The frames stay apart only if the callee owns one as well.
-    for (element, value, frames) in [("u64", "7", 2), ("Task<u64>", "count().start()", 3)] {
+    // A future that several expressions pass on is still the one that the caller awaits.
+    for (element, awaited, frames) in [
+        ("u64", "trusted keep<u64>(7, wait)", 2),
+        ("u64", "trusted internal keep<u64>(7, wait)", 2),
+        ("Task<u64>", "trusted keep<Task<u64>>(count().start(), wait)", 3),
+    ] {
         let (backend, compilation) = codegen_compilation(source_request_with_runtime(
             &[&format!(
                 "
-                module app;
+                trusted module app;
 
                 callable Wait = async func();
+
+                public trusted predicate ready(wait: &Wait);
 
                 async func count() -> u64
                 {{
                     return 3;
                 }}
 
-                async func keep<T>(pos value: T, pos wait: Wait) -> T?
+                trusted async func keep<T>(pos value: T, pos wait: Wait) -> T?
+                    requires(trusted ready(&wait))
                 {{
                     let kept: T? = value;
 
@@ -365,9 +373,10 @@ fn a_generic_function_waits_in_the_frame_of_its_caller() {
                 }}
 
                 public async func run(pos wait: Wait)
+                    requires(trusted ready(&wait))
                 {{
                     let own: Task<u64> = count().start();
-                    let kept: ({element})? = await keep<{element}>({value}, wait);
+                    let kept: ({element})? = await {awaited};
                 }}
                 "
             )],
@@ -384,6 +393,6 @@ fn a_generic_function_waits_in_the_frame_of_its_caller() {
             .into_iter()
             .filter(|function| function.lines().next().is_some_and(|line| line.contains("@bray_resume_")));
 
-        assert_eq!(resumed.count(), frames, "{element}: {ir}");
+        assert_eq!(resumed.count(), frames, "{awaited}: {ir}");
     }
 }
