@@ -558,8 +558,48 @@ func exited_catch_does_not_handle_outer_cleanup()
     assert(core.atomic.load<usize, 1>(&FINALIZATIONS) == 213);
 }
 
+struct Nested
+{
+    mut number: &mut &mut i32;
+}
+
+/// Changes a number that lies behind several borrows in a row, also after a field, and reads it back.
+func several_borrows()
+{
+    let mut number: i32 = 1;
+    let mut inner = &mut number;
+    let mut middle = &mut inner;
+
+    let mut nested: Nested =
+    {
+        number = middle,
+    };
+
+    replace_nested(&mut nested);
+
+    assert(nested.number.*.* == 5);
+    assert(number == 5);
+}
+
+func replace_nested(pos nested: &mut Nested)
+{
+    nested.number.*.* = 2;
+    nested.number.*.* += 2;
+
+    let before = nested.number.*.*;
+
+    replace_behind(&mut nested.number, before + 1);
+}
+
+func replace_behind(pos place: &mut &mut &mut i32, pos value: i32)
+{
+    place.*.*.* = value;
+}
+
 async func main() -> i32
 {
+    several_borrows();
+
     reset();
     owned();
 

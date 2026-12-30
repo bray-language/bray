@@ -32,27 +32,27 @@ impl Lowerer<'_> {
         *target
     }
 
+    /// Follows the borrows between a place of `source_type` and what an access reaches, and returns the type of the place
+    /// that they lead to. A place that doesn't lead there through borrows stays as it is.
     pub(in crate::lowering) fn append_reached_dereference(
         &self,
         source_type: TypeId,
         reached_type: TypeId,
         projections: &mut Vec<MirProjection>,
     ) -> TypeId {
-        if source_type == reached_type {
-            return source_type;
+        let start = projections.len();
+        let mut ty = source_type;
+
+        while ty != reached_type {
+            let TypeData::Borrow { target, .. } = self.input.semantic_values().type_data(ty) else {
+                projections.truncate(start);
+
+                return source_type;
+            };
+
+            projections.push(MirProjection::new(MirProjectionKind::Dereference, ty, *target));
+            ty = *target;
         }
-
-        let data = self.input.semantic_values().type_data(source_type);
-
-        let TypeData::Borrow { target, .. } = data else {
-            return source_type;
-        };
-
-        if *target != reached_type {
-            return source_type;
-        }
-
-        projections.push(MirProjection::new(MirProjectionKind::Dereference, source_type, reached_type));
 
         reached_type
     }
