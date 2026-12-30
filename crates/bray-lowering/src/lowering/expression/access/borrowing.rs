@@ -47,7 +47,7 @@ impl Lowerer<'_> {
         let (current, operand) = self.consume_staged_input(input, current, source, operand)?;
 
         // A consumed trait view reaches its planned input only when the call begins.
-        let operand = if self.consumes_trait_view(selection) {
+        let operand = if selection.consumes_trait_view() {
             self.materialize_owned_input(current, source, operand, ty)?
         } else {
             self.materialize_call_input(input, receiver.expression(), current, source, operand, ty)?

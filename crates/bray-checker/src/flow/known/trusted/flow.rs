@@ -328,7 +328,7 @@ impl Claim {
             {
                 !self.memory.is_disjoint(&change.changed)
             }
-            _ => may_overlap(&self.memory, &change.changed, shared) && !self.is_apart(change, apart),
+            _ => may_overlap(&self.memory, &change.changed) && !self.is_apart(change, apart),
         };
 
         let is_affected = match change.kind {
@@ -437,15 +437,13 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
             return true;
         };
 
-        let shared = standing.shared.len();
-
-        standing.shared.extend(&incoming.shared);
+        let mut changed = standing.shared.extend(&incoming.shared);
 
         let broken = standing.broken.len();
 
         standing.broken.extend(&incoming.broken);
 
-        let mut changed = standing.shared.len() > shared || standing.broken.len() > broken;
+        changed |= standing.broken.len() > broken;
 
         let Standing { evidence, waiting, .. } = incoming;
 

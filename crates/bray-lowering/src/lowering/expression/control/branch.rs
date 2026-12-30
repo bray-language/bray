@@ -99,7 +99,6 @@ impl Lowerer<'_> {
             }
 
             let depth = self.active_scopes.len();
-            let scope = self.begin_condition_scope(conditions[index]);
 
             let then_entry = self
                 .builder
@@ -109,7 +108,10 @@ impl Lowerer<'_> {
                 .builder
                 .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            if !self.lower_condition(conditions[index], current, then_entry, else_entry)? {
+            let (scope, decided) =
+                self.lower_scoped_condition(conditions[index], current, then_entry, else_entry, &source)?;
+
+            if !decided {
                 self.finish_unreachable_blocks(&[then_entry, else_entry], &source)?;
 
                 if scope.is_some() {
@@ -133,15 +135,11 @@ impl Lowerer<'_> {
 
             self.finish_result_edge(then_completion, join, ty)?;
 
-            current = if let Some(scope) = scope {
-                let completion = self.finish_scope(scope.into(), else_entry, &source, conditions[index].into())?;
-
+            if scope.is_some() {
                 self.active_scopes.pop();
+            }
 
-                completion
-            } else {
-                else_entry
-            };
+            current = else_entry;
         }
 
         let else_completion = match blocks.get(conditions.len()).copied() {

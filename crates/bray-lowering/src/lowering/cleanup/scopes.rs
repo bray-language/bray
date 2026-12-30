@@ -51,7 +51,7 @@ impl ScopeEnds {
 
 impl Lowerer<'_> {
     /// Marks the point that lowering reached in a block as the end of these scopes.
-    pub(super) fn end_scopes(&mut self, block: MirBlockId, scopes: &[StorageScope]) {
+    pub(in crate::lowering) fn end_scopes(&mut self, block: MirBlockId, scopes: &[StorageScope]) {
         for scope in scopes {
             if self.scope_ends.has_storage(*scope) {
                 let position = self.builder.operation_count(block);
@@ -59,6 +59,16 @@ impl Lowerer<'_> {
                 self.scope_ends.points.push((block, position, *scope));
             }
         }
+    }
+
+    /// Whether a scope ends at the point that lowering reached in a block.
+    pub(in crate::lowering) fn ends_scope_at(&self, block: MirBlockId) -> bool {
+        let position = self.builder.operation_count(block);
+
+        self.scope_ends
+            .points
+            .last()
+            .is_some_and(|(ended, at, _)| (*ended, *at) == (block, position))
     }
 
     /// Whether the body goes on after a failure that leaves for this destination.

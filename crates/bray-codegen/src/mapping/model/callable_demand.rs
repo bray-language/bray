@@ -18,6 +18,11 @@ impl DemandedCallableInstance {
         Self { site, selection }
     }
 
+    /// Returns what the call selects, wherever it stands.
+    pub const fn selection(&self) -> &bray_ir::MirCallableSelection {
+        &self.selection
+    }
+
     /// Returns the exact MIR occurrence containing the call.
     pub const fn site(&self) -> CodegenCallSite {
         self.site

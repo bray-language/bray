@@ -271,9 +271,8 @@ pub(super) fn find_routes(
         !body
             .held
             .entry(written)
-            .holders(loans, loan)
-            .iter()
-            .any(|holder| live.entry(written).is_live(holder))
+            .active_loans(loans, |holder| live.entry(written).is_live(&holder))
+            .contains(loan)
     };
 
     let current = chosen
@@ -290,7 +289,7 @@ pub(super) fn find_routes(
 
 /// Returns the block that writes each storage which gets a value in only one place. An input gets its value where the body
 /// starts. The end of a value is no write, because nothing reads the storage after it.
-fn blocks_of_single_writes(unit: &MirUnit, facts: &BodyFacts) -> HashMap<MirStorageId, MirBlockId> {
+pub(in crate::flow) fn blocks_of_single_writes(unit: &MirUnit, facts: &BodyFacts) -> HashMap<MirStorageId, MirBlockId> {
     let mut found = unit
         .storages_with_ids()
         .filter(|(_, storage)| matches!(storage.kind(), MirStorageKind::Parameter(_)))

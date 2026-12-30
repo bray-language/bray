@@ -87,13 +87,12 @@ impl TrustedConditions<'_, '_> {
             let requirement = &self.premises.clauses.types[&ty];
 
             for condition in requirement.known_trusted() {
-                let is_broken = self.required_of(condition, &part)?.iter().any(|required| {
+                let is_broken = self.premises.trusted_required_of(condition, &part)?.iter().any(|required| {
                     self.requirement_claims(&part, required).iter().any(|claim| {
                         claim.dependence == Dependence::Cleanup
-                            && claim
-                                .memory
-                                .intersection(&change.changed)
-                                .any(|origin| !matches!(origin, Origin::Outside | Origin::Anywhere))
+                            && claim.memory.iter().any(|origin| {
+                                !matches!(origin, Origin::Outside | Origin::Anywhere) && change.changed.contains(origin)
+                            })
                             && claim.ends_at(change, &Origins::new(), &[], &self.premises.trusted.plain)
                     })
                 });

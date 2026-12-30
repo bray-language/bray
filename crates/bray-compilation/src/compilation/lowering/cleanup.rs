@@ -1,19 +1,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::{BodyOwnership, CleanupTypes, Obligations, UnfinishedEnd, cleanup_plan};
+use bray_checker::flow::{
+    BodyFacts, BodyOwnership, CleanupTypes, CopyRules, Obligations, UnfinishedEnd, cleanup_plan, last_copies,
+};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirOperand, MirProjection};
+use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirOperand, MirOperationId, MirPlace, MirProjection};
 use bray_symbols::{
     BorrowKind, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore, SemanticValueStoreError,
     TypeData, TypeId,
 };
 
 use super::super::Compilation;
-use super::elaboration::BodyAnalysis;
+use super::elaboration::{BodyAnalysis, PlannedCleanup};
 use super::ended::may_need_cleanup;
 use super::proofs::BodyProofs;
 use crate::fact::{CancellationToken, FactQueryError};
+
+/// The places whose last copy in an operation takes the value itself.
+pub(super) type MovedCopies = BTreeMap<MirOperationId, Vec<MirPlace>>;
 
 impl Compilation {
     /// Returns the constants and the type that the cleanup of a body is elaborated with.
@@ -168,6 +173,62 @@ impl Compilation {
         cleanup_plan(proofs.ownership, proofs.obligations, &types, self.cleanup_receiver(key, mir)?)
             .map(Some)
             .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    /// Finds the copies of a checked body that can take the value itself, and decides again which values end where.
+    pub(super) fn with_moved_copies(
+        &self,
+        key: &BoundUnitKey,
+        analysis: &BodyAnalysis<'_>,
+        proofs: &BodyProofs<'_>,
+        cleanup: PlannedCleanup,
+        cancellation: &CancellationToken,
+    ) -> Result<(MovedCopies, PlannedCleanup), FactQueryError> {
+        let Some((plan, scalars)) = cleanup else {
+            return Ok((MovedCopies::new(), None));
+        };
+
+        let constants = self.semantic_value_store()?;
+        let known = self.available_compiler_known_symbols();
+
+        let rules = CopyRules {
+            needs_cleanup: &|ty| may_need_cleanup(constants, known, ty),
+            ends_whole: &|ty| self.has_whole_value_lifecycle(ty, cancellation),
+            keeps_pointers: self.is_trusted_body(key)?,
+        };
+
+        let mut moved = MovedCopies::new();
+
+        for (operation, place) in last_copies(proofs.ownership, &rules)? {
+            moved.entry(operation).or_default().push(place);
+        }
+
+        if moved.is_empty() {
+            return Ok((moved, Some((plan, scalars))));
+        }
+
+        // The checked body stays what the errors speak of, so the moves need a body of their own.
+        let mir = bray_lowering::record_moved_copies(analysis.mir.clone(), &moved);
+        let facts = BodyFacts::new(&mir);
+        let loans = analysis.loans.with_facts(&mir, &facts, constants);
+        let ownership = BodyOwnership::new(&mir, &facts, &loans);
+        let scope_known = analysis.scope.known(key);
+        let ended = self.ended_types(&mir, &facts, self.can_wait(key, cancellation)?, &scope_known, cancellation)?;
+
+        let analysis = BodyAnalysis {
+            mir: &mir,
+            facts: &facts,
+            loans: &loans,
+            ..*analysis
+        };
+
+        let proofs = BodyProofs { ownership: &ownership, ended: &ended, ..*proofs };
+
+        let (plan, _) = self
+            .planned_cleanup(key, &analysis, &proofs, cancellation)?
+            .expect("moves leave the cleanup candidates of a body as they are");
+
+        Ok((moved, Some((plan, scalars))))
     }
 
     /// Decides which values can end where a default value leaves their scopes. Every finalizer counts as one that runs,

@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use bray_ir::MirValueId;
 use bray_symbols::ConstantValueKind;
 
@@ -19,23 +17,23 @@ pub(super) enum Origin {
     Storage(MovePathId),
     /// What a storage held when the body started, or got from other code, leads to the memory.
     Reached(MovePathId),
-    /// Code outside the body may know the memory.
+    /// Code outside the body may know the memory. A pointer to memory of the body itself, which that code got from the
+    /// body before, has the origin of that memory too.
     Outside,
     /// The memory may be any other memory, because the check doesn't follow which pointer this is.
     Anywhere,
 }
 
 impl Origin {
-    /// Whether only the body can reach the memory, when nothing in `shared` is handed to other code.
-    fn is_private(self, shared: &Origins) -> bool {
-        matches!(self, Self::Allocation(_) | Self::Storage(_)) && !shared.contains(&self)
+    /// Whether the memory is one of the body itself.
+    pub(super) const fn is_own(self) -> bool {
+        matches!(self, Self::Allocation(_) | Self::Storage(_))
     }
 
-    /// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
-    pub(super) fn may_overlap(self, other: Self, shared: &Origins) -> bool {
-        self == other
-            || [self, other].contains(&Self::Anywhere)
-            || !self.is_private(shared) && !other.is_private(shared)
+    /// Whether two pointers may lead to the same memory. Every pointer to memory of the body has the origin of that memory,
+    /// so one from elsewhere doesn't lead there.
+    pub(super) fn may_overlap(self, other: Self) -> bool {
+        self == other || [self, other].contains(&Self::Anywhere) || !self.is_own() && !other.is_own()
     }
 }
 
@@ -45,10 +43,9 @@ pub(super) fn is_handed_over(memory: &Origins, handed: Origin) -> bool {
     memory.contains(&handed) || memory.contains(&Origin::Anywhere) || !memory.is_empty() && handed == Origin::Anywhere
 }
 
-/// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
-pub(super) fn may_overlap(left: &Origins, right: &Origins, shared: &Origins) -> bool {
-    left.iter()
-        .any(|left| right.iter().any(|right| left.may_overlap(*right, shared)))
+/// Whether two pointers may lead to the same memory.
+pub(super) fn may_overlap(left: &Origins, right: &Origins) -> bool {
+    left.iter().any(|left| right.iter().any(|right| left.may_overlap(*right)))
 }
 
 /// Whether code outside the body may know memory, after the body has handed `shared` to other code.
@@ -58,7 +55,100 @@ pub(super) fn is_known_outside(origins: &Origins, shared: &Origins) -> bool {
         .any(|origin| matches!(origin, Origin::Outside | Origin::Anywhere) || shared.contains(origin))
 }
 
-pub(super) type Origins = BTreeSet<Origin>;
+/// Different origins in their order. The search mostly merges large sets and asks whether one contains another, which goes
+/// over a list much faster than over a tree.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Origins(Vec<Origin>);
+
+impl Origins {
+    pub(super) const fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    pub(super) const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(super) fn iter(&self) -> std::slice::Iter<'_, Origin> {
+        self.0.iter()
+    }
+
+    pub(super) fn contains(&self, origin: &Origin) -> bool {
+        self.0.binary_search(origin).is_ok()
+    }
+
+    pub(super) fn is_subset(&self, others: &Self) -> bool {
+        let mut others = others.iter();
+
+        self.0.len() <= others.len() && self.iter().all(|origin| others.any(|other| other == origin))
+    }
+
+    pub(super) fn is_disjoint(&self, others: &Self) -> bool {
+        !self.iter().any(|origin| others.contains(origin))
+    }
+
+    pub(super) fn insert(&mut self, origin: Origin) {
+        if let Err(position) = self.0.binary_search(&origin) {
+            self.0.insert(position, origin);
+        }
+    }
+
+    pub(super) fn retain(&mut self, is_kept: impl FnMut(&Origin) -> bool) {
+        self.0.retain(is_kept);
+    }
+
+    /// Adds the origins of another set, and returns whether some are new.
+    pub(super) fn extend(&mut self, others: &Self) -> bool {
+        if others.is_subset(self) {
+            return false;
+        }
+
+        self.0.extend_from_slice(&others.0);
+        self.put_in_order();
+
+        true
+    }
+
+    fn put_in_order(&mut self) {
+        // Two lists that are in order already only take a merge.
+        self.0.sort();
+        self.0.dedup();
+    }
+}
+
+impl FromIterator<Origin> for Origins {
+    fn from_iter<T: IntoIterator<Item = Origin>>(origins: T) -> Self {
+        let mut result = Self(origins.into_iter().collect());
+
+        result.put_in_order();
+
+        result
+    }
+}
+
+impl From<Origin> for Origins {
+    fn from(origin: Origin) -> Self {
+        Self(vec![origin])
+    }
+}
+
+impl IntoIterator for Origins {
+    type Item = Origin;
+    type IntoIter = std::vec::IntoIter<Origin>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a Origins {
+    type Item = &'a Origin;
+    type IntoIter = std::slice::Iter<'a, Origin>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
 
 /// The values from a pointer on that a claim speaks of or that an access reaches.
 #[derive(Clone, Debug, Eq, PartialEq)]

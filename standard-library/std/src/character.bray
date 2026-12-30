@@ -33,30 +33,49 @@ impl char
     /// Encodes the character as UTF-8.
     func to_utf8() -> Utf8Encoding
     {
-        let length: usize = internal utf8_length(self);
+        let scalar: u32 = self.code_point();
 
-        // With a fixed index, the compiler knows the shift of each byte. In a loop, every byte would calculate its own.
-        let mut bytes: bytes<4> = [internal utf8_byte(self, index = 0), 0, 0, 0];
-
-        if length > 1
+        if scalar < 0x80
         {
-            bytes[1] = internal utf8_byte(self, index = 1);
+            return Utf8Encoding
+            {
+                bytes = [std.numeric.truncate_to<u8>(scalar), 0, 0, 0],
+                length = 1,
+            };
         }
 
-        if length > 2
+        if scalar < 0x800
         {
-            bytes[2] = internal utf8_byte(self, index = 2);
+            return Utf8Encoding
+            {
+                bytes = [std.numeric.truncate_to<u8>(0xc0 | scalar >> 6), internal utf8_byte_after_first(scalar), 0, 0],
+                length = 2,
+            };
         }
 
-        if length > 3
+        if scalar < 0x10000
         {
-            bytes[3] = internal utf8_byte(self, index = 3);
+            return Utf8Encoding
+            {
+                bytes = [
+                    std.numeric.truncate_to<u8>(0xe0 | scalar >> 12),
+                    internal utf8_byte_after_first(scalar >> 6),
+                    internal utf8_byte_after_first(scalar),
+                    0,
+                ],
+                length = 3,
+            };
         }
 
         return Utf8Encoding
         {
-            bytes = bytes,
-            length = length,
+            bytes = [
+                std.numeric.truncate_to<u8>(0xf0 | scalar >> 18),
+                internal utf8_byte_after_first(scalar >> 12),
+                internal utf8_byte_after_first(scalar >> 6),
+                internal utf8_byte_after_first(scalar),
+            ],
+            length = 4,
         };
     }
 
@@ -83,15 +102,17 @@ extern internal func scalar_value(pos value: char) -> u32;
 
 extern internal func from_scalar_value(pos value: u32) -> char?;
 
-extern internal func utf8_length(pos value: char) -> usize;
-
-extern internal func utf8_byte(pos value: char, index: usize) -> u8;
-
 extern internal func alphabetic(pos value: char) -> bool;
 
 extern internal func numeric(pos value: char) -> bool;
 
 extern internal func whitespace(pos value: char) -> bool;
+
+/// Returns the byte with the lowest six bits of `bits` that follows the first byte of a longer character.
+internal func utf8_byte_after_first(pos bits: u32) -> u8
+{
+    return std.numeric.truncate_to<u8>(0x80 | bits & 0x3f);
+}
 
 internal func utf16_units(pos scalar: u32) -> (u16, u16?)
 {

@@ -317,6 +317,11 @@ impl ExecutionCondition {
         self.0.depth
     }
 
+    /// Whether another condition can be a part of this one or this one itself. It says so for some that are neither.
+    pub(crate) fn may_contain(&self, other: &Self) -> bool {
+        other.0.roots & !self.0.roots == 0
+    }
+
     /// Whether some part of the condition is a slice of a sequence.
     pub(crate) fn names_slice(&self) -> bool {
         self.0.names_slice

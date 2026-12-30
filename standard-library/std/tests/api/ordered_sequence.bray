@@ -878,24 +878,23 @@ func key_sum(pos values: &[FallibleValue]) -> u32
 const SHORT_COUNT: usize = 16;
 
 @test
-trusted func fixed_steps_sort_every_order_of_two_values()
+trusted func merging_sorts_every_order_of_two_values()
 {
-    // A fixed sequence of comparisons that sorts every order of two different values sorts every order of all values.
     let mut count: usize = 2;
 
     while count <= SHORT_COUNT
     {
         for ones in 0..(1 << count)
         {
-            assert_steps_sort(count = count, ones = ones);
+            assert_merging_sorts(count = count, ones = ones);
         }
 
         count += 1;
     }
 }
 
-/// Checks the steps for `count` elements, of which those with a bit in `ones` are 1 and the others 0.
-trusted func assert_steps_sort(count: usize, ones: usize)
+/// Merges `count` elements, of which those with a bit in `ones` are 1 and the others 0.
+trusted func assert_merging_sorts(count: usize, ones: usize)
 {
     let mut values: [u8; SHORT_COUNT] = [0; SHORT_COUNT];
     let mut zeros: usize = 0;
@@ -918,7 +917,7 @@ trusted func assert_steps_sort(count: usize, ones: usize)
         count = count,
     };
 
-    internal std.order.places.sort_by_steps<u8>(&mut places, start = 0, end = count);
+    internal std.order.places.sort_by_merging<u8>(&mut places, start = 0, end = count);
 
     for index in 0..count
     {
@@ -943,9 +942,9 @@ impl SmallKeyedValueComparable = SmallKeyedValue(Comparable<SmallKeyedValue>)
     }
 }
 
-func assert_stable(pos values: &[SmallKeyedValue])
+func assert_stable(pos values: &[SmallKeyedValue], count: usize)
 {
-    std.testing.assert_equal(&values.length(), &500);
+    std.testing.assert_equal(&values.length(), &count);
 
     for index in 1..values.length()
     {
@@ -976,7 +975,37 @@ func sort_stable_keeps_small_equal_elements_in_order()
 
     values.sort_stable();
 
-    assert_stable(values.as_slice());
+    assert_stable(values.as_slice(), count = 500);
+}
+
+@test
+func sort_stable_keeps_small_equal_elements_in_order_at_every_short_length()
+{
+    let mut state: u32 = 1;
+
+    for count in 2 as u32..70
+    {
+        for _ in 0..20
+        {
+            let mut values: std.collection.List<SmallKeyedValue> = std.collection.List<SmallKeyedValue>();
+
+            for position in 0..count
+            {
+                state = scrambled(state);
+
+                values.push(
+                    {
+                        key = state % 7,
+                        position = position
+                    }
+                );
+            }
+
+            values.sort_stable();
+
+            assert_stable(values.as_slice(), count = count as usize);
+        }
+    }
 }
 
 @test
@@ -1007,5 +1036,5 @@ func sort_stable_keeps_equal_elements_in_order_behind_a_sorted_start()
 
     values.sort_stable();
 
-    assert_stable(values.as_slice());
+    assert_stable(values.as_slice(), count = 500);
 }

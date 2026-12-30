@@ -23,6 +23,7 @@ mod filled_arrays;
 mod initialization;
 mod isolation_diagnostic;
 mod known;
+mod last_copies;
 mod liveness;
 mod loans;
 mod losses;
@@ -44,6 +45,7 @@ mod terminal;
 mod terms;
 #[cfg(test)]
 mod test_support;
+mod tested;
 mod types;
 mod unproven;
 mod unread;
@@ -79,6 +81,7 @@ pub use filled_arrays::{SourceCount, SourceElements};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use isolation_diagnostic::{unproven_isolation_diagnostics, unproven_isolation_promise_diagnostics};
 pub use known::{UnprovenIsolation, cleanups_promise, named_facts, names_storage};
+pub use last_copies::{CopyRules, last_copies};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, ClosedStorage, DeclaredInputs, DeclaredIsolation, DefaultBorrow, EndChanges, InputBorrows,

@@ -4,7 +4,7 @@ use std::rc::Rc;
 use bray_ir::{MirAsyncOperation, MirOperation, MirOperationId, MirOperationKind};
 
 use super::changes::{MemoryChange, MemoryChangeKind, loads_memory};
-use super::memory::{MemoryOrigins, extend};
+use super::memory::MemoryOrigins;
 use super::operations::ContractCall;
 use super::origins::{Origin, Origins, is_handed_over, is_known_outside};
 use crate::flow::dataflow::BodyLocation;
@@ -28,7 +28,7 @@ impl MemoryOrigins<'_, '_> {
         loop {
             let next = self.held_in(held, &found, terms);
 
-            if !extend(&mut found, &next) {
+            if !found.extend(&next) {
                 return found;
             }
         }
@@ -38,15 +38,11 @@ impl MemoryOrigins<'_, '_> {
     /// What other memory holds has the origin of that memory.
     pub(super) fn with_held(&self, held: &HeldPointers, mut found: Origins, terms: &TermsAt<'_>) -> Origins {
         loop {
-            let own = found
-                .iter()
-                .filter(|origin| matches!(origin, Origin::Allocation(_) | Origin::Storage(_)))
-                .copied()
-                .collect();
+            let own = found.iter().filter(|origin| origin.is_own()).copied().collect();
 
             let next = self.held_in(held, &own, terms);
 
-            if !extend(&mut found, &next) {
+            if !found.extend(&next) {
                 return found;
             }
         }
@@ -61,11 +57,11 @@ impl MemoryOrigins<'_, '_> {
             if let Origin::Storage(path) | Origin::Reached(path) = origin {
                 let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), *path);
 
-                found.extend(self.of_term(&terms.place(&place)));
+                found.extend(&self.of_term(&terms.place(&place)));
             }
 
             // What memory from elsewhere held already is from there too. New memory holds nothing yet.
-            if !matches!(origin, Origin::Allocation(_) | Origin::Storage(_)) {
+            if !origin.is_own() {
                 found.insert(*origin);
             }
         }
@@ -155,23 +151,30 @@ impl HeldPointers {
         let mut found = Origins::new();
 
         for (place, stored) in &*self.stored {
-            if memory.iter().any(|origin| origin.may_overlap(*place, &self.shared)) {
-                found.extend(&**stored);
+            if memory.iter().any(|origin| origin.may_overlap(*place)) {
+                found.extend(stored);
             }
         }
 
         for (place, stored) in &*self.stored_by_calls {
             if is_handed_over(memory, *place) {
-                found.extend(&**stored);
+                found.extend(stored);
             }
         }
 
         // Other code can store everything that it knows in memory that it knows.
         if is_known_outside(memory, &self.shared) {
-            found.insert(Origin::Outside);
+            found.extend(&self.known_outside());
         }
 
         found
+    }
+
+    /// Returns the origins of a pointer that other code may know.
+    pub(super) fn known_outside(&self) -> Origins {
+        let own = self.shared.iter().filter(|origin| origin.is_own());
+
+        own.copied().chain([Origin::Outside]).collect()
     }
 
     /// Adds what memory may hold elsewhere, and returns whether some of it is new.
@@ -223,5 +226,5 @@ pub(super) fn share(known: &mut Rc<Origins>, origins: &Rc<Origins>) -> bool {
         return true;
     }
 
-    extend(Rc::make_mut(known), origins)
+    Rc::make_mut(known).extend(origins)
 }

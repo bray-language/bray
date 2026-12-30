@@ -89,9 +89,9 @@ trusted internal func sort_stable<T>(pos values: &mut [T])
         return;
     }
 
-    if count <= internal std.order.SORTED_RUN_LENGTH
+    if count <= short_part_length<T>()
     {
-        insert_each<T>(&mut places, start = 0, end = count);
+        sort_short_part<T>(&mut places, start = 0, end = count);
 
         return;
     }
@@ -145,7 +145,7 @@ trusted internal func sort_part<T>(
     let mut last: usize = end;
     let mut left_steps: usize = steps;
 
-    while last - first > internal std.order.SORTED_RUN_LENGTH
+    while last - first > short_part_length<T>()
     {
         if left_steps == 0
         {
@@ -187,7 +187,7 @@ trusted internal func sort_part<T>(
         }
     }
 
-    sort_short_stable<T>(&mut places.*, spare, start = first, end = last);
+    sort_short_part<T>(&mut places.*, start = first, end = last);
 }
 
 /// Moves the elements less than the pivot to the front, or with `KEEPS_EQUAL` those that aren't greater.
@@ -277,14 +277,10 @@ trusted internal func distribute<T, const KEEPS_EQUAL: bool>(
 
     for offset in from..to
     {
-        let in_front: bool = if KEEPS_EQUAL
-        {
-            yield !comes_before<T>(borrow_place<T>(part, pivot), borrow_place<T>(part, offset));
-        }
-        else
-        {
-            yield comes_before<T>(borrow_place<T>(part, offset), borrow_place<T>(part, pivot));
-        };
+        let in_front: bool = stays_in_front<T, KEEPS_EQUAL>(
+            borrow_place<T>(part, offset),
+            borrow_place<T>(part, pivot)
+        );
 
         // The processor can't predict the group, so no jump depends on it.
         let group: DataPointer<T> = choose_place<T>(

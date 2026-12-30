@@ -10,7 +10,6 @@ use crate::flow::dataflow::{BodyLocation, solve_backward};
 use crate::flow::dense::DenseIndex;
 use crate::flow::liveness::LivenessAnalysis;
 use crate::flow::loans::Holder;
-use crate::flow::terms::BodyTerms;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl Carrier {
@@ -193,7 +192,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Finds the values that the body has at each of its points and that can be carriers.
-    pub(super) fn find_held(&mut self, owners: &BodyTerms<'_>) {
+    pub(super) fn find_held(&mut self) {
         // What a type requires of a value holds only while the body has the value, and a denial says nothing about the
         // other values that the body has.
         if self.evidence.iter().all(|evidence| evidence.carriers.is_empty())
@@ -203,6 +202,7 @@ impl TrustedConditions<'_, '_> {
             return;
         }
 
+        let owners = self.owners;
         let ends_silently = |_| false;
         let liveness = LivenessAnalysis::new(self.premises.unit, owners.loans(), &ends_silently);
         let live = solve_backward(self.premises.unit, self.premises.facts, &liveness);
@@ -294,7 +294,7 @@ impl TrustedConditions<'_, '_> {
     /// Returns the name that a block gives a carrier where the edges from another block enter it.
     pub(super) fn met_name(&self, carrier: &Carrier, from: MirBlockId, to: MirBlockId) -> Option<ExecutionCondition> {
         let mut edges = self
-            .edges
+            .edges()
             .get(&to)?
             .iter()
             .filter(|(block, _)| *block == from)

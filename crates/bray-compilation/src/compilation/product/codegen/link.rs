@@ -73,6 +73,7 @@ impl Compilation {
         let policy = if uses_thin_lto {
             policy.with_optimization(bray_linker::LinkTimeOptimizationPolicy::ThinLto {
                 jobs: self.worker_budget().nonzero(),
+                report: self.state.fact_runtime.profile().is_some(),
             })
         } else {
             policy

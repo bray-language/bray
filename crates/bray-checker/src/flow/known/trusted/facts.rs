@@ -49,7 +49,7 @@ impl TrustedConditions<'_, '_> {
             .map(|_| BlockFacts::default())
             .collect::<Box<[_]>>();
 
-        let mut paths = self.known.paths;
+        let mut paths = self.known().paths;
 
         for block in premises.facts.order() {
             let mut start = if *block == premises.unit.entry() {
@@ -111,7 +111,7 @@ impl TrustedConditions<'_, '_> {
     /// Returns what the evidence says where paths meet. What only some of the paths establish holds under the condition
     /// that execution took one of those.
     fn met_evidence(&self, blocks: &[BlockFacts<TrustedFact>], block: MirBlockId, paths: &mut u32) -> Vec<TrustedFact> {
-        let Some(edges) = self.edges.get(&block) else {
+        let Some(edges) = self.edges().get(&block) else {
             return Vec::new();
         };
 
@@ -138,7 +138,7 @@ impl TrustedConditions<'_, '_> {
         }
 
         let count = u32::try_from(edges.len()).expect("the edges into a block fit in u32");
-        let known = self.known.first_paths.get(&block).copied();
+        let known = self.known().first_paths.get(&block).copied();
         let first = known.unwrap_or(*paths);
         let mut is_guarded = false;
 

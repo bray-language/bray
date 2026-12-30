@@ -5,7 +5,7 @@ use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncTaskOperationKind, BoundExpressionId, BoundUnit,
     BoundUnitId, BoundUnitKind, CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperation,
     CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup, StorageAccessId,
-    StorageIdentityId, StoragePlan, StorageScope,
+    StorageIdentity, StorageIdentityId, StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
 use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore, TypeId};
@@ -223,7 +223,7 @@ impl<'unit> LoweringInput<'unit> {
     }
 
     /// Returns the owners that each scope ends. A value that transfers out of the unit ends in no scope of it, and neither
-    /// does one that nothing accesses.
+    /// does one that nothing accesses. A call takes the values of its inputs, and until then they end as pending inputs.
     pub(crate) fn scope_owners(&self) -> ScopeOwners {
         let mut owners = BTreeMap::<_, Vec<_>>::new();
 
@@ -231,12 +231,25 @@ impl<'unit> LoweringInput<'unit> {
             if let (Some(scope), false, AsyncStorageCleanupRequirement::Cleanup(phases)) =
                 (requirement.owner(), requirement.transfers(), requirement.cleanup())
                 && let Some(access) = self.storage.root_access(requirement.identity())
+                && !self.leaves_with_call(requirement.identity())
             {
                 owners.entry(scope).or_default().push((requirement.identity(), access, phases));
             }
         }
 
         owners.into_iter().map(|(scope, owners)| (scope, owners.into())).collect()
+    }
+
+    /// Whether a storage is the input of a call that takes everything in it.
+    fn leaves_with_call(&self, identity: StorageIdentityId) -> bool {
+        let Some(StorageIdentity::InvocationInput { expression, .. }) = self.storage.identity(identity) else {
+            return false;
+        };
+
+        !matches!(
+            self.selections.expression(expression),
+            Some(bray_bound_tree::SemanticSelection::Call(call)) if call.consumes_trait_view()
+        )
     }
 
     /// Returns the storage that belongs to each scope, in declaration order. A value that transfers out of the unit

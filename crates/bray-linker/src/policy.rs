@@ -40,6 +40,8 @@ pub enum LinkTimeOptimizationPolicy {
     ThinLto {
         /// Maximum number of parallel ThinLTO backend jobs.
         jobs: NonZeroUsize,
+        /// Whether the linker reports what the optimization did, which takes it extra time.
+        report: bool,
     },
 }
 
@@ -49,14 +51,6 @@ impl LinkTimeOptimizationPolicy {
         match self {
             Self::None => None,
             Self::ThinLto { .. } => Some(LinkTimeOptimizationKind::ThinLto),
-        }
-    }
-
-    /// Returns the selected backend-job bound when ThinLTO is enabled.
-    pub const fn jobs(self) -> Option<NonZeroUsize> {
-        match self {
-            Self::None => None,
-            Self::ThinLto { jobs } => Some(jobs),
         }
     }
 }

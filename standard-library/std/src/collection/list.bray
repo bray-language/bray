@@ -217,7 +217,7 @@ struct List<T>
         internal std.memory.initialize_spare<T>(&mut self.storage, value);
     }
 
-    internal mut func append_values<Values>(pos values: Values)
+    trusted internal mut func append_values<Values>(pos values: Values)
         with(
             Values: Iterable,
             Values(Iterable).Element == T,
@@ -230,13 +230,23 @@ struct List<T>
 
         self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
+        // Without the question for more room, this loop can copy many elements at once.
+        while self.storage.initialized < self.storage.capacity
+        {
+            match cursor.next()
+            {
+                case ?value { internal std.memory.initialize_spare<T>(&mut self.storage, value); }
+                case none { return; }
+            }
+        }
+
         while let ?value = cursor.next()
         {
             self.push(value);
         }
     }
 
-    internal mut func append_copies<Values>(pos values: Values)
+    trusted internal mut func append_copies<Values>(pos values: Values)
         with(
             T: Copyable,
             Values: Iterable,
@@ -249,6 +259,16 @@ struct List<T>
         let mut cursor = values.iterate();
 
         self.reserve(additional = internal std.iteration.expected_count(&cursor));
+
+        // Without the question for more room, this loop can copy many elements at once.
+        while self.storage.initialized < self.storage.capacity
+        {
+            match cursor.next()
+            {
+                case ?value { internal std.memory.initialize_spare<T>(&mut self.storage, value.*); }
+                case none { return; }
+            }
+        }
 
         while let ?value = cursor.next()
         {
@@ -498,10 +518,43 @@ impl ListWriteIterable = &mut List<T>(Iterable)
     }
 }
 
+/// The slots from `first` up to `end` hold an element. They empty from the first one on.
+internal struct Rest
+    requires(self.first <= self.end)
+{
+    mut first: usize;
+    end: usize;
+
+    func next_slot(pos position: usize, capacity: usize) -> usize
+        executes(total)
+    {
+        _ = position;
+        _ = capacity;
+
+        if self.first == self.end
+        {
+            return 0;
+        }
+
+        return self.first + 1;
+    }
+
+    mut func vacate(pos index: usize)
+        executes(total)
+    {
+        _ = index;
+
+        if self.first < self.end
+        {
+            self.first += 1;
+        }
+    }
+}
+
 /// Walks over the elements of a list and gives each of them away.
 struct MoveCursor<T>
 {
-    internal mut values: List<T>;
+    internal mut elements: std.memory.SlotBuffer<T, Rest>;
 }
 
 impl MoveCursorIterator = MoveCursor<T>(Iterator)
@@ -511,7 +564,12 @@ impl MoveCursorIterator = MoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows(self)
     {
-        return self.values.pop();
+        if self.elements.occupancy.first >= self.elements.occupancy.end
+        {
+            return none;
+        }
+
+        return take_first<T>(&mut self.elements);
     }
 }
 
@@ -519,7 +577,7 @@ impl MoveCursorFinite = MoveCursor<T>(FiniteIterator)
 {
     const func remaining() -> usize
     {
-        return self.values.length();
+        return self.elements.occupancy.end - self.elements.occupancy.first;
     }
 }
 
@@ -531,15 +589,46 @@ impl ListMoveIterable = List<T>(Iterable)
     consume func iterate() -> MoveCursor<T>
         ensures(result.remaining() == old.self.length())
     {
-        let mut values: List<T> = self;
-
-        values.reverse();
-
-        let cursor: MoveCursor<T> =
+        return
         {
-            values = values,
+            elements = all_elements<T>(self.storage),
         };
-
-        return cursor;
     }
+}
+
+/// Hands the elements of a buffer to an occupancy, so that they can leave from the first one on.
+trusted internal func all_elements<T>(pos storage: std.memory.RawBuffer<T>) -> std.memory.SlotBuffer<T, Rest>
+    ensures(result.occupancy.first == 0, result.occupancy.end == old.storage.initialized)
+    uses(unchecked_init)
+{
+    let mut slots: std.memory.RawBuffer<T> = storage;
+    let count: usize = std.memory.initialized_count<T>(&slots);
+
+    trusted std.memory.set_initialized_count<T>(buffer = &mut slots, count = 0);
+
+    return
+    {
+        slots = slots,
+        occupancy =
+        {
+            first = 0,
+            end = count,
+        },
+    };
+}
+
+/// Takes the first of the elements that are left. There must be one.
+trusted internal func take_first<T>(pos elements: &mut std.memory.SlotBuffer<T, Rest>) -> T
+    requires(elements.occupancy.first < elements.occupancy.end)
+    ensures(
+        elements.occupancy.first == old.elements.occupancy.first + 1,
+        elements.occupancy.end == old.elements.occupancy.end,
+    )
+{
+    let first: usize = elements.occupancy.first;
+    let value: T = internal std.memory.take_slot<T>(&mut elements.slots, index = first);
+
+    elements.occupancy.first = first + 1;
+
+    return value;
 }

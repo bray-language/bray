@@ -3,6 +3,7 @@ mod borrows;
 mod compiler_known;
 mod control_flow;
 mod iteration;
+mod last_copies;
 mod lifecycle;
 mod patterns;
 mod propagation;

@@ -349,15 +349,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         operation: bray_ir::MirOperationId,
     ) -> Result<Option<inkwell::values::PointerValue<'context>>, CodegenFailure> {
-        match self.forwarded_reports.result(operation) {
-            Some(super::super::forwarding::ReportDestination::Place(place)) => {
+        let place = match self.forwarded_reports.result(operation) {
+            Some(super::super::forwarding::ReportDestination::Place(place)) => Some(place.clone()),
+            Some(super::super::forwarding::ReportDestination::Outcome(place)) => {
                 let place = place.clone();
 
-                self.place(&place).map(Some)
+                if let Some(outcome) = self.direct_panic_outcome_report()? {
+                    return Ok(Some(outcome));
+                }
+
+                place
             }
-            Some(super::super::forwarding::ReportDestination::Outcome) => Ok(self.direct_panic_outcome_report()?),
-            None => Ok(None),
-        }
+            None => None,
+        };
+
+        place.map(|place| self.place(&place)).transpose()
     }
 
     fn translate_panic_report(
@@ -426,7 +432,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         message: &bray_ir::MirOperand,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let message_type = self.operand_type(message);
-        let message = self.operand(message)?;
+
+        // The report copies the bytes, so it needs no reference to the memory of the string.
+        let message = self.observed_operand(message)?;
 
         let (pointer, length, _) = self.string_view_parts(message, message_type)?;
 

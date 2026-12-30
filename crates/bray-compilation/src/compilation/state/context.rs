@@ -26,12 +26,12 @@ use bray_syntax::SyntaxTree;
 
 use crate::fact::{
     BoundUnitIdentityMap, CancellationToken, ConstantInstanceQueryKey, FactCell, FactCellMap, FactQueryError,
-    FactRuntime, ImportedSemanticRecordKey, UnitQueryCache,
+    FactRuntime, GenericUse, ImportedSemanticRecordKey, UnitQueryCache,
 };
 use crate::request::{CompilationOptions, DependencyInterfaceInput, PackageInterfaceExportRequest};
 
 use crate::compilation::binder::CompilationSymbolSemantics;
-use crate::compilation::generic_constraint::WrittenNeeds;
+use crate::compilation::generic_constraint::{UseNeeds, WrittenNeeds};
 use crate::compilation::lowering::VisibleBody;
 use crate::compilation::source_graph::ProductSourceGraph;
 use crate::compilation::testing::TestDiscovery;
@@ -133,6 +133,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) borrowed_inputs: FactCellMap<CallableSymbolId, Arc<bray_checker::flow::DeclaredInputs>>,
     pub(in crate::compilation) codegen_lifecycle_needs:
         Mutex<BTreeMap<TypeId, crate::compilation::product::CodegenLifecycleNeeds>>,
+    pub(in crate::compilation) codegen_selections: crate::compilation::product::KeptSelections,
     pub(in crate::compilation) type_associated_implementation_index:
         FactCell<crate::compilation::type_surface::InherentImplementationAssociationIndex>,
     pub(in crate::compilation) implemented_traits:
@@ -149,6 +150,7 @@ pub(in crate::compilation) struct CompilationState {
     >,
     pub(in crate::compilation) generic_constraint_satisfaction:
         FactCellMap<GenericConstraintObligationKey, Arc<DiagnosticResult<ProofOutcome>>>,
+    pub(in crate::compilation) use_needs: FactCellMap<GenericUse, Arc<UseNeeds>>,
     pub(in crate::compilation) implementation_selections:
         FactCellMap<ImplementationRequirementKey, Arc<DiagnosticResult<ImplementationSelection>>>,
     pub(in crate::compilation) refinement_conformance:

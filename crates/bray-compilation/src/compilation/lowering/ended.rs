@@ -113,7 +113,11 @@ impl Compilation {
     }
 
     /// Whether a type declares whole-value lifecycle behavior: a finalizer or a destructor.
-    fn has_whole_value_lifecycle(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+    pub(super) fn has_whole_value_lifecycle(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
         let TypeData::Named { definition, .. } = self.semantic_value_store()?.type_data(ty) else {
             return Ok(false);
         };

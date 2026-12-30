@@ -323,8 +323,8 @@ fn compare(
     Ok(())
 }
 
-/// Builds the body of a built-in string comparison: `equals` returns whether two strings are equal, and `compare`
-/// returns their order, which always exists.
+/// Builds the body of a built-in comparison of the bytes of two strings, arrays or slices: `equals` returns whether they
+/// are equal, and `compare` returns their order, which always exists.
 pub(super) fn lower_text(
     builder: &mut MirUnitBuilder,
     values: &SemanticValueStore,
@@ -361,8 +361,10 @@ pub(super) fn lower_text(
     };
 
     let value = match hook {
-        ImplementationHook::StringEquals => push(builder, text(MirTextOperationKind::Equals, result), result)?,
-        ImplementationHook::StringCompare => {
+        ImplementationHook::StringEquals | ImplementationHook::TypeFormEquals => {
+            push(builder, text(MirTextOperationKind::Equals, result), result)?
+        }
+        ImplementationHook::StringCompare | ImplementationHook::TypeFormCompare => {
             let TypeData::Nullable(ordering) = values.type_data(result) else {
                 panic!("a comparison returns `Ordering?`, not {result:?}");
             };
@@ -376,7 +378,7 @@ pub(super) fn lower_text(
                 result,
             )?
         }
-        _ => panic!("{hook:?} isn't a string comparison"),
+        _ => panic!("{hook:?} doesn't compare bytes"),
     };
 
     builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: Some(value) });

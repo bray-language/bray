@@ -696,7 +696,7 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern))
     }
 
-    fn pattern(&self, pattern: BoundPatternId) -> bray_bound_tree::BoundPattern {
+    pub(in crate::lowering) fn pattern(&self, pattern: BoundPatternId) -> bray_bound_tree::BoundPattern {
         // Recursive lowering must release the immutable unit view before mutating the MIR builder.
         self.input
             .unit()

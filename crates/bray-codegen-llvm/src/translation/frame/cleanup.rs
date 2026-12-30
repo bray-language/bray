@@ -1,13 +1,13 @@
 use crate::mapping::LlvmTypeMappings;
 use crate::native::frame_operation_function;
-use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest, CodegenSymbolKey};
+use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest};
 use bray_runtime_abi::NativeFrameExit;
 use bray_runtime_interface::ProtectedFrameOperation;
 use inkwell::module::Module;
 use inkwell::types::StructType;
 use inkwell::values::BasicValueEnum;
 
-use super::core::integer_pointer;
+use super::core::{call_frame_operation, integer_pointer};
 
 pub(super) fn translate_action_callbacks<'context>(
     module: &Module<'context>,
@@ -80,14 +80,10 @@ fn translate_failure_cleanup<'context>(
             .build_store(state, types.context().i32_type().const_int(u64::from(entry.raw()), false))
             .map_err(CodegenFailure::backend_library)?;
 
-        invoke_cleanup_entry(
-            module,
-            request,
-            instance,
-            types,
+        call_frame_operation(
             &builder,
             resolve,
-            ProtectedFrameOperation::Resume,
+            frame_operation_function(module, request, instance, ProtectedFrameOperation::Resume),
         )?;
 
         builder
@@ -153,14 +149,10 @@ fn translate_failure_cleanup<'context>(
 
     // Abandonment resolves initialized state without entering an inactive body.
     // The selected cancellation entry also preserves a suspended cleanup result.
-    invoke_cleanup_entry(
-        module,
-        request,
-        instance,
-        types,
+    call_frame_operation(
         &builder,
         resolve,
-        ProtectedFrameOperation::CancellationEntry,
+        frame_operation_function(module, request, instance, ProtectedFrameOperation::CancellationEntry),
     )?;
 
     builder
@@ -307,46 +299,6 @@ fn translate_optional_completion_move<'context>(
     }
 
     builder.position_at_end(moved);
-
-    Ok(())
-}
-
-fn invoke_cleanup_entry<'context>(
-    module: &Module<'context>,
-    request: CodegenRequest<'_>,
-    instance: &CodegenInstance,
-    types: &LlvmTypeMappings<'context, '_>,
-    builder: &inkwell::builder::Builder<'context>,
-    resolve: inkwell::values::FunctionValue<'context>,
-    operation: ProtectedFrameOperation,
-) -> Result<(), CodegenFailure> {
-    let function = frame_operation_function(module, request, instance, operation);
-
-    let context = resolve.get_nth_param(1).expect("resolution retains its frame context");
-
-    let frame = instance
-        .protected_frame_identity()
-        .expect("resolution retains its frame identity");
-
-    let outcome = crate::native::invoke_function(
-        types.context(),
-        builder,
-        request.target(),
-        &CodegenSymbolKey::ProtectedFrame { frame, operation },
-        function,
-        &[context.into()],
-        "frame.cleanup",
-    )?
-    .expect("frame cleanup publishes its progress");
-
-    let destination = resolve
-        .get_first_param()
-        .expect("resolution retains its progress destination")
-        .into_pointer_value();
-
-    builder
-        .build_store(destination, outcome)
-        .map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }

@@ -30,9 +30,7 @@ pub enum DiagnosticCodegenResource {
     /// The suspension layout field index.
     FrameDescriptorFieldIndex,
     /// The suspension progress field index.
-    FrameProgressFieldIndex,
     /// The host effect progress kind.
-    HostEffectProgressKind,
     /// The field index.
     PlaceFieldIndex,
     /// The static array index.
@@ -69,8 +67,6 @@ impl DiagnosticCodegenResource {
             Self::FrameStateCount => "frame_state_count",
             Self::FrameTerminalState => "frame_terminal_state",
             Self::FrameDescriptorFieldIndex => "frame_descriptor_field_index",
-            Self::FrameProgressFieldIndex => "frame_progress_field_index",
-            Self::HostEffectProgressKind => "host_effect_progress_kind",
             Self::PlaceFieldIndex => "place_field_index",
             Self::StaticArrayIndex => "static_array_index",
             Self::StaticArrayLength => "static_array_length",

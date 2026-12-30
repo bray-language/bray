@@ -12,8 +12,10 @@ impl BodyPremises<'_> {
         let leading = self.implied.leading.get_or_init(|| {
             let mut owners = HashMap::<_, Vec<_>>::new();
 
-            for ((owner, _), part) in &self.groups.types().parts {
-                owners.entry(*part).or_default().push(*owner);
+            for (owner, parts) in &self.groups.types().parts {
+                for part in parts.values() {
+                    owners.entry(*part).or_default().push(*owner);
+                }
             }
 
             let mut leading = HashSet::new();

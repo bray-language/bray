@@ -2,36 +2,33 @@ use hashbrown::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bray_bound_tree::{BoundOperator, StorageProjection};
+use bray_bound_tree::StorageProjection;
 use bray_ir::MirValueOrigin;
 use bray_symbols::{ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
-use num_bigint::BigInt;
 
-use super::collect::{ConditionPart, without_trusted};
+use super::collect::ConditionPart;
 use super::model::{Assumption, AssumptionId, ByType, Carrier, Claim, EvidenceId, Goal, GoalValue, TrustedConditions};
-use crate::execution_guarantees::Facts;
+use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{original, part_of};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
 use crate::flow::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::flow::known::find::BodyPremises;
 use crate::flow::known::inputs::BodyInput;
-use crate::flow::known::origins::{Extent, Origin, Origins};
-use crate::flow::known::promises::{compare, integer};
+use crate::flow::known::origins::{Origin, Origins};
 use crate::flow::known::requirements::{MayBreak, OtherChanges, UnprovenGoal, ValuePoint, or};
-use crate::flow::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
-use crate::{ExecutionCondition, ExecutionConditionKind};
+use crate::flow::terms::{BodyValueName, NamePoint, value_name};
 
 impl TrustedConditions<'_, '_> {
     /// Adds what the types of the body's inputs require of them as evidence at the start of the body.
-    pub(super) fn add_input_requirements(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
+    pub(super) fn add_input_requirements(&mut self) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
         if !premises.clauses.require_trusted_of_values() {
             return Ok(());
         }
 
-        let owners = BodyInput::of(premises.unit, owners, &premises.clauses);
+        let owners = BodyInput::of(premises.unit, self.owners, &premises.clauses);
 
         for (input, owner) in premises.inputs.iter().zip(&owners) {
             let Some(ty) = premises.groups.types().type_of(&input.entry) else {
@@ -82,8 +79,8 @@ impl TrustedConditions<'_, '_> {
             };
 
             for condition in self.premises.clauses.types[&ty].known_trusted() {
-                for mut part in self.parts_of(condition, (&current, None), (&owner, None))? {
-                    let by_type = if self.claims_ownership(&part.0) {
+                for mut part in self.premises.parts_of(condition, (&current, None), (&owner, None))? {
+                    let by_type = if self.premises.claims_ownership(&part.0) {
                         // It says something only about the pointer in the part, which nothing has where the part isn't.
                         ByType::Ownership
                     } else {
@@ -116,10 +113,7 @@ impl TrustedConditions<'_, '_> {
 
     /// Adds a goal for each trusted condition that a value has to satisfy where the body makes or changes it, and returns
     /// what the goals stand for, in the same order.
-    pub(super) fn add_value_goals(
-        &mut self,
-        owners: &BodyTerms<'_>,
-    ) -> Result<Vec<UnprovenGoal>, SemanticValueStoreError> {
+    pub(super) fn add_value_goals(&mut self) -> Result<Vec<UnprovenGoal>, SemanticValueStoreError> {
         let premises = self.premises;
         let mut found = Vec::new();
 
@@ -128,7 +122,6 @@ impl TrustedConditions<'_, '_> {
         }
 
         let changes = self.memory_changes();
-        let shared = changes.iter().flat_map(|change| &change.shared).copied().collect();
         let may_deny = self.deny_predicates();
         let known = RefCell::new(HashMap::new());
 
@@ -144,13 +137,15 @@ impl TrustedConditions<'_, '_> {
                 .into_iter()
                 .flat_map(|requirement| requirement.known_trusted())
                 .flat_map(|condition| {
-                    self.required_of(condition, value)
+                    self.premises
+                        .trusted_required_of(condition, value)
                         .expect("checked conditions belong to this semantic store")
                         .into_iter()
                         .map(move |part| (condition, part))
                 })
                 .filter(|(_, part)| {
-                    self.may_end(value, part, &changes, &shared) || may_deny && self.may_be_denied(part)
+                    self.may_end(&self.requirement_claims(value, part), &changes)
+                        || may_deny && self.may_be_denied(part)
                 })
                 .collect::<Rc<[_]>>();
 
@@ -168,7 +163,7 @@ impl TrustedConditions<'_, '_> {
         };
 
         // The ordinary parts of a condition speak of what a value contains, and the trusted parts of its owners.
-        let mut points = premises.changed_values(owners, |point| premises.owned_at(point), others);
+        let mut points = premises.changed_values(self.owners, |point| premises.owned_at(point), others);
 
         // The body can't rely on the requirement that it states itself, and trusted evidence can't prove it either.
         points.retain(|(_, ValuePoint { value, .. })| {
@@ -195,6 +190,7 @@ impl TrustedConditions<'_, '_> {
             for condition in &requirement.trusted {
                 let required = match condition {
                     Some(condition) => self
+                        .premises
                         .parts_of(*condition, (contents, None), (owner, None))?
                         .into_iter()
                         .map(|(condition, _)| condition)
@@ -268,62 +264,16 @@ impl TrustedConditions<'_, '_> {
             .collect()
     }
 
-    /// Whether one of these changes may make a condition false, wherever the body makes it.
-    fn may_end(
-        &self,
-        value: &ExecutionCondition,
-        condition: &ExecutionCondition,
-        changes: &[&MemoryChange],
-        shared: &Origins,
-    ) -> bool {
+    /// Whether one of these changes that the body makes itself may make a claim false, wherever the body makes it.
+    pub(super) fn may_end(&self, claims: &[Claim], changes: &[&MemoryChange]) -> bool {
         let plain = &self.premises.trusted.plain;
 
-        self.requirement_claims(value, condition)
+        // What other code knows only matters where it makes the change.
+        let shared = Origins::new();
+
+        claims
             .iter()
-            .any(|claim| changes.iter().any(|change| claim.ends_at(change, shared, &[], plain)))
-    }
-
-    /// Whether the type of a value also requires that the value owns the memory at a pointer, wherever a claim about
-    /// `count` values there says something.
-    pub(super) fn requires_ownership(&self, value: &ExecutionCondition, extent: &Extent) -> bool {
-        let types = self.premises.groups.types();
-        let ty = types.type_of(value).map(|ty| self.premises.constants.unborrowed_type(ty));
-
-        let Some(requirement) = ty.and_then(|ty| self.premises.clauses.types.get(&ty)) else {
-            return false;
-        };
-
-        let required = |condition| {
-            self.required_of(condition, value)
-                .expect("checked conditions belong to this semantic store")
-        };
-
-        let is_empty = |unless: &ExecutionCondition| {
-            extent.count.as_ref().is_some_and(|count| {
-                let Some(ty) = types.type_of(count) else {
-                    return false;
-                };
-
-                let mut facts = Facts::new([&(unless.clone(), true)]);
-
-                for part in requirement.known().flat_map(required) {
-                    self.premises.add(&mut facts, &(part, true));
-                }
-
-                let empty = compare(BoundOperator::Equal, count.clone(), integer(ty, BigInt::ZERO));
-
-                self.premises.prove(&mut facts, &empty)
-            })
-        };
-
-        requirement.known_trusted().flat_map(required).any(|part| {
-            let unless = without_trusted(&part);
-
-            self.owned_pointers(&part)
-                .into_iter()
-                .any(|owned| leads_to(owned, &extent.pointer))
-                && (unless == ExecutionCondition::boolean(false) || is_empty(&unless))
-        })
+            .any(|claim| changes.iter().any(|change| claim.ends_at(change, &shared, &[], plain)))
     }
 
     /// Returns what a condition that the type of a value requires of it claims about raw memory.
@@ -341,36 +291,18 @@ impl TrustedConditions<'_, '_> {
             let own = paths.root(paths.place(self.premises.unit.unit(), path).storage());
 
             for claim in &mut claims {
-                claim.memory.remove(&Origin::Storage(own));
+                claim.memory.retain(|origin| *origin != Origin::Storage(own));
             }
         }
 
         for claim in &mut claims {
-            let is_owned = claim.is_ownership
-                || claim
-                    .extent
-                    .as_ref()
-                    .is_some_and(|extent| self.requires_ownership(value, extent));
-
-            if is_owned {
+            if self.premises.owns_claimed(value, claim) {
                 claim.owner = Some(self.memory_owner(&value.without_owners()));
                 claim.memory.retain(|origin| !matches!(origin, Origin::Storage(_)));
             }
         }
 
         claims
-    }
-
-    /// Returns the trusted parts of what a type requires of a value.
-    pub(super) fn required_of(
-        &self,
-        condition: ConstantTermId,
-        value: &ExecutionCondition,
-    ) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
-        let held = [value.without_owners()];
-        let parts = self.parts_of(condition, (&held, None), (&held, None))?;
-
-        Ok(parts.into_iter().map(|(condition, _)| condition).collect())
     }
 
     /// Adds what the type of a value requires of it as an assumption, unless the body has it already.
@@ -463,8 +395,8 @@ impl TrustedConditions<'_, '_> {
                 }
 
                 for condition in requirement.known_trusted() {
-                    for part in self.required_of(condition, &value)? {
-                        if !self.claims_ownership(&part) {
+                    for part in self.premises.trusted_required_of(condition, &value)? {
+                        if !self.premises.claims_ownership(&part) {
                             assumed.push(self.assume(&value, part));
                         }
                     }
@@ -475,30 +407,6 @@ impl TrustedConditions<'_, '_> {
         }
 
         Ok(())
-    }
-
-    /// Whether a condition says that someone owns memory. When a type requires it, it belongs to each value, which can
-    /// give it away only by moving whole. So it proves nothing else about the value or its parts, and nothing of another
-    /// value.
-    fn claims_ownership(&self, condition: &ExecutionCondition) -> bool {
-        !self.owned_pointers(condition).is_empty()
-    }
-
-    /// Returns the pointers that a condition says someone owns memory at.
-    pub(super) fn owned_pointers<'a>(&self, condition: &'a ExecutionCondition) -> Vec<&'a ExecutionCondition> {
-        if let ExecutionConditionKind::Trusted(claimed) = condition.kind()
-            && let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind()
-        {
-            let known = self.premises.groups.types().predicates.memory_predicate(predicate.definition());
-
-            return arguments
-                .first()
-                .filter(|_| known.is_some_and(|known| known.is_ownership))
-                .into_iter()
-                .collect();
-        }
-
-        condition.children().flat_map(|child| self.owned_pointers(child)).collect()
     }
 
     /// Adds the values that a term names whose types require trusted conditions of them.
@@ -522,22 +430,6 @@ impl TrustedConditions<'_, '_> {
         });
 
         required.is_some() && premises.relies_on(&term.without_owners())
-    }
-}
-
-/// Whether a pointer is another one, or made from only that one, so that both lead into the same allocation.
-fn leads_to(mut pointer: &ExecutionCondition, target: &ExecutionCondition) -> bool {
-    loop {
-        if pointer == target {
-            return true;
-        }
-
-        let mut children = pointer.children();
-
-        match (children.next(), children.next()) {
-            (Some(only), None) => pointer = only,
-            _ => return false,
-        }
     }
 }
 

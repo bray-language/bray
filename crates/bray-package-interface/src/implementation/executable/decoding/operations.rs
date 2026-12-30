@@ -485,13 +485,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             5 => Ok(MirTextOperationKind::FromUtf8),
             6 => Ok(MirTextOperationKind::CharacterScalarValue),
             7 => Ok(MirTextOperationKind::CharacterFromScalarValue),
-            8 => Ok(MirTextOperationKind::CharacterUtf8Length),
-            9 => Ok(MirTextOperationKind::CharacterUtf8Byte),
-            10 => Ok(MirTextOperationKind::CharacterIsAlphabetic),
-            11 => Ok(MirTextOperationKind::CharacterIsNumeric),
-            12 => Ok(MirTextOperationKind::CharacterIsWhitespace),
-            13 => Ok(MirTextOperationKind::Release),
-            14 => Ok(MirTextOperationKind::Compare),
+            8 => Ok(MirTextOperationKind::CharacterIsAlphabetic),
+            9 => Ok(MirTextOperationKind::CharacterIsNumeric),
+            10 => Ok(MirTextOperationKind::CharacterIsWhitespace),
+            11 => Ok(MirTextOperationKind::Release),
+            12 => Ok(MirTextOperationKind::Compare),
             other => Err(unknown_tag(field, other)),
         }
     }

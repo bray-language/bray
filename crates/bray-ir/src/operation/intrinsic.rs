@@ -13,9 +13,9 @@ pub enum MirTextOperationKind {
     ScalarCount,
     /// Test whether text is empty.
     IsEmpty,
-    /// Compare text values for equality.
+    /// Tell whether two texts, arrays or slices have the same bytes.
     Equals,
-    /// Order text values by their code points from the start.
+    /// Order two texts, arrays or slices by their bytes from the start, which orders text by its code points.
     Compare,
     /// Select one Unicode scalar by scalar index.
     ScalarAt,
@@ -27,10 +27,6 @@ pub enum MirTextOperationKind {
     CharacterScalarValue,
     /// Construct a character from a valid Unicode scalar value.
     CharacterFromScalarValue,
-    /// Return a character's UTF-8 encoded length.
-    CharacterUtf8Length,
-    /// Return one byte from a character's UTF-8 encoding.
-    CharacterUtf8Byte,
     /// Test whether a character is alphabetic.
     CharacterIsAlphabetic,
     /// Test whether a character is numeric.

@@ -1,6 +1,6 @@
 use hashbrown::{HashMap, HashSet};
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -18,8 +18,9 @@ use crate::flow::known::find::{BlockFacts, BodyPremises, KnownFacts};
 use crate::flow::known::memory::MemoryOrigins;
 use crate::flow::known::operations::StartedCall;
 use crate::flow::known::origins::{Extent, Origin, Origins};
+use crate::flow::known::owners::CallInputs;
 use crate::flow::known::pointed::MemoryOwner;
-use crate::flow::terms::{MetEdge, NamePoint};
+use crate::flow::terms::{BodyTerms, BodyValueName, MetEdge, NamePoint};
 use crate::flow::unproven::UnprovenRequirement;
 
 /// A trusted condition that one place in the body establishes.
@@ -83,6 +84,8 @@ pub(super) struct OwnedMemory {
     pub(super) origin: Origin,
     /// The promise with each trusted part taken as false, so it says when the call doesn't give the memory.
     pub(super) unless: ExecutionCondition,
+    /// The values of the body that what is known about the pointer speaks of.
+    pub(super) named: HashSet<BodyValueName>,
 }
 
 /// What one location does to the evidence, in this order.
@@ -142,8 +145,13 @@ pub(super) struct Guard {
 /// What the body says about its trusted conditions, whatever its proofs assume.
 pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) premises: &'find BodyPremises<'body>,
-    /// With what it says about owners, when the evidence speaks of them.
-    pub(super) known: Cow<'find, KnownFacts>,
+    /// The terms that tell the values of the body apart by their owner.
+    pub(super) owners: &'find BodyTerms<'body>,
+    /// What is known in the body, with what it says about owners when the evidence speaks of them. Only the proofs need
+    /// it.
+    pub(super) known: Option<Cow<'find, KnownFacts>>,
+    /// The inputs of the calls that say something trusted, by owner.
+    pub(super) calls: HashMap<MirOperationId, CallInputs>,
     pub(super) origins: MemoryOrigins<'find, 'body>,
     /// The pointers to memory that the body owns because a call promised so.
     pub(super) owned: HashMap<ExecutionCondition, OwnedMemory>,
@@ -171,8 +179,8 @@ pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) guards: Vec<Guard>,
     /// The requirements that the goals of the calls stand for, in the same order.
     pub(super) requirements: Vec<UnprovenRequirement>,
-    /// What each name that paths meet with stands for on each edge into a block, with the names of owners apart.
-    pub(super) edges: HashMap<MirBlockId, Vec<MetEdge>>,
+    /// What `edges` returns, once something asked for it.
+    pub(super) edges: OnceCell<HashMap<MirBlockId, Vec<MetEdge>>>,
     pub(super) held: HeldValues,
     /// The calls that the body makes frames for, by the operation that makes each frame. Each completes where the
     /// body awaits its frame.

@@ -473,6 +473,8 @@ fn reuse_mapped_cells(
         CompilationFactKey::GenericConstraintSatisfaction(*key)
     });
 
+    reuse!(use_needs, |key| { CompilationFactKey::UseNeeds(*key) });
+
     reuse!(implementation_selections, |key| {
         CompilationFactKey::ImplementationSelection(*key)
     });

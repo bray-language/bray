@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirStorageKind,
-    MirStoreKind, MirTerminator, MirTerminatorKind, MirUnitBuilder, MirValue, MirValueId, MirValueOrigin,
+    MirBlockId, MirCapacityError, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirStorageId,
+    MirStorageKind, MirStoreKind, MirTerminator, MirTerminatorKind, MirUnitBuilder, MirValue, MirValueId,
+    MirValueOrigin,
 };
 
 impl MirUnitBuilder {
@@ -81,6 +82,38 @@ impl MirUnitBuilder {
         self.required_proofs.clear();
 
         Ok((removed, next))
+    }
+
+    /// Returns the value that the last operation of an open block stores, when the operation is the newest of the unit and
+    /// initializes the whole `storage`.
+    pub fn last_initialization(&self, block: MirBlockId, storage: MirStorageId) -> Option<&MirOperand> {
+        let last = self.blocks[self.block_index(block)].operations.last()?.to_index()?;
+
+        match self.operations.get(last)?.kind() {
+            MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value }
+                if last + 1 == self.operations.len()
+                    && destination.storage() == storage
+                    && destination.projections().is_empty() =>
+            {
+                Some(value)
+            }
+            _ => None,
+        }
+    }
+
+    /// Takes back the last operation of an open block when it is the newest of the unit and initializes the whole `storage`.
+    /// Returns the value that it stores.
+    pub fn take_back_initialization(&mut self, block: MirBlockId, storage: MirStorageId) -> Option<MirOperand> {
+        self.last_initialization(block, storage)?;
+
+        let index = self.block_index(block);
+
+        self.blocks[index].operations.pop();
+
+        match self.operations.pop()?.kind {
+            MirOperationKind::Store { value, .. } => Some(value),
+            _ => None,
+        }
     }
 
     /// Stores values at the end of an open block, and returns how later blocks read them.
