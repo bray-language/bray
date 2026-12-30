@@ -1,0 +1,47 @@
+@link(name = "bray_allocation_probe")
+trusted module sync_computed_messages;
+
+// A panic report copies its message, so the text that the program made for it still has to end.
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_expect_shutdown")
+extern trusted func expect_nothing_allocated()
+    uses(foreign_call);
+
+func filled(pos last: u8) -> string
+{
+    let bytes: [u8; 40] = [last; 40];
+
+    match consume string.from_utf8(&bytes[..])
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("the bytes are valid UTF-8"); }
+    }
+}
+
+func fail_with_local(pos last: u8)
+{
+    let message: string = filled(last);
+
+    panic(message);
+}
+
+func fail_with_result(pos last: u8)
+{
+    panic(filled(last));
+}
+
+func fail_with_assertion(pos last: u8)
+{
+    assert(last == 0, filled(last));
+}
+
+trusted func main()
+    uses(foreign_call)
+{
+    assert((catch fail_with_local(65)) matches Error(_));
+    assert((catch fail_with_result(65)) matches Error(_));
+    assert((catch fail_with_assertion(65)) matches Error(_));
+
+    trusted expect_nothing_allocated();
+}
