@@ -4,6 +4,8 @@ use bray_symbols::{ImplementationInstanceId, ImplementationRequirementKey, Imple
 use super::instance::ContextualSelfWitness;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
+use crate::compilation::binder::binding_query_error;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::CancellationToken;
 
 impl Compilation {
@@ -40,6 +42,13 @@ impl Compilation {
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
+        // Nothing implements a refinement, not even a view of it. The refined application has the implementation.
+        let application =
+            applied_refined_trait_application(&self.binding_context(cancellation)?, requirement.trait_application())
+                .map_err(binding_query_error)?
+                .unwrap_or(requirement.trait_application());
+
+        let requirement = ImplementationRequirementKey::new(requirement.subject(), application);
         let requirement = self.normalize_codegen_requirement(requirement, cancellation)?;
         let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
