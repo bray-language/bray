@@ -452,8 +452,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     // A name that leads nowhere could be a variant, so it takes the type that the literal gives its place.
-    let is_unknown_name =
-        |operand| matches!(request.view().expression(operand), Some(BoundExpression::UnqualifiedVariant(_)));
+    let is_unknown_name = |operand| request.names_unqualified_variant(operand);
 
     let (typed, untyped): (Vec<_>, Vec<_>) = expression.child_expressions().partition(|operand| {
         !is_unknown_name(*operand) && session.expression_type(*operand).is_some_and(|result| !result.is_recovered())

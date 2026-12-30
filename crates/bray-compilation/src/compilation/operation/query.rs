@@ -4,7 +4,7 @@ use bray_binder::{BindingQueryContext, qualified_union_variant};
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundUnitKey};
 use bray_checker::semantic_unit_context;
 use bray_checker::{
-    CandidateSelection, DefaultSemanticSelector, ExpressionTypeEvidence, ExpressionTypeExpectation,
+    CandidateSelection, CheckerUnitView, DefaultSemanticSelector, ExpressionTypeEvidence, ExpressionTypeExpectation,
     ExpressionTypeInput, OperationCandidate, OperationSelectionRequest, SemanticSelector,
 };
 use bray_diagnostics::{
@@ -14,7 +14,7 @@ use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
-use super::super::checker::checker_result;
+use super::super::checker::{CompilationCheckerContext, checker_result};
 
 use crate::compilation::implementation::has_overlap;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
@@ -180,7 +180,7 @@ impl Compilation {
 
         let semantic_context = semantic_unit_context(binding_context.symbols(), unit);
 
-        let request = bray_checker::CheckerUnitView::new(unit, &semantic_context, &context);
+        let request = CheckerUnitView::new(unit, &semantic_context, &context);
 
         let input = OperationSelectionRequest::new(
             key.expression(),
@@ -245,6 +245,7 @@ fn selection_kind(expression: &BoundExpression) -> Option<bray_bound_tree::Selec
         BoundExpression::StructConstruction(_)
         | BoundExpression::LeadingDotVariant(_)
         | BoundExpression::UnqualifiedVariant(_)
+        | BoundExpression::PatternReference(_)
         | BoundExpression::Call(_) => Some(bray_bound_tree::SelectionKind::Construction),
         BoundExpression::Structured(expression)
             if matches!(
@@ -276,8 +277,6 @@ pub(super) fn construction_operands(expression: &BoundExpression) -> impl Iterat
             .iter()
             .map(bray_bound_tree::BoundArgument::expression)
             .collect(),
-        BoundExpression::LeadingDotVariant(_) => Vec::new(),
-        BoundExpression::UnqualifiedVariant(_) => Vec::new(),
         _ => Vec::new(),
     };
 
@@ -327,15 +326,19 @@ pub(in crate::compilation) fn trait_view_borrows<'a>(
 /// Whether an expression needs an operation that depends on the types of its operands.
 pub(in crate::compilation) fn is_operation(
     binding_context: &CompilationBindingContext<'_>,
-    unit: &BoundUnit,
+    request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
     id: BoundExpressionId,
     expression: &BoundExpression,
 ) -> Result<bool, FactQueryError> {
+    if matches!(expression, BoundExpression::PatternReference(_)) {
+        return Ok(request.names_unqualified_variant(id));
+    }
+
     let is_scoped_use = matches!(expression, BoundExpression::Structured(structured)
         if structured.kind() == BoundStructuredExpressionKind::With);
 
     Ok((is_scoped_use || selection_kind(expression).is_some())
-        && !is_variant_construction_callee(binding_context, unit, id, expression)?)
+        && !is_variant_construction_callee(binding_context, request.unit(), id, expression)?)
 }
 
 fn selection_kind_for(
@@ -441,7 +444,8 @@ pub(in crate::compilation) fn selection_type_input<'resolution>(
         Some(
             BoundExpression::BoxConstruction(_)
             | BoundExpression::LeadingDotVariant(_)
-            | BoundExpression::UnqualifiedVariant(_),
+            | BoundExpression::UnqualifiedVariant(_)
+            | BoundExpression::PatternReference(_),
         ) => true,
         Some(BoundExpression::StructConstruction(construction)) => construction.head().is_none(),
         Some(BoundExpression::Structured(expression)) => expression.kind() == BoundStructuredExpressionKind::Borrow,

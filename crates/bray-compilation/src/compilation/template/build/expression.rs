@@ -210,13 +210,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                 self.construction(construction)
             }
-            BoundExpression::PatternReference(_) => {
-                let Some(SemanticSelection::Reference(target)) = self.selections.expression(expression_id) else {
-                    return Err(incomplete("missing_pattern_reference_selection"));
-                };
-
-                self.reference(expression_id, *target, ty)
-            }
+            BoundExpression::PatternReference(_) => match self.selections.expression(expression_id) {
+                Some(SemanticSelection::Reference(target)) => self.reference(expression_id, *target, ty),
+                Some(SemanticSelection::Operation(_)) => self.payloadless_variant(expression_id),
+                _ => Err(incomplete("missing_pattern_reference_selection")),
+            },
             BoundExpression::Unary(unary) => self.operator(expression_id, unary.operator(), unary.operands()),
             BoundExpression::Binary(binary)
                 if let Some(components) = self.unit.view().complex_literal_components(expression_id) =>

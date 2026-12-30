@@ -6,7 +6,6 @@ use bray_bound_tree::{
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticNameKind, SeverityKind};
 use bray_symbols::TypeData;
 
-use super::variable::VariableTypes;
 use crate::diagnostic::expression_span;
 use crate::{CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence};
 
@@ -39,12 +38,15 @@ where
 
 pub(super) fn prepare_pattern_binding_references<C>(
     request: CheckerUnitView<'_, C>,
-    variables: &VariableTypes,
     expressions: &[bray_bound_tree::BoundExpressionId],
 ) -> PreparedPatternReferences
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let variables = request
+        .variables()
+        .expect("a check of expressions knows the types of the variables");
+
     let error_type = request
         .semantic_values()
         .intern_type(TypeData::Error).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in prepare_pattern_binding_references: {error:?}"));
@@ -82,6 +84,11 @@ where
         }
 
         deferred.insert(*expression);
+
+        // The expected type decides what the name is, as for every other name without a declaration.
+        if request.names_unqualified_variant(*expression) {
+            continue;
+        }
 
         let BoundExpression::PatternReference(reference) = bound else {
             evidence.push(ExpressionTypeEvidence::new(*expression, error_type));

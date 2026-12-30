@@ -12,9 +12,9 @@ use bray_diagnostics::{
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_symbols::{
-    AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericSubstitutionId,
-    ImplementationRequirementKey, ImplementationSymbolId, SemanticValueStore, SymbolName, TraitApplicationId, TypeData,
-    TypeId,
+    AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericParameterSymbolId,
+    GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId, SemanticValueStore, SymbolName,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
@@ -170,15 +170,15 @@ impl Compilation {
         self.unimported_implementation_diagnostic(site, subjects, NeededTrait::WithMember(name))
     }
 
-    /// Says which parameter of an implementation a use of its member leaves without an argument. The type of the receiver
-    /// can't determine a parameter that appears only in the trait application. In the implementation itself, a member of
-    /// `Self` belongs to the application that the implementation fulfills, so it leaves nothing open.
-    pub(super) fn undetermined_parameter_diagnostic(
+    /// Returns a parameter that an implementation for a type leaves without an argument. The type can't determine a
+    /// parameter that appears only in the trait application. In the implementation itself, `Self` belongs to the
+    /// application that the implementation fulfills, so it leaves nothing open.
+    pub(super) fn undetermined_parameter(
         &self,
         site: &OperationSite<'_, '_>,
-        name: &SymbolName,
-        (implementation, substitution): (ImplementationSymbolId, GenericSubstitutionId),
-    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        implementation: ImplementationSymbolId,
+        substitution: GenericSubstitutionId,
+    ) -> Result<Option<GenericParameterSymbolId>, FactQueryError> {
         let context = site.binding_context;
         let values = context.semantic_values();
         let mut open = None;
@@ -192,15 +192,27 @@ impl Compilation {
             }
         }
 
-        let Some(open) = open else {
+        if is_self && open.is_some() && self.is_declared_within(context, site.unit, implementation.into_any())? {
+            return Ok(None);
+        }
+
+        Ok(open)
+    }
+
+    /// Says which parameter of an implementation a use of its member leaves without an argument.
+    pub(super) fn undetermined_parameter_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        name: &SymbolName,
+        (implementation, substitution): (ImplementationSymbolId, GenericSubstitutionId),
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        let context = site.binding_context;
+
+        let Some(open) = self.undetermined_parameter(site, implementation, substitution)? else {
             return Ok(None);
         };
 
         let implementation = implementation.into_any();
-
-        if is_self && self.is_declared_within(context, site.unit, implementation)? {
-            return Ok(None);
-        }
 
         let parameter = context
             .member_name(open.into_any())

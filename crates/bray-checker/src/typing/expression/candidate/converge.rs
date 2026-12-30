@@ -481,7 +481,8 @@ where
     // Name binding reports what it could not bind. A name that could be a variant is reported when no type is found
     // that has the variant, and a member when nothing has it.
     let has_reported_name = |id| match request.view().expression(id) {
-        Some(BoundExpression::UnqualifiedVariant(_) | BoundExpression::MemberAccess(_)) => is_recovered(id),
+        Some(BoundExpression::MemberAccess(_)) => is_recovered(id),
+        _ if request.names_unqualified_variant(id) => is_recovered(id),
         bound => bound.is_some_and(BoundExpression::is_recovered),
     };
 

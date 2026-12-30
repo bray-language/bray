@@ -236,6 +236,7 @@ fn construction_inputs(unit: BoundUnitView<'_>, expression: BoundExpressionId) -
             .collect(),
         BoundExpression::LeadingDotVariant(_)
         | BoundExpression::UnqualifiedVariant(_)
+        | BoundExpression::PatternReference(_)
         | BoundExpression::MemberAccess(_) => Vec::new(),
         _ => panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in construction_inputs"

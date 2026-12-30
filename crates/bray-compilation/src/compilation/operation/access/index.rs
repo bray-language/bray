@@ -9,7 +9,9 @@ use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_symbols::{BorrowKind, NamedTypeSymbolId, ReceiverMode, TypeData, TypeId};
+use bray_symbols::{
+    BorrowKind, CheckedConstraintKind, GenericArgument, NamedTypeSymbolId, ReceiverMode, TypeData, TypeId,
+};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
@@ -17,6 +19,7 @@ use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
+use super::super::constraint::unit_generic_constraints;
 use super::super::model::OperationSite;
 use super::super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate, candidates_for_literal};
 use super::super::query::{expression_contract_failure, expression_type, operation_contract_failure};
@@ -182,8 +185,15 @@ impl Compilation {
 
         let source_subject = expression_type(types, *subject)?;
         let subject = self.resolve_access_subject_type(binding_context, source_subject, diagnostics)?;
-        let selector_types = selector_types(request, types, selectors)?;
         let borrow_kind = custom_index_borrow_kind(unit, semantics.selections(), key.expression())?;
+        let mut selector_types = selector_types(request, types, selectors)?;
+
+        // Without a bound, as in `values[..]`, each contract of the subject fits.
+        if selectors.is_empty() {
+            let site = OperationSite::new(binding_context, unit, key.expression());
+
+            selector_types = self.bound_types(&site, index_role(key, index, borrow_kind)?, subject, diagnostics)?;
+        }
 
         let mut candidates = self.index_candidates(
             key,
@@ -283,6 +293,87 @@ impl Compilation {
         }))
     }
 
+    /// Returns the bound types of the slice contracts that a subject has.
+    fn bound_types(
+        &self,
+        site: &OperationSite<'_, '_>,
+        role: CompilerKnownOperationRole,
+        subject: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
+        let values = site.binding_context.semantic_values();
+
+        let definition = self
+            .available_compiler_known_symbols()
+            .operation_contract(role)
+            .expect("the slice contracts are compiler-known")
+            .trait_definition();
+
+        let constraints = unit_generic_constraints(site.binding_context, site.unit.key(), diagnostics)?;
+
+        let stated = constraints.iter().filter_map(|constraint| match constraint.kind() {
+            CheckedConstraintKind::TraitSatisfaction { subject: stated, application } if stated == subject => {
+                Some(application)
+            }
+            _ => None,
+        });
+
+        let mut applications = stated
+            .filter(|application| values.trait_application_data(*application).definition() == definition)
+            .collect::<Vec<_>>();
+
+        let cancellation = site.binding_context.cancellation();
+        let headers = self.implementation_header_index(definition, cancellation)?;
+
+        for header in headers.value().headers() {
+            let Some(substitution) = self.match_implementation_subject(
+                header.implementation(),
+                header.parameters(),
+                header.subject(),
+                subject,
+                cancellation,
+            )?
+            else {
+                continue;
+            };
+
+            // Nothing names a bound type that the subject leaves open.
+            if self
+                .undetermined_parameter(site, header.implementation(), substitution)?
+                .is_some()
+            {
+                continue;
+            }
+
+            applications.push(
+                values
+                    .substitute_trait_application(header.trait_application(), substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?,
+            );
+        }
+
+        let mut bounds = Vec::new();
+
+        for application in applications {
+            let substitution = values.trait_application_data(application).substitution();
+            let substitution = values.generic_substitution_data(substitution);
+
+            let [bound] = substitution.bindings() else {
+                panic!("a slice contract has one type parameter: {substitution:?}");
+            };
+
+            let GenericArgument::Type(bound) = bound.argument() else {
+                panic!("the parameter of a slice contract is a type: {bound:?}");
+            };
+
+            if !bounds.contains(&bound) {
+                bounds.push(bound);
+            }
+        }
+
+        Ok(bounds)
+    }
+
     /// Returns the index contracts of the subject that take one of the selector types.
     #[expect(
         clippy::too_many_arguments,
@@ -374,7 +465,6 @@ where
         choice.get_or_insert(literal_types);
     }
 
-    // Without a selector, as in `values[..]`, nothing names the bound type of a contract.
     Ok(choice.unwrap_or_default())
 }
 

@@ -103,13 +103,14 @@ impl Compilation {
                 result_type,
                 diagnostics,
             )?,
-            BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => self
-                .contextual_variant_candidate(
-                    binding_context,
-                    (unit.view(), key.expression()),
-                    result_type,
-                    diagnostics,
-                )?,
+            BoundExpression::LeadingDotVariant(_)
+            | BoundExpression::UnqualifiedVariant(_)
+            | BoundExpression::PatternReference(_) => self.contextual_variant_candidate(
+                binding_context,
+                (unit.view(), key.expression()),
+                result_type,
+                diagnostics,
+            )?,
             BoundExpression::MemberAccess(_) => self.union_variant_construction_candidate(
                 binding_context,
                 unit,
@@ -146,7 +147,9 @@ impl Compilation {
         if candidate.is_none()
             && matches!(
                 expression,
-                BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)
+                BoundExpression::LeadingDotVariant(_)
+                    | BoundExpression::UnqualifiedVariant(_)
+                    | BoundExpression::PatternReference(_)
             )
         {
             return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));

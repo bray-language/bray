@@ -119,6 +119,15 @@ impl Lowerer<'_> {
 
                     Ok(LoweredExpression::continuing(current, Some(value), source))
                 }
+                // A name that turned out to be a variant instead of the variable of a pattern.
+                BoundExpression::PatternReference(_)
+                    if matches!(
+                        self.input.semantic_selections().expression(id),
+                        Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
+                    ) =>
+                {
+                    self.lower_construction(id, current)
+                }
                 BoundExpression::Name(_) | BoundExpression::PatternReference(_) => {
                     self.lower_storage_operand(id, current)
                 }

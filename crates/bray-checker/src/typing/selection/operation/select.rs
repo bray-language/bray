@@ -41,11 +41,9 @@ where
 
     super::super::order::sort_by_key(&mut candidates, OperationCandidate::key);
 
-    // One declaration can offer several contracts, which then take different operands.
+    // One declaration can offer several contracts, which have the same key.
     assert!(
-        candidates
-            .windows(2)
-            .all(|pair| pair[0].key() != pair[1].key() || pair[0].operand_types() != pair[1].operand_types()),
+        candidates.windows(2).all(|pair| pair[0] != pair[1]),
         "operation candidates of {expression:?} must be distinct: {candidates:?}"
     );
 

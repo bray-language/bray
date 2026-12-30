@@ -130,6 +130,7 @@ impl ExpressionCheck<'_, '_> {
         known: &SelectedOperations,
         is_reported: bool,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
+        let request = request.with_variables(variables);
         let sites = self.sites(request)?;
         let mut selected = sites.select(known);
 
@@ -156,7 +157,7 @@ impl ExpressionCheck<'_, '_> {
                         .filter(|(expression, _)| applies_lengths || settled_lengths.contains_key(expression)),
                 );
 
-            let (semantics, diagnostics) = self.check(request, variables, &input)?.into_parts();
+            let (semantics, diagnostics) = self.check(request, &input)?.into_parts();
 
             let operations = sites.operations.iter().copied().chain(trait_view_borrows(
                 self.binding_context,
@@ -190,7 +191,7 @@ impl ExpressionCheck<'_, '_> {
                 .any(|kind| diagnostics.by_kind(kind).next().is_some());
 
                 let diagnostics = if is_reported && lacks_candidate {
-                    self.check(request, variables, &input.with_unimported_names())?.into_parts().1
+                    self.check(request, &input.with_unimported_names())?.into_parts().1
                 } else {
                     diagnostics
                 };
@@ -347,12 +348,10 @@ impl ExpressionCheck<'_, '_> {
     fn check(
         &self,
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
-        variables: &VariableTypes,
         input: &bray_checker::ExpressionTypeInput,
     ) -> Result<DiagnosticResult<CheckedExpressionSemantics>, FactQueryError> {
-        let checked = checker_result(
-            DefaultExpressionSemanticChecker.check_expression_semantics(request, self.input, variables, input),
-        )?;
+        let checked =
+            checker_result(DefaultExpressionSemanticChecker.check_expression_semantics(request, self.input, input))?;
 
         let ((types, selections, literals), diagnostics) = checked.into_parts();
 
@@ -449,7 +448,7 @@ impl ExpressionCheck<'_, '_> {
         for (id, expression) in unit.view().expressions_in(request.outermost_node()) {
             sites.all.push(id);
 
-            if is_operation(self.binding_context, unit, id, expression)? {
+            if is_operation(self.binding_context, request, id, expression)? {
                 sites.operations.push(id);
             }
 

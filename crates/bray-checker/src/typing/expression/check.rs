@@ -119,7 +119,6 @@ impl ExpressionCheckInput {
 pub(crate) fn check_expression_semantics<C>(
     request: CheckerUnitView<'_, C>,
     input: &ExpressionCheckInput,
-    variables: &VariableTypes,
     operation_input: &ExpressionTypeInput,
 ) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
 where
@@ -134,7 +133,7 @@ where
         return CheckerOutcome::Cancelled;
     };
 
-    let references = prepare_pattern_binding_references(request, variables, session.expressions());
+    let references = prepare_pattern_binding_references(request, session.expressions());
 
     let prepared = match infer_types(request, input, &references, operation_input, &mut session) {
         Ok(SessionProgress::Complete(prepared)) => prepared,
@@ -284,7 +283,10 @@ where
                 | BoundExpression::UnqualifiedVariant(_),
             ),
             selection,
-        ) => selection.result_type() == types.expression(entry.expression()).map(|ty| ty.ty()),
+        )
+        | (Some(BoundExpression::PatternReference(_)), selection @ SemanticSelection::Operation(_)) => {
+            selection.result_type() == types.expression(entry.expression()).map(|ty| ty.ty())
+        }
         (Some(BoundExpression::Structured(structured)), selection)
             if structured.kind() == BoundStructuredExpressionKind::Borrow =>
         {

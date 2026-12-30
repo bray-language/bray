@@ -88,7 +88,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let location = match expression {
             BoundExpression::Name(name) => self.name_location(name.target())?,
-            BoundExpression::PatternReference(reference) => {
+            BoundExpression::PatternReference(reference)
+                if !matches!(self.selections.expression(id), Some(SemanticSelection::Operation(_))) =>
+            {
                 self.name_location(BoundReferenceTarget::Local(reference.binding().into()))?
             }
             BoundExpression::MemberAccess(member) => match (member.selector(), self.selections.expression(id)) {

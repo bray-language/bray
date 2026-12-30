@@ -26,13 +26,8 @@ pub(super) fn add_unresolved_diagnostics<C>(
     add_misused_name_diagnostics(request, results, diagnostics);
 
     // A name that could be a variant is reported when no type is found that has the variant.
-    let is_unknown_variant = |expression| {
-        unresolved.contains(&expression)
-            && matches!(
-                request.view().expression(expression),
-                Some(BoundExpression::UnqualifiedVariant(_))
-            )
-    };
+    let is_unknown_variant =
+        |expression| unresolved.contains(&expression) && request.names_unqualified_variant(expression);
 
     let reportable = unresolved
         .iter()

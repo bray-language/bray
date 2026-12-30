@@ -10,7 +10,7 @@ use crate::{
     CandidateSelection, CheckerOutcome, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, ConstantForm,
     ConstantTermInput, ExpressionCheckInput, ExpressionTypeInput, IterationSourceSelectionRequest,
     NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput, PatternSubjectType, TargetValidity,
-    TargetValidityRequest, VariableSource, VariableTypes,
+    TargetValidityRequest, VariableSource,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
@@ -173,16 +173,15 @@ where
     }
 
     /// Computes the expression types and the exact semantic selections of a unit, or of the part of it that `request`
-    /// is limited to.
+    /// is limited to. `request` has the types of the variables.
     fn check_expression_semantics(
         &self,
         request: CheckerUnitView<'_, C>,
         input: &ExpressionCheckInput,
-        variables: &VariableTypes,
         operation_input: &ExpressionTypeInput,
     ) -> CheckerOutcome<(CheckedExpressionTypes, CheckedSemanticSelections, CheckedLiteralValues), C::UpstreamError>
     {
-        check_expression_semantics(request, input, variables, operation_input)
+        check_expression_semantics(request, input, operation_input)
     }
 
     /// Checks the patterns that get their values from one source. `selected` holds what the operations of the source

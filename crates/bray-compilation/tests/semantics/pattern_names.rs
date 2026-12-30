@@ -577,3 +577,74 @@ func item_number<T>(pos item: &T(Source).Item) -> u32
         compilation.check_diagnostics()
     );
 }
+
+#[test]
+fn an_arm_can_name_the_variant_that_it_matches() {
+    let header = r#"module app;
+
+@copy
+union Choice { Empty; Full(pos value: u32); }
+
+struct Holder { choice: Choice; }
+
+func make() -> Choice { return Empty; }
+func number(pos choice: Choice) -> u32 { return 1; }
+func number_of(pos holder: Holder) -> u32 { return 1; }
+
+"#;
+
+    for subject in ["choice", "holder.choice", "make()"] {
+        for (result, value) in [
+            ("Choice", "Empty"),
+            ("Choice?", "Empty"),
+            ("Choice", "{ yield Empty; }"),
+            ("Holder", "{ choice = Empty }"),
+            ("u32", "number(Empty)"),
+            ("u32", "number_of({ choice = Empty })"),
+        ] {
+            let source = format!(
+                r#"{header}func answer(pos choice: Choice, pos holder: Holder) -> {result}
+{{
+    match {subject}
+    {{
+        case Empty {{ return {value}; }}
+        case _ {{ panic("full"); }}
+    }}
+}}
+"#
+            );
+
+            assert_eq!(crate::support::fixtures::source_errors(&source), [], "{subject}: {value}");
+        }
+
+        for body in [
+            "return match SUBJECT { case Empty { yield Empty; } case Full(value) { yield Full(value); } };",
+            "if let Empty = SUBJECT { return Empty; } return Full(1);",
+            "match SUBJECT { case Empty { let next: Choice = Empty; return next; } case _ { return Full(1); } }",
+        ] {
+            let body = body.replace("SUBJECT", subject);
+
+            let source =
+                format!("{header}func answer(pos choice: Choice, pos holder: Holder) -> Choice {{ {body} }}\n");
+
+            assert_eq!(crate::support::fixtures::source_errors(&source), [], "{body}");
+        }
+    }
+}
+
+#[test]
+fn a_matched_variant_without_an_expected_union_stays_unresolved() {
+    let header = "module app; union Choice { Empty; Full(pos value: u32); } func make() -> Choice { return Empty; }";
+
+    for body in [
+        "match make() { case Empty { let next = Empty; } case _ {} }",
+        "match make() { case Empty { let next: u32 = Empty; } case _ {} }",
+        "match make() { case Empty { Empty; } case _ {} }",
+    ] {
+        assert_eq!(
+            crate::support::fixtures::source_errors(&format!("{header} func f() {{ {body} }}")),
+            [(DiagnosticKind::BindingUnresolvedName, "Empty".to_owned())],
+            "{body}"
+        );
+    }
+}
