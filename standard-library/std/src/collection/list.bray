@@ -323,6 +323,14 @@ struct List<T>
         return std.memory.replace<T>(&mut self.as_slice_mut()[index], value);
     }
 
+    /// Exchanges two elements.
+    ///
+    /// Panics when no element has one of the indexes.
+    mut func swap(pos left: usize, pos right: usize)
+    {
+        self.as_slice_mut().swap(left, right);
+    }
+
     /// Removes the element at `index` and keeps the order of the others.
     ///
     /// Panics when no element has that index.
@@ -384,7 +392,7 @@ trusted internal func reverse_values<T>(pos values: &mut [T])
 
     for left in 0..length / 2
     {
-        internal std.memory.swap_elements<T>(values, left = left, right = length - 1 - left);
+        values.swap(left, length - 1 - left);
     }
 }
 
@@ -472,7 +480,7 @@ impl ListOrderedSequence = List<T>(std.order.OrderedSequence)
 
     mut func swap_indices(pos left: usize, pos right: usize)
     {
-        internal std.memory.swap_elements<T>(self.as_slice_mut(), left = left, right = right);
+        self.swap(left, right);
     }
 
     mut func sort_stable()

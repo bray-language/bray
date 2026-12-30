@@ -147,10 +147,7 @@ trusted internal func swap_values<T>(pos left: &mut T, pos right: &mut T)
 trusted internal func swap_elements<T>(pos values: &mut [T], left: usize, right: usize)
     uses(raw_memory, unchecked_init)
 {
-    if left >= values.length() || right >= values.length()
-    {
-        panic("swap indexes must identify initialized elements");
-    }
+    assert(left < values.length() && right < values.length());
 
     if left == right
     {
