@@ -45,6 +45,29 @@ pub(crate) fn build_element_pointer<'context>(
     unsafe { builder.build_gep(context.i8_type().array_type(length), pointer, &[index], name) }
 }
 
+/// Returns the address of an element of the array or slice that starts at `pointer`.
+///
+/// The index must be smaller than the number of elements, or equal to it for the address behind the last one. LLVM then
+/// knows that the element of an array or slice that isn't null has an address that isn't null either.
+#[expect(unsafe_code, reason = "Inkwell 0.11.0 marks every dynamic address computation as unsafe")]
+pub(crate) fn build_contained_element_pointer<'context>(
+    context: &'context Context,
+    builder: &Builder<'context>,
+    pointer: PointerValue<'context>,
+    index: IntValue<'context>,
+    stride: u64,
+    name: &str,
+) -> Result<PointerValue<'context>, BuilderError> {
+    let Ok(length) = u32::try_from(stride) else {
+        return build_element_pointer(context, builder, pointer, index, stride, name);
+    };
+
+    // SAFETY: LLVM can only reject indexes that do not fit the element type. The element type is an array of bytes
+    // behind the pointer, which accepts exactly one index of any integer value. The caller guarantees that the address
+    // doesn't leave the array or slice, which `inbounds` requires.
+    unsafe { builder.build_in_bounds_gep(context.i8_type().array_type(length), pointer, &[index], name) }
+}
+
 #[cfg(test)]
 mod tests {
     use bray_codegen::CodegenTarget;

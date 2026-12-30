@@ -26,6 +26,8 @@ pub(crate) struct LlvmTypeMappings<'context, 'mappings> {
     target_data: &'mappings TargetData,
     instance: Option<&'mappings CodegenInstanceKey>,
     mapped: BTreeMap<TypeId, Representation<'context>>,
+    /// What the types that the body of the selected instance names stand for in it.
+    selected: BTreeMap<TypeId, Representation<'context>>,
     active: BTreeSet<TypeId>,
 }
 
@@ -43,6 +45,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             target_data,
             instance: None,
             mapped: BTreeMap::new(),
+            selected: BTreeMap::new(),
             active: BTreeSet::new(),
         }
     }
@@ -63,8 +66,9 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         self.target
     }
 
-    pub(crate) const fn select_instance(&mut self, instance: &'mappings CodegenInstanceKey) {
+    pub(crate) fn select_instance(&mut self, instance: &'mappings CodegenInstanceKey) {
         self.instance = Some(instance);
+        self.selected.clear();
     }
 
     pub(crate) fn default_pointer_type(&self) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
@@ -99,16 +103,30 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
     }
 
     fn representation(&mut self, ty: TypeId) -> Result<Representation<'context>, CodegenFailure> {
-        if let Some(instance) = self.instance {
-            let Some(mapping) = self.mappings.instance_ty(instance, ty) else {
-                panic!("codegen instance {instance:?} has no mapping for type {ty:?}");
-            };
+        let Some(instance) = self.instance else {
+            return self.concrete_representation(ty);
+        };
 
-            if mapping.ty() != ty {
-                return self.representation(mapping.ty());
-            }
+        if let Some(mapped) = self.selected.get(&ty) {
+            return Ok(*mapped);
         }
 
+        let Some(mapping) = self.mappings.instance_ty(instance, ty) else {
+            panic!("codegen instance {instance:?} has no mapping for type {ty:?}");
+        };
+
+        let mapped = if mapping.ty() == ty {
+            self.concrete_representation(ty)?
+        } else {
+            self.representation(mapping.ty())?
+        };
+
+        self.selected.insert(ty, mapped);
+
+        Ok(mapped)
+    }
+
+    fn concrete_representation(&mut self, ty: TypeId) -> Result<Representation<'context>, CodegenFailure> {
         if self.active.contains(&ty) {
             panic!("LLVM type realization recursed while mapping type {ty:?}");
         }

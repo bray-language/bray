@@ -216,8 +216,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
 
         let bytes: Arc<[u8]> = Arc::from(b"test object bytes".as_slice());
 
-        let digest =
-            NativeContentDigest::new(bray_base::sha256_reader(bytes.as_ref()).expect("in-memory hash cannot fail"));
+        let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
         let unit = NativeUnit::new(
             digest,
@@ -257,9 +256,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         if linked {
             let dependency_bytes: Arc<[u8]> = Arc::from(b"test dependency object".as_slice());
 
-            let dependency_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(dependency_bytes.as_ref()).expect("in-memory dependency hash cannot fail"),
-            );
+            let dependency_digest = NativeContentDigest::new(bray_base::sha256(&dependency_bytes));
 
             units.push(NativeUnit::new(
                 dependency_digest,
@@ -285,9 +282,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
 
             let unused_bytes: Arc<[u8]> = Arc::from(b"disconnected object".as_slice());
 
-            let unused_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(unused_bytes.as_ref()).expect("in-memory unused hash cannot fail"),
-            );
+            let unused_digest = NativeContentDigest::new(bray_base::sha256(&unused_bytes));
 
             units.push(NativeUnit::new(
                 unused_digest,
@@ -312,9 +307,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         if let Some(kind) = opaque {
             let opaque_bytes: Arc<[u8]> = Arc::from(b"opaque package archive".as_slice());
 
-            let opaque_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(opaque_bytes.as_ref()).expect("in-memory opaque hash cannot fail"),
-            );
+            let opaque_digest = NativeContentDigest::new(bray_base::sha256(&opaque_bytes));
 
             units.push(NativeUnit::new(opaque_digest, kind, NativeUnitSummary::opaque([]), []));
 

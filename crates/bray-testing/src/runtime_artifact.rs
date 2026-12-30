@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use bray_base::{NonEmptySharedStr, sha256_file, sha256_reader};
+use bray_base::{NonEmptySharedStr, sha256, sha256_file};
 use bray_native_artifact::{
     NativeArtifactIndex, NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind,
     NativeUnitSummary, ValidatedNativeArtifact,
@@ -23,7 +23,7 @@ pub fn test_runtime_native_index<S: AsRef<str>>(
 
     let object_bytes = b"test runtime role definitions";
 
-    let object_digest = NativeContentDigest::new(sha256_reader(&object_bytes[..]).expect("test bytes must hash"));
+    let object_digest = NativeContentDigest::new(sha256(object_bytes));
 
     std::fs::write(
         native.join(NativeUnitKind::Object.file_name(object_digest, target)),
@@ -68,7 +68,7 @@ pub fn test_runtime_native_index<S: AsRef<str>>(
 
     let bytes = index.encode().expect("test native index must encode");
 
-    let digest = NativeContentDigest::new(sha256_reader(&bytes[..]).expect("test index bytes must hash"));
+    let digest = NativeContentDigest::new(sha256(&bytes));
 
     let file_name = format!("runtime-{}-native-index.bin", purpose.as_str());
 

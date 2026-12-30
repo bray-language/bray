@@ -9,6 +9,8 @@ rust-version.workspace = true
 bray-base = { path = "../bray-base" }
 bray-symbols = { path = "../bray-symbols" }
 bray-target = { path = "../bray-target" }
+# Its hasher is faster than the standard one for the names of the thousands of symbols that the resolver indexes.
+hashbrown = { version = "0.17.1", default-features = false, features = ["default-hasher"] }
 # `read` parses object files, and `std` lets its errors convert to standard errors.
 object = { version = "=0.39.1", default-features = false, features = ["read", "std"] }
 

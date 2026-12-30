@@ -79,7 +79,9 @@ fn canonical_relationships(
 
     relationships.sort();
 
-    let mut previous = None;
+    let mut contained = vec![false; symbols.symbols().len()];
+    let mut group = None;
+    let mut expected = 0;
 
     for relationship in &relationships {
         let Some(owner) = symbols.symbol(relationship.owner()) else {
@@ -106,18 +108,45 @@ fn canonical_relationships(
             return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
         }
 
-        if relationship.kind() != SymbolRelationshipKind::OverloadArm
-            && member.container() != Some(relationship.owner())
-        {
+        // The relationships of one kind and owner follow each other.
+        let current = (relationship.kind(), relationship.owner());
+
+        if group.replace(current) != Some(current) {
+            expected = 0;
+        }
+
+        if relationship.ordinal() != expected {
+            return Err(PackageInterfaceSurfaceBuildError::InvalidRelationshipPosition {
+                relationship: *relationship,
+                expected,
+            });
+        }
+
+        expected += 1;
+
+        if relationship.kind() == SymbolRelationshipKind::OverloadArm {
+            continue;
+        }
+
+        if member.container() != Some(relationship.owner()) {
             return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
         }
 
-        // Relationships with the same position follow each other.
-        let position = (relationship.kind(), relationship.owner(), relationship.ordinal());
+        let position = member.id().to_index().expect("a symbol of the table has an index");
 
-        if previous.replace(position) == Some(position) {
-            return Err(PackageInterfaceSurfaceBuildError::DuplicateRelationshipPosition(*relationship));
+        if std::mem::replace(&mut contained[position], true) {
+            return Err(PackageInterfaceSurfaceBuildError::DuplicateContainment(member.id()));
         }
+    }
+
+    let missing = symbols
+        .symbols()
+        .iter()
+        .zip(contained)
+        .find(|(symbol, contained)| symbol.container().is_some() && !contained);
+
+    if let Some((symbol, _)) = missing {
+        return Err(PackageInterfaceSurfaceBuildError::MissingContainment(symbol.id()));
     }
 
     Ok(relationships)

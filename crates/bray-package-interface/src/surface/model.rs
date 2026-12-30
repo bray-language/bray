@@ -326,8 +326,17 @@ pub enum PackageInterfaceSurfaceBuildError {
     RelationshipSymbolOutOfBounds(SymbolRelationship),
     /// A relationship's owner, member, or containment shape is invalid.
     InvalidRelationship(SymbolRelationship),
-    /// Two relationships occupy the same typed owner-relative position.
-    DuplicateRelationshipPosition(SymbolRelationship),
+    /// The members of an owner are not numbered without gaps from zero.
+    InvalidRelationshipPosition {
+        /// Relationship with the wrong position.
+        relationship: SymbolRelationship,
+        /// Position that the relationship should have.
+        expected: u32,
+    },
+    /// A symbol has no relationship to its container.
+    MissingContainment(InterfaceSymbolId),
+    /// A symbol has more than one relationship to its container.
+    DuplicateContainment(InterfaceSymbolId),
     /// The module of a re-export is outside the identity table.
     ExportOwnerOutOfBounds(InterfaceSymbolId),
     /// Only modules can re-export declarations.

@@ -484,6 +484,74 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn relationships_connect_every_symbol_to_its_container_once() {
+        let widget = InterfaceSymbolId::new(2);
+        let field = InterfaceSymbolId::new(3);
+
+        let module = SymbolRelationship::new(
+            SymbolRelationshipKind::PackageModule,
+            InterfaceSymbolId::new(0),
+            InterfaceSymbolId::new(1),
+            0,
+        );
+
+        let member =
+            SymbolRelationship::new(SymbolRelationshipKind::ModuleMember, InterfaceSymbolId::new(1), widget, 0);
+
+        let value = |ordinal| SymbolRelationship::new(SymbolRelationshipKind::StructField, widget, field, ordinal);
+
+        let unknown =
+            SymbolRelationship::new(SymbolRelationshipKind::StructField, widget, InterfaceSymbolId::new(99), 0);
+
+        let build = |relationships: Vec<SymbolRelationship>| {
+            let surface = surface(false);
+
+            PackageInterfaceSurface::try_new(
+                surface.identity().clone(),
+                [],
+                surface.symbols().symbols().iter().map(|symbol| {
+                    ImportedSymbolIdentityInput::new(
+                        symbol.id(),
+                        symbol.key().clone(),
+                        symbol.kind(),
+                        symbol.container(),
+                        symbol.visibility(),
+                    )
+                }),
+                relationships,
+                [],
+            )
+            .err()
+        };
+
+        use crate::PackageInterfaceSurfaceBuildError as Error;
+
+        assert_eq!(build(vec![module, member, value(0)]), None);
+
+        assert_eq!(
+            build(vec![module, member, value(1)]),
+            Some(Error::InvalidRelationshipPosition { relationship: value(1), expected: 0 })
+        );
+
+        assert_eq!(
+            build(vec![module, member, value(0), value(0)]),
+            Some(Error::InvalidRelationshipPosition { relationship: value(0), expected: 1 })
+        );
+
+        assert_eq!(
+            build(vec![module, member, value(0), value(1)]),
+            Some(Error::DuplicateContainment(field))
+        );
+
+        assert_eq!(build(vec![module, member]), Some(Error::MissingContainment(field)));
+
+        assert_eq!(
+            build(vec![module, member, unknown]),
+            Some(Error::RelationshipSymbolOutOfBounds(unknown))
+        );
+    }
+
     fn surface(reverse: bool) -> PackageInterfaceSurface {
         let package = package_identity("example.package");
         let product = product_identity("library");
@@ -557,6 +625,12 @@ mod tests {
                 SymbolRelationshipKind::ModuleMember,
                 InterfaceSymbolId::new(1),
                 InterfaceSymbolId::new(2),
+                0,
+            ),
+            SymbolRelationship::new(
+                SymbolRelationshipKind::PackageModule,
+                InterfaceSymbolId::new(0),
+                InterfaceSymbolId::new(1),
                 0,
             ),
         ];

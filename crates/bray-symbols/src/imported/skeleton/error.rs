@@ -1,7 +1,4 @@
-use crate::{
-    AnySymbolId, ImportedInterfaceId, InterfaceSymbolId, PackageIdentity, SymbolKind, SymbolName,
-    SymbolRelationshipKind,
-};
+use crate::{AnySymbolId, ImportedInterfaceId, InterfaceSymbolId, PackageIdentity, SymbolKind, SymbolName};
 
 /// Describes why validated interface surfaces cannot form one imported symbol skeleton.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,44 +14,6 @@ pub enum ImportedSymbolSkeletonBuildError {
         /// The number of IDs for imported symbols.
         maximum: u64,
     },
-    /// A relationship references an interface-local symbol that does not exist.
-    RelationshipSymbolOutOfBounds {
-        /// Interface containing the malformed relationship.
-        interface: ImportedInterfaceId,
-        /// Missing interface-local symbol.
-        symbol: InterfaceSymbolId,
-    },
-    /// A relationship category does not accept the supplied owner and member kinds.
-    InvalidRelationshipKinds {
-        /// Relationship category.
-        relationship: SymbolRelationshipKind,
-        /// Actual owner kind.
-        owner: SymbolKind,
-        /// Actual member kind.
-        member: SymbolKind,
-    },
-    /// A containment relationship disagrees with the member identity record.
-    RelationshipContainmentMismatch {
-        /// Remapped relationship owner.
-        owner: AnySymbolId,
-        /// Remapped relationship member.
-        member: AnySymbolId,
-    },
-    /// Typed owner-relative relationship positions are not dense from zero.
-    NonCanonicalRelationshipOrdinal {
-        /// Relationship category.
-        relationship: SymbolRelationshipKind,
-        /// Remapped relationship owner.
-        owner: AnySymbolId,
-        /// Required next ordinal.
-        expected: u64,
-        /// Supplied ordinal.
-        actual: u32,
-    },
-    /// A non-root identity has no unique typed containment relationship.
-    MissingContainment(AnySymbolId),
-    /// More than one typed relationship claims the same contained member.
-    DuplicateContainment(AnySymbolId),
     /// The owner or the target of a lookup is missing from its interface surface.
     LookupSymbolOutOfBounds {
         /// Interface that should contain the symbol.

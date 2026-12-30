@@ -17,30 +17,6 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         Problem::SymbolCapacityExceeded { actual, maximum } => {
             format!("imported symbols require {actual} compilation identities, but the supported maximum is {maximum}")
         }
-        Problem::RelationshipSymbolOutOfBounds { interface, symbol } => {
-            format!("relationship in loaded interface {interface} references missing symbol record {symbol}")
-        }
-        Problem::InvalidRelationshipKinds { relationship, owner, member } => format!(
-            "{} relationship cannot connect a {} owner to a {} member",
-            format_english_interface_relationship_kind(*relationship),
-            format_english_interface_symbol_kind(*owner),
-            format_english_interface_symbol_kind(*member)
-        ),
-        Problem::RelationshipContainmentMismatch { owner, member } => {
-            format!("relationship from symbol {owner} to symbol {member} disagrees with the member identity")
-        }
-        Problem::NonCanonicalRelationshipOrdinal { relationship, owner, expected, actual } => format!(
-            "{} relationship for owner {owner} has ordinal {actual}, but ordinal {expected} is required",
-            format_english_interface_relationship_kind(*relationship)
-        ),
-        Problem::MissingContainment { symbol, kind } => format!(
-            "{} symbol {symbol} has no unique containment relationship",
-            format_english_interface_symbol_kind(*kind)
-        ),
-        Problem::DuplicateContainment { symbol, kind } => format!(
-            "{} symbol {symbol} has more than one containment relationship",
-            format_english_interface_symbol_kind(*kind)
-        ),
         Problem::LookupSymbolOutOfBounds { interface, symbol } => {
             format!("an exported name refers to missing symbol record {symbol} in loaded interface {interface}")
         }
@@ -87,12 +63,18 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             relationship.owner(),
             relationship.member(),
         ),
-        Problem::SurfaceDuplicateRelationshipPosition(relationship) => format!(
-            "{} relationship for owner {} repeats ordinal {}",
+        Problem::SurfaceInvalidRelationshipPosition { relationship, expected } => format!(
+            "{} relationship for owner {} has ordinal {}, but ordinal {expected} is required",
             format_english_interface_relationship_kind(relationship.kind()),
             relationship.owner(),
             relationship.ordinal(),
         ),
+        Problem::SurfaceMissingContainment(symbol) => {
+            format!("symbol record {symbol} has no containment relationship")
+        }
+        Problem::SurfaceDuplicateContainment(symbol) => {
+            format!("symbol record {symbol} has more than one containment relationship")
+        }
         Problem::SurfaceExportOwnerOutOfBounds(owner) => {
             format!("re-export belongs to missing module record {owner}")
         }

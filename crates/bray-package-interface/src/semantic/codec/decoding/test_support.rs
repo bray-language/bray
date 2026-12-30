@@ -3,7 +3,7 @@ use std::ops::Range;
 use bray_base::{WireEncoder, WireReader};
 use bray_symbols::{AnySymbolId, ExternalSymbolKey, PackageIdentity};
 
-use crate::test_support::{package_version, public_symbol_records};
+use crate::test_support::{containment_relationships, package_version, public_symbol_records};
 use crate::{
     EncodedSemanticSection, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind,
     InterfaceSectionTag, PackageInterfaceIdentity, PackageInterfaceSurface, ValidatedInterfaceSection,
@@ -206,7 +206,7 @@ pub(super) fn interface_surface(
     symbols: impl IntoIterator<Item = ExternalSymbolKey>,
     dependencies: impl IntoIterator<Item = PackageIdentity>,
 ) -> PackageInterfaceSurface {
-    let (_, records) = public_symbol_records(&package, symbols);
+    let (keys, records) = public_symbol_records(&package, symbols);
 
     let dependencies = dependencies.into_iter().map(|dependency| {
         InterfaceDependency::new(
@@ -216,8 +216,14 @@ pub(super) fn interface_surface(
         )
     });
 
-    build_package_interface_surface(package_interface_identity(package), dependencies, records, [], [])
-        .unwrap_or_else(|error| panic!("test interface surface must be valid: {error:?}"))
+    build_package_interface_surface(
+        package_interface_identity(package),
+        dependencies,
+        records,
+        containment_relationships(&keys),
+        [],
+    )
+    .unwrap_or_else(|error| panic!("test interface surface must be valid: {error:?}"))
 }
 
 fn package_interface_identity(package: PackageIdentity) -> PackageInterfaceIdentity {

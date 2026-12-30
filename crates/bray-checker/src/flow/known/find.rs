@@ -146,7 +146,7 @@ impl BodyPremises<'_> {
             return Ok((known, decisions));
         }
 
-        let known = self.find_with_merges(self.facts.order(), known, &decisions.failed, true)?;
+        let known = self.find_with_merges(self.facts.order(), known, &decisions.failed, true, None)?;
         let decisions = self.decide_all(&known)?;
 
         Ok((known, decisions))

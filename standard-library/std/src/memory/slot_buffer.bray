@@ -156,7 +156,7 @@ trusted internal func relocate_slot<T>(pos slots: &mut RawBuffer<T>, from: usize
     {
         shift_slots<T>(&mut slots.*, from = from + 1, to = from, count = to - from);
     }
-    else
+    else if to < from
     {
         shift_slots<T>(&mut slots.*, from = to, to = to + 1, count = from - to);
     }

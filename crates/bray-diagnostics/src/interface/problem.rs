@@ -412,33 +412,6 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
         actual: u64,
         maximum: u64,
     },
-    RelationshipSymbolOutOfBounds {
-        interface: u32,
-        symbol: u32,
-    },
-    InvalidRelationshipKinds {
-        relationship: DiagnosticInterfaceRelationshipKind,
-        owner: DiagnosticInterfaceSymbolKind,
-        member: DiagnosticInterfaceSymbolKind,
-    },
-    RelationshipContainmentMismatch {
-        owner: u32,
-        member: u32,
-    },
-    NonCanonicalRelationshipOrdinal {
-        relationship: DiagnosticInterfaceRelationshipKind,
-        owner: u32,
-        expected: u64,
-        actual: u32,
-    },
-    MissingContainment {
-        symbol: u32,
-        kind: DiagnosticInterfaceSymbolKind,
-    },
-    DuplicateContainment {
-        symbol: u32,
-        kind: DiagnosticInterfaceSymbolKind,
-    },
     LookupSymbolOutOfBounds {
         interface: u32,
         symbol: u32,
@@ -468,8 +441,17 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     SurfaceRelationshipSymbolOutOfBounds(DiagnosticInterfaceRelationship),
     /// A relationship's semantic shape is invalid.
     SurfaceInvalidRelationship(DiagnosticInterfaceRelationship),
-    /// Two relationships occupy the same owner-relative position.
-    SurfaceDuplicateRelationshipPosition(DiagnosticInterfaceRelationship),
+    /// The members of an owner are not numbered without gaps from zero.
+    SurfaceInvalidRelationshipPosition {
+        /// Relationship with the wrong position.
+        relationship: DiagnosticInterfaceRelationship,
+        /// Position that the relationship should have.
+        expected: u32,
+    },
+    /// A symbol has no relationship to its container.
+    SurfaceMissingContainment(u32),
+    /// A symbol has more than one relationship to its container.
+    SurfaceDuplicateContainment(u32),
     /// The module of a re-export is outside the identity table.
     SurfaceExportOwnerOutOfBounds(u32),
     /// A symbol that isn't a module re-exports a declaration.

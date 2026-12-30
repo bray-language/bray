@@ -260,6 +260,15 @@ impl Facts {
     }
 
     pub(crate) fn decide(&self, goal: &ExecutionCondition, cache: &FactGroups) -> Option<bool> {
+        // A fact answers a question about itself, unless nothing decides its unknown part.
+        if !goal.contains_unknown()
+            && let Some(holds) = [true, false]
+                .into_iter()
+                .find(|holds| self.seen.contains(&(goal.address(), *holds)))
+        {
+            return Some(holds);
+        }
+
         self.ask(goal, |facts| facts.decide(goal, cache))
     }
 

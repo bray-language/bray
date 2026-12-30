@@ -200,7 +200,10 @@ impl<'values, 'compilation> MirContentContext<'values, 'compilation> {
     }
 
     fn semantic_identity(&self, value: StructuralSemanticValue) -> Result<[u8; 32], FactQueryError> {
-        structural_semantic_identity(self.values, self.binding_context, value)
+        self.compilation
+            .state
+            .codegen_selections
+            .identity(value, || structural_semantic_identity(self.values, self.binding_context, value))
     }
 
     fn intern_semantic(&mut self, value: StructuralSemanticValue) -> Result<u32, FactQueryError> {

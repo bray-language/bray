@@ -164,7 +164,7 @@ impl NativeArtifactIndex {
             return Err(NativeIndexError::SizeLimitExceeded);
         }
 
-        let digest = bray_base::sha256_reader(bytes).expect("reading an in-memory index byte slice cannot fail");
+        let digest = bray_base::sha256(bytes);
 
         if NativeContentDigest::new(digest) != expected_digest {
             return Err(NativeIndexError::IndexDigestMismatch {
@@ -254,7 +254,7 @@ fn authenticate_payload(
     let authenticated = match unit.kind() {
         NativeUnitKind::OpaqueArchive => bray_base::sha256_file(&path).map(|digest| (digest, None)),
         NativeUnitKind::Object => std::fs::read(&path).map(|bytes| {
-            let digest = bray_base::sha256_reader(bytes.as_slice()).expect("hashing memory cannot fail");
+            let digest = bray_base::sha256(&bytes);
 
             (digest, Some(bytes.into()))
         }),
@@ -473,9 +473,7 @@ mod tests {
     };
 
     fn digest(bytes: &[u8]) -> NativeContentDigest {
-        NativeContentDigest::new(
-            bray_base::sha256_reader(bytes).unwrap_or_else(|error| panic!("test content must hash: {error}")),
-        )
+        NativeContentDigest::new(bray_base::sha256(bytes))
     }
 
     fn name(value: &str) -> NonEmptySharedStr {
@@ -1185,9 +1183,7 @@ mod large_metadata_tests {
 
         assert!(bytes.len() > 16 * 1024 * 1024);
 
-        let digest = NativeContentDigest::new(
-            bray_base::sha256_reader(bytes.as_slice()).expect("fixture contents must have a complete SHA-256 digest"),
-        );
+        let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
         assert_eq!(
             NativeArtifactIndex::decode(&bytes, digest, index.target())

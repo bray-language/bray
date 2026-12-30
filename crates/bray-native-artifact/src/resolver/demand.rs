@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use bray_base::NonEmptySharedStr;
 use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
+use hashbrown::HashMap;
 
 use super::selection::{
     NativeUnitInclusion, NativeUnitLocation, NativeUnitSelection, SelectionDependency, SelectionState, SymbolKey,
@@ -37,14 +38,14 @@ pub enum NativeResolutionError {
 pub struct NativeUnitResolver {
     artifacts: Vec<NativeArtifactIndex>,
     locations: Vec<(usize, usize)>,
-    providers: BTreeMap<SymbolKey, Vec<(usize, usize)>>,
+    providers: HashMap<SymbolKey, Vec<(usize, usize)>>,
     statics: BTreeMap<[u8; 32], (usize, usize)>,
-    static_symbols: BTreeMap<NonEmptySharedStr, BTreeSet<[u8; 32]>>,
+    static_symbols: HashMap<NonEmptySharedStr, BTreeSet<[u8; 32]>>,
     groups: BTreeMap<usize, BTreeSet<usize>>,
     // Each provider is an archive unit and the member that defines the symbol.
-    archive_providers: BTreeMap<NonEmptySharedStr, Vec<(usize, usize)>>,
+    archive_providers: HashMap<NonEmptySharedStr, Vec<(usize, usize)>>,
     // Archives whose short import records bind a symbol to a dynamic library export.
-    import_providers: BTreeMap<NonEmptySharedStr, Vec<usize>>,
+    import_providers: HashMap<NonEmptySharedStr, Vec<usize>>,
     // Units that can define a symbol without naming it, which are opaque ones and archives.
     open_units: Vec<usize>,
     selections: Mutex<BTreeMap<Vec<NativeSymbolContract>, SelectionResult>>,
@@ -56,11 +57,11 @@ impl NativeUnitResolver {
         let artifacts = artifacts.into_iter().collect::<Vec<_>>();
         let mut locations = Vec::new();
         let mut statics = BTreeMap::new();
-        let mut static_symbols = BTreeMap::<_, BTreeSet<_>>::new();
-        let mut providers: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        let mut static_symbols = HashMap::<_, BTreeSet<_>>::new();
+        let mut providers: HashMap<_, Vec<_>> = HashMap::new();
         let mut groups: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
-        let mut archive_providers: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        let mut import_providers: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        let mut archive_providers: HashMap<_, Vec<_>> = HashMap::new();
+        let mut import_providers: HashMap<_, Vec<_>> = HashMap::new();
         let mut open_units = Vec::new();
 
         for (artifact, index) in artifacts.iter().enumerate() {
@@ -147,8 +148,13 @@ impl NativeUnitResolver {
         &self.artifacts
     }
 
+    /// Returns the position of the first artifact that contributes to one closed static instance.
+    pub fn static_artifact(&self, identity: &[u8; 32]) -> Option<usize> {
+        self.statics.get(identity).map(|&(unit, _)| self.locations[unit].0)
+    }
+
     /// Returns the indexed lifecycle contribution for one closed static instance.
-    pub fn static_entry(&self, identity: &[u8; 32]) -> Option<&crate::NativeStatic> {
+    fn static_entry(&self, identity: &[u8; 32]) -> Option<&crate::NativeStatic> {
         let &(unit, entry) = self.statics.get(identity)?;
 
         Some(&self.unit(unit).statics()[entry])
@@ -385,7 +391,9 @@ impl NativeUnitResolver {
         }
 
         // A symbol with one provider has no duplicate.
-        for providers in self.providers.values().filter(|providers| providers.len() > 1) {
+        let shared = self.providers.values().filter(|providers| providers.len() > 1);
+
+        let duplicates = shared.filter_map(|providers| {
             let selected = providers
                 .iter()
                 .filter(|(unit_index, _)| state.reasons.contains_key(unit_index))
@@ -398,9 +406,12 @@ impl NativeUnitResolver {
                 })
                 .collect::<Vec<_>>();
 
-            if duplicate_strong(selected.iter().copied()) {
-                return Err(NativeResolutionError::DuplicateStrong(selected[0].symbol().clone()));
-            }
+            duplicate_strong(selected.iter().copied()).then(|| selected[0].symbol())
+        });
+
+        // The error doesn't depend on the order of the map.
+        if let Some(duplicate) = duplicates.min() {
+            return Err(NativeResolutionError::DuplicateStrong(duplicate.clone()));
         }
 
         // Static host records are already retained. Publish their access summaries alongside
@@ -1437,10 +1448,7 @@ mod tests {
             let original = index(units, []);
             let bytes = original.encode().expect("fixture artifact must encode");
 
-            let index_digest = NativeContentDigest::new(
-                bray_base::sha256_reader(bytes.as_slice())
-                    .expect("fixture contents must have a complete SHA-256 digest"),
-            );
+            let index_digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
             let decoded = NativeArtifactIndex::decode(&bytes, index_digest, original.target())
                 .expect("fixture `NativeArtifactIndex::decode` call must succeed");

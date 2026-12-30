@@ -89,7 +89,7 @@ impl<'body> BodyPremises<'body> {
 
             // A merge on the way may keep what the promises need.
             if !goals.is_empty() {
-                let known = self.find_with_merges(self.facts.order(), known.clone(), &goals, true)?;
+                let known = self.find_with_merges(self.facts.order(), known.clone(), &goals, true, None)?;
 
                 open.retain_mut(|open| !self.keeps(&known, &origins, open));
             }

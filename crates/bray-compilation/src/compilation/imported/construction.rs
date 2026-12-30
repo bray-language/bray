@@ -181,9 +181,7 @@ fn interface_symbol_graph_interface(
     use bray_symbols::ImportedSymbolSkeletonBuildError as Error;
 
     match error {
-        Error::DuplicateInterface(interface)
-        | Error::RelationshipSymbolOutOfBounds { interface, .. }
-        | Error::LookupSymbolOutOfBounds { interface, .. } => Some(*interface),
+        Error::DuplicateInterface(interface) | Error::LookupSymbolOutOfBounds { interface, .. } => Some(*interface),
         _ => None,
     }
 }
@@ -203,41 +201,6 @@ fn interface_symbol_graph_problem(
         Error::SymbolCapacityExceeded { actual, maximum } => {
             DiagnosticInterfaceSymbolGraphProblem::SymbolCapacityExceeded { actual, maximum }
         }
-        Error::RelationshipSymbolOutOfBounds { interface, symbol } => {
-            DiagnosticInterfaceSymbolGraphProblem::RelationshipSymbolOutOfBounds {
-                interface: interface.raw(),
-                symbol: symbol.raw(),
-            }
-        }
-        Error::InvalidRelationshipKinds { relationship, owner, member } => {
-            DiagnosticInterfaceSymbolGraphProblem::InvalidRelationshipKinds {
-                relationship: bray_symbols::diagnostic_symbol_relationship_kind(relationship),
-                owner: diagnostic_symbol_kind(owner),
-                member: diagnostic_symbol_kind(member),
-            }
-        }
-        Error::RelationshipContainmentMismatch { owner, member } => {
-            DiagnosticInterfaceSymbolGraphProblem::RelationshipContainmentMismatch {
-                owner: owner.symbol_id().raw(),
-                member: member.symbol_id().raw(),
-            }
-        }
-        Error::NonCanonicalRelationshipOrdinal { relationship, owner, expected, actual } => {
-            DiagnosticInterfaceSymbolGraphProblem::NonCanonicalRelationshipOrdinal {
-                relationship: bray_symbols::diagnostic_symbol_relationship_kind(relationship),
-                owner: owner.symbol_id().raw(),
-                expected,
-                actual,
-            }
-        }
-        Error::MissingContainment(symbol) => DiagnosticInterfaceSymbolGraphProblem::MissingContainment {
-            symbol: symbol.symbol_id().raw(),
-            kind: diagnostic_symbol_kind(symbol.kind()),
-        },
-        Error::DuplicateContainment(symbol) => DiagnosticInterfaceSymbolGraphProblem::DuplicateContainment {
-            symbol: symbol.symbol_id().raw(),
-            kind: diagnostic_symbol_kind(symbol.kind()),
-        },
         Error::LookupSymbolOutOfBounds { interface, symbol } => {
             DiagnosticInterfaceSymbolGraphProblem::LookupSymbolOutOfBounds {
                 interface: interface.raw(),

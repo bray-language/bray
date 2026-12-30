@@ -134,6 +134,8 @@ pub struct ImportedSymbolSkeletonInput {
 
 impl ImportedSymbolSkeletonInput {
     /// Creates immutable origin-neutral symbol input.
+    ///
+    /// The relationships must be the validated and ordered relationships of the interface surface.
     pub fn new(
         interface: ImportedInterfaceId,
         symbols: ImportedPackageIdentitySurface,

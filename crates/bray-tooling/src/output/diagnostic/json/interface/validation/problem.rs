@@ -110,54 +110,6 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
                 },
             ],
         ),
-        Problem::RelationshipSymbolOutOfBounds { interface, symbol } => problem(
-            "relationship_symbol_out_of_bounds",
-            [
-                problem_count("interface", *interface),
-                problem_count("symbol", *symbol),
-            ],
-        ),
-        Problem::InvalidRelationshipKinds { relationship, owner, member } => problem(
-            "invalid_relationship_kinds",
-            [
-                problem_text("relationship", relationship.as_str()),
-                problem_text("owner_kind", owner.as_str()),
-                problem_text("member_kind", member.as_str()),
-            ],
-        ),
-        Problem::RelationshipContainmentMismatch { owner, member } => problem(
-            "relationship_containment_mismatch",
-            [
-                problem_count("owner", *owner),
-                problem_count("member", *member),
-            ],
-        ),
-        Problem::NonCanonicalRelationshipOrdinal { relationship, owner, expected, actual } => problem(
-            "non_canonical_relationship_ordinal",
-            [
-                problem_text("relationship", relationship.as_str()),
-                problem_count("owner", *owner),
-                DiagnosticProblemFieldJson {
-                    name: "expected",
-                    value: DiagnosticProblemFieldValueJson::Count(*expected),
-                },
-                problem_count("actual", *actual),
-            ],
-        ),
-        Problem::MissingContainment { symbol, kind } => problem(
-            "missing_containment",
-            [
-                problem_count("symbol", *symbol),
-                problem_text("symbol_kind", kind.as_str()),
-            ],
-        ),
-        Problem::DuplicateContainment { symbol, kind } => problem(
-            "duplicate_containment",
-            [
-                problem_count("symbol", *symbol),
-                problem_text("symbol_kind", kind.as_str()),
-            ],
-        ),
         Problem::LookupSymbolOutOfBounds { interface, symbol } => problem(
             "lookup_symbol_out_of_bounds",
             [
@@ -202,8 +154,17 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         Problem::SurfaceInvalidRelationship(relationship) => {
             problem("surface_invalid_relationship", relationship_fields(*relationship))
         }
-        Problem::SurfaceDuplicateRelationshipPosition(relationship) => {
-            problem("surface_duplicate_relationship_position", relationship_fields(*relationship))
+        Problem::SurfaceInvalidRelationshipPosition { relationship, expected } => problem(
+            "surface_invalid_relationship_position",
+            relationship_fields(*relationship)
+                .into_iter()
+                .chain([problem_count("expected", *expected)]),
+        ),
+        Problem::SurfaceMissingContainment(symbol) => {
+            problem("surface_missing_containment", [problem_count("symbol", *symbol)])
+        }
+        Problem::SurfaceDuplicateContainment(symbol) => {
+            problem("surface_duplicate_containment", [problem_count("symbol", *symbol)])
         }
         Problem::SurfaceExportOwnerOutOfBounds(owner) => {
             problem("surface_export_owner_out_of_bounds", [problem_count("owner", *owner)])
