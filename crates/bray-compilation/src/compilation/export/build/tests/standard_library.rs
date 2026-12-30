@@ -1866,7 +1866,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
-        include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/character/scalar.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -2700,7 +2700,7 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
     let provider = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/character/scalar.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         crate::test_support::RUNTIME_TEXT_SOURCE,
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
@@ -2929,7 +2929,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
         "#,
-        include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/character/scalar.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/options.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/argument.bray"),

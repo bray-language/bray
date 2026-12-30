@@ -1,0 +1,174 @@
+module std.string;
+
+using std.bytes;
+using std.numeric;
+using internal std.character;
+using internal std.runtime.character;
+using internal std.runtime.text;
+
+impl string
+{
+    /// Copies the text with every letter in lower case. The rules are the ones of Unicode that don't depend on a
+    /// language. The copy can have another length than the text.
+    func to_lowercase() -> string
+    {
+        return self.as_slice().to_lowercase();
+    }
+
+    /// Copies the text with every letter in upper case. The rules are the ones of Unicode that don't depend on a
+    /// language. The copy can have another length than the text, because `ß` becomes `SS`.
+    func to_uppercase() -> string
+    {
+        return self.as_slice().to_uppercase();
+    }
+}
+
+impl TextSlice
+{
+    /// Copies the part with every letter in lower case, as `string.to_lowercase` does.
+    func to_lowercase() -> string
+    {
+        let bytes: &[u8] = self.bytes;
+        let mut result: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+        let mut rest: Characters = self.characters();
+
+        loop
+        {
+            let start: usize = append_ascii(&mut result, bytes, from = rest.offset, capital = true);
+
+            rest.offset = start;
+
+            match rest.next()
+            {
+                case ?character
+                {
+                    // A capital sigma has another small form at the end of a word.
+                    if character == 'Σ' && ends_word(bytes, from = start, next = rest.offset)
+                    {
+                        result.append('ς'.to_utf8().as_slice());
+                    }
+                    else
+                    {
+                        append_characters(&mut result, internal std.character.lowercase_scalars(character));
+                    }
+                }
+                case none { return internal text_of(result.as_slice()); }
+            }
+        }
+    }
+
+    /// Copies the part with every letter in upper case, as `string.to_uppercase` does.
+    func to_uppercase() -> string
+    {
+        let bytes: &[u8] = self.bytes;
+        let mut result: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+        let mut rest: Characters = self.characters();
+
+        loop
+        {
+            rest.offset = append_ascii(&mut result, bytes, from = rest.offset, capital = false);
+
+            match rest.next()
+            {
+                case ?character { append_characters(&mut result, internal std.character.uppercase_scalars(character)); }
+                case none { return internal text_of(result.as_slice()); }
+            }
+        }
+    }
+}
+
+/// Appends the ASCII characters that begin at `from`, with all capital or all small letters in the other case. Returns
+/// where they end.
+internal func append_ascii(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8], from: usize, capital: bool) -> usize
+{
+    let end: usize = internal std.runtime.text.ascii_end(bytes, from = from);
+
+    let first: u8 = if capital
+    {
+        yield b"A"[0];
+    }
+    else
+    {
+        yield b"a"[0];
+    };
+
+    let start: usize = buffer.length();
+
+    buffer.append(&bytes[from..end]);
+
+    for byte in &mut buffer[start..]
+    {
+        // Bit 5 is the difference between the cases of a letter. The mask instead of a condition around the assignment
+        // lets several bytes change at once.
+        let is_letter: bool = std.numeric.wrapping_subtract(byte.*, first) < 26;
+
+        let mask: u8 = if is_letter
+        {
+            yield 0x20;
+        }
+        else
+        {
+            yield 0;
+        };
+
+        byte.* ^= mask;
+    }
+
+    return end;
+}
+
+/// Appends up to three characters. Zeros follow the last one.
+internal func append_characters(pos buffer: &mut std.bytes.Buffer, pos scalars: [u32; 3])
+{
+    for index in 0 as usize..3
+    {
+        if index > 0 && scalars[index] == 0
+        {
+            break;
+        }
+
+        match char.from_code_point(scalars[index])
+        {
+            case ?character { buffer.append(character.to_utf8().as_slice()); }
+            case none { panic("the case tables hold only characters"); }
+        }
+    }
+}
+
+/// Reports whether the character from `from` up to `next` is the last letter of a word with more letters. Characters
+/// such as an apostrophe don't count.
+internal func ends_word(pos bytes: &[u8], from: usize, next: usize) -> bool
+{
+    let following: Characters =
+    {
+        bytes = bytes,
+        offset = next,
+    };
+
+    for character in following
+    {
+        if !internal std.runtime.character.case_ignorable(character.code_point())
+        {
+            if internal std.runtime.character.cased(character.code_point())
+            {
+                return false;
+            }
+
+            break;
+        }
+    }
+
+    let mut end: usize = from;
+
+    while let ?(character, before) = last_character(&bytes[0..end])
+    {
+        if !internal std.runtime.character.case_ignorable(character.code_point())
+        {
+            return internal std.runtime.character.cased(character.code_point());
+        }
+
+        end = before;
+    }
+
+    return false;
+}
