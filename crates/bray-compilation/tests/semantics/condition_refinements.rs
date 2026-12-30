@@ -188,6 +188,71 @@ fn pattern_bindings_end_when_the_matched_storage_no_longer_holds_the_value() {
     }
 }
 
+#[test]
+fn a_test_holds_for_a_variable_until_the_body_changes_it() {
+    for (body, is_valid) in [
+        ("let item = make(); if let ?found = item { return found.id; }", true),
+        ("let mut item = make(); if let ?found = item { return found.id; }", true),
+        (
+            "let mut item = make(); if let ?found = item { item = none; return found.id; }",
+            false,
+        ),
+        (
+            "let mut item = make(); while let ?found = item { item = make(); mark(&found); }",
+            false,
+        ),
+        (
+            "let mut item = make(); if let ?found = item { change(&mut item); return found.id; }",
+            false,
+        ),
+        ("if let ?found = first.* { return found.id; }", true),
+        ("let mut chosen = first; if let ?found = chosen.* { return found.id; }", true),
+        (
+            "let mut chosen = first; if let ?found = chosen.* { chosen = second; return found.id; }",
+            false,
+        ),
+        (
+            "match first.* { case none {} case ?found { mark(&found); return found.id; } }",
+            true,
+        ),
+        (
+            "let pair = (make(), make()); if let ?found = pair.0 && let ?other = pair.1 { return found.id + other.id; }",
+            true,
+        ),
+    ] {
+        let source = format!(
+            r"
+            module app;
+
+            struct Item
+            {{
+                mut id: i32;
+            }}
+
+            func make() -> Item?
+            {{
+                return none;
+            }}
+
+            func change(pos item: &mut Item?) {{}}
+
+            func mark(pos item: &Item) {{}}
+
+            func read(pos first: &Item?, pos second: &Item?) -> i32
+            {{
+                {body}
+
+                return 0;
+            }}
+            "
+        );
+
+        let expected = (!is_valid).then_some(DiagnosticKind::CheckingAbsentNullableValue);
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, body);
+    }
+}
+
 fn shape_source(body: &str) -> String {
     format!(
         r"

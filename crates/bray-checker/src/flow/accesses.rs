@@ -19,6 +19,7 @@ use super::moves::{Move, missing_values};
 use super::obligations::Obligations;
 use super::paths::MovePaths;
 use super::reached::replaced_owners;
+use super::tested::PassedTests;
 
 /// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
 /// body uses a place against a borrow of it.
@@ -53,7 +54,7 @@ impl<'body> BodyOwnership<'body> {
         });
 
         reaches_borrowed_elements
-            || accesses_conditional_part(self.unit, self.facts.move_paths())
+            || !untested_parts(self).is_empty()
             || stores_beside_borrowed_element(self.unit, self.facts, &self.loans.loans)
     }
 
@@ -133,7 +134,7 @@ pub fn rejected_accesses(
 
     let mut rejected = BTreeMap::new();
 
-    for access in missing_parts(unit, facts, obligations)? {
+    for access in missing_parts(ownership, obligations)? {
         rejected.entry(access.access).or_insert(access);
     }
 
@@ -220,53 +221,71 @@ pub fn rejected_accesses(
     Ok(rejected.into_values().collect())
 }
 
-/// Returns whether the program reaches a part that its owner holds only in one state, which needs a proof of the state.
-fn accesses_conditional_part(unit: &MirUnit, paths: &MovePaths) -> bool {
-    unit.blocks_with_ids()
-        .flat_map(|(block, _)| locations(unit, block))
-        .any(|location| {
-            let mut found = false;
+/// An access of the program to a part that its owners hold only in some states.
+struct ConditionalAccess {
+    location: BodyLocation,
+    access: StorageAccessId,
+    effect: MirPlaceEffect,
+    /// The owners that need a proof of their state, with that state.
+    states: Vec<(MirPlace, MirPatternPredicate)>,
+}
 
-            for_each_planned_place(unit, location, |place, _| {
-                found |= place.access().is_some() && !required_states(paths, place).is_empty();
+/// Finds the accesses into a union's payload or a nullable's value where no test on the way there shows that the owner
+/// holds it, so that they need a proof.
+fn untested_parts(ownership: &BodyOwnership<'_>) -> Vec<ConditionalAccess> {
+    let BodyOwnership { unit, facts, .. } = ownership;
+    let mut found = Vec::new();
+
+    for block in facts.order() {
+        for location in locations(unit, *block) {
+            for_each_planned_place(unit, location, |place, effect| {
+                let Some(access) = place.access() else {
+                    return;
+                };
+
+                let states = required_states(facts.move_paths(), place);
+
+                if !states.is_empty() {
+                    found.push(ConditionalAccess { location, access, effect, states });
+                }
             });
+        }
+    }
 
-            found
-        })
+    if !found.is_empty() {
+        let tests = PassedTests::new(ownership);
+
+        found.retain_mut(|access| {
+            let block = facts.block(access.location);
+
+            access.states.retain(|(owner, state)| !tests.show(block, owner, *state));
+
+            !access.states.is_empty()
+        });
+    }
+
+    found
 }
 
 /// Finds the accesses into a union's payload or a nullable's value where the owner isn't known to hold it.
 fn missing_parts(
-    unit: &MirUnit,
-    facts: &BodyFacts,
+    ownership: &BodyOwnership<'_>,
     obligations: &Obligations<'_>,
 ) -> Result<Vec<RejectedAccess>, SemanticValueStoreError> {
     let mut missing = Vec::new();
 
-    for block in facts.order() {
-        for location in locations(unit, *block) {
-            let mut accesses = Vec::new();
+    for ConditionalAccess { location, access, effect, states } in untested_parts(ownership) {
+        for (owner, state) in states {
+            if !obligations.matches_pattern(location, owner, state)? {
+                let reason = if state == MirPatternPredicate::NullablePresent {
+                    AccessRejection::AbsentValue
+                } else {
+                    AccessRejection::InactivePayload
+                };
 
-            for_each_planned_place(unit, location, |place, effect| {
-                if let Some(access) = place.access() {
-                    accesses.push((access, required_states(facts.move_paths(), place), effect));
-                }
-            });
+                missing.push(RejectedAccess { access, effect, reason });
 
-            for (access, states, effect) in accesses {
-                for (owner, state) in states {
-                    if !obligations.matches_pattern(location, owner, state)? {
-                        let reason = if state == MirPatternPredicate::NullablePresent {
-                            AccessRejection::AbsentValue
-                        } else {
-                            AccessRejection::InactivePayload
-                        };
-
-                        missing.push(RejectedAccess { access, effect, reason });
-
-                        break;
-                    }
-                }
+                break;
             }
         }
     }
