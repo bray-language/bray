@@ -56,7 +56,7 @@ macro_rules! define_record_vectors {
                 self,
                 external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
                 local_index: super::snapshot::LocalSymbolIndex,
-                lookups: super::snapshot::ImportedLookups,
+                re_exports: super::snapshot::ImportedReExports,
                 member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
                 relationship_index: &RelationshipIndex,
             ) -> ImportedSymbolSkeleton {
@@ -108,7 +108,7 @@ macro_rules! define_record_vectors {
                     ),
                     external_index: external_index.into_boxed_slice(),
                     local_index,
-                    lookups,
+                    re_exports,
                     member_indexes,
                     module_paths,
                     $($plural: positions.add(self.$plural, crate::$record::id),)+

@@ -141,7 +141,11 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
         case WaiterKind.Receiver { yield channel.receive_waiters.enqueue(); }
     };
 
-    channel.wake_waiters();
+    // A channel without room for messages lets a send continue as soon as a receive waits.
+    if channel.send_can_commit()
+    {
+        channel.send_waiters.wake_head();
+    }
 
     return
     {

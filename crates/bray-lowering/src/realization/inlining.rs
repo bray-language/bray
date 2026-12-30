@@ -21,7 +21,18 @@ enum InlineBody {
     Stored(BTreeMap<TypeId, TypeId>),
 }
 
+/// Which calls of a body an expansion may replace.
+#[derive(Clone, Copy, PartialEq)]
+enum CallSites {
+    Awaited,
+    All,
+}
+
+/// The work that one call may add to a body, and that all ordinary calls together may add.
 const MAX_INLINE_WORK: usize = 192;
+/// The work that all awaited calls together may add to a frame. An awaited call that stays costs far more than an
+/// ordinary one, so a frame that awaits several small functions gets room for them.
+const MAX_AWAITED_WORK: usize = 4 * MAX_INLINE_WORK;
 const MAX_INLINE_DEPTH: usize = 4;
 
 /// Inlines eligible direct calls into one concrete instance body within a bounded work budget.
@@ -51,17 +62,31 @@ pub fn inline_concrete_mir<C: InliningContext>(
 
     let inliner = Inliner { context, policy };
     let mut stack = vec![context.instance_key(owner)];
-    let mut remaining = MAX_INLINE_WORK;
 
     // MIR bodies own Arc-backed tables. The cached base remains immutable while expansion replaces this handle.
-    let (body, changed) = inliner.expand_calls(owner, base.clone(), &mut stack, 0, &mut remaining)?;
+    let mut body = base.clone();
+    let mut changed = false;
+
+    for (sites, mut remaining) in [
+        (CallSites::Awaited, MAX_AWAITED_WORK),
+        (CallSites::All, MAX_INLINE_WORK),
+    ] {
+        let (expanded, expands) = inliner.expand_calls(owner, body, sites, &mut stack, 0, &mut remaining)?;
+
+        body = expanded;
+        changed |= expands;
+    }
 
     Ok(changed.then_some(body))
 }
 
 /// Returns the calls whose callees can become part of a body. The awaited ones of a frame come first, because they save
 /// the most.
-fn call_sites(body: &MirUnit) -> Vec<(MirOperationId, &MirCall)> {
+fn call_sites(body: &MirUnit, sites: CallSites) -> Vec<(MirOperationId, &MirCall)> {
+    if sites == CallSites::Awaited {
+        return awaited_calls(body).collect();
+    }
+
     let operations = body.blocks().iter().flat_map(|block| block.operations());
 
     let calls = operations.filter_map(|id| match body.operation(*id).expect("valid call site").kind() {
@@ -106,6 +131,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         &self,
         owner: &C::Instance,
         mut body: MirUnit,
+        sites: CallSites,
         stack: &mut Vec<C::InstanceKey>,
         depth: usize,
         remaining: &mut usize,
@@ -124,7 +150,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
             let mut replacement = None;
 
-            for (operation_id, call) in call_sites(&body) {
+            for (operation_id, call) in call_sites(&body, sites) {
                 self.context.check_cancelled()?;
 
                 if call.arguments().len().max(1) > *remaining {
@@ -154,15 +180,17 @@ impl<C: InliningContext> Inliner<'_, C> {
 
                 let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
 
-                if cost > *remaining || !self.may_replace_calls(&callee, &base)? {
+                let available = (*remaining).min(MAX_INLINE_WORK);
+
+                if cost > available || !self.may_replace_calls(&callee, &base)? {
                     continue;
                 }
 
-                let mut tentative = *remaining - cost;
+                let mut tentative = available - cost;
 
                 stack.push(callee_key);
 
-                let expanded = self.expand_calls(&callee, base, stack, depth + 1, &mut tentative);
+                let expanded = self.expand_calls(&callee, base, CallSites::All, stack, depth + 1, &mut tentative);
 
                 stack.pop();
 
@@ -192,13 +220,13 @@ impl<C: InliningContext> Inliner<'_, C> {
                     .saturating_sub(body.operations().len())
                     .max(spliced.blocks().len().saturating_sub(body.blocks().len()));
 
-                let extra = inserted.saturating_sub(*remaining - tentative);
+                let extra = inserted.saturating_sub(available - tentative);
 
                 if extra > tentative {
                     continue;
                 }
 
-                replacement = Some((spliced, tentative - extra));
+                replacement = Some((spliced, *remaining - available + tentative - extra));
                 break;
             }
 
@@ -223,11 +251,11 @@ impl<C: InliningContext> Inliner<'_, C> {
     /// expanded. Expansion changes neither the generic arguments of an instance nor its parameters, and only adds
     /// to what the body does itself.
     fn may_replace_calls(&self, instance: &C::Instance, body: &MirUnit) -> Result<bool, C::Error> {
-        let has_bindings = self.context.has_substitution_bindings(instance);
-
         if matches!(body.kind(), MirUnitKind::ProtectedAsyncFrame(_)) {
-            return Ok(!has_bindings);
+            return Ok(true);
         }
+
+        let has_bindings = self.context.has_substitution_bindings(instance);
 
         let builds_values = body.operations().iter().all(|operation| {
             matches!(operation.kind(), MirOperationKind::Call(_)) || only_builds_values(operation.kind())
@@ -341,21 +369,15 @@ impl<C: InliningContext> Inliner<'_, C> {
         Ok(Some(callee))
     }
 
-    /// Returns the types of a frame body that means the same in every frame.
+    /// Returns the concrete types of a frame body that then means the same in every frame.
     fn frame_body_types(
         &self,
         instance: &C::Instance,
         body: &MirUnit,
     ) -> Result<Option<BTreeMap<TypeId, TypeId>>, C::Error> {
-        let mut types = BTreeMap::new();
-
-        for ty in body.referenced_types() {
-            if self.context.concrete_type(instance, ty)? != ty {
-                return Ok(None);
-            }
-
-            types.insert(ty, ty);
-        }
+        let Some(types) = self.concrete_types(instance, body)? else {
+            return Ok(None);
+        };
 
         let belongs_to_instance = body.operations().iter().any(|operation| match operation.kind() {
             MirOperationKind::Call(call) => depends_on_implementation(call),
@@ -366,6 +388,23 @@ impl<C: InliningContext> Inliner<'_, C> {
         });
 
         Ok((!belongs_to_instance).then_some(types))
+    }
+
+    /// Returns the concrete type of each type in a body. A body whose constants depend on such types has none.
+    fn concrete_types(
+        &self,
+        instance: &C::Instance,
+        body: &MirUnit,
+    ) -> Result<Option<BTreeMap<TypeId, TypeId>>, C::Error> {
+        let mut types = BTreeMap::new();
+
+        for ty in body.referenced_types() {
+            types.insert(ty, self.context.concrete_type(instance, ty)?);
+        }
+
+        let changed = types.iter().any(|(source, target)| source != target);
+
+        Ok((!changed || body.referenced_constant_terms().is_empty()).then_some(types))
     }
 
     fn inline_body_types(&self, instance: &C::Instance, body: &MirUnit) -> Result<Option<InlineBody>, C::Error> {
@@ -387,17 +426,9 @@ impl<C: InliningContext> Inliner<'_, C> {
             return Ok(None);
         }
 
-        let mut types = BTreeMap::new();
-
-        for ty in body.referenced_types() {
-            let concrete = self.context.concrete_type(instance, ty)?;
-
-            types.insert(ty, concrete);
-        }
-
-        if types.iter().any(|(source, target)| source != target) && !body.referenced_constant_terms().is_empty() {
+        let Some(types) = self.concrete_types(instance, body)? else {
             return Ok(None);
-        }
+        };
 
         if body.operations().iter().any(|operation| match operation.kind() {
             MirOperationKind::Call(call) => depends_on_implementation(call),

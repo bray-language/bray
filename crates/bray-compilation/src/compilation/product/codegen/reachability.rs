@@ -311,9 +311,11 @@ impl Compilation {
         let crossing = self.expand_boundary_mir(realization, raw, cancellation)?;
         let raw = crossing.as_ref().unwrap_or(raw);
 
-        let empty = self.empty_outgoing_operations(realization, raw, cancellation)?;
+        let mut empty = self.empty_outgoing_operations(realization, raw, cancellation)?;
 
-        let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
+        empty.extend(self.empty_task_cancellations(realization, raw, cancellation)?);
+
+        let admitted = bray_lowering::remove_empty_operations(raw, &empty)?;
         let raw = admitted.as_ref().unwrap_or(raw);
 
         let expanded = self.expand_lifecycle_mir(realization, raw, cancellation)?;

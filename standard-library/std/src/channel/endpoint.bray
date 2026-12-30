@@ -58,6 +58,18 @@ struct Sender<T>
     /// Sends a message, and waits until the channel has room for it.
     async func send(pos value: T) -> Result<unit, SendError<T>>
     {
+        // Most messages find room, so that they need no place in the queue.
+        return match consume self.send_at_once(value, hands_over = false)
+        {
+            case Ok(_) { yield Ok(unit); }
+            case Error(SendNowError.Closed(message)) { yield Error(.Closed(message)); }
+            case Error(SendNowError.Full(message)) { yield await self.wait_to_send(message); }
+        };
+    }
+
+    // Waits in the queue of the senders until the channel has room for the message.
+    internal async func wait_to_send(pos value: T) -> Result<unit, SendError<T>>
+    {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
@@ -117,7 +129,7 @@ struct Sender<T>
                     channel.send_waiters.pop_head();
                     registration.complete();
 
-                    channel.wake_waiters();
+                    channel.wake_next();
 
                     return Ok(unit);
                 }
@@ -135,12 +147,12 @@ struct Sender<T>
                         channel.send_waiters.pop_head();
                         registration.complete();
 
-                        channel.wake_waiters();
+                        channel.wake_next();
 
                         return Ok(unit);
                     }
 
-                    channel.wake_waiters();
+                    channel.wake_next();
                 }
 
                 let mut recorded: bool = false;
@@ -178,6 +190,13 @@ struct Sender<T>
     /// Sends a message if the channel has room for it right now.
     func send_now(pos value: T) -> Result<unit, SendNowError<T>>
     {
+        return self.send_at_once(value, hands_over = true);
+    }
+
+    // Without room for messages, the channel takes one for a waiting receiver only if `hands_over` is true. The sender
+    // then doesn't learn whether the receiver got it.
+    internal func send_at_once(pos value: T, hands_over: bool) -> Result<unit, SendNowError<T>>
+    {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
             executes(pure, total) {};
@@ -202,7 +221,9 @@ struct Sender<T>
             return Error(closed_failure);
         }
 
-        if !channel.send_waiters.is_empty() || !channel.send_can_commit()
+        let may_store: bool = channel.capacity != 0 || hands_over;
+
+        if !may_store || !channel.send_waiters.is_empty() || !channel.send_can_commit()
         {
             let full_failure: SendNowError<T> = .Full(pending.take());
 
@@ -210,7 +231,7 @@ struct Sender<T>
         }
 
         trusted channel.store_message(&mut pending);
-        channel.wake_waiters();
+        channel.wake_next();
 
         return Ok(unit);
     }
@@ -272,6 +293,18 @@ struct Receiver<T>
     trusted async func receive() -> T?
         ensures(!(result matches none) || trusted core.memory.finished<Receiver<T>>(value = &self))
     {
+        // A message that is already there needs no place in the queue.
+        return match consume self.try_receive()
+        {
+            case ?message { yield message; }
+            case none { yield await self.wait_to_receive(); }
+        };
+    }
+
+    // Waits in the queue of the receivers for the next message.
+    internal trusted async func wait_to_receive() -> T?
+        ensures(!(result matches none) || trusted core.memory.finished<Receiver<T>>(value = &self))
+    {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
@@ -307,7 +340,7 @@ struct Receiver<T>
 
                     let message: T = trusted channel.take_received_message();
 
-                    channel.wake_waiters();
+                    channel.wake_next();
 
                     return message;
                 }
@@ -377,7 +410,7 @@ struct Receiver<T>
 
         let message: T = trusted channel.take_received_message();
 
-        channel.wake_waiters();
+        channel.wake_next();
 
         return message;
     }

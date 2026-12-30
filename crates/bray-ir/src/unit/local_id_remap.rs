@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+use bray_bound_tree::{BoundCallResult, BoundFutureConstruction};
 use bray_symbols::TypeId;
 
 use crate::{
     MirAsyncOperation, MirBlockId, MirCleanupEdge, MirEdge, MirHostOperation, MirOperand, MirOperationKind,
-    MirPanicCause, MirStorageId, MirTerminatorKind, MirValueId,
+    MirOutgoingOwner, MirPanicCause, MirStorageId, MirTerminatorKind, MirValueId,
 };
 
 pub(crate) trait MirLocalIdMapping {
@@ -37,6 +38,16 @@ pub(crate) fn remap_operand_ids(operand: &mut MirOperand, mappings: &impl MirLoc
         MirOperand::Value(value) => *value = mappings.value(*value),
         MirOperand::Copy(place) | MirOperand::Move(place) => place.remap_local_ids(mappings),
         MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {}
+    }
+}
+
+pub(crate) fn remap_call_result(result: BoundCallResult, mappings: &impl MirLocalIdMapping) -> BoundCallResult {
+    match result {
+        BoundCallResult::Immediate(ty) => BoundCallResult::Immediate(mappings.ty(ty)),
+        BoundCallResult::LazyFuture(future) => BoundCallResult::LazyFuture(BoundFutureConstruction::new(
+            mappings.ty(future.completion_type()),
+            mappings.ty(future.future_type()),
+        )),
     }
 }
 
@@ -135,8 +146,15 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         | MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_) => {}
         MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
-            if let Some(operand) = owner.operand_mut() {
-                operand.remap_local_ids(mappings);
+            match owner {
+                MirOutgoingOwner::FrameFactory(operand)
+                | MirOutgoingOwner::Held(operand)
+                | MirOutgoingOwner::Unused(operand) => operand.remap_local_ids(mappings),
+                MirOutgoingOwner::Value(ty) | MirOutgoingOwner::Contents(ty) => *ty = mappings.ty(*ty),
+                MirOutgoingOwner::Invocation { selection, result } => {
+                    selection.remap_callable(mappings);
+                    *result = remap_call_result(*result, mappings);
+                }
             }
         }
     }

@@ -259,10 +259,10 @@ fn internal_owner_chains_retain_identity_and_declared_visibility() {
         Some(hidden)
     );
 
-    assert!(surface.exports().iter().any(|edge| edge.owner() == module
-        && edge.name().as_str() == "Hidden"
-        && edge.target() == &InterfaceSymbolReference::Local(hidden)
-        && edge.visibility() == bray_symbols::MemberVisibility::Internal));
+    let hidden = surface.symbols().symbol(hidden).expect("the internal struct has a record");
+
+    assert_eq!(hidden.container(), Some(module));
+    assert_eq!(hidden.visibility(), bray_symbols::MemberVisibility::Internal);
 }
 
 #[test]
@@ -298,15 +298,13 @@ fn public_module_re_exports_enter_the_interface_lookup_surface() {
             .expect("exported module identity")
     });
 
-    let [edge] = surface.exports() else {
-        panic!("expected one module re-export: {:?}", surface.exports());
+    let [edge] = surface.re_exports() else {
+        panic!("expected one module re-export: {:?}", surface.re_exports());
     };
 
     assert_eq!(edge.owner(), owner);
     assert_eq!(edge.target(), &InterfaceSymbolReference::Local(target));
     assert_eq!(edge.name().as_str(), "a");
-
-    assert_eq!(edge.kind(), bray_package_interface::ExportedLookupKind::ReExport);
 }
 
 #[test]

@@ -123,8 +123,8 @@ pub enum InterfaceInspectionRecordKind {
     SymbolIdentities,
     /// Typed symbol relationships.
     Relationships,
-    /// Exported lookup edges.
-    ExportedLookups,
+    /// Re-exports.
+    ReExports,
     /// Symbol-owned record addresses.
     SymbolSemantics,
     /// Canonical generic substitutions.
@@ -189,7 +189,7 @@ impl InterfaceInspectionRecordKind {
             Self::Dependencies => "dependencies",
             Self::SymbolIdentities => "symbol_identities",
             Self::Relationships => "relationships",
-            Self::ExportedLookups => "exported_lookups",
+            Self::ReExports => "re_exports",
             Self::SymbolSemantics => "symbol_semantics",
             Self::GenericSubstitutions => "generic_substitutions",
             Self::TraitApplications => "trait_applications",
@@ -334,11 +334,11 @@ fn decode_surface_inspection_records(
 
             (InterfaceInspectionRecordKind::Relationships, relationships.len())
         }
-        InterfaceSectionTag::ExportedLookup => {
+        InterfaceSectionTag::ReExports => {
             let strings = decode_strings_index(interface, strings, budget)?;
-            let exports = crate::surface::decode_exports(section, strings, budget)?;
+            let re_exports = crate::surface::decode_re_exports(section, strings, budget)?;
 
-            (InterfaceInspectionRecordKind::ExportedLookups, exports.len())
+            (InterfaceInspectionRecordKind::ReExports, re_exports.len())
         }
         InterfaceSectionTag::SemanticRecordDirectory
         | InterfaceSectionTag::SemanticTypes

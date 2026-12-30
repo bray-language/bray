@@ -184,7 +184,7 @@ impl InterfaceDependency {
     }
 }
 
-/// Target identity projected through an exported lookup edge.
+/// Target identity of a re-export.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum InterfaceSymbolReference {
     /// A symbol defined by this interface.
@@ -254,50 +254,36 @@ fn check_compiler_known_key(key: &bray_symbols::SymbolKey) -> Result<(), Compile
     }
 }
 
-/// Whether an exported name is declared at its owner or projected from elsewhere.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum ExportedLookupKind {
-    /// The target is declared directly by the lookup owner.
-    Direct,
-    /// The target retains an identity declared elsewhere.
-    ReExport,
-}
-
-/// One ordinary name in a package or module's exported lookup surface.
+/// One name that a module exports for a declaration of another module.
+///
+/// The declarations of the module itself need no entry, because each one names its module and its visibility.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ExportedLookupEdge {
+pub struct InterfaceReExport {
     owner: InterfaceSymbolId,
     name: SymbolName,
-    kind: ExportedLookupKind,
     target: InterfaceSymbolReference,
     visibility: bray_symbols::MemberVisibility,
 }
 
-impl ExportedLookupEdge {
-    /// Creates one exported ordinary-name edge.
+impl InterfaceReExport {
+    /// Creates one re-export.
     pub const fn new(
         owner: InterfaceSymbolId,
         name: SymbolName,
-        kind: ExportedLookupKind,
         target: InterfaceSymbolReference,
         visibility: bray_symbols::MemberVisibility,
     ) -> Self {
-        Self { owner, name, kind, target, visibility }
+        Self { owner, name, target, visibility }
     }
 
-    /// Returns the package or module supplying the exported lookup surface.
+    /// Returns the module that exports the name.
     pub const fn owner(&self) -> InterfaceSymbolId {
         self.owner
     }
 
-    /// Returns the projected ordinary name.
+    /// Returns the exported name.
     pub const fn name(&self) -> &SymbolName {
         &self.name
-    }
-
-    /// Returns whether this is a direct export or re-export.
-    pub const fn kind(&self) -> ExportedLookupKind {
-        self.kind
     }
 
     /// Returns the accessibility required by this lookup path.
@@ -342,9 +328,9 @@ pub enum PackageInterfaceSurfaceBuildError {
     InvalidRelationship(SymbolRelationship),
     /// Two relationships occupy the same typed owner-relative position.
     DuplicateRelationshipPosition(SymbolRelationship),
-    /// An exported lookup owner is outside the identity table.
+    /// The module of a re-export is outside the identity table.
     ExportOwnerOutOfBounds(InterfaceSymbolId),
-    /// Only package and module symbols can own exported lookup surfaces.
+    /// Only modules can re-export declarations.
     InvalidExportOwner(InterfaceSymbolId),
     /// A local export target is outside the identity table.
     ExportTargetOutOfBounds(InterfaceSymbolId),
@@ -352,20 +338,11 @@ pub enum PackageInterfaceSurfaceBuildError {
     DependencyOutOfBounds(DependencyInterfaceId),
     /// A dependency target key belongs to a different package.
     DependencyKeyPackageMismatch(DependencyInterfaceId),
-    /// A direct export does not target a declaration contained by its owner.
-    InvalidDirectExportTarget(InterfaceSymbolId),
-    /// A direct lookup changes its declaration's accessibility.
-    DirectExportVisibilityMismatch {
-        /// Ordinary declaration name.
-        name: SymbolName,
-        /// Accessibility on the declaration identity.
-        expected: bray_symbols::MemberVisibility,
-        /// Accessibility supplied by the direct lookup.
-        actual: bray_symbols::MemberVisibility,
-    },
-    /// Two export edges project the same ordinary name from one owner.
+    /// A symbol re-exports a built-in declaration.
+    CompilerKnownReExport(InterfaceSymbolId),
+    /// Two re-exports of one module have the same name.
     DuplicateExportName {
-        /// Exporting package or module.
+        /// Exporting module.
         owner: InterfaceSymbolId,
         /// Duplicate projected name.
         name: SymbolName,
@@ -379,7 +356,7 @@ pub struct PackageInterfaceSurface {
     pub(super) dependencies: Arc<[InterfaceDependency]>,
     pub(super) symbols: ImportedPackageIdentitySurface,
     pub(super) relationships: Arc<[SymbolRelationship]>,
-    pub(super) exports: Arc<[ExportedLookupEdge]>,
+    pub(super) re_exports: Arc<[InterfaceReExport]>,
 }
 
 impl PackageInterfaceSurface {
@@ -420,19 +397,9 @@ impl PackageInterfaceSurface {
         &self.relationships[start..start + end]
     }
 
-    /// Returns exported lookup edges in canonical owner and name order.
-    pub fn exports(&self) -> &[ExportedLookupEdge] {
-        &self.exports
-    }
-
-    /// Resolves one exported ordinary name from a package or module surface.
-    pub fn exported_lookup(&self, owner: InterfaceSymbolId, name: &str) -> Option<&ExportedLookupEdge> {
-        let position = self
-            .exports
-            .binary_search_by_key(&(owner, name), |edge| (edge.owner(), edge.name().as_str()))
-            .ok()?;
-
-        Some(&self.exports[position])
+    /// Returns the re-exports in canonical module and name order.
+    pub fn re_exports(&self) -> &[InterfaceReExport] {
+        &self.re_exports
     }
 }
 

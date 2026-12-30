@@ -3,11 +3,11 @@ use std::collections::BTreeMap;
 use bray_symbols::{ImportedSymbolIdentityInput, InterfaceSymbolId};
 
 use super::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    PackageInterfaceExportSurfaceError,
+    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportSurfaceError,
+    ReExportInput,
 };
 use crate::{
-    ExportedLookupEdge, InterfaceDependency, InterfaceSymbolReference, PackageInterfaceIdentity,
+    InterfaceDependency, InterfaceReExport, InterfaceSymbolReference, PackageInterfaceIdentity,
     PackageInterfaceSurface, SymbolRelationship,
 };
 
@@ -17,14 +17,14 @@ pub fn build_package_interface_surface(
     dependencies: impl IntoIterator<Item = InterfaceDependency>,
     symbols: impl IntoIterator<Item = ExportSymbolInput>,
     relationships: impl IntoIterator<Item = ExportRelationshipInput>,
-    exports: impl IntoIterator<Item = ExportLookupInput>,
+    re_exports: impl IntoIterator<Item = ReExportInput>,
 ) -> Result<PackageInterfaceSurface, PackageInterfaceExportSurfaceError> {
     let (symbols, symbol_ids) = canonical_symbols(symbols)?;
 
     let relationships = resolve_relationships(relationships, &symbol_ids)?;
-    let exports = resolve_exports(exports, &symbol_ids)?;
+    let re_exports = resolve_re_exports(re_exports, &symbol_ids)?;
 
-    PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports)
+    PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, re_exports)
         .map_err(PackageInterfaceExportSurfaceError::Surface)
 }
 
@@ -109,12 +109,12 @@ fn resolve_relationships(
         .collect()
 }
 
-fn resolve_exports(
-    exports: impl IntoIterator<Item = ExportLookupInput>,
+fn resolve_re_exports(
+    re_exports: impl IntoIterator<Item = ReExportInput>,
     symbols: &BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>,
-) -> Result<Vec<ExportedLookupEdge>, PackageInterfaceExportSurfaceError> {
+) -> Result<Vec<InterfaceReExport>, PackageInterfaceExportSurfaceError> {
     // Export names and dependency keys are Arc-backed values retained by the frozen surface.
-    exports
+    re_exports
         .into_iter()
         .map(|export| {
             let target = match export.target() {
@@ -126,10 +126,9 @@ fn resolve_exports(
                 }
             };
 
-            Ok(ExportedLookupEdge::new(
+            Ok(InterfaceReExport::new(
                 resolve_symbol(symbols, export.owner())?,
                 export.name().clone(),
-                export.kind(),
                 target,
                 export.visibility(),
             ))
@@ -154,9 +153,9 @@ mod tests {
     use super::build_package_interface_surface;
     use crate::test_support::package_version;
     use crate::{
-        ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
-        InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, InterfaceProductIdentity,
-        InterfaceProductKind, InterfaceSemantics, PackageInterfaceExportBundle, PackageInterfaceIdentity,
+        ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, InterfaceContentHash,
+        InterfaceDependency, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
+        InterfaceSemantics, PackageInterfaceExportBundle, PackageInterfaceIdentity, ReExportInput,
         SymbolRelationshipKind, encode_package_interface,
     };
 
@@ -169,7 +168,7 @@ mod tests {
             fixture.dependencies.clone(),
             fixture.symbols.clone(),
             fixture.relationships.clone(),
-            fixture.exports.clone(),
+            fixture.re_exports.clone(),
         )
         .unwrap_or_else(|error| panic!("forward surface must build: {error:?}"));
 
@@ -178,7 +177,7 @@ mod tests {
             fixture.dependencies.into_iter().rev(),
             fixture.symbols.into_iter().rev(),
             fixture.relationships.into_iter().rev(),
-            fixture.exports.into_iter().rev(),
+            fixture.re_exports.into_iter().rev(),
         )
         .unwrap_or_else(|error| panic!("reversed surface must build: {error:?}"));
 
@@ -195,7 +194,7 @@ mod tests {
         dependencies: Vec<InterfaceDependency>,
         symbols: Vec<ExportSymbolInput>,
         relationships: Vec<ExportRelationshipInput>,
-        exports: Vec<ExportLookupInput>,
+        re_exports: Vec<ReExportInput>,
     }
 
     fn fixture() -> Fixture {
@@ -255,19 +254,17 @@ mod tests {
                     0,
                 ),
             ],
-            exports: vec![
-                ExportLookupInput::new(
-                    package_key.clone(),
-                    name("util"),
-                    ExportedLookupKind::Direct,
-                    ExportSymbolReferenceInput::Local(util_key),
+            re_exports: vec![
+                ReExportInput::new(
+                    util_key.clone(),
+                    name("app"),
+                    ExportSymbolReferenceInput::Local(app_key.clone()),
                     bray_symbols::MemberVisibility::Public,
                 ),
-                ExportLookupInput::new(
-                    package_key,
-                    name("app"),
-                    ExportedLookupKind::Direct,
-                    ExportSymbolReferenceInput::Local(app_key),
+                ReExportInput::new(
+                    app_key,
+                    name("util"),
+                    ExportSymbolReferenceInput::Local(util_key),
                     bray_symbols::MemberVisibility::Public,
                 ),
             ],

@@ -10,6 +10,10 @@ bray-codegen-llvm = { path = "../bray-codegen-llvm" }
 bray-driver = { path = "../bray-driver" }
 mimalloc = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# `override` makes the allocator also serve LLVM, which allocates through the C library. A build needs less memory then.
+mimalloc = { workspace = true, features = ["override"] }
+
 [dev-dependencies]
 bray-messages = { path = "../bray-messages", features = ["test-support"] }
 bray-testing = { path = "../bray-testing" }

@@ -5,7 +5,7 @@ mod records;
 mod snapshot;
 
 pub use error::ImportedSymbolSkeletonBuildError;
-pub use input::{ImportedLookupEdge, ImportedSymbolSkeletonInput, SymbolRelationship};
+pub use input::{ImportedReExport, ImportedSymbolSkeletonInput, SymbolRelationship};
 pub use snapshot::ImportedSymbolSkeleton;
 
 #[cfg(any(test, feature = "test-support"))]

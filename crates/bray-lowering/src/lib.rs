@@ -40,7 +40,7 @@ pub use lowering::{
 pub use predicate::{PredicateLoweringContext, PredicateViewEntry, lower_predicate};
 pub use realization::{
     ConcreteMirContext, InlineSitePolicy, InliningContext, complete_awaited_calls, directly_completing_body,
-    inline_concrete_mir, join_moved_slots, resolve_empty_admissions, simplify_concrete_mir, synchronous_body,
+    inline_concrete_mir, join_moved_slots, remove_empty_operations, simplify_concrete_mir, synchronous_body,
     with_frame_execution_requirements, with_waiting_owners,
 };
 pub use result::{CompileTimeUnit, LoweredUnit};

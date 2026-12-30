@@ -3,8 +3,9 @@ use super::control::{InlineExits, copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind,
-    MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId,
+    MirOperationKind, MirOutgoingOwner, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
@@ -55,7 +56,10 @@ pub fn inline_call(
 
     let inlined = builder.finish(caller_ids.block(caller.entry()));
 
-    if let Err(error) = inlined.validate() {
+    // An invalid unit is a bug of the compiler. CI finds it, because it builds the compiler with debug assertions.
+    if cfg!(debug_assertions)
+        && let Err(error) = inlined.validate()
+    {
         panic!(
             "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}: {error}",
             caller.key(),
@@ -127,6 +131,9 @@ pub(super) fn splice_call<'types>(
     }
 
     let mut builder = MirUnitBuilder::for_reconstruction(caller);
+
+    builder.reserve_nodes_of(callee);
+
     let mut caller_ids = LocalIds::new(caller, unchanged_types);
     let mut callee_ids = LocalIds::new(callee, concrete_types);
     let source = operation.source().clone();
@@ -460,8 +467,18 @@ fn body_supports_type_substitution(callee: &MirUnit, types: &BTreeMap<TypeId, Ty
         MirOperationKind::Construct(construction) => {
             !matches!(construction.target(), bray_bound_tree::ConstructionTarget::TypeForm { .. })
         }
-        MirOperationKind::Call(call) => {
+        MirOperationKind::Call(call) | MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
             call.witnesses().is_empty() && !matches!(call.target(), crate::MirCallTarget::DefaultValue { .. })
+        }
+        MirOperationKind::AdmitOutgoing {
+            owner: MirOutgoingOwner::Invocation { selection, .. },
+            ..
+        }
+        | MirOperationKind::DischargeOutgoing {
+            owner: MirOutgoingOwner::Invocation { selection, .. },
+            ..
+        } => {
+            selection.witnesses().is_empty() && selection.trait_dispatch().is_none() && selection.conversion().is_none()
         }
         _ => true,
     })

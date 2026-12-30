@@ -77,7 +77,7 @@ pub use id::{
     UnnamedTraitImplementationSymbolId,
 };
 pub use imported::{
-    ImportedIdentitySurfaceError, ImportedLookupEdge, ImportedPackageIdentitySurface, ImportedSemanticAddress,
+    ImportedIdentitySurfaceError, ImportedPackageIdentitySurface, ImportedReExport, ImportedSemanticAddress,
     ImportedSemanticKey, ImportedSymbolIdentity, ImportedSymbolIdentityInput, ImportedSymbolSkeleton,
     ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, SymbolRelationship,
 };
