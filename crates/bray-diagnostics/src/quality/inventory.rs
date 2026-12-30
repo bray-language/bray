@@ -1586,7 +1586,13 @@ impl DiagnosticKind {
             }
             Self::CheckingUnresolvedFinalization => Self::quality_source(
                 &[ActualType],
-                note_components!(&[ActualType], DiagnosticNoteKind::ResolveFinalization),
+                note_components!(
+                    &[ActualType],
+                    [
+                        DiagnosticNoteKind::ResolveFinalization,
+                        DiagnosticNoteKind::CallFinishingMethod
+                    ]
+                ),
             ),
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => Self::quality_source(
                 &[ActualType],

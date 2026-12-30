@@ -48,6 +48,14 @@ impl<T, Upstream> CheckerOutcome<T, Upstream> {
         }
     }
 
+    pub(crate) fn into_query_result(self) -> crate::CheckerQueryResult<DiagnosticResult<T>, Upstream> {
+        match self {
+            Self::Complete(result) => Ok(result),
+            Self::Cancelled => Err(crate::CheckerQueryError::Cancelled),
+            Self::UpstreamFailure(error) => Err(crate::CheckerQueryError::Upstream(error)),
+        }
+    }
+
     /// Returns whether cancellation prevented completion.
     pub const fn is_cancelled(&self) -> bool {
         matches!(self, Self::Cancelled)

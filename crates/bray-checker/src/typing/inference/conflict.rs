@@ -11,7 +11,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
-use crate::diagnostic::{block_span, expression_span};
+use crate::diagnostic::{block_span, borrow_note, expression_span};
 use crate::representation::representation_type;
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid,
@@ -144,6 +144,10 @@ where
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
         } else if is_text(request, conflict.expected) && request.context().is_template(conflict.value.ty)? {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::MakeStringOfTemplate));
+        } else if let TypeSite::Expression(value) = conflict.value.site
+            && let Some(note) = borrow_note(request, value, conflict.value.ty, conflict.expected)?
+        {
+            diagnostic = diagnostic.with_note(note);
         }
 
         let implementations = request

@@ -58,6 +58,8 @@ internal struct State
 internal struct Worker
 {
     pool: Reference;
+    // It takes no tasks, but looks how long those of the other workers take.
+    watches: bool;
     handle: core.atomic.Atomic<u64>;
     identity: core.atomic.Atomic<u64>;
     startup: core.atomic.Atomic<u32>;

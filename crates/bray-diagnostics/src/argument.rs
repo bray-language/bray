@@ -38,8 +38,9 @@ pub use model::DiagnosticArg;
 pub use protocol::{DiagnosticArgName, DiagnosticArgValue};
 pub use runtime::DiagnosticRuntimeAbiVersion;
 pub use semantic::{
-    DiagnosticAlignmentKind, DiagnosticBorrowKind, DiagnosticCallableAbi, DiagnosticCallableParameter,
-    DiagnosticNamedType, DiagnosticSelectionKind, DiagnosticType, DiagnosticTypeArgument,
+    DiagnosticAlignmentKind, DiagnosticBorrowExpression, DiagnosticBorrowKind, DiagnosticCallableAbi,
+    DiagnosticCallableParameter, DiagnosticNamedType, DiagnosticSelectionKind, DiagnosticType, DiagnosticTypeArgument,
+    DiagnosticValuePart,
 };
 pub use source::{DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticVisibility};
 pub use standard_library::DiagnosticStandardLibraryManifestProblem;

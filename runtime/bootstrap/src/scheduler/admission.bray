@@ -149,7 +149,8 @@ internal func first_capacity(pos required: usize) -> usize
     };
 }
 
-// Adds a task, which is ready at once, to the row that its registration names.
+// Adds a task, which is ready at once, to the row that its registration names. True means that the pool now needs a
+// watcher.
 trusted internal func register(
     pos owner: &Reference,
     registration: u64,
@@ -158,13 +159,14 @@ trusted internal func register(
     lane: Lane,
     driver: Lane?,
     follower: Follower
-)
+) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
     let value = trusted domain(owner);
 
+    let (audience, unwatched): (Audience, bool) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get_mut();
@@ -195,7 +197,11 @@ trusted internal func register(
         }
 
         enqueue(state, index);
-    }
 
-    announce(value, ready_audience(lane, follower));
+        yield (ready_audience(lane, follower, movable = movable_audience(&state.*)), claim_watcher(state));
+    };
+
+    announce(value, audience);
+
+    return unwatched;
 }

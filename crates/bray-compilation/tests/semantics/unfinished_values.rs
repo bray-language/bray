@@ -1,6 +1,7 @@
 //! Values whose finalizer can return an error, and the exits where they end.
 
-use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind};
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
@@ -50,6 +51,32 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, isize)> {
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| (diagnostic.kind(), diagnostic.primary_span().map_or(0, line)))
         .collect()
+}
+
+#[test]
+fn the_help_names_a_public_method_that_finishes_the_value() {
+    let public = format!("module app;{SESSION}\nfunc unfinished(pos session: Session) {{}}");
+    let internal = public.replace("mut func finish", "internal mut func finish");
+    let unrelated = public.replace("ensures(self.complete)", "");
+
+    for (source, expected) in [
+        (public, DiagnosticNoteKind::CallFinishingMethod),
+        (internal, DiagnosticNoteKind::ResolveFinalization),
+        (unrelated, DiagnosticNoteKind::ResolveFinalization),
+    ] {
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUnresolvedFinalization);
+
+        let notes = diagnostics
+            .iter()
+            .flat_map(Diagnostic::notes)
+            .map(DiagnosticNote::kind)
+            .collect::<Vec<_>>();
+
+        assert_eq!(notes, [expected], "{source}");
+    }
 }
 
 #[test]

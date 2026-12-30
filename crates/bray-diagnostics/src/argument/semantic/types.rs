@@ -11,6 +11,39 @@ pub enum DiagnosticBorrowKind {
     Mutable,
 }
 
+/// The part of a value that an expression selects.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticValuePart {
+    /// The value itself.
+    Whole,
+    /// What the value refers to, as in `value.*`.
+    Target,
+    /// All elements of an array, as in `value[..]`.
+    Elements,
+}
+
+impl DiagnosticValuePart {
+    /// Returns the stable machine-readable name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Whole => "whole",
+            Self::Target => "target",
+            Self::Elements => "elements",
+        }
+    }
+}
+
+/// An expression as it is written with the borrow or the `.*` that its place needs.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DiagnosticBorrowExpression {
+    /// The borrow in front of the expression, if any.
+    pub borrow: Option<DiagnosticBorrowKind>,
+    /// The expression as the source has it.
+    pub value: crate::DiagnosticSnippet,
+    /// The part of the value that the place needs.
+    pub part: DiagnosticValuePart,
+}
+
 impl DiagnosticBorrowKind {
     /// Returns the stable machine-readable capability name.
     pub const fn as_str(self) -> &'static str {

@@ -10,7 +10,7 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
 
-internal func create(pos capabilities: u32, main: u64) -> Reference?
+internal func create(pos capabilities: u32, main: u64, processors: usize) -> Reference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
         result matches none || trusted retained(owner = optional_reference(&result)) && trusted owned_reference(
@@ -36,11 +36,26 @@ internal func create(pos capabilities: u32, main: u64) -> Reference?
                 movable = 0,
                 readied = 0,
                 walks = 0,
-                selective = false
+                selective = false,
+                processors = processors,
+                active = 0,
+                grants = 0,
+                crowded = false,
+                front = 0,
+                turns = 0,
+                watched_turns = 0,
+                watched_contention = 0,
+                pause = 0,
+                last_pause = 0,
+                has_watcher = false,
+                quiet_looks = QUIET_LOOKS
             }
         ),
         workers = idle(),
-        others = idle()
+        spares = idle(),
+        watcher = idle(),
+        others = idle(),
+        contention = core.atomic.initialize<u64>(0)
     };
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();

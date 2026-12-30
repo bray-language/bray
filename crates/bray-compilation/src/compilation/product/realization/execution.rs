@@ -265,9 +265,13 @@ impl Compilation {
         let signature = self.codegen_instance_signature(owner, cancellation)?;
         let inputs = super::support::parameter_types(&signature);
 
+        // The frame of a generic body still has the result type of the declaration.
+        let result =
+            self.concrete_codegen_type(frame.result_type(), owner.substitution(), Some(owner), cancellation)?;
+
         let mut pinned = false;
 
-        for ty in inputs.chain([frame.result_type()]) {
+        for ty in inputs.chain([result]) {
             if !self.type_condition_holds(TypeCondition::Transferable, ty, &[], cancellation)? {
                 pinned = true;
 

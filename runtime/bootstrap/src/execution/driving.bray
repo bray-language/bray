@@ -208,6 +208,11 @@ trusted internal func release_continuing(
             if became_movable && lane.placement == 0
             {
                 _ = trusted demand_worker(owner, operation = bray.runtime.bootstrap.worker.REPLACE);
+
+                if trusted bray.runtime.bootstrap.scheduler.needs_watcher(trusted scheduler_reference(owner))
+                {
+                    _ = trusted demand_worker(owner, operation = bray.runtime.bootstrap.worker.WATCH);
+                }
             }
 
             return next;

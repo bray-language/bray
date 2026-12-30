@@ -5,6 +5,7 @@ using core.memory;
 using core.atomic;
 using core.target;
 using std.memory;
+using internal std.thread;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
@@ -130,7 +131,11 @@ trusted internal func form_domain(pos capabilities: u32, main: u64, shared: bool
 {
     let services = empty_services();
 
-    let scheduler = match consume trusted bray.runtime.bootstrap.scheduler.create(capabilities, main = main)
+    let scheduler = match consume trusted bray.runtime.bootstrap.scheduler.create(
+        capabilities,
+        main = main,
+        processors = internal std.thread.platform_available_processors()
+    )
     {
         case ?value { yield value; }
         case none { return none; }

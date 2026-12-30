@@ -140,6 +140,33 @@ func the_ends_of_a_sequence_can_be_read_and_changed()
 }
 
 @test
+func two_elements_can_be_exchanged()
+{
+    let mut array: [u64; 3] = [1, 2, 3];
+    let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);
+    let mut deque: std.collection.Deque<u64> = std.collection.Deque<u64>.with_capacity(3);
+
+    // The value in front is at the end of the storage.
+    deque.append([2, 3]);
+
+    deque.push_first(1);
+
+    array[..].swap(0, 2);
+    list.swap(2, 0);
+    deque.swap(0, 2);
+
+    list.swap(1, 1);
+
+    assert_holds(&array[..], [3, 2, 1]);
+    assert_holds(list.as_slice(), [3, 2, 1]);
+    assert_holds(std.collection.List<u64>.from(&deque).as_slice(), [3, 2, 1]);
+
+    _ = std.testing.assert_error<unit, PanicReport>(catch array[..].swap(0, 3));
+    _ = std.testing.assert_error<unit, PanicReport>(catch list.swap(3, 0));
+    _ = std.testing.assert_error<unit, PanicReport>(catch deque.swap(0, 3));
+}
+
+@test
 func replacing_and_taking_return_the_old_value()
 {
     let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);

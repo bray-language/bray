@@ -2084,6 +2084,14 @@ const NOTE_RESOLVE_FINALIZATION: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.",
 )];
 
+const NOTE_CALL_FINISHING_METHOD: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Call "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(
+        " on the value before this point. After that call, its end can't return an error. You can also move the value to another owner.",
+    ),
+];
+
 const NOTE_REQUIRE_DISPOSABLE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Generic code can also accept only types whose values can end anywhere. For a type parameter `T`, add `with(disposable<T>())`.",
 )];
@@ -3764,6 +3772,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
     }
 }
 
+// rust-style: allow(function-too-large, reason = "the locale note catalog is intentionally one exhaustive flat mapping")
 pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
         DiagnosticNoteKind::SourceFileMustBeReadable
@@ -3805,7 +3814,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::AcceptTrustedCode
         | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
         | DiagnosticNoteKind::NameBelongsOutsideFile
-        | DiagnosticNoteKind::NameByFullPath => module_note_template(kind),
+        | DiagnosticNoteKind::NameByFullPath
+        | DiagnosticNoteKind::SimilarName
+        | DiagnosticNoteKind::WriteFullPath => module_note_template(kind),
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
@@ -3928,6 +3939,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
         DiagnosticNoteKind::RequireDisposableType => MessageTemplate::new(NOTE_REQUIRE_DISPOSABLE_TYPE),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
+        DiagnosticNoteKind::CallFinishingMethod => MessageTemplate::new(NOTE_CALL_FINISHING_METHOD),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
         DiagnosticNoteKind::ParenthesizeComparison
@@ -3949,7 +3961,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RemoveUncheckableAssertion => promise_note_template(kind),
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
-        DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
+        DiagnosticNoteKind::NameArgument | DiagnosticNoteKind::LendValue | DiagnosticNoteKind::ReadBorrowedValue => {
+            argument_note_template(kind)
+        }
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
         DiagnosticNoteKind::AddTrustBoundary => MessageTemplate::new(NOTE_ADD_TRUST_BOUNDARY),
         DiagnosticNoteKind::RemoveTrustBoundary => MessageTemplate::new(NOTE_REMOVE_TRUST_BOUNDARY),
@@ -4012,6 +4026,24 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about how an argument or another value is written for its place.
+const fn argument_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::LendValue => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::BorrowExpression),
+            MessageTemplatePart::Text(" to lend the value."),
+        ]),
+        DiagnosticNoteKind::ReadBorrowedValue => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::BorrowExpression),
+            MessageTemplatePart::Text(" to use the value behind the borrow."),
+        ]),
+        DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
+        _ => panic!("only a note about how a value is written has a template here"),
     }
 }
 
@@ -4156,6 +4188,18 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::NameByFullPath => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The language, this module or an imported declaration also has this name. Write the full path of the declaration that you mean, such as `app.shapes.Range`, or rename your own.",
         )]),
+        DiagnosticNoteKind::SimilarName => MessageTemplate::new(&[
+            MessageTemplatePart::Text("A similar name exists: "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text("."),
+        ]),
+        DiagnosticNoteKind::WriteFullPath => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(
+                ". Names of another module keep their full path, also after its `using` declaration.",
+            ),
+        ]),
         _ => panic!("only a note about modules has a template here"),
     }
 }

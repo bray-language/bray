@@ -174,7 +174,7 @@ trusted internal func watch_registration(pos owner: &Reference, registration: u6
 
         entry(state, below).awaited = registration;
 
-        yield everyone_if(state.selective);
+        yield waits_if(state.selective);
     };
 
     announce(value, audience);

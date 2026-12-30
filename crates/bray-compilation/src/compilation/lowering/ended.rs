@@ -3,14 +3,16 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitRoot, LifecycleCallable};
+use bray_checker::UnfinishedCause;
 use bray_checker::flow::{BodyFacts, FinalizerPromise, UnfinishedEnd};
+use bray_diagnostics::{DiagnosticBag, DiagnosticName};
 use bray_ir::{
     MirAsyncOperation, MirCallTarget, MirFieldReference, MirOperationKind, MirProjection, MirProjectionKind, MirUnit,
     MirValueId,
 };
 use bray_symbols::{
-    CallableExecution, DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal,
-    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
+    CallableExecution, CallableSignature, ConstantTermId, DeclaredStorageShape, ExecutionProperty, SemanticValueStore,
+    SymbolOrdinal, TypeAssociatedLifecycleSlot, TypeAssociatedMember, TypeCondition, TypeData, TypeId, TypeWalk,
 };
 
 use super::super::Compilation;
@@ -249,17 +251,17 @@ impl Compilation {
         })
     }
 
-    /// Returns the values that can't end where they do, each with whether its end only has to wait, in a synchronous
-    /// body.
+    /// Returns the values that can't end where they do, each with the reason.
     pub(super) fn unfinished_end_causes(
         &self,
         key: &BoundUnitKey,
         scope: BodyScope<'_>,
         unfinished: Vec<UnfinishedEnd>,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<(UnfinishedEnd, bool)>, FactQueryError> {
+    ) -> Result<Vec<(UnfinishedEnd, UnfinishedCause)>, FactQueryError> {
         let can_wait = self.can_wait(key, cancellation)?;
         let premises = self.stated_type_conditions(key, scope.guards(), cancellation)?;
+        let known = KnownConditions::of_unit(key).with_guards(scope.guards().iter().copied());
 
         unfinished
             .into_iter()
@@ -267,9 +269,92 @@ impl Compilation {
                 let waits =
                     end.waits || (!can_wait && self.can_end_on_success(end.part, &premises, true, cancellation)?);
 
-                Ok((end, waits))
+                let cause = match waits {
+                    true => UnfinishedCause::Waits,
+                    false => UnfinishedCause::CanFail {
+                        finishing: self.finishing_method(end.part, can_wait, &known, cancellation)?,
+                    },
+                };
+
+                Ok((end, cause))
             })
             .collect()
+    }
+
+    /// Returns the public method after which a value of `ty` can end without an error, because it promises what the
+    /// finalizer asks for.
+    fn finishing_method(
+        &self,
+        ty: TypeId,
+        can_wait: bool,
+        known: &KnownConditions,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<DiagnosticName>, FactQueryError> {
+        let TypeData::Named { definition, substitution } = self.semantic_value_store()?.type_data(ty) else {
+            return Ok(None);
+        };
+
+        let Some(finalizer) = self.completable_finalizer(ty, can_wait, known, cancellation)? else {
+            return Ok(None);
+        };
+
+        let binding = self.binding_context(cancellation)?;
+        let surface = self.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
+
+        for method in surface.value().callable_members() {
+            let entry = surface.value().member(method.into()).and_then(TypeAssociatedMember::entry);
+
+            let Some(entry) = entry.filter(|entry| entry.visibility().is_public()) else {
+                continue;
+            };
+
+            let callable = self.type_member_callable(method.into(), *substitution, cancellation)?;
+
+            let Some(callable) = *callable.value() else {
+                continue;
+            };
+
+            // The declaration of the method reports the problems of its signature.
+            let signature =
+                self.resolve_callable_instance_signature(&binding, callable, known, &mut DiagnosticBag::new())?;
+
+            let Some(signature) = signature else {
+                continue;
+            };
+
+            let promised = self.promised_conditions(&signature)?;
+
+            let settles = finalizer.contract.domains.iter().any(|domain| {
+                let mut asked = domain
+                    .entry
+                    .iter()
+                    .filter(|condition| !finalizer.requires.contains(condition))
+                    .peekable();
+
+                asked.peek().is_some() && asked.all(|condition| promised.contains(condition))
+            });
+
+            if settles {
+                return Ok(Some(DiagnosticName::of(entry.name())));
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// Returns the conditions that hold after every call of a callable.
+    fn promised_conditions(&self, signature: &CallableSignature) -> Result<BTreeSet<ConstantTermId>, FactQueryError> {
+        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(signature.callable_type()) else {
+            panic!("a method has a callable type");
+        };
+
+        Ok(callable
+            .phase_behaviors()
+            .invocation()
+            .predicate_guarantees()
+            .iter()
+            .filter_map(|predicate| predicate.condition())
+            .collect())
     }
 
     /// Returns the results of the operations of a body that create an inactive future whose captured values all end

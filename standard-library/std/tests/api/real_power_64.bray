@@ -82,3 +82,59 @@ trusted func real_power_boundaries_preserve_ieee_bits()
     std.testing.assert_equal(&power_64(1.0, nan), &1.0);
     std.testing.assert_equal(&(internal std.format.real64_bits(&nan)), &0x7ff8000000000000);
 }
+
+// The expected bits come from a computation with 120 decimal digits.
+@test
+trusted func real_64_powers_have_their_closest_value()
+{
+    let cases: [(r64, r64, u64); 13] = [
+        (1.1, 10.0, 0x4004bffc0c03023e),
+        (0.3, -7.5, 0x40c04e140cf4ea7e),
+        (-1.7, 33.0, 0xc18331e108e32e2c),
+        (3.0, 0.1, 0x3ff1dba3f92c888b),
+        (123.456, 0.3333333333333333, 0x4013ead4f488ee35),
+        // Bases next to one need an exact logarithm.
+        (1.0000000000000002, 4503599627370496.0, 0x4005bf0a8b145769),
+        (0.9999999999999999, -1e17, 0x40f030ee7208b4f4),
+        // The exact square lies in the middle between two values.
+        (134217729.0, 2.0, 0x4350000004000000),
+        (134217731.0, 2.0, 0x435000000c000002),
+        // The base or the result is close to the limits of the format.
+        (5e-324, 0.25, 0x2f26a09e667f3bcd),
+        (1.5, 1700.0, 0x7e15a63b3b6d05e3),
+        (10.0, -307.5, 0x0016bd3d7ae36ea2),
+        (10.0, -310.0, 0x000012688b70e62b),
+    ];
+
+    for (base, exponent, bits) in cases
+    {
+        let power: r64 = power_64(base, exponent);
+
+        std.testing.assert_equal(&(internal std.format.real64_bits(&power)), &(bits as u128));
+    }
+}
+
+@test
+trusted func constant_exponents_give_the_same_64_bit_powers_as_others()
+{
+    let infinity: r64 = POWER_INFINITY;
+    let exponents: [r64; 2] = [0.5, 2.0];
+
+    for base in [-0.0, 0.0, infinity, -infinity, CLOSED_DOMAIN_64, -3.0, 2.0, 134217729.0, 5e-324, 1e200, 1e-200]
+    {
+        let root: r64 = base ** 0.5;
+        let square: r64 = base ** 2.0;
+        let other_root: r64 = power_64(base, exponents[0]);
+        let other_square: r64 = power_64(base, exponents[1]);
+
+        std.testing.assert_equal(
+            &(internal std.format.real64_bits(&root)),
+            &(internal std.format.real64_bits(&other_root))
+        );
+
+        std.testing.assert_equal(
+            &(internal std.format.real64_bits(&square)),
+            &(internal std.format.real64_bits(&other_square))
+        );
+    }
+}

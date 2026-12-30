@@ -52,7 +52,7 @@ trusted internal func notify_scheduler(pos reference: &Reference)
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
 {
-    trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(reference));
+    trusted bray.runtime.bootstrap.scheduler.notify_pool(trusted scheduler_reference(reference));
 }
 
 // Ends the pool and joins its workers. Only a thread outside the pool may do that.

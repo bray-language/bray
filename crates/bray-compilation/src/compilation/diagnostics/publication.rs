@@ -222,9 +222,10 @@ impl Compilation {
         bags.extend(&unused);
 
         let collections = ordered_diagnostic_collections(bags);
+        let diagnostics = publish_diagnostics(self.state.fact_runtime.profile(), collections);
 
         Ok(SemanticDiagnosticPublication {
-            diagnostics: publish_diagnostics(self.state.fact_runtime.profile(), collections),
+            diagnostics: self.explain_unresolved_names(diagnostics, cancellation)?,
             callable_contracts: checked_contracts,
         })
     }

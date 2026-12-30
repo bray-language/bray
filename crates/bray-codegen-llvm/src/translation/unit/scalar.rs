@@ -2,6 +2,7 @@ use super::core::UnitTranslator;
 use super::support::{float_predicate, integer_predicate, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
 use bray_ir::{MirBinaryOperator, MirOperand, MirUnaryOperator};
+use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, FunctionValue, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -198,7 +199,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: IntValue<'context>,
         others: &[IntValue<'context>],
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        let function = self.intrinsic(&format!("llvm.{operation}"), value.get_type());
+        let function = self.intrinsic(&format!("llvm.{operation}"), value.get_type().into());
 
         let arguments = std::iter::once(value)
             .chain(others.iter().copied())
@@ -215,11 +216,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.module.get_context().bool_type().const_zero()
     }
 
-    /// Declares the LLVM intrinsic `name` for one integer type.
-    fn intrinsic(&self, name: &str, ty: inkwell::types::IntType<'context>) -> FunctionValue<'context> {
+    /// Declares the LLVM intrinsic `name` for one type.
+    pub(super) fn intrinsic(&self, name: &str, ty: BasicTypeEnum<'context>) -> FunctionValue<'context> {
         inkwell::intrinsics::Intrinsic::find(name)
             .unwrap_or_else(|| panic!("LLVM supplies {name}"))
-            .get_declaration(self.module, &[ty.into()])
+            .get_declaration(self.module, &[ty])
             .unwrap_or_else(|| panic!("{name} is overloaded on one type"))
     }
 
@@ -240,7 +241,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             'u'
         };
 
-        let function = self.intrinsic(&format!("llvm.{sign}{operation}.with.overflow"), left.get_type());
+        let function = self.intrinsic(&format!("llvm.{sign}{operation}.with.overflow"), left.get_type().into());
 
         let result = llvm(self.builder.build_call(function, &[left.into(), right.into()], "checked"))?
             .try_as_basic_value()
@@ -376,12 +377,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             Operator::Multiply => llvm(self.builder.build_float_mul(left, right, "multiply"))?.into(),
             Operator::Divide => llvm(self.builder.build_float_div(left, right, "divide"))?.into(),
             Operator::Remainder => llvm(self.builder.build_float_rem(left, right, "remainder"))?.into(),
-            Operator::RealExponentiate => {
-                let [result] =
-                    self.numeric_arithmetic(bray_runtime_interface::RuntimeAbiRole::RealPower, [left], [right])?;
-
-                result.into()
-            }
+            Operator::RealExponentiate => self.real_power(left, right)?.into(),
             Operator::Equal
             | Operator::NotEqual
             | Operator::LessThan

@@ -141,6 +141,8 @@ impl Compilation {
 
             if let Some(target) = raw_pointer_target(self, values, ty) {
                 self.may_contain(target, &mut any)?;
+                self.may_contain(target, &mut references)?;
+                self.may_contain(target, &mut named)?;
             }
         }
 

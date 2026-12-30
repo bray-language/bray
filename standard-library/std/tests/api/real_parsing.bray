@@ -56,8 +56,8 @@ func decimal_texts_have_their_closest_value()
     std.testing.assert_equal(&parsed_single("3.4028235e38"), &340282350000000000000000000000000000000.0);
 }
 
-// The digits of the first text and its power of ten are exact, so one division gives the value. The second text has too
-// many digits for that.
+// The digits of the first text and its power of ten are exact, so one multiplication or division gives the value. The
+// second text has too many digits for that.
 @test
 func short_and_long_texts_of_a_number_have_the_same_value()
 {
@@ -68,6 +68,37 @@ func short_and_long_texts_of_a_number_have_the_same_value()
     std.testing.assert_equal(&bits(parsed("9007199254740991e-22")), &bits(parsed("9007199254740991000e-25")));
     std.testing.assert_equal(&bits(parsed("9007199254740991e-23")), &bits(parsed("9007199254740991000e-26")));
     std.testing.assert_equal(&bits(parsed("7e-22")), &bits(parsed("7000000000000000000e-40")));
+    std.testing.assert_equal(&bits(parsed("9007199254740991e22")), &bits(parsed("9007199254740991000e19")));
+    std.testing.assert_equal(&bits(parsed("9007199254740991e23")), &bits(parsed("9007199254740991000e20")));
+}
+
+// The second text of each number has too many digits for one multiplication or division.
+@test
+func short_and_long_texts_of_a_single_number_have_the_same_value()
+{
+    std.testing.assert_equal(&parsed_single("0.1"), &parsed_single("0.1000000000000000000"));
+    std.testing.assert_equal(&parsed_single("-2.675"), &parsed_single("-2.675000000000000000"));
+    std.testing.assert_equal(&parsed_single("16777215e-10"), &parsed_single("167772150e-11"));
+    std.testing.assert_equal(&parsed_single("16777216e10"), &parsed_single("1677721600e8"));
+    std.testing.assert_equal(&parsed_single("16777215e11"), &parsed_single("167772150e10"));
+}
+
+// 64 bits hold 19 digits. A text with more takes another path, wherever its point is.
+@test
+func a_point_can_be_anywhere_between_many_digits()
+{
+    let nineteen: u64 = bits(parsed("1234567890123456789"));
+
+    std.testing.assert_equal(&bits(parsed("0.1234567890123456789e19")), &nineteen);
+    std.testing.assert_equal(&bits(parsed("123456789.0123456789e10")), &nineteen);
+    std.testing.assert_equal(&bits(parsed("1234567890123456789.")), &nineteen);
+
+    let twenty: u64 = bits(parsed("98765432109876543210"));
+
+    std.testing.assert_equal(&bits(parsed("0.0098765432109876543210e22")), &twenty);
+    std.testing.assert_equal(&bits(parsed("9876543210.9876543210e10")), &twenty);
+    std.testing.assert_equal(&bits(parsed("9876543210987654321.0e1")), &twenty);
+    std.testing.assert_equal(&bits(parsed("0098765432109876543210.")), &twenty);
 }
 
 // 2^53 + 1 lies in the middle between two values. One more digit, however far away, decides.

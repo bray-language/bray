@@ -572,13 +572,13 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: []
             }
-            BlockingAnnouncement {
-                "Announce that the current thread starts or stops blocking, so that another thread continues its tasks.", "blocking_announcement",
-                native: (BLOCKING_ANNOUNCEMENT_SYMBOL = "bray_runtime_blocking_announcement", [U8] -> Void),
+            ThreadAnnouncement {
+                "Announce that the current thread starts or stops blocking or waits for a lock, so that the runtime can adapt how many threads run tasks.", "thread_announcement",
+                native: (THREAD_ANNOUNCEMENT_SYMBOL = "bray_runtime_thread_announcement", [U32] -> Void),
                 service: Report,
-                call_hook: (BlockingAnnouncement),
-                compiler: Bray [Bool] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("entry.control.announce_blocking"), host_control: false,
+                call_hook: (ThreadAnnouncement),
+                compiler: Bray [U32] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("entry.control.announce"), host_control: false,
                 capabilities: [],
                 effects: []
             }

@@ -4,6 +4,7 @@ using std.numeric;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.complex;
 using internal bray.runtime.bootstrap.numeric.power;
+using internal bray.runtime.bootstrap.numeric.quick_power;
 
 internal func real_record(pos bits: u128) -> RealBits
 {
@@ -22,6 +23,20 @@ internal func complex_record(pos bits: [u128; 2]) -> ComplexBits
     };
 }
 
+internal func quick_real_power(pos width: u32, pos base: u128, exponent: u128) -> u64?
+{
+    let left: u64 = std.numeric.truncate_to<u64>(base);
+    let right: u64 = std.numeric.truncate_to<u64>(exponent);
+
+    return match width
+    {
+        case 16 { yield bray.runtime.bootstrap.numeric.quick_power.quick_power<10, 5>(left, exponent = right); }
+        case 32 { yield bray.runtime.bootstrap.numeric.quick_power.quick_power<23, 8>(left, exponent = right); }
+        case 64 { yield bray.runtime.bootstrap.numeric.quick_power.quick_power<52, 11>(left, exponent = right); }
+        case _ { yield none; }
+    };
+}
+
 @abi(c)
 trusted internal func real_power(
     pos width: u32,
@@ -33,6 +48,14 @@ trusted internal func real_power(
 {
     let a = trusted read_real(left);
     let b = trusted read_real(right);
+
+    if let ?bits = quick_real_power(width, real_bits(a), exponent = real_bits(b))
+    {
+        trusted write_real(output, real_record(bits as u128));
+
+        return;
+    }
+
     let format = bray.runtime.bootstrap.numeric.format.format(width);
     let result = bray.runtime.bootstrap.numeric.power.real_power(&format, real_bits(a), exponent = real_bits(b));
 
