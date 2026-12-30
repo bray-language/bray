@@ -557,6 +557,7 @@ define_profile_query_kinds! {
     RefinementConformance = 1103 => "refinement_conformance",
     ImplementedTraits = 1104 => "implemented_traits",
     BorrowedInputs = 1105 => "borrowed_inputs",
+    UseNeeds = 1106 => "use_needs",
 }
 
 impl ProfileQueryKind {

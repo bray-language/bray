@@ -643,6 +643,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::ImplementationCandidateSet => "implementation candidate set",
         ProfileQueryKind::TraitImplementationConformance => "trait implementation conformance",
         ProfileQueryKind::GenericConstraintSatisfaction => "generic constraint satisfaction",
+        ProfileQueryKind::UseNeeds => "needs of a generic use",
         ProfileQueryKind::ImplementationSelection => "implementation selection",
         ProfileQueryKind::RefinementConformance => "refinement conformance",
         ProfileQueryKind::IterationSource => "iteration source",
