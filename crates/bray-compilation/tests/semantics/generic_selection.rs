@@ -172,7 +172,13 @@ fn a_call_names_the_trait_that_a_type_lacks() {
                 trait Named {{ func name(); }}
                 trait Source {{ type Item; func item() -> &Item; }}
 
-                struct Plain {{ value: u32; }}
+                struct Plain
+                {{
+                    value: u32;
+
+                    func compare<T>(pos value: &T, count: u32 = 1) with(T: Shown<u32>) {{}}
+                }}
+
                 struct Labeled {{ value: u32; }}
                 struct Wrap<T> {{ value: T; }}
 
@@ -223,6 +229,8 @@ fn a_call_names_the_trait_that_a_type_lacks() {
     for (call, needed, actual, note) in [
         ("both(plain)", "app.Shown<u32>", "app.Plain", implement),
         ("both<Plain>(plain)", "app.Shown<u32>", "app.Plain", implement),
+        // Also when a member has a default value for what the call leaves out.
+        ("plain.compare(labeled)", "app.Shown<u32>", "app.Labeled", implement),
         ("both(labeled)", "app.Named", "app.Labeled", implement),
         ("both(open)", "app.Named", "T", constrain),
         // The part of a type that lacks the trait is what the program has to change.
