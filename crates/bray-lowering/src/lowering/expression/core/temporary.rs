@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundCallResult, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
     CheckedMemoryOperation, CheckedMemoryOperationKind, SelectedCall, SelectedConstructionInput, SemanticSelection,
 };
-use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageKind, MirStoreKind};
+use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirStorageKind, MirStoreKind};
 use bray_symbols::TypeId;
 
 use super::super::super::LoweringError;
@@ -208,12 +208,39 @@ impl Lowerer<'_> {
         )?;
 
         self.initialized_temporaries.insert(temporary);
+        self.last_slot = Some(temporary);
 
         Ok(LoweredExpression::continuing(
             current,
             Some(MirOperand::Move(place)),
             lowered.source,
         ))
+    }
+
+    /// Returns a value that its owner takes at once. When the value was just stored in the slot that a scope ends, this takes
+    /// the value back from there, so no later exit has to end the slot.
+    pub(in crate::lowering) fn unstored_operand(&mut self, block: MirBlockId, value: MirOperand) -> MirOperand {
+        let MirOperand::Move(place) = &value else {
+            return value;
+        };
+
+        let slot = self
+            .last_slot
+            .filter(|slot| self.storages.get(slot) == Some(&place.storage()) && place.projections().is_empty())
+            .filter(|_| !self.ends_scope_at(block));
+
+        let Some(slot) = slot else {
+            return value;
+        };
+
+        let Some(stored) = self.builder.take_back_initialization(block, place.storage()) else {
+            return value;
+        };
+
+        self.storages.remove(&slot);
+        self.initialized_temporaries.remove(&slot);
+
+        stored
     }
 
     pub(in crate::lowering) fn materialize_synthetic_place(

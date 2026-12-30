@@ -353,6 +353,8 @@ impl Lowerer<'_> {
 
         let place = self.place_for_identity(identity, ty, origin)?;
 
+        let value = self.unstored_operand(block, value);
+
         self.builder.push_operation(
             block,
             Self::retained_source(source),
@@ -404,6 +406,7 @@ impl Lowerer<'_> {
         value: MirOperand,
         ty: TypeId,
     ) -> Result<MirOperand, LoweringError> {
+        let value = self.unstored_operand(block, value);
         let place = self.materialize_synthetic_place(block, Self::retained_source(source), value, ty)?;
 
         let phases = self.input_cleanup_phases(ty);

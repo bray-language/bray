@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirStorageKind,
-    MirStoreKind, MirTerminator, MirTerminatorKind, MirUnitBuilder, MirValue, MirValueId, MirValueOrigin,
+    MirBlockId, MirCapacityError, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirStorageId,
+    MirStorageKind, MirStoreKind, MirTerminator, MirTerminatorKind, MirUnitBuilder, MirValue, MirValueId,
+    MirValueOrigin,
 };
 
 impl MirUnitBuilder {
@@ -81,6 +82,31 @@ impl MirUnitBuilder {
         self.required_proofs.clear();
 
         Ok((removed, next))
+    }
+
+    /// Takes back the last operation of an open block when it is the newest of the unit and initializes the whole `storage`.
+    /// Returns the value that it stores.
+    pub fn take_back_initialization(&mut self, block: MirBlockId, storage: MirStorageId) -> Option<MirOperand> {
+        let index = self.block_index(block);
+        let last = self.blocks[index].operations.last()?.to_index()?;
+
+        let initializes = last + 1 == self.operations.len()
+            && matches!(
+                self.operations[last].kind(),
+                MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, .. }
+                    if destination.storage() == storage && destination.projections().is_empty()
+            );
+
+        if !initializes {
+            return None;
+        }
+
+        self.blocks[index].operations.pop();
+
+        match self.operations.pop()?.kind {
+            MirOperationKind::Store { value, .. } => Some(value),
+            _ => None,
+        }
     }
 
     /// Stores values at the end of an open block, and returns how later blocks read them.

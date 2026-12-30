@@ -61,6 +61,16 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether a scope ends at the point that lowering reached in a block.
+    pub(in crate::lowering) fn ends_scope_at(&self, block: MirBlockId) -> bool {
+        let position = self.builder.operation_count(block);
+
+        self.scope_ends
+            .points
+            .last()
+            .is_some_and(|(ended, at, _)| (*ended, *at) == (block, position))
+    }
+
     /// Whether the body goes on after a failure that leaves for this destination.
     pub(super) fn is_caught(&self, destination: CleanupDestination) -> bool {
         matches!(self.abnormal_input_exit(destination), InputExit::Catch(_))

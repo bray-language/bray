@@ -1,5 +1,6 @@
 use bray_bound_tree::{
-    BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding, BoundUnitRoot,
+    BoundBlockExpression, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundLocalBinding, BoundPatternKind,
+    BoundUnitRoot,
 };
 use bray_ir::{MirBlockId, MirEdge, MirOperand, MirOperationKind, MirSourceAnchor};
 use bray_symbols::{BorrowKind, TypeData, TypeId};
@@ -254,6 +255,11 @@ impl Lowerer<'_> {
         };
 
         let source = self.source(binding.origin());
+
+        // A plain name takes the whole value, and any other pattern may read its parts one by one.
+        if matches!(self.pattern(binding.pattern()).kind(), BoundPatternKind::Binding) {
+            value = self.unstored_operand(current, value);
+        }
 
         if let Some(declared) = self
             .input

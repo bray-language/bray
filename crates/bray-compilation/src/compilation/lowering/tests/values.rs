@@ -356,6 +356,79 @@ fn returned_borrow_survives_field_and_index_projection() {
 }
 
 #[test]
+fn a_call_result_goes_straight_to_what_takes_it() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            struct Token
+            {
+                value: i32;
+
+                destruct()
+                {
+                }
+            }
+
+            func make(pos value: i32) -> Token
+            {
+                return Token { value = value };
+            }
+
+            func join(pos first: Token, pos second: Token) -> Token
+            {
+                return make(first.value + second.value);
+            }
+
+            func combine() -> Token
+            {
+                let mut joined = join(make(1), join(make(2), make(3)));
+
+                let _ = joined.value;
+
+                joined = make(4);
+
+                return join(joined, make(5));
+            }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+
+    let lowered = crate::test_support::source_function_lowering(&compilation, "combine");
+
+    let stores = lowered_mir(&lowered)
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Store { destination, value, .. } => Some((destination, value)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    // The only values that the calls return are tokens.
+    let tokens = stores
+        .iter()
+        .filter(|(_, value)| matches!(value, MirOperand::Value(_)))
+        .map(|(destination, _)| destination.ty())
+        .collect::<Vec<_>>();
+
+    assert_eq!(tokens.len(), 8, "each call stores its result once: {stores:#?}");
+
+    let moved = stores
+        .iter()
+        .filter(|(destination, value)| {
+            tokens.contains(&destination.ty()) && matches!(value, MirOperand::Move(_) | MirOperand::Copy(_))
+        })
+        .collect::<Vec<_>>();
+
+    // The new value of `joined` waits until the old one ended, and `joined` itself moves into the last call.
+    assert_eq!(moved.len(), 2, "no other token passes through a slot of its own: {moved:#?}");
+}
+
+#[test]
 fn values_leave_and_take_their_cleanup_capacity_at_a_foreign_boundary() {
     let compilation = compilation(
         r#"

@@ -47,6 +47,7 @@ impl Lowerer<'_> {
                 };
 
                 let place = self.cleanup_transfer_place(source, kind, ty)?;
+                let value = self.unstored_operand(current, value);
 
                 self.builder.push_operation(
                     current,
