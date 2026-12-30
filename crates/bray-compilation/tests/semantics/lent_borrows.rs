@@ -435,6 +435,49 @@ fn a_caller_sees_what_a_call_can_store_a_lent_borrow_in() {
 }
 
 #[test]
+fn a_call_that_changes_only_a_named_field_can_store_a_borrow_in_that_field() {
+    let caller = |uses: &str| {
+        format!(
+            r#"
+            struct Holder {{ mut shared: &Item; mut exclusive: &mut Item; mut count: i32; }}
+
+            func put(pos holder: &mut Holder, pos item: &Item) writes(holder.shared) {{ holder.shared = item; }}
+            func swap(pos holder: &mut Holder, pos item: &mut Item) writes(holder.exclusive) {{ holder.exclusive = item; }}
+            func count(pos holder: &mut Holder, pos item: &Item) writes(holder.count) {{ holder.count = item.id; }}
+
+            func caller() -> i32
+            {{
+                let shared: Item = {{ id = 1 }};
+                let mut exclusive: Item = {{ id = 2 }};
+                let mut holder = Holder {{ shared = &shared, exclusive = &mut exclusive, count = 0 }};
+                let mut item: Item = {{ id = 3 }};
+
+                {uses}
+
+                return holder.shared.id + holder.exclusive.id;
+            }}
+            "#
+        )
+    };
+
+    for (uses, valid) in [
+        ("put(&mut holder, &item); item.id = 4;", false),
+        ("swap(&mut holder, &mut item); item.id = 4;", false),
+        ("count(&mut holder, &item); item.id = 4;", true),
+    ] {
+        assert_borrows(&caller(uses), valid);
+    }
+
+    for call in ["put(&mut holder, &inner)", "swap(&mut holder, &mut inner)"] {
+        assert_rejected(
+            &caller(&format!("{{ let mut inner: Item = {{ id = 5 }}; {call}; }}")),
+            DiagnosticKind::CheckingEscapingStorageDependency,
+            None,
+        );
+    }
+}
+
+#[test]
 fn a_call_can_store_a_borrow_of_one_part_of_a_value_in_another() {
     const PAIR: &str = "struct Pair { mut left: Slot<((&mut Item)?)>; mut right: Item; }";
 

@@ -233,6 +233,7 @@ impl LoanAnalysis<'_> {
             given.arguments.union_with(&leads_to);
 
             let BorrowRules {
+                names_borrows,
                 stores_named,
                 leads_to_borrows,
                 stores_behind_target,
@@ -298,7 +299,10 @@ impl LoanAnalysis<'_> {
                 several,
                 changed,
                 stores_named: match written_parts {
-                    Some(written) => written.iter().any(|part| stores_named(part.place.ty())),
+                    // The code can also put another borrow in the part itself.
+                    Some(written) => written
+                        .iter()
+                        .any(|part| names_borrows(part.place.ty()) || stores_named(part.place.ty())),
                     None => stores_named(changed_type),
                 },
             });
