@@ -269,14 +269,14 @@ module bray.standard_library_tests.filesystem_whole
             std.fs.read(&test_path("/proc/sys/kernel/pid_max"))
         );
 
-        assert(limit.length() > 1 && limit.as_slice()[limit.length() - 1] == 10);
+        assert(limit.length() > 1 && limit.last() matches ?10);
 
         // This file is longer than the first read.
         let symbols: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(
             std.fs.read(&test_path("/proc/kallsyms"))
         );
 
-        assert(symbols.length() > 10_000 && symbols.as_slice()[symbols.length() - 1] == 10);
+        assert(symbols.length() > 10_000 && symbols.last() matches ?10);
     }
 }
 
