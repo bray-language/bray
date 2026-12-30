@@ -61,7 +61,7 @@ impl Compilation {
                 self.semantic_unit_diagnostics_with_cancellation(unit.value().key().clone(), cancellation)
             })?;
 
-            let diagnostics = DiagnosticBag::merged_all(&diagnostics);
+            let diagnostics = self.explain_unresolved_names(DiagnosticBag::merged_all(&diagnostics), cancellation)?;
 
             let is_complete = self
                 .source_unit_syntax(source_id)

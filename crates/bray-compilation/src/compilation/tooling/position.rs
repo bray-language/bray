@@ -36,6 +36,17 @@ pub enum CompletionPosition {
 }
 
 impl CompletionPosition {
+    /// Returns whether a visible name of a symbol of `kind` can stand at this position.
+    pub const fn accepts(&self, kind: SymbolKind) -> bool {
+        match self {
+            Self::Any | Self::Expression(_) | Self::Argument(_) => true,
+            Self::Keywords(_) => false,
+            Self::Type => names_type(kind),
+            // A pattern names a variant through its union, its module, or the subject itself.
+            Self::Pattern(_) => matches!(kind, SymbolKind::Module | SymbolKind::Union),
+        }
+    }
+
     /// Returns the keywords that the grammar allows to begin the word at this position.
     pub const fn keywords(&self) -> &'static [&'static str] {
         match self {
@@ -269,7 +280,7 @@ impl Compilation {
     }
 
     /// Classifies the innermost syntax at a position that decides what completion offers.
-    fn position_syntax_at(&self, source_id: SourceId, position: TextSize) -> PositionSyntax {
+    pub(super) fn position_syntax_at(&self, source_id: SourceId, position: TextSize) -> PositionSyntax {
         let Some(syntax) = self.source_unit_syntax(source_id) else {
             return PositionSyntax::Any;
         };
@@ -391,4 +402,18 @@ fn parameter_names(parameters: &[bray_symbols::CallableParameterData]) -> Vec<St
         .iter()
         .map(|parameter| parameter.name().as_str().to_owned())
         .collect()
+}
+
+/// Returns whether a symbol of `kind` names a type, a type parameter or a module, which a type position accepts.
+const fn names_type(kind: SymbolKind) -> bool {
+    matches!(
+        kind,
+        SymbolKind::Module
+            | SymbolKind::Struct
+            | SymbolKind::Union
+            | SymbolKind::Trait
+            | SymbolKind::GenericTypeParameter
+            | SymbolKind::InherentTypeMember
+            | SymbolKind::TraitTypeMember
+    )
 }

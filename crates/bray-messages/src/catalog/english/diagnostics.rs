@@ -3814,7 +3814,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::AcceptTrustedCode
         | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
         | DiagnosticNoteKind::NameBelongsOutsideFile
-        | DiagnosticNoteKind::NameByFullPath => module_note_template(kind),
+        | DiagnosticNoteKind::NameByFullPath
+        | DiagnosticNoteKind::SimilarName
+        | DiagnosticNoteKind::WriteFullPath => module_note_template(kind),
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
@@ -4186,6 +4188,18 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::NameByFullPath => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The language, this module or an imported declaration also has this name. Write the full path of the declaration that you mean, such as `app.shapes.Range`, or rename your own.",
         )]),
+        DiagnosticNoteKind::SimilarName => MessageTemplate::new(&[
+            MessageTemplatePart::Text("A similar name exists: "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text("."),
+        ]),
+        DiagnosticNoteKind::WriteFullPath => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(
+                ". Names of another module keep their full path, also after its `using` declaration.",
+            ),
+        ]),
         _ => panic!("only a note about modules has a template here"),
     }
 }
