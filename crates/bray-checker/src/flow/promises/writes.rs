@@ -265,9 +265,7 @@ impl WriteScan<'_> {
     fn changed_by_awaited(&self, call: MirOperationId) -> Vec<ChangedPlace> {
         let kind = self.scan.unit.operation(call).expect("a frame is made by its body").kind();
 
-        let writes = (self.loans.rules.declared)(kind)
-            .and_then(|declared| declared.writes.clone())
-            .unwrap_or_else(WriteSet::anything);
+        let writes = self.loans.rules.call_writes(kind);
 
         let mut changed = Vec::new();
 

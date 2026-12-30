@@ -410,6 +410,13 @@ pub struct DefaultBorrow {
 }
 
 impl<'body> BorrowRules<'body> {
+    /// Returns what a call can change, by the declaration of its callee.
+    pub(in crate::flow) fn call_writes(&self, call: &MirOperationKind) -> WriteSet {
+        (self.declared)(call)
+            .and_then(|declared| declared.writes.clone())
+            .unwrap_or_else(WriteSet::anything)
+    }
+
     /// Returns the ways to the parts of inputs that the declarations of the body and of its calls name, when the body's
     /// own one limits what the body changes to parts.
     pub(in crate::flow) fn written_projections(&self) -> impl Iterator<Item = &'body MirProjection> {

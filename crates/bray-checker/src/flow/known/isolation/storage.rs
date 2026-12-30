@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
-use bray_symbols::{AccessPathStep, TypeData, TypeId};
+use bray_symbols::{AccessPathStep, BorrowKind, TypeData, TypeId};
 
 use crate::execution_guarantees::parts::overlay;
 use crate::flow::dataflow::BodyLocation;
@@ -25,6 +25,8 @@ pub(super) struct NamedStorage {
     pub(super) behind: usize,
     /// Whether the place is memory that a value owns through a box.
     pub(super) is_owned: bool,
+    /// Whether the way leads through a shared borrow, so that nothing puts another value in the place.
+    pub(super) is_shared: bool,
 }
 
 impl NamedStorage {
@@ -110,7 +112,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
         let mut way = WayBack::default();
 
         if self.loans().is_raw_pointer(self.type_of(operand)) {
-            way.leave_reference();
+            way.leave_reference(false);
         }
 
         self.way_from(name, way)
@@ -122,6 +124,26 @@ impl<'a, 'body> Isolations<'a, 'body> {
         let mut name = overlay(name).0;
 
         loop {
+            // What the body put in place of a part has its own way.
+            if let K::Projection(part, whole) = name.kind()
+                && let Some((_, replaced)) = overlay(whole).1.iter().find(|(written, _)| written == part)
+            {
+                name = overlay(replaced).0;
+
+                continue;
+            }
+
+            // An element of a sequence can be any one that the body replaced.
+            let sequence = match name.kind() {
+                K::Projection(part, whole) if is_element(*part) => Some(whole),
+                K::Element(whole, _) | K::Slice { sequence: whole, .. } => Some(whole),
+                _ => None,
+            };
+
+            if sequence.is_some_and(|whole| !overlay(whole).1.is_empty()) {
+                return None;
+            }
+
             name = match name.kind() {
                 K::Projection(part, whole) => {
                     self.step_back(*part, whole, &mut way);
@@ -150,11 +172,9 @@ impl<'a, 'body> Isolations<'a, 'body> {
                     let storage = place.storage();
 
                     // The term of a reference stands for its target.
-                    if matches!(
-                        self.premises.constants.type_data(self.storage_type(storage)),
-                        TypeData::Borrow { .. }
-                    ) {
-                        way.leave_reference();
+                    if let TypeData::Borrow { kind, .. } = self.premises.constants.type_data(self.storage_type(storage))
+                    {
+                        way.leave_reference(*kind == BorrowKind::Shared);
                     }
 
                     return Some(way.from(storage));
@@ -167,26 +187,25 @@ impl<'a, 'body> Isolations<'a, 'body> {
     /// Adds the steps to a part of a value, from the last one to the first one. A part that the body doesn't select itself
     /// may be a reference.
     fn step_back(&self, part: StorageProjection, whole: &ExecutionCondition, way: &mut WayBack) {
-        let is_value = part.is_raw_place()
-            || self
-                .part_type(part, whole)
-                .is_some_and(|ty| !matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. }));
-
-        if !is_value {
-            way.leave_reference();
+        if !part.is_raw_place() {
+            match self.part_type(part, whole).map(|ty| self.premises.constants.type_data(ty)) {
+                Some(TypeData::Borrow { kind, .. }) => way.leave_reference(*kind == BorrowKind::Shared),
+                Some(_) => {}
+                None => way.leave_reference(false),
+            }
         }
 
         match part {
             StorageProjection::ProductField(field) => way.steps.push(AccessPathStep::Field(field)),
             StorageProjection::TupleElement(position) => way.steps.push(AccessPathStep::TupleElement(position)),
-            StorageProjection::AddressTarget => way.leave_reference(),
+            StorageProjection::AddressTarget => way.leave_reference(false),
             StorageProjection::OwnedTarget => way.leave_box(),
             _ => way.steps.push(AccessPathStep::Element),
         }
 
         // The elements that a raw pointer addresses lie behind it too.
         if part.is_raw_place() && part != StorageProjection::AddressTarget {
-            way.leave_reference();
+            way.leave_reference(false);
         }
     }
 
@@ -252,6 +271,20 @@ impl<'a, 'body> Isolations<'a, 'body> {
     }
 }
 
+/// Whether a part is one of many in a sequence, so that another name can stand for the same one.
+const fn is_element(part: StorageProjection) -> bool {
+    !matches!(
+        part,
+        StorageProjection::ProductField(_)
+            | StorageProjection::TupleElement(_)
+            | StorageProjection::ActiveUnionPayloadField { .. }
+            | StorageProjection::NullableValue
+            | StorageProjection::OwnedTarget
+            | StorageProjection::UninitPayload
+            | StorageProjection::AddressTarget
+    )
+}
+
 /// The way from a place back to the storage of the body where it starts.
 #[derive(Default)]
 pub(super) struct WayBack {
@@ -261,10 +294,13 @@ pub(super) struct WayBack {
     within: Option<usize>,
     /// Whether one of those leads into a box.
     is_owned: bool,
+    /// Whether a reference on the way is a shared borrow.
+    is_shared: bool,
 }
 
 impl WayBack {
-    fn leave_reference(&mut self) {
+    fn leave_reference(&mut self, is_shared: bool) {
+        self.is_shared |= is_shared;
         self.within.get_or_insert(self.steps.len());
         self.steps.push(AccessPathStep::Target);
     }
@@ -282,6 +318,7 @@ impl WayBack {
             behind: self.within.map_or(0, |within| self.steps.len() - within),
             steps: self.steps,
             is_owned: self.is_owned,
+            is_shared: self.is_shared,
         }
     }
 }

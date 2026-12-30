@@ -41,16 +41,6 @@ impl Isolations<'_, '_> {
             || self.hands_over(location, &|ty| self.loans().carries_borrows(ty))
     }
 
-    /// Whether the body may have stored a borrow behind a reference or a raw pointer up to a location, itself or through
-    /// other code.
-    pub(super) fn stores_borrows(&self, location: BodyLocation) -> bool {
-        let rules = &self.loans().rules;
-
-        self.may_run(location, |operation| {
-            self.changes_behind(operation, |_, ty, _| self.loans().carries_borrows(ty))
-        }) || self.hands_over(location, &|ty| (rules.leads_to_borrows)(ty) || (rules.guards_borrows)(ty))
-    }
-
     /// Whether the body itself may have replaced, up to a location, a value that owns memory behind a reference or a raw
     /// pointer. What a call replaces gets another term, also when it contains the same.
     pub(super) fn replaces_owned(&self, location: BodyLocation) -> bool {

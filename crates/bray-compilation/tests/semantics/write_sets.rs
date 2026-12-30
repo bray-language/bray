@@ -672,6 +672,8 @@ const LINKED: &str = r#"
     struct Leaves { mut a: &mut Leaf; mut b: &mut Leaf; }
     struct Outer { mut leaves: Leaves; }
     struct Entry { mut link: &Node; }
+    struct Slot { mut leaf: (&mut Leaf)?; }
+    struct Row { mut leaves: [&mut Leaf; 2]; }
 
     func add(pos count: &core.atomic.Atomic<usize>) writes(count)
     {
@@ -682,9 +684,13 @@ const LINKED: &str = r#"
     func add_linked(pos node: &Node) writes(node.link.count) { add(node.link.count); }
     func add_in_value(pos node: Node) writes(node.link.count) { add(node.link.count); }
     func add_in_entry(pos entry: &mut Entry) writes(entry.link.count) { add(entry.link.count); }
+    func add_all_in_entry(pos entry: &mut Entry) writes(entry.link) { add(entry.link.count); }
     func set_link(pos entry: &mut Entry, pos other: &Node) writes(entry.link) { entry.link = other; }
     func put_first(pos leaves: &mut Leaves) writes(leaves.a.c) { leaves.a.c = 1; }
     func set_leaf(pos leaf: &mut Leaf) writes(leaf) { leaf.c = 3; }
+    func set_first(pos leaves: Leaves) writes(leaves.a) { leaves.a.c = 1; }
+    func set_first_behind(pos leaves: &mut Leaves) writes(leaves.a) { leaves.a.c = 1; }
+    func replace_first(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a) { leaves.a = other; }
 
     async func wait_linked(pos node: &Node) writes(node.link.count, static, external) { add(node.link.count); }
     async func wait_value(pos node: Node) writes(node.link.count, static, external) { add(node.link.count); }
@@ -695,6 +701,8 @@ const LINKED: &str = r#"
         leaf.c = 1;
     }
 
+    async func wait_count(pos count: &core.atomic.Atomic<usize>) writes(count, static, external) { add(count); }
+    async func wait_set(pos leaf: &mut Leaf) writes(leaf, static, external) { leaf.c = 1; }
     async func wait_entry(pos entry: &mut Entry) writes(entry.link, static, external) { add(entry.link.count); }
 "#;
 
@@ -719,6 +727,19 @@ fn a_body_reaches_a_named_part_through_a_copied_or_borrowed_way() {
         "func f(pos holder: &mut TreeHolder) writes(holder.link.leaf.c) { let leaf = &mut holder.link.leaf; leaf.c = 1; }",
         "func f(pos outer: &mut Outer) writes(outer.leaves.a.c) { let leaves = &mut outer.leaves; put_first(leaves); }",
         "func f(pos node: Node) writes(node.link.count) { add_in_value(node); }",
+        "func f(pos leaves: Leaves, pos entry: &mut Entry, pos other: &Node) writes(leaves.a, entry.link)
+        {
+            entry.link = other;
+            set_first(leaves);
+        }",
+        "func f(pos entry: &mut Entry) writes(entry.link.count) { add_in_entry(entry); add_in_entry(entry); }",
+        "func f(pos leaves: &mut Leaves) writes(leaves.a)
+        {
+            set_first_behind(leaves);
+            set_first_behind(leaves);
+            set_leaf(leaves.a);
+        }",
+        "func f(pos slot: &mut Slot) writes(slot.leaf) { if let ?leaf = slot.leaf { set_leaf(leaf); } }",
     ];
 
     for body in bodies {
@@ -804,6 +825,55 @@ fn a_way_that_leads_elsewhere_reaches_no_named_part() {
             "func f(pos tree: &mut Tree) writes(tree.leaf.c) { let leaf = &mut tree.leaf; set_leaf(leaf); }",
             "set_leaf(leaf)",
         ),
+        (
+            "func f(pos entry: &mut Entry, other: &Node) writes(entry.link)
+            {
+                entry.link = other;
+                add_in_entry(entry);
+            }",
+            "add_in_entry(entry)",
+        ),
+        (
+            "func f(pos entry: &mut Entry, other: &Node) writes(entry.link)
+            {
+                entry.link = other;
+                add_all_in_entry(entry);
+            }",
+            "add_all_in_entry(entry)",
+        ),
+        (
+            "func f(pos slot: &mut Slot, pos other: &mut Leaf) writes(slot.leaf)
+            {
+                slot.leaf = other;
+
+                if let ?leaf = slot.leaf { set_leaf(leaf); }
+            }",
+            "set_leaf(leaf)",
+        ),
+        (
+            "func f(pos row: &mut Row, pos other: &mut Leaf, at: usize) writes(row.leaves) requires(at < 2)
+            {
+                row.leaves[0] = other;
+                row.leaves[at].c = 1;
+            }",
+            "row.leaves[at].c = 1",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a)
+            {
+                replace_first(leaves, other);
+                set_leaf(leaves.a);
+            }",
+            "set_leaf(leaves.a)",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a)
+            {
+                replace_first(leaves, other);
+                leaves.a.c = 1;
+            }",
+            "leaves.a.c = 1",
+        ),
     ];
 
     for (body, exceeding) in bodies {
@@ -822,6 +892,8 @@ fn a_body_awaits_code_that_changes_only_what_its_clause_names() {
 
             await wait_leaf(node, &mut leaf);
         }",
+        "async func f(pos leaves: &mut Leaves) writes(leaves.a, static, external) { await wait_set(leaves.a); }",
+        "async func f(pos node: &Node) writes(node.count, static, external) { await wait_count(node.count); }",
     ];
 
     for body in accepted {
@@ -855,6 +927,10 @@ fn a_body_awaits_code_that_changes_only_what_its_clause_names() {
                 await wait_entry(entry);
             }",
             "await wait_entry(entry)",
+        ),
+        (
+            "async func f(pos leaves: &mut Leaves) writes(leaves.a, static, external) { await wait_set(leaves.b); }",
+            "await wait_set(leaves.b)",
         ),
     ];
 

@@ -298,7 +298,12 @@ impl Compilation {
 
         let storage = self.isolated_types(&body, &callee, &declared, &isolated)?;
 
-        let isolation = if storage.is_empty() && isolated.is_empty() {
+        // The proof that a body changes only what its write set names asks the same about the types on the way there.
+        // A default value states no write set, but its body tells which ones it keeps.
+        let limits_writes = key.kind() == BoundUnitKind::RuntimeDefault
+            || own_inputs.as_deref().is_some_and(|own| own.writes.is_some());
+
+        let isolation = if storage.is_empty() && isolated.is_empty() && !limits_writes {
             IsolationTypes::unused()
         } else {
             self.isolation_types(&types, &mut pointers, key, scope, cancellation)?

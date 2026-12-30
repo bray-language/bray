@@ -2,6 +2,7 @@ use bray_ir::{MirFieldReference, MirProjectionKind, MirStorageKind};
 use bray_symbols::{AccessPathStep, SymbolOrdinal};
 
 use super::storage::{Isolations, NamedStorage, WayBack};
+use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{original, part_of};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::loans::is_behind_reference;
@@ -81,19 +82,27 @@ impl Isolations<'_, '_> {
             None => self.target_type(given)?,
         };
 
+        let mut place = self.way_from(&name, WayBack::default())?;
+
         // Whoever changes the place can also change what it leads to, so it has to lead where it led at the start.
         if loans.carries_borrows(ty) {
-            let contents = match last {
-                Some(last) => part_of(&name, typed_component(last.kind())?),
-                None => name.clone(),
+            let part = match last {
+                Some(last) => Some(typed_component(last.kind())?),
+                None => None,
             };
 
-            if contents.contains_unknown() || contents != original(&contents) || self.stores_borrows(location) {
+            let contents_of =
+                |whole: &ExecutionCondition| part.map_or_else(|| whole.clone(), |part| part_of(whole, part));
+
+            let contents = contents_of(&name);
+
+            let is_original =
+                place.is_shared || !contents.contains_unknown() && contents == contents_of(&original(&name));
+
+            if !is_original || !self.shows_borrows(location, ty) {
                 return None;
             }
         }
-
-        let mut place = self.way_from(&name, WayBack::default())?;
 
         place.steps.extend(last.map(|last| step(last.kind())));
 
