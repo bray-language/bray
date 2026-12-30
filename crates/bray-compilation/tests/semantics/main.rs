@@ -147,6 +147,7 @@ mod self_expressions;
 mod sequence_and_nullable;
 mod sequence_iteration;
 mod several_refinements;
+mod similar_names;
 mod slice_conditions;
 mod stated_arguments;
 mod stated_types;

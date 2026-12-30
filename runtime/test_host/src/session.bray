@@ -401,7 +401,7 @@ internal func finish()
     {
         let mut guard = session_lock().lock();
 
-        yield std.memory.replace<(Session?)>(guard.get_mut(), none);
+        yield std.memory.take<Session>(guard.get_mut());
     };
 
     if let ?current = taken

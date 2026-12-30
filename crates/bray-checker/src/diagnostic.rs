@@ -277,22 +277,7 @@ pub(crate) fn rewritten_value_note<C: CheckerRequestContext + ?Sized>(
     borrow: Option<DiagnosticBorrowKind>,
     part: DiagnosticValuePart,
 ) -> Option<DiagnosticNote> {
-    let is_single_term = match request.view().expression(value)? {
-        BoundExpression::Name(_)
-        | BoundExpression::PatternReference(_)
-        | BoundExpression::Literal(_)
-        | BoundExpression::MemberAccess(_)
-        | BoundExpression::Call(_) => true,
-        BoundExpression::Structured(expression) => matches!(
-            expression.kind(),
-            BoundStructuredExpressionKind::ElementIndex
-                | BoundStructuredExpressionKind::Tuple
-                | BoundStructuredExpressionKind::Array
-        ),
-        _ => false,
-    };
-
-    if !is_single_term {
+    if !is_single_term(request, value) {
         return None;
     }
 
@@ -308,6 +293,29 @@ pub(crate) fn rewritten_value_note<C: CheckerRequestContext + ?Sized>(
     };
 
     Some(DiagnosticNote::new(kind).with_arg(DiagnosticArg::borrow_expression(expression)))
+}
+
+/// Whether an operator can stand next to an expression without parentheses around the expression.
+pub(crate) fn is_single_term<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    value: BoundExpressionId,
+) -> bool {
+    match request.view().expression(value) {
+        Some(
+            BoundExpression::Name(_)
+            | BoundExpression::PatternReference(_)
+            | BoundExpression::Literal(_)
+            | BoundExpression::MemberAccess(_)
+            | BoundExpression::Call(_),
+        ) => true,
+        Some(BoundExpression::Structured(expression)) => matches!(
+            expression.kind(),
+            BoundStructuredExpressionKind::ElementIndex
+                | BoundStructuredExpressionKind::Tuple
+                | BoundStructuredExpressionKind::Array
+        ),
+        _ => false,
+    }
 }
 
 /// Shows an expression of a condition as its source spells it.

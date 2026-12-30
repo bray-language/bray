@@ -35,6 +35,22 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
     return item;
 }
 
+/// Removes and returns the first item, or returns `none` for an empty tree.
+internal func ordered_tree_pop_first<Item>(pos tree: &mut OrderedTree<Item>) -> Item?
+{
+    let place: OrderedTreePlace = ordered_tree_minimum<Item>(&tree.*)?;
+
+    return ordered_tree_remove_at<Item>(&mut tree.*, place = place);
+}
+
+/// Removes and returns the last item, or returns `none` for an empty tree.
+internal func ordered_tree_pop<Item>(pos tree: &mut OrderedTree<Item>) -> Item?
+{
+    let place: OrderedTreePlace = ordered_tree_maximum<Item>(&tree.*)?;
+
+    return ordered_tree_remove_at<Item>(&mut tree.*, place = place);
+}
+
 /// Closes the gap that an item left in a node.
 trusted internal func ordered_tree_close_gap<Item>(pos tree: &mut OrderedTree<Item>, node: usize, position: usize)
     uses(raw_memory)

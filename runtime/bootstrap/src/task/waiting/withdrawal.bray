@@ -16,7 +16,7 @@ trusted internal func take_registration(pos slot: &mut Slot) -> WaitRegistration
 {
     core.atomic.store<usize, 0>(&slot.waiting, 0);
 
-    return std.memory.replace<(WaitRegistration?)>(&mut slot.registration, none);
+    return std.memory.take<WaitRegistration>(&mut slot.registration);
 }
 
 // Ends the wait of a task, whose dispatch calls this. False means that the task has to wait on.

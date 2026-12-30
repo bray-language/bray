@@ -33,6 +33,17 @@ impl TimeZoneErrorEquatable = TimeZoneError(Equatable<TimeZoneError>)
     }
 }
 
+impl TimeZoneErrorHashable = TimeZoneError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let chosen: bool = self matches TimeZoneError.Unchosen;
+
+        chosen(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
 impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
     with(Destination: std.format.Sink)
 {
@@ -298,6 +309,43 @@ impl LocalTimeResolutionEquatable = LocalTimeResolution(Equatable<LocalTimeResol
                 };
             }
         };
+    }
+}
+
+impl LocalTimeResolutionHashable = LocalTimeResolution(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let (kind, first, second): (u8, ZonedDateTime, ZonedDateTime?) = match self
+        {
+            case LocalTimeResolution.Unique(value) { yield (0, value, none); }
+            case LocalTimeResolution.Ambiguous(earlier, later) { yield (1, earlier, later); }
+            case LocalTimeResolution.Nonexistent(before, after) { yield (2, before, after); }
+        };
+
+        kind(std.hash.Hashable<Sink>).contribute(sink);
+        first(std.hash.Hashable<Sink>).contribute(sink);
+        second(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl LocalTimeResolutionFormat = LocalTimeResolution(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let text: string = match self
+        {
+            case LocalTimeResolution.Unique(value) { yield f"{value}".to_string(); }
+            case LocalTimeResolution.Ambiguous(earlier, later) { yield f"{earlier} or {later}".to_string(); }
+            case LocalTimeResolution.Nonexistent(before, after) { yield f"between {before} and {after}".to_string(); }
+        };
+
+        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
     }
 }
 

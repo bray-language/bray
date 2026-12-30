@@ -134,12 +134,7 @@ struct List<T>
 
     internal func get_element(pos index: usize) -> (&T)?
     {
-        if index >= self.length()
-        {
-            return none;
-        }
-
-        return &self.as_slice()[index];
+        return self.as_slice().get(index);
     }
 
     internal func get_element_or(pos index: usize, default: &T) -> &T
@@ -161,48 +156,31 @@ struct List<T>
     /// Returns the element at `index` for a change, or `none` when no element has that index.
     mut func get_mut(pos index: usize) -> (&mut T)?
     {
-        if index >= self.length()
-        {
-            return none;
-        }
-
-        return &mut self.as_slice_mut()[index];
+        return self.as_slice_mut().get_mut(index);
     }
 
     /// Returns the first element, or `none` for an empty list.
     func first() -> (&T)?
     {
-        return self.get(0);
+        return self.as_slice().first();
     }
 
     /// Returns the last element, or `none` for an empty list.
     func last() -> (&T)?
     {
-        if self.is_empty()
-        {
-            return none;
-        }
-
-        return self.get(self.length() - 1);
+        return self.as_slice().last();
     }
 
     /// Returns the first element for a change, or `none` for an empty list.
     mut func first_mut() -> (&mut T)?
     {
-        return self.get_mut(0);
+        return self.as_slice_mut().first_mut();
     }
 
     /// Returns the last element for a change, or `none` for an empty list.
     mut func last_mut() -> (&mut T)?
     {
-        if self.is_empty()
-        {
-            return none;
-        }
-
-        let last: usize = self.length() - 1;
-
-        return self.get_mut(last);
+        return self.as_slice_mut().last_mut();
     }
 
     /// Adds an element at the end.
@@ -320,7 +298,7 @@ struct List<T>
     /// Panics when no element has that index.
     mut func replace(pos index: usize, pos value: T) -> T
     {
-        return std.memory.replace<T>(&mut self.as_slice_mut()[index], value);
+        return self.as_slice_mut().replace(index, value);
     }
 
     /// Exchanges two elements.
@@ -355,7 +333,7 @@ struct List<T>
     }
 
     /// Drops elements from the end until at most `new_length` are left.
-    trusted mut func truncate(new_length: usize) -> unit
+    trusted mut func truncate(new_length: usize)
         with(disposable<T>())
     {
         while self.storage.initialized > new_length
@@ -365,18 +343,18 @@ struct List<T>
     }
 
     /// Drops every element and keeps the allocation.
-    trusted mut func clear() -> unit
+    trusted mut func clear()
         with(disposable<T>())
     {
         self.truncate(new_length = 0);
     }
 
     /// Reverses the order of the elements in place.
-    trusted mut func reverse() -> unit
+    trusted mut func reverse()
         ensures(self.length() == old.self.length())
         uses(raw_memory)
     {
-        reverse_values<T>(trusted std.memory.initialized_slice_mut<T>(&mut self.storage));
+        trusted std.memory.initialized_slice_mut<T>(&mut self.storage).reverse();
     }
 }
 
@@ -384,16 +362,6 @@ trusted internal func take_last<T>(pos list: &mut List<T>) -> T
     ensures(list.length() == old.list.length() - 1)
 {
     return internal std.memory.take_last<T>(&mut list.storage);
-}
-
-trusted internal func reverse_values<T>(pos values: &mut [T])
-{
-    let length: usize = values.length();
-
-    for left in 0..length / 2
-    {
-        values.swap(left, length - 1 - left);
-    }
 }
 
 trusted internal func copied_index(pos selector: &usize) -> usize

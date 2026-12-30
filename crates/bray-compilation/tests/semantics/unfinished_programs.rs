@@ -327,7 +327,6 @@ fn an_unfinished_link_directive_is_the_only_error_of_the_function_that_needs_it(
         kinds,
         [
             DiagnosticKind::LexicalUnterminatedStringLiteral,
-            DiagnosticKind::SyntaxExpectedExpression,
             DiagnosticKind::SyntaxExpectedToken,
             DiagnosticKind::BindingMalformedDirectiveArgument,
         ]

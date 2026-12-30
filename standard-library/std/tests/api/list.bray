@@ -135,7 +135,7 @@ func an_append_continues_when_the_reserved_room_is_full()
         assert(values.length() == 2 * count + 2);
         assert(values[0] == 1);
         assert(values[2 * count + 1] == 2);
-        assert(values.as_slice()[1..count + 1] == source[..count]);
-        assert(values.as_slice()[count + 1..2 * count + 1] == source[..count]);
+        assert(values[1..count + 1] == source[..count]);
+        assert(values[count + 1..2 * count + 1] == source[..count]);
     }
 }

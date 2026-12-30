@@ -175,7 +175,7 @@ func byte_buffer_mutation()
     buffer.truncate(new_length = 1);
 
     std.testing.assert_equal(&buffer.length(), &1);
-    std.testing.assert_equal(&buffer.as_slice()[0], &b"a"[0]);
+    std.testing.assert_equal(&buffer[0], &b"a"[0]);
 
     buffer.clear();
 

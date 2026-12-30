@@ -1,6 +1,5 @@
 trusted internal module std.collection.ring;
 
-using internal std.collection;
 using std.memory;
 using std.numeric;
 using std.order;
@@ -183,6 +182,36 @@ trusted internal func take_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ri
     return value;
 }
 
+/// Moves a value to another logical index. The values from the new index up to the old one move by one to make room.
+trusted internal func relocate<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, from: usize, to: usize)
+{
+    let start: usize = slot_of<T>(&storage.*, logical_index = from);
+    let end: usize = slot_of<T>(&storage.*, logical_index = to);
+
+    if (from < to) == (start < end)
+    {
+        internal std.memory.relocate_slot<T>(&mut storage.slots, from = start, to = end);
+
+        return;
+    }
+
+    // The values continue at the other end of the storage, so the value crosses from one end to the other.
+    let last: usize = storage.slots.capacity - 1;
+
+    let (leaving, entering): (usize, usize) = if from < to
+    {
+        yield (last, 0);
+    }
+    else
+    {
+        yield (0, last);
+    };
+
+    internal std.memory.relocate_slot<T>(&mut storage.slots, from = start, to = leaving);
+    internal std.memory.swap_slots<T>(&mut storage.slots, left = leaving, right = entering);
+    internal std.memory.relocate_slot<T>(&mut storage.slots, from = entering, to = end);
+}
+
 /// Returns the values in their order, after moving them if they continue at the first slot.
 trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> &mut [T]
 {
@@ -203,10 +232,10 @@ trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T,
     let values: &mut [T] = internal std.memory.borrow_slots_mut<T>(&mut storage.slots, from = 0, count = count);
 
     // The last values are in front of the first ones. Reversing both groups and then all values exchanges the groups.
-    internal std.collection.reverse_values<T>(&mut values[..continued]);
+    values[..continued].reverse();
 
-    internal std.collection.reverse_values<T>(&mut values[continued..]);
-    internal std.collection.reverse_values<T>(&mut values.*);
+    values[continued..].reverse();
+    values.reverse();
 
     return values;
 }

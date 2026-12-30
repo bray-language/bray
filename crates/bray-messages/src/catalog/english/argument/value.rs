@@ -187,6 +187,9 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         }
         DiagnosticArgValue::StorageAccess(access) => format_english_storage_access(access),
         DiagnosticArgValue::PatternCoverage(coverage) => format_english_pattern_coverage(coverage),
+        DiagnosticArgValue::ConvertedNumber { value, target } => {
+            format!("`{value} as {}`", format_english_type(target))
+        }
         DiagnosticArgValue::NamedArgument { name, value } => format!("`{name} = {value}`"),
         DiagnosticArgValue::BorrowExpression(expression) => {
             let borrow = match expression.borrow {

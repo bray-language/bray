@@ -49,12 +49,10 @@ of any type that has `std.format.Format<PrintSink>` and write its text with ordi
 copyable values need no explicit borrow. A borrow prints like the value that it reaches, so `print_line(&path)` leaves
 `path` with the caller. The text is complete before standard output is acquired, so a value can print something else
 while it is formatted. Both return `unit` on success and panic if acquiring standard output, writing text or the line
-ending, or flushing fails. Both flush before returning. `print_line` appends one `\n` byte. `print_async` and
-`print_line_async` are fallible and return `Result<unit, IoError>` with exact accepted progress, including text accepted
-before a line-ending or flush failure. Callers that need to handle synchronous output failures use a standard-output
-writer. `write_all`, `write_all_async`, `read_exact`, and `read_exact_async` expose complete byte-transfer failures and
-exact progress. The `Reader`, `Writer`, `AsyncReader`, and `AsyncWriter` operations expose individual partial transfers
-for buffering, streaming, and resource adapters.
+ending, or flushing fails. Both flush before returning. `print_line` appends one `\n` byte. Callers that need to handle
+output failures use a standard-output writer. `write_all`, `write_all_async`, `read_exact`, and `read_exact_async` expose
+complete byte-transfer failures and exact progress. The `Reader`, `Writer`, `AsyncReader`, and `AsyncWriter` operations
+expose individual partial transfers for buffering, streaming, and resource adapters.
 
 ```bray
 using std.io;
@@ -412,6 +410,9 @@ let invalid = std.time.TimeOfDay(23, 59, 60);
 Both calls are accepted source. `ordinary` holds a time, while `invalid` is `none` because its seconds field is outside
 the civil-time range. An invalid field gives `none`. It does not panic, and it does not reject the program.
 
+`Duration` has a named constructor for each other unit, from `hours` to `microseconds`. `Duration.milliseconds(1500)` is a
+second and a half. A count of hours or minutes that no duration can hold is a violated precondition.
+
 A duration or timestamp whose nanosecond argument is a whole second or more is a violated precondition instead, because
 the seconds argument expresses every whole second.
 
@@ -420,8 +421,17 @@ where the text stops being valid. For a field with a value that is not allowed, 
 has only the years from 0 through 9999 and offsets of whole minutes, so writing any other timestamp in that form gives
 `none`. Formatting patterns are validated Bray values, and localized names belong to separate locale services.
 
-Clock resolution is explicit target information. Arithmetic gives `none` for a result that its type cannot hold and does
-not silently wrap. Reading either clock is an I/O effect and can return a typed failure when the selected service cannot
+`+` and `-` add and subtract durations, and move a timestamp or an instant by a duration. The difference of two timestamps
+or two instants is a duration, which is negative when the right one is later. An operator panics when its type cannot
+hold the result. `checked_add` and `checked_subtract` give `none` instead.
+
+```bray
+let started = try std.time.Instant.now();
+let deadline = started + std.time.Duration(30);
+let left = deadline - try std.time.Instant.now();
+```
+
+Clock resolution is explicit target information. Reading either clock is an I/O effect and can return a typed failure when the selected service cannot
 provide a valid reading.
 
 A blocking wait blocks its thread. An async wait suspends its task. A wait for a negative duration ends at once.

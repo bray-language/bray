@@ -82,7 +82,7 @@ func a_static_buffer_allocates_on_its_first_insertion()
     bytes.push(7);
 
     assert(bytes.capacity() > 0);
-    std.testing.assert_equal(&bytes.as_slice()[0], &7);
+    std.testing.assert_equal(&bytes[0], &7);
 
     guard.keep();
 }

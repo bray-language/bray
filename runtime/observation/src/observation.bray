@@ -3,13 +3,13 @@ trusted internal module bray.runtime.observation;
 using core.target;
 using core.atomic;
 using std.fs;
-using std.io;
+using internal std.io;
 using std.numeric;
 using std.path;
 using std.process;
 using std.sync;
 using std.thread;
-using std.time;
+using internal std.time;
 
 const ALLOCATION_RECORD: u8 = 1;
 
@@ -45,7 +45,7 @@ trusted internal func fatal(pos message: string) -> never
 
     while written < bytes.length()
     {
-        match consume std.io.write_standard_error_unlocked(&bytes[written..bytes.length()])
+        match consume internal std.io.write_standard_error_unlocked(&bytes[written..bytes.length()])
         {
             case Ok(count) { written += count; }
             case Error(_) { break; }
@@ -143,7 +143,7 @@ trusted internal func observed_size(pos bytes: usize) -> u64
 
 trusted internal func monotonic_ticks() -> u64
 {
-    match consume std.time.monotonic_nanoseconds()
+    match consume internal std.time.monotonic_nanoseconds()
     {
         case Ok(ticks) { return ticks; }
         case Error(_) { return internal fatal("performance observation clock failed\n"); }

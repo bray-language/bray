@@ -2,7 +2,6 @@ trusted module std.format;
 
 using std.bytes;
 using std.memory;
-using std.string;
 
 /// Receives formatted bytes through bulk operations with a typed failure.
 trait Sink
@@ -286,16 +285,16 @@ struct TextSink
         };
     }
 
-    /// Copies the written bytes into an owned string when they are valid UTF-8.
-    func to_string() -> Result<string, std.string.Utf8Error>
+    /// Returns the text that was written so far.
+    ///
+    /// Panics when a value wrote bytes that aren't valid UTF-8.
+    func to_string() -> string
     {
-        return string.from_utf8(self.bytes.as_bytes());
-    }
-
-    /// Borrows the byte destination that stores the text.
-    mut func as_byte_sink_mut() -> &mut ByteSink
-    {
-        return &mut self.bytes;
+        match string.from_utf8(self.bytes.as_bytes())
+        {
+            case Ok(text) { return text; }
+            case Error(_) { panic("the text of a value must be valid UTF-8"); }
+        }
     }
 }
 

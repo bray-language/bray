@@ -109,6 +109,12 @@ struct OrderedSet<Value>
         ordered_tree_reserve<OrderedSetItem<Value>>(&mut self.tree, additional = additional);
     }
 
+    /// Reduces the capacity to what the values need.
+    mut func shrink_to_fit()
+    {
+        ordered_tree_shrink<OrderedSetItem<Value>>(&mut self.tree);
+    }
+
     internal func get_stored(pos value: &Value) -> (&Value)?
         with(Value: TotalOrder<Value>)
     {
@@ -235,6 +241,22 @@ struct OrderedSet<Value>
         let place: OrderedTreePlace = ordered_tree_find<OrderedSetItem<Value>, Value>(&self.tree, value)?;
 
         let item: OrderedSetItem<Value> = ordered_tree_remove_at<OrderedSetItem<Value>>(&mut self.tree, place = place);
+
+        return item.value;
+    }
+
+    /// Removes and returns the smallest value, or returns `none` for an empty set.
+    mut func pop_first() -> Value?
+    {
+        let item: OrderedSetItem<Value> = ordered_tree_pop_first<OrderedSetItem<Value>>(&mut self.tree)?;
+
+        return item.value;
+    }
+
+    /// Removes and returns the largest value, or returns `none` for an empty set.
+    mut func pop() -> Value?
+    {
+        let item: OrderedSetItem<Value> = ordered_tree_pop<OrderedSetItem<Value>>(&mut self.tree)?;
 
         return item.value;
     }

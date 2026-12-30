@@ -167,6 +167,37 @@ func two_elements_can_be_exchanged()
 }
 
 @test
+func a_slice_is_read_and_changed_like_a_list()
+{
+    let mut array: [u64; 4] = [1, 2, 3, 4];
+    let values: &mut [u64] = &mut array[..];
+
+    assert(!values.is_empty());
+
+    std.testing.assert_present(values.first_mut()).* += 10;
+    std.testing.assert_present(values.last_mut()).* += 20;
+    std.testing.assert_equal(&values.replace(1, 30), &2);
+
+    values.reverse();
+
+    assert_holds(&values.*, [24, 3, 30, 11]);
+
+    values[..3].reverse();
+
+    assert_holds(&values.*, [30, 3, 24, 11]);
+
+    _ = std.testing.assert_error<u64, PanicReport>(catch values.replace(4, 0));
+
+    let nothing: &mut [u64] = &mut values[..0];
+
+    nothing.reverse();
+
+    assert(nothing.is_empty());
+    assert(nothing.first_mut() matches none);
+    assert(nothing.last_mut() matches none);
+}
+
+@test
 func replacing_and_taking_return_the_old_value()
 {
     let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);
@@ -223,6 +254,42 @@ func a_tree_finds_the_values_that_it_stored_before_their_first_change()
 }
 
 @test
+func the_ends_of_an_ordered_collection_can_be_removed()
+{
+    let count: usize = 500;
+    let mut map: std.collection.OrderedMap<usize, usize> = std.collection.OrderedMap<usize, usize>();
+    let mut set: std.collection.OrderedSet<usize> = std.collection.OrderedSet<usize>();
+
+    assert(map.pop_first() matches none);
+    assert(map.pop() matches none);
+    assert(set.pop_first() matches none);
+    assert(set.pop() matches none);
+
+    for step in 0..count
+    {
+        map.insert(step * 617 % count, step);
+        set.insert(step * 617 % count);
+    }
+
+    for step in 0..count / 2
+    {
+        let (smallest, first_value) = std.testing.assert_present(map.pop_first());
+        let (largest, last_value) = std.testing.assert_present(map.pop());
+
+        std.testing.assert_equal(&smallest, &step);
+        std.testing.assert_equal(&(first_value * 617 % count), &step);
+        std.testing.assert_equal(&largest, &(count - 1 - step));
+        std.testing.assert_equal(&(last_value * 617 % count), &(count - 1 - step));
+
+        std.testing.assert_equal(&std.testing.assert_present(set.pop_first()), &step);
+        std.testing.assert_equal(&std.testing.assert_present(set.pop()), &(count - 1 - step));
+    }
+
+    assert(map.is_empty());
+    assert(set.is_empty());
+}
+
+@test
 func shrinking_keeps_the_values()
 {
     let mut list: std.collection.List<usize> = std.collection.List<usize>.with_capacity(100);
@@ -259,6 +326,69 @@ func shrinking_keeps_the_values()
     {
         std.testing.assert_equal(map.get(&value, default = &0), &(value * 2));
         assert(set.contains(&value));
+    }
+}
+
+@test
+func an_ordered_collection_can_change_after_it_shrinks()
+{
+    let counts: [usize; 8] = [0, 1, 11, 12, 13, 71, 72, 1_000];
+
+    for count in move counts
+    {
+        let mut map: std.collection.OrderedMap<usize, usize> = std.collection.OrderedMap<usize, usize>();
+        let mut set: std.collection.OrderedSet<usize> = std.collection.OrderedSet<usize>.with_capacity(5_000);
+
+        // Most keys go away again, so the tree has unused places in many nodes.
+        for step in 0..count * 5
+        {
+            map.insert(step * 7919 % (count * 5), step);
+            set.insert(step * 7919 % (count * 5));
+        }
+
+        for key in 0..count * 5
+        {
+            if key % 5 != 0
+            {
+                map.remove(&key);
+                set.remove(&key);
+            }
+        }
+
+        let capacity: usize = map.capacity();
+
+        map.shrink_to_fit();
+        set.shrink_to_fit();
+
+        assert(map.capacity() >= count);
+        assert(count <= 1 || map.capacity() < capacity);
+        assert(set.capacity() <= count + 11);
+        std.testing.assert_equal(&map.length(), &count);
+
+        for index in 0..count
+        {
+            map.insert(index * 5 + 2, index);
+            assert(set.contains(&(index * 5)));
+        }
+
+        std.testing.assert_equal(&map.length(), &(2 * count));
+
+        let mut expected: usize = 0;
+
+        for (key, _) in &map
+        {
+            std.testing.assert_equal(key, &(expected / 2 * 5 + expected % 2 * 2));
+            expected += 1;
+        }
+
+        for key in 0..count
+        {
+            map.remove(&(key * 5));
+            set.remove(&(key * 5));
+        }
+
+        std.testing.assert_equal(&map.length(), &count);
+        assert(set.is_empty());
     }
 }
 
@@ -308,6 +438,24 @@ func an_index_out_of_range_panics()
         catch
         {
             _ = deque.replace(hidden(2), 0);
+
+            yield unit;
+        }
+    );
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            deque.insert(hidden(3), 0);
+
+            yield unit;
+        }
+    );
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            deque.remove(hidden(2));
 
             yield unit;
         }

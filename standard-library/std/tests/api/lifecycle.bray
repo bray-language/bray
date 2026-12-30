@@ -23,10 +23,10 @@ func imported_buffer_is_destroyed()
 func imported_format_sinks_are_destroyed()
 {
     let sink: std.format.ByteSink = std.format.ByteSink(capacity = 2);
-    let mut text: std.format.TextSink = std.format.TextSink(capacity = 2);
-    let text_bytes: &mut std.format.ByteSink = text.as_byte_sink_mut();
+    let text: std.format.TextSink = std.format.TextSink(capacity = 2);
 
     assert(sink.as_bytes().is_empty());
+    assert(text.to_string().is_empty());
 }
 
 @test

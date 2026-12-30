@@ -149,6 +149,8 @@ define_diagnostic_categories! {
     NameTraitArguments,
     /// Write the name of the parameter or field in front of the argument.
     NameArgument,
+    /// The place takes another number type, and a conversion of the number fits it.
+    ConvertNumber,
     /// The place takes a borrow of the value.
     LendValue,
     /// The place takes the value behind the borrow.
@@ -326,6 +328,10 @@ define_diagnostic_categories! {
     UseBuiltInImplementation,
     /// Complete or transfer the finalization obligation before ownership ends.
     ResolveFinalization,
+    /// A name that exists is similar to one that doesn't.
+    SimilarName,
+    /// Names a declaration of an available module by its full path.
+    WriteFullPath,
     /// Call the method that lets the value end without an error.
     CallFinishingMethod,
     /// Generic code can ask for a type whose values can end anywhere.
@@ -562,6 +568,7 @@ impl DiagnosticNoteKind {
             Self::ImportImplementation => "import_implementation",
             Self::NameTraitArguments => "name_trait_arguments",
             Self::NameArgument => "name_argument",
+            Self::ConvertNumber => "convert_number",
             Self::LendValue => "lend_value",
             Self::ReadBorrowedValue => "read_borrowed_value",
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
@@ -655,6 +662,8 @@ impl DiagnosticNoteKind {
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
+            Self::SimilarName => "similar_name",
+            Self::WriteFullPath => "write_full_path",
             Self::CallFinishingMethod => "call_finishing_method",
             Self::RequireDisposableType => "require_disposable_type",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",

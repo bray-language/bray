@@ -1,17 +1,19 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundUnit};
+use bray_bound_tree::{BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundUnit};
 use bray_declarations::SyntaxAnchor;
-use bray_source::{SourceId, SourceSpan, TextSize};
+use bray_source::{SourceId, SourceSnapshot, SourceSpan, TextSize};
 use bray_symbols::{
-    AnySymbolId, LocalBindingSymbolId, ModuleSymbolId, NameAccess, SymbolKind, SymbolName, SymbolOrigin, TypeId,
+    AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, LocalSymbolKey,
+    LocalSymbolSnapshot, ModuleSymbolId, NameAccess, SymbolKind, SymbolName, SymbolOrigin, TypeId,
 };
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, UsingDeclarationSyntax, walk_direct_child_nodes,
-    walk_syntax_node,
+    PathSyntax, SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, UsingDeclarationSyntax,
+    walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::lookup::declaration_for_syntax;
+use super::position::{CompletionPosition, PositionSyntax};
 use crate::compilation::binder::{binding_query_error, using_path_candidates};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
@@ -83,16 +85,10 @@ impl Compilation {
                 .and_then(|syntax| declaration_for_syntax(declarations, syntax));
 
             let graph = self.symbol_graph()?;
-            let mut owners = Vec::new();
+            let innermost = declaration.and_then(|declaration| graph.symbol_for_declaration(declaration.id()));
 
-            if let Some(symbol) = declaration.and_then(|declaration| graph.symbol_for_declaration(declaration.id())) {
-                let mut current = Some(symbol);
-
-                while let Some(symbol) = current {
-                    owners.push(symbol);
-                    current = graph.containing_symbol(symbol);
-                }
-            }
+            let owners =
+                std::iter::successors(innermost, |symbol| graph.containing_symbol(*symbol)).collect::<Vec<_>>();
 
             let mut candidates = BTreeMap::<String, (AnySymbolId, usize)>::new();
 
@@ -143,6 +139,95 @@ impl Compilation {
 }
 
 impl Compilation {
+    /// Returns the local names visible at a source position, each with its symbol and with its distance in scopes.
+    pub fn local_completion_candidates_at(
+        &self,
+        source_id: SourceId,
+        position: TextSize,
+        cancellation: &CancellationToken,
+        priority: QueryPriority,
+    ) -> Result<Vec<(CompletionCandidate, AnyLocalSymbolId)>, FactQueryError> {
+        let (Some(source), Some(unit)) = (
+            self.source(source_id),
+            self.bound_unit_at(source_id, position, cancellation, priority)?,
+        ) else {
+            return Ok(Vec::new());
+        };
+
+        let locals = unit.value().local_symbols();
+        let visible_scopes = visible_local_scopes(source, locals, position);
+        let distance = |scope| visible_scopes.iter().position(|visible| *visible == scope);
+
+        let declared_before = |key: &LocalSymbolKey| {
+            key.anchors()
+                .first()
+                .is_some_and(|anchor| anchor.full_text_range(source).start() <= position)
+        };
+
+        // A binding is not visible in its own initializer, which the position may still be in.
+        let tree = unit.value().tree();
+
+        let initializing = tree
+            .blocks()
+            .flat_map(|(_, block)| block.items())
+            .filter_map(|item| match item {
+                BoundBlockItem::LocalBinding(binding) => Some(binding),
+                BoundBlockItem::LocalConstant(_) | BoundBlockItem::Expression(_) => None,
+            })
+            .filter(|binding| {
+                tree.expression(binding.initializer()).is_some_and(|initializer| {
+                    let range = initializer.origin().source_anchor().text_range(source);
+
+                    range.start() <= position && position <= range.end()
+                })
+            })
+            .flat_map(|binding| binding.bindings().iter().copied())
+            .collect::<BTreeSet<_>>();
+
+        let bindings = locals
+            .bindings()
+            .iter()
+            .filter(|binding| declared_before(binding.key()) && !initializing.contains(&binding.id()))
+            .map(|binding| {
+                let symbol = AnyLocalSymbolId::from(binding.id());
+
+                (binding.name(), SymbolKind::LocalBinding, binding.scope(), symbol)
+            });
+
+        let constants = locals
+            .constants()
+            .iter()
+            .filter(|constant| declared_before(constant.key()))
+            .map(|constant| {
+                let symbol = AnyLocalSymbolId::from(constant.id());
+
+                (constant.name(), SymbolKind::LocalConstant, constant.scope(), symbol)
+            });
+
+        let parameters = locals.anonymous_parameters().iter().map(|parameter| {
+            let symbol = AnyLocalSymbolId::from(parameter.id());
+
+            (
+                parameter.name(),
+                SymbolKind::AnonymousCallableParameter,
+                parameter.scope(),
+                symbol,
+            )
+        });
+
+        Ok(bindings
+            .chain(constants)
+            .chain(parameters)
+            .filter_map(|(name, kind, scope, symbol)| {
+                let mut candidate = CompletionCandidate::new(name.as_str(), kind);
+
+                candidate.distance = distance(scope)?;
+
+                Some((candidate, symbol))
+            })
+            .collect())
+    }
+
     /// Returns the checked type of each local binding in the bound unit at a source position.
     ///
     /// A binding whose type was recovered from an error is left out.
@@ -188,8 +273,15 @@ impl Compilation {
         priority: QueryPriority,
     ) -> Result<Option<Vec<CompletionCandidate>>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
-            if let Some(path) = self.using_path_syntax_at(source_id, position) {
-                return self.using_path_completion(path, cancellation).map(Some);
+            if let Some(path) = self.module_path_syntax_at(source_id, position) {
+                let is_type = matches!(self.position_syntax_at(source_id, position), PositionSyntax::Type);
+                let candidates = self.module_path_completion(path, cancellation)?;
+
+                return Ok(candidates.map(|mut candidates| {
+                    candidates.retain(|candidate| !is_type || CompletionPosition::Type.accepts(candidate.kind()));
+
+                    candidates
+                }));
             }
 
             let Some(access) = self.member_access_syntax_at(source_id, position) else {
@@ -237,49 +329,78 @@ impl Compilation {
         })
     }
 
-    /// Lists the names that can follow the module path before the cursor in a `using` declaration.
-    fn using_path_completion(
+    /// Lists the names that can follow the module path before the cursor in a `using` declaration or in another path.
+    /// Returns `None` when the path before the cursor of another path doesn't lead to a module.
+    fn module_path_completion(
         &self,
-        path: UsingPathSyntax,
+        path: ModulePathSyntax,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<CompletionCandidate>, FactQueryError> {
-        let declarations = self.product_source_graph()?.declarations();
+    ) -> Result<Option<Vec<CompletionCandidate>>, FactQueryError> {
+        let nothing = path.belongs_to_using.then(Vec::new);
 
         // A module that the product does not select has no symbols.
-        let Some(declaration) = declaration_for_syntax(declarations, path.declaration) else {
-            return Ok(Vec::new());
-        };
-
-        let part = declarations
-            .module_parts()
-            .iter()
-            .find(|part| {
-                declarations
-                    .using_declarations(part.id())
-                    .is_some_and(|usings| usings.contains(&declaration.id()))
-            })
-            .expect("a using declaration belongs to a module part");
-
-        let Some(module) = self.symbol_graph()?.module_for_part(part.id()) else {
-            return Ok(Vec::new());
+        let Some(module) = self.module_around(path.syntax)? else {
+            return Ok(nothing);
         };
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let candidates = using_path_candidates(&binding_context, module.id(), &path.prefix, path.span, path.access)
+        let candidates = using_path_candidates(&binding_context, module, &path.prefix, path.span, path.access)
             .map_err(binding_query_error)?;
 
-        Ok(candidates
-            .into_iter()
-            .map(|(name, member)| CompletionCandidate::for_symbol(name.as_str(), member, 0))
-            .collect())
+        if candidates.is_empty() {
+            return Ok(nothing);
+        }
+
+        Ok(Some(
+            candidates
+                .into_iter()
+                .map(|(name, member)| CompletionCandidate::for_symbol(name.as_str(), member, 0))
+                .collect(),
+        ))
     }
 
-    /// Returns the path before the segment at a source position in a `using` declaration, when a `.`
+    /// Returns the module whose declarations contain `syntax`.
+    pub(in crate::compilation) fn module_around(
+        &self,
+        syntax: SyntaxAnchor,
+    ) -> Result<Option<ModuleSymbolId>, FactQueryError> {
+        let declarations = self.product_source_graph()?.declarations();
+        let graph = self.symbol_graph()?;
+
+        let Some(declaration) = declaration_for_syntax(declarations, syntax) else {
+            return Ok(None);
+        };
+
+        // A `using` declaration has no symbol.
+        let part = declarations.module_parts().iter().find(|part| {
+            declarations
+                .using_declarations(part.id())
+                .is_some_and(|usings| usings.contains(&declaration.id()))
+        });
+
+        if let Some(part) = part {
+            return Ok(graph.module_for_part(part.id()).map(|module| module.id()));
+        }
+
+        let innermost = graph.symbol_for_declaration(declaration.id());
+
+        let module =
+            std::iter::successors(innermost, |symbol| graph.containing_symbol(*symbol)).find_map(
+                |symbol| match symbol {
+                    AnySymbolId::Module(module) => Some(module),
+                    _ => None,
+                },
+            );
+
+        Ok(module)
+    }
+
+    /// Returns the path before the segment at a source position in a `using` declaration or in another path, when a `.`
     /// precedes that segment.
-    fn using_path_syntax_at(&self, source_id: SourceId, position: TextSize) -> Option<UsingPathSyntax> {
+    fn module_path_syntax_at(&self, source_id: SourceId, position: TextSize) -> Option<ModulePathSyntax> {
         let syntax = self.source_unit_syntax(source_id)?;
-        let mut using = None;
+        let mut found = None;
 
         walk_syntax_node(syntax.source_unit(), |event| {
             let SyntaxWalkEvent::EnterNode(node) = event else {
@@ -292,11 +413,19 @@ impl Compilation {
                 return SyntaxWalkControl::SkipChildren;
             }
 
-            let Some(declaration) = node.cast::<UsingDeclarationSyntax>() else {
+            let (path, belongs_to_using, access) = if let Some(using) = node.cast::<UsingDeclarationSyntax>() {
+                let access = match using.internal_keyword() {
+                    Some(_) => NameAccess::Internal,
+                    None => NameAccess::Public,
+                };
+
+                (using.path(), true, access)
+            } else if let Some(path) = node.cast::<PathSyntax>() {
+                (path, false, NameAccess::Local)
+            } else {
                 return SyntaxWalkControl::Continue;
             };
 
-            let path = declaration.path();
             let mut prefix = Vec::new();
             let mut follows_dot = false;
 
@@ -323,22 +452,19 @@ impl Compilation {
             }
 
             if follows_dot && !prefix.is_empty() {
-                using = Some(UsingPathSyntax {
-                    declaration: SyntaxAnchor::from_node(&node),
+                found = Some(ModulePathSyntax {
+                    syntax: SyntaxAnchor::from_node(&node),
+                    belongs_to_using,
                     prefix,
                     span: path.source().span(path.range()),
-                    access: if declaration.internal_keyword().is_some() {
-                        NameAccess::Internal
-                    } else {
-                        NameAccess::Public
-                    },
+                    access,
                 });
             }
 
             SyntaxWalkControl::Stop
         });
 
-        using
+        found
     }
 
     /// Returns the innermost member access whose member name, after its `.`, contains a source position.
@@ -388,12 +514,13 @@ impl Compilation {
     }
 }
 
-/// The module path before a completion position in a `using` declaration.
-struct UsingPathSyntax {
-    declaration: SyntaxAnchor,
+/// The module path before a completion position in a `using` declaration or in another path, such as that of a type.
+struct ModulePathSyntax {
+    syntax: SyntaxAnchor,
+    belongs_to_using: bool,
     prefix: Vec<SymbolName>,
     span: SourceSpan,
-    /// The access the declaration's path uses, as when the declaration is bound.
+    /// The access that the path uses when it is bound.
     access: NameAccess,
 }
 
@@ -435,6 +562,37 @@ fn module_path_receiver(unit: &BoundUnit, access: &MemberAccessSyntax) -> Option
             names_path.then_some((module, name.name_access()))
         })
         .last()
+}
+
+/// Returns the local scopes visible at `position`, innermost first.
+fn visible_local_scopes(
+    source: &SourceSnapshot,
+    locals: &LocalSymbolSnapshot,
+    position: TextSize,
+) -> Vec<LocalScopeId> {
+    let innermost = locals
+        .scopes()
+        .iter()
+        .filter(|scope| {
+            let anchor = scope.syntax_anchor();
+            let range = anchor.full_text_range(source);
+
+            // A block starts after its opening brace.
+            let started = match scope.boundary() {
+                LocalScopeBoundary::Block => anchor.text_range(source).start() < position,
+                LocalScopeBoundary::Root
+                | LocalScopeBoundary::Callable
+                | LocalScopeBoundary::PatternArm
+                | LocalScopeBoundary::Contract => range.start() <= position,
+            };
+
+            started && position <= range.end()
+        })
+        .min_by_key(|scope| scope.syntax_anchor().full_text_range(source).len());
+
+    std::iter::successors(innermost, |scope| scope.parent().and_then(|parent| locals.scope(parent)))
+        .map(|scope| scope.id())
+        .collect()
 }
 
 fn is_accessible_completion_symbol(
