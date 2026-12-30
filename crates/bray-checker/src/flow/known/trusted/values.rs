@@ -122,7 +122,6 @@ impl TrustedConditions<'_, '_> {
         }
 
         let changes = self.memory_changes();
-        let shared = changes.iter().flat_map(|change| &change.shared).copied().collect();
         let may_deny = self.deny_predicates();
         let known = RefCell::new(HashMap::new());
 
@@ -145,7 +144,8 @@ impl TrustedConditions<'_, '_> {
                         .map(move |part| (condition, part))
                 })
                 .filter(|(_, part)| {
-                    self.may_end(value, part, &changes, &shared) || may_deny && self.may_be_denied(part)
+                    self.may_end(&self.requirement_claims(value, part), &changes)
+                        || may_deny && self.may_be_denied(part)
                 })
                 .collect::<Rc<[_]>>();
 
@@ -264,19 +264,16 @@ impl TrustedConditions<'_, '_> {
             .collect()
     }
 
-    /// Whether one of these changes may make a condition false, wherever the body makes it.
-    fn may_end(
-        &self,
-        value: &ExecutionCondition,
-        condition: &ExecutionCondition,
-        changes: &[&MemoryChange],
-        shared: &Origins,
-    ) -> bool {
+    /// Whether one of these changes that the body makes itself may make a claim false, wherever the body makes it.
+    pub(super) fn may_end(&self, claims: &[Claim], changes: &[&MemoryChange]) -> bool {
         let plain = &self.premises.trusted.plain;
 
-        self.requirement_claims(value, condition)
+        // What other code knows only matters where it makes the change.
+        let shared = Origins::new();
+
+        claims
             .iter()
-            .any(|claim| changes.iter().any(|change| claim.ends_at(change, shared, &[], plain)))
+            .any(|claim| changes.iter().any(|change| claim.ends_at(change, &shared, &[], plain)))
     }
 
     /// Returns what a condition that the type of a value requires of it claims about raw memory.
