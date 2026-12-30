@@ -107,8 +107,10 @@ impl LinkerDriver for SystemLinkerDriver {
             arguments.extend(thin_lto_cache_arguments(self.family(), cache, current_directory));
         }
 
-        let optimization = if matches!(plan.policy().optimization(), crate::LinkTimeOptimizationPolicy::ThinLto { .. })
-        {
+        let optimization = if matches!(
+            plan.policy().optimization(),
+            crate::LinkTimeOptimizationPolicy::ThinLto { report: true, .. }
+        ) {
             let Some(output) = plan.primary_output() else {
                 return failed_outcome(plan, LinkFailure::DriverIncompatible);
             };
@@ -441,7 +443,7 @@ mod tests {
             input.path(),
             output.path(),
             crate::LinkStartupMode::PlatformCompilerDriver,
-            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN },
+            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN, report: true },
         );
 
         let configuration = configuration(SystemLinkerFamily::MicrosoftCompiler, [])
@@ -493,7 +495,7 @@ mod tests {
             input.path(),
             output.path(),
             crate::LinkStartupMode::PlatformCompilerDriver,
-            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN },
+            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN, report: true },
         );
 
         let configuration = configuration(SystemLinkerFamily::MicrosoftCompiler, [])
@@ -529,7 +531,7 @@ mod tests {
             input.path(),
             output.path(),
             crate::LinkStartupMode::PlatformCompilerDriver,
-            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN },
+            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN, report: true },
         );
 
         let configuration = configuration(SystemLinkerFamily::MicrosoftCompiler, [])
@@ -543,6 +545,44 @@ mod tests {
             driver.link(&plan, &|| false).status(),
             LinkStatus::Failed(LinkFailure::OptimizationReport(crate::LinkOptimizationReportProblem::Missing))
         ));
+    }
+
+    #[test]
+    fn thin_lto_links_without_a_profile_request_no_report() {
+        let input = TemporaryFile::write("main.bc", b"bitcode");
+        let output = TestOutput::new("application.stage");
+        let host = Arc::new(RecordingExternalToolHost::writing(output.path()));
+        let identity = driver_identity(LinkerDriverKind::System);
+        let target = target(TargetArchitecture::X86_64, ObjectFormat::Coff);
+
+        let plan = executable_plan_with_optimization(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::PlatformCompilerDriver,
+            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN, report: false },
+        );
+
+        let configuration = configuration(SystemLinkerFamily::MicrosoftCompiler, [])
+            .try_with_thin_lto_cache("cache")
+            .unwrap_or_else(|error| panic!("test ThinLTO cache must be valid: {error:?}"));
+
+        let driver =
+            SystemLinkerDriver::try_new(identity, configuration, Arc::clone(&host) as Arc<dyn ExternalToolHost>)
+                .unwrap_or_else(|error| panic!("test ThinLTO driver must be valid: {error:?}"));
+
+        let outcome = driver.link(&plan, &|| false);
+
+        assert!(matches!(outcome.status(), LinkStatus::Complete(_)));
+        assert_eq!(outcome.optimization(), None);
+
+        assert!(
+            host.only_invocation()
+                .environment()
+                .iter()
+                .all(|(name, _)| name != crate::optimization::REPORT_ENVIRONMENT)
+        );
     }
 
     #[test]
@@ -564,7 +604,7 @@ mod tests {
             input.path(),
             output.path(),
             crate::LinkStartupMode::PlatformCompilerDriver,
-            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN },
+            crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN, report: true },
         );
 
         let configuration = configuration(SystemLinkerFamily::MicrosoftCompiler, [])
@@ -651,7 +691,7 @@ mod tests {
                 input.path(),
                 output.path(),
                 crate::LinkStartupMode::PlatformCompilerDriver,
-                crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN },
+                crate::LinkTimeOptimizationPolicy::ThinLto { jobs: std::num::NonZeroUsize::MIN, report: true },
             );
 
             let configuration = configuration(family, [])

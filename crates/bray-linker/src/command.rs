@@ -208,7 +208,7 @@ fn apple_compiler_arguments(
             "-reproducible" | "-dead_strip" | "-S" | "-x" => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
-            text if text.starts_with("--thinlto-") => {
+            text if text.starts_with("--thinlto-") || text == "--disable_verify" => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             "-exported_symbol" | "-u" | "-U" | "-force_load" | "-oso_prefix" | "-mllvm" => {
@@ -471,12 +471,21 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flav
         }
     }
 
-    if let LinkTimeOptimizationPolicy::ThinLto { jobs } = policy.optimization() {
+    if let LinkTimeOptimizationPolicy::ThinLto { jobs, .. } = policy.optimization() {
         arguments.push(match flavor {
             LldFlavor::Elf => format!("--thinlto-jobs={jobs}").into(),
             LldFlavor::Coff => format!("/opt:lldltojobs={jobs}").into(),
             LldFlavor::MachO => format!("--thinlto-jobs={jobs}").into(),
         });
+
+        // CI finds invalid IR, because it builds the compiler with debug assertions. The linker for COFF always checks.
+        if !cfg!(debug_assertions) {
+            match flavor {
+                LldFlavor::Elf => arguments.push("--disable-verify".into()),
+                LldFlavor::MachO => arguments.push("--disable_verify".into()),
+                LldFlavor::Coff => {}
+            }
+        }
     }
 }
 
@@ -1485,7 +1494,7 @@ mod tests {
                 "native-unit.payload",
                 LinkInputKind::Bitcode,
                 crate::LinkStartupMode::PlatformCompilerDriver,
-                LinkTimeOptimizationPolicy::ThinLto { jobs },
+                LinkTimeOptimizationPolicy::ThinLto { jobs, report: false },
             );
 
             let raw = arguments_for(&plan, flavor);
@@ -1539,8 +1548,16 @@ mod tests {
             let expected = expected.into_iter().map(OsString::from).collect::<Vec<_>>();
 
             for (architecture, optimization, aligns) in [
-                (TargetArchitecture::X86_64, LinkTimeOptimizationPolicy::ThinLto { jobs }, true),
-                (TargetArchitecture::Aarch64, LinkTimeOptimizationPolicy::ThinLto { jobs }, false),
+                (
+                    TargetArchitecture::X86_64,
+                    LinkTimeOptimizationPolicy::ThinLto { jobs, report: false },
+                    true,
+                ),
+                (
+                    TargetArchitecture::Aarch64,
+                    LinkTimeOptimizationPolicy::ThinLto { jobs, report: false },
+                    false,
+                ),
                 (TargetArchitecture::X86_64, LinkTimeOptimizationPolicy::None, false),
             ] {
                 let plan = executable_plan_with_startup(
