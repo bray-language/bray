@@ -15,7 +15,16 @@ use super::super::command::BuildError;
 
 const CHECK: &str = "Unicode classification";
 const ROUNDS: u32 = 65_536;
-const METHODS: [&str; 3] = ["is_alphabetic", "is_numeric", "is_whitespace"];
+/// The predicates of a character, in the order of their tables. Further tables only serve the change of case.
+const METHODS: [&str; 5] = [
+    "is_alphabetic",
+    "is_numeric",
+    "is_whitespace",
+    "is_lowercase",
+    "is_uppercase",
+];
+/// A mask that selects every predicate.
+const ALL_METHODS: u8 = 31;
 const WORKLOADS: [(&str, [u32; 16]); 4] = [
     (
         "ascii-heavy",
@@ -60,11 +69,11 @@ pub(in crate::standard_library) fn audit(
     let payloads = super::data::table_payloads().map_err(failure)?;
 
     println!(
-        "  Unicode table bytes [root, branches, alphabetic, numeric, whitespace]: {:?}",
-        payloads.each_ref().map(Vec::len)
+        "  Unicode table bytes of the root, the branches and each property: {:?}",
+        payloads.iter().map(Vec::len).collect::<Vec<_>>()
     );
 
-    for mask in [0, 1, 2, 4, 7] {
+    for mask in [0, 1, 2, 4, 8, 16, ALL_METHODS] {
         let name = format!("retention-{mask}");
         let source = source(&WORKLOADS[2].1, mask, &payloads);
 
@@ -75,7 +84,7 @@ pub(in crate::standard_library) fn audit(
     }
 
     for (name, scalars) in WORKLOADS {
-        let source = source(&scalars, 7, &payloads);
+        let source = source(&scalars, ALL_METHODS, &payloads);
 
         let (executable, map) = emit(
             &output,
@@ -161,11 +170,11 @@ fn build_opaque_scalar(root: &Path, output: &Path, target: NativeTarget) -> Resu
     fs::write(&path, archive).map_err(|error| BuildError::write(&path, error))
 }
 
-fn source(scalars: &[u32; 16], mask: u8, payloads: &[Vec<u8>; 5]) -> String {
+fn source(scalars: &[u32; 16], mask: u8, payloads: &[Vec<u8>]) -> String {
     let expected: usize = scalars
         .iter()
         .map(|&scalar| {
-            (0..3)
+            (0..METHODS.len())
                 .filter(|&property| mask & (1 << property) != 0 && contains(payloads, scalar as usize, property))
                 .count()
         })
@@ -217,7 +226,7 @@ trusted func main()
     )
 }
 
-fn contains(payloads: &[Vec<u8>; 5], scalar: usize, property: usize) -> bool {
+fn contains(payloads: &[Vec<u8>], scalar: usize, property: usize) -> bool {
     let read = |bytes: &[u8], index: usize| usize::from(u16::from_le_bytes([bytes[index * 2], bytes[index * 2 + 1]]));
 
     let branch = read(&payloads[0], scalar >> 10);
@@ -315,7 +324,7 @@ fn emit(
     Ok((executable.path().to_owned(), map))
 }
 
-fn verify_retention(executable: &Path, mask: u8, payloads: &[Vec<u8>; 5]) -> Result<(), BuildError> {
+fn verify_retention(executable: &Path, mask: u8, payloads: &[Vec<u8>]) -> Result<(), BuildError> {
     let bytes = fs::read(executable).map_err(|error| BuildError::read(executable, error))?;
     let mut retained = 0;
 

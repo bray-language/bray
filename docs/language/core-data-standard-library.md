@@ -27,6 +27,12 @@ empty part between them. `split_first` returns the parts before and after the fi
 from the start, let no two of them overlap, and panic for an empty part. `lines` goes through the lines. `\n` and
 `\r\n` end a line and don't belong to it. A text that ends with one of them has no empty line behind it.
 
+`to_lowercase` and `to_uppercase` return a string with every scalar in lower or upper case. They use the full case
+conversion of the Unicode Standard and leave out the rules for single languages. The result can have more scalars than
+the text, because `ß` becomes `SS`. A capital sigma becomes `ς` at the end of a word and `σ` everywhere else.
+`char.is_lowercase` and `char.is_uppercase` report whether a scalar has the Unicode property `Lowercase` or
+`Uppercase`. Most scalars have neither.
+
 Scalar cursors preserve scalar order and remain exhausted after returning `none`. Byte traversal uses the ordinary byte
 slice contract. Basic equality and ordering do not implicitly normalize text or apply locale-sensitive collation.
 
@@ -43,8 +49,8 @@ The byte view retains its dependency on `text` under the
 [string contract](expressions/literal-expressions.md#string-literals) and ordinary borrow rules.
 
 Character conversion rejects values outside the Unicode scalar domain. UTF-8 encoding produces exactly one scalar's
-encoding. Character classification uses Unicode 17.0.0 data selected with the standard-library artifact and is
-independent of host locale. Case conversion and normalization have separate policy contracts.
+encoding. Character classification and case conversion use Unicode 18.0.0 data selected with the standard-library artifact
+and are independent of host locale. Normalization has a separate policy contract.
 
 ## Bytes and sequences
 
