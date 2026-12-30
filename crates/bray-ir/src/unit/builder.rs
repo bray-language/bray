@@ -93,6 +93,11 @@ impl MirUnitBuilder {
 
         builder.retain_checked_sources();
 
+        builder.storages.reserve(unit.storages().len());
+        builder.values.reserve(unit.values().len());
+        builder.operations.reserve(unit.operations().len());
+        builder.blocks.reserve(unit.blocks().len());
+
         builder
     }
 
@@ -105,22 +110,18 @@ impl MirUnitBuilder {
         builder.cleanup_continuation = unit.cleanup_continuation().cloned();
         builder.entry_checks = unit.entry_checks().iter().copied().collect();
         builder.required_proofs = unit.required_proofs().to_vec();
-        builder.storages = unit.storages().to_vec();
-        builder.values = unit.values().to_vec();
-        builder.operations = unit.operations().to_vec();
+        builder.storages.extend_from_slice(unit.storages());
+        builder.values.extend_from_slice(unit.values());
+        builder.operations.extend_from_slice(unit.operations());
 
         // The expansion owner installs its completed descriptor once after adding states.
-        builder.blocks = unit
-            .blocks()
-            .iter()
-            .map(|block| MirBlockBuilder {
-                source: block.source().clone(),
-                kind: block.kind(),
-                parameters: block.parameters().to_vec(),
-                operations: block.operations().to_vec(),
-                terminator: Some(block.terminator().clone()),
-            })
-            .collect();
+        builder.blocks.extend(unit.blocks().iter().map(|block| MirBlockBuilder {
+            source: block.source().clone(),
+            kind: block.kind(),
+            parameters: block.parameters().to_vec(),
+            operations: block.operations().to_vec(),
+            terminator: Some(block.terminator().clone()),
+        }));
 
         builder
     }
@@ -681,7 +682,7 @@ impl MirUnitBuilder {
 
                 MirBlock::new(block.source, block.kind, block.parameters, block.operations, terminator)
             })
-            .collect::<Vec<_>>();
+            .collect();
 
         MirUnit {
             key: self.key,
@@ -706,7 +707,7 @@ impl MirUnitBuilder {
             },
             scope_ends: self.scope_ends.into(),
             entry,
-            blocks: blocks.into(),
+            blocks,
             operations: self.operations.into(),
             storages: self.storages.into(),
             values: self.values.into(),
