@@ -144,3 +144,61 @@ func neighbor_distance<T>(pos neighbor: &Neighbor<T>) -> usize
 
     return neighbor.value.distance(&text);
 }
+
+trait Holder
+{
+    type Item;
+
+    func item_size() -> usize
+        with(Self(Holder).Item: Measured)
+    {
+        return Self(Holder).Item(Measured).SIZE;
+    }
+}
+
+impl TextHolder = Text(Holder)
+{
+    type Item = Text;
+}
+
+trait Counted
+{
+    static const func count() -> usize
+        with(Self: Measured)
+    {
+        return Self(Measured).SIZE;
+    }
+}
+
+impl TextCounted = Text(Counted) {}
+
+const func count_through<T>() -> usize
+    with(T: Counted, T: Measured)
+{
+    return T(Counted).count();
+}
+
+// The members themselves need `Text: Measured`, which this package chooses at each use of them.
+func member_sizes<T>() -> usize
+    with(T: Measured)
+{
+    let text: Text = {};
+    const COUNT: usize = T(Measured).SIZE * 100 + count_through<Text>() * 10;
+
+    return COUNT + text.item_size();
+}
+
+struct Letter {}
+
+impl LetterSize = Letter(Measured)
+{
+    const SIZE: usize = 1;
+}
+
+impl LetterCounted = Letter(Counted) {}
+
+// Each body reads a constant of its own `Self`, also after it becomes part of this function.
+func counts() -> usize
+{
+    return Letter(Counted).count() * 10 + Text(Counted).count();
+}

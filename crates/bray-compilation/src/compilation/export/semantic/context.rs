@@ -13,8 +13,8 @@ use bray_package_interface::{
     InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericOwnerId,
-    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
+    AnySymbolId, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId, ExternalSymbolKey,
+    GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
     SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
@@ -163,6 +163,15 @@ impl<'a> SemanticExporter<'a> {
     ) -> Result<GenericSubstitutionId, PackageInterfaceExportError> {
         self.compilation
             .stated_member_use(member, requirement, self.scope, &self.compilation.state.cancellation)
+            .map_err(super::super::fact_query_export_error)
+    }
+
+    pub(super) fn stated_member_term(
+        &self,
+        term: &ConstantTermData,
+    ) -> Result<Option<ConstantTermData>, PackageInterfaceExportError> {
+        self.compilation
+            .stated_member_term(term, self.scope, &self.compilation.state.cancellation)
             .map_err(super::super::fact_query_export_error)
     }
 

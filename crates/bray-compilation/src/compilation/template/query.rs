@@ -1,7 +1,6 @@
 use bray_bound_tree::{BoundUnit, BoundUnitKey, CheckedTemplateKind};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::SemanticValue;
 
 use super::{SourceTemplate, SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
@@ -171,7 +170,7 @@ impl Compilation {
 
         let template = match (template, stating) {
             (Some(SourceTemplate { template, sources }), Some(mut stating)) => {
-                Some(SourceTemplate { template: template.map_ids(&mut stating)?, sources })
+                Some(SourceTemplate { template: stating.template(template)?, sources })
             }
             (template, _) => template,
         };

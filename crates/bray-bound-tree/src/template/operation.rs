@@ -425,6 +425,34 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             dispatch,
         }
     }
+
+    /// Returns this operation with other generic arguments for the trait's member that it uses, or nothing when it uses
+    /// none.
+    pub fn with_member_arguments<E>(
+        &self,
+        replace: impl FnOnce(&I::Substitution, &CheckedTemplateDispatch<I>) -> Result<I::Substitution, E>,
+    ) -> Result<Option<Self>, E> {
+        // The other parts of an operation are shared.
+        let mut operation = self.clone();
+
+        match &mut operation {
+            Self::Call { substitution, dispatch: Some(dispatch), .. }
+            | Self::Declaration {
+                substitution: Some(substitution),
+                dispatch: Some(dispatch),
+                ..
+            } => *substitution = replace(substitution, dispatch)?,
+            Self::Index { call: Some(call), .. } | Self::Slice { call: Some(call), .. } => {
+                let call = Arc::make_mut(call);
+
+                call.substitution = replace(&call.substitution, &call.dispatch)?;
+            }
+            _ => return Ok(None),
+        }
+
+        Ok(Some(operation))
+    }
+
     /// Returns the value snapshot supplying one declared mutable call input.
     pub fn state_argument(&self, ordinal: u32) -> Option<CheckedTemplateNodeId> {
         let Self::Call {

@@ -10,6 +10,7 @@ mod index;
 mod instance;
 mod iterable;
 mod matching;
+mod member_use;
 mod optionality;
 mod participation;
 mod query;

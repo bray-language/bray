@@ -30,7 +30,14 @@ impl<'a> SemanticExporter<'a> {
             {
                 let term = match self.borrowed_term(id)? {
                     Some(term) => self.value(&term)?,
-                    None => self.value(self.values.constant_term_data(id))?,
+                    None => {
+                        let term = self.values.constant_term_data(id);
+
+                        match self.stated_member_term(term)? {
+                            Some(stated) => self.value(&stated)?,
+                            None => self.value(term)?,
+                        }
+                    }
                 };
 
                 let exported = InterfaceConstantTermId::new(index(self.constant_terms.len())?);

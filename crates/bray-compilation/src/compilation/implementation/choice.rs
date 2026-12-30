@@ -168,12 +168,21 @@ impl Compilation {
             );
         }
 
+        self.with_member_types(required, cancellation)
+    }
+
+    /// Replaces the type members in a requirement with the types that they have.
+    pub(super) fn with_member_types(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<ImplementationRequirementKey, FactQueryError> {
         let checker = self.checker_context(cancellation)?;
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
 
         Ok(ImplementationRequirementKey::new(
-            normalizer.normalize_type(required.subject())?,
-            normalizer.normalize_trait_application(required.trait_application())?,
+            normalizer.normalize_type(requirement.subject())?,
+            normalizer.normalize_trait_application(requirement.trait_application())?,
         ))
     }
 
@@ -241,7 +250,7 @@ impl Compilation {
     }
 
     /// Replaces the `Self` of a named type or an implementation in a requirement with the type that it stands for.
-    fn with_self_subjects(
+    pub(super) fn with_self_subjects(
         &self,
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
@@ -622,56 +631,6 @@ impl Compilation {
 
             pair = [first, second];
         }
-    }
-
-    /// Returns the arguments of a trait's member for a use through `requirement`, with what satisfies the constraints that
-    /// are about the `Self` of the trait. The use knows which type `Self` stands for, so it states them.
-    pub(in crate::compilation) fn stated_member_use(
-        &self,
-        member: GenericSubstitutionId,
-        requirement: ImplementationRequirementKey,
-        scope: Option<GenericOwnerId>,
-        cancellation: &CancellationToken,
-    ) -> Result<GenericSubstitutionId, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let data = values.generic_substitution_data(member);
-        let mut choices = data.choices().to_vec();
-
-        for constraint in self.constraint_requirements(data.owner(), member, cancellation)?.value() {
-            let reference = ConstraintReference::new(data.owner(), constraint.position);
-
-            if data.choice(&reference).is_some() || !self.is_about_trait_self(constraint.constraint, cancellation)? {
-                continue;
-            }
-
-            let context = self
-                .binding_context(cancellation)?
-                .enclosing_self_type_context(data.owner().symbol())
-                .map_err(binding_query_error)?
-                .expect("a member of a trait has a `Self`");
-
-            let required = ImplementationRequirementKey::new(
-                values.substitute_contextual_self(constraint.required.subject(), context, requirement.subject())?,
-                values.substitute_contextual_self_in_application(
-                    constraint.required.trait_application(),
-                    context,
-                    requirement.subject(),
-                )?,
-            );
-
-            let required = self.with_self_subjects(required, cancellation)?;
-            let choice = self.constraint_choice(required, scope, cancellation)?;
-
-            choices.extend(choice.map(|choice| SatisfiedConstraint::new(reference, choice)));
-        }
-
-        if choices.len() == data.choices().len() {
-            return Ok(member);
-        }
-
-        values
-            .intern_generic_substitution(data.clone().with_choices(choices))
-            .map_err(FactQueryError::SemanticValueStore)
     }
 }
 

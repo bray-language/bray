@@ -7,14 +7,16 @@ using fixture.base.sizes.Text;
 using fixture.base.sizes.TextNear;
 using fixture.base.sizes.array_sizes;
 using fixture.base.sizes.constant_sizes;
+using fixture.base.sizes.counts;
 using fixture.base.sizes.generated_sizes;
+using fixture.base.sizes.member_sizes;
 using fixture.base.sizes.neighbor;
 using fixture.base.sizes.neighbor_distance;
 using fixture.base.sizes.shown_sizes;
 using fixture.base.sizes.walked_distances;
 
 // The base package has another implementation, which no `using` brings in here.
-impl OwnSize = Text(Measured)
+impl OwnSize = fixture.base.sizes.Text(fixture.base.sizes.Measured)
 {
     const SIZE: usize = 7;
 }
@@ -22,18 +24,20 @@ impl OwnSize = Text(Measured)
 // Each use keeps the implementation of the package that chooses the type, also where both end in one function.
 func verify_sizes()
 {
-    let text: Text = {};
+    let text: fixture.base.sizes.Text = {};
 
-    assert(constant_sizes<Text>() == 7004);
-    assert(generated_sizes<Text>() == 4007);
-    assert(array_sizes<Text>() == 7004);
-    assert(shown_sizes(&text) == 7004);
-    assert(walked_distances(&text) == 4008);
-    assert(named_distance(&neighbor()) == 4);
+    assert(fixture.base.sizes.constant_sizes<fixture.base.sizes.Text>() == 7004);
+    assert(fixture.base.sizes.generated_sizes<fixture.base.sizes.Text>() == 4007);
+    assert(fixture.base.sizes.array_sizes<fixture.base.sizes.Text>() == 7004);
+    assert(fixture.base.sizes.shown_sizes(&text) == 7004);
+    assert(fixture.base.sizes.walked_distances(&text) == 4008);
+    assert(fixture.base.sizes.member_sizes<fixture.base.sizes.Text>() == 744);
+    assert(fixture.base.sizes.counts() == 14);
+    assert(named_distance(&fixture.base.sizes.neighbor()) == 4);
 }
 
 // The type that this package writes is the type of the imported value.
-func named_distance(pos neighbor: &Neighbor<Text>) -> usize
+func named_distance(pos neighbor: &fixture.base.sizes.Neighbor<fixture.base.sizes.Text>) -> usize
 {
-    return neighbor_distance(neighbor);
+    return fixture.base.sizes.neighbor_distance(neighbor);
 }

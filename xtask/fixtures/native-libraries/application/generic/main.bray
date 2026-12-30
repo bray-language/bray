@@ -35,7 +35,7 @@ func main() -> i32
     fixture.middle.numbers.verify_generated(3);
 
     verify_marks();
-    verify_sizes();
+    sizes.verify_sizes();
 
     return 0;
 }

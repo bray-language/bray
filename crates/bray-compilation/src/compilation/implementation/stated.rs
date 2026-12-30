@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bray_bound_tree::CheckedTemplate;
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId, GenericOwnerId,
     GenericSubstitutionId, IdMap, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
@@ -65,6 +66,17 @@ impl StatingMap<'_> {
         self.substitution(&member)
     }
 
+    /// States what satisfies the requirements of a template, also those of closed uses, because another package can read
+    /// the template.
+    pub(in crate::compilation) fn template(
+        &mut self,
+        template: CheckedTemplate,
+    ) -> Result<CheckedTemplate, FactQueryError> {
+        self.compilation
+            .stated_member_template(template, self.scope, self.cancellation)?
+            .map_ids(self)
+    }
+
     fn is_closed(&self, reference: SemanticReference) -> bool {
         !self.values.is_generic(reference)
     }
@@ -118,7 +130,12 @@ impl IdMap<SymbolIds, SymbolIds> for StatingMap<'_> {
             return Ok(*id);
         }
 
-        let term: ConstantTermData = self.values.constant_term_data(*id).map_ids(self)?;
+        let term = self.values.constant_term_data(*id);
+
+        let term: ConstantTermData = match self.compilation.stated_member_term(term, self.scope, self.cancellation)? {
+            Some(stated) => stated.map_ids(self)?,
+            None => term.map_ids(self)?,
+        };
 
         Ok(self.values.intern_constant_term(term)?)
     }
