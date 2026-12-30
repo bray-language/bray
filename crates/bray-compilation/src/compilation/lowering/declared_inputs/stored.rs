@@ -235,9 +235,7 @@ impl Compilation {
                 Changes::Whole(ty) => self.may_contain(ty, &mut TypeContents::place(kind, target))?,
                 Changes::Behind(ty) => match raw_pointer_target(self, values, ty) {
                     // A raw pointer that the callable stores there keeps nothing borrowed.
-                    Some(addressed) => {
-                        self.may_contain(addressed, &mut TypeContents::reference_place(kind, target))?
-                    }
+                    Some(addressed) => self.may_contain(addressed, &mut TypeContents::reference_place(kind, target))?,
                     None => self.may_contain(ty, &mut TypeContents::changeable_place(kind, target))?,
                 },
             };

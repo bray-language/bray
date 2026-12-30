@@ -441,7 +441,10 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
 #[test]
 fn a_borrow_that_raw_memory_took_in_counts_for_a_later_change() {
     let address = "core.memory.address_of_mut(&mut slot.leaf)";
-    let write = format!("let place = {address}; ready(place); trusted core.memory.write<&mut Leaf>(place, other.leaf);");
+
+    let write =
+        format!("let place = {address}; ready(place); trusted core.memory.write<&mut Leaf>(place, other.leaf);");
+
     let wrapped = format!("put<&mut Leaf>({address}, other.leaf);");
     let lent = format!("lend({address}, other.leaf);");
 

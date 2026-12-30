@@ -386,7 +386,9 @@ impl LoanState {
                 .changed
                 .iter()
                 .filter(|loan| loans.loan(*loan).carries_borrows())
-                .filter(|loan| into.behind_address.is_some() || into.stores_behind || into.is_lent && into.own.contains(*loan))
+                .filter(|loan| {
+                    into.behind_address.is_some() || into.stores_behind || into.is_lent && into.own.contains(*loan)
+                })
                 .map(|loan| (loan, self.borrows_around(loans, loan)))
                 .collect::<Vec<_>>();
 
