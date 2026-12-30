@@ -138,6 +138,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::ImplementationCandidateSet(_) => "implementation_candidate_set",
         Value::TraitImplementationConformance(_) => "trait_implementation_conformance",
         Value::GenericConstraintSatisfaction(_) => "generic_constraint_satisfaction",
+        Value::UseNeeds(_) => "use_needs",
         Value::ImplementationSelection(_) => "implementation_selection",
         Value::RefinementConformance(..) => "refinement_conformance",
         Value::IterationSource(_) => "iteration_source",

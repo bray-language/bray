@@ -274,8 +274,6 @@ fn collect_text_helpers(operation: &crate::MirTextOperation, helpers: &mut Vec<M
         crate::MirTextOperationKind::CharacterFromScalarValue => {
             Some(MirStandardLibraryHelper::CharacterFromScalarValue)
         }
-        crate::MirTextOperationKind::CharacterUtf8Length => Some(MirStandardLibraryHelper::CharacterUtf8Length),
-        crate::MirTextOperationKind::CharacterUtf8Byte => Some(MirStandardLibraryHelper::CharacterUtf8Byte),
         crate::MirTextOperationKind::CharacterIsAlphabetic => Some(MirStandardLibraryHelper::CharacterIsAlphabetic),
         crate::MirTextOperationKind::CharacterIsNumeric => Some(MirStandardLibraryHelper::CharacterIsNumeric),
         crate::MirTextOperationKind::CharacterIsWhitespace => Some(MirStandardLibraryHelper::CharacterIsWhitespace),
@@ -313,10 +311,6 @@ pub enum MirStandardLibraryHelper {
     CharacterScalarValue,
     /// Validate one Unicode scalar value.
     CharacterFromScalarValue,
-    /// Return one scalar's UTF-8 width.
-    CharacterUtf8Length,
-    /// Encode one byte of a Unicode scalar.
-    CharacterUtf8Byte,
     /// Test the Unicode Alphabetic property.
     CharacterIsAlphabetic,
     /// Test whether a scalar has a Unicode numeric type.
@@ -327,7 +321,7 @@ pub enum MirStandardLibraryHelper {
 
 impl MirStandardLibraryHelper {
     /// Every standard-library helper in stable order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 14] = [
         Self::MemoryAllocate,
         Self::MemoryReallocate,
         Self::MemoryDeallocate,
@@ -339,8 +333,6 @@ impl MirStandardLibraryHelper {
         Self::StringFromUtf8,
         Self::CharacterScalarValue,
         Self::CharacterFromScalarValue,
-        Self::CharacterUtf8Length,
-        Self::CharacterUtf8Byte,
         Self::CharacterIsAlphabetic,
         Self::CharacterIsNumeric,
         Self::CharacterIsWhitespace,

@@ -4,58 +4,26 @@
 //! parameter. Its own check can't tell whether the constant has a value or the type has a fixed size, so the place that
 //! gives the arguments reports the failure.
 
-use std::collections::BTreeSet;
-
-use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics,
-    DeclaredValueTypeTemplates, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics, DeclaredValueTypeTemplates,
+    SemanticSelection,
 };
 use bray_checker::{CheckerRequestContext, TypeNormalizer};
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticStoredTypeProblem,
+    DiagnosticRelatedLocationKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableSignatureQuery, GenericConstraintObligationKey, GenericNeed,
-    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, NamedTypeSymbolId, ProofOutcome,
-    SelfTypeContext, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
-};
+use bray_symbols::{CallableInstanceData, GenericSubstitutionId, ImplementationRequirementKey, TypeId};
+use hashbrown::HashSet;
 
 use super::application::{applied_declaration, type_applications};
-use super::instantiation::{span_of, storage_members};
+use super::instantiation::span_of;
+use super::use_needs::{FailedUse, generic_callable_use};
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::lowering::selected_invocations;
-use crate::fact::{CancellationToken, FactQueryError};
-
-/// Why a generic declaration can't work with the generic arguments that a use gives it.
-///
-/// `written_at` is the code of the generic declaration that needs something else, unless another package has it.
-enum FailedUse {
-    /// It depends on something that has an error of its own.
-    Reported,
-    /// The arguments give a constant expression no value.
-    Constant {
-        diagnostic: Diagnostic,
-        written_at: Option<SourceSpan>,
-    },
-    /// The arguments make a slice or a trait view of a type whose values the declaration holds.
-    Unsized {
-        problem: DiagnosticStoredTypeProblem,
-        written_at: Option<SourceSpan>,
-    },
-}
-
-/// What stands for the generic parameters of a declaration, and for `Self` in the body of a trait.
-#[derive(Clone, Copy)]
-struct Arguments {
-    substitution: GenericSubstitutionId,
-    contextual_self: Option<(SelfTypeContext, TypeId)>,
-}
+use crate::fact::{CancellationToken, FactQueryError, GenericUse};
 
 /// Searches generic declarations for what fails for the arguments that a use gives them.
 pub(in crate::compilation) struct FailedUseSearch<'compilation> {
@@ -63,13 +31,12 @@ pub(in crate::compilation) struct FailedUseSearch<'compilation> {
     cancellation: &'compilation CancellationToken,
     checker: CompilationCheckerContext<'compilation>,
     /// What the search has reached. None of it fails, except while the search follows one use.
-    types: BTreeSet<TypeId>,
-    callables: BTreeSet<CallableInstanceData>,
+    reached: HashSet<GenericUse>,
     /// The arguments that lead to the code being searched. A declaration can apply itself to ever larger arguments.
     applied: Vec<GenericSubstitutionId>,
 }
 
-type Search<T = ()> = Result<Result<T, FailedUse>, FactQueryError>;
+type Search = Result<Result<(), FailedUse>, FactQueryError>;
 
 impl<'compilation> FailedUseSearch<'compilation> {
     pub(in crate::compilation) fn new(
@@ -80,8 +47,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
             compilation,
             cancellation,
             checker: compilation.checker_context(cancellation)?,
-            types: BTreeSet::new(),
-            callables: BTreeSet::new(),
+            reached: HashSet::new(),
             applied: Vec::new(),
         })
     }
@@ -161,8 +127,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
             Err(error) => return Err(error),
         };
 
-        self.types.clear();
-        self.callables.clear();
+        self.reached.clear();
         self.applied.clear();
 
         Ok(failed)
@@ -171,190 +136,21 @@ impl<'compilation> FailedUseSearch<'compilation> {
     /// Searches the declarations of the types that `ty` applies. Arguments that depend on generic parameters can already
     /// be wrong for every value of the parameters, as in `Cell<[T]>`.
     fn search_type(&mut self, ty: TypeId) -> Search {
-        if !self.types.insert(ty) {
-            return Ok(Ok(()));
-        }
-
         for application in type_applications(self.checker.semantic_values(), ty) {
-            if application != ty && !self.types.insert(application) {
-                continue;
-            }
-
-            let values = self.checker.semantic_values();
-
-            let (declaration, substitution) =
-                applied_declaration(values, application).expect("the type applies a declaration");
-
-            let owner = GenericOwnerId::try_new(declaration).expect("a named type or trait owns its constraints");
-
-            let satisfied = self.compilation.generic_constraint_satisfaction_with_cancellation(
-                GenericConstraintObligationKey::new(owner, substitution),
-                self.cancellation,
-            )?;
-
-            // Arguments that the `with(...)` clause doesn't allow have an error already.
-            if *satisfied.value() != ProofOutcome::Proven {
-                continue;
-            }
-
-            let (AnySymbolId::Struct(_) | AnySymbolId::Union(_)) = declaration else {
-                continue;
-            };
-
-            let definition = NamedTypeSymbolId::try_from_any(declaration).expect("a struct or a union is a named type");
-
-            let arguments = Arguments { substitution, contextual_self: None };
-
-            if let Err(failed) = self.search_applied(arguments, |search| search.search_fields(definition, arguments))? {
-                return Ok(Err(failed));
-            }
-
-            if self.checker.semantic_values().type_is_concrete(application)
-                && let Err(failed) = self.search_lifecycle(application)?
-            {
+            if let Err(failed) = self.search_use(GenericUse::Type(application))? {
                 return Ok(Err(failed));
             }
         }
 
         Ok(Ok(()))
-    }
-
-    /// Searches what runs at the end of a value of a type.
-    fn search_lifecycle(&mut self, ty: TypeId) -> Search {
-        for slot in [
-            TypeAssociatedLifecycleSlot::Finalizer,
-            TypeAssociatedLifecycleSlot::Destructor,
-        ] {
-            let selected = self.compilation.selected_lifecycle_signature(
-                ty,
-                slot,
-                &KnownConditions::default(),
-                self.cancellation,
-            )?;
-
-            if let Some((callable, _)) = selected.value()
-                && let Err(failed) = self.search_callable(*callable, None)?
-            {
-                return Ok(Err(failed));
-            }
-        }
-
-        Ok(Ok(()))
-    }
-
-    /// Searches a declaration, unless its arguments only grow from the ones that lead to it.
-    fn search_applied(&mut self, arguments: Arguments, search: impl FnOnce(&mut Self) -> Search) -> Search {
-        self.cancellation.check()?;
-
-        if self.compilation.grows_from_any(arguments.substitution, &self.applied)? {
-            return Ok(Ok(()));
-        }
-
-        self.applied.push(arguments.substitution);
-
-        let found = search(self);
-
-        self.applied.pop();
-
-        found
-    }
-
-    fn search_fields(&mut self, definition: NamedTypeSymbolId, arguments: Arguments) -> Search {
-        let representation = self
-            .compilation
-            .declared_type_representation_with_cancellation(definition, self.cancellation)?;
-
-        for (field, template) in storage_members(representation.value().storage()) {
-            let written_at = match field {
-                Some(field) => self.compilation.written_type_span(field)?,
-                None => None,
-            };
-
-            if let Err(failed) = self.search_written_type(template, written_at, arguments)? {
-                return Ok(Err(failed));
-            }
-        }
-
-        Ok(Ok(()))
-    }
-
-    fn search_written_type(
-        &mut self,
-        template: &TypeExpressionTemplate,
-        written_at: Option<SourceSpan>,
-        arguments: Arguments,
-    ) -> Search {
-        match self.compilation.resolve_declared_type(template, self.cancellation)? {
-            Some(ty) => self.search_value_type(ty, written_at, arguments),
-            None => Ok(Ok(())),
-        }
-    }
-
-    /// Searches a type of a generic declaration that holds, takes or gives values of the type.
-    fn search_value_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Search {
-        let ty = match self.given_type(ty, written_at, arguments)? {
-            Ok(Some(ty)) => ty,
-            Ok(None) => return Ok(Ok(())),
-            Err(failed) => return Ok(Err(failed)),
-        };
-
-        if let Some(problem) = bray_checker::stored_type_problem(self.checker.semantic_values(), ty) {
-            return Ok(Err(FailedUse::Unsized { problem, written_at }));
-        }
-
-        self.search_type(ty)
-    }
-
-    /// Searches a type of a generic declaration, which can be the type of a place that holds no value of its own.
-    fn search_open_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Search {
-        match self.given_type(ty, written_at, arguments)? {
-            Ok(Some(ty)) => self.search_type(ty),
-            Ok(None) => Ok(Ok(())),
-            Err(failed) => Ok(Err(failed)),
-        }
-    }
-
-    /// Returns what a type of a generic declaration is for the given arguments, or `None` for a type without generic
-    /// parameters, which was checked where it is written.
-    fn given_type(
-        &mut self,
-        ty: TypeId,
-        written_at: Option<SourceSpan>,
-        arguments: Arguments,
-    ) -> Search<Option<TypeId>> {
-        if self.checker.semantic_values().type_is_concrete(ty) {
-            return Ok(Ok(None));
-        }
-
-        // rust-style: allow(discarded-failure-cause, reason = "what fails for all arguments has its own error where the type is written")
-        if self.search_type(ty)?.is_err() {
-            return Ok(Err(FailedUse::Reported));
-        }
-
-        let values = self.checker.semantic_values();
-
-        let mut ty = values
-            .substitute_type(ty, arguments.substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        if let Some((context, subject)) = arguments.contextual_self {
-            ty = values
-                .substitute_contextual_self(ty, context, subject)
-                .map_err(FactQueryError::SemanticValueStore)?;
-        }
-
-        let mut normalizer = TypeNormalizer::new(&self.checker, Some(arguments.substitution));
-        let ty = normalizer.normalize_type(ty).map_err(FactQueryError::from)?;
-
-        if let Some(failed) = first_failure(&normalizer.take_diagnostics(), written_at) {
-            return Ok(Err(failed));
-        }
-
-        Ok(Ok(Some(ty)))
     }
 
     /// Searches what a call runs for the arguments that it gives.
-    fn search_call(&mut self, callable: CallableInstanceData) -> Search {
+    fn search_call(
+        &mut self,
+        callable: CallableInstanceData,
+        dispatch: Option<ImplementationRequirementKey>,
+    ) -> Search {
         let mut normalizer = TypeNormalizer::new(&self.checker, None);
 
         let substitution = normalizer
@@ -366,175 +162,58 @@ impl<'compilation> FailedUseSearch<'compilation> {
             return Ok(Err(FailedUse::Reported));
         }
 
-        self.search_callable(CallableInstanceData::new(callable.definition(), substitution), None)
-    }
-
-    /// Searches the signature and the body of a callable.
-    fn search_callable(
-        &mut self,
-        callable: CallableInstanceData,
-        contextual_self: Option<(SelfTypeContext, TypeId)>,
-    ) -> Search {
-        let values = self.checker.semantic_values();
-        let is_concrete = values.substitution_is_concrete(callable.substitution());
-
-        // A declaration without parameters is checked on its own.
-        let is_generic = contextual_self.is_some()
-            || !values.generic_substitution_data(callable.substitution()).bindings().is_empty();
-
-        if !is_concrete || !is_generic || !self.callables.insert(callable) {
-            return Ok(Ok(()));
-        }
-
-        let arguments = Arguments {
-            substitution: callable.substitution(),
-            contextual_self,
-        };
-
-        self.search_applied(arguments, |search| {
-            if let Err(failed) = search.search_signature(callable, arguments)? {
-                return Ok(Err(failed));
-            }
-
-            let needs = search.compilation.generic_needs(callable.definition(), search.cancellation)?;
-
-            for (need, written_at) in needs.iter() {
-                if let Err(failed) = search.search_need(need, *written_at, arguments)? {
-                    return Ok(Err(failed));
-                }
-            }
-
-            Ok(Ok(()))
-        })
-    }
-
-    fn search_signature(&mut self, callable: CallableInstanceData, arguments: Arguments) -> Search {
-        let symbol = callable.definition().callable_symbol();
-
-        let signature = self
-            .compilation
-            .binding_context(self.cancellation)?
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(symbol))
-            .map_err(binding_query_error)?;
-
-        if signature.diagnostics().has_errors() {
-            return Ok(Ok(()));
-        }
-
-        let signature = signature.value();
-
-        let parameters = signature
-            .parameter_type_templates(self.checker.semantic_values())
-            .expect("a checked signature has a callable type with one type for each parameter");
-
-        let written = signature
-            .parameters()
-            .iter()
-            .map(|parameter| AnySymbolId::from(*parameter))
-            .zip(&parameters)
-            .chain([(symbol.into_any(), signature.result())]);
-
-        for (symbol, template) in written {
-            let written_at = self.compilation.written_type_span(symbol)?;
-
-            if let Err(failed) = self.search_written_type(template, written_at, arguments)? {
-                return Ok(Err(failed));
-            }
-        }
-
-        Ok(Ok(()))
-    }
-
-    /// Searches something that a body needs from its generic arguments.
-    fn search_need(&mut self, need: &GenericNeed, written_at: Option<SourceSpan>, arguments: Arguments) -> Search {
-        match need {
-            GenericNeed::FixedSize(ty) => self.search_value_type(*ty, written_at, arguments),
-            GenericNeed::Type(ty) => self.search_open_type(*ty, written_at, arguments),
-            GenericNeed::Constant { term, ty } => {
-                let diagnostics = self.compilation.instantiated_constant_diagnostics(
-                    *term,
-                    *ty,
-                    written_at,
-                    arguments.substitution,
-                    arguments.contextual_self,
-                    self.cancellation,
-                )?;
-
-                Ok(first_failure(&diagnostics, written_at).map_or(Ok(()), Err))
-            }
-            GenericNeed::Call { callable, dispatch } => {
-                let callable = *self.checker.semantic_values().callable_instance_data(*callable);
-
-                self.search_open_call(callable, *dispatch, written_at, arguments)
-            }
-        }
-    }
-
-    /// Searches what a call in a generic declaration runs for the given arguments.
-    fn search_open_call(
-        &mut self,
-        callable: CallableInstanceData,
-        requirement: Option<ImplementationRequirementKey>,
-        written_at: Option<SourceSpan>,
-        arguments: Arguments,
-    ) -> Search {
-        let values = self.checker.semantic_values();
-
-        let mut substitution = values
-            .substitute_generic_substitution(callable.substitution(), arguments.substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        if let Some((context, subject)) = arguments.contextual_self {
-            substitution = values
-                .substitute_contextual_self_in_substitution(substitution, context, subject)
-                .map_err(FactQueryError::SemanticValueStore)?;
-        }
-
-        let mut normalizer = TypeNormalizer::new(&self.checker, Some(arguments.substitution));
-
-        let substitution = normalizer.normalize_substitution(substitution).map_err(FactQueryError::from)?;
-
-        if let Some(failed) = first_failure(&normalizer.take_diagnostics(), written_at) {
-            return Ok(Err(failed));
-        }
-
         let callable = CallableInstanceData::new(callable.definition(), substitution);
 
-        let Some(requirement) = requirement else {
-            return self.search_callable(callable, None);
-        };
-
-        let mut subject = values
-            .substitute_type(requirement.subject(), arguments.substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let mut application = values
-            .substitute_trait_application(requirement.trait_application(), arguments.substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        if let Some((context, replacement)) = arguments.contextual_self {
-            subject = values
-                .substitute_contextual_self(subject, context, replacement)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            application = values
-                .substitute_contextual_self_in_application(application, context, replacement)
-                .map_err(FactQueryError::SemanticValueStore)?;
-        }
-
-        let member = values
-            .intern_callable_instance(callable)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let selected = self
-            .checker
-            .witness_callable(member, ImplementationRequirementKey::new(subject, application), &[])
-            .map_err(FactQueryError::from)?;
-
-        match selected {
-            Some((callable, context, _)) => self.search_callable(callable, Some((context, subject))),
+        match generic_callable_use(&self.checker, callable, dispatch)? {
+            Some(used) => self.search_use(used),
             None => Ok(Ok(())),
         }
+    }
+
+    /// Searches one use and what it needs, unless its arguments only grow from the ones that lead to it.
+    fn search_use(&mut self, used: GenericUse) -> Search {
+        self.cancellation.check()?;
+
+        if self.reached.contains(&used) {
+            return Ok(Ok(()));
+        }
+
+        let substitution = match used {
+            GenericUse::Type(ty) => {
+                let (_, substitution) = applied_declaration(self.checker.semantic_values(), ty)
+                    .expect("a use of a type applies a declaration");
+
+                substitution
+            }
+            GenericUse::Callable(callable, _) => callable.substitution(),
+        };
+
+        if self.compilation.grows_from_any(substitution, &self.applied)? {
+            return Ok(Ok(()));
+        }
+
+        self.reached.insert(used);
+
+        let needs = self.compilation.use_needs(used, self.cancellation)?;
+
+        self.applied.push(substitution);
+
+        for needed in needs.uses() {
+            let found = self.search_use(needed.used)?;
+
+            if let Err(failed) = found {
+                return Ok(Err(if needed.is_written {
+                    FailedUse::Reported
+                } else {
+                    failed
+                }));
+            }
+        }
+
+        self.applied.pop();
+
+        // The search owns the failure that it reports, and only a search that finds one copies it.
+        Ok(needs.failed().cloned().map_or(Ok(()), Err))
     }
 }
 
@@ -578,9 +257,9 @@ impl Compilation {
                 continue;
             }
 
-            for (callable, _) in selected_callables(selection) {
+            for (callable, dispatch) in selected_callables(selection) {
                 // An open call is checked where its arguments become concrete.
-                let found = search.search_call(callable);
+                let found = search.search_call(callable, dispatch);
 
                 if search.report(found, span, &mut diagnostics)? {
                     break;
@@ -626,16 +305,6 @@ fn failed_constant_diagnostic(span: SourceSpan, failed: &Diagnostic) -> Diagnost
     diagnostic
 }
 
-/// Returns the first error among the errors of evaluating the constant expressions written at `written_at`.
-fn first_failure(diagnostics: &DiagnosticBag, written_at: Option<SourceSpan>) -> Option<FailedUse> {
-    diagnostics.errors().next().map(|diagnostic| match diagnostic.primary_span() {
-        // The place belongs to another constant, which the expression names.
-        Some(span) if Some(span) != written_at => FailedUse::Reported,
-        // The report outlives the evaluation that found the error.
-        _ => FailedUse::Constant { diagnostic: diagnostic.clone(), written_at },
-    })
-}
-
 /// Returns the callables that an expression runs. A call through a constraint has the requirement that selects the
 /// implementation.
 pub(in crate::compilation) fn selected_callables(
@@ -643,20 +312,10 @@ pub(in crate::compilation) fn selected_callables(
 ) -> Vec<(CallableInstanceData, Option<ImplementationRequirementKey>)> {
     let mut callables = Vec::new();
 
-    match selection {
-        SemanticSelection::Call(call) if call.resolution().trait_dispatch().is_some() => {
-            if let BoundCallableTarget::Declaration(callable) = call.target() {
-                return vec![(callable, call.resolution().trait_dispatch())];
-            }
-        }
-        _ => selected_invocations(selection, &mut callables),
-    }
+    selected_invocations(selection, &mut callables);
 
     callables
         .into_iter()
-        .map(|invocation| invocation.callable)
-        // Nothing here says which implementation such an operation of generic code runs.
-        .filter(|callable| !matches!(callable.definition().symbol(), AnySymbolId::TraitCallableMember(_)))
-        .map(|callable| (callable, None))
+        .map(|invocation| (invocation.callable, invocation.constraint))
         .collect()
 }

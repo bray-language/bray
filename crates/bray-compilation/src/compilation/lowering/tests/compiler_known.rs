@@ -189,23 +189,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         ("is_whitespace", ImplementationHook::CharacterIsWhitespace),
     ];
 
-    let to_utf8_hooks = implementation_hooks_for_key(
-        &compilation,
-        "to_utf8",
-        source_type_callable_member_body_key(&compilation, "to_utf8"),
-    );
-
-    assert_eq!(
-        to_utf8_hooks,
-        [
-            ImplementationHook::CharacterUtf8Length,
-            ImplementationHook::CharacterUtf8Byte,
-            ImplementationHook::CharacterUtf8Byte,
-            ImplementationHook::CharacterUtf8Byte,
-            ImplementationHook::CharacterUtf8Byte,
-        ]
-    );
-
     let primitive_hooks = string_hooks
         .into_iter()
         .chain(character_hooks)
@@ -217,7 +200,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 
             hooks
         })
-        .chain(to_utf8_hooks)
         .collect::<BTreeSet<_>>();
 
     assert_eq!(
@@ -230,8 +212,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
             ImplementationHook::StringFromUtf8,
             ImplementationHook::CharacterScalarValue,
             ImplementationHook::CharacterFromScalarValue,
-            ImplementationHook::CharacterUtf8Length,
-            ImplementationHook::CharacterUtf8Byte,
             ImplementationHook::CharacterIsAlphabetic,
             ImplementationHook::CharacterIsNumeric,
             ImplementationHook::CharacterIsWhitespace,

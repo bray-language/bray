@@ -279,8 +279,7 @@ The recognized declarations under `std.character` are:
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,
 - the inherent `impl char` and its `code_point`, static `from_code_point`, `to_utf8`, `is_alphabetic`, `is_numeric`,
   and `is_whitespace` members,
-- the internal primitives `scalar_value`, `from_scalar_value`, `utf8_length`, `utf8_byte`, `alphabetic`, `numeric`, and
-  `whitespace`.
+- the internal primitives `scalar_value`, `from_scalar_value`, `alphabetic`, `numeric`, and `whitespace`.
 
 The public string and character members are ordinary Bray bodies. Their internal primitive calls carry the built-in
 behavior. Source spelling alone never receives that behavior.

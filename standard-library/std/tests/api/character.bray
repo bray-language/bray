@@ -2,6 +2,7 @@ module bray.standard_library_tests.character;
 
 using std.bytes;
 using std.character;
+using std.string;
 using std.testing;
 
 @test
@@ -60,6 +61,33 @@ func character_boundaries()
     let invalid: char? = char.from_code_point(1114112);
 
     std.testing.assert_absent<char>(invalid);
+}
+
+@test
+func the_first_and_last_character_of_each_encoded_length_keep_their_value()
+{
+    let boundaries: [(u32, usize); 8] = [
+        (0x0, 1),
+        (0x7f, 1),
+        (0x80, 2),
+        (0x7ff, 2),
+        (0x800, 3),
+        (0xffff, 3),
+        (0x10000, 4),
+        (0x10ffff, 4),
+    ];
+
+    for (scalar, length) in boundaries
+    {
+        let character: char = std.testing.assert_present<char>(char.from_code_point(scalar));
+        let encoding: std.character.Utf8Encoding = character.to_utf8();
+
+        std.testing.assert_equal(&encoding.as_slice().length(), &length);
+
+        let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(encoding.as_slice()));
+
+        std.testing.assert_equal(&std.testing.assert_present<char>(text.get(0)), &character);
+    }
 }
 
 @test
