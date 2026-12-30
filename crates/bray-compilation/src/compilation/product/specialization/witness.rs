@@ -114,7 +114,13 @@ impl Compilation {
 
         witnesses.extend(self.concrete_codegen_demand_witnesses(&conditions, Some(instance.substitution()), None)?);
 
-        if let Some(declaration) = GenericOwnerId::try_new(member) {
+        // Most members have no conditions of their own, and working out what `Self` stands for takes long.
+        if let Some(declaration) = GenericOwnerId::try_new(member)
+            && !self
+                .constraint_requirements(declaration, substitution, cancellation)?
+                .value()
+                .is_empty()
+        {
             let requirement = self.provided_codegen_requirement(implementation, cancellation)?.written;
             let definition = values.trait_application_data(requirement.trait_application()).definition();
             let available = [witnesses.as_slice(), owner.implementation_witnesses()].concat();

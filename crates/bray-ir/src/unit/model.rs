@@ -247,10 +247,11 @@ pub struct MirUnit {
     pub(super) required_proofs: Arc<[(MirBlockId, crate::MirRequiredProof)]>,
     pub(super) scope_ends: Arc<[MirScopeEnd]>,
     pub(super) entry: MirBlockId,
-    pub(super) blocks: Arc<[MirBlock]>,
-    pub(super) operations: Arc<[MirOperation]>,
-    pub(super) storages: Arc<[MirStorage]>,
-    pub(super) values: Arc<[MirValue]>,
+    // Each pass over a body builds these tables anew. They stay lists, because a shared slice would copy them again.
+    pub(super) blocks: Arc<Vec<MirBlock>>,
+    pub(super) operations: Arc<Vec<MirOperation>>,
+    pub(super) storages: Arc<Vec<MirStorage>>,
+    pub(super) values: Arc<Vec<MirValue>>,
     /// The properties of the target that the flow checker relied on when it decided about the body.
     pub(super) assumed_targets: bray_symbols::TargetInputs,
 }
@@ -527,7 +528,7 @@ impl MirUnit {
         let slot = u32::try_from(self.storages.len()).expect("a body has few storages");
         let storage = crate::MirStorage::new(source, kind, ty, None);
 
-        self.storages = self.storages.iter().cloned().chain([storage]).collect();
+        Arc::make_mut(&mut self.storages).push(storage);
 
         let id = MirStorageId::from_slot(self.unit, slot);
 
