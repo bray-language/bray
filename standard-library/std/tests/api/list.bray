@@ -116,3 +116,26 @@ func inserting_and_removing_at_any_index_keeps_the_order_of_the_others()
         assert_holds(&values, &expected[..]);
     }
 }
+
+@test
+func an_append_continues_when_the_reserved_room_is_full()
+{
+    let source: [u32; 100] = [7; 100];
+    let longest: usize = source.length();
+
+    for count in 0..longest
+    {
+        let mut values: std.collection.List<u32> = std.collection.List<u32>.with_capacity(count / 2);
+
+        values.push(1);
+        values.append(&source[..count]);
+        values.append(&source[..count]);
+        values.push(2);
+
+        assert(values.length() == 2 * count + 2);
+        assert(values[0] == 1);
+        assert(values[2 * count + 1] == 2);
+        assert(values.as_slice()[1..count + 1] == source[..count]);
+        assert(values.as_slice()[count + 1..2 * count + 1] == source[..count]);
+    }
+}

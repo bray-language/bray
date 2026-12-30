@@ -80,6 +80,14 @@ pub fn lower_type_form_comparison(
             .map_err(SyntheticLoweringError::SemanticValue)
     };
 
+    let (left, right) = (left?, right?);
+
+    if compares_bytes(values, symbols, hook, left.ty()) {
+        super::operator::lower_text(&mut builder, values, &source, entry, hook, &[left, right], result)?;
+
+        return Ok(builder.finish(entry));
+    }
+
     let ordering = match hook {
         ImplementationHook::TypeFormEquals => None,
         ImplementationHook::TypeFormCompare => {
@@ -109,9 +117,37 @@ pub fn lower_type_form_comparison(
         owned_borrow,
     };
 
-    body.lower(entry, left?, right?)?;
+    body.lower(entry, left, right)?;
 
     Ok(builder.finish(entry))
+}
+
+/// Whether comparing the bytes in memory compares two arrays or slices behind borrows of type `operand`.
+///
+/// Two integers, characters or Boolean values are equal exactly when their bytes are. Only elements of one byte without
+/// a sign also have the order of their bytes.
+fn compares_bytes(
+    values: &SemanticValueStore,
+    symbols: &AvailableCompilerKnownSymbols,
+    hook: ImplementationHook,
+    operand: TypeId,
+) -> bool {
+    use RepresentationRole::{ScalarBool, ScalarChar, ScalarU8};
+
+    let TypeData::Borrow { target, .. } = *values.type_data(operand) else {
+        panic!("a type form comparison borrows its operands, not {operand:?}");
+    };
+
+    let (TypeData::Array { element, .. } | TypeData::Slice(element)) = *values.type_data(target) else {
+        return false;
+    };
+
+    symbols.type_representation(values, element).is_some_and(|element| match hook {
+        ImplementationHook::TypeFormEquals => {
+            matches!(element, ScalarBool | ScalarChar) || element.integer_representation().is_some()
+        }
+        _ => matches!(element, ScalarBool | ScalarU8),
+    })
 }
 
 /// What a comparison returns when it ends without calling the part again.

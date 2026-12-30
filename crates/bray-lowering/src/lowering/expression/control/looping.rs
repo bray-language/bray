@@ -44,9 +44,10 @@ impl Lowerer<'_> {
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
         let depth = self.active_scopes.len();
-        let scope = self.begin_condition_scope(*condition_id);
 
-        if !self.lower_condition(*condition_id, header, body_entry, exhausted)? {
+        let (scope, decided) = self.lower_scoped_condition(*condition_id, header, body_entry, exhausted, &source)?;
+
+        if !decided {
             self.finish_unreachable_blocks(&[body_entry, exhausted], &source)?;
 
             if scope.is_some() {
@@ -78,15 +79,9 @@ impl Lowerer<'_> {
         self.finish_edge(completion, repeat)?;
         self.finish_repeat(header, repeat, &source)?;
 
-        let exhausted = if let Some(scope) = scope {
-            let completion = self.finish_scope(scope.into(), exhausted, &source, (*condition_id).into())?;
-
+        if scope.is_some() {
             self.active_scopes.pop();
-
-            completion
-        } else {
-            exhausted
-        };
+        }
 
         self.finish_loop_else(
             header,

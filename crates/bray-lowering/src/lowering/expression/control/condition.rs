@@ -173,7 +173,110 @@ impl Lowerer<'_> {
         Ok(true)
     }
 
-    pub(super) fn begin_condition_scope(&mut self, id: BoundExpressionId) -> Option<BoundBlockId> {
+    /// Lowers a condition together with the scope of its bindings.
+    ///
+    /// The scope is over in `unmatched`. It stays active for what `matched` leads to, so the caller ends the returned
+    /// scope there. The result also says whether control gets to one of the two blocks.
+    pub(super) fn lower_scoped_condition(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+        matched: MirBlockId,
+        unmatched: MirBlockId,
+        source: &bray_ir::MirSourceAnchor,
+    ) -> Result<(Option<BoundBlockId>, bool), LoweringError> {
+        let scope = self.begin_condition_scope(id);
+
+        let Some(scope) = scope.filter(|scope| self.scope_has_cleanup((*scope).into())) else {
+            let decided = self.lower_condition(id, current, matched, unmatched)?;
+
+            if let Some(scope) = scope {
+                self.end_scopes(unmatched, &[scope.into()]);
+            }
+
+            return Ok((scope, decided));
+        };
+
+        let mut failures = Vec::new();
+
+        self.lower_conjuncts(id, current, matched, &mut failures)?;
+
+        let decided = std::iter::once(&matched)
+            .chain(&failures)
+            .any(|block| self.builder.is_reachable(current, *block));
+
+        if !decided {
+            self.finish_unreachable_blocks(&failures, source)?;
+
+            return Ok((Some(scope), false));
+        }
+
+        // Each failure ends the scope on its own, because only there it's known what the values of the scope are. The
+        // failure of `let ?value = next()` leaves `none`, for example.
+        for failure in failures {
+            self.finish_exit_to_block(failure, source, self.active_scopes.len() - 1, unmatched, None, id.into())?;
+        }
+
+        Ok((Some(scope), true))
+    }
+
+    /// Lowers the parts that `&&` joins in a condition. Each part leads to a block of its own when it doesn't hold.
+    fn lower_conjuncts(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+        matched: MirBlockId,
+        failures: &mut Vec<MirBlockId>,
+    ) -> Result<(), LoweringError> {
+        let expression = self
+            .input
+            .unit()
+            .view()
+            .expression(id)
+            .expect("a checked condition is committed");
+
+        let source = self.source(expression.origin());
+
+        match expression {
+            BoundExpression::Structured(condition) if condition.kind() == BoundStructuredExpressionKind::Condition => {
+                let [operand] = condition.operands() else {
+                    panic!("checked condition {id:?} has one operand");
+                };
+
+                self.lower_conjuncts(*operand, current, matched, failures)
+            }
+            BoundExpression::Binary(binary) if binary.operator() == BoundOperator::LogicalAnd => {
+                let [left, right] = binary.operands() else {
+                    panic!("checked conjunction {id:?} has two operands");
+                };
+
+                let (left, right) = (*left, *right);
+
+                let next = self
+                    .builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+                self.lower_conjuncts(left, current, next, failures)?;
+
+                if self.builder.is_reachable(current, next) {
+                    self.lower_conjuncts(right, next, matched, failures)
+                } else {
+                    self.finish_unreachable_blocks(&[next], &source)
+                }
+            }
+            _ => {
+                let failure = self.builder.push_block(source, MirBlockKind::Ordinary)?;
+
+                failures.push(failure);
+
+                self.lower_condition(id, current, matched, failure)?;
+
+                Ok(())
+            }
+        }
+    }
+
+    fn begin_condition_scope(&mut self, id: BoundExpressionId) -> Option<BoundBlockId> {
         let Some(BoundExpression::Structured(test)) = self.input.unit().view().expression(id) else {
             return None;
         };
