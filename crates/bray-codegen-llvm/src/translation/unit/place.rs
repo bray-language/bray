@@ -2,6 +2,7 @@ use super::core::UnitTranslator;
 use super::packed::PlacePointer;
 use super::support::{insert_value, int_value, llvm, pointer_value};
 use crate::optimization::{Elements, optimizes_for_speed};
+use crate::pointer::{build_contained_element_pointer, build_element_pointer};
 use bray_codegen::{CodegenFailure, CodegenFieldLayout, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirOperation, MirPlace, MirProjectionKind, MirStorageId, MirValueId};
 use inkwell::basic_block::BasicBlock;
@@ -472,11 +473,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         index: inkwell::values::IntValue<'context>,
         stride: u64,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
+        let index = self.pointer_sized_integer(index.into())?;
 
-        let index = llvm(self.builder.build_int_cast(index, integer_type, "index.pointer_size"))?;
-
-        llvm(crate::pointer::build_element_pointer(
+        llvm(build_element_pointer(
             self.types.context(),
             &self.builder,
             pointer,
@@ -486,18 +485,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ))
     }
 
-    /// Returns the address of an element of an array or slice. The program has checked the index.
-    pub(super) fn contained_element_pointer(
+    /// Returns the address of an element of an array or slice. The program has checked that the index lies in it.
+    fn contained_element_pointer(
         &self,
         pointer: PointerValue<'context>,
         index: inkwell::values::IntValue<'context>,
         stride: u64,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
+        let index = self.pointer_sized_integer(index.into())?;
 
-        let index = llvm(self.builder.build_int_cast(index, integer_type, "index.pointer_size"))?;
-
-        llvm(crate::pointer::build_contained_element_pointer(
+        llvm(build_contained_element_pointer(
             self.types.context(),
             &self.builder,
             pointer,
