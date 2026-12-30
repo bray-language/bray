@@ -149,6 +149,8 @@ define_diagnostic_categories! {
     NameTraitArguments,
     /// Write the name of the parameter or field in front of the argument.
     NameArgument,
+    /// The place takes another number type, and a conversion of the number fits it.
+    ConvertNumber,
     /// The place takes a borrow of the value.
     LendValue,
     /// The place takes the value behind the borrow.
@@ -566,6 +568,7 @@ impl DiagnosticNoteKind {
             Self::ImportImplementation => "import_implementation",
             Self::NameTraitArguments => "name_trait_arguments",
             Self::NameArgument => "name_argument",
+            Self::ConvertNumber => "convert_number",
             Self::LendValue => "lend_value",
             Self::ReadBorrowedValue => "read_borrowed_value",
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",

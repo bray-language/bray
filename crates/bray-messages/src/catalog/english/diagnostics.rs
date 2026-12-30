@@ -2188,7 +2188,7 @@ const NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID: &[MessageTemplatePart] = &[Message
 )];
 
 const NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "numeric suffixes are not supported except imaginary i",
+    "A number has no type suffix. It takes the type that its place needs, as in `let size: u32 = 10;`, or the one after `as`, as in `10 as u32`. Only `i` for an imaginary number can follow the digits.",
 )];
 
 const NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -3961,9 +3961,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RemoveUncheckableAssertion => promise_note_template(kind),
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
-        DiagnosticNoteKind::NameArgument | DiagnosticNoteKind::LendValue | DiagnosticNoteKind::ReadBorrowedValue => {
-            argument_note_template(kind)
-        }
+        DiagnosticNoteKind::NameArgument
+        | DiagnosticNoteKind::ConvertNumber
+        | DiagnosticNoteKind::LendValue
+        | DiagnosticNoteKind::ReadBorrowedValue => argument_note_template(kind),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
         DiagnosticNoteKind::AddTrustBoundary => MessageTemplate::new(NOTE_ADD_TRUST_BOUNDARY),
         DiagnosticNoteKind::RemoveTrustBoundary => MessageTemplate::new(NOTE_REMOVE_TRUST_BOUNDARY),
@@ -4032,6 +4033,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
 /// Returns the notes about how an argument or another value is written for its place.
 const fn argument_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
+        DiagnosticNoteKind::ConvertNumber => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ConvertedNumber),
+            MessageTemplatePart::Text(". A number changes its type only where the code says so."),
+        ]),
         DiagnosticNoteKind::LendValue => MessageTemplate::new(&[
             MessageTemplatePart::Text("Write "),
             MessageTemplatePart::Arg(DiagnosticArgName::BorrowExpression),

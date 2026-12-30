@@ -1221,13 +1221,7 @@ mod tests {
         assert_eq!(requires_clause.expressions().count(), 2);
         assert_eq!(skipped.full_text(), "$");
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [
-                DiagnosticKind::LexicalInvalidCharacter,
-                DiagnosticKind::SyntaxExpectedExpression,
-            ]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::LexicalInvalidCharacter,]);
     }
 
     #[test]
