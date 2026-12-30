@@ -189,13 +189,13 @@ fn fallback_library_plan(
 fn functions_that_generated_code_calls_do_not_join_their_only_caller() {
     let source = concat!(
         "module std.runtime.character;\n",
-        "internal func utf8_length(pos value: u32) -> usize\n",
+        "internal func is_numeric(pos value: u32) -> bool\n",
         "{\n",
-        "    return 1;\n",
+        "    return false;\n",
         "}\n",
-        "func only_caller(pos value: u32) -> usize\n",
+        "func only_caller(pos value: u32) -> bool\n",
         "{\n",
-        "    return internal utf8_length(value);\n",
+        "    return internal is_numeric(value);\n",
         "}\n",
     );
 

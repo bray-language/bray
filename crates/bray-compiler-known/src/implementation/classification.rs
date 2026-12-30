@@ -260,8 +260,6 @@ mod tests {
             ImplementationHook::StringFromUtf8,
             ImplementationHook::CharacterScalarValue,
             ImplementationHook::CharacterFromScalarValue,
-            ImplementationHook::CharacterUtf8Length,
-            ImplementationHook::CharacterUtf8Byte,
             ImplementationHook::CharacterIsAlphabetic,
             ImplementationHook::CharacterIsNumeric,
             ImplementationHook::CharacterIsWhitespace,

@@ -29,8 +29,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTextOperationKind::CharacterFromScalarValue => {
                 self.character_from_scalar_value(operation_id, operation)?
             }
-            MirTextOperationKind::CharacterUtf8Length => self.character_utf8_length(operation_id, operation)?,
-            MirTextOperationKind::CharacterUtf8Byte => self.character_utf8_byte(operation_id, operation)?,
             MirTextOperationKind::CharacterIsAlphabetic => {
                 self.character_predicate(operation_id, operation, MirStandardLibraryHelper::CharacterIsAlphabetic)?
             }

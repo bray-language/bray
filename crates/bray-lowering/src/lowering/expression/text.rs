@@ -18,8 +18,6 @@ pub(crate) const fn text_operation_kind(hook: ImplementationHook) -> Option<MirT
         ImplementationHook::StringFromUtf8 => Some(MirTextOperationKind::FromUtf8),
         ImplementationHook::CharacterScalarValue => Some(MirTextOperationKind::CharacterScalarValue),
         ImplementationHook::CharacterFromScalarValue => Some(MirTextOperationKind::CharacterFromScalarValue),
-        ImplementationHook::CharacterUtf8Length => Some(MirTextOperationKind::CharacterUtf8Length),
-        ImplementationHook::CharacterUtf8Byte => Some(MirTextOperationKind::CharacterUtf8Byte),
         ImplementationHook::CharacterIsAlphabetic => Some(MirTextOperationKind::CharacterIsAlphabetic),
         ImplementationHook::CharacterIsNumeric => Some(MirTextOperationKind::CharacterIsNumeric),
         ImplementationHook::CharacterIsWhitespace => Some(MirTextOperationKind::CharacterIsWhitespace),
@@ -172,11 +170,6 @@ mod tests {
                 ImplementationHook::CharacterFromScalarValue,
                 MirTextOperationKind::CharacterFromScalarValue,
             ),
-            (
-                ImplementationHook::CharacterUtf8Length,
-                MirTextOperationKind::CharacterUtf8Length,
-            ),
-            (ImplementationHook::CharacterUtf8Byte, MirTextOperationKind::CharacterUtf8Byte),
             (
                 ImplementationHook::CharacterIsAlphabetic,
                 MirTextOperationKind::CharacterIsAlphabetic,

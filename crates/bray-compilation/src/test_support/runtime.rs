@@ -138,16 +138,6 @@ trusted internal func from_scalar_value(pos value: u32) -> u32?
     return value;
 }
 
-trusted internal func utf8_length(pos value: u32) -> usize
-{
-    return 1;
-}
-
-trusted internal func utf8_byte(pos value: u32, pos index: usize) -> u8
-{
-    return 0;
-}
-
 trusted internal func is_alphabetic(pos value: u32) -> bool
 {
     return false;
