@@ -17,7 +17,7 @@ use bray_target::{TargetIdentity, TargetOutputDescription, TargetOutputKind};
 use bray_tooling::{OutputFormat, exit_code_from_diagnostics, load_llvm_compilation, native_linker};
 
 use super::execute::{DriverRunResult, compilation_request, driver_result_from_compilation};
-use super::runtime::{join_runtime_resolution, spawn_runtime_resolution};
+use super::runtime::{NativePreparation, join_runtime_resolution, spawn_runtime_resolution};
 use super::unchanged::{build_fingerprint, product_destination, stands_for_later_builds, unchanged_files};
 use crate::command::{DriverBackend, DriverOptions, DriverProductConfiguration, DriverRuntimeSelection};
 
@@ -106,7 +106,9 @@ pub fn run_build_request(
     };
 
     // The check uses all threads. Planning follows calls, so without the check it would compute one body at a time.
-    // It comes before the join so that the runtime load overlaps it.
+    // The runtime load and the preparation of the native libraries, which shares the compilation, overlap it.
+    let native = requires_generation.then(|| NativePreparation::spawn(compilation.clone(), runtime));
+
     on_phase(BuildPhase::Checking);
 
     let diagnostics = compilation.check_diagnostics();
@@ -115,7 +117,7 @@ pub fn run_build_request(
         || compilation.syntax_tree_result().diagnostics().has_errors()
         || compilation.imported_diagnostics().has_errors();
 
-    let runtime = join_runtime_resolution(runtime);
+    let runtime = native.as_ref().map_or(Ok(None), NativePreparation::runtime);
 
     if front_end_failed {
         // A runtime problem comes first, so a broken toolchain shows every missing part at once.
@@ -161,8 +163,10 @@ pub fn run_build_request(
         return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
     }
 
-    let native = if requires_generation {
+    let native = if let Some(native) = native {
         on_phase(BuildPhase::Planning);
+
+        native.finish();
 
         let plan = compilation.native_product_plan(
             product.clone(),
