@@ -119,7 +119,7 @@ impl Compilation {
                     continue;
                 }
 
-                let required = self.normal_requirement(requirement, declaration, substitution, cancellation)?;
+                let required = self.normal_requirement(requirement, declaration, cancellation)?;
                 let choice = self.stated_choice(data.choice(&constraint), required, scope, cancellation)?;
 
                 choices.extend(choice.map(|choice| SatisfiedConstraint::new(constraint, choice)));
@@ -138,12 +138,11 @@ impl Compilation {
         Ok(choices)
     }
 
-    /// Returns what a constraint requires of some generic arguments, with the types that the type members in it have.
+    /// Returns what a constraint requires of its generic arguments, with the types that the type members in it have.
     pub(super) fn normal_requirement(
         &self,
         requirement: &ConstraintRequirement,
         declaration: GenericOwnerId,
-        substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationRequirementKey, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -163,8 +162,8 @@ impl Compilation {
             let application = stating.trait_application(&requirement.constraint.trait_application())?;
 
             required = ImplementationRequirementKey::new(
-                values.substitute_type(subject, substitution)?,
-                values.substitute_trait_application(application, substitution)?,
+                values.substitute_type(subject, requirement.arguments)?,
+                values.substitute_trait_application(application, requirement.arguments)?,
             );
         }
 

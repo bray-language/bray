@@ -109,8 +109,7 @@ impl Compilation {
                         for requirement in
                             self.constraint_requirements(declaration, substitution, cancellation)?.value()
                         {
-                            let required =
-                                self.normal_requirement(requirement, declaration, substitution, cancellation)?;
+                            let required = self.normal_requirement(requirement, declaration, cancellation)?;
 
                             stated.extend(
                                 own.value()

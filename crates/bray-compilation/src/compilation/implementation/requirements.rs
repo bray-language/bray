@@ -21,6 +21,8 @@ pub(in crate::compilation) struct ConstraintRequirement {
     pub(in crate::compilation) constraint: ImplementationRequirementKey,
     /// The same for some generic arguments.
     pub(in crate::compilation) required: ImplementationRequirementKey,
+    /// Those generic arguments. For a constraint on the elements of a tuple, they name one element.
+    pub(in crate::compilation) arguments: GenericSubstitutionId,
 }
 
 impl Compilation {
@@ -110,6 +112,7 @@ impl Compilation {
                     position,
                     constraint,
                     required: ImplementationRequirementKey::new(subject, application),
+                    arguments: substitution,
                 });
             }
         }
