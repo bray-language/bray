@@ -25,6 +25,7 @@ pub(crate) use error::{
 pub(in crate::compilation) use lifecycle::CodegenLifecycleNeeds;
 #[cfg(test)]
 pub(in crate::compilation) use realization::{composed_lifecycle, generated_frame_symbol_name, generated_symbol_name};
+pub(in crate::compilation) use specialization::KeptSelections;
 pub(in crate::compilation) use specialization::identity::encoding::{
     StructuralValueEncoder, structural_dependency_order, structural_type_identity,
 };

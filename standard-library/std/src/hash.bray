@@ -277,18 +277,17 @@ internal func contribute_bytes<Sink>(pos bytes: &[u8], pos sink: &mut Sink) -> u
     }
 
     let rest: usize = count - index;
-    let mut high: u64 = 0;
 
-    let low: u64 = if rest >= 8
+    if rest < 8
     {
-        high = internal std.bytes.u64_from_little_endian(bytes, index = count - 8) >> 8 * (15 - rest as u64) >> 8;
+        // The number of bytes fits above them.
+        sink.write((internal std.bytes.short_from_little_endian(bytes, index = index) | rest as u64 << 56) as u128);
 
-        yield internal std.bytes.u64_from_little_endian(bytes, index = index);
+        return;
     }
-    else
-    {
-        yield internal std.bytes.short_from_little_endian(bytes, index = index);
-    };
+
+    let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
+    let high: u64 = internal std.bytes.u64_from_little_endian(bytes, index = count - 8) >> 8 * (15 - rest as u64) >> 8;
 
     write_byte_block<Sink>(&mut sink.*, count = rest, low = low, high = high);
 }

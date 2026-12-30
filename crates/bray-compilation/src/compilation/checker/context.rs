@@ -125,11 +125,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
 
         self.binding_context
             .compilation()
-            .implementation_stated_by(
-                &self.implementation_witnesses,
-                requirement,
-                self.binding_context.cancellation(),
-            )
+            .implementation_stated_by(&self.implementation_witnesses, requirement, self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 

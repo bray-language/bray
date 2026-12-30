@@ -156,8 +156,9 @@ An integer that isn't negative contributes itself. A negative integer `n` contri
 congruent to `n` for this modulus. Equal integers of different types contribute the same component.
 
 A string contributes its UTF-8 bytes in blocks of 15. Each component holds the bytes of one block, with the first byte
-in the lowest eight bits, and the number of bytes in the block from bit 120 on. The last block always has fewer than 15
-bytes. It is empty when the byte length is a multiple of 15.
+in the lowest eight bits. The number of bytes in the block follows from bit 120 on, or from bit 56 on in a block of
+fewer than eight bytes. The last block always has fewer than 15 bytes. It is empty when the byte length is a multiple of
+15.
 
 A slice, a sequence collection or an ordered collection contributes its length and then its elements in order. An entry
 of a map contributes its key and then its value. Arrays and tuples contribute only their elements, because their type

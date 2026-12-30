@@ -468,10 +468,7 @@ impl Compilation {
                 return Ok(Some(stated));
             }
 
-            for constraint in self
-                .constraint_requirements(data.owner(), substitution, cancellation)?
-                .value()
-            {
+            for constraint in self.constraint_requirements(data.owner(), substitution, cancellation)?.value() {
                 let reference = ConstraintReference::new(data.owner(), constraint.position);
 
                 if let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = data.choice(&reference)

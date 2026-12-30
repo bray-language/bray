@@ -8,6 +8,7 @@ use bray_symbols::{
 };
 
 use super::instance::ConcreteCodegenInstance;
+use super::kept::ProvidedRequirement;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
 use crate::compilation::implementation::implementation_instance_requirement;
@@ -34,9 +35,7 @@ impl Compilation {
     ) -> Result<Option<ImplementationInstanceId>, CodegenPreparationError> {
         for witness in witnesses {
             // The header of an implementation has its integers as written.
-            let provided = self.concrete_codegen_witness_requirement(witness, cancellation)?;
-
-            if requirement == self.realize_codegen_requirement(provided)? {
+            if requirement == self.provided_codegen_requirement(witness, cancellation)?.realized {
                 return Ok(Some(witness));
             }
         }
@@ -44,14 +43,18 @@ impl Compilation {
         Ok(None)
     }
 
-    fn concrete_codegen_witness_requirement(
+    fn provided_codegen_requirement(
         &self,
         witness: ImplementationInstanceId,
         cancellation: &CancellationToken,
-    ) -> Result<ImplementationRequirementKey, CodegenPreparationError> {
-        let binding_context = self.binding_context(cancellation)?;
+    ) -> Result<ProvidedRequirement, CodegenPreparationError> {
+        self.state.codegen_selections.provided(witness, || {
+            let binding_context = self.binding_context(cancellation)?;
+            let written = implementation_instance_requirement(&binding_context, witness)?;
+            let realized = self.realize_codegen_requirement(written)?;
 
-        implementation_instance_requirement(&binding_context, witness).map_err(CodegenPreparationError::from)
+            Ok(ProvidedRequirement { written, realized })
+        })
     }
 
     pub(in crate::compilation::product) fn concrete_codegen_forwarded_constraint_witnesses(
@@ -112,7 +115,7 @@ impl Compilation {
         witnesses.extend(self.concrete_codegen_demand_witnesses(&conditions, Some(instance.substitution()), None)?);
 
         if let Some(declaration) = GenericOwnerId::try_new(member) {
-            let requirement = self.concrete_codegen_witness_requirement(implementation, cancellation)?;
+            let requirement = self.provided_codegen_requirement(implementation, cancellation)?.written;
             let definition = values.trait_application_data(requirement.trait_application()).definition();
             let available = [witnesses.as_slice(), owner.implementation_witnesses()].concat();
 
@@ -328,7 +331,7 @@ impl Compilation {
         witness: ImplementationInstanceId,
         cancellation: &CancellationToken,
     ) -> Result<bool, CodegenPreparationError> {
-        let requirement = self.concrete_codegen_witness_requirement(witness, cancellation)?;
+        let requirement = self.provided_codegen_requirement(witness, cancellation)?.written;
         let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
         match selection.value() {
