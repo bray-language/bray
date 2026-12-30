@@ -27,5 +27,6 @@ mod tests;
 
 pub(crate) use command::run;
 pub(in crate::performance) use command::validate_output;
+pub(crate) use execution::check_programs;
 pub(crate) use observation::{time_empty_program, verify_no_memory_work};
 pub(crate) use size_bound::{HELLO_WORLD_SOURCE, guard_hello_world_size};

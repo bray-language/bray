@@ -51,6 +51,10 @@ pub(crate) fn audit(root: &Path, target: NativeTarget) -> Result<(), String> {
         audit_missing_symbol_version(native)
     })?;
 
+    xtask::progress::run("Checking the performance programs", || {
+        crate::performance::check_programs(root, target, &standard_library)
+    })?;
+
     xtask::progress::run("Checking native static storage", || audit_static_storage(native))?;
 
     xtask::progress::run("Checking transitive native libraries through Tack", || {
