@@ -1574,3 +1574,20 @@ func the_elements_of_a_slice_are_read_without_a_panic()
     assert(values[..].get(3) matches none);
     assert(values[..].get_mut(3) matches none);
 }
+
+@test
+func a_list_takes_elements_from_a_cursor_that_does_not_count_them()
+{
+    let mut values: std.collection.List<i32> = std.collection.List<i32>.with_capacity(3);
+
+    values.append(
+        Countdown
+        {
+            left = 10
+        }
+    );
+
+    let expected: [i32; 10] = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+
+    assert(values.as_slice().* == expected[..]);
+}
