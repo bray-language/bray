@@ -1,14 +1,13 @@
 //! The declarations behind the calls of a body.
 
 use hashbrown::HashMap;
-use std::sync::Arc;
 
 use bray_ir::{
     MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirOperand, MirOperationKind, MirUnit, MirValueOrigin,
 };
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, CallableSymbolId, ConstantTermId, SelfTypeContext, SemanticValueStore,
-    SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
+    CallableDefinitionId, CallableInstanceData, CallableSymbolId, ImplementationRequirementKey, SemanticValueStore,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -16,65 +15,31 @@ use super::super::trait_refinement::viewed_trait;
 use super::declared_inputs::indirect_callee;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// The declaration that a call relies on.
-pub(super) struct CalledDeclaration {
-    pub(super) instance: CallableInstanceData,
-    /// The type that `Self` stands for in the declaration, for a member of a trait.
-    receiver: Option<(SelfTypeContext, TypeId)>,
-}
-
-impl CalledDeclaration {
-    /// Writes conditions of the declaration for the type of the call's receiver.
-    pub(super) fn for_its_receiver(
-        &self,
-        values: &SemanticValueStore,
-        conditions: &Arc<[ConstantTermId]>,
-    ) -> Result<Arc<[ConstantTermId]>, SemanticValueStoreError> {
-        if self.receiver.is_none() {
-            return Ok(Arc::clone(conditions));
-        }
-
-        conditions
-            .iter()
-            .map(|condition| self.condition_for_its_receiver(values, *condition))
-            .collect()
-    }
-
-    /// Writes a condition of the declaration for the type of the call's receiver.
-    pub(super) fn condition_for_its_receiver(
-        &self,
-        values: &SemanticValueStore,
-        condition: ConstantTermId,
-    ) -> Result<ConstantTermId, SemanticValueStoreError> {
-        match self.receiver {
-            Some((context, receiver)) => {
-                values.substitute_contextual_self_in_constant_term(condition, context, receiver)
-            }
-            None => Ok(condition),
-        }
-    }
-}
-
 impl Compilation {
-    /// Returns the declaration that a call relies on, also for a method that it reads from the table of a trait view. A
-    /// call of any other function value has only the type of that value.
+    /// Returns the declaration that a call relies on, also for a method that it reads from the table of a trait view. For a
+    /// member of a trait, its arguments say what `Self` stands for. A call of any other function value has only the type of
+    /// that value.
     pub(super) fn called_declaration(
         &self,
         mir: &MirUnit,
         call: &MirCall,
         cancellation: &CancellationToken,
-    ) -> Result<Option<CalledDeclaration>, FactQueryError> {
+    ) -> Result<Option<CallableInstanceData>, FactQueryError> {
         let constants = self.semantic_value_store()?;
 
         let callee = match call.target() {
             MirCallTarget::Direct(callee) => {
-                let receiver = call.trait_dispatch().map(|dispatch| {
-                    let application = constants.trait_application_data(dispatch.trait_application());
+                let instance = callee.instance();
 
-                    (SelfTypeContext::Trait(application.definition()), dispatch.subject())
-                });
+                let Some(dispatch) = call.trait_dispatch() else {
+                    return Ok(Some(instance));
+                };
 
-                return Ok(Some(CalledDeclaration { instance: callee.instance(), receiver }));
+                let substitution = constants
+                    .with_requirement_self(instance.substitution(), dispatch)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                return Ok(Some(CallableInstanceData::new(instance.definition(), substitution)));
             }
             MirCallTarget::Indirect { callee, .. } => callee,
             _ => return Ok(None),
@@ -97,10 +62,14 @@ impl Compilation {
         // A view leaves out generic methods, so the arguments of the trait are all there are.
         let definition = CallableDefinitionId::try_new(method.followed.into()).expect("a method is callable");
 
-        Ok(Some(CalledDeclaration {
-            instance: CallableInstanceData::new(definition, application.substitution()),
-            receiver: Some((SelfTypeContext::Trait(application.definition()), view)),
-        }))
+        let substitution = constants
+            .with_requirement_self(
+                application.substitution(),
+                ImplementationRequirementKey::new(view, method.application),
+            )
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some(CallableInstanceData::new(definition, substitution)))
     }
 
     /// Returns the declarations of the methods that a body reads from the tables of trait views, by the called value. The
@@ -117,7 +86,7 @@ impl Compilation {
                 && let Some(call) = called(operation.kind())
                 && let Some(method) = self.called_declaration(mir, call, cancellation)?
             {
-                methods.insert(callee.clone(), method.instance.definition().callable_symbol());
+                methods.insert(callee.clone(), method.definition().callable_symbol());
             }
         }
 

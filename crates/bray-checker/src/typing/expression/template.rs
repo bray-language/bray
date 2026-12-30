@@ -271,11 +271,24 @@ where
 
     let instance = CallableInstanceData::new(template.definition(), callable_substitution);
 
-    let (signature, promise_diagnostics) = request.context().with_declared_promises(signature, instance)?.into_parts();
+    // The types and the conditions of a trait's function can name the `Self` that stands for the type it is called on.
+    let promising = match template.inherited_self() {
+        Some((context, subject)) => {
+            let data = values.generic_substitution_data(callable_substitution).clone();
+
+            let substitution = values
+                .intern_generic_substitution(data.with_contextual_self(context, subject))
+                .expect("the arguments of a trait's function intern with its receiver type");
+
+            CallableInstanceData::new(template.definition(), substitution)
+        }
+        None => instance,
+    };
+
+    let (signature, promise_diagnostics) = request.context().with_declared_promises(signature, promising)?.into_parts();
 
     diagnostics.add_range(promise_diagnostics);
 
-    // The types and the conditions of a trait's function can name the `Self` that stands for the type it is called on.
     let signature = match template.inherited_self() {
         Some((context, subject)) => {
             let signature = signature

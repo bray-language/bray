@@ -238,3 +238,57 @@ fn the_conditions_of_a_generic_member_of_a_trait_use_the_constants_of_its_receiv
         assert_eq!(kinds, expected, "{argument}");
     }
 }
+
+#[test]
+fn the_conditional_promises_of_a_trait_member_use_the_constants_of_its_receiver() {
+    for (count, expected) in [
+        ("4", &[][..]),
+        ("5", &[DiagnosticKind::CheckingRequirementNotProven; 2]),
+    ] {
+        let source = format!(
+            "module app;
+
+            trait Source
+            {{
+                const N: usize;
+
+                func plain() -> usize
+                    when(N == 4) {{ ensures(result == 4) }}
+                {{
+                    return N;
+                }}
+
+                func take<V>(pos value: &V) -> usize
+                    when(N == 4) {{ ensures(result == 4) }}
+                {{
+                    _ = value;
+
+                    return N;
+                }}
+            }}
+
+            struct Counted {{}}
+
+            impl CountedSource = Counted(Source) {{ const N: usize = {count}; }}
+
+            func needs_four(pos count: usize) requires(count == 4) {{ _ = count; }}
+
+            func closed(pos source: &Counted)
+            {{
+                needs_four(source.plain());
+                needs_four(source.take(&true));
+            }}
+
+            func open<S>(pos source: &S)
+                with(S: Source, S(Source).N == 4)
+            {{
+                needs_four(source.plain());
+                needs_four(source.take(&true));
+            }}"
+        );
+
+        let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{count}");
+    }
+}

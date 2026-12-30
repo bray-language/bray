@@ -512,7 +512,7 @@ impl Compilation {
                 continue;
             };
 
-            let contract = self.declared_execution_contract(callee.instance, known, cancellation)?;
+            let contract = self.declared_execution_contract(callee, known, cancellation)?;
 
             for domain in contract.domains.iter() {
                 let kept = ExecutionProperty::ALL
@@ -524,10 +524,9 @@ impl Compilation {
                     continue;
                 }
 
-                let entry = callee.for_its_receiver(self.semantic_value_store()?, &domain.entry)?;
-
                 for property in kept {
-                    promised.entry((id, property)).or_default().push(Arc::clone(&entry));
+                    // The promises of one call share its conditions.
+                    promised.entry((id, property)).or_default().push(Arc::clone(&domain.entry));
                 }
             }
         }

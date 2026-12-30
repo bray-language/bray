@@ -172,7 +172,7 @@ impl Compilation {
                 continue;
             };
 
-            for held in self.holding_contracts(callee.instance, &known, cancellation)? {
+            for held in self.holding_contracts(callee, &known, cancellation)? {
                 limits.extend(limiting_domains(&held).cloned());
             }
 
@@ -180,14 +180,10 @@ impl Compilation {
                 let values = self.semantic_value_store()?;
 
                 let limit = values
-                    .substitute_value(&limit, callee.instance.substitution())
+                    .substitute_value(&limit, callee.substitution())
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                let entry = callee
-                    .for_its_receiver(values, &limit.entry)
-                    .map_err(FactQueryError::SemanticValueStore)?;
-
-                domains.push((id, entry, self.normalized_clauses(&limit.clauses, cancellation)?));
+                domains.push((id, limit.entry, self.normalized_clauses(&limit.clauses, cancellation)?));
             }
         }
 
