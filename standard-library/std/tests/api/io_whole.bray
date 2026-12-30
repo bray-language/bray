@@ -184,6 +184,53 @@ func reading_lines_and_bytes_can_be_mixed() -> Result<unit, std.io.IoError>
     return Ok(unit);
 }
 
+// Some pieces fit the rest of the buffer, some fill it exactly, and some are larger than the whole buffer.
+@test
+func pieces_of_every_size_pass_a_small_buffer() -> Result<unit, std.io.IoError>
+{
+    let content: &[u8] = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabc".as_bytes();
+
+    let destination: TextWriter =
+    {
+        room = 100,
+    };
+
+    let mut writer: std.io.BufferedWriter<TextWriter> = std.io.BufferedWriter<TextWriter>(destination, capacity = 8);
+    let mut start: usize = 0;
+
+    for size in 0 as usize..11
+    {
+        try writer(std.io.Writer).write_all(&content[start..start + size]);
+        start += size;
+    }
+
+    let written: TextWriter = try writer.into_sink();
+
+    assert(std.bytes.equals(written.content.as_slice(), content));
+
+    let source: TextReader =
+    {
+        content = content,
+        limit = 5,
+    };
+
+    let mut reader: std.io.BufferedReader<TextReader> = std.io.BufferedReader<TextReader>(source, capacity = 8);
+    let mut piece: bytes<10> = [0; 10];
+
+    start = 0;
+
+    for size in 0 as usize..11
+    {
+        try reader(std.io.Reader).read_exact(&mut piece[0..size]);
+        assert(std.bytes.equals(&piece[0..size], &content[start..start + size]));
+        start += size;
+    }
+
+    std.testing.assert_equal(&(try reader(std.io.Reader).read(&mut piece[..])), &0);
+
+    return Ok(unit);
+}
+
 @test
 func a_failed_line_reports_the_bytes_that_are_lost()
 {
