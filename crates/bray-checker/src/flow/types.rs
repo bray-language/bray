@@ -169,7 +169,7 @@ impl BodyTypes {
         let known = result.add_parts(context, names.keys().copied().collect(), parts)?;
 
         for ((owner, part), ty) in contained {
-            if !result.parts.contains_key(&(*owner, *part)) {
+            if !result.parts.get(owner).is_some_and(|parts| parts.contains_key(part)) {
                 result.add_part(values, *owner, *part, *ty);
             }
         }
@@ -178,10 +178,10 @@ impl BodyTypes {
 
         described.extend(&known);
 
-        for ((owner, part), ty) in result.parts.clone() {
-            let names = names.get(&owner).into_iter().flatten();
-
-            result.parts.extend(names.map(|name| ((*name, part), ty)));
+        for (owner, parts) in result.parts.clone() {
+            for name in names.get(&owner).into_iter().flatten() {
+                result.parts.entry(*name).or_default().extend(&parts);
+            }
         }
 
         for (ty, scalar) in result.scalars.clone() {

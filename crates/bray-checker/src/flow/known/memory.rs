@@ -327,7 +327,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 };
 
                 match origins {
-                    Some(origins) => into.extend(origins),
+                    Some(origins) => {
+                        into.extend(origins);
+                    }
                     None if is_followed && !self.has_seen_names => {}
                     None => {
                         into.insert(Origin::Anywhere);
@@ -384,7 +386,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     pub(super) fn of_operand(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
         let mut origins = self.of_term(&terms.operand(operand));
 
-        origins.extend(self.of_values(operand, terms));
+        origins.extend(&self.of_values(operand, terms));
 
         origins
     }
@@ -466,7 +468,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         };
 
         let (written, result) = if let Some(origin) = allocated {
-            (Origins::from([origin]), Origins::from([origin]))
+            (origin.into(), origin.into())
         } else if let Some(frame) = awaited {
             (frame.clone(), frame)
         } else {
@@ -517,7 +519,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                     .collect::<Origins>();
 
                 written.extend(&outside);
-                result.extend(outside);
+                result.extend(&outside);
             }
 
             (written, result)
@@ -541,10 +543,13 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 let memory = self.of_uses(operation.kind(), |operand| self.of_operand(operand, terms), terms);
                 let stored = self.held.stored_in(&memory);
 
-                (
-                    self.reachable(&self.held, &written | &stored, terms),
-                    self.reachable(&self.held, &result | &stored, terms),
-                )
+                let with_reachable = |mut origins: Origins| {
+                    origins.extend(&stored);
+
+                    self.reachable(&self.held, origins, terms)
+                };
+
+                (with_reachable(written), with_reachable(result))
             }
             _ => (written, result),
         };
@@ -613,7 +618,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     ) -> Origins {
         let mut origins = Origins::new();
 
-        operation.for_each_operand(|operand| origins.extend(of_operand(operand)));
+        operation.for_each_operand(|operand| {
+            origins.extend(&of_operand(operand));
+        });
 
         let accessed = match operation {
             MirOperationKind::Memory(memory) => memory.accessed(),
@@ -640,7 +647,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             if self.leads_to_memory(ty) {
                 let place = MirPlace::new(storage, projections.iter().cloned(), ty);
 
-                origins.extend(self.of_term(&terms.place(&place)));
+                origins.extend(&self.of_term(&terms.place(&place)));
             }
         });
 
@@ -660,7 +667,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
         writes.for_each_operand(call, |operand, _| {
             if writes.passes_shared_borrows() || self.borrow_kind(self.type_of(operand)) != Some(BorrowKind::Shared) {
-                changed.extend(self.changed_through(operand, terms));
+                changed.extend(&self.changed_through(operand, terms));
             }
         });
 
@@ -681,9 +688,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             let ty = self.type_of(operand);
 
             if !writes.passes_shared_borrows() && !self.premises.trusted.kept_by_const.contains(&ty) {
-                given.extend(self.of_values(operand, terms));
+                given.extend(&self.of_values(operand, terms));
             } else if writes.passes_shared_borrows() && self.leads_to_memory(ty) {
-                given.extend(self.changed_through(operand, terms));
+                given.extend(&self.changed_through(operand, terms));
             }
         });
 
@@ -724,16 +731,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
 /// Adds origins to those of a key, and returns whether some are new.
 fn add<Key: Eq + Hash>(into: &mut HashMap<Key, Origins>, key: Key, origins: Origins) -> bool {
-    extend(into.entry(key).or_default(), &origins)
-}
-
-/// Adds origins to others, and returns whether some are new.
-pub(super) fn extend(known: &mut Origins, origins: &Origins) -> bool {
-    let before = known.len();
-
-    known.extend(origins);
-
-    known.len() > before
+    into.entry(key).or_default().extend(&origins)
 }
 
 /// Returns the origin of the memory that a call may give to the body with its result. Code outside the body may know

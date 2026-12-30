@@ -68,8 +68,8 @@ fn types() -> Arc<ValueTypes> {
             ])
             .collect(),
         parts: [
-            ((record_type(), record_field()), types[1]),
-            ((slice_type(), StorageProjection::AnyElement), types[1]),
+            (record_type(), [(record_field(), types[1])].into()),
+            (slice_type(), [(StorageProjection::AnyElement, types[1])].into()),
         ]
         .into(),
         ..ValueTypes::default()

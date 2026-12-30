@@ -1,6 +1,8 @@
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
+use hashbrown::HashMap;
+
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
 use bray_symbols::{BorrowKind, TypeId};
 
@@ -9,7 +11,7 @@ use super::apart::{Overlap, overlap_by_shape};
 use super::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward};
 use super::facts::BodyFacts;
 use super::liveness::{LivenessAnalysis, LivenessState};
-use super::loans::{Holder, Loan, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
+use super::loans::{Loan, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
 use super::reached::ReachedPlace;
 
 /// An access to a place that an active loan forbids.
@@ -48,7 +50,7 @@ struct Suspect {
 }
 
 /// The point of a block at which a loan must be active to forbid an access.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Point {
     /// Before the operation with this index, or before the terminator when no operation has it.
     Before(usize),
@@ -89,8 +91,7 @@ pub(super) fn loan_conflicts(
     let mut conflicts = LoanConflicts::default();
 
     for (block, suspects) in suspects {
-        let holders = holders(unit, loans, &analysis, held, block, &suspects);
-        let active = active(unit, facts, &liveness, &live, block, &suspects, &holders);
+        let active = active(unit, facts, &analysis, held, &liveness, &live, (block, &suspects));
 
         for (suspect, _) in suspects.into_iter().zip(active).filter(|(_, active)| *active) {
             match suspect.access {
@@ -234,76 +235,76 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
     suspects
 }
 
-/// Returns what may hold the loan of each suspect at its point.
-fn holders(
+/// Returns whether each suspect's loan is active at its point.
+fn active(
     unit: &MirUnit,
-    loans: &Loans<'_>,
+    facts: &BodyFacts,
     analysis: &LoanAnalysis<'_>,
     held: &ForwardResults<LoanState>,
-    block: MirBlockId,
-    suspects: &[Suspect],
-) -> Vec<Vec<Holder>> {
-    let mut holders = vec![Vec::new(); suspects.len()];
+    liveness: &LivenessAnalysis<'_>,
+    live: &BackwardResults<LivenessState>,
+    (block, suspects): (MirBlockId, &[Suspect]),
+) -> Vec<bool> {
+    let mut at_points = HashMap::<_, Vec<_>>::new();
 
-    let mut collect = |point, state: &LoanState| {
-        for (holders, suspect) in holders.iter_mut().zip(suspects).filter(|(_, suspect)| suspect.point == point) {
-            holders.extend(state.holders(loans, suspect.loan));
+    for (index, suspect) in suspects.iter().enumerate() {
+        at_points.entry(suspect.point).or_default().push(index);
+    }
+
+    let data = unit.block(block).expect("a checked block belongs to its body");
+    let mut used = HashMap::new();
+
+    // Liveness is replayed from the end of the block and loans from its start, so the points keep a copy of the first.
+    let mut keep = |point, state: &LivenessState| {
+        if at_points.contains_key(&point) {
+            used.insert(point, state.clone());
+        }
+    };
+
+    for_each_indexed_successor(data.terminator().kind(), |edge, successor| {
+        keep(Point::Edge(edge), live.entry(successor.target()));
+    });
+
+    let mut remaining = data.operations().len() + 1;
+
+    live.replay(liveness, unit, facts, block, |_, state| {
+        remaining -= 1;
+
+        keep(Point::Before(remaining), state);
+    });
+
+    let mut active = vec![false; suspects.len()];
+
+    // Many accesses at one point can meet many loans, so which loans are active is found once for each point.
+    let mut decide = |point, state: &LoanState| {
+        let Some(suspected) = at_points.get(&point) else {
+            return;
+        };
+
+        let used = &used[&point];
+        let loans = state.active_loans(analysis.loans(), |holder| used.is_live(&holder));
+
+        for index in suspected {
+            active[*index] = loans.contains(suspects[*index].loan);
         }
     };
 
     let mut index = 0;
 
     held.replay(analysis, unit, block, |location, state| {
-        collect(Point::Before(index), state);
+        decide(Point::Before(index), state);
         index += 1;
 
         if let BodyLocation::Terminator(block) = location {
-            let terminator = unit.block(block).expect("a replayed block belongs to its body").terminator();
-
-            for_each_indexed_successor(terminator.kind(), |edge, successor| {
-                if suspects.iter().any(|suspect| suspect.point == Point::Edge(edge)) {
+            for_each_indexed_successor(data.terminator().kind(), |edge, successor| {
+                if at_points.contains_key(&Point::Edge(edge)) {
                     let mut state = state.clone();
 
                     analysis.apply_edge(&mut state, block, &successor);
-                    collect(Point::Edge(edge), &state);
+                    decide(Point::Edge(edge), &state);
                 }
             });
         }
-    });
-
-    holders
-}
-
-/// Returns whether some holder of each suspect's loan is live at its point.
-fn active(
-    unit: &MirUnit,
-    facts: &BodyFacts,
-    analysis: &LivenessAnalysis<'_>,
-    live: &BackwardResults<LivenessState>,
-    block: MirBlockId,
-    suspects: &[Suspect],
-    holders: &[Vec<Holder>],
-) -> Vec<bool> {
-    let mut active = vec![false; suspects.len()];
-
-    let mut decide = |point, state: &LivenessState| {
-        for (index, _) in suspects.iter().enumerate().filter(|(_, suspect)| suspect.point == point) {
-            active[index] = holders[index].iter().any(|holder| state.is_live(holder));
-        }
-    };
-
-    let data = unit.block(block).expect("a checked block belongs to its body");
-
-    for_each_indexed_successor(data.terminator().kind(), |edge, successor| {
-        decide(Point::Edge(edge), live.entry(successor.target()));
-    });
-
-    let mut remaining = data.operations().len() + 1;
-
-    live.replay(analysis, unit, facts, block, |_, state| {
-        remaining -= 1;
-
-        decide(Point::Before(remaining), state);
     });
 
     active

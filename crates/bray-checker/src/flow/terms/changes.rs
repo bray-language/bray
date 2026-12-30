@@ -1,4 +1,5 @@
 use hashbrown::{HashMap, HashSet};
+use std::cell::LazyCell;
 
 use bray_ir::{
     MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId,
@@ -114,7 +115,9 @@ impl BodyTerms<'_> {
 
         body.held.replay(&analysis, unit, facts.block(location), |at, state| {
             if at == location {
-                left.retain(|loan| state.holders(loans, *loan).iter().any(|holder| live.is_live(holder)));
+                let active = state.active_loans(loans, |holder| live.is_live(&holder));
+
+                left.retain(|loan| active.contains(*loan));
             }
         });
 
@@ -215,12 +218,14 @@ impl BodyTerms<'_> {
                     live.is_live(holder) || matches!(holder, Holder::Storage(storage) if used.contains(storage))
                 };
 
+                let active = LazyCell::new(|| state.active_loans(loans, |holder| is_used(&holder)));
+
                 let more = through
                     .iter()
                     .filter(|(id, _)| !used.contains(*id))
                     .filter(|(_, through)| {
                         through.iter().any(|borrow| match borrow {
-                            Through::Loan(loan) => state.holders(loans, *loan).iter().any(is_used),
+                            Through::Loan(loan) => active.contains(*loan),
                             Through::Lowered(holders) => holders.iter().any(is_used),
                         })
                     })

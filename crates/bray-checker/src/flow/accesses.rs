@@ -73,7 +73,9 @@ impl<'body> BodyOwnership<'body> {
             })
             .entry(block);
 
-        held.entry(block).holders(loans, loan).iter().any(|holder| live.is_live(holder))
+        held.entry(block)
+            .active_loans(loans, |holder| live.is_live(&holder))
+            .contains(loan)
     }
 }
 

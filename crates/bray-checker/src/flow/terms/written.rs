@@ -271,9 +271,8 @@ pub(super) fn find_routes(
         !body
             .held
             .entry(written)
-            .holders(loans, loan)
-            .iter()
-            .any(|holder| live.entry(written).is_live(holder))
+            .active_loans(loans, |holder| live.entry(written).is_live(&holder))
+            .contains(loan)
     };
 
     let current = chosen

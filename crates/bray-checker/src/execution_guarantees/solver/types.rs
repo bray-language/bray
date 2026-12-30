@@ -67,8 +67,8 @@ pub(crate) struct ValueTypes {
     /// Operations with exact integers. Their results can be outside their type's range.
     pub(crate) exact: BTreeSet<BoundExpressionId>,
     pub(crate) result: Option<TypeId>,
-    /// The types of components by the type that has them. A reference has the type of what it reaches.
-    pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
+    /// The types of the components of each type. A reference has the type of what it reaches.
+    pub(crate) parts: BTreeMap<TypeId, BTreeMap<StorageProjection, TypeId>>,
     /// The components that are references, by the type that has them.
     pub(crate) references: BTreeMap<(TypeId, StorageProjection), BorrowKind>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
@@ -199,7 +199,7 @@ impl ValueTypes {
             self.references.insert((owner, part), *kind);
         }
 
-        self.parts.insert((owner, part), ty);
+        self.parts.entry(owner).or_default().insert(part, ty);
 
         ty
     }
@@ -432,7 +432,7 @@ impl ValueTypes {
 
     /// Returns the type of a part of a value.
     pub(crate) fn part(&self, owner: TypeId, part: StorageProjection) -> Option<TypeId> {
-        self.parts.get(&(owner, any_element(part))).copied()
+        self.parts.get(&owner)?.get(&any_element(part)).copied()
     }
 
     /// Returns the type of the part that a path leads to in a value, unless the path leads through a reference.
@@ -448,10 +448,7 @@ impl ValueTypes {
 
     /// Returns the parts of a type that the body or its conditions select, with their types.
     pub(crate) fn parts_of(&self, owner: TypeId) -> impl Iterator<Item = (StorageProjection, TypeId)> {
-        self.parts
-            .iter()
-            .filter(move |((ty, _), _)| *ty == owner)
-            .map(|((_, part), ty)| (*part, *ty))
+        self.parts.get(&owner).into_iter().flatten().map(|(part, ty)| (*part, *ty))
     }
 
     /// Whether a part of a value is a reference to what its type describes.

@@ -19,7 +19,7 @@ use crate::flow::known::memory::MemoryOrigins;
 use crate::flow::known::operations::StartedCall;
 use crate::flow::known::origins::{Extent, Origin, Origins};
 use crate::flow::known::pointed::MemoryOwner;
-use crate::flow::terms::{MetEdge, NamePoint};
+use crate::flow::terms::{BodyValueName, MetEdge, NamePoint};
 use crate::flow::unproven::UnprovenRequirement;
 
 /// A trusted condition that one place in the body establishes.
@@ -83,6 +83,8 @@ pub(super) struct OwnedMemory {
     pub(super) origin: Origin,
     /// The promise with each trusted part taken as false, so it says when the call doesn't give the memory.
     pub(super) unless: ExecutionCondition,
+    /// The values of the body that what is known about the pointer speaks of.
+    pub(super) named: HashSet<BodyValueName>,
 }
 
 /// What one location does to the evidence, in this order.
