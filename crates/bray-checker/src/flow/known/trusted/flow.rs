@@ -328,7 +328,7 @@ impl Claim {
             {
                 !self.memory.is_disjoint(&change.changed)
             }
-            _ => may_overlap(&self.memory, &change.changed, shared) && !self.is_apart(change, apart),
+            _ => may_overlap(&self.memory, &change.changed) && !self.is_apart(change, apart),
         };
 
         let is_affected = match change.kind {

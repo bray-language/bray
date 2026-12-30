@@ -38,11 +38,7 @@ impl MemoryOrigins<'_, '_> {
     /// What other memory holds has the origin of that memory.
     pub(super) fn with_held(&self, held: &HeldPointers, mut found: Origins, terms: &TermsAt<'_>) -> Origins {
         loop {
-            let own = found
-                .iter()
-                .filter(|origin| matches!(origin, Origin::Allocation(_) | Origin::Storage(_)))
-                .copied()
-                .collect();
+            let own = found.iter().filter(|origin| origin.is_own()).copied().collect();
 
             let next = self.held_in(held, &own, terms);
 
@@ -65,7 +61,7 @@ impl MemoryOrigins<'_, '_> {
             }
 
             // What memory from elsewhere held already is from there too. New memory holds nothing yet.
-            if !matches!(origin, Origin::Allocation(_) | Origin::Storage(_)) {
+            if !origin.is_own() {
                 found.insert(*origin);
             }
         }
@@ -155,7 +151,7 @@ impl HeldPointers {
         let mut found = Origins::new();
 
         for (place, stored) in &*self.stored {
-            if memory.iter().any(|origin| origin.may_overlap(*place, &self.shared)) {
+            if memory.iter().any(|origin| origin.may_overlap(*place)) {
                 found.extend(stored);
             }
         }
@@ -168,10 +164,17 @@ impl HeldPointers {
 
         // Other code can store everything that it knows in memory that it knows.
         if is_known_outside(memory, &self.shared) {
-            found.insert(Origin::Outside);
+            found.extend(&self.known_outside());
         }
 
         found
+    }
+
+    /// Returns the origins of a pointer that other code may know.
+    pub(super) fn known_outside(&self) -> Origins {
+        let own = self.shared.iter().filter(|origin| origin.is_own());
+
+        own.copied().chain([Origin::Outside]).collect()
     }
 
     /// Adds what memory may hold elsewhere, and returns whether some of it is new.

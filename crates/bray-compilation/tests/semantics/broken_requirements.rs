@@ -377,6 +377,40 @@ fn memory_that_a_value_owns_stays_apart_from_what_the_body_borrows_or_stores_its
 }
 
 #[test]
+fn a_value_from_a_call_may_lead_to_a_variable_that_other_code_got_before() {
+    let program = |before: &str, after: &str| {
+        format!(
+            "trusted func share(pos address: DataPointer<Node>) {{}}
+            trusted func f() {{
+                let mut node = make();
+                let address = std.memory.address_of_mut<Node>(&mut node);
+                {before}
+                let kept = get();
+                {after}
+                let moved = node;
+                use_kept(&kept);
+            }}"
+        )
+    };
+
+    assert_accepted(&[&program("", ""), &program("", "share(address);")]);
+    assert_broken(&[(&program("share(address);", ""), "moved", "&kept")]);
+}
+
+#[test]
+fn an_input_never_leads_to_a_variable_of_the_body() {
+    assert_accepted(&["trusted func share(pos address: DataPointer<Node>) {}
+        trusted func f(pos kept: &Kept, pos pointer: DataPointer<Node>)
+            requires(trusted core.memory.initialized_as<Node>(pointer = pointer))
+        {
+            let mut node = make();
+            share(std.memory.address_of_mut<Node>(&mut node));
+            let moved = node;
+            use_kept(kept);
+        }"]);
+}
+
+#[test]
 fn storage_for_a_value_stays_valid_when_the_value_moves_out() {
     assert_accepted(&[
         "trusted func f(buffer: &mut std.memory.RawBuffer<Uninit<Node>>) -> Node

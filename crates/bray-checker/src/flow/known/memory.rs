@@ -136,7 +136,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                     let terminator = premises.block(block).terminator().kind();
 
                     if let Some(change) = self.change_between(terminator, terms) {
-                        let written = change.changed.iter().copied().chain([Origin::Outside]).collect();
+                        let mut written = self.held.known_outside();
+
+                        written.extend(&change.changed);
 
                         self.add_changes(location, vec![change], &Rc::new(written), terms);
                     }
@@ -236,10 +238,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         // What the body borrows from its own storages, only the body has.
         let reached = self.of_term(borrow);
 
-        reached.is_empty()
-            || reached
-                .iter()
-                .any(|origin| !matches!(origin, Origin::Storage(_) | Origin::Allocation(_)))
+        reached.is_empty() || reached.iter().any(|origin| !origin.is_own())
     }
 
     /// Returns the origins of the pointers that a term leads to.
@@ -444,12 +443,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
     /// Adds the origins of what an operation results in and of what it leaves in the places that it writes.
     fn add_operation(&mut self, id: MirOperationId, operation: &MirOperation, terms: &TermsAt<'_>) -> bool {
-        let allocated = match (operation.kind(), operation.result()) {
+        let pointed = match (operation.kind(), operation.result()) {
             (MirOperationKind::Memory(memory), Some(result)) => match memory.kind() {
                 CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::RawAllocate => {
-                    Some(Origin::Allocation(result))
+                    Some(Origin::Allocation(result).into())
                 }
-                CheckedMemoryOperationKind::FromExposedAddress { .. } => Some(Origin::Outside),
+                CheckedMemoryOperationKind::FromExposedAddress { .. } => Some(self.held.known_outside()),
                 _ => None,
             },
             _ => None,
@@ -467,8 +466,8 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             _ => None,
         };
 
-        let (written, result) = if let Some(origin) = allocated {
-            (origin.into(), origin.into())
+        let (written, result) = if let Some(pointed) = pointed {
+            (pointed.clone(), pointed)
         } else if let Some(frame) = awaited {
             (frame.clone(), frame)
         } else {
@@ -513,10 +512,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             }
 
             if self.premises.terms.uses_outside(id) {
-                let outside = given_memory(self.premises.terms, id, operation)
-                    .into_iter()
-                    .chain([Origin::Outside])
-                    .collect::<Origins>();
+                let mut outside = self.held.known_outside();
+
+                outside.extend(&given_memory(self.premises.terms, id, operation).into_iter().collect());
 
                 written.extend(&outside);
                 result.extend(&outside);
@@ -581,7 +579,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 let mut behind = self.of_uses(operation.kind(), |operand| self.of_values(operand, terms), terms);
 
                 if result.contains(&Origin::Outside) {
-                    behind.insert(Origin::Outside);
+                    behind.extend(&self.held.known_outside());
                 }
 
                 changed |= add(&mut self.behind, name, behind);

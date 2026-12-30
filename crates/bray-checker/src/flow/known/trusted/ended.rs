@@ -29,7 +29,6 @@ impl TrustedConditions<'_, '_> {
         }
 
         let changes = self.memory_changes();
-        let shared = changes.iter().flat_map(|change| &change.shared).copied().collect();
         let may_deny = self.deny_predicates();
 
         if changes.is_empty() && !may_deny {
@@ -56,13 +55,7 @@ impl TrustedConditions<'_, '_> {
 
                 self.add_claims(&condition, &condition, &mut claims);
 
-                let may_end = claims.iter().any(|claim| {
-                    changes
-                        .iter()
-                        .any(|change| claim.ends_at(change, &shared, &[], &premises.trusted.plain))
-                });
-
-                if may_end || may_deny && self.may_be_denied(&condition) {
+                if self.may_end(&claims, &changes) || may_deny && self.may_be_denied(&condition) {
                     kept.push((position, Assumption { condition, claims, named_at: None }));
                 }
             }
