@@ -19,6 +19,19 @@ internal struct WaiterEntry
 
     // The task event of a waiting operation, or zero while the operation checks the channel.
     mut event: usize;
+
+    trusted mut func wake()
+    {
+        let event: usize = self.event;
+
+        if event != 0
+        {
+            self.event = 0;
+
+            // A waiting operation leaves the queue before its event ends, so the event is alive here.
+            internal std.task.signal(event);
+        }
+    }
 }
 
 internal struct WaitQueue
@@ -80,12 +93,13 @@ internal struct WaitQueue
 
     func is_head_completed(pos ticket: usize) -> bool
     {
-        if !self.is_head(ticket)
-        {
-            return false;
-        }
+        return self.is_head(ticket) && self.is_completed();
+    }
 
-        return self.entries.as_slice()[self.head].completed;
+    // Returns whether the first waiting operation was completed by another one.
+    func is_completed() -> bool
+    {
+        return !self.is_empty() && self.entries.as_slice()[self.head].completed;
     }
 
     mut func complete_head(pos ticket: usize)
@@ -162,15 +176,16 @@ internal struct WaitQueue
 
         for entry in mut entries[self.head..]
         {
-            let event: usize = entry.event;
+            entry.wake();
+        }
+    }
 
-            if event != 0
-            {
-                entry.event = 0;
-
-                // A waiting operation leaves the queue before its event ends, so the event is alive here.
-                internal std.task.signal(event);
-            }
+    // Signals the first waiting operation, so that it checks the channel again.
+    trusted mut func wake_head()
+    {
+        if !self.is_empty()
+        {
+            self.entries.as_slice_mut()[self.head].wake();
         }
     }
 

@@ -26,6 +26,19 @@ internal struct ChannelState<T>
         self.receive_waiters.wake_all();
     }
 
+    // Wakes the first send and the first receive that wait, after a message came or went. The others can't continue
+    // before these leave the queue. An operation that is cancelled and an end of the channel wake all of them instead.
+    trusted mut func wake_next()
+    {
+        if self.send_can_commit() || self.send_waiters.is_completed()
+        {
+            self.send_waiters.wake_head();
+        }
+
+        // Without a message, a receive can still continue when no sender is left.
+        self.receive_waiters.wake_head();
+    }
+
     func send_can_commit() -> bool
     {
         if self.capacity == 0
