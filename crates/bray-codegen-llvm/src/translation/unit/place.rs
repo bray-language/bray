@@ -197,7 +197,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         };
 
-        self.dynamic_offset_pointer(pointer, index, self.mapped_type_size(element))
+        self.contained_element_pointer(pointer, index, self.mapped_type_size(element))
     }
 
     pub(super) fn index_pointer(
@@ -221,7 +221,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.state_elements(pointer, length, *element)?;
 
-                self.dynamic_offset_pointer(pointer, index, stride)
+                self.contained_element_pointer(pointer, index, stride)
             }
             CodegenTypeKind::UnsizedSlice { element } => {
                 let (data, length) = self.unsized_slice_parts(pointer, source_type)?;
@@ -230,7 +230,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.state_elements(data, length, *element)?;
 
-                self.dynamic_offset_pointer(data, index, stride)
+                self.contained_element_pointer(data, index, stride)
             }
             CodegenTypeKind::Aggregate(fields) => {
                 let (data, _) = self.slice_parts(pointer, source_type, fields)?;
@@ -245,7 +245,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let stride = self.mapped_type_size(element);
 
-                self.dynamic_offset_pointer(data, index, stride)
+                self.contained_element_pointer(data, index, stride)
             }
             unexpected => {
                 panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
@@ -341,7 +341,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let stride = self.mapped_type_size(element);
 
-        let data = self.dynamic_offset_pointer(data, start, stride)?;
+        let data = self.contained_element_pointer(data, start, stride)?;
 
         let result_mapping = self
             .type_mapping(result_type)
@@ -477,6 +477,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let index = llvm(self.builder.build_int_cast(index, integer_type, "index.pointer_size"))?;
 
         llvm(crate::pointer::build_element_pointer(
+            self.types.context(),
+            &self.builder,
+            pointer,
+            index,
+            stride,
+            "index.pointer",
+        ))
+    }
+
+    /// Returns the address of an element of an array or slice. The program has checked the index.
+    pub(super) fn contained_element_pointer(
+        &self,
+        pointer: PointerValue<'context>,
+        index: inkwell::values::IntValue<'context>,
+        stride: u64,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
+
+        let index = llvm(self.builder.build_int_cast(index, integer_type, "index.pointer_size"))?;
+
+        llvm(crate::pointer::build_contained_element_pointer(
             self.types.context(),
             &self.builder,
             pointer,

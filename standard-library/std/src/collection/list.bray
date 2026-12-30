@@ -380,19 +380,11 @@ trusted internal func take_last<T>(pos list: &mut List<T>) -> T
 
 trusted internal func reverse_values<T>(pos values: &mut [T])
 {
-    let mut left: usize = 0;
-    let mut right: usize = values.length();
+    let length: usize = values.length();
 
-    while left < right
+    for left in 0..length / 2
     {
-        right -= 1;
-
-        if left < right
-        {
-            internal std.memory.swap_elements<T>(values, left = left, right = right);
-        }
-
-        left += 1;
+        internal std.memory.swap_elements<T>(values, left = left, right = length - 1 - left);
     }
 }
 

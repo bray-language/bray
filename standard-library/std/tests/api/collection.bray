@@ -96,6 +96,42 @@ trusted func list_operations()
 }
 
 @test
+func a_list_inserts_and_takes_at_each_position()
+{
+    for position in 0 as usize..4
+    {
+        let mut values: std.collection.List<string> = std.collection.List<string>();
+
+        values.append(["a", "b", "c"]);
+        values.insert(position, "new");
+
+        std.testing.assert_equal(&values.length(), &4);
+        std.testing.assert_equal(&values[position], &"new");
+        std.testing.assert_equal(&values.take(position), &"new");
+
+        std.testing.assert_equal(&values.length(), &3);
+        std.testing.assert_equal(&values[0], &"a");
+        std.testing.assert_equal(&values[1], &"b");
+        std.testing.assert_equal(&values[2], &"c");
+    }
+}
+
+@test
+func a_reversed_list_holds_its_elements_from_the_last_to_the_first()
+{
+    for length in 0 as usize..70
+    {
+        let mut values: std.collection.List<usize> = std.collection.List<usize>();
+
+        for value in 0..length { values.push(value); }
+
+        values.reverse();
+
+        for index in 0..length { assert(values[index] == length - 1 - index); }
+    }
+}
+
+@test
 trusted func list_capacity_and_iteration()
 {
     let mut values: std.collection.List<i32> = std.collection.List<i32>();
