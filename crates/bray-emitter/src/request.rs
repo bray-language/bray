@@ -140,6 +140,7 @@ pub struct EmissionRequest {
     storage_cpu: Option<TargetCpu>,
     storage_profile: Option<Arc<str>>,
     build_identity: Option<crate::ProductBuildIdentity>,
+    fingerprint: Option<crate::BuildFingerprint>,
 }
 
 impl EmissionRequest {
@@ -192,6 +193,7 @@ impl EmissionRequest {
             storage_cpu: None,
             storage_profile: None,
             build_identity: None,
+            fingerprint: None,
         })
     }
 
@@ -214,6 +216,18 @@ impl EmissionRequest {
         self.build_identity = Some(identity);
 
         self
+    }
+
+    /// Records the fingerprint by which a later build recognizes that it would publish the same product again.
+    pub const fn with_fingerprint(mut self, fingerprint: crate::BuildFingerprint) -> Self {
+        self.fingerprint = Some(fingerprint);
+
+        self
+    }
+
+    /// Returns the fingerprint of the build, when a later build can rely on it.
+    pub const fn fingerprint(&self) -> Option<crate::BuildFingerprint> {
+        self.fingerprint
     }
 
     /// Returns the identity chain required to reuse this product generation.

@@ -202,3 +202,54 @@ pub fn resolve_published_artifact(
 
     Ok(PublishedArtifact { path, _guard: guard })
 }
+
+/// Returns the public files of a product when a build with this fingerprint published them and nobody changed them
+/// since.
+///
+/// The files stay valid until the next publication or cleanup, as they do after a build.
+pub fn unchanged_product_files(
+    destination: impl Into<ManagedFilesystemDestination>,
+    product: &bray_symbols::ProductIdentity,
+    fingerprint: crate::BuildFingerprint,
+) -> Result<Option<Vec<PathBuf>>, PublishedGenerationReadError> {
+    let destination = destination.into();
+
+    let public_directory = destination
+        .relative_directory()
+        .map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
+
+    let store = product_store(destination.root(), &public_directory, product);
+    let reference_path = store.join(PUBLISHED_REFERENCE);
+
+    let current = || {
+        GenerationReference::read(&reference_path)
+            .map(|reference| reference.filter(|reference| reference.has_fingerprint(fingerprint)))
+    };
+
+    // Most builds have changed inputs, so they find out before they take any lock.
+    if current()?.is_none() {
+        return Ok(None);
+    }
+
+    let _guard = lock_product_destination(&destination, product)?;
+
+    let Some(reference) = current()? else {
+        return Ok(None);
+    };
+
+    let storage = |error| PublishedGenerationReadError::Storage(Box::new(error));
+    let manifest = read_manifest(&store, &reference.current).map_err(storage)?;
+
+    manifest
+        .artifacts
+        .iter()
+        .map(|artifact| {
+            let path = artifact_path(destination.root(), &artifact.published_path).map_err(storage)?;
+
+            validate_artifact_file(&path, artifact, &|| false).map_err(storage)?;
+
+            Ok(path)
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}

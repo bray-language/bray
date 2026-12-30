@@ -1,4 +1,4 @@
-use std::hash::Hasher;
+use std::hash::{Hash, Hasher};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -91,6 +91,23 @@ impl ProductBuildIdentity {
     }
 }
 
+/// Digest of everything that one build reads and was asked for.
+///
+/// A build with the fingerprint of the current generation would publish the same product again.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct BuildFingerprint([u8; 32]);
+
+impl BuildFingerprint {
+    /// Creates a fingerprint from a digest over all inputs of a build.
+    pub const fn new(digest: [u8; 32]) -> Self {
+        Self(digest)
+    }
+
+    pub(crate) fn to_hex(self) -> String {
+        bray_base::lowercase_hex(&self.0)
+    }
+}
+
 /// Failure while reading one exact path for a build-input digest.
 #[derive(Debug)]
 pub struct BuildInputDigestError {
@@ -162,6 +179,76 @@ pub fn path_digest(path: &Path) -> Result<[u8; 32], BuildInputDigestError> {
     collect_files(path, path, &mut files)?;
 
     digest_files(files)
+}
+
+/// Returns a digest of the names, lengths and modification times at or below a path.
+///
+/// It reads no file contents. That suits an installed toolchain, which is large and changes only when another one
+/// replaces it. Inputs that a person edits need [`path_digest`].
+pub fn path_stamp(path: &Path) -> Result<[u8; 32], BuildInputDigestError> {
+    let mut hasher = StableDigestHasher::new();
+
+    let metadata = std::fs::metadata(path).map_err(|error| digest_error(path, error))?;
+
+    if metadata.is_dir() {
+        stamp_directory(&mut hasher, path)?;
+    } else {
+        stamp_file(&mut hasher, path, &metadata)?;
+    }
+
+    Ok(hasher.finalize())
+}
+
+fn stamp_directory(hasher: &mut StableDigestHasher, directory: &Path) -> Result<(), BuildInputDigestError> {
+    let entries = std::fs::read_dir(directory).map_err(|error| digest_error(directory, error))?;
+
+    let mut entries = entries
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| digest_error(directory, error))?;
+
+    entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
+
+    hasher.write_usize(entries.len());
+
+    for entry in entries {
+        let path = entry.path();
+        let mut metadata = entry.metadata().map_err(|error| digest_error(&path, error))?;
+
+        hash_field(hasher, entry.file_name().as_encoded_bytes());
+        hasher.write_u8(u8::from(metadata.is_dir()));
+
+        if metadata.is_dir() {
+            stamp_directory(hasher, &path)?;
+
+            continue;
+        }
+
+        // A link stands for the file that it names. A linked directory is not entered, because it can contain itself.
+        if metadata.is_symlink() {
+            metadata = std::fs::metadata(&path).map_err(|error| digest_error(&path, error))?;
+        }
+
+        stamp_file(hasher, &path, &metadata)?;
+    }
+
+    Ok(())
+}
+
+fn stamp_file(
+    hasher: &mut StableDigestHasher,
+    path: &Path,
+    metadata: &std::fs::Metadata,
+) -> Result<(), BuildInputDigestError> {
+    let modified = metadata.modified().map_err(|error| digest_error(path, error))?;
+
+    hasher.write_u64(metadata.len());
+
+    match modified.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => (true, after).hash(hasher),
+        Err(before) => (false, before.duration()).hash(hasher),
+    }
+
+    Ok(())
 }
 
 fn digest_files(mut files: Vec<(PathBuf, PathBuf)>) -> Result<[u8; 32], BuildInputDigestError> {
@@ -297,6 +384,50 @@ mod tests {
         assert_eq!(error.path(), missing);
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn stamps_change_with_names_lengths_and_modification_times() {
+        let directory = bray_testing::temporary_directory();
+        let nested = directory.path().join("nested");
+        let file = nested.join("library.bin");
+
+        std::fs::create_dir(&nested).expect("fixture directory must be created");
+        std::fs::write(&file, b"first").expect("fixture file must be written");
+
+        let stamp = || super::path_stamp(directory.path()).expect("fixture stamp must be readable");
+
+        let set_modified = |seconds| {
+            std::fs::File::options()
+                .write(true)
+                .open(&file)
+                .and_then(|file| file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds)))
+                .expect("fixture modification time must be set");
+        };
+
+        set_modified(1_000);
+
+        let baseline = stamp();
+
+        assert_eq!(baseline, stamp());
+
+        set_modified(2_000);
+
+        assert_ne!(baseline, stamp());
+
+        std::fs::write(&file, b"longer").expect("fixture file must be written");
+        set_modified(1_000);
+
+        assert_ne!(baseline, stamp());
+
+        std::fs::write(&file, b"first").expect("fixture file must be written");
+        set_modified(1_000);
+
+        assert_eq!(baseline, stamp());
+
+        std::fs::rename(&file, nested.join("renamed.bin")).expect("fixture file must be renamed");
+
+        assert_ne!(baseline, stamp());
     }
 
     #[test]

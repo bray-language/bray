@@ -55,7 +55,10 @@ pub use output::{
     write_diagnostics,
 };
 #[cfg(feature = "compiler")]
-pub use product::{LlvmCompilationLoadError, NativeLinker, NativeLinkerBuildError, native_linker};
+pub use product::{
+    LlvmCompilationLoadError, NativeLinker, NativeLinkerBuildError, NativeLinkerInputs, native_linker,
+    native_linker_inputs,
+};
 #[cfg(feature = "analysis")]
 pub use product::{package_interface_export_request, project_interface_path, project_output_directory};
 #[cfg(feature = "compiler")]

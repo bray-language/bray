@@ -78,7 +78,7 @@ impl DriverInspectionArtifact {
 }
 
 /// Typed package-product configuration selected by `brayc build`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct DriverProductConfiguration {
     backend: DriverBackend,
     build: bray_compilation::BuildConfiguration,

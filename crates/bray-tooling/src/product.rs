@@ -321,6 +321,41 @@ fn prepare_thin_lto_cache(
     .map_err(NativeLinkerBuildError::Storage)
 }
 
+/// The programs and the environment that native linking for one target uses.
+#[cfg(feature = "compiler")]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct NativeLinkerInputs {
+    tools: PathBuf,
+    program: Option<PathBuf>,
+    environment: Vec<(OsString, OsString)>,
+}
+
+#[cfg(feature = "compiler")]
+impl NativeLinkerInputs {
+    /// Returns the directory of the selected LLVM tools.
+    pub fn tools(&self) -> &Path {
+        &self.tools
+    }
+}
+
+/// Selects what [`native_linker`] would use for a target.
+#[cfg(feature = "compiler")]
+pub fn native_linker_inputs(target: NativeTarget) -> Result<NativeLinkerInputs, NativeLinkerBuildError> {
+    let archiver = llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(NativeLinkerBuildError::Tool)?;
+
+    let tools = archiver
+        .parent()
+        .expect("the path of an LLVM tool names its directory")
+        .to_owned();
+
+    let (program, environment) = match system_linker_configuration(target)? {
+        Some((_, program, environment)) => (Some(program), environment),
+        None => (None, Vec::new()),
+    };
+
+    Ok(NativeLinkerInputs { tools, program, environment })
+}
+
 #[cfg(feature = "compiler")]
 type SystemLinkerSelection = (SystemLinkerFamily, PathBuf, Vec<(OsString, OsString)>);
 

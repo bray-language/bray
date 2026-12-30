@@ -41,6 +41,8 @@ installed runtime/library artifacts and output/cache paths before comparing. Pre
 artifact digests beside the samples. An artifact match establishes equal inputs or output bytes, but does not establish
 matched host load or cache conditions.
 
+Remove the published product before each sample. A build with unchanged inputs returns it without compiling anything.
+
 Run a warmup for every condition, then at least five unprofiled samples. Rotate baseline and candidate invocation order
 within each condition rather than collecting all baseline samples before all candidate samples. Preserve every sample,
 including warmups and outliers, with its condition, compiler identity, position in the round and elapsed duration. Do not
