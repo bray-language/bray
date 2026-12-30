@@ -489,3 +489,90 @@ fn a_default_value_that_changes_nothing_stores_no_borrow() {
 
     assert_eq!(source_errors(borrowed), []);
 }
+
+#[test]
+fn a_default_value_stores_a_borrow_through_an_earlier_argument() {
+    let read_later = |setup: &str, call: &str, slot: &str| {
+        format!(
+            "func read() -> u32
+            {{
+                let mut {setup};
+
+                {{
+                    let local: u32 = 2;
+
+                    _ = {call};
+                }}
+
+                if let ?value = {slot} {{ return value.*; }}
+
+                return 0;
+            }}"
+        )
+    };
+
+    let slot = "slot: (&u32)? = none";
+
+    let same_scope = "func read() -> u32
+        {
+            let local: u32 = 2;
+            let mut slot: (&u32)? = none;
+
+            _ = keep(&mut slot, &local);
+
+            if let ?value = slot { return value.*; }
+
+            return 0;
+        }";
+
+    // The callee itself promises to store nothing, so only the default can.
+    for (caller, expected) in [
+        (
+            read_later(slot, "keep(&mut slot, &local)", "slot"),
+            &[DiagnosticKind::CheckingEscapingStorageDependency][..],
+        ),
+        (
+            read_later(slot, "keep_part(&mut slot, Lent { value = &local })", "slot"),
+            &[DiagnosticKind::CheckingEscapingStorageDependency],
+        ),
+        (
+            read_later("holder: Holder = { slot = none }", "holder.keep(&local)", "holder.slot"),
+            &[DiagnosticKind::CheckingEscapingStorageDependency],
+        ),
+        (same_scope.to_owned(), &[]),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Holder {{ mut slot: (&u32)?; }}
+            struct Lent {{ value: &u32; }}
+
+            func keep(pos slot: &mut (&u32)?, pos value: &u32, count: i32 = {{ slot.* = value; yield 1; }}) -> i32
+                executes(pure)
+            {{
+                return count;
+            }}
+
+            func keep_part(pos slot: &mut (&u32)?, pos lent: Lent, count: i32 = {{ slot.* = lent.value; yield 1; }}) -> i32
+                executes(pure)
+            {{
+                return count;
+            }}
+
+            impl Holder
+            {{
+                mut func keep(pos value: &u32, count: i32 = {{ self.slot = value; yield 1; }}) -> i32
+                    executes(pure)
+                {{
+                    return count;
+                }}
+            }}
+
+            {caller}"
+        );
+
+        let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{caller}");
+    }
+}

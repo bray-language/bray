@@ -473,7 +473,8 @@ impl<'body> LoanAnalysis<'body> {
 
             let (borrows, stored) = match (&declared, call.target()) {
                 (Some(declared), _) => (declared.input(position), declared.stored(position)),
-                // A default value only looks at what the caller is about to hand over.
+                // The caller hands the inputs over after the default value has seen them, so the default can't store a borrow
+                // of their own storage. The check of its body makes sure of that.
                 (None, _) if facts.is_some() || evaluates_default(kind) => {
                     let stored = if facts.is_none_or(|facts| facts.hands_on(position)) {
                         StoredBorrows::Kept
@@ -495,6 +496,7 @@ impl<'body> LoanAnalysis<'body> {
                 operand: argument.value(),
                 position,
                 borrows,
+                is_staged: declared.is_none() && (facts.is_some() || evaluates_default(kind)),
                 stored,
                 leads_to_lent: declared.as_ref().is_none_or(|declared| declared.leads_to_lent(position)),
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),
@@ -568,6 +570,7 @@ impl<'body> LoanAnalysis<'body> {
                 operand,
                 position,
                 borrows: declared.input(position),
+                is_staged: false,
                 stored: declared.stored(position),
                 leads_to_lent: declared.leads_to_lent(position),
                 leads_to_stored: declared.leads_to_stored(position),
@@ -607,6 +610,7 @@ impl<'body> LoanAnalysis<'body> {
                             operand,
                             position,
                             borrows,
+                            is_staged: false,
                             stored: StoredBorrows::Kept,
                             leads_to_lent: false,
                             // An operation puts no operand into other storage that its result leads to.

@@ -1,4 +1,5 @@
 use bray_ir::{MirOperand, MirOperationId};
+use bray_symbols::TypeData;
 
 use super::super::dense::DenseSet;
 use super::super::writes::WriteSet;
@@ -14,6 +15,9 @@ pub(super) struct HandedInput<'operand> {
     pub(super) operand: &'operand MirOperand,
     pub(super) position: u32,
     pub(super) borrows: InputBorrows,
+    /// Whether the operand is a shared borrow of the storage where the caller keeps the input for another call. Code that
+    /// gets it can use the input as its own, so also a mutable borrow that lies there.
+    pub(super) is_staged: bool,
     /// Whether the result can keep the borrows stored directly in the input.
     pub(super) stored: StoredBorrows,
     /// Whether the references in the result can lead to the lent borrow when the result keeps it.
@@ -224,12 +228,35 @@ impl LoanAnalysis<'_> {
 
             // Code that gets `&mut [u64]` can only store numbers, whatever the value around them holds. Code that gets
             // `&mut &[Item]` can't store anything in the items, though the inner borrow can come from a mutable one.
-            let changed = if !leads_to_borrows(ty) || writes.is_some_and(|writes| !writes.includes(position)) {
+            let (changed_type, reached) = match self.loans.values.type_data(ty) {
+                TypeData::Borrow { target, .. } if input.is_staged => {
+                    let mut reached = DenseSet::empty(self.loans.len());
+                    let mut stored = reached.clone();
+
+                    for loan in own.iter() {
+                        state.referent_loans(self.loans, loan, &mut stored);
+                        reached.union_with(&stored);
+                    }
+
+                    (*target, reached)
+                }
+                _ => (ty, own.clone()),
+            };
+
+            let changed = if !leads_to_borrows(changed_type) || writes.is_some_and(|writes| !writes.includes(position))
+            {
                 self.nothing().own
-            } else if stores_behind_target(ty) {
-                state.changeable(self.loans, &leads_to)
+            } else if stores_behind_target(changed_type) {
+                state.changeable(
+                    self.loans,
+                    if input.is_staged {
+                        &reached
+                    } else {
+                        &leads_to
+                    },
+                )
             } else {
-                state.directly_changeable(self.loans, &own)
+                state.directly_changeable(self.loans, &reached)
             };
 
             // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
@@ -253,7 +280,7 @@ impl LoanAnalysis<'_> {
                 changed,
                 stores_named: match written_parts {
                     Some(written) => written.iter().any(|part| stores_named(part.place.ty())),
-                    None => stores_named(ty),
+                    None => stores_named(changed_type),
                 },
             });
         }

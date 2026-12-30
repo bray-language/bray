@@ -116,6 +116,7 @@ impl LoanAnalysis<'_> {
             operand: value,
             position: 0,
             borrows: InputBorrows::Owned,
+            is_staged: false,
             stored: StoredBorrows::Nothing,
             leads_to_lent: false,
             leads_to_stored: false,
