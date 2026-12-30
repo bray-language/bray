@@ -11,17 +11,19 @@ use crate::{
 };
 
 /// One concrete type selected for an open MIR type in a code generation instance.
+///
+/// The type comes first in the order, because comparing types costs much less than comparing instances.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenInstanceTypeMapping {
-    instance: CodegenInstanceKey,
     template: TypeId,
+    instance: CodegenInstanceKey,
     concrete: TypeId,
 }
 
 impl CodegenInstanceTypeMapping {
     /// Creates one instance-local type substitution.
     pub const fn new(instance: CodegenInstanceKey, template: TypeId, concrete: TypeId) -> Self {
-        Self { instance, template, concrete }
+        Self { template, instance, concrete }
     }
 
     /// Returns the concrete code generation instance.
