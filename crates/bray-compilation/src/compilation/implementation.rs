@@ -26,7 +26,7 @@ pub(super) use fulfillment::{
     implementation_callable_instance, implementation_constant_instance, implementation_fulfillments,
     implementation_instance_requirement, implementation_requirement, instantiate_fulfillment,
     instantiate_implementation_member, matching_implementation_witness, own_implementation_instance, selected_callable,
-    selected_predicate, selected_type_fulfillment, selected_type_valued_member,
+    fulfilled_member_type, selected_predicate, selected_type_fulfillment, selected_type_valued_member,
 };
 pub(super) use imported::{NeededTrait, UnimportedImplementation};
 pub(super) use index::ImplementationHeader;

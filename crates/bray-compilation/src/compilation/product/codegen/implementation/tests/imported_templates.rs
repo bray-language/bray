@@ -1378,13 +1378,87 @@ fn a_type_member_leaves_out_what_another_argument_states() {
         "#,
     );
 
+    assert_eq!(type_member_sizes(&consumer), [8]);
+}
+
+#[test]
+fn a_type_member_uses_what_its_own_constraint_states() {
+    // Both elements are a `Text`. The first has the implementation of the program, the second that of the library.
+    let library = r#"
+        module templates;
+
+        trait Sink { type Failure; }
+
+        trait First { type Failure; }
+
+        struct Text {}
+
+        struct Both<A, B>
+            with(A: Sink, B: Sink)
+        {
+            a: A;
+            b: B;
+        }
+
+        impl TextSink = Text(Sink) { type Failure = u32; }
+
+        impl BothFirst = Both<A, B>(First)
+            with(A: Sink, B: Sink)
+        {
+            type Failure = A(Sink).Failure;
+        }
+
+        func both<A>(pos a: A) -> Both<A, Text>
+            with(A: Sink)
+        {
+            return { a = a, b = {} };
+        }
+
+        func first<P>(pos both: &P, pos failure: P(First).Failure) -> P(First).Failure
+            with(P: First)
+        {
+            _ = both;
+
+            return failure;
+        }
+    "#;
+
+    let consumer = imported_consumer(
+        library,
+        r#"
+        module app;
+
+        using example.dependency.templates.BothFirst;
+        using example.dependency.templates.Sink;
+        using example.dependency.templates.Text;
+        using example.dependency.templates.both;
+        using example.dependency.templates.first;
+
+        impl OwnSink = example.dependency.templates.Text(example.dependency.templates.Sink) { type Failure = u64; }
+
+        func main()
+        {
+            let text: example.dependency.templates.Text = {};
+            let both = example.dependency.templates.both(text);
+            let failure: u64 = 3;
+
+            _ = example.dependency.templates.first(&both, failure);
+        }
+        "#,
+    );
+
+    assert_eq!(type_member_sizes(&consumer), [8]);
+}
+
+/// Returns the sizes that the type members in the generic code of a program have.
+fn type_member_sizes(consumer: &Compilation) -> Vec<u64> {
     let reachability =
-        reachability_for_compilation(&consumer, crate::BuildConfiguration::Development.codegen_options());
+        reachability_for_compilation(consumer, crate::BuildConfiguration::Development.codegen_options());
 
     let values = consumer.semantic_value_store().expect("semantic values");
     let mut sizes = Vec::new();
 
-    for mappings in realize_codegen_mappings(&consumer, &reachability) {
+    for mappings in realize_codegen_mappings(consumer, &reachability) {
         for mapping in mappings.instance_types() {
             if let TypeData::TypeValuedMemberProjection { .. } = values.type_data(mapping.template()) {
                 let concrete = mappings.ty(mapping.concrete()).expect("a mapped type");
@@ -1394,5 +1468,5 @@ fn a_type_member_leaves_out_what_another_argument_states() {
         }
     }
 
-    assert_eq!(sizes, [8]);
+    sizes
 }

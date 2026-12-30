@@ -25,8 +25,8 @@ pub(super) type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, Fact
 pub(in crate::compilation) struct CompilationCheckerContext<'compilation> {
     pub(super) binding_context: CompilationBindingContext<'compilation>,
     pub(super) implementation_witnesses: Arc<[ImplementationInstanceId]>,
-    /// What the implementation states whose type member is looked at. It comes first, and only for that member.
-    stated_implementations: Vec<ImplementationInstanceId>,
+    /// The constraints that have a stated implementation, while the open type of a type member is looked at.
+    pub(super) stated_implementations: Option<Vec<(ImplementationRequirementKey, ImplementationInstanceId)>>,
     pub(super) type_equalities: DiagnosticResult<Vec<(TypeId, TypeId)>>,
     /// The unit that the context is for, whose surroundings say something about generic parameters.
     pub(super) unit: Option<BoundUnitKey>,
@@ -39,7 +39,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         Self {
             binding_context,
             implementation_witnesses: Arc::from([]),
-            stated_implementations: Vec::new(),
+            stated_implementations: None,
             type_equalities: DiagnosticResult::new(Vec::new(), DiagnosticBag::new()),
             unit: None,
             known_constraints: OnceLock::new(),
@@ -55,18 +55,18 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         self
     }
 
-    /// Returns a context for a type that an implementation gives for a type member. The type can name what the constraints
-    /// of the implementation promise, and only the implementation states how this is satisfied. The current package can't
-    /// always select the same, because another package may use it only inside, and another argument can state something else.
+    /// Returns a context for the open type that an implementation gives for a type member. It resolves only the members
+    /// that a constraint with a stated implementation gives. The current package can't always select the same one, because
+    /// another package may use it only inside. The type has to be open, because with its arguments two constraints can ask
+    /// for the same requirement and state different implementations.
     pub(super) fn for_member_of(&self, implementation: ImplementationInstanceId) -> Result<Self, FactQueryError> {
         let mut context = Self::new(self.binding_context);
 
-        context.implementation_witnesses = Arc::clone(&self.implementation_witnesses);
-
-        context.stated_implementations = self
-            .binding_context
-            .compilation()
-            .stated_implementations(implementation, self.binding_context.cancellation())?;
+        context.stated_implementations = Some(
+            self.binding_context
+                .compilation()
+                .stated_implementations(implementation, self.binding_context.cancellation())?,
+        );
 
         Ok(context)
     }
@@ -120,24 +120,22 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         requirement: ImplementationRequirementKey,
         witnesses: &[ImplementationInstanceId],
     ) -> CheckerQueryResult<Option<ImplementationInstanceId>> {
-        for known in [
+        let selected = crate::compilation::implementation::matching_implementation_witness(
+            &self.binding_context,
+            requirement,
             witnesses,
-            &self.stated_implementations,
-            &self.implementation_witnesses,
-        ] {
-            let selected = crate::compilation::implementation::matching_implementation_witness(
+        )
+        .map_err(checker_query_error)?;
+
+        match selected {
+            Some(witness) => Ok(Some(witness)),
+            None => crate::compilation::implementation::matching_implementation_witness(
                 &self.binding_context,
                 requirement,
-                known,
+                &self.implementation_witnesses,
             )
-            .map_err(checker_query_error)?;
-
-            if selected.is_some() {
-                return Ok(selected);
-            }
+            .map_err(checker_query_error),
         }
-
-        Ok(None)
     }
 
     pub(super) fn statically_establishes_copyability(

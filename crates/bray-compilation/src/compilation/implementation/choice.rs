@@ -439,12 +439,13 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Returns the implementations that an implementation states for its own constraints.
+    /// Returns the constraints of an implementation, in terms of its own generic parameters, with the implementations that
+    /// it states for them.
     pub(in crate::compilation) fn stated_implementations(
         &self,
         implementation: ImplementationInstanceId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationInstanceId>, FactQueryError> {
+    ) -> Result<Vec<(ImplementationRequirementKey, ImplementationInstanceId)>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let substitution = values.implementation_instance_data(implementation).substitution();
         let data = values.generic_substitution_data(substitution);
@@ -455,7 +456,8 @@ impl Compilation {
             .filter_map(|constraint| {
                 match data.choice(&ConstraintReference::new(data.owner(), constraint.position))? {
                     ConstraintChoice::Implementation { implementation, nested, .. } => Some(
-                        self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation),
+                        self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation)
+                            .map(|instance| (constraint.constraint, instance)),
                     ),
                     ConstraintChoice::Constraint { .. } => None,
                 }

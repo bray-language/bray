@@ -21,7 +21,7 @@ use super::context::{
 };
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
-    TypeValuedMemberResolution, has_overlap, implementation_fulfillments, selected_type_valued_member,
+    TypeValuedMemberResolution, has_overlap, implementation_fulfillments, fulfilled_member_type,
 };
 use crate::fact::FactQueryError;
 
@@ -525,8 +525,16 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<DiagnosticResult<Option<TypeId>>> {
         let requirement = ImplementationRequirementKey::new(subject, application);
 
+        let witness = match &self.stated_implementations {
+            Some(stated) => match stated.iter().find(|(constraint, _)| *constraint == requirement) {
+                Some((_, instance)) => Some(*instance),
+                None => return Ok(DiagnosticResult::new(None, bray_diagnostics::DiagnosticBag::new())),
+            },
+            None => self.matching_implementation_witness(requirement, &[])?,
+        };
+
         let (instance, mut diagnostics) =
-            if let Some(instance) = self.matching_implementation_witness(requirement, &[])? {
+            if let Some(instance) = witness {
                 (instance, bray_diagnostics::DiagnosticBag::new())
             } else {
                 let selection = self
@@ -568,37 +576,34 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let fulfillments =
             implementation_fulfillments(&self.binding_context, data.definition()).map_err(checker_query_error)?;
 
-        let resolved = selected_type_valued_member(
-            &self.binding_context,
-            data.substitution(),
-            fulfillments.types,
-            member,
-            &mut diagnostics,
-        )
-        .map_err(checker_query_error)?;
+        let resolved = fulfilled_member_type(&self.binding_context, fulfillments.types, member, &mut diagnostics)
+            .map_err(checker_query_error)?;
 
-        let ty = match resolved {
+        let mut ty = match resolved {
             TypeValuedMemberResolution::Resolved(ty) => ty,
             TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             }
         };
 
-        let states_nothing = self
+        let states_implementations = !self
             .semantic_values()
             .generic_substitution_data(data.substitution())
             .choices()
             .is_empty();
 
-        if states_nothing || self.semantic_values().type_is_normal(ty) {
-            return Ok(DiagnosticResult::new(Some(ty), diagnostics));
+        if states_implementations && !self.semantic_values().type_is_normal(ty) {
+            let context = self.for_member_of(instance).map_err(checker_query_error)?;
+            let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
+
+            ty = normalizer.normalize_type(ty)?;
+            diagnostics.add_range(normalizer.take_diagnostics());
         }
 
-        let context = self.for_member_of(instance).map_err(checker_query_error)?;
-        let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
-        let ty = normalizer.normalize_type(ty)?;
-
-        diagnostics.add_range(normalizer.take_diagnostics());
+        let ty = self
+            .semantic_values()
+            .substitute_type(ty, data.substitution())
+            .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
 
         Ok(DiagnosticResult::new(Some(ty), diagnostics))
     }
