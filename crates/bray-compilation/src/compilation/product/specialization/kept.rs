@@ -1,19 +1,22 @@
 use std::hash::Hash;
 use std::sync::Mutex;
 
-use bray_codegen::CodegenInstanceKey;
+use bray_codegen::{CodegenGenericArgument, CodegenInstanceKey};
 use bray_ir::MirCallableSelection;
-use bray_symbols::{DefaultValueProvider, ImplementationInstanceId, ImplementationRequirementKey};
+use bray_symbols::{DefaultValueProvider, GenericArgument, ImplementationInstanceId, ImplementationRequirementKey};
 use hashbrown::HashMap;
 
+use super::identity::content::StructuralSemanticValue;
 use super::selection::ConcreteCodegenCallee;
 
-/// What code generation has selected so far. Reachability, inlining and the mappings ask about the same calls, and many
-/// calls ask about the same implementations.
+/// What code generation has selected so far. Reachability, inlining and the mappings ask about the same calls, many calls
+/// ask about the same implementations, and many bodies name the same types and declarations.
 #[derive(Default)]
 pub(in crate::compilation) struct KeptSelections {
     callees: Mutex<HashMap<CallSelection, ConcreteCodegenCallee>>,
     provided: Mutex<HashMap<ImplementationInstanceId, ProvidedRequirement>>,
+    identities: Mutex<HashMap<StructuralSemanticValue, [u8; 32]>>,
+    arguments: Mutex<HashMap<GenericArgument, CodegenGenericArgument>>,
 }
 
 /// A call in the body of a concrete instance, wherever the call stands in it.
@@ -47,6 +50,24 @@ impl KeptSelections {
         find: impl FnOnce() -> Result<ProvidedRequirement, E>,
     ) -> Result<ProvidedRequirement, E> {
         kept(&self.provided, witness, find)
+    }
+
+    /// Returns the identity of a value that is the same in every build.
+    pub(in crate::compilation::product) fn identity<E>(
+        &self,
+        value: StructuralSemanticValue,
+        find: impl FnOnce() -> Result<[u8; 32], E>,
+    ) -> Result<[u8; 32], E> {
+        kept(&self.identities, value, find)
+    }
+
+    /// Returns what a generic argument contributes to the identity of an instance.
+    pub(super) fn argument<E>(
+        &self,
+        argument: GenericArgument,
+        find: impl FnOnce() -> Result<CodegenGenericArgument, E>,
+    ) -> Result<CodegenGenericArgument, E> {
+        kept(&self.arguments, argument, find)
     }
 }
 
