@@ -510,7 +510,9 @@ impl<'body> LoanAnalysis<'body> {
         let is_pure = matches!(call.target(), MirCallTarget::Predicate(_))
             || call
                 .phase_behaviors()
-                .is_some_and(|behaviors| behaviors.body().promises(ExecutionProperty::Pure));
+                .is_some_and(|behaviors| behaviors.body().promises(ExecutionProperty::Pure))
+            // A default value states no promises, but its body tells what it keeps.
+            || facts.is_some_and(|facts| facts.keeps_apart_from_capacity(ExecutionProperty::Pure));
 
         let writes = if is_pure {
             Some(&nothing)

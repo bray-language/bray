@@ -446,3 +446,46 @@ fn a_generic_call_ties_together_only_what_its_types_show() {
         );
     }
 }
+
+#[test]
+fn a_default_value_that_changes_nothing_stores_no_borrow() {
+    for (default, expected) in [
+        ("1", &[][..]),
+        (
+            "keeper.put(item)",
+            &[
+                DiagnosticKind::CheckingCircularBorrow,
+                DiagnosticKind::CheckingStoredLentBorrow,
+            ],
+        ),
+    ] {
+        let source = format!(
+            "module app;
+
+            trait Keeper {{ type Item; mut func put(pos item: Item) -> i32; }}
+
+            func keep<K>(pos keeper: &mut K, pos item: K(Keeper).Item, count: i32 = {default}) -> i32
+                with(K: Keeper, K(Keeper).Item: Copyable)
+            {{
+                return count;
+            }}
+
+            func call<K>(pos keeper: &mut K, pos item: K(Keeper).Item) -> i32
+                with(K: Keeper, K(Keeper).Item: Copyable)
+            {{
+                return keep(keeper, item);
+            }}"
+        );
+
+        let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{default}");
+    }
+
+    let borrowed = "module app;
+
+        func keep<D, V>(pos destination: &mut D, pos value: &V, count: i32 = 1) -> i32 { return count; }
+        func call<D, V>(pos destination: &mut D, pos value: &V) -> i32 { return keep(destination, value); }";
+
+    assert_eq!(source_errors(borrowed), []);
+}
