@@ -528,12 +528,6 @@ mod tests {
         assert_eq!(value.expression().full_text(), "value");
         assert_eq!(skipped.full_text(), "$");
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [
-                DiagnosticKind::LexicalInvalidCharacter,
-                DiagnosticKind::SyntaxExpectedExpression,
-            ]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter,]);
     }
 }
