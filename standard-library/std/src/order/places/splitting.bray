@@ -9,10 +9,10 @@ using internal std.order;
 // Moving elements above this many bytes costs more than a wrong guess of the processor.
 const LARGE_ELEMENT_SIZE: usize = 96;
 
-/// Moves the elements less than the one at `start` to the front of the part.
+/// Moves the elements less than the one at `start` to the front, or with `keeps_equal` those that aren't greater.
 ///
 /// Returns where the last of them is. The element at `start` stays where it is.
-internal func split_part<T>(pos places: &mut Places<T>, start: usize, end: usize) -> usize
+internal func split_part<T>(pos places: &mut Places<T>, start: usize, end: usize, keeps_equal: bool) -> usize
     with(T: TotalOrder<T>)
 {
     if std.memory.size_of<T>() > LARGE_ELEMENT_SIZE
@@ -21,18 +21,27 @@ internal func split_part<T>(pos places: &mut Places<T>, start: usize, end: usize
             &mut places.*,
             start = start,
             end = end,
-            keeps_equal = false
+            keeps_equal = keeps_equal
         ) - 1;
     }
 
-    return split_through_gap<T>(&mut places.*, start = start, end = end);
+    if keeps_equal
+    {
+        return split_through_gap<T, true>(&mut places.*, start = start, end = end);
+    }
+
+    return split_through_gap<T, false>(&mut places.*, start = start, end = end);
 }
 
-/// Moves the elements less than the one at `start` to the front, without a jump that depends on a comparison.
+/// Does what `split_part` promises without a jump that depends on a comparison.
 ///
 /// Swapping two elements copies one of them out of the way first. This takes out one element for all others instead.
-/// Each step fills the gap with the first element that isn't less, whose place then takes the next element.
-trusted internal func split_through_gap<T>(pos places: &mut Places<T>, start: usize, end: usize) -> usize
+/// Each step fills the gap with the first element that doesn't belong in front, whose place then takes the next one.
+trusted internal func split_through_gap<T, const KEEPS_EQUAL: bool>(
+    pos places: &mut Places<T>,
+    start: usize,
+    end: usize,
+) -> usize
     with(T: TotalOrder<T>)
 {
     let pivot: &T = borrow_place<T>(places.first, start);
@@ -46,21 +55,33 @@ trusted internal func split_through_gap<T>(pos places: &mut Places<T>, start: us
 
         for index in 1..count
         {
-            let is_less: bool = comes_before<T>(borrow_place<T>(others, index), pivot);
+            let in_front: bool = stays_in_front<T, KEEPS_EQUAL>(borrow_place<T>(others, index), pivot);
 
             move_place<T>(others, from = front, to = index - 1);
             move_place<T>(others, from = index, to = front);
 
             gap.index = index;
-            front = one_more_if(front, is_less);
+            front = one_more_if(front, in_front);
         }
     }
 
-    let is_last_less: bool = comes_before<T>(borrow_place<T>(others, count - 1), pivot);
+    let is_last_in_front: bool = stays_in_front<T, KEEPS_EQUAL>(borrow_place<T>(others, count - 1), pivot);
 
     swap_places<T>(others, left = front, right = count - 1);
 
-    return start + one_more_if(front, is_last_less);
+    return start + one_more_if(front, is_last_in_front);
+}
+
+/// Returns whether an element is less than the pivot, or with `KEEPS_EQUAL` whether it isn't greater.
+internal func stays_in_front<T, const KEEPS_EQUAL: bool>(pos element: &T, pos pivot: &T) -> bool
+    with(T: TotalOrder<T>)
+{
+    if KEEPS_EQUAL
+    {
+        return !comes_before<T>(pivot, element);
+    }
+
+    return comes_before<T>(element, pivot);
 }
 
 /// Counts one more if the condition holds. The count is the index of an element, so this can't overflow.
@@ -76,6 +97,21 @@ internal func one_more_if(pos count: usize, pos condition: bool) -> usize
     };
 
     return std.numeric.wrapping_add<usize>(count, more);
+}
+
+/// Counts one less if the condition holds. The count is above zero, so this can't overflow.
+internal func one_less_if(pos count: usize, pos condition: bool) -> usize
+{
+    let less: usize = if condition
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    return std.numeric.wrapping_subtract<usize>(count, less);
 }
 
 /// A place whose element was taken out. The element returns to the gap in the end, also when a comparison panics.

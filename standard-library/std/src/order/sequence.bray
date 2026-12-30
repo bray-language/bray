@@ -125,12 +125,16 @@ internal func run_end(start: usize, width: usize, count: usize) -> usize
 /// The two steps of a sort by splitting. None of them preserves the relative order of equal elements.
 internal trait PartSort<S>
 {
-    /// Moves the elements less than the pivot at `start` to the front of `start..end`.
-    ///
-    /// Returns where the last of them is. The pivot stays where it is. The part has more than two elements.
-    static func split(pos sequence: &mut S, start: usize, end: usize) -> usize;
+    /// Returns how many elements a part may have so that `sort_short` can sort it.
+    static func short_length() -> usize;
 
-    /// Sorts `start..end`, which holds at most `SORTED_RUN_LENGTH` elements.
+    /// Moves the elements of `start..end` less than the pivot at `start` to the front.
+    ///
+    /// With `keeps_equal`, this moves those that aren't greater. Returns where the last of them is. The pivot stays
+    /// where it is. The part has more than two elements.
+    static func split(pos sequence: &mut S, start: usize, end: usize, keeps_equal: bool) -> usize;
+
+    /// Sorts `start..end`, which holds at most `short_length` elements.
     static func sort_short(pos sequence: &mut S, start: usize, end: usize) -> unit;
 }
 
@@ -139,9 +143,14 @@ internal struct InsertionSort<S> {}
 impl InsertionPartSort = InsertionSort<S>(PartSort<S>)
     with(S: OrderedSequence)
 {
-    static func split(pos sequence: &mut S, start: usize, end: usize) -> usize
+    static func short_length() -> usize
     {
-        return split_by_swapping<S>(&mut sequence.*, start = start, end = end);
+        return SORTED_RUN_LENGTH;
+    }
+
+    static func split(pos sequence: &mut S, start: usize, end: usize, keeps_equal: bool) -> usize
+    {
+        return split_by_swapping<S>(&mut sequence.*, start = start, end = end, keeps_equal = keeps_equal);
     }
 
     static func sort_short(pos sequence: &mut S, start: usize, end: usize)
@@ -371,7 +380,7 @@ internal func sort_part<S, Parts>(pos sequence: &mut S, start: usize, end: usize
     let mut last: usize = end;
     let mut left_steps: usize = steps;
 
-    while last - first > SORTED_RUN_LENGTH
+    while last - first > Parts(PartSort<S>).short_length()
     {
         if left_steps == 0
         {
@@ -389,12 +398,12 @@ internal func sort_part<S, Parts>(pos sequence: &mut S, start: usize, end: usize
         // The pivot is then the smallest element of the part, so every element equal to it stays in front.
         if first > 0 && sequence(OrderedSequence).compare_indices(first - 1, first) != Ordering.Less
         {
-            first = split_by_exchange<S>(&mut sequence.*, start = first, end = last, keeps_equal = true);
+            first = Parts(PartSort<S>).split(&mut sequence.*, start = first, end = last, keeps_equal = true) + 1;
 
             continue;
         }
 
-        let pivot: usize = Parts(PartSort<S>).split(&mut sequence.*, start = first, end = last);
+        let pivot: usize = Parts(PartSort<S>).split(&mut sequence.*, start = first, end = last, keeps_equal = false);
 
         sequence(OrderedSequence).swap_indices(first, pivot);
 
@@ -501,24 +510,24 @@ internal func belongs_in_front<S>(pos sequence: &S, pos index: usize, pivot: usi
     return sequence(OrderedSequence).compare_indices(index, pivot) == Ordering.Less;
 }
 
-/// Moves the elements less than the pivot at `start` to the front.
+/// Moves the elements less than the pivot at `start` to the front, or with `keeps_equal` those that aren't greater.
 ///
 /// Returns where the last of them is. The pivot stays where it is.
 ///
-/// Whether an element is less than the pivot can't be predicted. So the loop swaps every element, which usually costs
-/// less than guessing wrong half of the time.
-internal func split_by_swapping<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
+/// Whether an element belongs in front can't be predicted. So the loop swaps every element, which usually costs less
+/// than guessing wrong half of the time.
+internal func split_by_swapping<S>(pos sequence: &mut S, start: usize, end: usize, keeps_equal: bool) -> usize
     with(S: OrderedSequence)
 {
     let mut front_end: usize = start + 1;
 
     for index in start + 1..end
     {
-        let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
+        let in_front: bool = belongs_in_front<S>(&sequence.*, index, pivot = start, keeps_equal = keeps_equal);
 
         sequence(OrderedSequence).swap_indices(front_end, index);
 
-        let moved: usize = if is_less
+        let moved: usize = if in_front
         {
             yield 1;
         }
