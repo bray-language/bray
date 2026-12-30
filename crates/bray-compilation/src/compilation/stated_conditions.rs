@@ -1,6 +1,7 @@
 //! The type conditions that the generic declarations around a unit state.
 
 use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::BoundUnitKey;
 use bray_symbols::{
     AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest,
     TypeCondition, TypeId,
@@ -8,15 +9,16 @@ use bray_symbols::{
 
 use super::Compilation;
 use super::binder::{binding_query_error, symbol_ancestry};
-use super::generic_constraint::enclosing_header_type_constraints;
+use super::generic_constraint::{enclosing_header_type_constraints, has_constraints_of};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the type conditions that the generic declarations around a unit and some static guards state. A condition
-    /// about a type holds for every type that they state is equal to it.
+    /// about a type holds for every type that they state is equal to it. A unit in the constraints of a declaration can't
+    /// rely on them.
     pub(in crate::compilation) fn stated_type_conditions(
         &self,
-        key: &bray_bound_tree::BoundUnitKey,
+        key: &BoundUnitKey,
         guards: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
@@ -25,7 +27,7 @@ impl Compilation {
             .symbol_for_key(key.declared_owner())
             .expect("a unit belongs to a declaration");
 
-        self.type_conditions_with(own, guards, cancellation)
+        self.type_conditions_with(own, Some(key), guards, cancellation)
     }
 
     /// Returns the type conditions that a declaration and the generic declarations around it state.
@@ -34,12 +36,13 @@ impl Compilation {
         own: AnySymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
-        self.type_conditions_with(own, &[], cancellation)
+        self.type_conditions_with(own, None, &[], cancellation)
     }
 
     fn type_conditions_with(
         &self,
         own: AnySymbolId,
+        unit: Option<&BoundUnitKey>,
         guards: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
@@ -51,6 +54,12 @@ impl Compilation {
         let mut stated = guards.to_vec();
 
         for owner in symbol_ancestry(symbols, own).into_iter().filter_map(GenericOwnerId::try_new) {
+            if let Some(unit) = unit
+                && !has_constraints_of(&context, unit, owner)?
+            {
+                continue;
+            }
+
             let constraints = context
                 .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
                 .map_err(binding_query_error)?;

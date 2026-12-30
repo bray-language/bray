@@ -18,7 +18,7 @@ use bray_symbols::{
 use bray_syntax::SyntaxKind;
 
 use super::super::Compilation;
-use super::super::generic_constraint::enclosing_header_constraints;
+use super::super::generic_constraint::{enclosing_header_constraints, has_constraints_of};
 use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
 use super::limited::BodyScope;
@@ -294,7 +294,7 @@ impl Compilation {
                         conditions.extend(self.unit_conditions(self.constraint_unit_key(own, *unit)?, cancellation)?);
                     }
                 }
-            } else {
+            } else if has_constraints_of(&context, key, owner)? {
                 let constraints = context
                     .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
                     .map_err(binding_query_error)?;

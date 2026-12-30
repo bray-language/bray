@@ -50,6 +50,54 @@ fn code_in_a_constant_runs_with_the_generic_arguments_around_it() {
 }
 
 #[test]
+fn code_in_a_constraint_runs_with_the_generic_arguments_around_it() {
+    for (declarations, call) in [
+        (
+            "const func size<T, const N: usize>() -> usize with(T: Fits<[u8; SUM]>) { return N; }",
+            "size<Text, 4>()",
+        ),
+        (
+            "struct Holder<const N: usize>
+            {
+                static const func size<T>() -> usize with(T: Fits<[u8; SUM]>) { return N; }
+            }",
+            "Holder<4>.size<Text>()",
+        ),
+        (
+            "trait Sized
+            {
+                static const func size<const N: usize>() -> usize with(Self: Fits<[u8; SUM]>) { return N; }
+            }
+            impl TextSized = Text(Sized) {}",
+            "Text(Sized).size<4>()",
+        ),
+        (
+            "trait Sized<const N: usize>
+                with(Self: Fits<[u8; SUM]>)
+            {
+                static const func size() -> usize { return N; }
+            }
+            impl TextSized = Text(Sized<4>) {}",
+            "Text(Sized<4>).size()",
+        ),
+    ] {
+        let found = errors(&format!(
+            "trait Fits<T> {{}}
+            struct Text {{}}
+            impl TextFits = Text(Fits<[u8; 6]>) {{}}
+            {declarations}
+            func main() -> i32
+            {{
+                let bytes: [u8; {call}] = [0; 4];
+                return 0;
+            }}"
+        ));
+
+        assert_eq!(found, [], "{declarations}");
+    }
+}
+
+#[test]
 fn code_in_a_constant_of_a_trait_runs_with_the_implementation() {
     let found = errors(
         "trait Size

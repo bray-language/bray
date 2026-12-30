@@ -67,11 +67,12 @@ impl Compilation {
                 return Ok(None);
             }
 
-            let constraints = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(declaration))
+            // The declaration's own constraints can hold a constant that asks for this.
+            let template = context
+                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
                 .map_err(binding_query_error)?;
 
-            return Ok((!constraints.value().constraints().is_empty()).then_some(declaration));
+            return Ok((!template.value().constraints().is_empty()).then_some(declaration));
         }
 
         Ok(None)

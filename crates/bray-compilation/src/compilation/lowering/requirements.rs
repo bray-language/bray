@@ -242,7 +242,7 @@ impl Compilation {
 
         let definition = CallableDefinitionId::try_new(owner).expect("callable body belongs to a callable definition");
         let generic_owner = GenericOwnerId::try_new(owner).expect("callable is a generic owner");
-        let substitution = self.own_arguments(generic_owner, cancellation)?;
+        let substitution = self.own_arguments(generic_owner, key, cancellation)?;
         let instance = CallableInstanceData::new(definition, substitution);
         let mut requirements = Vec::with_capacity(checked.len());
 

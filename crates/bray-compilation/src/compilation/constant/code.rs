@@ -57,7 +57,7 @@ impl Compilation {
             .expect("code stands in a declaration that can be generic");
 
         let trait_self = match symbols.enclosing_self_type_context(owner) {
-            Some(SelfTypeContext::Trait(definition)) => Some(self.open_trait_self(definition, cancellation)?),
+            Some(SelfTypeContext::Trait(definition)) => Some(self.open_trait_self(definition, unit, cancellation)?),
             _ => None,
         };
 
@@ -65,7 +65,7 @@ impl Compilation {
             owner,
             ordinal,
             ty,
-            substitution: self.own_arguments(generic_owner, cancellation)?,
+            substitution: self.own_arguments(generic_owner, unit, cancellation)?,
             trait_self,
         })
     }

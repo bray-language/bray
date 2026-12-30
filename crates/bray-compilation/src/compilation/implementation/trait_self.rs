@@ -1,6 +1,7 @@
 //! What the `Self` of a trait stands for, with what satisfies the constraints of the trait.
 
 use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::BoundUnitKey;
 use bray_symbols::{
     AnySymbolId, ConstraintChoice, ConstraintReference, ConstraintSubject, GenericOwnerId, GenericSubstitutionData,
     GenericSubstitutionId, IdMap, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey,
@@ -10,6 +11,7 @@ use bray_symbols::{
 use super::{implementation_instance_requirement, own_implementation_instance};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, imported_implementation, visible_generic_parameters};
+use crate::compilation::generic_constraint::has_constraints_of;
 use crate::compilation::substitution::identity_substitution;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -92,10 +94,12 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)
     }
 
-    /// Returns the `Self` of a trait as it stands for itself, for code that waits for an implementation.
+    /// Returns the `Self` of a trait as it stands for itself, for a unit that waits for an implementation. A
+    /// part of the trait's own constraints can't rely on them.
     pub(in crate::compilation) fn open_trait_self(
         &self,
         definition: TraitSymbolId,
+        unit: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<GenericSubstitutionId, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -110,14 +114,19 @@ impl Compilation {
             .expect("no arguments fit no parameters")
             .with_contextual_self(context, itself);
 
-        let choices = self
-            .constraint_requirements(owner, self.identity_of(owner, cancellation)?, cancellation)?
-            .value()
-            .iter()
-            .map(|requirement| ConstraintReference::new(owner, requirement.position))
-            .chain([ConstraintReference::of_trait_self(owner)])
-            .map(|constraint| satisfied_by_itself(constraint, context))
-            .collect::<Vec<_>>();
+        let mut choices = vec![satisfied_by_itself(
+            ConstraintReference::of_trait_self(owner),
+            context,
+        )];
+
+        if has_constraints_of(&self.binding_context(cancellation)?, unit, owner)? {
+            let identity = self.identity_of(owner, cancellation)?;
+            let requirements = self.constraint_requirements(owner, identity, cancellation)?;
+
+            choices.extend(requirements.value().iter().map(|requirement| {
+                satisfied_by_itself(ConstraintReference::new(owner, requirement.position), context)
+            }));
+        }
 
         values
             .intern_generic_substitution(substitution.with_choices(choices))
@@ -125,10 +134,12 @@ impl Compilation {
     }
 
     /// Returns the generic arguments with which a declaration names itself. A trait's member that has constraints about
-    /// `Self` leaves them to what satisfies them where it is used.
+    /// `Self` leaves them to what satisfies them where it is used. `unit` is where it does so, and a part of the
+    /// declaration's own constraints can't rely on them.
     pub(in crate::compilation) fn own_arguments(
         &self,
         owner: GenericOwnerId,
+        unit: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<GenericSubstitutionId, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -138,6 +149,10 @@ impl Compilation {
         let Some(context @ SelfTypeContext::Trait(_)) = symbols.enclosing_self_type_context(owner.symbol()) else {
             return Ok(identity);
         };
+
+        if !has_constraints_of(&self.binding_context(cancellation)?, unit, owner)? {
+            return Ok(identity);
+        }
 
         let mut choices = Vec::new();
 
