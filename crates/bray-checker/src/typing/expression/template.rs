@@ -251,7 +251,21 @@ where
         return Ok(None);
     };
 
-    let signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
+    // The types and the conditions of a trait's function can name the `Self` that stands for the type it is called on. It
+    // is replaced together with the parameters, because an argument can name the `Self` of the caller.
+    let stated = match template.inherited_self() {
+        Some((context, subject)) => values
+            .intern_generic_substitution(
+                values
+                    .generic_substitution_data(substitution)
+                    .clone()
+                    .with_contextual_self(context, subject),
+            )
+            .expect("the arguments of a trait's function intern with its receiver type"),
+        None => substitution,
+    };
+
+    let signature = match resolve_signature(request, template.signature(), stated, diagnostics)? {
         TemplateResolution::Resolved(signature) => signature,
         TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
     };
@@ -259,46 +273,28 @@ where
     let callable_owner = GenericOwnerId::try_new(template.definition().symbol())
         .unwrap_or_else(|| panic!("resolve_declaration_candidate_with_arguments requires generic callable owner"));
 
-    let callable_substitution = if callable_owner == template.generic().owner() {
-        substitution
-    } else {
-        values.inherit_generic_substitution(substitution, callable_owner).unwrap_or_else(|error| {
-            panic!(
-                "resolve_declaration_candidate_with_arguments must satisfy its checked construction contract: {error:?}"
-            )
-        })
+    let instance_with = |substitution| {
+        let substitution = if callable_owner == template.generic().owner() {
+            substitution
+        } else {
+            values.inherit_generic_substitution(substitution, callable_owner).unwrap_or_else(|error| {
+                panic!(
+                    "resolve_declaration_candidate_with_arguments must satisfy its checked construction contract: {error:?}"
+                )
+            })
+        };
+
+        CallableInstanceData::new(template.definition(), substitution)
     };
 
-    let instance = CallableInstanceData::new(template.definition(), callable_substitution);
+    let instance = instance_with(substitution);
 
-    // The types and the conditions of a trait's function can name the `Self` that stands for the type it is called on.
-    let promising = match template.inherited_self() {
-        Some((context, subject)) => {
-            let data = values.generic_substitution_data(callable_substitution).clone();
-
-            let substitution = values
-                .intern_generic_substitution(data.with_contextual_self(context, subject))
-                .expect("the arguments of a trait's function intern with its receiver type");
-
-            CallableInstanceData::new(template.definition(), substitution)
-        }
-        None => instance,
-    };
-
-    let (signature, promise_diagnostics) = request.context().with_declared_promises(signature, promising)?.into_parts();
+    let (signature, promise_diagnostics) = request
+        .context()
+        .with_declared_promises(signature, instance_with(stated))?
+        .into_parts();
 
     diagnostics.add_range(promise_diagnostics);
-
-    let signature = match template.inherited_self() {
-        Some((context, subject)) => {
-            let signature = signature
-                .try_map_types(|ty| values.substitute_contextual_self(ty, context, subject))
-                .expect("the types of a trait's function intern with its receiver type");
-
-            normalize_callable_signature(request.context(), signature, Some(substitution), diagnostics)?
-        }
-        None => signature,
-    };
 
     let callable_type = values.type_data(signature.callable_type());
 
