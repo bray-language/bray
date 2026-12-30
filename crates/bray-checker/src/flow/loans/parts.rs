@@ -299,22 +299,24 @@ impl Loans<'_> {
     /// these loans don't tell it. An entry for a part has everything that the references in the part lead to, and the parts
     /// of an input that comes by value have loans of their own.
     pub(in crate::flow) fn for_writes(&self, facts: &BodyFacts) -> Option<Self> {
-        let is_needed = self.parts.body.iter().any(|part| {
-            let ty = part.projections.last().map(MirProjection::result_type);
+        let reassigned = self
+            .replaced_inputs(facts)
+            .into_iter()
+            .filter(|(input, replaced)| !is_behind_reference(replaced) && !self.names_parts_of_value(*input))
+            .map(|(input, _)| input)
+            .collect::<Box<[_]>>();
 
-            part.loan.is_none() || part.written && ty.is_some_and(|ty| self.carries_borrows(ty))
-        });
+        let is_needed = !reassigned.is_empty()
+            || self.parts.body.iter().any(|part| {
+                let ty = part.projections.last().map(MirProjection::result_type);
+
+                part.loan.is_none() || part.written && ty.is_some_and(|ty| self.carries_borrows(ty))
+            });
 
         is_needed.then(|| {
             let mut loans = self.clone();
 
-            loans.reassigned = self
-                .replaced_inputs(facts)
-                .into_iter()
-                .filter(|(input, replaced)| !is_behind_reference(replaced) && !self.names_parts_of_value(*input))
-                .map(|(input, _)| input)
-                .collect();
-
+            loans.reassigned = reassigned;
             loans.add_unnamed_parts();
             loans.parts_lead_on = true;
 

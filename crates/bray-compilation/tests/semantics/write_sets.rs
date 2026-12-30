@@ -843,6 +843,17 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
                 reset(&mut meters.first);
             }
 
+            struct Own { count: core.atomic.Atomic<usize>; link: &Own; }
+
+            func own_count(pos node: &Own) writes(node.link.count) { add(&node.link.count); }
+
+            func own_count_after(mut pos node: &Own) writes(node.link.count)
+            {
+                node = node.link;
+
+                add(&node.link.count);
+            }
+
             struct Log { mut at: usize; count: &core.atomic.Atomic<usize>; }
 
             func step(pos log: &mut Log) writes(log.at) { log.at += 1; }
@@ -868,6 +879,7 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
             "add(node.link.count)",
             "add(node.link.count)",
             "reset(&mut meters.first)",
+            "add(&node.link.count)",
         ],
     );
 }
