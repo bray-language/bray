@@ -115,6 +115,12 @@ struct OrderedMap<Key, Value>
         ordered_tree_reserve<OrderedMapItem<Key, Value>>(&mut self.tree, additional = additional);
     }
 
+    /// Reduces the capacity to what the entries need.
+    mut func shrink_to_fit()
+    {
+        ordered_tree_shrink<OrderedMapItem<Key, Value>>(&mut self.tree);
+    }
+
     internal func get_stored(pos key: &Key) -> (&Value)?
         with(Key: TotalOrder<Key>)
     {
@@ -303,6 +309,22 @@ struct OrderedMap<Key, Value>
             &mut self.tree,
             place = place,
         );
+
+        return (item.key, item.value);
+    }
+
+    /// Removes and returns the entry with the smallest key, or returns `none` for an empty map.
+    mut func pop_first() -> (Key, Value)?
+    {
+        let item: OrderedMapItem<Key, Value> = ordered_tree_pop_first<OrderedMapItem<Key, Value>>(&mut self.tree)?;
+
+        return (item.key, item.value);
+    }
+
+    /// Removes and returns the entry with the largest key, or returns `none` for an empty map.
+    mut func pop() -> (Key, Value)?
+    {
+        let item: OrderedMapItem<Key, Value> = ordered_tree_pop<OrderedMapItem<Key, Value>>(&mut self.tree)?;
 
         return (item.key, item.value);
     }
