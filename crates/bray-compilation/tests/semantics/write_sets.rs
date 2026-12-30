@@ -439,6 +439,119 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
 }
 
 #[test]
+fn a_borrow_that_raw_memory_took_in_counts_for_a_later_change() {
+    let address = "core.memory.address_of_mut(&mut slot.leaf)";
+    let write = format!("let place = {address}; ready(place); trusted core.memory.write<&mut Leaf>(place, other.leaf);");
+    let wrapped = format!("put<&mut Leaf>({address}, other.leaf);");
+    let lent = format!("lend({address}, other.leaf);");
+
+    let unknown = format!(
+        "let mut place = {address}; place = place; ready(place); \
+         trusted core.memory.write<&mut Leaf>(place, other.leaf);"
+    );
+
+    let copy = format!(
+        "let from = core.memory.address_of(&other.leaf); let to = {address}; apart(from, to); \
+         trusted core.memory.copy<&mut Leaf>(source = from, destination = to, count = 1);"
+    );
+
+    let wrapped_copy = format!("take<&mut Leaf>(core.memory.address_of(&other.leaf), {address});");
+
+    let function = |clause: &str, stores: &str, change: &str| {
+        let uses = if stores.contains("trusted core.memory") {
+            "uses(raw_memory, unchecked_init)"
+        } else {
+            ""
+        };
+
+        format!(
+            r#"
+                using core.memory;
+
+                struct Leaf {{ mut count: usize; }}
+                struct Slot {{ mut leaf: &mut Leaf; mut number: usize; }}
+
+                func set(pos leaf: &mut Leaf) writes(leaf) {{ leaf.count = 1; }}
+
+                trusted func ready<T>(pos place: DataPointer<T>) executes(pure, total)
+                    ensures(
+                        trusted core.memory.valid_write<T>(pointer = place, count = 1),
+                        trusted core.memory.aligned_for<T>(pointer = place),
+                    )
+                {{
+                }}
+
+                trusted func apart<T>(pos from: DataPointer<T>, pos to: DataPointer<T>) executes(pure, total)
+                    ensures(
+                        trusted core.memory.valid_read<T>(pointer = from, count = 1),
+                        trusted core.memory.aligned_for<T>(pointer = from),
+                        trusted core.memory.initialized_range_as<T>(pointer = from, count = 1),
+                        trusted core.memory.valid_write<T>(pointer = to, count = 1),
+                        trusted core.memory.aligned_for<T>(pointer = to),
+                        trusted core.memory.non_overlapping<T>(
+                            left = from,
+                            left_count = 1,
+                            right = to,
+                            right_count = 1,
+                        ),
+                    )
+                {{
+                }}
+
+                trusted func put<T>(pos place: DataPointer<T>, pos value: T)
+                    writes(place)
+                    uses(raw_memory, unchecked_init)
+                {{
+                    ready(place);
+                    trusted core.memory.write<T>(place, value);
+                }}
+
+                trusted func lend(pos place: DataPointer<&mut Leaf>, pos leaf: &mut Leaf)
+                    writes(place)
+                    uses(raw_memory, unchecked_init)
+                {{
+                    ready(place);
+                    trusted core.memory.write<&mut Leaf>(place, leaf);
+                }}
+
+                trusted func take<T>(pos from: DataPointer<T>, pos to: DataPointer<T>)
+                    writes(to)
+                    uses(raw_memory, unchecked_init)
+                {{
+                    apart(from, to);
+                    trusted core.memory.copy<T>(source = from, destination = to, count = 1);
+                }}
+
+                trusted func stores(pos slot: &mut Slot, pos other: &mut Slot)
+                    writes({clause})
+                    {uses}
+                {{
+                    {stores}
+                    {change}
+                }}
+            "#
+        )
+    };
+
+    for stores in [&write, &wrapped, &lent, &unknown, &copy, &wrapped_copy] {
+        // The write itself changes only the slot.
+        assert_eq!(errors(&function("slot", stores, "")), [], "{stores}");
+
+        for change in ["slot.leaf.count = 1;", "set(slot.leaf);"] {
+            assert_exceeded(&function("slot.leaf", stores, change), &[change.trim_end_matches(';')]);
+            assert_eq!(errors(&function("slot, other", stores, change)), [], "{stores} {change}");
+        }
+    }
+
+    // A value without borrows leaves the borrow in the slot as it is.
+    let number = "put<usize>(core.memory.address_of_mut(&mut slot.number), other.number); \
+                  let place = core.memory.address_of_mut(&mut slot.number); ready(place); \
+                  trusted core.memory.write<usize>(place, other.number);";
+
+    assert_eq!(errors(&function("slot.leaf, slot.number", number, "slot.leaf.count = 1;")), []);
+}
+
+#[test]
 fn a_writes_clause_names_inputs_and_their_fields_in_a_declaration() {
     let unsupported = DiagnosticKind::CheckingAccessPathClauseUnsupported;
 
