@@ -10,7 +10,8 @@ use crate::{
     UnionPayloadDefaultProviderSymbol,
 };
 
-use super::build::{AssignedIdentity, SymbolContainers};
+use super::build::AssignedIdentity;
+use super::snapshot::LocalSymbolIndex;
 
 macro_rules! define_record_vectors {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -126,7 +127,6 @@ macro_rules! push_default_provider {
         $records:ident,
         $assigned:ident,
         $container:ident,
-        $provider_subjects:ident,
         $id:ident,
         $key:ident,
         $backing:ident,
@@ -134,30 +134,29 @@ macro_rules! push_default_provider {
         $collection:ident,
         $record:ident
     ) => {{
-        let Some(AnySymbolId::$subject_variant(subject)) = $provider_subjects.get(&$assigned.id).copied() else {
+        let Some(AnySymbolId::$subject_variant(subject)) = $container else {
             return invalid_record($assigned.id);
-        };
-
-        let Some(container) = $container else {
-            return missing_containment($assigned.id);
         };
 
         $records
             .$collection
-            .push($record::new_imported($id, $key, container, subject, $backing));
+            .push($record::new_imported($id, $key, subject.into(), subject, $backing));
     }};
 }
 
 pub(super) fn build_records(
     assigned: Vec<AssignedIdentity>,
-    containers: &SymbolContainers,
-    provider_subjects: &BTreeMap<AnySymbolId, AnySymbolId>,
+    local_index: &LocalSymbolIndex,
     relationship_index: &RelationshipIndex,
 ) -> Result<RecordVectors, ImportedSymbolSkeletonBuildError> {
     let mut records = RecordVectors::default();
 
     for assigned in assigned {
-        let container = containers.get(assigned.id.symbol_id()).copied().flatten();
+        let container = assigned
+            .identity
+            .container()
+            .map(|container| local_index.contained(assigned.interface, container));
+
         let key = imported_symbol_key(&assigned.identity);
         let backing = ImportedSymbolBacking::new(assigned.interface, assigned.identity.id());
 
@@ -198,7 +197,6 @@ pub(super) fn build_records(
                     records,
                     assigned,
                     container,
-                    provider_subjects,
                     id,
                     key,
                     backing,
@@ -212,7 +210,6 @@ pub(super) fn build_records(
                     records,
                     assigned,
                     container,
-                    provider_subjects,
                     id,
                     key,
                     backing,
@@ -226,7 +223,6 @@ pub(super) fn build_records(
                     records,
                     assigned,
                     container,
-                    provider_subjects,
                     id,
                     key,
                     backing,
@@ -236,9 +232,7 @@ pub(super) fn build_records(
                 );
             }
             _ => {
-                let Some(container) = container else {
-                    return missing_containment(assigned.id);
-                };
+                let container = container.expect("every imported symbol except a package has a container");
 
                 let identity =
                     DeclarationSymbolIdentity::imported(key, container, backing, assigned.identity.visibility());
@@ -291,8 +285,4 @@ fn imported_symbol_key(identity: &crate::ImportedSymbolIdentity) -> SymbolKey {
 
 fn invalid_record<T>(symbol: AnySymbolId) -> Result<T, ImportedSymbolSkeletonBuildError> {
     Err(ImportedSymbolSkeletonBuildError::InvalidRecordRelationships(symbol))
-}
-
-fn missing_containment<T>(symbol: AnySymbolId) -> Result<T, ImportedSymbolSkeletonBuildError> {
-    Err(ImportedSymbolSkeletonBuildError::MissingContainment(symbol))
 }

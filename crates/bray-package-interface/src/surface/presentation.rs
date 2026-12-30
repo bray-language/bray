@@ -33,10 +33,17 @@ pub fn diagnostic_surface_problem(error: &PackageInterfaceSurfaceBuildError) -> 
         PackageInterfaceSurfaceBuildError::InvalidRelationship(relationship) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidRelationship(diagnostic_relationship(*relationship))
         }
-        PackageInterfaceSurfaceBuildError::DuplicateRelationshipPosition(relationship) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateRelationshipPosition(diagnostic_relationship(
-                *relationship,
-            ))
+        PackageInterfaceSurfaceBuildError::InvalidRelationshipPosition { relationship, expected } => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidRelationshipPosition {
+                relationship: diagnostic_relationship(*relationship),
+                expected: *expected,
+            }
+        }
+        PackageInterfaceSurfaceBuildError::MissingContainment(symbol) => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceMissingContainment(symbol.raw())
+        }
+        PackageInterfaceSurfaceBuildError::DuplicateContainment(symbol) => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateContainment(symbol.raw())
         }
         PackageInterfaceSurfaceBuildError::ExportOwnerOutOfBounds(owner) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceExportOwnerOutOfBounds(owner.raw())

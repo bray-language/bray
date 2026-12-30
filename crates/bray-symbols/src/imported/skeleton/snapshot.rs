@@ -5,10 +5,11 @@ use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider}
 use crate::record::for_each_declaration_symbol;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
-    ImportedInterfaceId, ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility,
-    ModuleSymbol, ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
-    StructFieldDefaultProviderSymbol, StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider,
-    UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
+    ImportedInterfaceId, ImportedSemanticAddress, InterfaceSymbolId, MemberEntry, MemberLookupIndex,
+    MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol, PackageSymbolId,
+    ReceiverParameterSymbol, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
+    StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider, UnionPayloadDefaultProviderSymbol,
+    UnionPayloadDefaultProviderSymbolId,
 };
 
 pub(super) type ImportedReExports = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
@@ -24,6 +25,12 @@ impl LocalSymbolIndex {
 
     pub(super) fn symbol(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
         self.0.get(&address.interface())?.get(address.symbol().to_index()?).copied()
+    }
+
+    /// Returns a symbol that a validated surface refers to within itself.
+    pub(super) fn contained(&self, interface: ImportedInterfaceId, symbol: InterfaceSymbolId) -> AnySymbolId {
+        self.symbol(ImportedSemanticAddress::new(interface, symbol))
+            .expect("a validated interface surface refers only to its own symbols")
     }
 }
 
