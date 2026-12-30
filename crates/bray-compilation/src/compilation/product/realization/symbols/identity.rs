@@ -73,11 +73,25 @@ impl Compilation {
             return binary_symbol_name(target, linkage, "default", hasher.finalize());
         }
 
-        let Some(callable) = realization.callable_instance() else {
-            return generated_instance_symbol_name(target, linkage, realization.key());
-        };
-
         let binding_context = self.binding_context(cancellation)?;
+
+        let Some(callable) = realization.callable_instance() else {
+            let MirUnitKey::ImportedExecutable(executable) = realization.key().template() else {
+                return generated_instance_symbol_name(target, linkage, realization.key());
+            };
+
+            // The number of an imported symbol only means something in this compilation, and the linker merges equal names.
+            let owner = self.portable_codegen_symbol_key(&binding_context, executable.owner())?;
+            let mut hasher = StableDigestHasher::new();
+
+            hasher.write(b"bray.codegen-imported-symbol");
+            owner.hash(&mut hasher);
+            executable.template().hash(&mut hasher);
+
+            hash_specialization(realization, &mut hasher);
+
+            return binary_symbol_name(target, linkage, "instance", hasher.finalize());
+        };
 
         let definition = self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
 
