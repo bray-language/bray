@@ -304,7 +304,7 @@ mod tests {
                 async func main()
                     requires(main_thread_execution())
                 {
-                    await hold<Guard>(Guard {});
+                    try await hold<Guard>(Guard {}).start().join();
                 }
             "#,
             bray_symbols::ProductKind::Executable,

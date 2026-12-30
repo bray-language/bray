@@ -68,10 +68,15 @@ or only other children of the same kind, so no cancellation point lies inside it
 and its cancellation outcome return through the ordinary call outcome, and its thread requirements reach the frame that
 calls it.
 
-A known child that can suspend runs in its parent's frame when the inliner's work bound allows it. The states where the
-child waits become states of the parent, so a suspension enters and leaves the runtime once, no matter how many calls
-lie between the task and the wait. The bodies stay apart when the child can await itself, or when both own tasks while
-the child waits, because each frame then cancels its own tasks in turn.
+A known child that can suspend runs in its parent's frame when the inliner's work bound allows it. A generic child
+does so with the types that the parent gives it. The states where the child waits become states of the parent, so a
+suspension enters and leaves the runtime once, no matter how many calls lie between the task and the wait. The bodies
+stay apart when the child can await itself, or when both own tasks while the child waits, because each frame then
+cancels its own tasks in turn. Values whose concrete type never owns a task don't count.
+
+An await that stays apart costs far more than an ordinary call. A frame therefore has a separate, larger bound for all
+its awaited children together, while each child has the bound of an ordinary call. An async function whose common path
+is short keeps its rare wait in a function of its own, so that callers can take in the common path.
 
 Both choices belong to code generation, after every semantic check. Published interfaces don't record them.
 

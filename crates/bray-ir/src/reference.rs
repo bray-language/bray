@@ -97,6 +97,10 @@ impl MirCallableSelection {
         self.completes_directly
     }
 
+    pub(crate) fn remap_callable(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
+        self.reference = mappings.callable(self.reference);
+    }
+
     /// Returns the declaration reference before concrete trait realization.
     pub const fn reference(&self) -> MirCallableReference {
         self.reference
@@ -400,15 +404,7 @@ impl MirCall {
     }
 
     pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
-        self.result = match self.result {
-            BoundCallResult::Immediate(ty) => BoundCallResult::Immediate(mappings.ty(ty)),
-            BoundCallResult::LazyFuture(future) => {
-                BoundCallResult::LazyFuture(bray_bound_tree::BoundFutureConstruction::new(
-                    mappings.ty(future.completion_type()),
-                    mappings.ty(future.future_type()),
-                ))
-            }
-        };
+        self.result = crate::unit::local_id_remap::remap_call_result(self.result, mappings);
 
         match &mut self.target {
             MirCallTarget::Direct(reference)

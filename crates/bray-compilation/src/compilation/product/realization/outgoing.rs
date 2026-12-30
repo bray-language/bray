@@ -44,6 +44,35 @@ impl Compilation {
         Ok(empty)
     }
 
+    /// Returns the operations that request the cancellation of tasks in a concrete value that never owns one.
+    pub(in crate::compilation::product) fn empty_task_cancellations(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        unit: &bray_ir::MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<bray_ir::MirOperationId>, CodegenPreparationError> {
+        let mut empty = BTreeSet::new();
+
+        for (id, operation) in unit.operations_with_ids() {
+            let MirOperationKind::Cleanup {
+                phase: phase @ MirCleanupPhase::TaskCancellation,
+                place,
+                ..
+            } = operation.kind()
+            else {
+                continue;
+            };
+
+            let ty = self.concrete_codegen_type(place.ty(), owner.substitution(), Some(owner), cancellation)?;
+
+            if self.codegen_lifecycle_is_trivial(&MirHelperReference::Cleanup { phase: *phase, ty }, cancellation)? {
+                empty.insert(id);
+            }
+        }
+
+        Ok(empty)
+    }
+
     /// Returns the admissions and discharges of concrete owners whose end can wait in synchronous code.
     pub(in crate::compilation::product) fn waiting_outgoing_operations(
         &self,
