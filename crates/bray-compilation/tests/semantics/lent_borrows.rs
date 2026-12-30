@@ -1321,3 +1321,35 @@ fn a_known_type_in_an_implementation_does_not_widen_what_its_trait_says() {
         None,
     );
 }
+
+/// In the loop, the lent borrow seems to lead to the storage that takes it in, so that no call seems to store it.
+#[test]
+fn a_borrow_that_a_loop_stores_is_rejected_where_no_operation_seems_to_store_it() {
+    assert_rejected(
+        r#"
+        struct Holder
+        {
+            mut first: &mut Item;
+            mut seen: &Item;
+            mut other: &Item;
+            mut owned: box Slot<&mut Item>;
+            mut slot: &mut Slot<&mut Item>;
+        }
+
+        func change(pos holder: &mut Holder) writes(holder.first.*) { holder.first.id = 1; }
+
+        func caller(mut pos holder: Holder, pos slot: &mut Slot<&mut Item>, count: usize)
+        {
+            holder.first = slot.item;
+
+            for index in 0..count
+            {
+                holder.seen = holder.other;
+                change(&mut holder);
+            }
+        }
+        "#,
+        DiagnosticKind::CheckingStoredLentBorrow,
+        None,
+    );
+}
