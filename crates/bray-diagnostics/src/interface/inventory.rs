@@ -63,8 +63,8 @@ pub enum DiagnosticInterfaceSection {
     SymbolIdentities,
     /// Containment and typed relationships.
     Relationships,
-    /// Exported lookup and re-export edges.
-    ExportedLookup,
+    /// Names that modules export for declarations of other modules.
+    ReExports,
     /// Symbol directory.
     SymbolDirectory,
     /// Canonical semantic types.
@@ -94,7 +94,7 @@ impl DiagnosticInterfaceSection {
             Self::Dependencies => "dependencies",
             Self::SymbolIdentities => "symbol_identities",
             Self::Relationships => "relationships",
-            Self::ExportedLookup => "exported_lookup",
+            Self::ReExports => "re_exports",
             Self::SymbolDirectory => "symbol_directory",
             Self::SemanticTypes => "semantic_types",
             Self::Constants => "constants",

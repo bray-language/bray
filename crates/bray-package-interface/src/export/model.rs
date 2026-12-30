@@ -3,9 +3,9 @@ use std::sync::Arc;
 use bray_symbols::{CallablePosition, ExternalSymbolKey, InterfaceSymbolId, MemberVisibility, SymbolKind, SymbolName};
 
 use crate::{
-    DependencyInterfaceId, ExportedLookupKind, InterfaceLanguageRevision, InterfaceSemanticRecord,
-    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
-    PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationshipKind,
+    DependencyInterfaceId, InterfaceLanguageRevision, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
+    InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface,
+    PackageInterfaceSurfaceBuildError, SymbolRelationshipKind,
 };
 
 /// One symbol selected for a library product's public identity surface.
@@ -110,7 +110,7 @@ impl ExportRelationshipInput {
     }
 }
 
-/// Stable target identity projected through one exported lookup edge.
+/// Stable target identity of one re-export.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExportSymbolReferenceInput {
     /// A selected symbol defined by the current package.
@@ -124,26 +124,24 @@ pub enum ExportSymbolReferenceInput {
     },
 }
 
-/// One selected exported ordinary name expressed without artifact-local symbol IDs.
+/// One re-export expressed without artifact-local symbol IDs.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ExportLookupInput {
+pub struct ReExportInput {
     owner: ExternalSymbolKey,
     name: SymbolName,
-    kind: ExportedLookupKind,
     target: ExportSymbolReferenceInput,
     visibility: MemberVisibility,
 }
 
-impl ExportLookupInput {
-    /// Creates one direct export or re-export from stable symbol identities.
+impl ReExportInput {
+    /// Creates one re-export from stable symbol identities.
     pub const fn new(
         owner: ExternalSymbolKey,
         name: SymbolName,
-        kind: ExportedLookupKind,
         target: ExportSymbolReferenceInput,
         visibility: MemberVisibility,
     ) -> Self {
-        Self { owner, name, kind, target, visibility }
+        Self { owner, name, target, visibility }
     }
 
     pub(super) const fn owner(&self) -> &ExternalSymbolKey {
@@ -152,10 +150,6 @@ impl ExportLookupInput {
 
     pub(super) const fn name(&self) -> &SymbolName {
         &self.name
-    }
-
-    pub(super) const fn kind(&self) -> ExportedLookupKind {
-        self.kind
     }
 
     pub(super) const fn visibility(&self) -> MemberVisibility {

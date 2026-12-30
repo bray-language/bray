@@ -44,9 +44,9 @@ pub use diagnostic::{
     InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
 pub use export::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    PackageInterfaceExportBuildError, PackageInterfaceExportBundle, PackageInterfaceExportSurfaceError,
-    build_package_interface_surface, encode_package_interface,
+    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportBuildError,
+    PackageInterfaceExportBundle, PackageInterfaceExportSurfaceError, ReExportInput, build_package_interface_surface,
+    encode_package_interface,
 };
 pub use hash::{InterfaceArtifactHash, InterfaceContentHash};
 pub use header::{
@@ -97,8 +97,8 @@ pub use semantic::{
     encode_semantics,
 };
 pub use surface::{
-    CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, ExportedLookupEdge,
-    ExportedLookupKind, InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface,
+    CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, InterfaceDependency,
+    InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface, InterfaceReExport,
     InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
     SymbolRelationship, SymbolRelationshipKind, diagnostic_surface_problem,
 };

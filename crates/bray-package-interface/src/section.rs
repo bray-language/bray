@@ -65,8 +65,8 @@ pub enum InterfaceSectionTag {
     SymbolIdentities,
     /// Containment and typed relationships.
     Relationships,
-    /// Exported lookup and re-export edges.
-    ExportedLookup,
+    /// Names that modules export for declarations of other modules.
+    ReExports,
     /// Lazy symbol-record payload directory.
     SemanticRecordDirectory,
     /// Canonical semantic types.
@@ -95,7 +95,7 @@ impl InterfaceSectionTag {
         Self::Dependencies,
         Self::SymbolIdentities,
         Self::Relationships,
-        Self::ExportedLookup,
+        Self::ReExports,
         Self::SemanticRecordDirectory,
         Self::SemanticTypes,
         Self::Constants,
@@ -114,7 +114,7 @@ impl InterfaceSectionTag {
             3 => Some(Self::Dependencies),
             4 => Some(Self::SymbolIdentities),
             5 => Some(Self::Relationships),
-            6 => Some(Self::ExportedLookup),
+            6 => Some(Self::ReExports),
             7 => Some(Self::SemanticRecordDirectory),
             8 => Some(Self::SemanticTypes),
             9 => Some(Self::Constants),
@@ -136,7 +136,7 @@ impl InterfaceSectionTag {
             Self::Dependencies => 3,
             Self::SymbolIdentities => 4,
             Self::Relationships => 5,
-            Self::ExportedLookup => 6,
+            Self::ReExports => 6,
             Self::SemanticRecordDirectory => 7,
             Self::SemanticTypes => 8,
             Self::Constants => 9,
@@ -157,7 +157,7 @@ impl InterfaceSectionTag {
             Self::Dependencies => "dependencies",
             Self::SymbolIdentities => "symbol_identities",
             Self::Relationships => "relationships",
-            Self::ExportedLookup => "exported_lookup",
+            Self::ReExports => "re_exports",
             Self::SemanticRecordDirectory => "semantic_record_directory",
             Self::SemanticTypes => "semantic_types",
             Self::Constants => "constants",

@@ -8,6 +8,6 @@ pub use identity::{
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use skeleton::test_support;
 pub use skeleton::{
-    ImportedLookupEdge, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
+    ImportedReExport, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
     SymbolRelationship,
 };

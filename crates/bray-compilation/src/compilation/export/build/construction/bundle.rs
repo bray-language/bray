@@ -107,7 +107,7 @@ impl Compilation {
             dependencies,
             identity.symbols,
             identity.relationships,
-            identity.exports,
+            identity.re_exports,
         )
         .map_err(super::super::super::error::surface_error)?;
 

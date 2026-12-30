@@ -62,11 +62,11 @@ pub enum ImportedSymbolSkeletonBuildError {
         /// Missing interface-local owner or target.
         symbol: InterfaceSymbolId,
     },
-    /// A non-package, non-module symbol owns an exported ordinary-name surface.
+    /// A symbol that isn't a module re-exports a declaration.
     InvalidLookupOwner(AnySymbolId),
-    /// One owner exports the same ordinary name more than once.
+    /// A module re-exports a name that it already declares or re-exports.
     DuplicateLookupName {
-        /// Remapped package or module owner.
+        /// Remapped module.
         owner: AnySymbolId,
         /// Duplicate ordinary name.
         name: SymbolName,

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_symbols::{ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName};
 
 use super::{
-    DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency, InterfaceProductIdentity,
-    InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
+    DependencyInterfaceId, InterfaceDependency, InterfaceProductIdentity, InterfaceReExport, InterfaceSymbolReference,
+    PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
 };
 use crate::decode::{DecodeBudget, read_number, read_optional_number, wire_error};
 use crate::semantic::decode_variant;
@@ -27,7 +27,7 @@ pub(crate) fn decode_surface(
     let dependencies_section = required_section(interface, InterfaceSectionTag::Dependencies)?;
     let symbols_section = required_section(interface, InterfaceSectionTag::SymbolIdentities)?;
     let relationships_section = required_section(interface, InterfaceSectionTag::Relationships)?;
-    let exports_section = required_section(interface, InterfaceSectionTag::ExportedLookup)?;
+    let re_exports_section = required_section(interface, InterfaceSectionTag::ReExports)?;
 
     decode_sections(
         IdentitySections {
@@ -36,7 +36,7 @@ pub(crate) fn decode_surface(
             dependencies: dependencies_section,
             symbols: symbols_section,
             relationships: relationships_section,
-            exports: exports_section,
+            re_exports: re_exports_section,
         },
         limits,
     )
@@ -48,7 +48,7 @@ pub(super) struct IdentitySections<'bytes> {
     pub(super) dependencies: ValidatedInterfaceSection<'bytes>,
     pub(super) symbols: ValidatedInterfaceSection<'bytes>,
     pub(super) relationships: ValidatedInterfaceSection<'bytes>,
-    pub(super) exports: ValidatedInterfaceSection<'bytes>,
+    pub(super) re_exports: ValidatedInterfaceSection<'bytes>,
 }
 
 pub(super) fn decode_sections(
@@ -62,13 +62,13 @@ pub(super) fn decode_sections(
     let dependencies = decode_dependencies(sections.dependencies, &strings, &mut budget)?;
     let symbols = decode_symbols(sections.symbols, &strings, &mut budget)?;
     let relationships = decode_relationships(sections.relationships, &mut budget)?;
-    let exports = decode_exports(sections.exports, &strings, &mut budget)?;
+    let re_exports = decode_re_exports(sections.re_exports, &strings, &mut budget)?;
 
     validate_order(&dependencies, InterfaceSectionTag::Dependencies)?;
     validate_order(&relationships, InterfaceSectionTag::Relationships)?;
-    validate_order(&exports, InterfaceSectionTag::ExportedLookup)?;
+    validate_order(&re_exports, InterfaceSectionTag::ReExports)?;
 
-    PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports)
+    PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, re_exports)
         .map_err(|cause| InterfaceValidationError::SurfaceBuild { cause: Box::new(cause) })
 }
 
@@ -335,18 +335,18 @@ pub(crate) fn decode_relationships(
     Ok(relationships)
 }
 
-pub(crate) fn decode_exports(
+pub(crate) fn decode_re_exports(
     section: ValidatedInterfaceSection<'_>,
     strings: &[Arc<str>],
     budget: &mut DecodeBudget,
-) -> Result<Vec<ExportedLookupEdge>, InterfaceValidationError> {
+) -> Result<Vec<InterfaceReExport>, InterfaceValidationError> {
     let context = section_context(section);
 
     let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut exports = budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
+    let mut re_exports = budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
@@ -354,8 +354,6 @@ pub(crate) fn decode_exports(
         let owner = InterfaceSymbolId::new(read_number(&mut reader, record_context, InterfaceValidationField::Owner)?);
 
         let name = symbol_name(read_string(&mut reader, strings, record_context)?, record_context)?;
-
-        let kind: ExportedLookupKind = read_tag(&mut reader, record_context, InterfaceValidationField::SymbolKind)?;
 
         let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
@@ -392,14 +390,14 @@ pub(crate) fn decode_exports(
             }
         };
 
-        exports.push(ExportedLookupEdge::new(owner, name, kind, target, visibility));
+        re_exports.push(InterfaceReExport::new(owner, name, target, visibility));
     }
 
     reader
         .finish()
         .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
-    Ok(exports)
+    Ok(re_exports)
 }
 
 pub(super) fn read_string<'a>(

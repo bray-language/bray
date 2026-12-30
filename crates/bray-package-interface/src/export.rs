@@ -4,7 +4,7 @@ mod surface;
 
 pub use encoding::encode_package_interface;
 pub use model::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    PackageInterfaceExportBuildError, PackageInterfaceExportBundle, PackageInterfaceExportSurfaceError,
+    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportBuildError,
+    PackageInterfaceExportBundle, PackageInterfaceExportSurfaceError, ReExportInput,
 };
 pub use surface::build_package_interface_surface;

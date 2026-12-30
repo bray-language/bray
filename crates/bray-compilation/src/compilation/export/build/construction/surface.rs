@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{NameAccess, SymbolQueryProvider};
 use bray_package_interface::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
-    SymbolRelationshipKind,
+    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ReExportInput, SymbolRelationshipKind,
 };
 use bray_symbols::{
     AnySymbolId, ExternalSymbolKey, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, SymbolKeyData, SymbolKind,
@@ -16,7 +15,7 @@ use crate::compilation::Compilation;
 pub(in crate::compilation::export::build) struct ExportIdentitySurface {
     pub(in crate::compilation::export::build) symbols: Vec<ExportSymbolInput>,
     pub(in crate::compilation::export::build) relationships: Vec<ExportRelationshipInput>,
-    pub(in crate::compilation::export::build) exports: Vec<ExportLookupInput>,
+    pub(in crate::compilation::export::build) re_exports: Vec<ReExportInput>,
     pub(in crate::compilation::export::build) selected: BTreeSet<AnySymbolId>,
     pub(in crate::compilation::export::build) keys: BTreeMap<AnySymbolId, ExternalSymbolKey>,
 }
@@ -102,11 +101,9 @@ pub(in crate::compilation::export::build) fn build_identity_surface(
 
     relationships.extend(source_overload_relationships(compilation, graph, &selected, &keys)?);
 
-    let mut exports = direct_exports(graph, &selected, &keys)?;
+    let re_exports = compilation.module_re_exports(&module_keys(graph, &keys)?, &keys, dependencies)?;
 
-    exports.extend(compilation.module_re_exports(&module_keys(graph, &keys)?, &keys, dependencies)?);
-
-    Ok(ExportIdentitySurface { symbols, relationships, exports, selected, keys })
+    Ok(ExportIdentitySurface { symbols, relationships, re_exports, selected, keys })
 }
 
 fn source_overload_relationships(
@@ -570,51 +567,6 @@ fn with_field_properties(
     }
 }
 
-fn direct_exports(
-    graph: &bray_symbols::SymbolGraph,
-    selected: &BTreeSet<AnySymbolId>,
-    keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
-) -> Result<Vec<ExportLookupInput>, PackageInterfaceExportError> {
-    selected
-        .iter()
-        .copied()
-        .filter_map(|symbol| {
-            let owner = graph.containing_symbol(symbol)?;
-
-            if owner.kind() != SymbolKind::Module {
-                return None;
-            }
-
-            let member = graph.member_entry(symbol)?;
-
-            Some((owner, member.name().clone(), symbol, member.visibility()))
-        })
-        .map(|(owner, name, symbol, visibility)| {
-            let owner = keys.get(&owner).cloned().unwrap_or_else(|| {
-                panic!(
-                    "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
-                    owner.kind()
-                );
-            });
-
-            let target = keys.get(&symbol).cloned().unwrap_or_else(|| {
-                panic!(
-                    "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
-                    symbol.kind()
-                );
-            });
-
-            Ok(ExportLookupInput::new(
-                owner,
-                name,
-                ExportedLookupKind::Direct,
-                ExportSymbolReferenceInput::Local(target),
-                visibility,
-            ))
-        })
-        .collect()
-}
-
 fn module_keys(
     graph: &bray_symbols::SymbolGraph,
     keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
@@ -642,12 +594,12 @@ impl Compilation {
         module_keys: &BTreeMap<ModuleSymbolId, ExternalSymbolKey>,
         keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
         dependencies: &[bray_package_interface::InterfaceDependency],
-    ) -> Result<Vec<ExportLookupInput>, PackageInterfaceExportError> {
+    ) -> Result<Vec<ReExportInput>, PackageInterfaceExportError> {
         let semantics = self
             .binding_context(&self.state.cancellation)
             .map_err(super::super::super::fact_query_export_error)?;
 
-        let mut exports = Vec::new();
+        let mut re_exports = Vec::new();
 
         for (module, owner_key) in module_keys {
             let surface = semantics
@@ -666,17 +618,16 @@ impl Compilation {
                     self.imported_re_export_target(&semantics, edge.target(), dependencies)?
                 };
 
-                exports.push(ExportLookupInput::new(
+                re_exports.push(ReExportInput::new(
                     owner_key.clone(),
                     edge.name().clone(),
-                    ExportedLookupKind::ReExport,
                     target,
                     edge.visibility(),
                 ));
             }
         }
 
-        Ok(exports)
+        Ok(re_exports)
     }
 
     fn imported_re_export_target(

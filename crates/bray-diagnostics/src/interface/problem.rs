@@ -470,9 +470,9 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     SurfaceInvalidRelationship(DiagnosticInterfaceRelationship),
     /// Two relationships occupy the same owner-relative position.
     SurfaceDuplicateRelationshipPosition(DiagnosticInterfaceRelationship),
-    /// An exported lookup owner is outside the identity table.
+    /// The module of a re-export is outside the identity table.
     SurfaceExportOwnerOutOfBounds(u32),
-    /// A symbol that cannot own exported lookups does so.
+    /// A symbol that isn't a module re-exports a declaration.
     SurfaceInvalidExportOwner(u32),
     /// A local export target is outside the identity table.
     SurfaceExportTargetOutOfBounds(u32),
@@ -480,20 +480,11 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     SurfaceDependencyOutOfBounds(u32),
     /// A dependency target key belongs to another package.
     SurfaceDependencyKeyPackageMismatch(u32),
-    /// A direct export targets a declaration outside its owner.
-    SurfaceInvalidDirectExportTarget(u32),
-    /// A direct lookup disagrees with the declaration's public/internal accessibility.
-    SurfaceDirectExportVisibilityMismatch {
-        /// Ordinary declaration name.
-        name: crate::DiagnosticName,
-        /// Whether the declaration is public.
-        expected_public: bool,
-        /// Whether the direct lookup is public.
-        actual_public: bool,
-    },
-    /// Two export edges project the same name from one owner.
+    /// A symbol re-exports a built-in declaration.
+    SurfaceCompilerKnownReExport(u32),
+    /// Two re-exports of one module have the same name.
     SurfaceDuplicateExportName {
-        /// Exporting package or module record.
+        /// Exporting module record.
         owner: u32,
         /// Duplicate projected name.
         name: crate::DiagnosticName,

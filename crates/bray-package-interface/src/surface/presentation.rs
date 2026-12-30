@@ -53,15 +53,8 @@ pub fn diagnostic_surface_problem(error: &PackageInterfaceSurfaceBuildError) -> 
         PackageInterfaceSurfaceBuildError::DependencyKeyPackageMismatch(dependency) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceDependencyKeyPackageMismatch(dependency.raw())
         }
-        PackageInterfaceSurfaceBuildError::InvalidDirectExportTarget(target) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidDirectExportTarget(target.raw())
-        }
-        PackageInterfaceSurfaceBuildError::DirectExportVisibilityMismatch { name, expected, actual } => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-                name: bray_diagnostics::DiagnosticName::of(name),
-                expected_public: expected.is_public(),
-                actual_public: actual.is_public(),
-            }
+        PackageInterfaceSurfaceBuildError::CompilerKnownReExport(owner) => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceCompilerKnownReExport(owner.raw())
         }
         PackageInterfaceSurfaceBuildError::DuplicateExportName { owner, name } => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateExportName {

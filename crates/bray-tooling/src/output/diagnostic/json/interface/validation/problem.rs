@@ -221,23 +221,9 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
             "surface_dependency_key_package_mismatch",
             [problem_count("dependency", *dependency)],
         ),
-        Problem::SurfaceInvalidDirectExportTarget(target) => {
-            problem("surface_invalid_direct_export_target", [problem_count("target", *target)])
+        Problem::SurfaceCompilerKnownReExport(owner) => {
+            problem("surface_compiler_known_re_export", [problem_count("owner", *owner)])
         }
-        Problem::SurfaceDirectExportVisibilityMismatch { name, expected_public, actual_public } => problem(
-            "surface_direct_export_visibility_mismatch",
-            [
-                problem_text("name", name.as_str()),
-                DiagnosticProblemFieldJson {
-                    name: "expected_public",
-                    value: DiagnosticProblemFieldValueJson::Boolean(*expected_public),
-                },
-                DiagnosticProblemFieldJson {
-                    name: "actual_public",
-                    value: DiagnosticProblemFieldValueJson::Boolean(*actual_public),
-                },
-            ],
-        ),
         Problem::SurfaceDuplicateExportName { owner, name } => problem(
             "surface_duplicate_export_name",
             [
@@ -381,36 +367,5 @@ fn semantic_content_problem_json(value: &bray_diagnostics::DiagnosticSemanticCon
             "semantic_content_capacity_exhausted",
             [problem_text("value_kind", value_kind.as_str())],
         ),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::interface_symbol_graph_problem_json;
-    use bray_diagnostics::DiagnosticInterfaceSymbolGraphProblem;
-
-    #[test]
-    fn visibility_mismatches_retain_their_name_and_both_boolean_values_in_json() {
-        let value = interface_symbol_graph_problem_json(
-            &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-                name: bray_testing::diagnostic_name("Widget"),
-                expected_public: true,
-                actual_public: false,
-            },
-        );
-
-        let value = serde_json::to_value(value).expect("fixture JSON must serialize");
-
-        assert_eq!(
-            value,
-            serde_json::json!({
-                "reason": "surface_direct_export_visibility_mismatch",
-                "context": [
-                    {"name": "name", "value": {"kind": "text", "value": "Widget"}},
-                    {"name": "expected_public", "value": {"kind": "boolean", "value": true}},
-                    {"name": "actual_public", "value": {"kind": "boolean", "value": false}}
-                ]
-            })
-        );
     }
 }

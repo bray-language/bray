@@ -46,13 +46,13 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         }
         Problem::InvalidLookupOwner { owner, kind } => {
             format!(
-                "{} symbol {owner} cannot own an exported name lookup",
+                "{} symbol {owner} cannot re-export declarations",
                 format_english_interface_symbol_kind(*kind)
             )
         }
         Problem::DuplicateLookupName { owner, name } => {
             format!(
-                "lookup owner {owner} exports name {} more than once",
+                "module {owner} re-exports name {}, which it already declares or re-exports",
                 format_english_quoted_text(name.as_str())
             )
         }
@@ -94,44 +94,26 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             relationship.ordinal(),
         ),
         Problem::SurfaceExportOwnerOutOfBounds(owner) => {
-            format!("exported lookup references missing owner record {owner}")
+            format!("re-export belongs to missing module record {owner}")
         }
         Problem::SurfaceInvalidExportOwner(owner) => {
-            format!("symbol record {owner} cannot own exported lookups")
+            format!("symbol record {owner} is not a module and cannot re-export declarations")
         }
         Problem::SurfaceExportTargetOutOfBounds(target) => {
-            format!("exported lookup references missing target record {target}")
+            format!("re-export references missing target record {target}")
         }
         Problem::SurfaceDependencyOutOfBounds(dependency) => {
-            format!("exported lookup references missing dependency slot {dependency}")
+            format!("re-export references missing dependency slot {dependency}")
         }
         Problem::SurfaceDependencyKeyPackageMismatch(dependency) => {
-            format!("exported lookup dependency slot {dependency} has a key from another package")
+            format!("re-export dependency slot {dependency} has a key from another package")
         }
-        Problem::SurfaceInvalidDirectExportTarget(target) => {
-            format!("direct export target record {target} is not contained by its export owner")
-        }
-        Problem::SurfaceDirectExportVisibilityMismatch { name, expected_public, actual_public } => {
-            let expected = if *expected_public {
-                "public"
-            } else {
-                "internal"
-            };
-
-            let actual = if *actual_public {
-                "public"
-            } else {
-                "internal"
-            };
-
-            format!(
-                "compiled declaration {} is {expected}, but its lookup is {actual}",
-                format_english_quoted_text(name.as_str())
-            )
+        Problem::SurfaceCompilerKnownReExport(owner) => {
+            format!("symbol record {owner} re-exports a built-in declaration")
         }
         Problem::SurfaceDuplicateExportName { owner, name } => {
             format!(
-                "lookup owner {owner} exports name {} more than once",
+                "module {owner} re-exports name {}, which it already declares or re-exports",
                 format_english_quoted_text(name.as_str())
             )
         }
@@ -424,32 +406,5 @@ pub(crate) const fn format_english_interface_symbol_kind(
         Kind::AnonymousCallable => "anonymous callable",
         Kind::AnonymousCallableParameter => "anonymous-callable parameter",
         Kind::PostconditionResult => "postcondition result",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::format_english_interface_symbol_graph_problem;
-    use bray_diagnostics::DiagnosticInterfaceSymbolGraphProblem;
-
-    #[test]
-    fn direct_visibility_mismatch_names_the_declaration_and_both_accessibilities() {
-        for (expected_public, actual_public, expected, actual) in [
-            (true, false, "public", "internal"),
-            (false, true, "internal", "public"),
-        ] {
-            let text = format_english_interface_symbol_graph_problem(
-                &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-                    name: crate::test_support::name("Widget"),
-                    expected_public,
-                    actual_public,
-                },
-            );
-
-            assert_eq!(
-                text,
-                format!("compiled declaration 'Widget' is {expected}, but its lookup is {actual}")
-            );
-        }
     }
 }

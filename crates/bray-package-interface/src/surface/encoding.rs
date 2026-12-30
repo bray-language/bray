@@ -26,7 +26,7 @@ pub(crate) fn encode_surface(surface: &PackageInterfaceSurface) -> Vec<EncodedSu
         encode_dependencies(surface, &strings),
         encode_symbols(surface, &strings),
         encode_relationships(surface),
-        encode_exports(surface, &strings),
+        encode_re_exports(surface, &strings),
     ]
 }
 
@@ -50,7 +50,7 @@ impl StringEncoder {
             collect_key_strings(symbol.key(), &mut values);
         }
 
-        for edge in surface.exports() {
+        for edge in surface.re_exports() {
             values.insert(edge.name().as_str().to_owned());
 
             match edge.target() {
@@ -245,13 +245,12 @@ fn encode_relationships(surface: &PackageInterfaceSurface) -> EncodedSurfaceSect
     )
 }
 
-fn encode_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
+fn encode_re_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
     let mut encoder = WireEncoder::new();
 
-    for edge in surface.exports() {
+    for edge in surface.re_exports() {
         encoder.write_number(edge.owner().raw());
         encoder.write_number(strings.id(edge.name().as_str()));
-        encoder.write_number(edge.kind().to_wire());
         encoder.write_number(edge.visibility().to_wire());
 
         match edge.target() {
@@ -271,11 +270,7 @@ fn encode_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
         }
     }
 
-    encoded_section(
-        InterfaceSectionTag::ExportedLookup,
-        checked_u64(surface.exports().len()),
-        encoder,
-    )
+    encoded_section(InterfaceSectionTag::ReExports, checked_u64(surface.re_exports().len()), encoder)
 }
 
 fn collect_compiler_known_key_strings(key: &SymbolKey, values: &mut BTreeSet<String>) {
@@ -376,8 +371,8 @@ mod tests {
     use crate::surface::decoding::{IdentitySections, decode_sections};
     use crate::test_support::{UNKNOWN_TAG, package_version};
     use crate::{
-        DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash, InterfaceDependency,
-        InterfaceProductIdentity, InterfaceProductKind, InterfaceSectionTag, InterfaceSymbolReference,
+        DependencyInterfaceId, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity,
+        InterfaceProductKind, InterfaceReExport, InterfaceSectionTag, InterfaceSymbolReference,
         InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceIdentity, PackageInterfaceSurface,
         SymbolRelationship, SymbolRelationshipKind, ValidatedInterfaceSection,
     };
@@ -389,24 +384,13 @@ mod tests {
         let decoded = decode(&sections, InterfaceValidationLimits::default());
 
         assert_eq!(decoded, Ok(surface.clone()));
-
-        assert_eq!(
-            decoded
-                .as_ref()
-                .ok()
-                .and_then(|surface| surface.exported_lookup(InterfaceSymbolId::new(1), "dep_run"))
-                .map(ExportedLookupEdge::target),
-            surface
-                .exported_lookup(InterfaceSymbolId::new(1), "dep_run")
-                .map(ExportedLookupEdge::target)
-        );
     }
 
     #[test]
     fn unknown_declaration_and_lookup_visibility_tags_are_rejected() {
         for (tag, position) in [
             (InterfaceSectionTag::SymbolIdentities, 1),
-            (InterfaceSectionTag::ExportedLookup, 3),
+            (InterfaceSectionTag::ReExports, 2),
         ] {
             let mut sections = encode_surface(&surface(false));
 
@@ -431,29 +415,6 @@ mod tests {
     }
 
     #[test]
-    fn direct_lookup_cannot_change_its_declarations_visibility() {
-        let mut sections = encode_surface(&surface(false));
-
-        let section = sections
-            .iter_mut()
-            .find(|section| section.tag == InterfaceSectionTag::ExportedLookup)
-            .expect("fixture lookup must find its expected value");
-
-        // Canonical name order places the direct Widget edge first.
-        section.payload[3] = 2;
-
-        assert!(matches!(
-            decode(&sections, InterfaceValidationLimits::default()),
-            Err(InterfaceValidationError::SurfaceBuild { cause })
-                if matches!(cause.as_ref(), crate::PackageInterfaceSurfaceBuildError::DirectExportVisibilityMismatch {
-                    expected: bray_symbols::MemberVisibility::Public,
-                    actual: bray_symbols::MemberVisibility::Internal,
-                    ..
-                })
-        ));
-    }
-
-    #[test]
     fn canonical_encoding_is_stable_for_reordered_collections() {
         let first = encode_surface(&surface(false));
         let second = encode_surface(&surface(true));
@@ -465,14 +426,14 @@ mod tests {
     fn malformed_export_references_and_string_limits_are_rejected() {
         let mut sections = encode_surface(&surface(false));
 
-        let Some(exports) = sections
+        let Some(re_exports) = sections
             .iter_mut()
-            .find(|section| section.tag == InterfaceSectionTag::ExportedLookup)
+            .find(|section| section.tag == InterfaceSectionTag::ReExports)
         else {
             panic!("export section must be encoded");
         };
 
-        exports.payload[5] = UNKNOWN_TAG;
+        re_exports.payload[4] = UNKNOWN_TAG;
 
         assert!(matches!(
             decode(&sections, InterfaceValidationLimits::default()),
@@ -603,18 +564,16 @@ mod tests {
         let dependency_key = dependency_function_key();
         let dependency = DependencyInterfaceId::new(u32::from(reverse));
 
-        let mut exports = vec![
-            ExportedLookupEdge::new(
+        let mut re_exports = vec![
+            InterfaceReExport::new(
                 InterfaceSymbolId::new(1),
                 symbol_name("dep_run"),
-                ExportedLookupKind::ReExport,
                 InterfaceSymbolReference::Dependency { dependency, key: dependency_key },
                 bray_symbols::MemberVisibility::Internal,
             ),
-            ExportedLookupEdge::new(
+            InterfaceReExport::new(
                 InterfaceSymbolId::new(1),
-                symbol_name("Widget"),
-                ExportedLookupKind::Direct,
+                symbol_name("Gadget"),
                 InterfaceSymbolReference::Local(InterfaceSymbolId::new(2)),
                 bray_symbols::MemberVisibility::Public,
             ),
@@ -623,10 +582,10 @@ mod tests {
         if reverse {
             dependencies.reverse();
             relationships.reverse();
-            exports.reverse();
+            re_exports.reverse();
         }
 
-        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports) {
+        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, re_exports) {
             Ok(surface) => surface,
             Err(error) => panic!("test surface must be valid: {error:?}"),
         }
@@ -708,7 +667,7 @@ mod tests {
                 dependencies: view(InterfaceSectionTag::Dependencies),
                 symbols: view(InterfaceSectionTag::SymbolIdentities),
                 relationships: view(InterfaceSectionTag::Relationships),
-                exports: view(InterfaceSectionTag::ExportedLookup),
+                re_exports: view(InterfaceSectionTag::ReExports),
             },
             limits,
         )

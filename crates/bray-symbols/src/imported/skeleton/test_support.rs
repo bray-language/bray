@@ -1,5 +1,5 @@
 use crate::{
-    ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedPackageIdentitySurface,
+    ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedReExport,
     ImportedSymbolIdentityInput, ImportedSymbolSkeletonInput, InterfaceSymbolId, ModulePathKey, PackageIdentity,
     SymbolKind, SymbolName, SymbolRelationship, SymbolRelationshipKind,
 };
@@ -215,15 +215,24 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         0,
     ));
 
-    let lookups = [ImportedLookupEdge::new(
-        exporting_module_id,
-        symbol_name(spec.lookup_name),
-        crate::ImportedSemanticAddress::new(ImportedInterfaceId::new(interface), declaration_id),
-        crate::MemberVisibility::Public,
-    )];
+    // A module finds its own declarations without an entry.
+    let is_re_export = exporting_module_id != defining_module_id || spec.lookup_name != spec.declaration_name;
 
-    let input =
-        ImportedSymbolSkeletonInput::new(ImportedInterfaceId::new(interface), symbols, relationships.into(), lookups);
+    let re_exports = is_re_export.then(|| {
+        ImportedReExport::new(
+            exporting_module_id,
+            symbol_name(spec.lookup_name),
+            crate::ImportedSemanticAddress::new(ImportedInterfaceId::new(interface), declaration_id),
+            crate::MemberVisibility::Public,
+        )
+    });
+
+    let input = ImportedSymbolSkeletonInput::new(
+        ImportedInterfaceId::new(interface),
+        symbols,
+        relationships.into(),
+        re_exports,
+    );
 
     LookupInputFixture { input, declaration_key }
 }

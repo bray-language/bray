@@ -11,7 +11,7 @@ use crate::{
     UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
 };
 
-pub(super) type ImportedLookups = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
+pub(super) type ImportedReExports = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
 
 /// The symbols of each interface, in the order of their interface-local IDs.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
@@ -43,7 +43,7 @@ macro_rules! define_imported_symbol_skeleton {
             /// All symbols with their keys, in key order.
             pub(crate) external_index: Box<[(ExternalSymbolKey, AnySymbolId)]>,
             pub(crate) local_index: LocalSymbolIndex,
-            pub(crate) lookups: ImportedLookups,
+            pub(crate) re_exports: ImportedReExports,
             pub(crate) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
             pub(crate) module_paths:
                 BTreeMap<PackageSymbolId, BTreeMap<crate::ModulePathKey, ModuleSymbolId>>,
@@ -176,7 +176,7 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 module: ModuleSymbolId,
             ) -> impl Iterator<Item = (AnySymbolId, MemberVisibility)> {
-                self.lookups.get(&module.into()).into_iter().flat_map(BTreeMap::values).copied()
+                self.re_exports.get(&module.into()).into_iter().flat_map(BTreeMap::values).copied()
             }
 
             /// Resolves an imported name through the caller's accessibility policy.
@@ -186,7 +186,7 @@ macro_rules! define_imported_symbol_skeleton {
                 name: &str,
                 mut is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
             ) -> MemberLookupResult<AnySymbolId> {
-                if let Some((target, visibility)) = self.lookups.get(&owner)
+                if let Some((target, visibility)) = self.re_exports.get(&owner)
                     .and_then(|index| index.get(name))
                 {
                     return if is_accessible(*target, *visibility) {
