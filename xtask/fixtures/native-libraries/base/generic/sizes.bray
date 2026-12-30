@@ -294,3 +294,36 @@ func weights<T>() -> usize
 
     return T(Weighed).UNIT * 100 + weight_of(&text) * 10 + viewed_weight(&text);
 }
+
+trait Priced
+{
+    const PRICE: usize;
+}
+
+struct Packed<T>
+    with(T: Measured)
+{
+    item: T;
+}
+
+impl PackedPrice = Packed<T>(Priced)
+    with(T: Measured)
+{
+    const PRICE: usize = T(Measured).SIZE;
+}
+
+static CURRENT_PRICE<T>: usize
+    with(T: Priced) = T(Priced).PRICE;
+
+func current_price<T>() -> usize
+    with(T: Priced)
+{
+    return CURRENT_PRICE<T>;
+}
+
+// `Packed<T>` and `Packed<Text>` can use different sizes of one type, so each has a static of its own.
+func packed_prices<T>() -> usize
+    with(T: Measured)
+{
+    return current_price<Packed<T>>() * 10 + current_price<Packed<Text>>();
+}
