@@ -55,6 +55,10 @@ pub(crate) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> Exe
 
 /// Returns the part of a value that another value is, whatever else has changed in either of them.
 pub(crate) fn part_within(holder: &ExecutionCondition, value: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
+    if !holder.may_contain(root_of(value)) {
+        return None;
+    }
+
     let (base, parts) = overlay(holder);
 
     if base == overlay(value).0 {
@@ -86,6 +90,14 @@ pub(crate) fn part_within(holder: &ExecutionCondition, value: &ExecutionConditio
             Some(path)
         })
         .or_else(|| part_within(replaced_value(holder)?, value))
+}
+
+/// Returns the value that a value is a part of, or the value itself, without the changes of its parts.
+fn root_of(value: &ExecutionCondition) -> &ExecutionCondition {
+    match value.kind() {
+        ExecutionConditionKind::Projection(_, whole) => root_of(whole),
+        _ => overlay(value).0,
+    }
 }
 
 /// Returns the value that replaced the value inside a nullable, when the term is the value inside such a nullable.
