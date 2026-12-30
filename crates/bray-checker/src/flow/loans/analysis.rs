@@ -4,7 +4,7 @@ use bray_ir::{
     MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
     MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{ExecutionProperty, TypeData};
+use bray_symbols::{ExecutionProperty, TypeData, TypeId};
 
 use super::super::dataflow::ForwardAnalysis;
 use super::super::dense::DenseSet;
@@ -482,6 +482,10 @@ impl<'body> LoanAnalysis<'body> {
                 stores_behind: declared.as_ref().is_none_or(|declared| declared.stores_behind(position)),
                 moves_whole: declared.as_ref().is_some_and(|declared| declared.moves_whole(position)),
                 closed: declared.as_ref().map(|declared| declared.closed(position)).unwrap_or_default(),
+                // A raw pointer that the code stores there keeps nothing borrowed.
+                raw_target: self
+                    .raw_target(argument.value())
+                    .filter(|target| self.loans.carries_references(*target)),
             }
         });
 
@@ -556,6 +560,7 @@ impl<'body> LoanAnalysis<'body> {
                 stores_behind: declared.stores_behind(position),
                 moves_whole: declared.moves_whole(position),
                 closed: declared.closed(position),
+                raw_target: self.raw_target(operand).filter(|target| self.loans.carries_borrows(*target)),
             });
 
             let mut given =
@@ -597,6 +602,7 @@ impl<'body> LoanAnalysis<'body> {
                             stores_behind: true,
                             moves_whole: false,
                             closed: ClosedStorage::default(),
+                            raw_target: self.raw_target(operand).filter(|target| self.loans.carries_borrows(*target)),
                         }
                     });
 
@@ -624,6 +630,11 @@ impl<'body> LoanAnalysis<'body> {
         }
 
         Held { own: given.result, inside: given.result_leads_to }
+    }
+
+    /// Returns the type of the values that an operand addresses, when it is a raw pointer.
+    fn raw_target(&self, operand: &MirOperand) -> Option<TypeId> {
+        (self.loans.rules.raw_pointer_target)(self.loans.given_type(self.unit, operand)?)
     }
 
     fn apply_effects(

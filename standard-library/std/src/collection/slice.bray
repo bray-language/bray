@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-/// Reaches the elements of a slice without a panic for a position that it doesn't have.
+/// Reaches and exchanges the elements of a slice.
 trait SliceElements
 {
     type Element;
@@ -16,6 +16,11 @@ trait SliceElements
 
     /// Returns the element at `index` for a change, or `none` when no element has that index.
     mut func get_mut(pos index: usize) -> (&mut Element)?;
+
+    /// Exchanges two elements.
+    ///
+    /// Panics when no element has one of the indexes.
+    mut func swap(pos left: usize, pos right: usize);
 }
 
 impl SliceElementAccess = [T](SliceElements)
@@ -55,5 +60,10 @@ impl SliceElementAccess = [T](SliceElements)
         }
 
         return &mut self[index];
+    }
+
+    mut func swap(pos left: usize, pos right: usize)
+    {
+        internal std.memory.swap_elements<T>(&mut self, left = left, right = right);
     }
 }

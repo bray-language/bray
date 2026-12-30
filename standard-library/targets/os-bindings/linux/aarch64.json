@@ -21,6 +21,7 @@
           "linux/futex.h",
           "linux/version.h",
           "pthread.h",
+          "sched.h",
           "signal.h",
           "spawn.h",
           "stdio.h",

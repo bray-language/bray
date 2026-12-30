@@ -3,7 +3,6 @@ trusted module std.fs;
 using std.bytes;
 using std.collection;
 using std.io;
-using std.memory;
 using std.order;
 using std.path;
 
@@ -100,7 +99,7 @@ impl EntriesByNameOrderedSequence = EntriesByName(std.order.OrderedSequence)
 
     mut func swap_indices(pos left: usize, pos right: usize)
     {
-        internal std.memory.swap_elements<DirectoryEntry>(self.entries, left = left, right = right);
+        self.entries.swap(left, right);
     }
 }
 

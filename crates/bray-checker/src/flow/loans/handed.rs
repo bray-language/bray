@@ -1,5 +1,5 @@
 use bray_ir::{MirOperand, MirOperationId};
-use bray_symbols::TypeData;
+use bray_symbols::{TypeData, TypeId};
 
 use super::super::dense::DenseSet;
 use super::super::writes::WriteSet;
@@ -30,6 +30,8 @@ pub(super) struct HandedInput<'operand> {
     pub(super) moves_whole: bool,
     /// Where in the input the code stores no borrow that was already inside another value that it is lent.
     pub(super) closed: ClosedStorage,
+    /// The type of the values that the input addresses, when it is a raw pointer and the code can store a borrow in them.
+    pub(super) raw_target: Option<TypeId>,
 }
 
 /// The loans that other code gets from the body.
@@ -82,6 +84,9 @@ struct HandedOver {
     stores_named: bool,
     /// The loans through which the callee may store a borrow in what the input leads to.
     changed: DenseSet<LoanId>,
+    /// What lies behind the input when it is a raw pointer to a value that the callee can store a borrow in. Trusted code
+    /// answers for how long a borrow lasts that it stores there.
+    behind_address: Option<DenseSet<LoanId>>,
 }
 
 impl HandedOver {
@@ -173,6 +178,7 @@ impl LoanAnalysis<'_> {
                 leads_to_result
             });
 
+            let behind_address = input.raw_target.map(|_| passed_on.clone());
             let mut stored = None;
 
             match borrows {
@@ -257,8 +263,11 @@ impl LoanAnalysis<'_> {
                 _ => (ty, own.clone()),
             };
 
-            let changed = if !leads_to_borrows(changed_type) || writes.is_some_and(|writes| !writes.includes(position))
-            {
+            let changed = if writes.is_some_and(|writes| !writes.includes(position)) {
+                self.nothing().own
+            } else if input.raw_target.is_some() {
+                state.directly_changeable(self.loans, &own)
+            } else if !leads_to_borrows(changed_type) {
                 self.nothing().own
             } else if stores_behind_target(changed_type) {
                 state.changeable(
@@ -298,12 +307,13 @@ impl LoanAnalysis<'_> {
                 passed_on: stored.unwrap_or(passed_on),
                 several,
                 changed,
+                behind_address,
                 stores_named: match written_parts {
                     // The code can also put another borrow in the part itself.
                     Some(written) => written
                         .iter()
                         .any(|part| names_borrows(part.place.ty()) || stores_named(part.place.ty())),
-                    None => stores_named(changed_type),
+                    None => stores_named(changed_type) || input.raw_target.is_some_and(names_borrows),
                 },
             });
         }
@@ -376,7 +386,9 @@ impl LoanState {
                 .changed
                 .iter()
                 .filter(|loan| loans.loan(*loan).carries_borrows())
-                .filter(|loan| into.stores_behind || into.is_lent && into.own.contains(*loan))
+                .filter(|loan| {
+                    into.behind_address.is_some() || into.stores_behind || into.is_lent && into.own.contains(*loan)
+                })
                 .map(|loan| (loan, self.borrows_around(loans, loan)))
                 .collect::<Vec<_>>();
 
@@ -385,7 +397,13 @@ impl LoanState {
             }
 
             for (source, from) in inputs.iter().enumerate() {
-                let mut passed_on = loans.taken_in(&from.passed_on, into.stores_named);
+                // An address keeps nothing borrowed in raw memory. What lies behind it can still get there.
+                let source_loans = match &from.behind_address {
+                    Some(behind) if into.behind_address.is_some() => behind,
+                    _ => &from.passed_on,
+                };
+
+                let mut passed_on = loans.taken_in(source_loans, into.stores_named);
 
                 // A condition about one of several borrows in an input doesn't say what happened to the others.
                 if !from.holds_several
@@ -440,6 +458,12 @@ impl LoanState {
                             && into.is_closed(written)
                             && !(from.stores_lent && from.own.contains(loan))
                         {
+                            continue;
+                        }
+
+                        if into.behind_address.is_some() {
+                            stored.push((written, loan));
+
                             continue;
                         }
 

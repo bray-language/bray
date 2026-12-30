@@ -144,6 +144,11 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
         name: String,
         value: String,
     },
+    BorrowExpression {
+        borrow: Option<&'static str>,
+        value: String,
+        part: &'static str,
+    },
 }
 
 impl DiagnosticArgValueJson {
@@ -335,6 +340,11 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::NamedArgument { name, value } => Self::NamedArgument {
                 name: name.as_str().to_owned(),
                 value: value.structured_output_source().to_owned(),
+            },
+            DiagnosticArgValue::BorrowExpression(expression) => Self::BorrowExpression {
+                borrow: expression.borrow.map(bray_diagnostics::DiagnosticBorrowKind::as_str),
+                value: expression.value.structured_output_source().to_owned(),
+                part: expression.part.as_str(),
             },
             DiagnosticArgValue::PatternUnreachability(reason) => Self::PatternUnreachability(reason.as_str()),
         }

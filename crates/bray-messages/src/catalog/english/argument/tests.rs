@@ -121,6 +121,35 @@ fn source_locations_format_as_line_column_ranges() {
 }
 
 #[test]
+fn imported_candidates_show_the_path_that_source_uses() {
+    let candidate = DiagnosticSelectionCandidate::new(
+        DiagnosticSelectionCandidateIdentity::Declaration(DiagnosticInterfaceSymbolIdentity::Declaration {
+            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
+                owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
+                    owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example"))),
+                    path: ["example", "math"].map(crate::test_support::name).into(),
+                }),
+                kind: DiagnosticInterfaceSymbolKind::Struct,
+                identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("Vector")),
+            }),
+            kind: DiagnosticInterfaceSymbolKind::TypeCallableMember,
+            identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
+        }),
+        DiagnosticSelectionCandidateSignature::Callable {
+            parameter_types: Box::new([DiagnosticType::I32]),
+            result_type: DiagnosticType::I32,
+        },
+    );
+
+    assert_eq!(
+        format_value(&DiagnosticArgValue::SelectionCandidates(DiagnosticSelectionCandidates::new([
+            candidate
+        ]))),
+        "example.math.Vector.sum with signature (i32) -> i32"
+    );
+}
+
+#[test]
 fn imported_candidates_show_their_name_without_the_number_of_their_owner() {
     let candidate = DiagnosticSelectionCandidate::new(
         DiagnosticSelectionCandidateIdentity::Declaration(DiagnosticInterfaceSymbolIdentity::Declaration {
@@ -144,6 +173,6 @@ fn imported_candidates_show_their_name_without_the_number_of_their_owner() {
         format_value(&DiagnosticArgValue::SelectionCandidates(DiagnosticSelectionCandidates::new([
             candidate
         ]))),
-        "sum (type callable member) with signature (i32) -> i32"
+        "sum (member function) with signature (i32) -> i32"
     );
 }

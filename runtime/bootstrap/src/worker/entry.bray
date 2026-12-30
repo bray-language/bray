@@ -133,7 +133,14 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     core.atomic.store<u32, 2>(&row.startup, 1);
     core.atomic.notify_all<u32>(&row.startup);
 
-    let retired_attachment = trusted run(&local, attachment);
+    let retired_attachment = if row.watches
+    {
+        yield trusted watch(&local, attachment);
+    }
+    else
+    {
+        yield trusted run(&local, attachment);
+    };
 
     // Native context remains bound throughout product and attachment cleanup.
     let status = trusted bray.runtime.bootstrap.host.attachment.finish(retired_attachment);
@@ -141,65 +148,5 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     if status != 0
     {
         trusted core.target.abort();
-    }
-}
-
-trusted internal func run(
-    pos scope: &Scope,
-    pos attachment: bray.runtime.bootstrap.host.attachment.Owner
-) -> bray.runtime.bootstrap.host.attachment.Owner
-    requires(
-        trusted scope_live(owner = &scope.marker),
-        trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment),
-        attachment.status == 0,
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &result), result.status == 0)
-{
-    let row = trusted worker(scope);
-    let pool = &row.pool;
-    let lanes = trusted bray.runtime.bootstrap.execution.worker_lanes(scope);
-
-    let mut next: bray.runtime.bootstrap.scheduler.Observation? = none;
-
-    loop
-    {
-        if let ?ready = next
-        {
-            // A detaching product or the end of the pool can wait for this thread. It then handles that first.
-            let takes = core.atomic.load<u32, 0>(&row.detach) == 0 && !trusted stopping(pool);
-
-            next = trusted bray.runtime.bootstrap.execution.run_worker_task(scope, ready, takes = takes);
-
-            continue;
-        }
-
-        let seen = trusted bray.runtime.bootstrap.scheduler.changes(trusted scheduler_reference(pool), lanes = lanes);
-
-        if core.atomic.load<u32, 0>(&row.detach) != 0 && core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
-        {
-            trusted bray.runtime.bootstrap.host.product.drain_detaching_domains(&attachment);
-        }
-
-        if trusted stopping(pool)
-        {
-            return attachment;
-        }
-
-        next = trusted bray.runtime.bootstrap.execution.take_worker_task(scope);
-
-        if next matches ?_
-        {
-            continue;
-        }
-
-        trusted bray.runtime.bootstrap.scheduler.park_reference(
-            trusted scheduler_reference(pool),
-            lanes = lanes,
-            seen = seen,
-            milliseconds = trusted bray.runtime.bootstrap.execution.worker_wait(scope)
-        );
     }
 }

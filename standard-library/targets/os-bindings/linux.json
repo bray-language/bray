@@ -383,6 +383,38 @@
             "foreign_call",
             "native_thread"
           ]
+        },
+        {
+          "name": "sched_getaffinity",
+          "native": "sched_getaffinity",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "process",
+              "type": "i32",
+              "native_type": "pid_t"
+            },
+            {
+              "name": "size",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "mask",
+              "type": "DataPointer<u64>",
+              "native_type": "cpu_set_t *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "no resource transfer",
+          "initialization": "success initializes the whole mask",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
         }
       ]
     }

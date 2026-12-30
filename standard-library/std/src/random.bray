@@ -172,7 +172,7 @@ struct Generator
         {
             let other: usize = self.next_below(placed + 1);
 
-            internal std.memory.swap_elements<T>(values, left = placed, right = other);
+            values.swap(placed, other);
         }
     }
 

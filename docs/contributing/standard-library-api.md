@@ -40,6 +40,7 @@ stack has no `push_first`, for example.
 | Change a value, and add it first if it is missing | `get_or_insert(key, value)`        | A mutable borrow            |
 | Store or remove                                   | `insert(...)`, `remove(...)`       | Nothing                     |
 | Store or remove, and return the old value         | `replace(...)`, `take(...)`        | The old value, or `none`    |
+| Exchange two elements                             | `swap(left, right)`                | Nothing                     |
 
 - `from` and `append` take everything that a loop can go through and that is known to end. There are no variants for each
   kind of source.

@@ -25,10 +25,12 @@ trusted internal func attach_worker(pos scope: &bray.runtime.bootstrap.worker.Sc
     return failure.stage == 0;
 }
 
-// Expired deadlines can make a task ready, so they come first.
+// Expired deadlines can make a task ready, so they come first. The second result says whether a worker without a task
+// is the front.
 trusted internal func take_worker_task(
-    pos scope: &bray.runtime.bootstrap.worker.Scope
-) -> bray.runtime.bootstrap.scheduler.Observation?
+    pos scope: &bray.runtime.bootstrap.worker.Scope,
+    active: bool
+) -> (bray.runtime.bootstrap.scheduler.Observation?, bool)
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -41,7 +43,36 @@ trusted internal func take_worker_task(
 
     trusted poll_deadlines(owner);
 
-    return trusted acquire_ready(&selected, owner, lanes = (trusted context(&selected)).lanes, within = none);
+    let value = trusted context(&selected);
+
+    return trusted bray.runtime.bootstrap.scheduler.take_work(
+        trusted scheduler_reference(owner),
+        thread = value.thread,
+        lanes = value.lanes,
+        active = active
+    );
+}
+
+trusted internal func resume_worker(pos scope: &bray.runtime.bootstrap.worker.Scope)
+    requires(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
+    ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
+{
+    let selected = trusted worker_current(scope);
+
+    trusted bray.runtime.bootstrap.scheduler.resume_work(
+        trusted scheduler_reference(trusted worker_execution(scope)),
+        thread = (trusted context(&selected)).thread
+    );
+}
+
+trusted internal func poll_worker_deadlines(pos scope: &bray.runtime.bootstrap.worker.Scope)
+    requires(
+        trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
+        trusted bray.runtime.bootstrap.entry.native_entry()
+    )
+    ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
+{
+    trusted poll_deadlines(trusted worker_execution(scope));
 }
 
 // Runs a turn. With `takes`, returns the task that the worker took to run next. Expired deadlines still make their
@@ -72,15 +103,6 @@ trusted internal func run_worker_task(
 }
 
 // Returns how many milliseconds a worker without work may sleep.
-trusted internal func worker_lanes(pos scope: &bray.runtime.bootstrap.worker.Scope) -> u32
-    requires(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
-    ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
-{
-    let selected = trusted worker_current(scope);
-
-    return (trusted context(&selected)).lanes;
-}
-
 trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scope) -> u32
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),

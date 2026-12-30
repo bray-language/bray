@@ -22,11 +22,11 @@ scope StandardRun at std.run {
         surface { internal func propagate_cancellation(); }
     }
 
-    declaration StandardRunBlockingAnnouncement {
-        identity name announce_blocking;
-        implementation BlockingAnnouncement;
+    declaration StandardRunThreadAnnouncement {
+        identity name announce_thread;
+        implementation ThreadAnnouncement;
 
-        surface { internal func announce_blocking(pos blocking: bool); }
+        surface { internal func announce_thread(pos change: u32); }
     }
 }
 

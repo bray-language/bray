@@ -298,6 +298,8 @@ pub enum DiagnosticArgName {
     PatternUnreachability,
     /// An argument written with the name that it needs.
     NamedArgument,
+    /// An expression with the borrow or the `.*` that its place needs.
+    BorrowExpression,
     /// Stable source input category.
     SourceInputKind,
     /// Complete source-input request identity and origin.
@@ -454,6 +456,7 @@ impl DiagnosticArgName {
             Self::PatternCoverage => "pattern_coverage",
             Self::PatternUnreachability => "pattern_unreachability",
             Self::NamedArgument => "named_argument",
+            Self::BorrowExpression => "borrow_expression",
             Self::SourceInputKind => "source_input_kind",
             Self::SourceInput => "source_input",
             Self::TextOffset => "text_offset",
@@ -676,6 +679,8 @@ pub enum DiagnosticArgValue {
     PatternCoverage(crate::DiagnosticPatternCoverage),
     /// Exact reason a match arm or pattern alternative is unreachable.
     PatternUnreachability(crate::DiagnosticPatternUnreachability),
+    /// An expression with the borrow or the `.*` that its place needs.
+    BorrowExpression(crate::DiagnosticBorrowExpression),
     /// An argument written with the name that it needs.
     NamedArgument {
         /// The parameter or field.

@@ -290,9 +290,29 @@ fn format_named_declaration(identity: &DiagnosticInterfaceSymbolIdentity) -> Str
     }
 }
 
+/// Returns the path that source uses for a declaration, when each part of it has a name.
+fn named_path(identity: &DiagnosticInterfaceSymbolIdentity) -> Option<String> {
+    use bray_diagnostics::DiagnosticInterfaceDeclarationIdentity as DeclarationIdentity;
+    use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
+
+    match identity {
+        Identity::Module { path, .. } => Some(super::super::source::join_text(path, ".")),
+        Identity::Declaration {
+            owner, identity: DeclarationIdentity::Name(name), ..
+        } => Some(format!("{}.{name}", named_path(owner)?)),
+        _ => None,
+    }
+}
+
 fn format_selection_declaration_identity(identity: &DiagnosticInterfaceSymbolIdentity) -> String {
     use bray_diagnostics::DiagnosticInterfaceDeclarationIdentity as DeclarationIdentity;
     use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
+
+    if let Identity::Declaration { .. } = identity
+        && let Some(path) = named_path(identity)
+    {
+        return path;
+    }
 
     let is_numbered =
         |owner: &Identity| matches!(owner, Identity::Declaration { identity: DeclarationIdentity::Ordinal(_), .. });

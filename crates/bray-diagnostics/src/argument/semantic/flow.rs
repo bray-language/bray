@@ -70,6 +70,14 @@ impl DiagnosticArg {
         )
     }
 
+    /// Creates an expression with the borrow or the `.*` that its place needs.
+    pub const fn borrow_expression(expression: crate::DiagnosticBorrowExpression) -> Self {
+        Self::new(
+            DiagnosticArgName::BorrowExpression,
+            DiagnosticArgValue::BorrowExpression(expression),
+        )
+    }
+
     /// Creates an exact pattern-unreachability reason.
     pub const fn pattern_unreachability(reason: crate::DiagnosticPatternUnreachability) -> Self {
         Self::new(

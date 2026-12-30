@@ -100,7 +100,6 @@ internal func required_native_text(pos bytes: &[u8]) -> std.path.NativeText
 
 internal module std.process.context_order
 {
-    using std.memory;
     using std.order;
     using std.process;
 
@@ -130,7 +129,7 @@ internal module std.process.context_order
 
         mut func swap_indices(pos left: usize, pos right: usize)
         {
-            internal std.memory.swap_elements<std.process.EnvironmentEntry>(self.entries, left = left, right = right);
+            self.entries.swap(left, right);
         }
     }
 }
