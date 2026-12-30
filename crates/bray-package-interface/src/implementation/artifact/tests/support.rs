@@ -50,7 +50,5 @@ pub(super) fn generic_callable_owner(bundle: &crate::PackageInterfaceExportBundl
 }
 
 pub(super) fn native_digest(bytes: &[u8]) -> NativeContentDigest {
-    NativeContentDigest::new(
-        bray_base::sha256_reader(bytes).unwrap_or_else(|error| panic!("test bytes must hash: {error}")),
-    )
+    NativeContentDigest::new(bray_base::sha256(bytes))
 }

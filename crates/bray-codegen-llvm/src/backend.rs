@@ -903,10 +903,7 @@ mod tests {
 
             let bytes = contribution.content().shared_bytes();
 
-            assert_eq!(
-                unit.digest().bytes(),
-                bray_base::sha256_reader(bytes.as_ref()).expect("fixture contents must have a complete SHA-256 digest")
-            );
+            assert_eq!(unit.digest().bytes(), bray_base::sha256(&bytes));
 
             assert!(
                 unit.summary()

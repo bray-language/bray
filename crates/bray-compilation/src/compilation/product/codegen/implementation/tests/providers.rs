@@ -80,9 +80,7 @@ fn source_authority_selects_native_provider_units_and_flags() {
     .map(|(name, role, library)| {
         let bytes = name.as_bytes();
 
-        let digest = NativeContentDigest::new(
-            bray_base::sha256_reader(bytes).expect("fixture contents must have a complete SHA-256 digest"),
-        );
+        let digest = NativeContentDigest::new(bray_base::sha256(bytes));
 
         let kind = if role.is_some() {
             NativeUnitKind::Object

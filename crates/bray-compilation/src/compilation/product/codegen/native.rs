@@ -23,9 +23,9 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// Selected compatible representations of the actual native dependency set.
 #[derive(Debug)]
 pub(in crate::compilation) struct NativeLibraries {
-    pub(super) resolver: NativeUnitResolver,
-    /// The same units together with those of a runtime, for each runtime that a product selected.
-    with_runtime: Mutex<Vec<Arc<NativeUnitResolver>>>,
+    pub(super) indexes: Vec<NativeArtifactIndex>,
+    /// Finds the units of the packages, and of a runtime after them, for each runtime that a product selected or none.
+    resolvers: Mutex<Vec<Arc<NativeUnitResolver>>>,
     artifacts: Vec<(PackageArtifactInput, PackageImplementationArtifact)>,
 }
 
@@ -465,8 +465,8 @@ impl Compilation {
         }
 
         let libraries = Arc::new(NativeLibraries {
-            resolver: NativeUnitResolver::new(indexes),
-            with_runtime: Mutex::new(Vec::new()),
+            indexes,
+            resolvers: Mutex::new(Vec::new()),
             artifacts,
         });
 
@@ -483,22 +483,23 @@ impl NativeLibraries {
             .is_ok()
     }
 
-    /// Returns the resolver that also knows the units of a runtime. Its artifact follows those of the packages.
-    fn resolver_with_runtime(&self, runtime: &NativeArtifactIndex) -> Arc<NativeUnitResolver> {
-        let mut resolvers = self.with_runtime.lock().expect("runtime resolver mutex poisoned");
+    /// Returns the resolver for the packages and a runtime. The artifact of the runtime follows those of the packages.
+    fn resolver(&self, runtime: Option<&NativeArtifactIndex>) -> Arc<NativeUnitResolver> {
+        let mut resolvers = self.resolvers.lock().expect("native resolver mutex poisoned");
 
-        if let Some(resolver) = resolvers.iter().find(|resolver| {
-            let last = resolver.artifacts().last();
+        let known = resolvers
+            .iter()
+            .find(|resolver| match (resolver.artifacts().get(self.indexes.len()), runtime) {
+                (Some(known), Some(runtime)) => known.is_same_index(runtime),
+                (known, runtime) => known.is_none() && runtime.is_none(),
+            });
 
-            last.is_some_and(|index| index.is_same_index(runtime))
-        }) {
+        if let Some(resolver) = known {
             return Arc::clone(resolver);
         }
 
         // Shared summaries retain the identity of every independent producer.
-        let resolver = Arc::new(NativeUnitResolver::new(
-            self.resolver.artifacts().iter().cloned().chain([runtime.clone()]),
-        ));
+        let resolver = Arc::new(NativeUnitResolver::new(self.indexes.iter().chain(runtime).cloned()));
 
         resolvers.push(Arc::clone(&resolver));
 
@@ -513,8 +514,14 @@ impl NativeLibraries {
         runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
         native_links: &[bray_symbols::NativeLinkRequirement],
     ) -> Result<bray_native_artifact::NativeUnitSelection, NativeProductPlanningError> {
-        let with_runtime = runtime.map(|runtime| self.resolver_with_runtime(runtime.native_index()));
-        let resolver = with_runtime.as_deref().unwrap_or(&self.resolver);
+        let resolver = self.resolver(runtime.map(|runtime| runtime.native_index()));
+
+        // The product itself defines its other statics.
+        let static_demands = static_demands.into_iter().filter(|identity| {
+            resolver
+                .static_artifact(identity)
+                .is_some_and(|artifact| artifact < self.indexes.len())
+        });
 
         let demands = demands
             .into_iter()
@@ -557,7 +564,7 @@ impl NativeLibraries {
                     == bray_standard_library::COMPILER_SUPPORT_PACKAGE_IDENTITY
             })
             .flat_map(|(artifact, _)| {
-                resolver.artifacts()[artifact]
+                self.indexes[artifact]
                     .units()
                     .iter()
                     .map(move |unit| bray_native_artifact::NativeUnitLocation { artifact, digest: unit.digest() })
@@ -578,7 +585,7 @@ impl NativeLibraries {
     }
 
     pub(super) fn unit(&self, location: NativeUnitLocation) -> &bray_native_artifact::NativeUnit {
-        let index = &self.resolver.artifacts()[location.artifact];
+        let index = &self.indexes[location.artifact];
 
         &index.units()[index
             .units()
@@ -596,7 +603,7 @@ impl NativeLibraries {
             for reference in self.unit(location).summary().references() {
                 roles.extend(bray_runtime_interface::RuntimeAbiRole::ALL.into_iter().filter(|role| {
                     role.native_symbol().is_some_and(|name| {
-                        let target = self.resolver.artifacts()[location.artifact].target();
+                        let target = self.indexes[location.artifact].target();
 
                         reference.name().as_str() == target.object_symbol_name(name)
                     })

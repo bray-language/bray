@@ -529,6 +529,7 @@ dependencies = [
  "bray-symbols",
  "bray-target",
  "bray-testing",
+ "hashbrown 0.17.1",
  "object",
 ]
 
