@@ -306,21 +306,25 @@ internal func ascii_end(pos bytes: &[u8], from: usize) -> usize
         rest = &rest[8..];
     }
 
-    while rest.length() >= 2 * TEXT_BLOCK
+    // A long text is ASCII up to its end more often than not, so this tests four blocks at once. The loop after it
+    // finds the place when one of them has another character.
+    while rest.length() >= 4 * TEXT_BLOCK
     {
-        let first: u64 = high_bits(std.simd.Simd<u8, TEXT_BLOCK>.load(rest));
-        let second: u64 = high_bits(std.simd.Simd<u8, TEXT_BLOCK>.load(&rest[TEXT_BLOCK..]));
-        let others: u64 = first | second << TEXT_BLOCK as u64;
+        let left = std.simd.Simd<u8, TEXT_BLOCK>.load(rest) | std.simd.Simd<u8, TEXT_BLOCK>.load(&rest[TEXT_BLOCK..]);
 
-        if others != 0
+        let right = std.simd.Simd<u8, TEXT_BLOCK>.load(&rest[2 * TEXT_BLOCK..]) | std.simd.Simd<u8, TEXT_BLOCK>.load(
+            &rest[3 * TEXT_BLOCK..]
+        );
+
+        if high_bits(left | right) != 0
         {
-            return bytes.length() - rest.length() + lowest_bit(others);
+            break;
         }
 
-        rest = &rest[2 * TEXT_BLOCK..];
+        rest = &rest[4 * TEXT_BLOCK..];
     }
 
-    if rest.length() >= TEXT_BLOCK
+    while rest.length() >= TEXT_BLOCK
     {
         let others: u64 = high_bits(std.simd.Simd<u8, TEXT_BLOCK>.load(rest));
 

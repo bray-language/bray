@@ -99,6 +99,13 @@ struct TextSlice
     func trim() -> TextSlice
         borrows(self.bytes)
     {
+        let count: usize = self.bytes.length();
+
+        if count > 0 && is_visible_ascii(self.bytes[0]) && is_visible_ascii(self.bytes[count - 1])
+        {
+            return self;
+        }
+
         return self.trim_start().trim_end();
     }
 
@@ -279,4 +286,10 @@ internal func text_of(pos bytes: &[u8]) -> string
 {
     // A part of a text holds whole characters.
     return internal decode_utf8(bytes);
+}
+
+// Most texts already begin and end with such a character. It is never white space, so nothing has to be decoded then.
+internal func is_visible_ascii(pos byte: u8) -> bool
+{
+    return byte > b" "[0] && byte < 0x7f;
 }
