@@ -6,10 +6,10 @@ use bray_bound_tree::{
 };
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion};
 use bray_symbols::{
-    AccessClauses, AccessPath, AccessPathRoot, CallableContractClause, CallableContractSet, CallablePhaseBehavior,
-    CallablePhaseBehaviors, CallableSignatureTemplate, CheckedConstraint, DeclaredCopyContract, DeclaredStorageShape,
-    DeclaredStructStorageMember, PredicateDefinitionState, PredicateSemanticSummary, PredicateSignatureTemplate,
-    TargetPropertyDependency,
+    AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, CallableContractClause,
+    CallableContractSet, CallablePhaseBehavior, CallablePhaseBehaviors, CallableSignatureTemplate, CheckedConstraint,
+    DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageMember, PredicateDefinitionState,
+    PredicateSemanticSummary, PredicateSignatureTemplate, TargetPropertyDependency,
 };
 use bray_symbols::{
     ExternalSymbolKey, InterfaceSymbolId, ModulePathKey, PackageIdentity, PackageVersion, SymbolKind, SymbolName,
@@ -371,6 +371,15 @@ fn template_semantics(
                         Some(Arc::from([
                             AccessPath::new(AccessPathRoot::EveryStatic, []),
                             AccessPath::new(AccessPathRoot::External, []),
+                            AccessPath::new(
+                                AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                                [
+                                    AccessPathStep::Range(Some(AccessPathBound::Literal(2)), None),
+                                    AccessPathStep::Element(AccessPathBound::Path(
+                                        AccessPath::new(AccessPathRoot::Parameter(SymbolOrdinal::new(0)), []).into(),
+                                    )),
+                                ],
+                            ),
                         ])),
                         [],
                         [],

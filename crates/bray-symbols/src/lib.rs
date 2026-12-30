@@ -124,7 +124,7 @@ pub use relationship::RuntimeDefaultPresence;
 pub use runtime_default::DefaultValueProvider;
 pub use semantic::CallableSignatureTemplateError;
 pub use semantic::{
-    AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, CallFacts, CallableContractClause,
+    AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, CallFacts, CallableContractClause,
     CallableContractClauseKind, CallableContractClauseValue, CallableContractExpressionTemplate, CallableContractSet,
     CallableContractTemplate, CallableContractTemplateQuery, CallableContractTypeQuery, CallableContractsQuery,
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionObligation, CallableExecutionPromise,

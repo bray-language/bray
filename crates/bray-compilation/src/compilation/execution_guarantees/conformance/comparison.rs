@@ -314,11 +314,15 @@ impl Compilation {
             by.borrows().is_some_and(|by| by.iter().any(|by| by.covers(entry)))
         };
 
+        let is_allowed = |entry: &AccessPath, by: &AccessClauses| {
+            by.borrows().is_some_and(|by| by.iter().any(|by| by.may_cover(entry)))
+        };
+
         let limits = applicable.iter().filter(|clauses| clauses.borrows().is_some());
 
         let mut unnamed = stated
             .outside_borrows()
-            .filter(|entry| limits.clone().all(|clauses| is_covered(entry, clauses)) && !is_covered(entry, required))
+            .filter(|entry| limits.clone().all(|clauses| is_allowed(entry, clauses)) && !is_covered(entry, required))
             .peekable();
 
         if unnamed.peek().is_none() {

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::flow::{DeclaredInputs, InputPart, OutsideResult, StaticPart};
+use bray_checker::flow::{DeclaredInputs, OutsideResult, StaticPart};
 use bray_ir::{
     MirAsyncOperation, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
     MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
@@ -304,15 +304,7 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<MirProjection>, FactQueryError> {
-        let part = InputPart {
-            position: 0,
-            path: entry.steps().into(),
-            kept: true,
-            shared: true,
-            written: false,
-        };
-
-        let within = self.part_projections(&[part], |_| Some(ty), cancellation)?;
+        let within = self.static_projections(ty, entry.steps(), cancellation)?;
 
         // The path of an input starts behind its borrow.
         let through = match self.semantic_value_store()?.type_data(ty) {
@@ -322,9 +314,6 @@ impl Compilation {
             _ => None,
         };
 
-        Ok(through
-            .into_iter()
-            .chain(within.iter().flat_map(|part| part.path.iter().cloned()))
-            .collect())
+        Ok(through.into_iter().chain(within).collect())
     }
 }

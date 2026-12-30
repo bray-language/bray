@@ -4,16 +4,16 @@ use bray_binder::{
     AccessPathClauses, BindingQueryError, ClauseBound, ClausePath, ClauseRoot, ClauseStep, SymbolQueryProvider,
     bind_owner_static,
 };
-use bray_checker::{TypeNormalizer, resolve_type_expression_template};
+use bray_checker::{TypeNormalizer, normalize_integer_literal, resolve_type_expression_template};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureTemplate,
-    CallableTypeData, GenericArgument, GenericArgumentTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericSubstitutionData, GenericSubstitutionId, ImplementationSubjectQuery, Isolation, MemberLookupResult,
-    NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature, SelfTypeContext, SemanticValueStore,
-    StaticDeclaredTypeQuery, StaticSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolOrdinal, SymbolQueryRequest,
-    TypeData, TypeExpressionTemplate, TypeId,
+    AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind,
+    CallableSignatureTemplate, CallableTypeData, GenericArgument, GenericArgumentTemplate,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationSubjectQuery, Isolation, MemberLookupResult, NamedTypeSymbolId, ReceiverMode,
+    ReceiverParameterSignature, SelfTypeContext, SemanticValueStore, StaticDeclaredTypeQuery, StaticSymbolId,
+    StructFieldTypeQuery, StructSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -215,7 +215,7 @@ pub(super) fn resolve_group_clauses(
 /// Returns the entries that name what lies within the storage that both lists name, where a missing list names
 /// everything.
 fn within_both(limit: Option<&[AccessPath]>, entries: &[AccessPath]) -> Vec<AccessPath> {
-    let within = |entry: &&AccessPath, limit: &[AccessPath]| limit.iter().any(|allowed| allowed.covers(entry));
+    let within = |entry: &&AccessPath, limit: &[AccessPath]| limit.iter().any(|allowed| allowed.may_cover(entry));
     let limit_within = limit.unwrap_or_default().iter().filter(|entry| within(entry, entries));
     let entries_within = entries.iter().filter(|entry| limit.is_none_or(|limit| within(entry, limit)));
     let mut kept = Vec::new();
@@ -405,25 +405,34 @@ fn walk(
                 }
             },
             ClauseStep::Element(index) => {
-                if let Err(diagnostic) = check_bound(context, owner, inputs, Some(index))? {
-                    return Ok(Err(diagnostic));
-                }
+                let index = match resolve_bound(context, owner, inputs, entry, index)? {
+                    Ok(index) => index,
+                    Err(diagnostic) => return Ok(Err(diagnostic)),
+                };
 
                 match indexed(context, current, &mut way)? {
-                    Some(element) => (AccessPathStep::Element, element),
+                    Some(element) => (AccessPathStep::Element(index), element),
                     None => return Ok(Err(entry.unsupported())),
                 }
             }
             ClauseStep::Range(start, end) => {
-                for bound in [start, end] {
-                    if let Err(diagnostic) = check_bound(context, owner, inputs, bound.as_ref())? {
-                        return Ok(Err(diagnostic));
-                    }
+                let mut bounds = [None, None];
+
+                for (bound, resolved) in [start, end].into_iter().zip(&mut bounds) {
+                    *resolved = match bound {
+                        Some(bound) => match resolve_bound(context, owner, inputs, entry, bound)? {
+                            Ok(bound) => Some(bound),
+                            Err(diagnostic) => return Ok(Err(diagnostic)),
+                        },
+                        None => None,
+                    };
                 }
+
+                let [start, end] = bounds;
 
                 match indexed(context, current, &mut way)? {
                     Some(element) => (
-                        AccessPathStep::Range,
+                        AccessPathStep::Range(start, end),
                         element.map(|element| TypeExpressionTemplate::Slice(element.into())),
                     ),
                     None => return Ok(Err(entry.unsupported())),
@@ -567,19 +576,28 @@ fn resolved_type(
     ))
 }
 
-/// Checks that an index or a bound is an integer literal or a path to a `usize` value.
-fn check_bound(
+/// Resolves an index or a bound of `entry`: an integer literal, or a path to a `usize` value.
+fn resolve_bound(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     inputs: &ClauseInputs,
-    bound: Option<&ClauseBound>,
-) -> BindingQueryResult<Result<(), Diagnostic>> {
-    let Some(ClauseBound::Path(path)) = bound else {
-        return Ok(Ok(()));
+    entry: &ClausePath,
+    bound: &ClauseBound,
+) -> BindingQueryResult<Result<AccessPathBound, Diagnostic>> {
+    let path = match bound {
+        ClauseBound::Literal(text) => {
+            // No sequence has an element at a position that doesn't fit.
+            return Ok(normalize_integer_literal(text)
+                .ok()
+                .and_then(|value| value.to_u64())
+                .map(AccessPathBound::Literal)
+                .ok_or_else(|| entry.unsupported()));
+        }
+        ClauseBound::Path(path) => path,
     };
 
     Ok(match walk(context, owner, inputs, path, PathRole::Access)? {
-        Ok((_, Some(ty))) if matches!(shape(context, &ty)?, Shape::Index) => Ok(()),
+        Ok((path, Some(ty))) if matches!(shape(context, &ty)?, Shape::Index) => Ok(AccessPathBound::Path(path.into())),
         Ok(_) => Err(path.unsupported()),
         Err(diagnostic) => Err(diagnostic),
     })

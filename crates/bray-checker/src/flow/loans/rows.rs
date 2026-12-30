@@ -371,7 +371,7 @@ fn named_parts(
     };
 
     for_each_place(unit, |_, projections, _| add(projections));
-    rules.body_parts.iter().for_each(|part| add(&part.path));
+    rules.body_parts.iter().for_each(|part| add(&part.path.way));
 
     for (ty, named) in &mut parts {
         // A nullable has only one part.

@@ -19,7 +19,7 @@ mod template;
 mod type_expression;
 mod type_surface;
 
-pub use access_path::{AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, Isolation};
+pub use access_path::{AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, Isolation};
 pub use completion::{
     NeverCancelSymbolCompletion, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionPlan,
     SymbolCompletionPlanError, SymbolCompletionQuery, SymbolCompletionUnit, SymbolQueryKind,

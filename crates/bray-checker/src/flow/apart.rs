@@ -269,7 +269,8 @@ pub(super) fn selects_elements(kind: &MirProjectionKind) -> bool {
 }
 
 /// What a place selects from a sequence. A range without a start or an end reaches to that side of the sequence.
-enum Selected {
+#[derive(Clone, Debug)]
+pub(super) enum Selected {
     One(ExecutionCondition),
     Range {
         start: Option<ExecutionCondition>,
@@ -431,6 +432,61 @@ impl ElementProof<'_> {
 }
 
 impl Selected {
+    /// Returns what a selection from these elements selects from the whole sequence.
+    pub(super) fn within(&self, inner: Option<Self>) -> Option<Self> {
+        let Self::Range { start, end } = self else {
+            return None;
+        };
+
+        let from_start = |position: ExecutionCondition| match start {
+            Some(start) => start.clone().plus(position),
+            None => position,
+        };
+
+        Some(match inner? {
+            Self::One(index) => Self::One(from_start(index)),
+            Self::Range { start: inner_start, end: inner_end } => Self::Range {
+                start: inner_start.map_or_else(|| start.clone(), |inner| Some(from_start(inner))),
+                end: inner_end.map_or_else(|| end.clone(), |inner| Some(from_start(inner))),
+            },
+        })
+    }
+
+    /// Returns the conditions that show together that another selection from the same sequence has everything that this one
+    /// selects, or nothing when no condition shows it.
+    pub(super) fn lies_in(&self, around: &Self) -> Option<Vec<ExecutionCondition>> {
+        let at_most = |first: &ExecutionCondition, second: &ExecutionCondition| {
+            compare(BoundOperator::LessEqual, first.clone(), second.clone())
+        };
+
+        Some(match (self, around) {
+            (Self::One(index), Self::One(named)) => vec![compare(BoundOperator::Equal, index.clone(), named.clone())],
+            (Self::One(index), Self::Range { start, end }) => {
+                let before_end = |end: &ExecutionCondition| compare(BoundOperator::Less, index.clone(), end.clone());
+
+                let after_start = start.as_ref().map(|start| at_most(start, index));
+
+                after_start.into_iter().chain(end.as_ref().map(before_end)).collect()
+            }
+            (Self::Range { start, end }, Self::Range { start: named_start, end: named_end }) => {
+                let bounds = [(named_start, start), (end, named_end)];
+
+                // A side that this selection leaves open is only within one that is open too.
+                let is_open = |(around, inner): (&Option<_>, &Option<_>)| around.is_some() && inner.is_none();
+
+                if is_open((named_start, start)) || is_open((named_end, end)) {
+                    return None;
+                }
+
+                bounds
+                    .into_iter()
+                    .filter_map(|(first, second)| Some(at_most(first.as_ref()?, second.as_ref()?)))
+                    .collect()
+            }
+            (Self::Range { .. }, Self::One(_)) => return None,
+        })
+    }
+
     fn terms(&self) -> impl Iterator<Item = &ExecutionCondition> {
         let (first, second) = match self {
             Self::One(one) => (Some(one), None),

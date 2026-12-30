@@ -613,7 +613,7 @@ impl<'body> Search<'_, 'body> {
 /// Returns the steps from one place to another that lies in it or that it leads to. A step to an element doesn't say to
 /// which one, so nothing is known to lie in the same element.
 fn steps_within<'a>(whole: &[AccessPathStep], part: &'a [AccessPathStep]) -> Option<&'a [AccessPathStep]> {
-    let is_exact = |step: &AccessPathStep| !matches!(step, AccessPathStep::Element | AccessPathStep::Range);
+    let is_exact = |step: &AccessPathStep| !matches!(step, AccessPathStep::Element(_) | AccessPathStep::Range(..));
 
     part.strip_prefix(whole).filter(|_| whole.iter().all(is_exact))
 }

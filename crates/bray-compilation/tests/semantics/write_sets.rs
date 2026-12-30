@@ -1685,3 +1685,223 @@ fn a_write_set_with_an_unknown_or_wrong_static_name_is_rejected() {
         assert_eq!(errors(&body), [(kind, name.to_owned())], "{entry}");
     }
 }
+
+const ELEMENTS: &str = r#"
+    struct Item { mut count: i64; mut size: i64; }
+    struct List { mut items: [Item; 4]; mut length: usize; }
+    struct Shelf { mut items: &mut [Item]; mut length: usize; }
+
+    func count_of(pos item: &mut Item) writes(item.count) { item.count = 1; }
+    func one_of(pos items: &mut [Item; 4], pos index: usize) requires(index < 4) writes(items[index].count)
+    {
+        items[index].count = 1;
+    }
+    func some_of(pos items: &mut [Item], pos start: usize, pos end: usize)
+        requires(start <= end, end <= items.length())
+        writes(items[start..end])
+    {
+        let mut index = start;
+
+        while index < end { items[index].count = 1; index += 1; }
+    }
+"#;
+
+#[test]
+fn a_body_changes_only_the_elements_that_its_clause_names() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                func literal(pos items: &mut [Item; 4]) writes(items[0].count)
+                {{
+                    items[0].count = 1;
+                    items[1].count = 3;
+                }}
+
+                func field(pos items: &mut [Item; 4]) writes(items[0].count) {{ items[0].size = 2; }}
+
+                func input(pos items: &mut [Item; 4], pos index: usize, pos other: usize)
+                    requires(index < 4, other < 4)
+                    writes(items[index])
+                {{
+                    items[index].count = 1;
+                    items[index] = {{ count = 2, size = 2 }};
+                    items[other].count = 3;
+                }}
+
+                func copied(pos items: &mut [Item; 4], pos index: usize) requires(index < 4) writes(items[index].count)
+                {{
+                    let place = index;
+                    let item = &mut items[place];
+
+                    item.count = 1;
+                    item.size = 2;
+                }}
+
+                func equal(pos items: &mut [Item; 4], pos index: usize, pos other: usize)
+                    requires(index < 4, other == index)
+                    writes(items[index])
+                {{
+                    items[other].count = 1;
+                }}
+
+                func range(pos items: &mut [Item], pos start: usize, pos end: usize)
+                    requires(start < end, end < items.length())
+                    writes(items[start..end])
+                {{
+                    items[start].count = 1;
+                    items[end].count = 2;
+                }}
+
+                func open(pos items: &mut [Item]) requires(items.length() > 2) writes(items[1..])
+                {{
+                    items[1].count = 1;
+                    items[2] = {{ count = 1, size = 1 }};
+                    items[0].count = 2;
+                }}
+            "#
+        ),
+        &[
+            "items[1].count = 3",
+            "items[0].size = 2",
+            "items[other].count = 3",
+            "item.size = 2",
+            "items[end].count = 2",
+            "items[0].count = 2",
+        ],
+    );
+}
+
+#[test]
+fn the_index_of_a_named_element_has_its_value_from_the_entry() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                func add(pos list: &mut List) requires(list.length < 3) writes(list.items[list.length], list.length)
+                {{
+                    list.items[list.length].count = 1;
+                    list.length += 1;
+                }}
+
+                func late(pos list: &mut List) requires(list.length < 3) writes(list.items[list.length], list.length)
+                {{
+                    list.length += 1;
+                    list.items[list.length].count = 1;
+                }}
+
+                func moved(mut pos items: &mut [Item; 4], mut pos index: usize) requires(index < 3) writes(items[index])
+                {{
+                    index += 1;
+                    items[index].count = 1;
+                }}
+            "#
+        ),
+        &[
+            "list.items[list.length].count = 1",
+            "items[index].count = 1",
+        ],
+    );
+}
+
+#[test]
+fn a_body_passes_on_the_elements_that_its_clause_names() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                func lent(pos items: &mut [Item; 4], pos index: usize) requires(index < 4) writes(items[index].count)
+                {{
+                    count_of(&mut items[index]);
+                    one_of(items, index);
+                    one_of(items, 0);
+                }}
+
+                func constant(pos items: &mut [Item; 4]) writes(items[1])
+                {{
+                    one_of(items, 1);
+                    count_of(&mut items[1]);
+                    count_of(&mut items[2]);
+                }}
+
+                func within(pos items: &mut [Item], pos start: usize, pos end: usize)
+                    requires(start < end, end < items.length())
+                    writes(items[start..end])
+                {{
+                    some_of(items, start, end);
+                    some_of(items, start, end + 1);
+                    some_of(&mut items[start..end], 0, 1);
+                }}
+
+                func shelf(pos shelf: &mut Shelf) requires(shelf.items.length() > 3) writes(shelf.items[2])
+                {{
+                    shelf.items[2].count = 1;
+                    shelf.items[3].count = 1;
+                }}
+
+                func length(pos shelf: &mut Shelf) writes(shelf.items[2]) {{ shelf.length = 1; }}
+            "#
+        ),
+        &[
+            "one_of(items, 0)",
+            "count_of(&mut items[2])",
+            "some_of(items, start, end + 1)",
+            "shelf.items[3].count = 1",
+            "shelf.length = 1",
+        ],
+    );
+}
+
+#[test]
+fn a_call_that_changes_an_element_leaves_the_others_as_they_are() {
+    assert_eq!(
+        unproven_calls(
+            &format!(
+                r#"{DECLARATIONS}{ELEMENTS}
+                func high(pos value: i64) requires(value > 5) {{}}
+                func first(pos items: &mut [Item; 4]) writes(items[0].count) {{ items[0].count = 1; }}
+
+                func literal(pos items: &mut [Item; 4])
+                    requires(items[0].count > 5, items[0].size > 5, items[1].count > 5)
+                {{
+                    first(items);
+                    high(items[0].size);
+                    high(items[1].count);
+                    high(items[0].count);
+                }}
+
+                func input(pos items: &mut [Item; 4], pos index: usize, pos other: usize)
+                    requires(index < 4, other < 4, index != other)
+                    requires(items[index].count > 5, items[index].size > 5, items[other].count > 5)
+                {{
+                    one_of(items, index);
+                    high(items[index].size);
+                    high(items[other].count);
+                    high(items[index].count);
+                }}
+            "#
+            ),
+            &[]
+        ),
+        ["high(items[0].count)", "high(items[index].count)"],
+    );
+}
+
+#[test]
+fn an_input_can_select_the_element_of_a_static_that_a_clause_names() {
+    assert_exceeded(
+        &format!(
+            r#"{STATICS}{ELEMENTS}
+                static CELLS: [core.atomic.Atomic<usize>; 2] =
+                    [core.atomic.initialize<usize>(0), core.atomic.initialize<usize>(0)];
+
+                func bump_one(pos list: &List) requires(list.length < 2) writes(CELLS[list.length])
+                {{
+                    bump(&CELLS[list.length]);
+                    bump(&COUNT);
+                }}
+
+                func bump_first(pos list: &List) writes(CELLS[0], list) {{ bump(&CELLS[0]); }}
+                func caller(pos list: &List) requires(list.length < 2) writes(CELLS) {{ bump_one(list); }}
+            "#
+        ),
+        &["bump(&COUNT)"],
+    );
+}

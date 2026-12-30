@@ -10,6 +10,7 @@ use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPatternPredicate, MirPl
 use bray_symbols::{CallFacts, ConstantTermId, ExecutionProperty};
 
 use crate::flow::dataflow::BodyLocation;
+use crate::flow::loans::PlacedStep;
 use crate::flow::writes::WriteSet;
 
 /// Something that the declaration of a body promises for its execution.
@@ -168,11 +169,20 @@ pub(in crate::flow) enum Excuse {
     /// The raw memory that the operation there changes is in the write set.
     InWriteSet,
     /// The places that the location changes are in parts of the inputs that the body's declaration names.
-    InWrittenParts(Vec<ChangedPlace>),
+    InWrittenParts(Vec<OpenChange>),
     /// The operands there are in the range that the operation is defined for.
     InRange,
     /// The cycle that starts there ends.
     Ends(Cycle),
+}
+
+/// What a body changes at one point, or through one value that it gives away, when the write set may have it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::flow) struct OpenChange {
+    /// The changed places by the loans, when they tell all of them.
+    pub(in crate::flow) by_loans: Option<Vec<ChangedPlace>>,
+    /// The same places, by the values that lead there.
+    pub(in crate::flow) by_terms: Vec<ChangedPlace>,
 }
 
 /// A place that a body changes behind a value, itself or through code that it gives the value to.
@@ -184,6 +194,12 @@ pub(in crate::flow) struct ChangedPlace {
     pub(in crate::flow) given: MirOperand,
     /// The way from the value or its target to the place.
     pub(in crate::flow) path: Box<[MirProjection]>,
+    /// The steps from there, when the declaration of the code that gets the value names only some elements. Their indices
+    /// have the values from the start of that code.
+    pub(in crate::flow) selected: Box<[PlacedStep]>,
+    /// Whether the value is an input, `path` starts from its storage, and every reference on the way leads where it led when
+    /// the body started.
+    pub(in crate::flow) is_way_of_input: bool,
     /// Whether everything that the place leads to can change too, and not only the place itself.
     pub(in crate::flow) reaches_further: bool,
 }

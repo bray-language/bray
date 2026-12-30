@@ -306,9 +306,9 @@ mod tests {
         RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
     use bray_symbols::{
-        AccessClauses, AccessPath, AccessPathRoot, CallFacts, CallableSignatureTemplate, DeclaredStorageShape,
-        DeclaredStructStorageMember, InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate,
-        SymbolKind, SymbolOrdinal,
+        AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, CallFacts,
+        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember, InterfaceSymbolId,
+        PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
     };
     use bray_target::TargetIdentity;
 
@@ -740,6 +740,15 @@ mod tests {
                 [
                     AccessPath::new(AccessPathRoot::EveryStatic, []),
                     AccessPath::new(AccessPathRoot::External, []),
+                    AccessPath::new(
+                        AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                        [
+                            AccessPathStep::Range(Some(AccessPathBound::Literal(2)), None),
+                            AccessPathStep::Element(AccessPathBound::Path(
+                                AccessPath::new(AccessPathRoot::Parameter(SymbolOrdinal::new(0)), []).into(),
+                            )),
+                        ],
+                    ),
                 ]
                 .as_slice()
             )
@@ -1049,18 +1058,28 @@ mod tests {
             ))
         );
 
-        for root in [
-            AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
-            AccessPathRoot::EveryStatic,
+        let element_of_first = |index: AccessPath<_>| {
+            AccessPath::new(
+                AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                [AccessPathStep::Element(AccessPathBound::Path(index.into()))],
+            )
+        };
+
+        let missing = AccessPath::new(AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)), []);
+
+        for path in [
+            missing.clone(),
+            AccessPath::new(AccessPathRoot::EveryStatic, []),
+            element_of_first(missing.clone()),
+            element_of_first(AccessPath::new(AccessPathRoot::EveryStatic, [])),
+            element_of_first(element_of_first(missing)),
         ] {
             let invalid_borrow = InterfaceCallableSignature::new(
                 signature.owner().clone(),
-                signature.signature().clone().with_clauses(AccessClauses::new(
-                    Some(Arc::from([AccessPath::new(root, [])])),
-                    None,
-                    [],
-                    [],
-                )),
+                signature
+                    .signature()
+                    .clone()
+                    .with_clauses(AccessClauses::new(Some(Arc::from([path])), None, [], [])),
             );
 
             let invalid_borrow_semantics = base.clone().with_declarations(

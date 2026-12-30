@@ -9,7 +9,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, TypeData};
 
-use super::model::{Breach, ChangedPlace, Excuse, PromisedEffect};
+use super::model::{Breach, ChangedPlace, Excuse, OpenChange, PromisedEffect};
 use super::reach::terminator;
 use super::scan::PromiseScan;
 use crate::flow::dataflow::{BodyLocation, solve_forward};
@@ -64,10 +64,17 @@ impl PromiseScan<'_> {
 
                     if self.is_shared_storage(storage) {
                         add(Cause::InputMutation, Excuse::Unreached);
-                    } else if !scan.permits_change(state, storage, projections) {
+                        return;
+                    }
+
+                    let by_loans = scan.changed_by_loans(location, state, storage, projections);
+
+                    if !by_loans.as_ref().is_some_and(Vec::is_empty) {
+                        let by_terms = vec![changed_behind(location, storage, projections)];
+
                         add(
                             Cause::InputMutation,
-                            Excuse::InWrittenParts(vec![changed_behind(location, storage, projections)]),
+                            Excuse::InWrittenParts(vec![OpenChange { by_loans, by_terms }]),
                         );
                     }
                 };
@@ -123,6 +130,27 @@ fn changed_behind(at: BodyLocation, storage: MirStorageId, projections: &[MirPro
         at,
         given: MirOperand::Copy(place),
         path: path[1..].into(),
+        selected: Box::default(),
+        is_way_of_input: false,
+        reaches_further: false,
+    }
+}
+
+/// Returns a place that the storage of an input leads to, with the way that the input itself has to there.
+fn changed_in_input(
+    at: BodyLocation,
+    input: MirStorageId,
+    way: &[MirProjection],
+    within: &[MirProjection],
+) -> ChangedPlace {
+    let first = way.first().expect("the place lies behind a reference in the input");
+
+    ChangedPlace {
+        at,
+        given: MirOperand::Copy(MirPlace::new(input, [], first.source_type())),
+        path: way.iter().chain(within).cloned().collect(),
+        selected: Box::default(),
+        is_way_of_input: true,
         reaches_further: false,
     }
 }
@@ -210,11 +238,15 @@ impl WriteScan<'_> {
                         }
                     }
 
-                    if !self.permits_through(state, &given, true, is_changing) {
-                        unnamed.extend(match self.awaited_call(kind) {
+                    let by_loans = self.changed_through_loans(state, &given, &[], true, is_changing);
+
+                    if !by_loans.as_ref().is_some_and(Vec::is_empty) {
+                        let by_terms = match self.awaited_call(kind) {
                             Some(call) => self.changed_by_awaited(call),
                             None => self.changed_through(id, operand, position),
-                        });
+                        };
+
+                        unnamed.push(OpenChange { by_loans, by_terms });
                     }
                 });
 
@@ -299,6 +331,8 @@ impl WriteScan<'_> {
                 at,
                 given: operand.clone(),
                 path: Box::default(),
+                selected: Box::default(),
+                is_way_of_input: false,
                 reaches_further: true,
             }];
         }
@@ -308,57 +342,64 @@ impl WriteScan<'_> {
             .map(|part| ChangedPlace {
                 at,
                 given: operand.clone(),
-                path: part.path.clone(),
+                path: part.path.way.clone(),
+                selected: part.path.selected.clone(),
+                is_way_of_input: false,
                 reaches_further: true,
             })
             .collect()
     }
 
     /// Returns the places that a memory operation changes through borrows and that the loans don't show in the write set.
-    fn unnamed_in_memory(
-        &self,
-        id: MirOperationId,
-        memory: &MirMemoryOperation,
-        state: &LoanState,
-    ) -> Vec<ChangedPlace> {
+    fn unnamed_in_memory(&self, id: MirOperationId, memory: &MirMemoryOperation, state: &LoanState) -> Vec<OpenChange> {
         changed_operands(memory)
-            .filter(|(operand, ty)| {
-                let TypeData::Borrow { kind, .. } = self.loans.values().type_data(*ty) else {
-                    return false;
+            .filter_map(|(operand, ty)| {
+                let TypeData::Borrow { kind, .. } = self.loans.values().type_data(ty) else {
+                    return None;
                 };
 
                 let mut given = DenseSet::empty(self.loans.len());
 
                 self.analysis.add_operand_loans(state, operand, &mut given);
 
-                !match kind {
-                    BorrowKind::Mutable => {
-                        self.permits_through(state, &given, true, |loan| loan.kind() == BorrowKind::Mutable)
-                    }
-                    // An atomic operation changes what a shared borrow leads to.
-                    BorrowKind::Shared => self.permits_through(state, &given, false, |_| true),
-                }
-            })
-            .map(|(operand, ty)| ChangedPlace {
-                at: BodyLocation::Operation(id),
-                given: operand.clone(),
-                path: Box::default(),
-                reaches_further: matches!(
-                    self.loans.values().type_data(ty),
-                    TypeData::Borrow { kind: BorrowKind::Mutable, .. }
-                ),
+                let reaches_further = *kind == BorrowKind::Mutable;
+
+                // An atomic operation changes what a shared borrow leads to.
+                let by_loans = self.changed_through_loans(state, &given, &[], reaches_further, |loan| {
+                    !reaches_further || loan.kind() == BorrowKind::Mutable
+                });
+
+                (!by_loans.as_ref().is_some_and(Vec::is_empty)).then(|| OpenChange {
+                    by_loans,
+                    by_terms: vec![ChangedPlace {
+                        at: BodyLocation::Operation(id),
+                        given: operand.clone(),
+                        path: Box::default(),
+                        selected: Box::default(),
+                        is_way_of_input: false,
+                        reaches_further,
+                    }],
+                })
             })
             .collect()
     }
 
-    /// Whether the write set has the storage that a change of a place changes, when it lies behind a reference.
-    fn permits_change(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> bool {
+    /// Returns the places that a change of a place behind a reference changes, by the loans, without those that the write
+    /// set has for sure. The write set has the others when they lie in the elements that it names. Returns nothing when
+    /// the loans show something else, or don't tell.
+    fn changed_by_loans(
+        &self,
+        location: BodyLocation,
+        state: &LoanState,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> Option<Vec<ChangedPlace>> {
         let loans = self.loans;
 
         let (storage, projections) = self.scan.facts.move_paths().named(storage, projections);
 
         if !is_behind_reference(&projections) {
-            return true;
+            return Some(Vec::new());
         }
 
         let named = loans.named_part(&self.replaced, storage, &projections);
@@ -366,7 +407,12 @@ impl WriteScan<'_> {
         if let Some(part) = named
             && (part.is_original || !part.is_written)
         {
-            return part.is_written;
+            return match part.is_written {
+                true => Some(Vec::new()),
+                false => part
+                    .is_original
+                    .then(|| vec![changed_in_input(location, storage, &projections, &[])]),
+            };
         }
 
         let is_mutable = |loan: &Loan| loan.kind() == BorrowKind::Mutable;
@@ -386,24 +432,34 @@ impl WriteScan<'_> {
                 }
             }
 
-            return self.permits_through(state, &held, true, is_mutable);
+            return self
+                .changed_through_loans(state, &held, &[], true, is_mutable)
+                .filter(Vec::is_empty);
         }
 
         // The change reaches what the reference itself borrows, not what that storage leads to.
         let held = state.reference_loans(loans, storage, &projections);
 
-        self.permits_through(state, &held, false, is_mutable)
+        let reference = projections
+            .iter()
+            .rposition(|projection| *projection.kind() == MirProjectionKind::Dereference)
+            .expect("the place lies behind a reference");
+
+        self.changed_through_loans(state, &held, &projections[reference + 1..], false, is_mutable)
     }
 
-    /// Whether the write set has what code changes through the loans in `held` that `follows` accepts. The code can also
-    /// change what the borrowed storage leads to when it `reaches_further`.
-    fn permits_through(
+    /// Returns the places that code changes through the loans in `held` that `follows` accepts, as `changed_by_loans`
+    /// does. The code changes the part at `within` in what each of them borrows. It can also change what the borrowed
+    /// storage leads to when it `reaches_further`.
+    fn changed_through_loans(
         &self,
         state: &LoanState,
         held: &DenseSet<LoanId>,
+        within: &[MirProjection],
         reaches_further: bool,
         follows: impl Fn(&Loan) -> bool,
-    ) -> bool {
+    ) -> Option<Vec<ChangedPlace>> {
+        let mut changed = Vec::new();
         let loans = self.loans;
         let mut seen = DenseSet::empty(loans.len());
         let mut behind = DenseSet::empty(loans.len());
@@ -430,7 +486,21 @@ impl WriteScan<'_> {
                 named.map_or_else(|| !loans.is_outside(id) || self.permits_loan(id), |part| part.is_written);
 
             if !is_permitted {
-                return false;
+                // The indices on the way to what the body borrowed have the values from there.
+                let (Some(part), LoanOrigin::Borrow(borrow)) = (named, loan.origin()) else {
+                    return None;
+                };
+
+                if !part.is_original {
+                    return None;
+                }
+
+                changed.push(changed_in_input(
+                    BodyLocation::Operation(borrow),
+                    place.storage(),
+                    place.projections(),
+                    within,
+                ));
             }
 
             let leads_on =
@@ -455,7 +525,7 @@ impl WriteScan<'_> {
             );
         }
 
-        true
+        Some(changed)
     }
 
     /// Whether the write set has everything outside the body that a loan borrows.
