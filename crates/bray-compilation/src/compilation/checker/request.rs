@@ -21,7 +21,7 @@ use super::context::{
 };
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
-    TypeValuedMemberResolution, has_overlap, implementation_fulfillments, fulfilled_member_type,
+    TypeValuedMemberResolution, fulfilled_member_type, has_overlap, implementation_fulfillments,
 };
 use crate::fact::FactQueryError;
 
@@ -533,43 +533,42 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             None => self.matching_implementation_witness(requirement, &[])?,
         };
 
-        let (instance, mut diagnostics) =
-            if let Some(instance) = witness {
-                (instance, bray_diagnostics::DiagnosticBag::new())
-            } else {
-                let selection = self
+        let (instance, mut diagnostics) = if let Some(instance) = witness {
+            (instance, bray_diagnostics::DiagnosticBag::new())
+        } else {
+            let selection = self
+                .binding_context
+                .compilation()
+                .implementation_selection_result_with_cancellation(requirement, self.binding_context.cancellation())
+                .map_err(checker_query_error)?;
+
+            let diagnostics = selection.diagnostics().clone();
+
+            let instance = match selection.value() {
+                ImplementationSelection::Selected(instance) => Some(*instance),
+                // The conditions of an implementation for an open type can follow from what is known here.
+                _ => self
                     .binding_context
                     .compilation()
-                    .implementation_selection_result_with_cancellation(requirement, self.binding_context.cancellation())
-                    .map_err(checker_query_error)?;
-
-                let diagnostics = selection.diagnostics().clone();
-
-                let instance = match selection.value() {
-                    ImplementationSelection::Selected(instance) => Some(*instance),
-                    // The conditions of an implementation for an open type can follow from what is known here.
-                    _ => self
-                        .binding_context
-                        .compilation()
-                        .selected_implementation(
-                            requirement,
-                            self.known_constraints()?,
-                            self.binding_context.cancellation(),
-                        )
-                        .map_err(checker_query_error)?,
-                };
-
-                let Some(instance) = instance else {
-                    let error = has_overlap(&diagnostics)
-                        .then(|| self.semantic_values().intern_type(TypeData::Error))
-                        .transpose()
-                        .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
-
-                    return Ok(DiagnosticResult::new(error, diagnostics));
-                };
-
-                (instance, diagnostics)
+                    .selected_implementation(
+                        requirement,
+                        self.known_constraints()?,
+                        self.binding_context.cancellation(),
+                    )
+                    .map_err(checker_query_error)?,
             };
+
+            let Some(instance) = instance else {
+                let error = has_overlap(&diagnostics)
+                    .then(|| self.semantic_values().intern_type(TypeData::Error))
+                    .transpose()
+                    .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
+
+                return Ok(DiagnosticResult::new(error, diagnostics));
+            };
+
+            (instance, diagnostics)
+        };
 
         let data = self.semantic_values().implementation_instance_data(instance);
 

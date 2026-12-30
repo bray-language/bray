@@ -1452,8 +1452,7 @@ fn a_type_member_uses_what_its_own_constraint_states() {
 
 /// Returns the sizes that the type members in the generic code of a program have.
 fn type_member_sizes(consumer: &Compilation) -> Vec<u64> {
-    let reachability =
-        reachability_for_compilation(consumer, crate::BuildConfiguration::Development.codegen_options());
+    let reachability = reachability_for_compilation(consumer, crate::BuildConfiguration::Development.codegen_options());
 
     let values = consumer.semantic_value_store().expect("semantic values");
     let mut sizes = Vec::new();
