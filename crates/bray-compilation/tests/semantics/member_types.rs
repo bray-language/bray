@@ -193,3 +193,48 @@ fn a_generic_member_of_a_trait_uses_the_types_of_its_receiver() {
 
     assert_eq!(source_errors(source), []);
 }
+
+#[test]
+fn the_conditions_of_a_generic_member_of_a_trait_use_the_constants_of_its_receiver() {
+    for (argument, expected) in [
+        ("3", &[][..]),
+        ("4", &[DiagnosticKind::CheckingRequirementNotProven]),
+    ] {
+        let source = format!(
+            "module app;
+
+            trait Source
+            {{
+                const N: usize;
+
+                func take<V>(pos value: &V, pos index: usize) -> usize
+                    requires(index < N)
+                    ensures(result == N)
+                {{
+                    _ = value;
+
+                    return N;
+                }}
+            }}
+
+            struct Four {{}}
+
+            impl FourSource = Four(Source) {{ const N: usize = 4; }}
+
+            func needs_four(pos count: usize) requires(count == 4) {{ _ = count; }}
+
+            func closed(pos source: &Four) {{ needs_four(source.take(&true, {argument})); }}
+
+            func open<S>(pos source: &S, pos index: usize) -> usize
+                with(S: Source)
+                requires(index < S(Source).N)
+            {{
+                return source.take(&true, index);
+            }}"
+        );
+
+        let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{argument}");
+    }
+}

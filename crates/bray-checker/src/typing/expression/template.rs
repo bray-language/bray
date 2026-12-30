@@ -251,30 +251,9 @@ where
         return Ok(None);
     };
 
-    // The types of a trait's function can name the `Self` that stands for the type it is called on.
-    let typed = match template.inherited_self() {
-        Some((context, subject)) => values
-            .intern_generic_substitution(
-                values
-                    .generic_substitution_data(substitution)
-                    .clone()
-                    .with_contextual_self(context, subject),
-            )
-            .expect("the arguments of a trait's function intern with its receiver type"),
-        None => substitution,
-    };
-
-    let signature = match resolve_signature(request, template.signature(), typed, diagnostics)? {
+    let signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
         TemplateResolution::Resolved(signature) => signature,
         TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
-    };
-
-    let callable_type = values.type_data(signature.callable_type());
-
-    let TypeData::Callable(callable_type) = callable_type else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in resolve_declaration_candidate_with_arguments"
-        );
     };
 
     let callable_owner = GenericOwnerId::try_new(template.definition().symbol())
@@ -295,6 +274,26 @@ where
     let (signature, promise_diagnostics) = request.context().with_declared_promises(signature, instance)?.into_parts();
 
     diagnostics.add_range(promise_diagnostics);
+
+    // The types and the conditions of a trait's function can name the `Self` that stands for the type it is called on.
+    let signature = match template.inherited_self() {
+        Some((context, subject)) => {
+            let signature = signature
+                .try_map_types(|ty| values.substitute_contextual_self(ty, context, subject))
+                .expect("the types of a trait's function intern with its receiver type");
+
+            normalize_callable_signature(request.context(), signature, Some(substitution), diagnostics)?
+        }
+        None => signature,
+    };
+
+    let callable_type = values.type_data(signature.callable_type());
+
+    let TypeData::Callable(callable_type) = callable_type else {
+        panic!(
+            "Semantic-selection inputs do not describe the requested bound unit or operation category. in resolve_declaration_candidate_with_arguments"
+        );
+    };
 
     let result = call_result(request, callable_type, signature.result());
 
