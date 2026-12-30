@@ -167,6 +167,13 @@ promise that holds only after some result of a call, so a receiver that a loop d
 after the loop. Evidence that trusted code gives about the values that end makes a body need proofs and the types of
 trusted predicate parameters, even when nothing else does.
 
+Copying a string adds an owner to its text, and the end of the original removes one again. When nothing uses the
+original after the copy, the copy takes the value itself instead. This decision comes after every check, so errors speak
+of the body that the programmer wrote. One backward dataflow over the move paths finds copies whose original ends
+without another use. A copy stays a copy while a loan of the original is active, when the original is part of a value
+with a finalizer or a destructor, and when a trusted body has borrowed it, because such a body can keep raw pointers.
+The cleanup plan is then decided again for the body with the moves.
+
 ## Obligations
 
 `requires`, `ensures`, `when` guards and the `isolated` and `same` predicates are obligations. They are solved on

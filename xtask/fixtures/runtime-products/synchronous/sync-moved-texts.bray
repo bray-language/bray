@@ -1,0 +1,135 @@
+@link(name = "bray_allocation_probe")
+trusted module sync_moved_texts;
+
+// The last copy of a text takes the text itself. Each function gives texts away on some ways and ends them on others.
+
+struct Pair
+{
+    mut left: string;
+    mut right: string;
+}
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_expect_shutdown")
+extern trusted func expect_nothing_allocated()
+    uses(foreign_call);
+
+func filled(pos last: u8) -> string
+{
+    let bytes: [u8; 40] = [last; 40];
+
+    match consume string.from_utf8(&bytes[..])
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("the bytes are valid UTF-8"); }
+    }
+}
+
+func holds(pos text: string, pos last: u8) -> bool
+{
+    return text == filled(last);
+}
+
+func give_away_on_one_way(pos last: u8) -> bool
+{
+    let text: string = filled(last);
+
+    if last == 65
+    {
+        return holds(text, last);
+    }
+
+    return text == filled(last);
+}
+
+func give_away_in_a_loop(pos rounds: u8) -> bool
+{
+    let mut text: string = filled(rounds);
+    let mut round: u8 = 0;
+
+    while round < rounds
+    {
+        let before: string = text;
+
+        text = filled(round);
+
+        if !holds(text, round)
+        {
+            return false;
+        }
+
+        if round % 2 == 0
+        {
+            text = before;
+        }
+
+        round += 1;
+    }
+
+    return holds(text, rounds - 1);
+}
+
+func give_away_a_part(pos last: u8) -> string
+{
+    let mut pair: Pair =
+    {
+        left = filled(last),
+        right = filled(last + 1),
+    };
+
+    if last == 65
+    {
+        return pair.right;
+    }
+
+    pair.left = pair.right;
+
+    return pair.left;
+}
+
+func give_away_the_present(pos value: string?) -> string
+{
+    if let ?text = value
+    {
+        return text;
+    }
+
+    return filled(90);
+}
+
+func give_away_before_a_panic(pos last: u8)
+{
+    let text: string = filled(last);
+
+    if holds(text, last)
+    {
+        panic("the text was already given away");
+    }
+}
+
+func keep_two(pos last: u8) -> (string, string)
+{
+    let text: string = filled(last);
+
+    return (text, text);
+}
+
+trusted func main()
+    uses(foreign_call)
+{
+    assert(give_away_on_one_way(65));
+    assert(give_away_on_one_way(66));
+    assert(give_away_in_a_loop(2));
+    assert(holds(give_away_a_part(65), 66));
+    assert(holds(give_away_a_part(66), 67));
+    assert(holds(give_away_the_present(filled(65)), 65));
+    assert(holds(give_away_the_present(none), 90));
+    assert((catch give_away_before_a_panic(65)) matches Error(_));
+
+    let (first, second) = keep_two(65);
+
+    assert(holds(first, 65));
+    assert(holds(second, 65));
+
+    trusted expect_nothing_allocated();
+}

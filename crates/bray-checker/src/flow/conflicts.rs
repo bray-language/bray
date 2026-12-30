@@ -3,15 +3,17 @@ use std::collections::BTreeSet;
 
 use hashbrown::HashMap;
 
-use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
+use bray_ir::{
+    MirBlockId, MirOperand, MirPlace, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit,
+};
 use bray_symbols::{BorrowKind, TypeId};
 
-use super::accesses::planned_access;
+use super::accesses::{BodyOwnership, planned_access};
 use super::apart::{Overlap, overlap_by_shape};
 use super::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward};
 use super::facts::BodyFacts;
 use super::liveness::{LivenessAnalysis, LivenessState};
-use super::loans::{Loan, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
+use super::loans::{BodyLoans, Loan, LoanAnalysis, LoanId, LoanState, Loans, is_behind_reference};
 use super::reached::ReachedPlace;
 
 /// An access to a place that an active loan forbids.
@@ -108,6 +110,41 @@ pub(super) fn loan_conflicts(
     conflicts.live = OnceCell::from(live);
 
     conflicts
+}
+
+impl BodyOwnership<'_> {
+    /// Returns whether a borrow that is in use before an operation of a block keeps the value in a place from moving.
+    pub(super) fn is_borrowed_at(&self, block: MirBlockId, index: usize, place: &MirPlace) -> bool {
+        let BodyLoans { loans, held, .. } = self.loans;
+
+        let (storage, projections) = self.facts.move_paths().named(place.storage(), place.projections());
+
+        let suspects = loans
+            .borrowing(storage)
+            .iter()
+            .filter(|loan| forbids(loans.loan(**loan), &projections, MirPlaceEffect::Move))
+            .map(|loan| Suspect {
+                point: Point::Before(index),
+                loan: *loan,
+                access: None,
+            })
+            .collect::<Vec<_>>();
+
+        if suspects.is_empty() {
+            return false;
+        }
+
+        let liveness = LivenessAnalysis::new(self.unit, loans, loans.rules.end_reads);
+
+        let live = self
+            .conflicts
+            .live
+            .get_or_init(|| solve_backward(self.unit, self.facts, &liveness));
+
+        let analysis = LoanAnalysis::new(self.unit, self.facts, loans);
+
+        active(self.unit, self.facts, &analysis, held, &liveness, live, (block, &suspects)).contains(&true)
+    }
 }
 
 /// Returns what a block does that a loan forbids if the loan is active at the given point.
