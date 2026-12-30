@@ -691,6 +691,18 @@ fn using_path_completion_lists_what_the_module_path_can_name() {
 }
 
 #[test]
+fn type_path_completion_lists_the_types_of_the_module() {
+    let main = "module app;\nusing app.shapes;\nfunc main(shape: app.shapes.Sq) {}\n";
+    let shapes = format!("{SHAPES_SOURCE}struct Square {{}}\n");
+    let compilation = compilation_with_sources_and_worker_budget(&[main, &shapes], WorkerBudget::serial());
+
+    assert_eq!(
+        member_completion_names(&compilation, position_after(main, "app.shapes.Sq")),
+        Some(vec!["Square".to_owned()])
+    );
+}
+
+#[test]
 fn using_path_completion_does_not_need_another_using_declaration() {
     let main = "module app;\nusing app.sh;\nfunc main() {}\n";
     let compilation = compilation_with_sources_and_worker_budget(&[main, SHAPES_SOURCE], WorkerBudget::serial());

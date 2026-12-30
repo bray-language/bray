@@ -2,12 +2,11 @@ use super::QueryError;
 use super::presentation::{declaration_label, source, symbol_completion_kind};
 use crate::model::{CompletionItem, CompletionItemData, DeclarationReference, MarkupContent, Position};
 use crate::workspace::{DocumentSnapshot, offset_for_position};
-use bray_bound_tree::BoundBlockItem;
 use bray_compilation::{CancellationToken, CompletionCandidate, CompletionPosition, QueryPriority};
 use bray_declarations::DeclarationTable;
-use bray_source::{SourceIdentity, SourceSnapshot, TextSize};
-use bray_symbols::{LocalScopeBoundary, LocalScopeId, LocalSymbolSnapshot, SymbolGraph, SymbolKind};
-use std::collections::{BTreeMap, BTreeSet};
+use bray_source::{SourceIdentity, TextSize};
+use bray_symbols::{AnyLocalSymbolId, SymbolGraph, SymbolKind};
+use std::collections::BTreeMap;
 
 use bray_tooling::format_semantic_type;
 
@@ -55,38 +54,22 @@ pub(super) fn completion(
     for candidate in
         compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
     {
-        let accepted = match position {
-            CompletionPosition::Any | CompletionPosition::Expression(_) | CompletionPosition::Argument(_) => true,
-            CompletionPosition::Keywords(_) => false,
-            CompletionPosition::Type => names_type(candidate.kind()),
-            // A pattern names a variant through its union, its module, or the subject itself.
-            CompletionPosition::Pattern(_) => matches!(candidate.kind(), SymbolKind::Module | SymbolKind::Union),
-        };
-
-        if accepted {
+        if position.accepts(candidate.kind()) {
             items.candidate(&candidate, SortGroup::Scope);
         }
     }
 
     // Local names are values, which a type or a pattern cannot name.
-    if matches!(position, CompletionPosition::Type | CompletionPosition::Pattern(_)) {
+    if !position.accepts(SymbolKind::LocalBinding) {
         return Ok(items.finish());
     }
 
-    let Some(unit) = compilation.bound_unit_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
-    else {
-        return Ok(items.finish());
-    };
-
-    let locals = unit.value().local_symbols();
-    let visible_scopes = visible_local_scopes(source, locals, offset);
-    let depth = |scope| visible_scopes.iter().position(|visible| *visible == scope);
-
-    let declared_before = |key: &bray_symbols::LocalSymbolKey| {
-        key.anchors()
-            .first()
-            .is_some_and(|anchor| anchor.full_text_range(source).start() <= offset)
-    };
+    let locals = compilation.local_completion_candidates_at(
+        document.source_id,
+        offset,
+        cancellation,
+        QueryPriority::Interactive,
+    )?;
 
     let binding_types = compilation
         .local_binding_types_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
@@ -96,51 +79,13 @@ pub(super) fn completion(
     let values = compilation.semantic_value_store()?;
     let symbols = compilation.symbol_graph()?;
 
-    // A binding is not visible in its own initializer, which the cursor may still be in.
-    let tree = unit.value().tree();
+    for (local, symbol) in locals {
+        let ty = match symbol {
+            AnyLocalSymbolId::Binding(binding) => binding_types.get(&binding),
+            _ => None,
+        };
 
-    let initializing = tree
-        .blocks()
-        .flat_map(|(_, block)| block.items())
-        .filter_map(|item| match item {
-            BoundBlockItem::LocalBinding(binding) => Some(binding),
-            BoundBlockItem::LocalConstant(_) | BoundBlockItem::Expression(_) => None,
-        })
-        .filter(|binding| {
-            tree.expression(binding.initializer()).is_some_and(|initializer| {
-                let range = initializer.origin().source_anchor().text_range(source);
-
-                range.start() <= offset && offset <= range.end()
-            })
-        })
-        .flat_map(|binding| binding.bindings().iter().copied())
-        .collect::<BTreeSet<_>>();
-
-    for binding in locals.bindings() {
-        if let Some(depth) = depth(binding.scope())
-            && declared_before(binding.key())
-            && !initializing.contains(&binding.id())
-        {
-            let ty = binding_types
-                .get(&binding.id())
-                .and_then(|ty| format_semantic_type(values, symbols, *ty));
-
-            items.local(binding.name().as_str(), SymbolKind::LocalBinding, ty, depth);
-        }
-    }
-
-    for constant in locals.constants() {
-        if let Some(depth) = depth(constant.scope())
-            && declared_before(constant.key())
-        {
-            items.local(constant.name().as_str(), SymbolKind::LocalConstant, None, depth);
-        }
-    }
-
-    for parameter in locals.anonymous_parameters() {
-        if let Some(depth) = depth(parameter.scope()) {
-            items.local(parameter.name().as_str(), SymbolKind::AnonymousCallableParameter, None, depth);
-        }
+        items.local(&local, ty.and_then(|ty| format_semantic_type(values, symbols, *ty)));
     }
 
     Ok(items.finish())
@@ -232,12 +177,12 @@ impl<'a> Items<'a> {
         });
     }
 
-    fn local(&mut self, name: &str, kind: SymbolKind, ty: Option<String>, depth: usize) {
-        self.entries.entry(name.to_owned()).or_insert_with(|| Entry {
-            kind: symbol_completion_kind(kind),
-            detail: Some(ty.unwrap_or_else(|| kind.as_str().to_owned())),
+    fn local(&mut self, local: &CompletionCandidate, ty: Option<String>) {
+        self.entries.entry(local.name().to_owned()).or_insert_with(|| Entry {
+            kind: symbol_completion_kind(local.kind()),
+            detail: Some(ty.unwrap_or_else(|| local.kind().as_str().to_owned())),
             group: SortGroup::Local,
-            distance: depth,
+            distance: local.distance(),
             declaration: None,
         });
     }
@@ -277,55 +222,3 @@ fn signature(label: &str) -> String {
 
 /// The LSP completion item kind of a keyword.
 const KEYWORD_COMPLETION_KIND: u32 = 14;
-
-/// Returns whether a symbol of `kind` names a type, a type parameter or a module, which a type position accepts.
-const fn names_type(kind: SymbolKind) -> bool {
-    matches!(
-        kind,
-        SymbolKind::Module
-            | SymbolKind::Struct
-            | SymbolKind::Union
-            | SymbolKind::Trait
-            | SymbolKind::GenericTypeParameter
-            | SymbolKind::InherentTypeMember
-            | SymbolKind::TraitTypeMember
-    )
-}
-
-/// Returns the local scopes visible at `offset`, innermost first.
-fn visible_local_scopes(source: &SourceSnapshot, locals: &LocalSymbolSnapshot, offset: TextSize) -> Vec<LocalScopeId> {
-    let innermost = locals
-        .scopes()
-        .iter()
-        .filter(|scope| {
-            let anchor = scope.syntax_anchor();
-            let range = anchor.full_text_range(source);
-
-            // A block starts after its opening brace.
-            let started = match scope.boundary() {
-                LocalScopeBoundary::Block => anchor.text_range(source).start() < offset,
-                LocalScopeBoundary::Root
-                | LocalScopeBoundary::Callable
-                | LocalScopeBoundary::PatternArm
-                | LocalScopeBoundary::Contract => range.start() <= offset,
-            };
-
-            started && offset <= range.end()
-        })
-        .min_by_key(|scope| scope.syntax_anchor().full_text_range(source).len())
-        .map(|scope| scope.id());
-
-    let mut visible = Vec::new();
-    let mut current = innermost;
-
-    while let Some(scope_id) = current {
-        let Some(scope) = locals.scope(scope_id) else {
-            break;
-        };
-
-        visible.push(scope_id);
-        current = scope.parent();
-    }
-
-    visible
-}
