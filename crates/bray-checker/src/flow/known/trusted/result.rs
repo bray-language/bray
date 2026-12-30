@@ -17,13 +17,13 @@ impl BodyPremises<'_> {
     ///
     /// What some evidence says about a part of the result is a candidate. It has to hold at each completion like the
     /// requirement of a call that gets the result there.
-    pub(in crate::flow) fn result_evidence(
-        &self,
-        known: &KnownFacts,
+    pub(in crate::flow) fn result_evidence<'known>(
+        &'known self,
+        known: impl FnOnce() -> Result<&'known KnownFacts, SemanticValueStoreError>,
         boolean_type: TypeId,
     ) -> Result<Vec<ConstantTermId>, SemanticValueStoreError> {
         let owners = self.terms.of_owners();
-        let mut conditions = TrustedConditions::find(self, known, &owners)?;
+        let mut conditions = TrustedConditions::find(self, &owners)?;
 
         if conditions.evidence.is_empty() {
             return Ok(Vec::new());
@@ -66,7 +66,7 @@ impl BodyPremises<'_> {
         let goals = completions.goals(&conditions, &required)?;
 
         conditions.goals.extend(goals);
-        conditions.rely_on_types()?;
+        conditions.rely_on(known()?)?;
 
         let (_, _, unproven) = conditions.prove_goals();
 
@@ -94,7 +94,7 @@ impl TrustedConditions<'_, '_> {
         while let Some((held, part)) = sources.get(next).cloned() {
             next += 1;
 
-            for (name, value) in self.edges.values().flatten().flat_map(|(_, values)| values) {
+            for (name, value) in self.edges().values().flatten().flat_map(|(_, values)| values) {
                 if name.names_owner() != owned {
                     continue;
                 }

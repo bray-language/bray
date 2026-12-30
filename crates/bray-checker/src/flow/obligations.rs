@@ -253,7 +253,8 @@ impl<'body> Obligations<'body> {
 
         if calls_with_requirements(unit, clauses.compile_time)
             || !clauses.ensures.is_empty()
-            || !clauses.types.is_empty()
+            || self.premises.states_type_requirement()
+            || self.changes_value_that_requires(PredicateDomain::Value)
         {
             let (known, decisions) = self.known_with_decisions()?;
 
@@ -281,9 +282,9 @@ impl<'body> Obligations<'body> {
             || clauses.promise_evident_conditions()
             || transfers_witnesses
             || may_end_requirement
-            || self.may_break_trusted_values()
+            || self.may_break_trusted_values()?
         {
-            let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;
+            let trusted = self.premises.unproven_trusted_clauses(|| self.known())?;
 
             unproven.requirements.extend(trusted.requirements);
             unproven.postconditions.extend(trusted.postconditions);
@@ -299,22 +300,28 @@ impl<'body> Obligations<'body> {
 
     /// Whether the body may break what the type of a value requires with a trusted part: by making or changing the value,
     /// by changing or ending the memory that the value leads to, or by getting evidence that says the opposite.
-    fn may_break_trusted_values(&self) -> bool {
-        let BodyPremises { unit, clauses, constants, callees, .. } = &self.premises;
+    fn may_break_trusted_values(&self) -> Result<bool, SemanticValueStoreError> {
+        let BodyPremises { unit, clauses, callees, .. } = &self.premises;
 
-        let changes_value = || {
-            changed_types(unit, constants).iter().any(|ty| {
-                let requirement = clauses.types.get(ty);
+        Ok(clauses.require_trusted_of_values()
+            && (changes_raw_memory(unit)
+                || gets_trusted_evidence(unit, callees.known())
+                || self.changes_value_that_requires(PredicateDomain::Trusted)
+                || loses_borrowed_storage(unit) && self.premises.requires_of_lent_memory()?))
+    }
 
-                requirement.is_some_and(|requirement| !requirement.of(PredicateDomain::Trusted).is_empty())
-            })
+    /// Whether the body makes or changes a value whose type requires conditions of a domain of it.
+    fn changes_value_that_requires(&self, domain: PredicateDomain) -> bool {
+        let BodyPremises { unit, clauses, constants, .. } = &self.premises;
+
+        let requires = |ty| {
+            clauses
+                .types
+                .get(ty)
+                .is_some_and(|requirement| !requirement.of(domain).is_empty())
         };
 
-        clauses.require_trusted_of_values()
-            && (changes_raw_memory(unit)
-                || loses_borrowed_storage(unit)
-                || gets_trusted_evidence(unit, callees.known())
-                || changes_value())
+        !clauses.types.is_empty() && changed_types(unit, constants).iter().any(requires)
     }
 
     /// Returns the positions of the requirements of a type's own finalizer or destructor that don't follow from what the
@@ -337,7 +344,7 @@ impl<'body> Obligations<'body> {
     /// Returns the trusted conditions about the result that the body establishes wherever it completes normally. They
     /// hold for whoever gets the result.
     pub fn result_evidence(&self, boolean_type: TypeId) -> Result<Vec<ConstantTermId>, SemanticValueStoreError> {
-        self.premises.result_evidence(self.known()?, boolean_type)
+        self.premises.result_evidence(|| self.known(), boolean_type)
     }
 
     /// Decides a goal where it must hold. `None` means the facts neither prove nor refute it.
@@ -356,18 +363,16 @@ impl<'body> Obligations<'body> {
         predicate: PredicateDefinitionSymbolId,
         places: &[&MirPlace],
     ) -> Result<bool, SemanticValueStoreError> {
-        let known = self.known()?;
-
         let vouched = match self.vouched.get() {
             Some(vouched) => vouched,
             None => {
-                let vouched = self.premises.vouched(known)?;
+                let vouched = self.premises.vouched()?;
 
                 self.vouched.get_or_init(|| vouched)
             }
         };
 
-        self.premises.vouches(known, vouched, location, predicate, places)
+        self.premises.vouches(|| self.known(), vouched, location, predicate, places)
     }
 
     /// Returns whether the value in a place is known to match a pattern at a location.
@@ -486,6 +491,12 @@ impl<'body> Obligations<'body> {
         goal: &ExecutionCondition,
         bounds: bool,
     ) -> Result<bool, SemanticValueStoreError> {
+        // Most accesses to a part of a union or a nullable come right after the test that allows them, and finding all facts
+        // of the body takes much longer.
+        if self.known.get().is_none() && self.premises.is_tested(location, goal) {
+            return Ok(true);
+        }
+
         if self.premises.prove(&mut self.facts_at(location)?, goal) {
             return Ok(true);
         }

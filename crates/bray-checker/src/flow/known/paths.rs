@@ -196,6 +196,27 @@ impl BodyPremises<'_> {
         }
     }
 
+    /// Whether a test that control passes on every way to a location says exactly that a condition holds. The facts of the
+    /// body have what each of those tests says, so they prove it too.
+    pub(in crate::flow) fn is_tested(&self, location: BodyLocation, condition: &ExecutionCondition) -> bool {
+        let mut block = self.facts.block(location);
+
+        while let Some(dominator) = self.facts.immediate_dominator(block) {
+            if self.facts.entry_count(block) == 1
+                && self
+                    .edge_facts(dominator, block)
+                    .iter()
+                    .any(|(tested, holds)| *holds && tested == condition)
+            {
+                return true;
+            }
+
+            block = dominator;
+        }
+
+        false
+    }
+
     /// Whether a path leads from a block back to its start.
     pub(super) fn starts_loop(&self, block: MirBlockId) -> bool {
         self.loop_ends(block).next().is_some()

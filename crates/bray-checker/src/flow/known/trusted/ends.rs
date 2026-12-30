@@ -12,7 +12,7 @@ use crate::flow::dense::DenseIndex;
 use crate::flow::known::merges::replace;
 use crate::flow::known::requirements::{EarlierValue, PathPoint};
 use crate::flow::paths::MovePathId;
-use crate::flow::terms::{BodyTerms, BodyValueName};
+use crate::flow::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a goal requires at each point before its call.
@@ -41,12 +41,7 @@ struct TrustedPart<'a> {
 
 impl EvidenceFlow<'_, '_> {
     /// Returns the operations that ended evidence for a goal before its location, or that broke what it assumes.
-    pub(super) fn evidence_ends(
-        &self,
-        found: &FoundEvidence,
-        goal: &Goal,
-        owners: &BodyTerms<'_>,
-    ) -> BTreeSet<BodyLocation> {
+    pub(super) fn evidence_ends(&self, found: &FoundEvidence, goal: &Goal) -> BTreeSet<BodyLocation> {
         let TrustedConditions { premises, evidence, assumptions, .. } = self.conditions;
 
         let held = self.held_in(&found.standing_at(self, goal.location));
@@ -60,8 +55,7 @@ impl EvidenceFlow<'_, '_> {
         }
 
         // A value has another name before a write to it, and before the paths to the call meet.
-        let EarlierConditions { conditions, writes } =
-            self.conditions.conditions_before(goal.location, &required, owners);
+        let EarlierConditions { conditions, writes } = self.conditions.conditions_before(goal.location, &required);
 
         let required = required
             .into_iter()
@@ -271,12 +265,7 @@ impl TrustedConditions<'_, '_> {
     /// Returns what a goal requires at its location and, with the names that values have there, before each write to them.
     ///
     /// The search follows each written value once for each requirement, because a loop can write to a value without end.
-    fn conditions_before(
-        &self,
-        location: BodyLocation,
-        required: &[&ExecutionCondition],
-        owners: &BodyTerms<'_>,
-    ) -> EarlierConditions {
+    fn conditions_before(&self, location: BodyLocation, required: &[&ExecutionCondition]) -> EarlierConditions {
         let mut earlier = EarlierConditions::default();
 
         for required in required {
@@ -305,7 +294,7 @@ impl TrustedConditions<'_, '_> {
 
                     let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), path);
 
-                    let held = owners.at(location, |terms| terms.place(&place)).as_owner();
+                    let held = self.owners.at(location, |terms| terms.place(&place)).as_owner();
                     let before = replace(&condition, &|term| (*term == name).then(|| held.clone()));
 
                     self.add_merge_conditions(

@@ -82,6 +82,7 @@ impl Completions {
             for condition in required {
                 let required = match condition {
                     Some(condition) => conditions
+                        .premises
                         .parts_of(*condition, (contents, Some(&self.entry)), (owned, Some(&self.owned_entry)))?
                         .into_iter()
                         .map(|(condition, _)| condition)
@@ -107,12 +108,11 @@ impl Completions {
     pub(super) fn vouched(
         &self,
         conditions: &TrustedConditions<'_, '_>,
-        owners: &BodyTerms<'_>,
         promised: &[ConstantTermId],
     ) -> Result<HashMap<BodyLocation, Vec<ExecutionCondition>>, SemanticValueStoreError> {
         let mut vouched = HashMap::new();
 
-        let used = points_where(conditions.premises, owners, |location, terms| {
+        let used = points_where(conditions.premises, conditions.owners, |location, terms| {
             let result = used_result(conditions.premises.unit, location)?;
 
             Some(conditions.premises.declared_result(terms.place(&result)))
@@ -122,8 +122,11 @@ impl Completions {
             let mut held = Vec::new();
 
             for condition in promised {
-                let parts =
-                    conditions.parts_of(*condition, (contents, Some(&self.entry)), (owned, Some(&self.owned_entry)))?;
+                let parts = conditions.premises.parts_of(
+                    *condition,
+                    (contents, Some(&self.entry)),
+                    (owned, Some(&self.owned_entry)),
+                )?;
 
                 held.extend(parts.into_iter().map(|(condition, _)| condition));
             }

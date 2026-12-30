@@ -33,7 +33,9 @@ impl TrustedConditions<'_, '_> {
             predicate.inputs.iter().map(input).collect::<Vec<_>>()
         };
 
-        let parts = self.parts_of(predicate.condition, (&inputs(after), None), (&inputs(&owned.after), None))?;
+        let parts =
+            self.premises
+                .parts_of(predicate.condition, (&inputs(after), None), (&inputs(&owned.after), None))?;
 
         let tested = parts.into_iter().filter(|(part, _)| part.contains_trusted());
 

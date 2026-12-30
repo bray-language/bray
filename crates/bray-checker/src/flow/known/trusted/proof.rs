@@ -1,16 +1,41 @@
 use std::borrow::Cow;
 
 use bray_bound_tree::BoundOperator;
-use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
+use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId, SemanticValueStoreError};
 
 use super::flow::EvidenceFlow;
 use super::model::{Assumptions, ByType, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use crate::execution_guarantees::{Facts, Reach};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
+use crate::flow::known::find::KnownFacts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// What a condition says about a number of values from a pointer on.
+impl<'find> TrustedConditions<'find, '_> {
+    /// Prepares the proofs of the goals. They need what is known in the body besides its trusted evidence and which values
+    /// the body has where, which takes long to find, so a body that has nothing to prove never finds that.
+    pub(super) fn rely_on(&mut self, known: &'find KnownFacts) -> Result<(), SemanticValueStoreError> {
+        self.add_scope_ends();
+        self.find_held();
+        self.add_obtained()?;
+
+        let speaks_of_owners = self.evidence.iter().any(|evidence| evidence.condition.names_owner());
+
+        self.known = Some(if speaks_of_owners {
+            Cow::Owned(self.premises.with_owners(known, &self.calls, self.edges())?)
+        } else {
+            Cow::Borrowed(known)
+        });
+
+        self.rely_on_types()
+    }
+
+    /// Returns what is known in the body besides its trusted evidence.
+    pub(super) fn known(&self) -> &KnownFacts {
+        self.known.as_deref().expect("the proofs start with what is known")
+    }
+}
+
 impl TrustedConditions<'_, '_> {
     /// Finds the evidence of the body, with what its merges have to keep for the goals, and the goals that it doesn't
     /// establish.
@@ -123,7 +148,7 @@ impl TrustedConditions<'_, '_> {
                 let missing = required.iter().position(|part| {
                     !conditions.contains(part) && {
                         let facts = facts.get_or_insert_with(|| {
-                            let mut facts = self.premises.at(&self.known, location);
+                            let mut facts = self.premises.at(self.known(), location);
 
                             self.add_to(&mut facts, &conditions);
 
@@ -136,7 +161,7 @@ impl TrustedConditions<'_, '_> {
 
                 // Trusted conditions can't show that no execution gets here, because they don't prove each other.
                 let is_reached = *is_reached
-                    .get_or_insert_with(|| !self.premises.at(&self.known, location).contradict(&self.premises.groups));
+                    .get_or_insert_with(|| !self.premises.at(self.known(), location).contradict(&self.premises.groups));
 
                 is_reached.then_some((number, missing))
             }));

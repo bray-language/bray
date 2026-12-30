@@ -34,14 +34,14 @@ impl TrustedConditions<'_, '_> {
     /// Adds what the types of the values that the body gets say about trusted predicates, to end evidence that says the
     /// opposite. That includes the values in one that the body gets, whether the body uses them or not, but not what only
     /// trusted statements say is there, such as what a pointer addresses.
-    pub(super) fn add_obtained(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
+    pub(super) fn add_obtained(&mut self) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
         if !self.deny_predicates() || !premises.clauses.require_trusted_of_values() {
             return Ok(());
         }
 
-        let owned = premises.owners_of_calls(owners, |_, operation| is_call(operation));
+        let owned = premises.owners_of_calls(self.owners, |_, operation| is_call(operation));
         let mut frames = HashMap::new();
         let mut found = Vec::new();
 
@@ -187,7 +187,7 @@ impl TrustedConditions<'_, '_> {
             let (value, owner) = (std::slice::from_ref(&value), std::slice::from_ref(&owner));
 
             for condition in requirement.known_trusted() {
-                let parts = self.parts_of(condition, (value, None), (owner, None))?;
+                let parts = self.premises.parts_of(condition, (value, None), (owner, None))?;
 
                 said.extend(parts.into_iter().map(|(part, _)| part));
             }
