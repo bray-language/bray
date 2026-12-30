@@ -66,14 +66,27 @@ This scheduling policy does not add source cancellation points or interrupt sync
 Movable tasks run on a pool of worker threads. The pool forms its first worker when a movable task is published, and
 it keeps one worker that isn't blocked for those tasks. A worker counts as blocked while it runs an announced blocking
 operation. When every formed worker is blocked and another movable task exists, the pool starts another one. A program
-whose only task blocks therefore needs one worker. Extra workers stay parked after the blocking ends and serve later
-work. A thread without a worker attachment has no movable tasks to hand over, so its announcements change nothing.
+whose only task blocks therefore needs one worker. A thread without a worker attachment has no movable tasks to hand
+over, so its announcements change nothing.
+
+Tasks that take short turns and wait for each other run fastest on one thread, and tasks that compute run fastest on
+all processors. The pool can't know in advance which kind it has, so it starts with one active worker and measures. As
+soon as two movable tasks exist at once, a watcher thread looks at short intervals how many turns the active workers
+started. If a movable task is ready and the turns are long, more workers take tasks, one for each ready task. There are
+never more active workers than processors that the process may use, and blocked workers don't count. With one such
+processor there is no watcher, and the pool works as described above. The same rule holds on every target.
+
+Several workers can also slow each other down, because their tasks need the same lock. A thread that finds a lock taken
+announces that like a blocking operation. When this happens too often, all active workers but one stop, and the pool
+waits before it tries more of them again. The wait gets longer each time that more workers don't help.
 
 A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
-takes longer than most short waits. A change wakes only the threads that can act on it. A movable task wakes the
-workers. A task that is bound to the thread which made it ready wakes nobody, because that thread takes the task as soon
-as its current one pauses. A worker takes its next task in the same scheduler step that ends its current turn. The end
-of a task wakes other threads only if one of them waits for that task or for a free slot.
+takes longer than most short waits. Only one idle worker does that. The others sleep until the watcher wants them or the
+first one leaves, and the watcher sleeps while no worker is active. An idle pool therefore uses no processor time. A
+change wakes only the threads that can act on it. A movable task wakes a worker only if none is active. A task that is
+bound to the thread which made it ready wakes nobody, because that thread takes the task as soon as its current one
+pauses. A worker takes its next task in the same scheduler step that ends its current turn. The end of a task wakes
+other threads only if one of them waits for that task or for a free slot.
 
 A failed start for a blocked worker rolls back and leaves the pool open, because the blocked worker continues when its
 operation ends. A failed start for the first demand closes worker admission, because movable tasks would have no thread.

@@ -238,7 +238,9 @@ trusted internal func wake_registration(pos owner: &Reference, registration: u64
             return 0;
         }
 
-        yield ready_audience(entry(state, index).lane, follower);
+        let lane = entry(state, index).lane;
+
+        yield ready_audience(lane, follower, movable = movable_audience(&state.*));
     };
 
     announce(value, audience);
@@ -299,11 +301,13 @@ trusted internal func finish_registration(
 
     let audience = if watched || state.selective
     {
-        yield Audience.Everyone;
+        yield Audience.Waits;
     }
     else if woken && following != waiting
     {
-        yield ready_audience(entry(state, waiting).lane, follower);
+        let lane = entry(state, waiting).lane;
+
+        yield ready_audience(lane, follower, movable = movable_audience(&state.*));
     }
     else
     {
@@ -340,7 +344,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, registration:
 
         vacate(state, index, receiver = 0);
 
-        yield everyone_if(state.selective);
+        yield waits_if(state.selective);
     };
 
     announce(value, audience);

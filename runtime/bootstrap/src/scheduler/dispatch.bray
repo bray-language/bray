@@ -43,7 +43,7 @@ internal func acquire(pos owner: &Reference, thread: u64, lanes: u32, within: u6
 // Takes the next task for the thread whose turn just ended, if it asks for one.
 trusted internal func take_next(pos state: &mut State, follower: Follower, takes: bool) -> usize
 {
-    return if takes
+    return if takes && !leaves(&state.*)
     {
         yield first_ready(state, thread = follower.thread, lanes = follower.lanes);
     }
@@ -76,12 +76,16 @@ trusted internal func take_row(pos state: &mut State, pos index: usize) -> Obser
     row.phase = Phase.Runs;
     row.pending = false;
 
-    return
+    let observation: Observation =
     {
         task = row.task,
         registration = row.registration,
         lane = row.lane
     };
+
+    state.turns += 1;
+
+    return observation;
 }
 
 trusted internal func first_ready(pos state: &mut State, thread: u64, lanes: u32) -> usize
@@ -174,11 +178,11 @@ trusted internal func release_registration(
 
         let audience = if awaited != 0 && state.selective
         {
-            yield Audience.Everyone;
+            yield Audience.Waits;
         }
         else if ready && following != index
         {
-            yield ready_audience(lane, follower);
+            yield ready_audience(lane, follower, movable = movable_audience(&state.*));
         }
         else
         {

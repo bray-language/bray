@@ -1,0 +1,328 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.parallel;
+
+using std.atomic;
+using std.channel;
+using std.collection;
+using std.sync;
+using std.task;
+using std.testing;
+using internal std.thread;
+
+// Tasks that compute this long between two waits get several workers. All tests here need that, because one worker
+// hides races between tasks.
+const STEPS: u64 = 60_000;
+
+/// Values that several tasks change together.
+struct Shared
+{
+    // `Mutex` and `RwLock` guard two halves that must stay equal.
+    guarded: std.sync.Mutex<(u64, u64)>;
+    published: std.sync.RwLock<(u64, u64)>;
+    permits: std.sync.Semaphore;
+    inside: std.atomic.Atomic<usize>;
+}
+
+func compute(pos seed: u64) -> u64
+{
+    let mut state: u64 = seed + 1;
+
+    for _ in 0..STEPS
+    {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+    }
+
+    return state;
+}
+
+async func meets(pos own: &std.atomic.Atomic<u32>, pos other: &std.atomic.Atomic<u32>)
+{
+    own.store(1, order = std.atomic.StoreOrder.Release);
+
+    while other.load(order = std.atomic.LoadOrder.Acquire) == 0 {}
+}
+
+@test
+async func computing_tasks_run_at_the_same_time()
+{
+    if internal std.thread.platform_available_processors() < 2
+    {
+        return;
+    }
+
+    let left = std.atomic.Atomic<u32>(0);
+    let right = std.atomic.Atomic<u32>(0);
+
+    // Neither task suspends, so each one needs a worker of its own to end.
+    let first: Task<unit> = meets(&left, &right).start();
+
+    let second: Task<unit> = meets(&right, &left).start();
+
+    try await first.join();
+    try await second.join();
+}
+
+/// Changes the shared values, and returns what it computed in between.
+async func change(pos shared: &Shared, pos seed: u64, rounds: u64) -> u64
+{
+    let mut computed: u64 = 0;
+
+    for round in 0..rounds
+    {
+        computed ^= compute(seed + round);
+
+        {
+            let mut guard = shared.guarded.lock();
+            let value = guard.get_mut();
+
+            std.testing.assert_equal(&value.0, &value.1);
+            value.0 += 1;
+            value.1 += 1;
+            guard.keep();
+        }
+
+        {
+            let guard = shared.published.read();
+            let value = guard.get();
+
+            std.testing.assert_equal(&value.0, &value.1);
+        }
+
+        {
+            let mut guard = shared.published.write();
+            let value = guard.get_mut();
+
+            value.0 += 1;
+            value.1 += 1;
+            guard.keep();
+        }
+
+        shared.permits.acquire();
+
+        assert(shared.inside.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) < 2);
+        computed ^= compute(seed);
+
+        _ = shared.inside.fetch_sub(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
+
+        shared.permits.release();
+        await std.task.yield_now();
+    }
+
+    return computed;
+}
+
+func expected_changes(rounds: u64) -> u64
+{
+    let mut computed: u64 = 0;
+
+    for seed in 0 as u64..6
+    {
+        for round in 0..rounds
+        {
+            computed ^= compute(seed + round);
+        }
+    }
+
+    return computed;
+}
+
+@test
+async func locks_keep_computing_tasks_apart()
+{
+    let shared: Shared =
+    {
+        guarded = std.sync.Mutex<(u64, u64)>((0, 0)),
+        published = std.sync.RwLock<(u64, u64)>((0, 0)),
+        permits = std.sync.Semaphore(initial = 2, maximum = 2),
+        inside = std.atomic.Atomic<usize>(0)
+    };
+
+    let mut computed: u64 = 0;
+
+    {
+        let mut tasks: std.collection.List<Task<u64>> = std.collection.List<Task<u64>>();
+
+        for seed in 0 as u64..6
+        {
+            tasks.push(change(&shared, seed, rounds = 60).start());
+        }
+
+        for task in move tasks
+        {
+            computed ^= try await task.join();
+        }
+    }
+
+    std.testing.assert_equal(&computed, &expected_changes(rounds = 60));
+    std.testing.assert_equal(&shared.guarded.lock().get().0, &360);
+    std.testing.assert_equal(&shared.published.read().get().1, &360);
+}
+
+/// Sends `count` numbers and returns what it computed in between.
+async func produce(pos sender: std.channel.Sender<u64>, pos first: u64, count: u64) -> u64
+{
+    let mut computed: u64 = 0;
+
+    for value in first..first + count
+    {
+        if value % 4 == 0
+        {
+            computed ^= compute(value);
+        }
+
+        std.testing.assert_ok<unit, std.channel.SendError<u64>>(await sender.send(value));
+    }
+
+    sender.close();
+
+    return computed;
+}
+
+/// Returns the sum of the messages and what it computed in between.
+async func consume_all(pos receiver: &std.channel.Receiver<u64>) -> (u64, u64)
+{
+    let mut total: u64 = 0;
+    let mut computed: u64 = 0;
+
+    while let ?value = await receiver.receive()
+    {
+        total += value;
+
+        if value % 4 == 1
+        {
+            computed ^= compute(value);
+        }
+    }
+
+    return (total, computed);
+}
+
+/// Sends the numbers below 1200 from three tasks to three others. Returns the sum of what they received, and what all
+/// tasks computed.
+async func transferred(capacity: usize) -> (u64, u64)
+{
+    let (sender, receiver) = std.channel.bounded<u64>(capacity = capacity);
+    let mut total: u64 = 0;
+    let mut computed: u64 = 0;
+
+    {
+        let mut producers: std.collection.List<Task<u64>> = std.collection.List<Task<u64>>();
+        let mut consumers: std.collection.List<Task<(u64, u64)>> = std.collection.List<Task<(u64, u64)>>();
+
+        for part in 0 as u64..3
+        {
+            producers.push(produce(sender.duplicate(), part * 400, count = 400).start());
+            consumers.push(consume_all(&receiver).start());
+        }
+
+        sender.close();
+
+        for task in move producers
+        {
+            computed ^= try await task.join();
+        }
+
+        for task in move consumers
+        {
+            let (sum, consumed) = try await task.join();
+
+            total += sum;
+            computed ^= consumed;
+        }
+    }
+
+    receiver.close();
+
+    return (total, computed);
+}
+
+@test
+async func channels_deliver_every_message_of_computing_tasks_once()
+{
+    let mut computed: u64 = 0;
+
+    for value in 0 as u64..1200
+    {
+        if value % 4 < 2
+        {
+            computed ^= compute(value);
+        }
+    }
+
+    for capacity in [0 as usize, 1, 16]
+    {
+        std.testing.assert_equal(&await transferred(capacity = capacity), &(719_400, computed));
+    }
+}
+
+async func compute_later(pos seed: u64) -> u64
+{
+    return compute(seed);
+}
+
+async func start_children(pos seed: u64, rounds: u64) -> u64
+{
+    let mut total: u64 = 0;
+
+    for round in 0..rounds
+    {
+        let left: Task<u64> = compute_later(seed + round).start();
+        let right: Task<u64> = compute_later(seed + round).start();
+
+        let expected = try await left.join();
+
+        std.testing.assert_equal(&try await right.join(), &expected);
+        total += 1;
+    }
+
+    return total;
+}
+
+@test
+async func computing_tasks_join_their_own_tasks()
+{
+    let mut tasks: std.collection.List<Task<u64>> = std.collection.List<Task<u64>>();
+    let mut total: u64 = 0;
+
+    for seed in 0 as u64..5
+    {
+        tasks.push(start_children(seed, rounds = 60).start());
+    }
+
+    for task in move tasks
+    {
+        total += try await task.join();
+    }
+
+    std.testing.assert_equal(&total, &300);
+}
+
+async func compute_forever(pos seed: u64) -> u64
+{
+    let mut round = seed;
+
+    while true
+    {
+        round = compute(round);
+        await std.task.yield_now();
+    }
+}
+
+@test
+async func computing_tasks_can_be_cancelled_while_others_run()
+{
+    for round in 0 as u64..60
+    {
+        let first: Task<u64> = compute_forever(round).start();
+        let second: Task<u64> = compute_forever(round + 1).start();
+        let third: Task<u64> = compute_later(round).start();
+
+        let expected = compute(round);
+
+        std.testing.assert_cancelled<u64>(await first.cancel());
+        std.testing.assert_equal(&try await third.join(), &expected);
+        std.testing.assert_cancelled<u64>(await second.cancel());
+    }
+}

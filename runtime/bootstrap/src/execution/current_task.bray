@@ -182,7 +182,8 @@ trusted internal func dispatch_task(
 // reports a request in bit zero even while shielded, and in bit one when it can take
 // effect now. Leaving the outer shield wakes the task when that releases an observable
 // request. No Bray task selects a native host.
-// Operations 4 and 5 start and end an announced blocking operation of the thread.
+// Operations 4 and 5 start and end an announced blocking operation of the thread, and operation 6 reports that it found
+// a lock taken.
 @abi(c)
 trusted internal func task_control(pos operation: u32) -> u32
 {
@@ -194,6 +195,13 @@ trusted internal func task_control(pos operation: u32) -> u32
     if operation == 4 || operation == 5
     {
         announce_blocking(operation == 4);
+
+        return 0;
+    }
+
+    if operation == 6
+    {
+        report_contention();
 
         return 0;
     }

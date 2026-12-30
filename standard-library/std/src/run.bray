@@ -39,7 +39,7 @@ struct Blocking
     consume enter() -> Self
         executes(total)
     {
-        announce_blocking(true);
+        announce_thread(STARTS_BLOCKING);
 
         return self;
     }
@@ -47,7 +47,7 @@ struct Blocking
     exit(pos announcement: Self)
         executes(total)
     {
-        announce_blocking(false);
+        announce_thread(STOPS_BLOCKING);
     }
 }
 
@@ -58,6 +58,20 @@ extern internal func cancellation_deliverable() -> bool;
 
 extern internal func propagate_cancellation();
 
+const STARTS_BLOCKING: u32 = 0;
+
+const STOPS_BLOCKING: u32 = 1;
+
+const FINDS_LOCK_TAKEN: u32 = 2;
+
+// Threads that mostly wait for each other's locks run their tasks faster if there are fewer of them.
+internal func report_taken_lock()
+    writes()
+    executes(total)
+{
+    announce_thread(FINDS_LOCK_TAKEN);
+}
+
 // Announcing never fails: when no other thread can start, the remaining threads continue the tasks.
-extern trusted internal func announce_blocking(pos blocking: bool)
+extern trusted internal func announce_thread(pos change: u32)
     executes(total);

@@ -199,6 +199,12 @@ impl MirRuntimeReference {
             RuntimeAbiRole::CleanupShieldEnter | RuntimeAbiRole::CleanupShieldLeave
         )
     }
+
+    /// Whether a call of the reference changes no storage that a body can name. A thread announcement only affects which
+    /// threads run the ready tasks.
+    pub const fn keeps_storage(self) -> bool {
+        self.is_cleanup_shield() || matches!(self.role, RuntimeAbiRole::ThreadAnnouncement)
+    }
 }
 
 /// Declaration context selecting a default provider's specialization and witnesses.

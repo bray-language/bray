@@ -1,0 +1,162 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.worker;
+
+using core.atomic;
+using internal bray.runtime.bootstrap.host.attachment;
+using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.scheduler;
+using internal bray.runtime.bootstrap.pool;
+
+// Runs tasks until the pool ends.
+trusted internal func run(
+    pos scope: &Scope,
+    pos attachment: bray.runtime.bootstrap.host.attachment.Owner
+) -> bray.runtime.bootstrap.host.attachment.Owner
+    requires(
+        trusted scope_live(owner = &scope.marker),
+        trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment),
+        attachment.status == 0,
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &result), result.status == 0)
+{
+    let row = trusted worker(scope);
+    let pool = &row.pool;
+
+    let mut next: bray.runtime.bootstrap.scheduler.Observation? = none;
+    let mut active = false;
+
+    loop
+    {
+        if let ?ready = next
+        {
+            // A detaching product or the end of the pool can wait for this thread. It then handles that first.
+            let takes = core.atomic.load<u32, 0>(&row.detach) == 0 && !trusted stopping(pool);
+
+            next = trusted bray.runtime.bootstrap.execution.run_worker_task(scope, ready, takes = takes);
+
+            continue;
+        }
+
+        let seen = trusted bray.runtime.bootstrap.scheduler.worker_changes(trusted scheduler_reference(pool));
+        let stops = trusted stopping(pool);
+
+        // Code that ends a product or this thread can block, and only an active worker does that.
+        if !active && (stops || core.atomic.load<u32, 0>(&row.detach) != 0)
+        {
+            trusted bray.runtime.bootstrap.execution.resume_worker(scope);
+
+            active = true;
+        }
+
+        trusted drain_detaching(row, &attachment);
+
+        if stops
+        {
+            return attachment;
+        }
+
+        let (task, front) = trusted bray.runtime.bootstrap.execution.take_worker_task(scope, active = active);
+
+        next = task;
+        active = task matches ?_;
+
+        if active
+        {
+            continue;
+        }
+
+        trusted bray.runtime.bootstrap.scheduler.park_worker(
+            trusted scheduler_reference(pool),
+            front = front,
+            seen = seen,
+            milliseconds = trusted bray.runtime.bootstrap.execution.worker_wait(scope)
+        );
+    }
+}
+
+// Looks once per millisecond how long the turns of the workers take, and forms the workers that the scheduler wants.
+// While no worker is active, it sleeps.
+trusted internal func watch(
+    pos scope: &Scope,
+    pos attachment: bray.runtime.bootstrap.host.attachment.Owner
+) -> bray.runtime.bootstrap.host.attachment.Owner
+    requires(
+        trusted scope_live(owner = &scope.marker),
+        trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment),
+        attachment.status == 0,
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &result), result.status == 0)
+{
+    let row = trusted worker(scope);
+    let pool = &row.pool;
+
+    let mut rested = false;
+
+    loop
+    {
+        let seen = trusted bray.runtime.bootstrap.scheduler.watcher_changes(trusted scheduler_reference(pool));
+        let stops = trusted stopping(pool);
+
+        trusted drain_detaching(row, &attachment);
+
+        if stops
+        {
+            return attachment;
+        }
+
+        // While all workers run long turns, no other thread notices that a deadline has expired.
+        trusted bray.runtime.bootstrap.execution.poll_worker_deadlines(scope);
+
+        let next = trusted bray.runtime.bootstrap.scheduler.watch(trusted scheduler_reference(pool), rested = rested);
+
+        trusted form_workers(pool, wanted = next.workers);
+
+        trusted bray.runtime.bootstrap.scheduler.park_watcher(
+            trusted scheduler_reference(pool),
+            seen = seen,
+            milliseconds = next.milliseconds
+        );
+
+        rested = seen == trusted bray.runtime.bootstrap.scheduler.watcher_changes(trusted scheduler_reference(pool));
+    }
+}
+
+// A failed start leaves the tasks for the workers that remain.
+trusted internal func form_workers(pos pool: &Reference, wanted: usize)
+    requires(
+        trusted retained(owner = &pool.marker),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted retained(owner = &pool.marker))
+{
+    for formed in 0..wanted
+    {
+        if (trusted ensure(pool, wanted = formed + 1, watches = false, close_on_failure = false)).stage != 0
+        {
+            return;
+        }
+    }
+}
+
+trusted internal func drain_detaching(pos row: &Worker, pos attachment: &bray.runtime.bootstrap.host.attachment.Owner)
+    requires(
+        trusted bray.runtime.bootstrap.host.attachment.acquired(owner = attachment),
+        attachment.status == 0,
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = attachment))
+{
+    if core.atomic.load<u32, 0>(&row.detach) != 0 && core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
+    {
+        trusted bray.runtime.bootstrap.host.product.drain_detaching_domains(attachment);
+    }
+}

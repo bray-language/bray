@@ -64,7 +64,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::CurrentRunCancellationDelivery => "current run cancellation delivery",
         Role::CleanupShieldEnter => "cleanup shield entry",
         Role::CleanupShieldLeave => "cleanup shield exit",
-        Role::BlockingAnnouncement => "blocking announcement",
+        Role::ThreadAnnouncement => "thread announcement",
         Role::TaskResolution => "task resolution",
         Role::TerminalPublication => "terminal publication",
         Role::MainThreadLaneStartup => "main thread lane startup",

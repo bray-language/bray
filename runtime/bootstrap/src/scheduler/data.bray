@@ -120,6 +120,28 @@ internal struct State
     mut walks: u64;
     // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible.
     mut selective: bool;
+    // The processors that the process may use.
+    processors: usize;
+    // Workers that take movable tasks, or run a task at the moment. A worker that announced that it blocks isn't one.
+    mut active: usize;
+    // How many more workers may take movable tasks.
+    mut grants: usize;
+    // Only one active worker goes on taking movable tasks.
+    mut crowded: bool;
+    // The worker that takes the next movable task while no worker is active. Zero stands for none.
+    mut front: u64;
+    // Turns that have started. The next two are the number of turns and of waits for a lock when the watcher last
+    // looked.
+    mut turns: u64;
+    mut watched_turns: u64;
+    mut watched_contention: u64;
+    // How many looks the watcher lets pass before it adds workers again, and how many it chose the last time.
+    mut pause: u32;
+    mut last_pause: u32;
+    // The pool has a watcher, or tried to form one.
+    mut has_watcher: bool;
+    // How often in a row the watcher has found no active worker. It sleeps once this reaches `QUIET_LOOKS`.
+    mut quiet_looks: u32;
 }
 
 // The number of changes that the threads of one kind can act on. Its last bit says whether one of them sleeps until the
@@ -152,9 +174,14 @@ internal struct Domain
     // The main thread joins a shared execution after its formation.
     main: core.atomic.Atomic<u64>;
     state: std.sync.SpinLock<State>;
-    // The threads that take movable tasks, and the other ones.
+    // The first worker without a task and the waits inside a task of a worker, the further workers without a task, the
+    // watcher, and the threads that take no movable tasks.
     workers: Idle;
+    spares: Idle;
+    watcher: Idle;
     others: Idle;
+    // How often a worker waited for a lock.
+    contention: core.atomic.Atomic<u64>;
 }
 
 trusted internal predicate reference_retained(owner: &Acquisition);

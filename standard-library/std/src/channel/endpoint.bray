@@ -245,13 +245,19 @@ struct Receiver<T>
         return match consume self.try_receive()
         {
             case ?message { yield message; }
-            case none { yield await self.wait_to_receive(); }
+            case none
+            {
+                // The message stays in the channel until here, because a cancellation can end the receive after its
+                // wait.
+                let place = await self.wait_for_turn();
+
+                yield self.receive_at(place);
+            }
         };
     }
 
-    // Waits in the queue of the receivers for the next message.
-    internal trusted async func wait_to_receive() -> T?
-        ensures(!(result matches none) || trusted core.memory.finished<Receiver<T>>(value = &self))
+    // Waits in the queue of the receivers until the channel has a message for this receive, or can't get one anymore.
+    internal async func wait_for_turn() -> WaitRegistration<T>
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
@@ -281,24 +287,13 @@ struct Receiver<T>
 
                 authorize_state(&channel.instance);
 
-                if channel.receive_waiters.is_head(registration.ticket) && channel.has_message()
+                let ended: bool = internal all_senders_closed<T>(shared);
+
+                if channel.receive_waiters.is_head(registration.ticket) && (ended || channel.has_message())
                 {
-                    registration.complete();
+                    trusted channel.keep_message();
 
-                    _ = channel.receive_waiters.withdraw(registration.ticket);
-
-                    return trusted channel.take_message();
-                }
-
-                if channel.receive_waiters.is_head(registration.ticket) && internal all_senders_closed<T>(shared)
-                {
-                    registration.complete();
-
-                    _ = channel.receive_waiters.withdraw(registration.ticket);
-
-                    channel.receive_waiters.wake_head();
-
-                    return none;
+                    return registration;
                 }
 
                 let mut recorded: bool = false;
@@ -326,6 +321,40 @@ struct Receiver<T>
                 event = internal std.task.event();
             }
         }
+
+        return registration;
+    }
+
+    // Ends a receive that has its turn.
+    internal func receive_at(pos place: WaitRegistration<T>) -> T?
+    {
+        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
+            ensures(trusted std.channel.owner.access(marker))
+            executes(pure, total) {};
+
+        authorize(&self.owner.instance);
+
+        let mut registration: WaitRegistration<T> = place;
+        let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
+        let mut state = shared.state.lock();
+        let channel: &mut ChannelState<T> = state.get_mut();
+
+        let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
+            ensures(trusted std.channel.owner.valid(marker))
+            executes(pure, total) {};
+
+        authorize_state(&channel.instance);
+
+        registration.complete();
+
+        _ = channel.receive_waiters.withdraw(registration.ticket);
+
+        if channel.has_message()
+        {
+            return trusted channel.take_message();
+        }
+
+        channel.receive_waiters.wake_head();
 
         return none;
     }

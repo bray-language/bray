@@ -163,7 +163,7 @@ where
         | ImplementationHook::CurrentRunCancellationObservation
         | ImplementationHook::CurrentRunCancellationDelivery
         | ImplementationHook::CurrentRunCancellationPropagation
-        | ImplementationHook::BlockingAnnouncement
+        | ImplementationHook::ThreadAnnouncement
         | ImplementationHook::NativeThreadControlRegistration
         | ImplementationHook::NativeThreadEntry
         | ImplementationHook::AttachedThreadEntry

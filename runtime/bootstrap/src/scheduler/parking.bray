@@ -19,8 +19,12 @@ const ONE_CHANGE: u32 = 2;
 internal union Audience
 {
     Nobody;
-    // Threads that take movable tasks.
+    // The first worker without a task, and the waits inside a task of a worker.
+    Front;
+    // Every worker that can take a movable task.
     Workers;
+    // Every thread that waits for a certain task or event.
+    Waits;
     Everyone;
 }
 
@@ -51,18 +55,31 @@ trusted internal func changes(pos owner: &Reference, lanes: u32) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    return core.atomic.load<u32, 1>(&idle_threads(trusted domain(owner), lanes = lanes).changes) & ~SLEEPING;
+    return seen_changes(idle_threads(trusted domain(owner), lanes = lanes));
+}
+
+internal func seen_changes(pos threads: &Idle) -> u32
+{
+    return core.atomic.load<u32, 1>(&threads.changes) & ~SLEEPING;
 }
 
 // Waits until the number of changes differs from `seen`, or for `milliseconds` at most.
 trusted internal func park_reference(pos owner: &Reference, lanes: u32, seen: u32, milliseconds: u32)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
+{
+    trusted park(
+        idle_threads(trusted domain(owner), lanes = lanes),
+        seen = seen,
+        spins = SPINS,
+        milliseconds = milliseconds
+    );
+}
+
+trusted internal func park(pos threads: &Idle, seen: u32, spins: usize, milliseconds: u32)
     uses(intrinsic)
 {
-    let threads = idle_threads(trusted domain(owner), lanes = lanes);
-
-    for _ in 0..SPINS
+    for _ in 0..spins
     {
         if core.atomic.load<u32, 0>(&threads.changes) & ~SLEEPING != seen
         {
@@ -96,10 +113,21 @@ internal func announce(pos value: &Domain, pos audience: Audience)
     match audience
     {
         case Nobody {}
-        case Workers { wake(&value.workers); }
+        case Front { wake(&value.workers); }
+        case Workers
+        {
+            wake(&value.workers);
+            wake(&value.spares);
+        }
+        case Waits
+        {
+            wake(&value.workers);
+            wake(&value.others);
+        }
         case Everyone
         {
             wake(&value.workers);
+            wake(&value.spares);
             wake(&value.others);
         }
     }
@@ -129,21 +157,35 @@ trusted internal func notify_ready(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
+    trusted notify(owner, Audience.Waits);
+}
+
+// Reports a change that concerns the pool itself.
+trusted internal func notify_pool(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
     trusted notify(owner, Audience.Everyone);
+    wake(&(trusted domain(owner)).watcher);
 }
 
 // The threads that have to look for a task that became ready in `lane`. A task that is bound to the thread which made
-// it ready needs none, because that thread takes the next task when its own one pauses.
-internal func ready_audience(pos lane: Lane, pos follower: Follower) -> Audience
+// it ready needs none, because that thread takes the next task when its own one pauses. `movable` is the audience of a
+// movable task. A task of the main thread doesn't concern the workers.
+internal func ready_audience(pos lane: Lane, pos follower: Follower, movable: Audience) -> Audience
 {
     if lane.placement == 0
     {
-        return Audience.Workers;
+        return movable;
     }
 
     return if serves(lane, thread = follower.thread, lanes = follower.lanes)
     {
         yield Audience.Nobody;
+    }
+    else if lane.placement == 3
+    {
+        yield Audience.Waits;
     }
     else
     {
@@ -151,11 +193,11 @@ internal func ready_audience(pos lane: Lane, pos follower: Follower) -> Audience
     };
 }
 
-internal func everyone_if(pos changed: bool) -> Audience
+internal func waits_if(pos changed: bool) -> Audience
 {
     return if changed
     {
-        yield Audience.Everyone;
+        yield Audience.Waits;
     }
     else
     {

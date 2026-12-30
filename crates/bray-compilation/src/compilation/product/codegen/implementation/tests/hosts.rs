@@ -827,8 +827,17 @@ fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
                 _ = count;
             }
 
+            async func generic<T>(pos value: T) -> T
+                with(transferable<T>())
+            {
+                await pause();
+
+                return value;
+            }
+
             async func main() -> i32
             {
+                _ = try await generic<u64>(3).start().join();
                 try await pinned({ address = core.memory.null<u8>() }).start().join();
                 try await unused({ address = core.memory.null<u8>() }).start().join();
                 try await free(3).start().join();
@@ -852,7 +861,8 @@ fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
     assert_eq!(
         frames.len(),
         2,
-        "only the computations with an input that can't move stay on their thread, also when they don't use it"
+        "only the computations with an input that can't move stay on their thread, also when they don't use it, and a \
+         generic one doesn't"
     );
 
     for state in frames.iter().flat_map(|frame| frame.states()) {
