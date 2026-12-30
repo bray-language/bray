@@ -167,10 +167,10 @@ func main()
 
     for _ in 0..256
     {
-        try std.format.Argument<string>(&literal).write_to<std.format.ByteSink>(&mut sink);
+        try std.format.Argument<string>(literal).write_to<std.format.ByteSink>(&mut sink);
     }
 
-    try std.format.Argument<string>(&long, options = quoted).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<string>(long, options = quoted).write_to<std.format.ByteSink>(&mut sink);
 
     assert(sink.as_bytes().length() > 0);
 }
@@ -201,7 +201,7 @@ func main()
     {
         let formatted: u32 = value;
 
-        try std.format.Argument<u32>(&formatted).write_to<std.format.ByteSink>(&mut sink);
+        try std.format.Argument<u32>(formatted).write_to<std.format.ByteSink>(&mut sink);
 
         value += 1;
     }
@@ -247,7 +247,7 @@ func main()
             escaping = std.format.Escaping.Raw,
         );
 
-        try std.format.Argument<u32>(&value, options = options).write_to<std.format.ByteSink>(&mut sink);
+        try std.format.Argument<u32>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
         formatted += 1;
     }
 
@@ -363,7 +363,7 @@ func main()
 
         while formatted < 1024
         {
-            match consume std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<ValidatingWriter>>(&mut sink)
+            match consume std.format.Argument<u32>(value).write_to<std.io.FormattingSink<ValidatingWriter>>(&mut sink)
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }
