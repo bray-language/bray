@@ -267,7 +267,10 @@ pub(super) fn reconstruct(
 
     keep_marks(&mut reconstructed, edits, runs, &mappings);
 
-    if let Err(error) = reconstructed.validate() {
+    // An invalid unit is a bug of the compiler. CI finds it, because it builds the compiler with debug assertions.
+    if cfg!(debug_assertions)
+        && let Err(error) = reconstructed.validate()
+    {
         panic!("MIR reconstruction must produce a valid unit for {:?}: {error}", unit.key());
     }
 

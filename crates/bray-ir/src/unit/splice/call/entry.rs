@@ -55,7 +55,10 @@ pub fn inline_call(
 
     let inlined = builder.finish(caller_ids.block(caller.entry()));
 
-    if let Err(error) = inlined.validate() {
+    // An invalid unit is a bug of the compiler. CI finds it, because it builds the compiler with debug assertions.
+    if cfg!(debug_assertions)
+        && let Err(error) = inlined.validate()
+    {
         panic!(
             "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}: {error}",
             caller.key(),
@@ -127,6 +130,9 @@ pub(super) fn splice_call<'types>(
     }
 
     let mut builder = MirUnitBuilder::for_reconstruction(caller);
+
+    builder.reserve_nodes_of(callee);
+
     let mut caller_ids = LocalIds::new(caller, unchanged_types);
     let mut callee_ids = LocalIds::new(callee, concrete_types);
     let source = operation.source().clone();

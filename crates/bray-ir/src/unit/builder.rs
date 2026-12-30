@@ -3,6 +3,7 @@ use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::TypeId;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use crate::{
     MirBlock, MirBlockId, MirBlockKind, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationCommit,
@@ -92,13 +93,17 @@ impl MirUnitBuilder {
         );
 
         builder.retain_checked_sources();
-
-        builder.storages.reserve(unit.storages().len());
-        builder.values.reserve(unit.values().len());
-        builder.operations.reserve(unit.operations().len());
-        builder.blocks.reserve(unit.blocks().len());
+        builder.reserve_nodes_of(unit);
 
         builder
+    }
+
+    /// Makes room for the nodes of another unit.
+    pub(super) fn reserve_nodes_of(&mut self, unit: &MirUnit) {
+        self.storages.reserve(unit.storages().len());
+        self.values.reserve(unit.values().len());
+        self.operations.reserve(unit.operations().len());
+        self.blocks.reserve(unit.blocks().len());
     }
 
     /// Opens a checked unit for expansion at established control-flow boundaries.
@@ -662,6 +667,8 @@ impl MirUnitBuilder {
     /// Completes the MIR unit after its producers have established their contracts.
     pub fn finish(mut self, entry: MirBlockId) -> MirUnit {
         self.compact_removed_effects();
+        self.cleanup_candidates.sort_unstable_by_key(|(candidate, _)| *candidate);
+        self.required_proofs.sort_unstable_by_key(|(block, _)| *block);
 
         assert_eq!(entry.unit(), self.unit, "MIR entry block belongs to another unit");
 
@@ -692,25 +699,17 @@ impl MirUnitBuilder {
             kind: self.kind,
             frame_descriptor: self.frame_descriptor,
             cleanup_continuation: self.cleanup_continuation,
-            cleanup_candidates: {
-                self.cleanup_candidates.sort_unstable_by_key(|(candidate, _)| *candidate);
-
-                self.cleanup_candidates.iter().map(|(candidate, _)| *candidate).collect()
-            },
+            cleanup_candidates: self.cleanup_candidates.iter().map(|(candidate, _)| *candidate).collect(),
             cleanup_exits: self.cleanup_candidates.iter().map(|(_, exit)| *exit).collect(),
             asserted_checks: self.asserted_checks.into_iter().collect(),
             entry_checks: self.entry_checks.into_iter().collect(),
-            required_proofs: {
-                self.required_proofs.sort_unstable_by_key(|(block, _)| *block);
-
-                self.required_proofs.into()
-            },
+            required_proofs: self.required_proofs.into(),
             scope_ends: self.scope_ends.into(),
             entry,
-            blocks,
-            operations: self.operations.into(),
-            storages: self.storages.into(),
-            values: self.values.into(),
+            blocks: Arc::new(blocks),
+            operations: Arc::new(self.operations),
+            storages: Arc::new(self.storages),
+            values: Arc::new(self.values),
             assumed_targets: bray_symbols::TargetInputs::EMPTY,
         }
     }
