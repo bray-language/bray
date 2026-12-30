@@ -7,11 +7,11 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference, ConstraintSubject,
-    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId,
-    SatisfiedConstraint, SelfTypeContext, SemanticReference, SymbolQueryRequest, TraitApplicationData, TypeData,
-    TypeId,
+    GenericArgument, GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId,
+    GenericParameterSymbolId, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
+    NamedTypeSymbolId, SatisfiedConstraint, SelfTypeContext, SemanticReference, SemanticValueStore, SymbolQueryRequest,
+    TraitApplicationData, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -19,6 +19,35 @@ use super::super::substitution::identity_substitution;
 use crate::compilation::binder::{binding_query_error, imported_implementation};
 use crate::compilation::generic_constraint::implementation_header_constraints;
 use crate::fact::{CancellationToken, FactQueryError};
+
+/// Returns whether two requirements are the same, or can be once their type members and constants are resolved.
+fn may_be_equal(
+    values: &SemanticValueStore,
+    first: ImplementationRequirementKey,
+    second: ImplementationRequirementKey,
+) -> bool {
+    if first == second {
+        return true;
+    }
+
+    let [first_application, second_application] =
+        [first, second].map(|requirement| values.trait_application_data(requirement.trait_application()));
+
+    let is_resolved = |requirement: ImplementationRequirementKey, application: &TraitApplicationData| {
+        values.type_is_normal(requirement.subject())
+            && values
+                .generic_substitution_data(application.substitution())
+                .bindings()
+                .iter()
+                .all(|binding| match binding.argument() {
+                    GenericArgument::Type(ty) => values.type_is_normal(ty),
+                    GenericArgument::Constant(_) => false,
+                })
+    };
+
+    first_application.definition() == second_application.definition()
+        && !(is_resolved(first, first_application) && is_resolved(second, second_application))
+}
 
 impl Compilation {
     /// Returns the declarations whose trait constraints a generic instance satisfies: its own one, and the type or the
@@ -440,7 +469,7 @@ impl Compilation {
     }
 
     /// Returns the constraints of an implementation, in terms of its own generic parameters, with the implementations that
-    /// it states for them. Constraints that ask for the same requirement and don't state the same are left out, because
+    /// it states for them. Constraints that can ask for the same requirement and don't state the same are left out, because
     /// the code of the implementation can't tell them apart, and its types have to agree with its code.
     pub(in crate::compilation) fn stated_implementations(
         &self,
@@ -462,10 +491,9 @@ impl Compilation {
                 continue;
             };
 
-            let is_ambiguous = constraints
-                .value()
-                .iter()
-                .any(|other| other.required == constraint.required && choice_of(other.position) != choice);
+            let is_ambiguous = constraints.value().iter().any(|other| {
+                choice_of(other.position) != choice && may_be_equal(values, other.required, constraint.required)
+            });
 
             if !is_ambiguous {
                 let instance =
