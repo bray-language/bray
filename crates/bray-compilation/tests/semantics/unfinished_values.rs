@@ -193,6 +193,36 @@ fn a_value_known_to_be_none_holds_nothing_that_ends() {
 }
 
 #[test]
+fn a_failed_pattern_after_another_condition_leaves_nothing_that_ends() {
+    let session = "func next() -> Session? { return none; }";
+
+    for condition in [
+        "while wanted && let ?mut session = next()",
+        "while let ?mut session = next() && let ?mut other = next()",
+        "if wanted && let ?mut session = next()",
+    ] {
+        let other = if condition.contains("other") {
+            "other.finish();"
+        } else {
+            ""
+        };
+
+        let body = format!("{session} func take(pos wanted: bool) {{ {condition} {{ session.finish(); {other} }} }}");
+
+        // The first session is still there when the second pattern fails.
+        let expected = usize::from(condition.contains("other"));
+
+        assert_eq!(errors(&body).len(), expected, "{condition}");
+    }
+
+    let unused = format!(
+        "{session} func take(pos wanted: bool) {{ if let ?mut session = next() && wanted {{ session.finish(); }} }}"
+    );
+
+    assert_eq!(errors(&unused).len(), 1);
+}
+
+#[test]
 fn a_replaced_value_ends_unfinished() {
     let body = "func replace(pos mut session: Session, pos other: Session)
         {

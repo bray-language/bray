@@ -57,7 +57,7 @@ impl TrustedConditions<'_, '_> {
     ) -> (FoundEvidence, Assumptions) {
         let mut assumptions = Assumptions::default();
 
-        if self.edges.is_empty() {
+        if self.edges().is_empty() {
             return (found, assumptions);
         }
 
@@ -164,7 +164,7 @@ impl TrustedConditions<'_, '_> {
     ) -> (ExecutionCondition, MirBlockId) {
         let mut outcomes = Vec::new();
 
-        while !self.edges.contains_key(&block)
+        while !self.edges().contains_key(&block)
             && !self.is_made_in(condition, block)
             && self.premises.facts.entry_count(block) == 1
             && block != self.premises.unit.entry()
@@ -212,7 +212,7 @@ impl TrustedConditions<'_, '_> {
                 .premises
                 .terms
                 .definition(name)
-                .is_some_and(|block| self.edges.contains_key(&block) && self.is_named_at_start(term, block)),
+                .is_some_and(|block| self.edges().contains_key(&block) && self.is_named_at_start(term, block)),
             None => term.children().any(|part| self.speaks_of_merge(part)),
         }
     }
@@ -236,7 +236,7 @@ impl TrustedConditions<'_, '_> {
         while let Some(before) = self.before_block(&condition, block) {
             condition = before;
 
-            let Some(edges) = self.edges.get(&block) else {
+            let Some(edges) = self.edges().get(&block) else {
                 if self.premises.facts.entry_count(block) == 1 && block != self.premises.unit.entry() {
                     block = self.premises.dominator(block);
 
@@ -327,7 +327,7 @@ impl TrustedConditions<'_, '_> {
             let position = self.premises.facts.position(*block);
             let wanted = wanted.get(block).map_or(&[][..], Vec::as_slice);
 
-            for (from, values) in self.edges.get(block).into_iter().flatten() {
+            for (from, values) in self.edges().get(block).into_iter().flatten() {
                 let is_back = self.premises.facts.position(*from) >= position;
 
                 if is_back && wanted.is_empty() {
@@ -388,7 +388,7 @@ impl TrustedConditions<'_, '_> {
                 .any(|kept| kept.value == carrier.value && carrier.parts.iter().all(|part| kept.parts.contains(part)))
         };
 
-        self.edges[&block].iter().all(|(from, values)| {
+        self.edges()[&block].iter().all(|(from, values)| {
             let standing = self.standing_after(found, assumptions, *from, block);
             let mut conditions = Vec::new();
 
@@ -408,14 +408,14 @@ impl TrustedConditions<'_, '_> {
             let condition = brought_by(&kept.condition, values);
 
             conditions.contains(&condition) || {
-                let mut facts = self.premises.after_edge(&self.known, *from, block);
+                let mut facts = self.premises.after_edge(self.known(), *from, block);
 
                 self.add_to(&mut facts, &conditions);
 
                 self.proves(&mut facts, &conditions, &condition)
                     || self
                         .premises
-                        .after_edge(&self.known, *from, block)
+                        .after_edge(self.known(), *from, block)
                         .contradict(&self.premises.groups)
             }
         })

@@ -217,7 +217,7 @@ struct List<T>
         internal std.memory.initialize_spare<T>(&mut self.storage, value);
     }
 
-    internal mut func append_values<Values>(pos values: Values)
+    trusted internal mut func append_values<Values>(pos values: Values)
         with(
             Values: Iterable,
             Values(Iterable).Element == T,
@@ -230,13 +230,23 @@ struct List<T>
 
         self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
+        // Without the question for more room, this loop can copy many elements at once.
+        while self.storage.initialized < self.storage.capacity
+        {
+            match cursor.next()
+            {
+                case ?value { internal std.memory.initialize_spare<T>(&mut self.storage, value); }
+                case none { return; }
+            }
+        }
+
         while let ?value = cursor.next()
         {
             self.push(value);
         }
     }
 
-    internal mut func append_copies<Values>(pos values: Values)
+    trusted internal mut func append_copies<Values>(pos values: Values)
         with(
             T: Copyable,
             Values: Iterable,
@@ -249,6 +259,16 @@ struct List<T>
         let mut cursor = values.iterate();
 
         self.reserve(additional = internal std.iteration.expected_count(&cursor));
+
+        // Without the question for more room, this loop can copy many elements at once.
+        while self.storage.initialized < self.storage.capacity
+        {
+            match cursor.next()
+            {
+                case ?value { internal std.memory.initialize_spare<T>(&mut self.storage, value.*); }
+                case none { return; }
+            }
+        }
 
         while let ?value = cursor.next()
         {

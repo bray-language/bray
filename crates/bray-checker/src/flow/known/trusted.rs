@@ -14,6 +14,7 @@ mod guards;
 mod kept;
 mod model;
 mod obtained;
+mod owned;
 mod parts;
 mod pointed;
 mod proof;

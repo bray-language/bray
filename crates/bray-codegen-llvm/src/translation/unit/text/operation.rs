@@ -323,7 +323,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok((data, length, owner))
     }
 
-    fn slice_parts_value(
+    pub(super) fn slice_parts_value(
         &mut self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,

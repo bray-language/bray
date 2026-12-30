@@ -17,23 +17,23 @@ pub(super) enum Origin {
     Storage(MovePathId),
     /// What a storage held when the body started, or got from other code, leads to the memory.
     Reached(MovePathId),
-    /// Code outside the body may know the memory.
+    /// Code outside the body may know the memory. A pointer to memory of the body itself, which that code got from the
+    /// body before, has the origin of that memory too.
     Outside,
     /// The memory may be any other memory, because the check doesn't follow which pointer this is.
     Anywhere,
 }
 
 impl Origin {
-    /// Whether only the body can reach the memory, when nothing in `shared` is handed to other code.
-    fn is_private(self, shared: &Origins) -> bool {
-        matches!(self, Self::Allocation(_) | Self::Storage(_)) && !shared.contains(&self)
+    /// Whether the memory is one of the body itself.
+    pub(super) const fn is_own(self) -> bool {
+        matches!(self, Self::Allocation(_) | Self::Storage(_))
     }
 
-    /// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
-    pub(super) fn may_overlap(self, other: Self, shared: &Origins) -> bool {
-        self == other
-            || [self, other].contains(&Self::Anywhere)
-            || !self.is_private(shared) && !other.is_private(shared)
+    /// Whether two pointers may lead to the same memory. Every pointer to memory of the body has the origin of that memory,
+    /// so one from elsewhere doesn't lead there.
+    pub(super) fn may_overlap(self, other: Self) -> bool {
+        self == other || [self, other].contains(&Self::Anywhere) || !self.is_own() && !other.is_own()
     }
 }
 
@@ -43,10 +43,9 @@ pub(super) fn is_handed_over(memory: &Origins, handed: Origin) -> bool {
     memory.contains(&handed) || memory.contains(&Origin::Anywhere) || !memory.is_empty() && handed == Origin::Anywhere
 }
 
-/// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
-pub(super) fn may_overlap(left: &Origins, right: &Origins, shared: &Origins) -> bool {
-    left.iter()
-        .any(|left| right.iter().any(|right| left.may_overlap(*right, shared)))
+/// Whether two pointers may lead to the same memory.
+pub(super) fn may_overlap(left: &Origins, right: &Origins) -> bool {
+    left.iter().any(|left| right.iter().any(|right| left.may_overlap(*right)))
 }
 
 /// Whether code outside the body may know memory, after the body has handed `shared` to other code.

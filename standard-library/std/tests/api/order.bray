@@ -338,3 +338,56 @@ func the_method_of_a_borrow_compares_the_values_that_it_reaches()
     assert(compare_texts(&less, &greater) == Ordering.Less);
     assert(compare_optional(&absent, &present) matches ?Ordering.Less);
 }
+
+/// Checks slices of each length with a difference at each place against a comparison of one element after the other.
+func check_slices<T>(pos smaller: T, pos larger: T)
+    with(T: Copyable, T: Comparable<T>, T: Equatable<T>, T: TotalOrder<T>)
+{
+    let values: [T; 70] = [smaller; 70];
+    let longest: usize = values.length();
+
+    for length in 0..longest
+    {
+        let left: &[T] = &values[..length];
+
+        assert(left.* == values[longest - length..]);
+        assert(left.*.compare(&values[longest - length..]) matches ?Ordering.Equal);
+        assert(left.* != values[..length + 1]);
+        assert(left.*.compare(&values[..length + 1]) matches ?Ordering.Less);
+
+        for place in 0..length
+        {
+            let mut changed: [T; 70] = [smaller; 70];
+
+            changed[place] = larger;
+
+            assert(left.* != changed[..length]);
+            assert(left.*.compare(&changed[..length]) matches ?Ordering.Less);
+            assert(changed[..length].compare(left) matches ?Ordering.Greater);
+            assert(changed != values);
+        }
+    }
+}
+
+@test
+func slices_compare_element_by_element()
+{
+    check_slices<bool>(false, true);
+    check_slices<char>('é', '語');
+    check_slices<u8>(127, 128);
+    check_slices<i8>(-1, 1);
+    check_slices<u16>(255, 256);
+    check_slices<i32>(-1, 0);
+    check_slices<u64>(255, 256);
+    check_slices<i128>(-1, 255);
+}
+
+@test
+func equal_slices_of_reals_can_have_different_bytes()
+{
+    let zeros: [r64; 2] = [0.0, 0.0];
+    let negative_zeros: [r64; 2] = [-0.0, -0.0];
+
+    assert(zeros == negative_zeros);
+    assert(zeros[..] == negative_zeros[..]);
+}

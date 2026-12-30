@@ -29,7 +29,7 @@ impl TrustedConditions<'_, '_> {
             let mut value = &pointer;
 
             while let Some((_, holder)) = step_out(value) {
-                if self.requires_ownership(holder, &extent) {
+                if self.premises.requires_ownership(holder, &extent) {
                     memory.owners.extend(self.own_part(holder));
                 }
 

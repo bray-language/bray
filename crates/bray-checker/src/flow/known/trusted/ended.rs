@@ -9,7 +9,7 @@ use crate::execution_guarantees::Statement;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::inputs::BodyInput;
 use crate::flow::promises::taken_routes;
-use crate::flow::terms::{BodyTerms, BodyValueName};
+use crate::flow::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {
@@ -19,7 +19,7 @@ impl TrustedConditions<'_, '_> {
     /// order.
     ///
     /// The conditions hold until the body ends them, and other code that ends one says so itself.
-    pub(super) fn add_kept_goals(&mut self, owners: &BodyTerms<'_>) -> Result<Vec<usize>, SemanticValueStoreError> {
+    pub(super) fn add_kept_goals(&mut self) -> Result<Vec<usize>, SemanticValueStoreError> {
         let premises = self.premises;
         let mut found = Vec::new();
 
@@ -29,7 +29,6 @@ impl TrustedConditions<'_, '_> {
         }
 
         let changes = self.memory_changes();
-        let shared = changes.iter().flat_map(|change| &change.shared).copied().collect();
         let may_deny = self.deny_predicates();
 
         if changes.is_empty() && !may_deny {
@@ -38,7 +37,7 @@ impl TrustedConditions<'_, '_> {
 
         let entries = |inputs: &[BodyInput]| inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
         let current = entries(&premises.inputs);
-        let owner = entries(&BodyInput::of(premises.unit, owners, &premises.clauses));
+        let owner = entries(&BodyInput::of(premises.unit, self.owners, &premises.clauses));
 
         let stated = self.stated_afterwards(&current, &owner)?;
         let said = stated.iter().flat_map(Statement::of).collect::<Vec<_>>();
@@ -47,7 +46,7 @@ impl TrustedConditions<'_, '_> {
         let mut kept = Vec::new();
 
         for (position, condition) in premises.clauses.requires.iter().enumerate() {
-            for (condition, _) in self.parts_of(*condition, (&current, None), (&owner, None))? {
+            for (condition, _) in self.premises.parts_of(*condition, (&current, None), (&owner, None))? {
                 if self.is_denied_by(&condition, &said) || self.speaks_of_taken(&condition, &taken) {
                     continue;
                 }
@@ -56,13 +55,7 @@ impl TrustedConditions<'_, '_> {
 
                 self.add_claims(&condition, &condition, &mut claims);
 
-                let may_end = claims.iter().any(|claim| {
-                    changes
-                        .iter()
-                        .any(|change| claim.ends_at(change, &shared, &[], &premises.trusted.plain))
-                });
-
-                if may_end || may_deny && self.may_be_denied(&condition) {
+                if self.may_end(&claims, &changes) || may_deny && self.may_be_denied(&condition) {
                     kept.push((position, Assumption { condition, claims, named_at: None }));
                 }
             }
@@ -183,7 +176,9 @@ impl TrustedConditions<'_, '_> {
         let mut stated = Vec::new();
 
         for condition in promised.chain(clauses.vouched.iter().copied()) {
-            let parts = self.parts_of(condition, (&current, Some(&current)), (&owner, Some(&owner)))?;
+            let parts = self
+                .premises
+                .parts_of(condition, (&current, Some(&current)), (&owner, Some(&owner)))?;
 
             stated.extend(parts.into_iter().map(|(condition, _)| condition));
         }

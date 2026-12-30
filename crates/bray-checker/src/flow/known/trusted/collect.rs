@@ -1,6 +1,5 @@
 use hashbrown::{HashMap, HashSet};
-use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::OnceCell;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId};
@@ -12,14 +11,12 @@ use bray_symbols::{
 use super::guards::guarded;
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
 use crate::execution_guarantees::parts::part_within;
-use crate::execution_guarantees::{
-    Dependence, Facts, OwnerInputs, Reach, TrustedArguments, decode_trusted, only_type_argument,
-};
+use crate::execution_guarantees::{Dependence, Facts, Reach};
 use crate::flow::accesses::source;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
 use crate::flow::known::changes::{MemoryChange, MemoryChangeKind};
-use crate::flow::known::find::{BodyPremises, KnownFacts};
+use crate::flow::known::find::BodyPremises;
 use crate::flow::known::inputs::BodyInput;
 use crate::flow::known::memory::{MemoryOrigins, given_memory};
 use crate::flow::known::merges::replace;
@@ -27,7 +24,7 @@ use crate::flow::known::operations::{ContractCall, StartedCall, is_trusted};
 use crate::flow::known::origins::{Extent, Origin, Origins};
 use crate::flow::known::owners::CallInputs;
 use crate::flow::known::pointed::PointedMemory;
-use crate::flow::terms::{BodyTerms, TermsAt};
+use crate::flow::terms::{BodyTerms, MetEdge, TermsAt};
 use crate::flow::unproven::UnprovenRequirement;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -35,47 +32,16 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub(super) type ConditionPart = (ExecutionCondition, Vec<ExecutionCondition>);
 
 impl<'find, 'body> TrustedConditions<'find, 'body> {
+    /// Finds the evidence and the goals of the body. `owners` are its terms that tell values apart by their owner.
     pub(super) fn find(
         premises: &'find BodyPremises<'body>,
-        known: &'find KnownFacts,
-        owners: &BodyTerms<'_>,
+        owners: &'find BodyTerms<'body>,
     ) -> Result<Self, SemanticValueStoreError> {
-        let (mut conditions, owned) = Self::collect(premises, known, owners)?;
-
-        // Only a pointer to a variable of the body can tell that the variable lost its value.
-        let addressed = conditions.origins.addressed();
-
-        for step in conditions.steps.values_mut() {
-            step.changes.retain_mut(|change| {
-                change
-                    .changed
-                    .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
-
-                change.affects_memory()
-            });
-        }
-
-        conditions.add_scope_ends(&addressed);
-        conditions.find_held(owners);
-        conditions.add_obtained(owners)?;
-
-        if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
-            conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
-        }
-
-        Ok(conditions)
-    }
-
-    /// Collects the evidence and the goals of the body, with the inputs of its calls by owner. Whoever asks where the
-    /// evidence holds needs `find`.
-    pub(super) fn collect(
-        premises: &'find BodyPremises<'body>,
-        known: &'find KnownFacts,
-        owners: &BodyTerms<'_>,
-    ) -> Result<(Self, HashMap<MirOperationId, CallInputs>), SemanticValueStoreError> {
         let mut conditions = Self {
             premises,
-            known: Cow::Borrowed(known),
+            owners,
+            known: None,
+            calls: HashMap::new(),
             origins: MemoryOrigins::find(premises),
             owned: HashMap::new(),
             evidence: Vec::new(),
@@ -92,18 +58,17 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             vouched: HashMap::new(),
             guards: Vec::new(),
             requirements: Vec::new(),
-            edges: HashMap::new(),
+            edges: OnceCell::new(),
             held: HeldValues::default(),
             frames: HashMap::new(),
             untaken: HashSet::new(),
         };
 
-        conditions.add_entry(owners)?;
-        conditions.add_input_requirements(owners)?;
-        conditions.add_statics(owners)?;
-        conditions.add_edges(owners);
+        conditions.add_entry()?;
+        conditions.add_input_requirements()?;
+        conditions.add_statics()?;
 
-        let owned = premises.owners_of_calls(owners, |id, operation| premises.has_trusted_part(id, operation));
+        let calls = premises.owners_of_calls(owners, |id, operation| premises.has_trusted_part(id, operation));
 
         for block in premises.facts.order() {
             let mut started = None;
@@ -111,19 +76,35 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
             premises.terms.visit_block(*block, |location, terms| {
                 if result.is_ok() {
-                    result = conditions.visit(*block, location, terms, &owned, &mut started);
+                    result = conditions.visit(*block, location, terms, &calls, &mut started);
                 }
             });
 
             result?;
         }
 
-        Ok((conditions, owned))
+        conditions.calls = calls;
+
+        // Only a pointer to a variable of the body can tell that the variable lost its value.
+        let addressed = conditions.origins.addressed();
+
+        for step in conditions.steps.values_mut() {
+            step.changes.retain_mut(|change| {
+                change
+                    .changed
+                    .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
+
+                change.affects_memory()
+            });
+        }
+
+        Ok(conditions)
     }
 
     /// Adds where variables that some pointer leads to go out of scope.
-    fn add_scope_ends(&mut self, addressed: &Origins) {
+    pub(super) fn add_scope_ends(&mut self) {
         let premises = self.premises;
+        let addressed = self.origins.addressed();
 
         for block in premises.facts.order() {
             let operations = premises.block(*block).operations();
@@ -148,22 +129,25 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
     }
 
     /// Adds what the body's own declaration requires.
-    fn add_entry(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
+    fn add_entry(&mut self) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
         if !premises.clauses.say_something() {
             return Ok(());
         }
 
-        let owners = BodyInput::of(premises.unit, owners, &premises.clauses);
+        let owners = BodyInput::of(premises.unit, self.owners, &premises.clauses);
 
         for clause in premises.entry_clauses() {
             let (current, entry) = premises.clause_inputs(&clause, &premises.inputs);
 
             let (owner, owner_entry) = premises.clause_inputs(&clause, &owners);
 
-            let parts =
-                self.parts_of(clause.condition, (&current, entry.as_deref()), (&owner, owner_entry.as_deref()))?;
+            let parts = self.premises.parts_of(
+                clause.condition,
+                (&current, entry.as_deref()),
+                (&owner, owner_entry.as_deref()),
+            )?;
 
             let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
@@ -174,7 +158,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
     }
 
     /// Adds what the initializers of the body's statics establish about them.
-    fn add_statics(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
+    fn add_statics(&mut self) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
         for (storage, facts) in premises.callees.statics() {
@@ -184,10 +168,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
             let read = premises.static_operand(*storage);
             let held = [premises.terms.operand_at_entry(&read)];
-            let owner = [owners.operand_at_entry(&read)];
+            let owner = [self.owners.operand_at_entry(&read)];
 
             for condition in facts.evidence() {
-                for part in self.parts_of(*condition, (&held, None), (&owner, None))? {
+                for part in self.premises.parts_of(*condition, (&held, None), (&owner, None))? {
                     // Other code has run since and may have changed the memory that a static leads to.
                     let found = self.add_evidence(part).filter(|id| self.evidence[id.index()].claims.is_empty());
 
@@ -199,25 +183,28 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         Ok(())
     }
 
-    /// Adds what the names that paths meet with stand for, both by what the values contain and by their owner.
-    fn add_edges(&mut self, owners: &BodyTerms<'_>) {
-        for block in self.premises.facts.order() {
-            let Some(contents) = self.origins.merge(*block) else {
-                continue;
+    /// Returns what each name that paths meet with stands for on each edge into a block, both by what the values contain
+    /// and by their owner.
+    pub(super) fn edges(&self) -> &HashMap<MirBlockId, Vec<MetEdge>> {
+        self.edges.get_or_init(|| {
+            let edges_into = |block: &MirBlockId| {
+                let contents = self.origins.merge(*block)?;
+
+                let owned = self
+                    .premises
+                    .owner_edges(self.owners, *block)
+                    .expect("every edge into the block comes with what the names stand for");
+
+                let edges = contents
+                    .iter()
+                    .zip(owned)
+                    .map(|((from, contents), (_, owned))| (*from, contents.iter().cloned().chain(owned).collect()));
+
+                Some((*block, edges.collect()))
             };
 
-            let owned = self
-                .premises
-                .owner_edges(owners, *block)
-                .expect("every edge into the block comes with what the names stand for");
-
-            let edges = contents
-                .iter()
-                .zip(owned)
-                .map(|((from, contents), (_, owned))| (*from, contents.iter().cloned().chain(owned).collect()));
-
-            self.edges.insert(*block, edges.collect());
-        }
+            self.premises.facts.order().iter().filter_map(edges_into).collect()
+        })
     }
 
     fn visit(
@@ -225,11 +212,11 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         block: MirBlockId,
         location: BodyLocation,
         terms: &TermsAt<'_>,
-        owned: &HashMap<MirOperationId, CallInputs>,
+        calls: &HashMap<MirOperationId, CallInputs>,
         started: &mut Option<StartedCall>,
     ) -> Result<(), SemanticValueStoreError> {
         if let Some(call) = started.take() {
-            self.complete_call(&call, terms, &owned[&call.operation])?;
+            self.complete_call(&call, terms, &calls[&call.operation])?;
         }
 
         let BodyLocation::Operation(id) = location else {
@@ -244,7 +231,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             let call_started = StartedCall::new(id, operation, terms);
 
             if let Some(call) = ContractCall::of(operation) {
-                self.start_call(id, &call, &call_started, &owned[&id])?;
+                self.start_call(id, &call, &call_started, &calls[&id])?;
 
                 if !call.completes {
                     self.frames.insert(id, call_started.clone());
@@ -292,7 +279,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             }
 
             let parts = match predicate.condition() {
-                Some(condition) => self.parts_of(condition, (&before, None), (&owned.before, None))?,
+                Some(condition) => self.premises.parts_of(condition, (&before, None), (&owned.before, None))?,
                 None => vec![(ExecutionCondition::unknown(), Vec::new())],
             };
 
@@ -314,7 +301,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                     shared: Origins::new(),
                     reached: None,
                     is_lent: false,
-                    pointed: match self.owned_pointers(condition).as_slice() {
+                    pointed: match self.premises.owned_pointers(condition).as_slice() {
                         [pointer] => self.pointed_memory(pointer),
                         _ => PointedMemory::default(),
                     },
@@ -394,7 +381,11 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             };
 
             if !is_guarded {
-                parts.extend(self.parts_of(part, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?);
+                parts.extend(self.premises.parts_of(
+                    part,
+                    (&after, Some(&before)),
+                    (&owned.after, Some(&owned.before)),
+                )?);
             }
         }
 
@@ -515,37 +506,6 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         }
     }
 
-    /// Returns the conditions that a condition of a contract is made of, without those about storage, which no trusted
-    /// evidence establishes. The inputs come with what they were when the call started, when that is known apart.
-    pub(super) fn parts_of(
-        &self,
-        condition: ConstantTermId,
-        (current, entry): (&[ExecutionCondition], Option<&[ExecutionCondition]>),
-        (owner, owner_entry): (&[ExecutionCondition], Option<&[ExecutionCondition]>),
-    ) -> Result<Vec<ConditionPart>, SemanticValueStoreError> {
-        let constants = self.premises.constants;
-
-        self.premises
-            .evident_parts(condition)
-            .map(|part| {
-                let others = RefCell::new(Vec::new());
-
-                let owners = OwnerInputs {
-                    current: owner,
-                    entry: owner_entry,
-                    trusted: Some(TrustedArguments {
-                        owned_arguments: &self.premises.trusted.owned_arguments,
-                        others: &others,
-                    }),
-                };
-
-                let condition = decode_trusted(constants, part, current, entry, owners)?;
-
-                Ok((condition, others.into_inner()))
-            })
-            .collect()
-    }
-
     pub(super) fn add_evidence(&mut self, (condition, others): ConditionPart) -> Option<EvidenceId> {
         let mut carriers = Vec::new();
 
@@ -588,46 +548,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         };
 
         let types = self.premises.groups.types();
-
-        // A predicate of the program may observe anything that its arguments lead to.
-        let known = match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, _) => {
-                types.predicates.memory_predicate(predicate.definition())
-            }
-            _ => None,
-        };
-
-        let value = match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, _) if known.is_some() => {
-                only_type_argument(self.premises.constants, predicate.substitution())
-            }
-            _ => None,
-        };
-
-        let arguments = claimed.children().collect::<Vec<_>>();
-
-        let extent = match (known.map(|known| known.reach), arguments.as_slice()) {
-            (Some(Reach::One { .. }), [pointer, ..]) => Some(Extent { pointer: (*pointer).clone(), count: None }),
-            (Some(Reach::Counted), [pointer, count, ..]) => Some(Extent {
-                pointer: (*pointer).clone(),
-                count: Some((*count).clone()),
-            }),
-            _ => None,
-        };
-
-        let mut claim = Claim {
-            dependence: known.map_or(Dependence::Contents, |known| known.dependence),
-            memory: Origins::new(),
-            value,
-            is_storage: value.is_some_and(|value| self.premises.trusted.storage.contains(&value)),
-            is_ownership: known.is_some_and(|known| known.is_ownership),
-            owner: None,
-            extent,
-        };
-
+        let mut claim = self.premises.claim(claimed);
         let unless = without_trusted(evidence);
 
-        for argument in arguments {
+        for argument in claimed.children() {
             let ty = types.type_of(argument);
 
             if ty.is_some_and(|ty| self.origins.shares_changes(argument, ty)) {

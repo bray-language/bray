@@ -25,7 +25,7 @@ impl TrustedConditions<'_, '_> {
         let mut guards = Vec::new();
 
         while let Some((guard, rest)) = guarded(self.premises.constants, promise) {
-            guards.extend(self.parts_of(guard, (before, None), (&owned.before, None))?);
+            guards.extend(self.premises.parts_of(guard, (before, None), (&owned.before, None))?);
             promise = rest;
         }
 
@@ -43,7 +43,9 @@ impl TrustedConditions<'_, '_> {
             .map(|guard| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard]))
             .collect::<Vec<_>>();
 
-        let parts = self.parts_of(promise, (after, Some(before)), (&owned.after, Some(&owned.before)))?;
+        let parts = self
+            .premises
+            .parts_of(promise, (after, Some(before)), (&owned.after, Some(&owned.before)))?;
 
         let promised = parts
             .into_iter()
