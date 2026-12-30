@@ -439,6 +439,57 @@ impl Compilation {
         Ok(None)
     }
 
+    /// Returns the implementation that known ones state for a requirement of their constraints, or of the constraints of
+    /// what they state. This package can't always select it, because it may belong to another package that uses it only
+    /// inside.
+    pub(in crate::compilation) fn implementation_stated_by(
+        &self,
+        known: &[ImplementationInstanceId],
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ImplementationInstanceId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut pending = known.to_vec();
+        let mut visited = hashbrown::HashSet::new();
+
+        while let Some(known) = pending.pop() {
+            if !visited.insert(known) {
+                continue;
+            }
+
+            let substitution = values.implementation_instance_data(known).substitution();
+            let data = values.generic_substitution_data(substitution);
+
+            if data.choices().is_empty() {
+                continue;
+            }
+
+            if let Some(stated) = self.stated_requirement_implementation(substitution, requirement, cancellation)? {
+                return Ok(Some(stated));
+            }
+
+            for constraint in self
+                .constraint_requirements(data.owner(), substitution, cancellation)?
+                .value()
+            {
+                let reference = ConstraintReference::new(data.owner(), constraint.position);
+
+                if let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = data.choice(&reference)
+                    && !nested.is_empty()
+                {
+                    pending.push(self.stated_implementation_instance(
+                        *implementation,
+                        nested,
+                        constraint.required,
+                        cancellation,
+                    )?);
+                }
+            }
+        }
+
+        Ok(None)
+    }
+
     /// Returns the implementation that a generic instance states for a requirement of its constraints, or the one that
     /// this package selects.
     pub(in crate::compilation) fn satisfying_implementation(

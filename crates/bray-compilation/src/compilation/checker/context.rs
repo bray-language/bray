@@ -108,15 +108,29 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         )
         .map_err(checker_query_error)?;
 
-        match selected {
-            Some(witness) => Ok(Some(witness)),
-            None => crate::compilation::implementation::matching_implementation_witness(
-                &self.binding_context,
-                requirement,
-                &self.implementation_witnesses,
-            )
-            .map_err(checker_query_error),
+        if selected.is_some() {
+            return Ok(selected);
         }
+
+        let selected = crate::compilation::implementation::matching_implementation_witness(
+            &self.binding_context,
+            requirement,
+            &self.implementation_witnesses,
+        )
+        .map_err(checker_query_error)?;
+
+        if selected.is_some() {
+            return Ok(selected);
+        }
+
+        self.binding_context
+            .compilation()
+            .implementation_stated_by(
+                &self.implementation_witnesses,
+                requirement,
+                self.binding_context.cancellation(),
+            )
+            .map_err(checker_query_error)
     }
 
     pub(super) fn statically_establishes_copyability(

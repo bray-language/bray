@@ -6,6 +6,7 @@ use super::support::dependencies::{
 use super::support::mappings::realize_codegen_mappings;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
+use crate::compilation::product::codegen::test_support::{imported_consumer, reachability_for_compilation};
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use crate::{CancellationToken, Compilation, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget};
 use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization, OptimizationLevel};
@@ -1234,4 +1235,76 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         destructor.mir().cleanup_continuation().is_none(),
         "native body excludes the externally resumed receiver tail"
     );
+}
+
+#[test]
+fn a_type_member_uses_what_its_implementation_states() {
+    // `Any` gives the failure of a receiver through the `Sink` that only the library knows for `Text`.
+    let library = r#"
+        module templates;
+
+        internal trait Sink
+        {
+            type Failure;
+
+            func put() -> Result<unit, Failure>;
+        }
+
+        internal trait Receiver
+        {
+            type Failure;
+
+            func take() -> Result<unit, Failure>;
+        }
+
+        internal struct Text {}
+
+        impl TextSink = Text(Sink)
+        {
+            type Failure = u32;
+
+            func put() -> Result<unit, u32>
+            {
+                return Ok(unit);
+            }
+        }
+
+        impl Any = S(Receiver)
+            with(S: Sink)
+        {
+            type Failure = S(Sink).Failure;
+
+            func take() -> Result<unit, S(Sink).Failure>
+            {
+                return self.put();
+            }
+        }
+
+        internal func send<R>(pos receiver: &R) -> Result<unit, R(Receiver).Failure>
+            with(R: Receiver)
+        {
+            return receiver.take();
+        }
+
+        func run()
+        {
+            let text: Text = {};
+
+            _ = send(&text);
+        }
+    "#;
+
+    let consumer = imported_consumer(
+        library,
+        "module app; using example.dependency.templates.run; func main() { example.dependency.templates.run(); }",
+    );
+
+    for configuration in [
+        crate::BuildConfiguration::Development,
+        crate::BuildConfiguration::ObservedRelease,
+    ] {
+        let reachability = reachability_for_compilation(&consumer, configuration.codegen_options());
+
+        assert!(!realize_codegen_mappings(&consumer, &reachability).is_empty());
+    }
 }
