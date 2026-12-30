@@ -98,6 +98,34 @@ fn code_in_a_constraint_runs_with_the_generic_arguments_around_it() {
 }
 
 #[test]
+fn code_in_a_predicate_relies_on_the_type_constraints_and_the_predicates_before_it() {
+    let declarations = |clause: &str| {
+        format!(
+            "const func gives(pos run: const func() -> usize) -> bool {{ return true; }}
+            const func takes<T>(pos run: const func(pos value: T)) -> bool {{ return true; }}
+            func start<T, const N: usize>() with({clause}) {{}}"
+        )
+    };
+
+    for (clause, expected) in [
+        ("N > 0, gives(const lambda() -> usize { return 10 / N; })", 0),
+        ("gives(const lambda() -> usize { return 10 / N; }), N > 0", 1),
+        // Only the promise to be confined is missing here, because the value can end.
+        ("disposable<T>(), takes<T>(const lambda(pos value: T) {})", 1),
+        ("takes<T>(const lambda(pos value: T) {}), disposable<T>()", 1),
+        ("T: Copyable, takes<T>(const lambda(pos value: T) {})", 0),
+    ] {
+        let found = errors(&declarations(clause)).into_iter().map(|(kind, _)| kind);
+
+        assert_eq!(
+            found.collect::<Vec<_>>(),
+            vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven; expected],
+            "{clause}"
+        );
+    }
+}
+
+#[test]
 fn code_in_a_constant_of_a_trait_runs_with_the_implementation() {
     let found = errors(
         "trait Size

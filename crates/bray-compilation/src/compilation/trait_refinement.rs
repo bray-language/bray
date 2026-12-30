@@ -60,7 +60,8 @@ pub(in crate::compilation) fn refined_trait_span(
 }
 
 /// Returns the refined application of an applied trait refinement, or nothing when `application` names an ordinary
-/// trait.
+/// trait. What satisfies a refinement implements the refined application, so that keeps the choice that `application`
+/// states.
 pub(in crate::compilation) fn applied_refined_trait_application(
     context: &CompilationBindingContext<'_>,
     application: TraitApplicationId,
@@ -72,8 +73,10 @@ pub(in crate::compilation) fn applied_refined_trait_application(
         return Ok(None);
     };
 
+    // The nested choices are shared.
     values
         .substitute_trait_application(refined, data.substitution())
+        .and_then(|refined| values.with_stated_choice(refined, values.stated_choice(application).cloned()))
         .map(Some)
         .map_err(|error| BindingQueryError::Upstream(crate::fact::FactQueryError::SemanticValueStore(error)))
 }

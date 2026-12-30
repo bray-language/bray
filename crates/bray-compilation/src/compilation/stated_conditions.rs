@@ -2,20 +2,21 @@
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
+use bray_checker::GenericConstraintScope;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest,
-    TypeCondition, TypeId,
+    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId,
+    GenericTypeConstraintsQuery, SymbolQueryRequest, TypeCondition, TypeId,
 };
 
 use super::Compilation;
 use super::binder::{binding_query_error, symbol_ancestry};
-use super::generic_constraint::{enclosing_header_type_constraints, has_constraints_of};
+use super::generic_constraint::{enclosing_header_type_constraints, generic_constraint_scope};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the type conditions that the generic declarations around a unit and some static guards state. A condition
-    /// about a type holds for every type that they state is equal to it. A unit in the constraints of a declaration can't
-    /// rely on them.
+    /// about a type holds for every type that they state is equal to it. A type in the constraints of
+    /// a declaration can't rely on any of them.
     pub(in crate::compilation) fn stated_type_conditions(
         &self,
         key: &BoundUnitKey,
@@ -54,17 +55,32 @@ impl Compilation {
         let mut stated = guards.to_vec();
 
         for owner in symbol_ancestry(symbols, own).into_iter().filter_map(GenericOwnerId::try_new) {
-            if let Some(unit) = unit
-                && !has_constraints_of(&context, unit, owner)?
-            {
-                continue;
+            let scope = match unit {
+                Some(unit) => *generic_constraint_scope(&context, unit, owner)?.value(),
+                None => GenericConstraintScope::Complete,
+            };
+
+            let kinds = |constraints: &[CheckedConstraint]| {
+                constraints.iter().map(|constraint| constraint.kind()).collect::<Vec<_>>()
+            };
+
+            match scope {
+                GenericConstraintScope::Complete => {
+                    let constraints = context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+                        .map_err(binding_query_error)?;
+
+                    stated.extend(kinds(constraints.value().constraints()));
+                }
+                GenericConstraintScope::TypeHeader => {
+                    let constraints = context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(owner))
+                        .map_err(binding_query_error)?;
+
+                    stated.extend(kinds(constraints.value().constraints()));
+                }
+                GenericConstraintScope::Unavailable => {}
             }
-
-            let constraints = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
-                .map_err(binding_query_error)?;
-
-            stated.extend(constraints.value().constraints().iter().map(|constraint| constraint.kind()));
         }
 
         stated.extend(enclosing_header_type_constraints(&context, own)?);
