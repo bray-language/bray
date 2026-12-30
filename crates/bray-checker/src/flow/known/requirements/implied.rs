@@ -107,6 +107,24 @@ impl BodyPremises<'_> {
         found
     }
 
+    /// Returns the values of the body that a condition names, itself or in what holds because of it.
+    pub(in crate::flow::known) fn values_named_by(&self, condition: &ExecutionCondition) -> HashSet<BodyValueName> {
+        let implied = self.implied_by(condition);
+        let mut named = HashSet::new();
+
+        for condition in std::iter::once(condition).chain(implied.iter().map(|(condition, _)| condition)) {
+            visit_parts(condition, &mut |part| {
+                if let ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) =
+                    part.kind()
+                {
+                    named.insert(*name);
+                }
+            });
+        }
+
+        named
+    }
+
     /// Returns what holds for a value because it is a part of a slice or of a sequence that the body changed.
     fn known_of_part(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
         ElementChoice::of(value)

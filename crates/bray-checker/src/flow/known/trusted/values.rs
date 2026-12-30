@@ -341,7 +341,7 @@ impl TrustedConditions<'_, '_> {
             let own = paths.root(paths.place(self.premises.unit.unit(), path).storage());
 
             for claim in &mut claims {
-                claim.memory.remove(&Origin::Storage(own));
+                claim.memory.retain(|origin| *origin != Origin::Storage(own));
             }
         }
 

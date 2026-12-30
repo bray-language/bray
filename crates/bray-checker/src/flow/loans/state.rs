@@ -3,7 +3,7 @@ use bray_symbols::{BorrowKind, TypeId};
 
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
-use super::model::{Holder, Loan, LoanId, LoanOrigin};
+use super::model::{Loan, LoanId, LoanOrigin};
 use super::places::Loans;
 use super::rows::{Part, PlaceRows};
 
@@ -237,10 +237,6 @@ impl LoanState {
         &self.split
     }
 
-    fn may_hold(&self, loans: &Loans<'_>, row: usize, loan: LoanId) -> bool {
-        self.own.contains(row, loan) || loans.rows.inside(row).is_some_and(|row| self.inside.contains(row, loan))
-    }
-
     fn add_row_to(&self, loans: &Loans<'_>, row: usize, into: &mut Held) {
         self.own.add_row_to(row, &mut into.own);
 
@@ -307,59 +303,6 @@ impl LoanState {
                 self.add_to_row(loans, rest, &held.clone().flat());
             }
         }
-    }
-
-    /// Adds the loans that some live value may hold, and those stored outside the body.
-    pub(in crate::flow) fn add_active_loans(
-        &self,
-        loans: &Loans<'_>,
-        is_live: impl Fn(Holder) -> bool,
-        into: &mut DenseSet<LoanId>,
-    ) {
-        for (row, _) in loans.rows.holders().filter(|(_, holder)| is_live(*holder)) {
-            self.own.add_row_to(row, into);
-
-            if let Some(row) = loans.rows.inside(row) {
-                self.inside.add_row_to(row, into);
-            }
-        }
-
-        into.union_with(&self.stored_outside);
-    }
-
-    /// Returns what keeps a loan active while the body still uses it.
-    ///
-    /// That is everything that may hold the loan. A storage that holds it is in use as long as the storage is borrowed,
-    /// so what may hold such a borrow counts too.
-    pub(in crate::flow) fn holders(&self, loans: &Loans<'_>, loan: LoanId) -> Vec<Holder> {
-        let mut holders = Vec::new();
-        let mut seen = DenseSet::empty(loans.len());
-        let mut pending = vec![loan];
-
-        seen.insert(loan);
-
-        while let Some(loan) = pending.pop() {
-            for (row, holder) in loans.rows.holders() {
-                if !self.may_hold(loans, row, loan) || holders.contains(&holder) {
-                    continue;
-                }
-
-                holders.push(holder);
-
-                let Holder::Storage(storage) = holder else {
-                    continue;
-                };
-
-                for around in loans.borrowing(storage) {
-                    if loans.loan(*around).carries_borrows() && !seen.contains(*around) {
-                        seen.insert(*around);
-                        pending.push(*around);
-                    }
-                }
-            }
-        }
-
-        holders
     }
 
     pub(super) fn storage(&self, loans: &Loans<'_>, storage: MirStorageId) -> Held {

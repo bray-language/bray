@@ -151,7 +151,7 @@ impl Point<'_, '_> {
                 let is_in_use = |block| {
                     let held = self.search.ownership.loans.held.entry(block);
 
-                    !held.holders(&ownership.loans.loans, id).is_empty()
+                    held.is_held(&ownership.loans.loans, id)
                         || self.owed.entry(block).iter().any(|owed| self.search.owed[owed.index()].1 == id)
                 };
 

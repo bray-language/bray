@@ -142,7 +142,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                     position => self.ended_after.entry(operations[position - 1]).or_default(),
                 };
 
-                ended.extend(variables);
+                ended.extend(&variables.collect());
             }
         }
     }
@@ -504,9 +504,13 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         for pointer in claimed.children() {
             if self.origins.of_term(pointer).contains(&origin) {
-                let unless = without_trusted(promise);
+                let owned = OwnedMemory {
+                    origin,
+                    unless: without_trusted(promise),
+                    named: self.premises.values_named_by(pointer),
+                };
 
-                self.owned.insert(pointer.clone(), OwnedMemory { origin, unless });
+                self.owned.insert(pointer.clone(), owned);
             }
         }
     }
@@ -638,7 +642,9 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 Some(origin) => {
                     claim.memory.insert(origin);
                 }
-                None => claim.memory.extend(self.origins.of_term(argument)),
+                None => {
+                    claim.memory.extend(&self.origins.of_term(argument));
+                }
             }
         }
 
@@ -690,10 +696,13 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             return None;
         }
 
-        // Where several owned pointers equal this one, the least origin keeps the result the same on every run.
+        let named = self.premises.values_named_by(pointer);
+
+        // Pointers that don't lead to a common value are never known to be equal. Where several owned pointers equal this
+        // one, the least origin keeps the result the same on every run.
         self.owned
             .iter()
-            .filter(|(_, owned)| applies(owned))
+            .filter(|(_, owned)| applies(owned) && !owned.named.is_disjoint(&named))
             .filter_map(|(owner, owned)| {
                 let mut facts = Facts::new([&(unless.clone(), false)]);
                 let same = ExecutionCondition::operation(BoundOperator::Equal, vec![pointer.clone(), owner.clone()]);

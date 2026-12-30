@@ -437,15 +437,13 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
             return true;
         };
 
-        let shared = standing.shared.len();
-
-        standing.shared.extend(&incoming.shared);
+        let mut changed = standing.shared.extend(&incoming.shared);
 
         let broken = standing.broken.len();
 
         standing.broken.extend(&incoming.broken);
 
-        let mut changed = standing.shared.len() > shared || standing.broken.len() > broken;
+        changed |= standing.broken.len() > broken;
 
         let Standing { evidence, waiting, .. } = incoming;
 

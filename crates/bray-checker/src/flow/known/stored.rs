@@ -4,7 +4,7 @@ use std::rc::Rc;
 use bray_ir::{MirAsyncOperation, MirOperation, MirOperationId, MirOperationKind};
 
 use super::changes::{MemoryChange, MemoryChangeKind, loads_memory};
-use super::memory::{MemoryOrigins, extend};
+use super::memory::MemoryOrigins;
 use super::operations::ContractCall;
 use super::origins::{Origin, Origins, is_handed_over, is_known_outside};
 use crate::flow::dataflow::BodyLocation;
@@ -28,7 +28,7 @@ impl MemoryOrigins<'_, '_> {
         loop {
             let next = self.held_in(held, &found, terms);
 
-            if !extend(&mut found, &next) {
+            if !found.extend(&next) {
                 return found;
             }
         }
@@ -46,7 +46,7 @@ impl MemoryOrigins<'_, '_> {
 
             let next = self.held_in(held, &own, terms);
 
-            if !extend(&mut found, &next) {
+            if !found.extend(&next) {
                 return found;
             }
         }
@@ -61,7 +61,7 @@ impl MemoryOrigins<'_, '_> {
             if let Origin::Storage(path) | Origin::Reached(path) = origin {
                 let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), *path);
 
-                found.extend(self.of_term(&terms.place(&place)));
+                found.extend(&self.of_term(&terms.place(&place)));
             }
 
             // What memory from elsewhere held already is from there too. New memory holds nothing yet.
@@ -156,13 +156,13 @@ impl HeldPointers {
 
         for (place, stored) in &*self.stored {
             if memory.iter().any(|origin| origin.may_overlap(*place, &self.shared)) {
-                found.extend(&**stored);
+                found.extend(stored);
             }
         }
 
         for (place, stored) in &*self.stored_by_calls {
             if is_handed_over(memory, *place) {
-                found.extend(&**stored);
+                found.extend(stored);
             }
         }
 
@@ -223,5 +223,5 @@ pub(super) fn share(known: &mut Rc<Origins>, origins: &Rc<Origins>) -> bool {
         return true;
     }
 
-    extend(Rc::make_mut(known), origins)
+    Rc::make_mut(known).extend(origins)
 }
