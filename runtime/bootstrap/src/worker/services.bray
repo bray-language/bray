@@ -20,6 +20,9 @@ internal const UNBLOCK: u32 = 2;
 // Asks for a worker like `DEMAND`, for tasks that a blocked worker otherwise continues later.
 internal const REPLACE: u32 = 3;
 
+// Asks for the watcher of the pool. Only the caller that the scheduler told to form it does this.
+internal const WATCH: u32 = 4;
+
 internal callable Demand =
     @abi(c)
     trusted func(pos owner: DataPointer<Reference>, pos operation: u32) -> Failure

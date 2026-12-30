@@ -1,6 +1,8 @@
 @target(target.platform.native_threads && target.identity.SYSTEM == "linux")
 trusted module std.thread;
 
+using std.memory;
+using std.numeric;
 using std.os.linux;
 
 /// Returns the current native thread's opaque platform identity.
@@ -15,4 +17,31 @@ trusted internal func platform_set_native_thread_name(pos name: DataPointer<u8>)
     uses(foreign_call)
 {
     return trusted std.os.linux.pthread_setname_np(trusted std.os.linux.pthread_self(), name = name);
+}
+
+// The number of processors that the threads of this process may use.
+trusted internal func platform_available_processors() -> usize
+    uses(foreign_call)
+{
+    let mut mask: [u64; 128] = [0; 128];
+
+    let status = trusted std.os.linux.sched_getaffinity(
+        0,
+        size = 1024,
+        mask = std.memory.address_of_mut<u64>(&mut mask[0])
+    );
+
+    if status != 0
+    {
+        return 1;
+    }
+
+    let mut count: u64 = 0;
+
+    for word in mask
+    {
+        count += std.numeric.count_ones<u64>(word.*);
+    }
+
+    return count as usize;
 }

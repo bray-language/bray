@@ -61,6 +61,19 @@ trusted internal func announce_blocking(pos entering: bool)
     }
 }
 
+// The scheduler calls this too when a worker finds its lock taken, so this takes no lock.
+internal func report_contention()
+{
+    let selected = current();
+
+    if selected.status == 0 && trusted has_execution(&selected) && (trusted context(&selected)).worker_attached
+    {
+        trusted bray.runtime.bootstrap.scheduler.report_contention(
+            trusted scheduler_reference(trusted bound_execution(&selected))
+        );
+    }
+}
+
 trusted internal func announce(pos selected: &Current, entering: bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -103,6 +116,11 @@ trusted internal func announce(pos selected: &Current, entering: bool)
                 service,
                 operation = bray.runtime.bootstrap.worker.UNBLOCK
             );
+
+            trusted bray.runtime.bootstrap.scheduler.resume_work(
+                trusted scheduler_reference(trusted bound_execution(selected)),
+                thread = value.thread
+            );
         }
 
         core.atomic.store<u32, 0>(&value.stranded, 0);
@@ -123,6 +141,8 @@ trusted internal func enter_blocking(pos value: &Context, pos execution: &Refere
     if let ?service = trusted workers(execution)
     {
         _ = trusted bray.runtime.bootstrap.worker.request(service, operation = bray.runtime.bootstrap.worker.BLOCK);
+
+        trusted bray.runtime.bootstrap.scheduler.suspend_work(trusted scheduler_reference(execution));
 
         // The task that this thread runs, or that waits on it, can't continue elsewhere.
         let running = core.atomic.load<u64, 0>(&value.registration);

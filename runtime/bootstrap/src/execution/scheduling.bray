@@ -142,7 +142,8 @@ trusted internal func takes_movable(pos selected: &Current) -> bool
     return value.worker_attached && core.atomic.load<u32, 0>(&value.blocking) == 0;
 }
 
-// Makes sure that a thread takes movable tasks. The operation is `DEMAND` or `REPLACE`.
+// Makes sure that a thread takes movable tasks, or watches those that do. The operation is `DEMAND`, `REPLACE` or
+// `WATCH`.
 trusted internal func demand_worker(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
     operation: u32

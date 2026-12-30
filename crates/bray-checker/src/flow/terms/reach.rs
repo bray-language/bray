@@ -502,8 +502,7 @@ fn other_code(
         MirOperationKind::Call(call) => match call.target() {
             // A predicate only observes.
             MirCallTarget::Predicate(_) => false,
-            // A cleanup shield only delays when the current run learns that it was cancelled.
-            MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
+            MirCallTarget::Runtime(runtime) if runtime.keeps_storage() => false,
             _ if call.phase_behaviors().is_some_and(is_pure) => false,
             _ => {
                 return match declared_writes() {

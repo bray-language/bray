@@ -329,3 +329,34 @@ trusted internal func platform_thread_storage_destroy(pos key: u64) -> std.platf
 
     return internal std.platform.success_status();
 }
+
+// The number of processors that the threads of this process may use.
+trusted internal func platform_available_processors() -> usize
+    uses(foreign_call)
+{
+    let mut allowed: usize = 0;
+    let mut present: usize = 0;
+
+    let status = trusted std.os.windows.get_process_affinity_mask(
+        trusted std.os.windows.get_current_process(),
+        process_mask = std.memory.address_of_mut<usize>(&mut allowed),
+        system_mask = std.memory.address_of_mut<usize>(&mut present)
+    );
+
+    if status != 0 && allowed != 0
+    {
+        return std.numeric.count_ones<usize>(allowed);
+    }
+
+    // The mask of a process in several processor groups is empty.
+    let count = trusted std.os.windows.get_active_processor_count(std.os.windows.ALL_PROCESSOR_GROUPS);
+
+    return if count == 0
+    {
+        yield 1;
+    }
+    else
+    {
+        yield count as usize;
+    };
+}

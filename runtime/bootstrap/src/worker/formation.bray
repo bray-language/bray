@@ -51,7 +51,12 @@ trusted internal func apply(pos reference: &Reference, operation: u32) -> Failur
 {
     if operation == DEMAND || operation == REPLACE
     {
-        return trusted ensure(reference, close_on_failure = operation == DEMAND);
+        return trusted ensure(reference, wanted = 1, watches = false, close_on_failure = operation == DEMAND);
+    }
+
+    if operation == WATCH
+    {
+        return trusted ensure(reference, wanted = 1, watches = true, close_on_failure = false);
     }
 
     if operation != BLOCK && operation != UNBLOCK
@@ -100,7 +105,7 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State) ->
 
             let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
 
-            if core.atomic.load<u32, 1>(&workers[0].startup) != 2
+            if !workers[0].watches && core.atomic.load<u32, 1>(&workers[0].startup) != 2
             {
                 return
                 {
@@ -114,10 +119,11 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State) ->
     return none;
 }
 
+// Forms a worker if fewer than the wanted ones aren't blocked, or the watcher.
 // A failed demand closes worker admission, because movable tasks then have no
 // worker. A failed start for a blocked worker leaves admission open, because the
 // blocked worker continues once its operation ends.
-trusted internal func ensure(pos reference: &Reference, close_on_failure: bool) -> Failure
+trusted internal func ensure(pos reference: &Reference, wanted: usize, watches: bool, close_on_failure: bool) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -149,7 +155,7 @@ trusted internal func ensure(pos reference: &Reference, close_on_failure: bool) 
                 };
             }
 
-            let existing: WorkerReference? = if state.count > state.blocked
+            let existing: WorkerReference? = if !watches && state.count >= state.blocked + wanted
             {
                 yield trusted select_worker(reference, &state.*);
             }
@@ -200,7 +206,11 @@ trusted internal func ensure(pos reference: &Reference, close_on_failure: bool) 
 
                                 let row = trusted publish_worker(reference, state, node = storage);
 
-                                state.count += 1;
+                                if !watches
+                                {
+                                    state.count += 1;
+                                }
+
                                 state.live += 1;
 
                                 yield FormationChoice.Created(row);
@@ -229,7 +239,7 @@ trusted internal func ensure(pos reference: &Reference, close_on_failure: bool) 
             }
             case FormationChoice.Backing
             {
-                node = trusted prepare_worker(reference);
+                node = trusted prepare_worker(reference, watches = watches);
 
                 if node matches none
                 {
@@ -246,7 +256,7 @@ trusted internal func ensure(pos reference: &Reference, close_on_failure: bool) 
             {
                 let failure = trusted create_worker(formation);
 
-                if failure.stage != 0
+                if failure.stage != 0 && !watches
                 {
                     // The failed row stays until the pool stops, but no longer counts as a worker.
                     let mut guard = trusted lock(reference);
@@ -305,7 +315,7 @@ trusted internal func publish_worker(
     };
 }
 
-trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.RawBuffer<Worker>?
+trusted internal func prepare_worker(pos reference: &Reference, watches: bool) -> std.memory.RawBuffer<Worker>?
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
 {
@@ -321,6 +331,7 @@ trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.Ra
                     marker = Marker {},
                     pointer = std.memory.counted_pointer<Domain>(reference.pointer.address)
                 },
+                watches = watches,
                 handle = core.atomic.initialize<u64>(0),
                 identity = core.atomic.initialize<u64>(0),
                 startup = core.atomic.initialize<u32>(0),

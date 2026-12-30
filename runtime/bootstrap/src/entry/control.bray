@@ -50,27 +50,21 @@ trusted internal func leave_cleanup()
     _ = trusted control(2);
 }
 
+// The operations of the task control from this one on are the announcements.
+internal const FIRST_ANNOUNCEMENT: u32 = 4;
+
 // Only Bray task execution continues other tasks while a thread blocks, so an
 // announcement reaches its control even where a thread has selected another one.
 // A failed worker start leaves the blocked worker's tasks to the remaining
 // workers, so an announcement has no failure.
 @abi(c)
-trusted internal func announce_blocking(pos blocking: u8)
+trusted internal func announce(pos change: u32)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
     if let ?callback = trusted bray.runtime.bootstrap.entry.bridge.task_control()
     {
-        let operation: u32 = if blocking != 0
-        {
-            yield 4;
-        }
-        else
-        {
-            yield 5;
-        };
-
-        _ = trusted callback(operation);
+        _ = trusted callback(FIRST_ANNOUNCEMENT + change);
     }
 }
 

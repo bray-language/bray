@@ -3,6 +3,7 @@ trusted module std.thread;
 
 using core.memory;
 using std.memory;
+using std.numeric;
 using std.os.darwin;
 using internal std.os.unix;
 
@@ -41,3 +42,19 @@ extern trusted internal func thread_local_atexit(
 ) -> unit
     executes(total)
     uses(foreign_call);
+
+// The number of processors that the threads of this process may use.
+trusted internal func platform_available_processors() -> usize
+    uses(foreign_call)
+{
+    let count = trusted std.os.darwin.sysconf(std.os.darwin.SC_NPROCESSORS_ONLN);
+
+    return if count < 1
+    {
+        yield 1;
+    }
+    else
+    {
+        yield std.numeric.saturate_to<usize, i64>(count);
+    };
+}

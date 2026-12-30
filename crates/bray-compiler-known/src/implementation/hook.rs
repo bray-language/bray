@@ -221,7 +221,7 @@ define_catalog_enum! {
         /// Propagates cancellation to the current run boundary.
         CurrentRunCancellationPropagation => "CurrentRunCancellationPropagation",
         /// Announces that the current thread starts or stops blocking.
-        BlockingAnnouncement => "BlockingAnnouncement",
+        ThreadAnnouncement => "ThreadAnnouncement",
         /// Executes one Bray-owned native thread through its runtime boundary.
         NativeThreadControlRegistration => "NativeThreadControlRegistration",
         /// Enters an operating-system thread before it is attached to the runtime.

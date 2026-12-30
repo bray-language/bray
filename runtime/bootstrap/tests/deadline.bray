@@ -158,7 +158,7 @@ trusted func deadlines() -> bray_runtime_bootstrap.bray.runtime.bootstrap.deadli
 {
     permit_native_host();
 
-    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, main = 7)
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, main = 7, processors = 1)
     {
         case ?scheduler
         {
