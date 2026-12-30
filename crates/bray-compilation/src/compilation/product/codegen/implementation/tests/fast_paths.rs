@@ -1,8 +1,13 @@
 //! Checks that the backend sees which work of a program is rare, and that it does common work only once.
 
 use super::support::artifacts::{library_ir, plan_ir};
-use super::support::compilation::{codegen_compilation, memory_library_identity, memory_library_request};
+use super::support::compilation::{
+    codegen_compilation, memory_library_identity, memory_library_request, source_request_with_runtime,
+    test_product_identity,
+};
+use crate::{BuildConfiguration, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::OptimizationLevel;
+use bray_symbols::ProductKind;
 
 /// Returns the instructions of each function in backend IR.
 fn functions(ir: &str) -> Vec<&str> {
@@ -301,4 +306,54 @@ fn a_loop_over_borrowed_elements_does_not_check_them_for_null() {
     // A null element would mean that the cursor is exhausted, but its position already tells that.
     assert!(ir.contains("xor i64"), "{ir}");
     assert!(!ir.contains("ptr null") && !ir.contains(", null"), "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn a_generic_function_waits_in_the_frame_of_its_caller() {
+    // The caller owns a task while it waits. The frames stay apart only if the callee owns one as well.
+    for (element, value, frames) in [("u64", "7", 2), ("Task<u64>", "count().start()", 3)] {
+        let (backend, compilation) = codegen_compilation(source_request_with_runtime(
+            &[&format!(
+                "
+                module app;
+
+                callable Wait = async func();
+
+                async func count() -> u64
+                {{
+                    return 3;
+                }}
+
+                async func keep<T>(pos value: T, pos wait: Wait) -> T?
+                {{
+                    let kept: T? = value;
+
+                    await wait();
+
+                    return kept;
+                }}
+
+                public async func run(pos wait: Wait)
+                {{
+                    let own: Task<u64> = count().start();
+                    let kept: ({element})? = await keep<{element}>({value}, wait);
+                }}
+                "
+            )],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+        ));
+
+        let plan = compilation
+            .native_product_plan(test_product_identity(), BuildConfiguration::Release, None, [], None)
+            .expect("the library reaches native lowering");
+
+        let ir = plan_ir(&backend, &plan, OptimizationLevel::None);
+
+        let resumed = functions(&ir)
+            .into_iter()
+            .filter(|function| function.lines().next().is_some_and(|line| line.contains("@bray_resume_")));
+
+        assert_eq!(resumed.count(), frames, "{element}: {ir}");
+    }
 }

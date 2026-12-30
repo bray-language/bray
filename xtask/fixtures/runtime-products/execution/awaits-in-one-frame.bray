@@ -1,6 +1,7 @@
 module awaits_in_one_frame;
 
 using core.atomic;
+using std.memory;
 using std.task;
 using std.testing;
 
@@ -229,6 +230,65 @@ async func sum_to(pos count: usize) -> usize
     return count + await sum_to(count - 1);
 }
 
+// A generic function in the frame of a caller that knows its types.
+async func keep_twice<T>(pos first: T, pos second: T) -> (T?, T)
+    with(disposable<T>())
+{
+    let mut kept: T? = first;
+
+    await std.task.yield_now();
+    record(2);
+    kept = second;
+
+    let last = await pass_on<T>(std.testing.assert_present<T>(std.memory.take<T>(&mut kept)));
+
+    return (kept, last);
+}
+
+async func pass_on<T>(pos value: T) -> T
+{
+    await std.task.yield_now();
+
+    return value;
+}
+
+async func yield_forever()
+{
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func keep_while_owning_a_task()
+{
+    // This task ends while the last mark does, so it records nothing.
+    let task: Task<unit> = yield_forever().start();
+
+    let (absent, kept) = await keep_twice<Mark>(
+        {
+            step = 1
+        },
+        {
+            step = 3
+        }
+    );
+
+    assert(absent.is_absent());
+    record(4);
+}
+
+async func keep_numbers_while_owning_a_task() -> usize
+{
+    let task: Task<unit> = wait_forever(9).start();
+
+    await started(1);
+
+    let (_, kept) = await keep_twice<usize>(5, 6);
+
+    return kept;
+}
+
 async func main()
 {
     assert((await add_twice(1)) == 3);
@@ -291,4 +351,10 @@ async func main()
     core.atomic.store<usize, 2>(&STEPS, 0);
 
     assert((await sum_to(500)) == 125250);
+
+    await keep_while_owning_a_task();
+    recorded(2143);
+
+    assert((await keep_numbers_while_owning_a_task()) == 6);
+    recorded(29);
 }

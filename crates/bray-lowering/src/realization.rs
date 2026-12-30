@@ -4,7 +4,7 @@ mod inlining;
 mod optimization;
 
 pub use body::{
-    complete_awaited_calls, directly_completing_body, join_moved_slots, resolve_empty_admissions, synchronous_body,
+    complete_awaited_calls, directly_completing_body, join_moved_slots, remove_empty_operations, synchronous_body,
     with_frame_execution_requirements, with_waiting_owners,
 };
 pub use context::{ConcreteMirContext, InlineSitePolicy, InliningContext};

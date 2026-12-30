@@ -3,8 +3,9 @@ use super::control::{InlineExits, copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind,
-    MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId,
+    MirOperationKind, MirOutgoingOwner, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
@@ -466,8 +467,18 @@ fn body_supports_type_substitution(callee: &MirUnit, types: &BTreeMap<TypeId, Ty
         MirOperationKind::Construct(construction) => {
             !matches!(construction.target(), bray_bound_tree::ConstructionTarget::TypeForm { .. })
         }
-        MirOperationKind::Call(call) => {
+        MirOperationKind::Call(call) | MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
             call.witnesses().is_empty() && !matches!(call.target(), crate::MirCallTarget::DefaultValue { .. })
+        }
+        MirOperationKind::AdmitOutgoing {
+            owner: MirOutgoingOwner::Invocation { selection, .. },
+            ..
+        }
+        | MirOperationKind::DischargeOutgoing {
+            owner: MirOutgoingOwner::Invocation { selection, .. },
+            ..
+        } => {
+            selection.witnesses().is_empty() && selection.trait_dispatch().is_none() && selection.conversion().is_none()
         }
         _ => true,
     })

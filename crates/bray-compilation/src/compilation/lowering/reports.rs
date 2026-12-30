@@ -149,7 +149,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
         let empty = self.empty_admissions(&mir, checked, cancellation)?;
-        let resolved = bray_lowering::resolve_empty_admissions(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
+        let resolved = bray_lowering::remove_empty_operations(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
 
         Ok(resolved.unwrap_or(mir))
     }

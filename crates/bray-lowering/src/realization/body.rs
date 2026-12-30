@@ -1,17 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirCapacityError, MirOperationId, MirOperationKind, MirRuntimeReference, MirTerminatorKind, MirUnit,
+    MirCapacityError, MirOperationId, MirOperationKind, MirRuntimeReference, MirTerminatorKind, MirUnit, prune_cleanup,
     reconstruct_with_edits,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeAbiRole};
 
-/// Removes outgoing admissions and discharges whose owners need no cleanup capacity.
+/// Removes outgoing admissions and discharges whose owners need no cleanup capacity, and cleanup that has nothing to do.
 ///
-/// `empty` names the admission and discharge operations whose concrete cleanup requirements are
-/// empty. A removed admission continues on its completed edge. Returns `None` when `empty` names no operation.
-pub fn resolve_empty_admissions(
+/// `empty` names these operations. A removed admission continues on its completed edge. Returns `None` when `empty`
+/// names no operation.
+pub fn remove_empty_operations(
     unit: &MirUnit,
     empty: &BTreeSet<MirOperationId>,
 ) -> Result<Option<MirUnit>, MirCapacityError> {
@@ -49,10 +49,22 @@ pub fn resolve_empty_admissions(
 
     // Apply the proven transitions atomically: dead ownership ends must disappear
     // before demanding helpers, even in synchronous generic constructors.
-    let (unit, _) =
+    let (resolved, _) =
         reconstruct_with_edits(MirConstructionCapability::obtain(), unit, &terminators, empty, &BTreeMap::new())?;
 
-    Ok(Some(unit))
+    let removes_cleanup = empty.iter().any(|operation| {
+        matches!(
+            unit.operation(*operation).expect("checked operation exists").kind(),
+            MirOperationKind::Cleanup { .. }
+        )
+    });
+
+    if !removes_cleanup {
+        return Ok(Some(resolved));
+    }
+
+    // The collection and the shield around the removed cleanup can be empty now.
+    prune_cleanup(MirConstructionCapability::obtain(), resolved, None).map(Some)
 }
 
 /// Lets the admissions and discharges in `waiting` secure the wait for the async finalizer of their owner.

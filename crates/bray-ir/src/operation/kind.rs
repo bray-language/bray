@@ -64,13 +64,6 @@ impl MirOutgoingOwner {
             Self::Value(_) | Self::Contents(_) | Self::Invocation { .. } => None,
         }
     }
-
-    pub(crate) const fn operand_mut(&mut self) -> Option<&mut MirOperand> {
-        match self {
-            Self::FrameFactory(operand) | Self::Held(operand) | Self::Unused(operand) => Some(operand),
-            Self::Value(_) | Self::Contents(_) | Self::Invocation { .. } => None,
-        }
-    }
 }
 
 /// One explicit MIR operation.

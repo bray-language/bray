@@ -1210,23 +1210,25 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
-    let destructor = reachability
+    let (destructor, template) = reachability
         .graph()
         .instances()
         .iter()
-        .find(|instance| {
-            matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
-                && instance
-                    .mir()
-                    .storages()
-                    .iter()
-                    .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::BorrowedParameter(0)))
+        .filter(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
+        .map(|instance| {
+            let template = consumer
+                .codegen_body_mir(instance.key(), &cancellation)
+                .expect("fixture `codegen_body_mir` call must succeed");
+
+            (instance, template)
+        })
+        .find(|(_, template)| {
+            template
+                .storages()
+                .iter()
+                .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::BorrowedParameter(0)))
         })
         .expect("the imported consuming body remains one shared callable");
-
-    let template = consumer
-        .codegen_body_mir(destructor.key(), &cancellation)
-        .expect("fixture `codegen_body_mir` call must succeed");
 
     assert_eq!(template.validate(), Ok(()));
     assert!(template.cleanup_continuation().is_some());
