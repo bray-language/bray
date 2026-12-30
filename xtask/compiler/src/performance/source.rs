@@ -25,11 +25,13 @@ async func main() -> Result<unit, std.io.IoError>
 
 async func write_output() -> Result<unit, std.io.IoError>
 {
+    let mut output: std.io.StandardOutput = std.io.standard_output();
     let mut index: usize = 0;
 
     while index < 128
     {
-        try await std.io.print_async("x");
+        try await output.write_all_async("x".as_bytes());
+        try await output.flush_async();
         index += 1;
     }
 
@@ -43,11 +45,13 @@ using std.io;
 
 async func write_output() -> Result<unit, std.io.IoError>
 {
+    let mut output: std.io.StandardOutput = std.io.standard_output();
     let mut index: usize = 0;
 
     while index < 64
     {
-        try await std.io.print_async("x");
+        try await output.write_all_async("x".as_bytes());
+        try await output.flush_async();
         index += 1;
     }
 

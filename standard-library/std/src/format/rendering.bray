@@ -2,7 +2,6 @@ trusted module std.format;
 
 using std.character;
 using std.numeric;
-using std.string;
 
 internal func write_padding<Destination>(
     pos destination: &mut Destination,
