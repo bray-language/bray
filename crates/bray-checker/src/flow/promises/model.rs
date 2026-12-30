@@ -182,8 +182,10 @@ pub(in crate::flow) struct ChangedPlace {
     pub(in crate::flow) at: BodyLocation,
     /// The value. A reference leads to its target.
     pub(in crate::flow) given: MirOperand,
-    /// The way from the value or its target to the place. The code can also change everything that the place leads to.
+    /// The way from the value or its target to the place.
     pub(in crate::flow) path: Box<[MirProjection]>,
+    /// Whether everything that the place leads to can change too, and not only the place itself.
+    pub(in crate::flow) reaches_further: bool,
 }
 
 /// Blocks that control can go around in, with where each leads inside the cycle.

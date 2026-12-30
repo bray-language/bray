@@ -414,8 +414,13 @@ impl Loans<'_> {
         }
     }
 
-    /// Returns whether the body's declaration lets the body change the place at the end of a way from the storage of an
-    /// input.
+    /// Whether the body's declaration names parts of an input.
+    pub(in crate::flow) fn names_parts(&self, input: MirStorageId) -> bool {
+        self.parts.body.iter().any(|part| part.storage == input)
+    }
+
+    /// Returns whether the body's declaration names a part of an input that the body can change and that has the place at
+    /// the end of a way from the input's storage.
     pub(in crate::flow) fn changes_way(&self, storage: MirStorageId, way: &[AccessPathStep]) -> bool {
         self.parts.written(storage).any(|part| {
             part.len() <= way.len()

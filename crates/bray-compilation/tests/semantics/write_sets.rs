@@ -691,6 +691,9 @@ const LINKED: &str = r#"
     func set_first(pos leaves: Leaves) writes(leaves.a) { leaves.a.c = 1; }
     func set_first_behind(pos leaves: &mut Leaves) writes(leaves.a) { leaves.a.c = 1; }
     func replace_first(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a) { leaves.a = other; }
+    func replace_any(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves) { leaves.a = other; }
+    func set_all(pos leaves: &mut Leaves) writes(leaves) { leaves.a.c = 1; leaves.b.c = 1; }
+    func set_held(pos place: &mut &mut Leaf) writes(place) { place.c = 1; }
 
     async func wait_linked(pos node: &Node) writes(node.link.count, static, external) { add(node.link.count); }
     async func wait_value(pos node: Node) writes(node.link.count, static, external) { add(node.link.count); }
@@ -741,6 +744,18 @@ fn a_body_reaches_a_named_part_through_a_copied_or_borrowed_way() {
         }",
         "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a) { let a = &mut leaves.a; a.* = other; }",
         "func f(pos leaves: &mut Leaves) writes(leaves.a.*) { let a = &mut leaves.a; a.c = 1; }",
+        "func f(pos leaf: &mut Leaf) writes(leaf) { let mut copy = leaf; set_held(&mut copy); }",
+        "func f(mut pos leaves: Leaves) writes(leaves.a) { set_held(&mut leaves.a); }",
+        "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a, other)
+        {
+            leaves.a = other;
+            set_held(&mut leaves.a);
+        }",
+        "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves)
+        {
+            replace_first(leaves, other);
+            set_leaf(leaves.b);
+        }",
         "func f(pos slot: &mut Slot) writes(slot.leaf) { if let ?leaf = slot.leaf { set_leaf(leaf); } }",
     ];
 
@@ -863,6 +878,39 @@ fn a_way_that_leads_elsewhere_reaches_no_named_part() {
         (
             "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a.*) { leaves.a = other; }",
             "leaves.a = other",
+        ),
+        (
+            "func f(pos leaf: &mut Leaf) writes() { let mut copy = leaf; set_held(&mut copy); }",
+            "set_held(&mut copy)",
+        ),
+        (
+            "func f(mut pos leaves: Leaves) writes() { set_held(&mut leaves.a); }",
+            "set_held(&mut leaves.a)",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a)
+            {
+                leaves.a = other;
+                set_held(&mut leaves.a);
+            }",
+            "set_held(&mut leaves.a)",
+        ),
+        (
+            "func f(mut pos leaves: Leaves, pos other: &mut Leaf, sets: bool) writes(leaves)
+            {
+                if sets { replace_first(&mut leaves, other); }
+
+                set_first_behind(&mut leaves);
+            }",
+            "set_first_behind(&mut leaves)",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves)
+            {
+                replace_any(leaves, other);
+                set_all(leaves);
+            }",
+            "set_all(leaves)",
         ),
         (
             "func f(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves.a.*)

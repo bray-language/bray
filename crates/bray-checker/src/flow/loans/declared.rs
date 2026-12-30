@@ -417,17 +417,12 @@ impl<'body> BorrowRules<'body> {
             .unwrap_or_else(WriteSet::anything)
     }
 
-    /// Returns the ways to the parts of inputs that the declarations of the body and of its calls name, when the body's
-    /// own one limits what the body changes to parts.
-    pub(in crate::flow) fn written_projections(&self) -> impl Iterator<Item = &'body MirProjection> {
-        let is_limited = self.body_parts.iter().any(|part| part.written);
+    /// Returns the ways to the parts of inputs that the declarations of the body and of its calls name. The body itself
+    /// may not name such a part, and a proof has to know that it changed.
+    pub(in crate::flow) fn named_projections(&self) -> impl Iterator<Item = &'body MirProjection> {
         let calls = self.call_parts.iter().flat_map(|(_, parts)| parts);
 
-        self.body_parts
-            .iter()
-            .chain(calls)
-            .filter(move |_| is_limited)
-            .flat_map(|part| &part.path)
+        self.body_parts.iter().chain(calls).flat_map(|part| &part.path)
     }
 }
 

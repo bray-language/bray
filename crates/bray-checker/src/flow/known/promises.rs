@@ -239,7 +239,9 @@ impl<'body> BodyPremises<'body> {
                 Excuse::InWrittenParts(changed) => {
                     let places = origins.places.get_or_init(|| Isolations::new(self, None));
 
-                    if changed.iter().all(|place| places.stays_in_written_parts(location, place))
+                    if changed
+                        .iter()
+                        .all(|place| places.stays_in_written_parts(permitted, location, place))
                         && stays_in_memory(location)
                     {
                         return true;

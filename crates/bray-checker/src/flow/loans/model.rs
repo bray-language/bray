@@ -146,7 +146,7 @@ impl<'body> BodyLoans<'body> {
     }
 
     /// Returns the parts that the body doesn't name itself, but that it or its calls can change: those below borrowed
-    /// places that writes through shared borrows change, and those that declarations name when the body's own one does.
+    /// places that writes through shared borrows change, and those that declarations name.
     pub fn changed_parts(&self) -> BTreeSet<StorageProjection> {
         (0..self.loans.loans.len())
             .filter_map(|index| self.loans.shared_changes(LoanId::from_index(index)).1)
@@ -154,7 +154,7 @@ impl<'body> BodyLoans<'body> {
             .chain(
                 self.loans
                     .rules
-                    .written_projections()
+                    .named_projections()
                     .filter_map(|projection| typed_component(projection.kind())),
             )
             .collect()

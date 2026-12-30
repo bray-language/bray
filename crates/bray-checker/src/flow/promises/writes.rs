@@ -123,6 +123,7 @@ fn changed_behind(at: BodyLocation, storage: MirStorageId, projections: &[MirPro
         at,
         given: MirOperand::Copy(place),
         path: path[1..].into(),
+        reaches_further: false,
     }
 }
 
@@ -294,7 +295,12 @@ impl WriteScan<'_> {
         let mut named = parts.iter().filter(|part| Some(part.position) == position).peekable();
 
         if named.peek().is_none() {
-            return vec![ChangedPlace { at, given: operand.clone(), path: Box::default() }];
+            return vec![ChangedPlace {
+                at,
+                given: operand.clone(),
+                path: Box::default(),
+                reaches_further: true,
+            }];
         }
 
         named
@@ -303,6 +309,7 @@ impl WriteScan<'_> {
                 at,
                 given: operand.clone(),
                 path: part.path.clone(),
+                reaches_further: true,
             })
             .collect()
     }
@@ -332,10 +339,14 @@ impl WriteScan<'_> {
                     BorrowKind::Shared => self.permits_through(state, &given, false, |_| true),
                 }
             })
-            .map(|(operand, _)| ChangedPlace {
+            .map(|(operand, ty)| ChangedPlace {
                 at: BodyLocation::Operation(id),
                 given: operand.clone(),
                 path: Box::default(),
+                reaches_further: matches!(
+                    self.loans.values().type_data(ty),
+                    TypeData::Borrow { kind: BorrowKind::Mutable, .. }
+                ),
             })
             .collect()
     }

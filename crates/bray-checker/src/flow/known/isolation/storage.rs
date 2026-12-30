@@ -227,7 +227,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
     }
 
     /// Returns the type of a part of what a term stands for, when the body shows it.
-    fn part_type(&self, part: StorageProjection, whole: &ExecutionCondition) -> Option<TypeId> {
+    pub(super) fn part_type(&self, part: StorageProjection, whole: &ExecutionCondition) -> Option<TypeId> {
         let constants = self.premises.constants;
 
         let owner = self.premises.groups.types().type_of(whole).or_else(|| match whole.kind() {
@@ -371,7 +371,7 @@ fn selected_parts(premises: &BodyPremises<'_>) -> HashMap<(TypeId, StorageProjec
         }
     };
 
-    premises.terms.loans().rules.written_projections().for_each(&mut add);
+    premises.terms.loans().rules.named_projections().for_each(&mut add);
 
     let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
         projections.iter().for_each(&mut add);
