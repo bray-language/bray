@@ -120,7 +120,8 @@ impl Compilation {
         }))
     }
 
-    /// Adds the names of the modules that the `using` declarations around `span` make available, with their full paths.
+    /// Adds the names that the `using` declarations around `span` make available, with their full paths: what each one
+    /// names itself and the members of it.
     fn add_names_through_usings(
         &self,
         selectable: &mut BTreeMap<String, Option<DiagnosticName>>,
@@ -162,16 +163,23 @@ impl Compilation {
                     .filter_map(|segment| SymbolName::try_new(segment.as_str()))
                     .collect::<Vec<_>>();
 
-                let members = using_path_candidates(&binding_context, module, &path, span, NameAccess::Public)
-                    .map_err(binding_query_error)?;
+                let Some((last, parent)) = path.split_last() else {
+                    continue;
+                };
 
-                let path = path.iter().map(DiagnosticName::of).collect::<Vec<_>>();
+                for (parent, only) in [(parent, Some(last)), (path.as_slice(), None)] {
+                    let members = using_path_candidates(&binding_context, module, parent, span, NameAccess::Public)
+                        .map_err(binding_query_error)?;
 
-                for (name, member) in members {
-                    if fits(member.kind()) {
-                        let path = DiagnosticName::qualified(&[path.as_slice(), &[DiagnosticName::of(&name)]].concat());
+                    let parent = parent.iter().map(DiagnosticName::of).collect::<Vec<_>>();
 
-                        selectable.insert(name.as_str().to_owned(), Some(path));
+                    for (name, member) in members {
+                        if only.is_none_or(|only| *only == name) && fits(member.kind()) {
+                            let path =
+                                DiagnosticName::qualified(&[parent.as_slice(), &[DiagnosticName::of(&name)]].concat());
+
+                            selectable.insert(name.as_str().to_owned(), Some(path));
+                        }
                     }
                 }
             }
