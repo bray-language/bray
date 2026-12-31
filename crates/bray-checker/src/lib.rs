@@ -65,7 +65,7 @@ pub use context::{
 pub use diagnostic::{
     anchor_diagnostics, declaration_path, diagnostic_borrow_kind, diagnostic_declaration_path,
     diagnostic_generic_argument, diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within,
-    is_default_storage, unimported_implementation_diagnostic,
+    is_default_storage, part_lacks_trait_diagnostic, unimported_implementation_diagnostic,
 };
 pub(crate) use execution_guarantees::PlaceRoot;
 pub use execution_guarantees::{

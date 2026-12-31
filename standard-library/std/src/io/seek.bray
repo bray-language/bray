@@ -4,20 +4,12 @@ using std.format;
 using std.hash;
 
 /// The place from which `seek` counts its offset.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union SeekOrigin
 {
     Start;
     Current;
     End;
-}
-
-impl SeekOriginEquatable = SeekOrigin(Equatable<SeekOrigin>)
-{
-    func equals(pos rhs: &SeekOrigin) -> bool
-    {
-        return seek_origin_tag(&self) == seek_origin_tag(rhs);
-    }
 }
 
 impl SeekOriginHashable = SeekOrigin(std.hash.Hashable<Sink>)

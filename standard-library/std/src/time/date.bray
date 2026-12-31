@@ -18,7 +18,7 @@ internal const DAYS_BEFORE_EPOCH: i64 = 719_468;
 internal const DAYS_PER_CYCLE: i64 = 146_097;
 
 /// What to do when a month has no day with the number of the original date.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union DateAdjustment
 {
     /// Give no date.
@@ -26,14 +26,6 @@ union DateAdjustment
 
     /// Use the last day of the month.
     Clamp;
-}
-
-impl DateAdjustmentEquatable = DateAdjustment(Equatable<DateAdjustment>)
-{
-    func equals(pos rhs: &DateAdjustment) -> bool
-    {
-        return (self matches DateAdjustment.Clamp) == (rhs matches DateAdjustment.Clamp);
-    }
 }
 
 impl DateAdjustmentHashable = DateAdjustment(std.hash.Hashable<Sink>)
@@ -68,7 +60,7 @@ impl DateAdjustmentFormat = DateAdjustment(std.format.Format<Destination>)
 /// A day of the Gregorian calendar, which also counts for the time before its introduction.
 ///
 /// The years go from -32767 to 32767. Year 0 is the year before year 1.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct Date
 {
     internal calendar_year: i32;
@@ -178,15 +170,6 @@ struct Date
     }
 }
 
-impl DateEquatable = Date(Equatable<Date>)
-{
-    func equals(pos rhs: &Date) -> bool
-    {
-        return self.calendar_year == rhs.calendar_year && self.month_of_year == rhs.month_of_year &&
-            self.day_of_month == rhs.day_of_month;
-    }
-}
-
 impl DateComparable = Date(Comparable<Date>)
 {
     func compare(pos rhs: &Date) -> Ordering
@@ -225,7 +208,7 @@ impl DateFormat = Date(std.format.Format<Destination>)
 }
 
 /// Years, months and days, which can be negative. How long they take depends on the date they are added to.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct CalendarPeriod
 {
     internal year_count: i32;
@@ -262,15 +245,6 @@ struct CalendarPeriod
         executes(pure, total)
     {
         return self.day_count;
-    }
-}
-
-impl CalendarPeriodEquatable = CalendarPeriod(Equatable<CalendarPeriod>)
-{
-    func equals(pos rhs: &CalendarPeriod) -> bool
-    {
-        return self.year_count == rhs.year_count && self.month_count == rhs.month_count && self.day_count ==
-            rhs.day_count;
     }
 }
 

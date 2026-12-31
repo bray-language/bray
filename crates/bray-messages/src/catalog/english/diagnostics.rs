@@ -3152,6 +3152,17 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" more than once"),
         ]),
+        DiagnosticKind::CheckingPartLacksTrait => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a part of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" doesn't implement "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+        ]),
+        DiagnosticKind::CheckingHiddenParts => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a type without a body or with a packed layout can't get "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" from its parts"),
+        ]),
         DiagnosticKind::CheckingBorrowsEntryMutableThroughShared => MessageTemplate::new(&[
             MessageTemplatePart::Text("this entry borrows "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -4042,6 +4053,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::DeclareCopyableParts
         | DiagnosticNoteKind::ImplementTraitNotFromParts
         | DiagnosticNoteKind::NamePartsTraitOnce
+        | DiagnosticNoteKind::ImplementTraitForPart
+        | DiagnosticNoteKind::ChooseTraitSource
         | DiagnosticNoteKind::UseTypeDirective
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
@@ -4354,6 +4367,12 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::NamePartsTraitOnce => {
             MessageTemplate::new(&[MessageTemplatePart::Text("Remove the repeated name.")])
         }
+        DiagnosticNoteKind::ImplementTraitForPart => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Implement the trait for the type of this part. Or remove the trait from the directive, and write an implementation for the whole type.",
+        )]),
+        DiagnosticNoteKind::ChooseTraitSource => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The type already gets this trait from its parts. Remove this implementation, or remove the trait from `@parts(...)`.",
+        )]),
         DiagnosticNoteKind::UseTypeDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A struct or union takes `@layout(...)` and `@parts(...)`. With `@parts(Copyable)` its values can be copied.",
         )]),

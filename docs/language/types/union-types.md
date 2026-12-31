@@ -571,6 +571,7 @@ visibility behavior for built-in declarations and standard-library declarations.
 Its semantic declaration is:
 
 ```bray
+@parts(Equatable)
 union Result<T, E>
 {
     Ok(pos value: T);
@@ -655,6 +656,7 @@ implementations that choose it.
 Its semantic declaration is:
 
 ```bray
+@parts(Copyable, Equatable)
 union ConversionError
 {
     OutOfRange;

@@ -140,8 +140,8 @@ pub(in crate::compilation) fn refined_requirements(
 
 impl Compilation {
     /// Whether a `when(...)` group of the built-in `declaration` promises `ensures(result matches ?_)` under static
-    /// guards that hold for `implementation`. A guard of a built-in implementation for tuples holds when it holds
-    /// for each element.
+    /// guards that hold for `implementation`. A guard of a built-in implementation for types with parts holds when
+    /// it holds for each part.
     fn guards_promise_present_result(
         &self,
         declaration: CallableSymbolId,
@@ -158,7 +158,9 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
         let instance = values.implementation_instance_data(implementation);
-        let substitutions = self.element_substitutions(instance.definition().into_any(), instance.substitution())?;
+
+        let substitutions =
+            self.part_substitutions(instance.definition().into_any(), instance.substitution(), cancellation)?;
 
         for group in groups {
             let mut holds = true;

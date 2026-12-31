@@ -500,10 +500,15 @@ pub(super) fn export_type_semantics(
         return Err(incomplete(symbol));
     }
 
+    let parts = compilation
+        .exported_parts_implementations(named_type, &compilation.state.cancellation)
+        .map_err(super::super::fact_query_export_error)?;
+
     let visible = representation
         .value()
         .clone()
-        .with_visible_fields(|field| export.keys.contains_key(&field));
+        .with_visible_fields(|field| export.keys.contains_key(&field))
+        .with_parts_implementations(parts);
 
     semantics.type_representations.push(export.value(&visible)?);
 

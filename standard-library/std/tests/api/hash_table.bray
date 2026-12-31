@@ -7,17 +7,10 @@ using std.numeric;
 using std.testing;
 
 /// A key that shares its hash with every key of the same remainder.
+@parts(Equatable)
 struct ClusteredKey
 {
     value: usize;
-}
-
-impl ClusteredKeyEquatable = ClusteredKey(Equatable<ClusteredKey>)
-{
-    func equals(pos rhs: &ClusteredKey) -> bool
-    {
-        return self.value == rhs.value;
-    }
 }
 
 impl ClusteredKeyHashable = ClusteredKey(std.hash.Hashable<Sink>)

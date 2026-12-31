@@ -36,6 +36,7 @@ mod changed_elements;
 mod circular_borrows;
 mod cleanup;
 mod comparison;
+mod comparisons_from_parts;
 mod complex_literals;
 mod computed_arguments;
 mod condition_refinements;

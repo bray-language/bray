@@ -95,28 +95,6 @@ impl ListComparable = List<T>(Comparable<List<T>>)
     }
 }
 
-impl StackEquatable = Stack<T>(Equatable<Stack<T>>)
-    with(T: Equatable<T>)
-{
-    func equals(pos rhs: &Stack<T>) -> bool
-    {
-        return self.as_slice().* == rhs.as_slice().*;
-    }
-}
-
-impl StackComparable = Stack<T>(Comparable<Stack<T>>)
-    with(T: Comparable<T>)
-{
-    func compare(pos rhs: &Stack<T>) -> Ordering?
-        when(T: TotalOrder<T>)
-        {
-            ensures(result matches ?_)
-        }
-    {
-        return self.as_slice().*.compare(rhs.as_slice());
-    }
-}
-
 impl DequeEquatable = Deque<T>(Equatable<Deque<T>>)
     with(T: Equatable<T>)
 {
@@ -139,28 +117,6 @@ impl DequeComparable = Deque<T>(Comparable<Deque<T>>)
         }
     {
         return compare_elements<T, DequeReadCursor<T>>((&self).iterate(), rhs.iterate());
-    }
-}
-
-impl QueueEquatable = Queue<T>(Equatable<Queue<T>>)
-    with(T: Equatable<T>)
-{
-    func equals(pos rhs: &Queue<T>) -> bool
-    {
-        return self.as_deque().* == rhs.as_deque().*;
-    }
-}
-
-impl QueueComparable = Queue<T>(Comparable<Queue<T>>)
-    with(T: Comparable<T>)
-{
-    func compare(pos rhs: &Queue<T>) -> Ordering?
-        when(T: TotalOrder<T>)
-        {
-            ensures(result matches ?_)
-        }
-    {
-        return self.as_deque().*.compare(rhs.as_deque());
     }
 }
 

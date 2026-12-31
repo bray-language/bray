@@ -447,9 +447,9 @@ define_catalog_enum! {
         TypeFormEquals => "TypeFormEquals",
         /// Orders two values of a type form through the order of their parts, from left to right.
         TypeFormCompare => "TypeFormCompare",
-        /// Marks a built-in implementation for tuples of any length. Its one parameter stands for the tuple, and its
-        /// constraints and constants apply to each element.
-        TupleElements => "TupleElements",
+        /// Marks a built-in implementation for the types that get its trait from their parts. Its one parameter stands for
+        /// the whole type, and its constraints and constants apply to each part.
+        TypeParts => "TypeParts",
         /// Converts an integer to another integer type, giving an error when the value doesn't fit.
         IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.

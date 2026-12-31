@@ -10,6 +10,7 @@ use inkwell::{AtomicOrdering, IntPredicate};
 use super::super::arm::{Branch, CheckedAddition, branch, int_operand, is_harmless, operand};
 use super::super::choice::{Predecessors, incoming};
 use super::super::elements::Elements;
+use super::super::outcome::intrinsic_starts_with;
 use super::reads::{Read, calculations};
 
 /// The most instructions of a loop that is worth a copy.
@@ -176,6 +177,10 @@ impl<'context> SumLoop<'context> {
                     elements.push(stated);
                 }
 
+                continue;
+            }
+
+            if marks_inlined_code(instruction) {
                 continue;
             }
 
@@ -557,4 +562,9 @@ const fn swapped(predicate: IntPredicate) -> IntPredicate {
         IntPredicate::SLT => IntPredicate::SGT,
         IntPredicate::SLE => IntPredicate::SGE,
     }
+}
+
+/// Whether LLVM left an instruction where it inlined a function. It does nothing, and its operand is no value.
+pub(super) fn marks_inlined_code(instruction: InstructionValue<'_>) -> bool {
+    intrinsic_starts_with(instruction, "llvm.experimental.noalias.scope.decl")
 }

@@ -6,6 +6,7 @@ using std.hash;
 using std.memory;
 
 /// Why a text can't be a C string, or a C string can't be a text.
+@parts(Equatable)
 union StringError
 {
     /// The text has a NUL before its end, where C would stop reading.
@@ -25,14 +26,6 @@ internal func string_error_number(pos value: &StringError) -> u8
         case StringError.MissingTerminator { yield 1; }
         case StringError.InvalidEncoding { yield 2; }
     };
-}
-
-impl StringErrorEquatable = StringError(Equatable<StringError>)
-{
-    func equals(pos rhs: &StringError) -> bool
-    {
-        return string_error_number(&self) == string_error_number(rhs);
-    }
 }
 
 impl StringErrorHashable = StringError(std.hash.Hashable<Sink>)

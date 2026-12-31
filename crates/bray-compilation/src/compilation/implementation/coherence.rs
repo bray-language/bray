@@ -9,9 +9,10 @@ use bray_diagnostics::{
     DiagnosticResult, DiagnosticType,
 };
 use bray_symbols::{
-    AnySymbolId, ImplementationParticipationKind, ImplementationSelectionCandidate, ImplementationSymbolId,
-    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, ParticipatingImplementation,
-    SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, TraitSymbolId, diagnostic_symbol_kind,
+    AnySymbolId, GenericSubstitutionId, ImplementationParticipationKind, ImplementationSelectionCandidate,
+    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId,
+    ParticipatingImplementation, SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, TraitSymbolId,
+    TypeData, TypeId, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -19,6 +20,7 @@ use super::super::Compilation;
 use super::ImplementationHeader;
 use super::family::{FamilyHeaderProblem, ImplementationFamilyKey, ImplementationFamilySubject};
 use super::participation::participant_source_anchor;
+use super::parts::whole_type;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
 use crate::compilation::overlap::{
@@ -228,6 +230,13 @@ impl Compilation {
         };
 
         for (header, substitution) in headers.into_iter().zip(substitutions) {
+            // A type that is still open can get the trait from its parts.
+            if let Some(subject) = header_type_with_parts(values, header, substitution)
+                && !self.covers_type(header, subject, cancellation)?
+            {
+                return Ok(Overlap::Never);
+            }
+
             if self.generic_declaration_excluded(header.generic(), substitution, cancellation)? {
                 return Ok(Overlap::Conditional);
             }
@@ -285,12 +294,32 @@ impl Compilation {
         imported: Option<&ImportedSymbolSkeleton>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
-        let right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
+        let values = self.semantic_value_store()?;
+
+        // Whether a type that `own` implements the trait for also gets it from its parts through `other`.
+        let from_parts = |own: &ImplementationHeader, other: &ImplementationHeader| {
+            other.is_for_parts() && matches!(values.type_data(own.subject()), TypeData::Named { .. })
+        };
+
+        let mut left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
+        let mut right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
+
+        // The parameter that stands for every type with parts says less than the type they share.
+        if from_parts(left, right) {
+            right_context.subject = left_context.subject.clone();
+        } else if from_parts(right, left) {
+            left_context.subject = right_context.subject.clone();
+        }
 
         // A source implementation with the key of a built-in one adds nothing.
-        let note = |other: Option<&ParticipatingImplementation>| {
-            if other.is_some_and(|other| other.evidence().kind() == ImplementationParticipationKind::CompilerKnown) {
+        let note = |own: &ImplementationHeader,
+                    other: &ImplementationHeader,
+                    participant: Option<&ParticipatingImplementation>| {
+            if from_parts(own, other) {
+                DiagnosticNoteKind::ChooseTraitSource
+            } else if participant
+                .is_some_and(|other| other.evidence().kind() == ImplementationParticipationKind::CompilerKnown)
+            {
                 DiagnosticNoteKind::UseBuiltInImplementation
             } else {
                 DiagnosticNoteKind::SeparateOverlappingImplementations
@@ -304,8 +333,8 @@ impl Compilation {
             symbols,
             DiagnosticKind::CheckingOverlappingImplementation,
             [
-                (left_participant, &left_context, note(right_participant)),
-                (right_participant, &right_context, note(left_participant)),
+                (left_participant, &left_context, note(left, right, right_participant)),
+                (right_participant, &right_context, note(right, left, left_participant)),
             ],
         );
 
@@ -656,6 +685,21 @@ fn bind_surface_path(
         | MemberLookupResult::Inaccessible(_)
         | MemberLookupResult::Malformed(_) => Ok(None),
     }
+}
+
+/// Returns the struct or union that a built-in implementation for types with parts would be for under a substitution.
+fn header_type_with_parts(
+    values: &SemanticValueStore,
+    header: &ImplementationHeader,
+    substitution: GenericSubstitutionId,
+) -> Option<TypeId> {
+    if !header.is_for_parts() {
+        return None;
+    }
+
+    let subject = whole_type(values, substitution);
+
+    matches!(values.type_data(subject), TypeData::Named { .. }).then_some(subject)
 }
 
 /// Whether something has no implementation because several of them overlap. The implementations have the error.

@@ -3,6 +3,7 @@ trusted module std.collection;
 using std.memory;
 
 /// A sequence that returns the value first that was added last.
+@parts(Equatable, Comparable)
 struct Stack<T>
 {
     internal mut storage: List<T>;

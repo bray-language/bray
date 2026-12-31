@@ -352,6 +352,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         | DiagnosticLabelKind::CopyContractFromParts
         | DiagnosticLabelKind::TraitNotFromParts
         | DiagnosticLabelKind::RepeatedPartsTrait
+        | DiagnosticLabelKind::PartLacksTrait
+        | DiagnosticLabelKind::HiddenParts
         | DiagnosticLabelKind::UnknownDirective => directive_template(kind),
         DiagnosticLabelKind::ExpectedTokenInsertionPoint => MessageTemplate::new(EXPECTED_TOKEN_INSERTION_POINT),
         DiagnosticLabelKind::ExpectedExpression => MessageTemplate::new(EXPECTED_EXPRESSION),
@@ -478,27 +480,13 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::MainThreadOnlyType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type can only exist on the main thread",
         )]),
-        DiagnosticLabelKind::ElementWithoutProgress => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this returns an element without getting closer to the end",
-        )]),
-        DiagnosticLabelKind::InexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this return doesn't fit the number that `remaining` returned before",
-        )]),
-        DiagnosticLabelKind::FiniteIteratorWithoutIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this type has no `Iterator` implementation here",
-        )]),
-        DiagnosticLabelKind::IterableCursorNotIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this needs a cursor type that implements `Iterator`",
-        )]),
-        DiagnosticLabelKind::IterableElementMismatch => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "`Element` must be the `Element` of the cursor's `Iterator` implementation",
-        )]),
-        DiagnosticLabelKind::FoldElementNotBool => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "these elements aren't `bool` values",
-        )]),
-        DiagnosticLabelKind::FoldCursorNotFinite => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this source may give elements forever",
-        )]),
+        DiagnosticLabelKind::ElementWithoutProgress
+        | DiagnosticLabelKind::InexactRemainingCount
+        | DiagnosticLabelKind::FiniteIteratorWithoutIterator
+        | DiagnosticLabelKind::IterableCursorNotIterator
+        | DiagnosticLabelKind::IterableElementMismatch
+        | DiagnosticLabelKind::FoldElementNotBool
+        | DiagnosticLabelKind::FoldCursorNotFinite => iteration_template(kind),
         DiagnosticLabelKind::NamedRefinement => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this names a trait refinement")])
         }
@@ -590,6 +578,34 @@ const fn lexical_template(kind: DiagnosticLabelKind) -> MessageTemplate {
     }
 }
 
+/// Returns the labels of iterators and of the operations that go over their elements.
+const fn iteration_template(kind: DiagnosticLabelKind) -> MessageTemplate {
+    match kind {
+        DiagnosticLabelKind::ElementWithoutProgress => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this returns an element without getting closer to the end",
+        )]),
+        DiagnosticLabelKind::InexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this return doesn't fit the number that `remaining` returned before",
+        )]),
+        DiagnosticLabelKind::FiniteIteratorWithoutIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type has no `Iterator` implementation here",
+        )]),
+        DiagnosticLabelKind::IterableCursorNotIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this needs a cursor type that implements `Iterator`",
+        )]),
+        DiagnosticLabelKind::IterableElementMismatch => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`Element` must be the `Element` of the cursor's `Iterator` implementation",
+        )]),
+        DiagnosticLabelKind::FoldElementNotBool => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "these elements aren't `bool` values",
+        )]),
+        DiagnosticLabelKind::FoldCursorNotFinite => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this source may give elements forever",
+        )]),
+        _ => panic!("only a label of an iteration has a template here"),
+    }
+}
+
 /// Returns the labels of a directive.
 const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
@@ -604,6 +620,12 @@ const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RepeatedPartsTrait => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this repeats a trait")])
         }
+        DiagnosticLabelKind::PartLacksTrait => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "every part has to implement this trait",
+        )]),
+        DiagnosticLabelKind::HiddenParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this trait has to borrow each part",
+        )]),
         DiagnosticLabelKind::UnknownDirective => {
             MessageTemplate::new(&[MessageTemplatePart::Text("no directive has this name")])
         }

@@ -50,6 +50,9 @@ const REPRESENTATION_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
     "member participating in this representation",
 )];
 const NON_COPYABLE_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this part can't be copied")];
+const PART_WITHOUT_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this part doesn't implement the trait",
+)];
 const REPRESENTATION_CYCLE_LOCATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "inline representation cycle continues here",
 )];
@@ -88,6 +91,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::ConflictingDependency => CONFLICTING_DEPENDENCY,
         DiagnosticRelatedLocationKind::RepresentationMember => REPRESENTATION_MEMBER,
         DiagnosticRelatedLocationKind::NonCopyableMember => NON_COPYABLE_MEMBER,
+        DiagnosticRelatedLocationKind::PartWithoutTrait => PART_WITHOUT_TRAIT,
         DiagnosticRelatedLocationKind::RepresentationCycleLocation => REPRESENTATION_CYCLE_LOCATION,
         DiagnosticRelatedLocationKind::CoveredByPattern => COVERED_BY_PATTERN,
         DiagnosticRelatedLocationKind::SelectionCandidate => SELECTION_CANDIDATE,

@@ -30,21 +30,13 @@ union EnvironmentPolicy
 }
 
 /// What went wrong with a child process.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ChildErrorKind
 {
     Creation;
     Waiting;
     Termination;
     Reaping;
-}
-
-impl ChildErrorKindEquatable = ChildErrorKind(Equatable<ChildErrorKind>)
-{
-    func equals(pos rhs: &ChildErrorKind) -> bool
-    {
-        return child_error_tag(&self) == child_error_tag(rhs);
-    }
 }
 
 impl ChildErrorKindHashable = ChildErrorKind(std.hash.Hashable<Sink>)
@@ -91,19 +83,11 @@ impl ChildErrorKindFormat = ChildErrorKind(std.format.Format<Destination>)
 }
 
 /// Why the use of a child process failed.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct ChildError
 {
     kind: ChildErrorKind;
     io: std.io.IoError;
-}
-
-impl ChildErrorEquatable = ChildError(Equatable<ChildError>)
-{
-    func equals(pos rhs: &ChildError) -> bool
-    {
-        return self.kind == rhs.kind && self.io == rhs.io;
-    }
 }
 
 impl ChildErrorHashable = ChildError(std.hash.Hashable<Sink>)
@@ -135,24 +119,13 @@ impl ChildErrorFormat = ChildError(std.format.Format<Destination>)
 }
 
 /// How a process ended.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ExitStatus
 {
     /// The process ended by itself with this code, which is usually zero for success.
     Code(pos code: i32);
     /// The system ended the process, for the reason with this number.
     TargetTermination(pos code: i64);
-}
-
-impl ExitStatusEquatable = ExitStatus(Equatable<ExitStatus>)
-{
-    func equals(pos rhs: &ExitStatus) -> bool
-    {
-        let (left_number, left_by_itself) = exit_status_parts(&self);
-        let (right_number, right_by_itself) = exit_status_parts(rhs);
-
-        return left_number == right_number && left_by_itself == right_by_itself;
-    }
 }
 
 impl ExitStatusHashable = ExitStatus(std.hash.Hashable<Sink>)

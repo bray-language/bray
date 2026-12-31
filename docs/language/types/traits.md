@@ -1217,6 +1217,7 @@ trait Comparable<Rhs>
 `Ordering` is the built-in comparison result:
 
 ```bray
+@parts(Copyable, Equatable)
 union Ordering
 {
     Less;

@@ -3,11 +3,32 @@ use bray_diagnostics::{
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{ImplementationSymbolId, TypeId};
+use bray_symbols::{ImplementationSymbolId, TraitApplicationId, TypeId};
 
 use super::path::declaration_path;
-use super::ty::diagnostic_type;
+use super::ty::{diagnostic_applied_trait, diagnostic_type};
 use crate::{CheckerQueryError, CheckerRequestContext};
+
+/// Says that a type can't get a trait from its parts, because the part at `part` lacks it. `span` is the place that asks
+/// for the trait.
+pub fn part_lacks_trait_diagnostic<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    span: SourceSpan,
+    part: SourceSpan,
+    subject: TypeId,
+    application: TraitApplicationId,
+) -> Result<Diagnostic, CheckerQueryError<C::UpstreamError>> {
+    Ok(Diagnostic::new(DiagnosticKind::CheckingPartLacksTrait, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PartLacksTrait, span))
+        .with_arg(DiagnosticArg::expected_type(diagnostic_applied_trait(context, application)?))
+        .with_arg(DiagnosticArg::actual_type(diagnostic_type(context, subject)?))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::PartWithoutTrait,
+            part,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitForPart)))
+}
 
 /// Says that an import would bring in the implementation that a type lacks at `span`.
 pub fn unimported_implementation_diagnostic<C: CheckerRequestContext + ?Sized>(

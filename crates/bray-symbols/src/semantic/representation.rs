@@ -4,8 +4,8 @@ use bray_base::shared_slice;
 
 use crate::{
     AnySymbolId, GenericTypeParameterSymbolId, IntegerConstant, NamedTypeSymbolId, SemanticIds, SemanticValue,
-    SemanticValueStore, StructFieldSymbolId, SymbolIds, TypeData, TypeExpressionTemplate, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
+    SemanticValueStore, StructFieldSymbolId, SymbolIds, TraitSymbolId, TypeData, TypeExpressionTemplate,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 /// One product-type storage member retained for layout realization.
@@ -168,6 +168,45 @@ impl<I: SemanticIds> DeclaredUnionTag<I> {
     }
 }
 
+/// A trait that a type gets from its parts, with what its implementation needs.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct DeclaredPartsImplementation<I: SemanticIds = SymbolIds> {
+    definition: I::Symbol<TraitSymbolId>,
+    conditions: Arc<[I::Ty]>,
+    requirements: Arc<[I::TraitApplication]>,
+}
+
+impl<I: SemanticIds> DeclaredPartsImplementation<I> {
+    /// Creates what one type needs to have a trait from its parts.
+    pub fn new(
+        definition: I::Symbol<TraitSymbolId>,
+        conditions: impl IntoIterator<Item = I::Ty>,
+        requirements: impl IntoIterator<Item = I::TraitApplication>,
+    ) -> Self {
+        Self {
+            definition,
+            conditions: shared_slice(conditions),
+            requirements: shared_slice(requirements),
+        }
+    }
+
+    /// Returns the trait.
+    pub fn definition(&self) -> I::Symbol<TraitSymbolId> {
+        self.definition.clone()
+    }
+
+    /// Returns the types that depend on the parameters of the type and have to implement the trait too.
+    pub fn conditions(&self) -> &[I::Ty] {
+        &self.conditions
+    }
+
+    /// Returns what the type of each part implements, in storage order. Each application states the implementation that
+    /// the package of the type selects.
+    pub fn requirements(&self) -> &[I::TraitApplication] {
+        &self.requirements
+    }
+}
+
 /// The immutable source-level representation contract of one named type.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
@@ -184,6 +223,7 @@ pub struct DeclaredTypeRepresentation<I: SemanticIds = SymbolIds> {
     storage: DeclaredStorageShape<I>,
     copy: DeclaredCopyContract,
     copy_dependencies: Arc<[I::Symbol<GenericTypeParameterSymbolId>]>,
+    parts_implementations: Arc<[DeclaredPartsImplementation<I>]>,
     plain_storage: bool,
     finite_size: bool,
     recovered: bool,
@@ -265,6 +305,7 @@ impl<I: SemanticIds> DeclaredTypeRepresentation<I> {
             storage,
             copy: DeclaredCopyContract::Absent,
             copy_dependencies: Arc::from([]),
+            parts_implementations: Arc::from([]),
             plain_storage: false,
             finite_size: false,
             recovered: false,
@@ -339,6 +380,22 @@ impl<I: SemanticIds> DeclaredTypeRepresentation<I> {
         self.copy_dependencies = shared_slice(dependencies);
 
         self
+    }
+
+    /// Returns this contract with the traits that the type gets from its parts, for other packages. The declaring package
+    /// finds them itself.
+    pub fn with_parts_implementations(
+        mut self,
+        implementations: impl IntoIterator<Item = DeclaredPartsImplementation<I>>,
+    ) -> Self {
+        self.parts_implementations = shared_slice(implementations);
+
+        self
+    }
+
+    /// Returns the traits that a type of another package gets from its parts, in the order of its directive.
+    pub fn parts_implementations(&self) -> &[DeclaredPartsImplementation<I>] {
+        &self.parts_implementations
     }
 
     /// Returns the named type owning this contract.

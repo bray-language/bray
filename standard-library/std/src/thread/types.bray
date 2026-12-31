@@ -41,18 +41,10 @@ internal callable ThreadRunControl =
     trusted func(pos operation: u32) -> u32;
 
 /// Names a thread. A thread keeps its identity after its end, and no other thread of the process gets the same one.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct Id
 {
     internal value: u64;
-}
-
-impl IdEquatable = Id(Equatable<Id>)
-{
-    func equals(pos rhs: &Id) -> bool
-    {
-        return self.value == rhs.value;
-    }
 }
 
 impl IdHashable = Id(std.hash.Hashable<Sink>)
@@ -77,7 +69,7 @@ impl IdFormat = Id(std.format.Format<Destination>)
 }
 
 /// What the system reported when an operation on a thread failed.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct ThreadFailure
 {
     internal code: i64?;
@@ -86,14 +78,6 @@ struct ThreadFailure
     func native_code() -> i64?
     {
         return self.code;
-    }
-}
-
-impl ThreadFailureEquatable = ThreadFailure(Equatable<ThreadFailure>)
-{
-    func equals(pos rhs: &ThreadFailure) -> bool
-    {
-        return self.code == rhs.code;
     }
 }
 
@@ -124,21 +108,13 @@ impl ThreadFailureFormat = ThreadFailure(std.format.Format<Destination>)
 }
 
 /// The reason why a thread could not start.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ThreadError
 {
     /// The system has no room for another thread.
     Capacity;
     /// The system refused to create the thread.
     Creation(pos failure: ThreadFailure);
-}
-
-impl ThreadErrorEquatable = ThreadError(Equatable<ThreadError>)
-{
-    func equals(pos rhs: &ThreadError) -> bool
-    {
-        return thread_error_failure(&self) == thread_error_failure(rhs);
-    }
 }
 
 impl ThreadErrorHashable = ThreadError(std.hash.Hashable<Sink>)
@@ -192,21 +168,13 @@ impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
 }
 
 /// The reason why a thread could not get its name.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ThreadNameError
 {
     /// The system can't represent the name.
     Invalid;
     /// The system refused the name.
     Platform(pos failure: ThreadFailure);
-}
-
-impl ThreadNameErrorEquatable = ThreadNameError(Equatable<ThreadNameError>)
-{
-    func equals(pos rhs: &ThreadNameError) -> bool
-    {
-        return thread_name_error_failure(&self) == thread_name_error_failure(rhs);
-    }
 }
 
 impl ThreadNameErrorHashable = ThreadNameError(std.hash.Hashable<Sink>)

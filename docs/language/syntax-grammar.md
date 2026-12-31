@@ -1624,7 +1624,7 @@ layout-directive =
     directive-marker "layout" directive-argument-list ;
 
 parts-directive =
-    directive-marker "parts" "(" trait-application { "," trait-application } [ "," ] ")" ;
+    directive-marker "parts" "(" path { "," path } [ "," ] ")" ;
 
 type-modifiers =
     [ visibility-modifier ] ;

@@ -16,7 +16,7 @@ mod rounding;
 mod scalar;
 mod sequence;
 
-pub use comparison::{TypeFormPart, lower_type_form_comparison};
+pub use comparison::{ComparedForm, TypeFormPart, lower_type_form_comparison};
 pub use context::{DestructionBody, SyntheticLoweringContext};
 pub use error::SyntheticLoweringError;
 pub use heap::{HeapStorageLoweringInput, HeapStorageMethod, lower_heap_storage};

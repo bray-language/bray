@@ -2,9 +2,9 @@ use bray_diagnostics::{DiagnosticNote, DiagnosticNoteKind};
 use bray_syntax::{
     AbiDirectiveSyntax, AccessExpressionSyntax, DirectiveArgumentListSyntax, DirectiveArgumentListSyntaxBuilder,
     DirectiveArgumentSyntax, EntrypointDirectiveSyntax, ExpressionSyntax, LayoutDirectiveSyntax, LinkDirectiveSyntax,
-    PartsDirectiveSyntax, PartsDirectiveSyntaxBuilder, PrimaryExpressionSyntax, SymbolDirectiveSyntax, SyntaxKind,
-    SyntaxToken, TagDirectiveSyntax, TargetDirectiveSyntax, TestDirectiveSyntax, ThreadLocalDirectiveSyntax,
-    TraitApplicationSyntax,
+    PartsDirectiveSyntax, PartsDirectiveSyntaxBuilder, PathSyntax, PrimaryExpressionSyntax, SymbolDirectiveSyntax,
+    SyntaxKind, SyntaxToken, TagDirectiveSyntax, TargetDirectiveSyntax, TestDirectiveSyntax,
+    ThreadLocalDirectiveSyntax,
 };
 
 use super::expression::EXPRESSION_START_KINDS;
@@ -126,7 +126,7 @@ impl Parser {
             |parser| {
                 !std::mem::take(&mut is_first) && (parser.at_any(&terminators) || parser.at(SyntaxKind::EndOfFileToken))
             },
-            Parser::parse_trait_application,
+            Parser::parse_path,
         );
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
@@ -385,9 +385,9 @@ impl SeparatedListSyntaxSink<DirectiveArgumentSyntax> for DirectiveArgumentListS
     }
 }
 
-impl SeparatedListSyntaxSink<TraitApplicationSyntax> for PartsDirectiveSyntaxBuilder {
-    fn push_item(&mut self, item: TraitApplicationSyntax) {
-        PartsDirectiveSyntaxBuilder::push_trait_application(self, item);
+impl SeparatedListSyntaxSink<PathSyntax> for PartsDirectiveSyntaxBuilder {
+    fn push_item(&mut self, item: PathSyntax) {
+        PartsDirectiveSyntaxBuilder::push_trait_path(self, item);
     }
 
     fn push_separator(&mut self, separator: SyntaxToken) {

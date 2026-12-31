@@ -497,6 +497,12 @@ pub(crate) enum CompilationFactKey {
     GenericConstraintSatisfaction(GenericConstraintObligationKey),
     /// What a generic declaration needs for the arguments of one use.
     UseNeeds(GenericUse),
+    /// The traits that the declaration of a type asks for from its parts.
+    PartTraits(NamedTypeSymbolId),
+    /// The types that have to implement a trait so that a generic type gets it from its parts.
+    PartsConditions(NamedTypeSymbolId, TraitSymbolId),
+    /// What the parts of a type implement so that the type gets a trait from them.
+    PartsRequirements(NamedTypeSymbolId, TraitSymbolId),
     /// The selected implementation witness for one exact requirement.
     ImplementationSelection(ImplementationRequirementKey),
     /// Whether an implementation of the refined trait promises what the trait refinement in the requirement restates.
@@ -599,6 +605,9 @@ impl CompilationFactKey {
                 | Self::TraitImplementationConformance(_)
                 | Self::GenericConstraintSatisfaction(_)
                 | Self::UseNeeds(_)
+                | Self::PartTraits(_)
+                | Self::PartsConditions(..)
+                | Self::PartsRequirements(..)
                 | Self::ImplementationSelection(_)
                 | Self::RefinementConformance(..)
                 | Self::ImplementationParticipation(_)
@@ -662,6 +671,9 @@ impl CompilationFactKey {
             | Self::TraitImplementationConformance(_)
             | Self::GenericConstraintSatisfaction(_)
             | Self::UseNeeds(_)
+            | Self::PartTraits(_)
+            | Self::PartsConditions(..)
+            | Self::PartsRequirements(..)
             | Self::ImplementationSelection(_)
             | Self::RefinementConformance(..)
             | Self::ImportedSemanticRecord(_)

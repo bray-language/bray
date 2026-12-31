@@ -1,18 +1,5 @@
 module std.order;
 
-impl OrderingEquatable = Ordering(Equatable<Ordering>)
-{
-    func equals(pos rhs: &Ordering) -> bool
-    {
-        return match rhs
-        {
-            case Ordering.Less { yield self matches Ordering.Less; }
-            case Ordering.Equal { yield self matches Ordering.Equal; }
-            case Ordering.Greater { yield self matches Ordering.Greater; }
-        };
-    }
-}
-
 /// Returns the smaller of two values, and the left one when they are equal.
 func minimum<Value>(pos left: Value, pos right: Value) -> Value
     with(Value: Comparable<Value>, disposable<Value>())

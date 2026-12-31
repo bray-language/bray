@@ -247,6 +247,10 @@ define_diagnostic_categories! {
     TraitNotFromParts,
     /// Label for a trait that `@parts(...)` has named before.
     RepeatedPartsTrait,
+    /// Label for a trait that `@parts(...)` names and that not every part has.
+    PartLacksTrait,
+    /// Label for a trait that `@parts(...)` names above a type that hides its parts.
+    HiddenParts,
     /// Label for the name of a directive that the language doesn't define.
     UnknownDirective,
     /// Label for a written type whose `with(...)` clauses don't hold.
@@ -454,6 +458,8 @@ impl DiagnosticLabelKind {
             Self::CopyContractFromParts => "copy_contract_from_parts",
             Self::TraitNotFromParts => "trait_not_from_parts",
             Self::RepeatedPartsTrait => "repeated_parts_trait",
+            Self::PartLacksTrait => "part_lacks_trait",
+            Self::HiddenParts => "hidden_parts",
             Self::UnknownDirective => "unknown_directive",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::UnsatisfiedTraitConstraint => "unsatisfied_trait_constraint",

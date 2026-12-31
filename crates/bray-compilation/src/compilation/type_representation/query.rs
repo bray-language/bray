@@ -88,8 +88,9 @@ impl Compilation {
         diagnostics.add_range(surface.diagnostics().iter().cloned());
         diagnostics.add_range(directives.diagnostics().iter().cloned());
 
-        let copyable = binder::copyable_part_trait(&binding_context, subject, &mut diagnostics)
-            .map_err(binder::binding_query_error)?;
+        let part_traits = self.part_traits(subject, cancellation)?;
+
+        diagnostics.add_range(part_traits.diagnostics().iter().cloned());
 
         // A constructor only makes a value. It has no effect on a copy or on the end of the value.
         let has_lifecycle = surface
@@ -156,7 +157,10 @@ impl Compilation {
             }
         };
 
-        Ok(DiagnosticResult::new(definition.with_copyable(copyable), diagnostics))
+        Ok(DiagnosticResult::new(
+            definition.with_copyable(part_traits.value().copyable),
+            diagnostics,
+        ))
     }
 
     fn struct_field_definition(

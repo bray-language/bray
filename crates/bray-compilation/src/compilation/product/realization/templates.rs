@@ -1,7 +1,8 @@
 use bray_binder::SymbolQueryProvider;
 use bray_checker::CheckerRequestContext;
 use bray_ir::MirUnitKey;
-use bray_symbols::{CallableSignatureQuery, SymbolQueryRequest};
+use bray_lowering::ComparedForm;
+use bray_symbols::{CallableSignatureQuery, DeclaredStorageShape, SymbolQueryRequest};
 
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -138,7 +139,7 @@ impl Compilation {
                 result,
                 instance.key().target(),
                 &self.codegen_type_form_parts(callable, cancellation)?,
-                self.codegen_owned_borrow(&parameters, cancellation)?,
+                self.codegen_compared_form(&parameters, cancellation)?,
             )
             .map_err(Into::into);
         }
@@ -186,13 +187,12 @@ impl Compilation {
         Ok(parts)
     }
 
-    /// Returns the storage policy's shared borrow that a built-in comparison of two boxes reaches their contents
-    /// through, and nothing for any other comparison.
-    fn codegen_owned_borrow(
+    /// Returns what a built-in comparison needs to know of the type of its operands besides the parts.
+    fn codegen_compared_form(
         &self,
         parameters: &[bray_symbols::TypeId],
         cancellation: &CancellationToken,
-    ) -> Result<Option<bray_bound_tree::StorageProtocolCall>, CodegenPreparationError> {
+    ) -> Result<ComparedForm, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
 
         let left = parameters.first().expect("a type form comparison has two operands");
@@ -201,8 +201,22 @@ impl Compilation {
             panic!("a type form comparison borrows its operands, not {left:?}");
         };
 
-        let bray_symbols::TypeData::OwnedIndirection { storage, target } = values.type_data(*form) else {
-            return Ok(None);
+        let (storage, target) = match values.type_data(*form) {
+            bray_symbols::TypeData::OwnedIndirection { storage, target } => (storage, target),
+            bray_symbols::TypeData::Named { definition, .. } => {
+                let representation = self.declared_type_representation_with_cancellation(*definition, cancellation)?;
+
+                return Ok(match representation.value().storage() {
+                    DeclaredStorageShape::Structure(_) => ComparedForm::Other,
+                    DeclaredStorageShape::Union(variants) => ComparedForm::Union(
+                        variants
+                            .iter()
+                            .map(|variant| (variant.variant(), variant.members().len()))
+                            .collect(),
+                    ),
+                });
+            }
+            _ => return Ok(ComparedForm::Other),
         };
 
         let member = bray_compiler_known::CompilerKnownDeclarationKey::try_new("StorageBorrow")
@@ -232,7 +246,7 @@ impl Compilation {
             panic!("a storage borrow has one parameter: {signature:?}");
         };
 
-        Ok(Some(bray_bound_tree::StorageProtocolCall::new(
+        Ok(ComparedForm::Box(bray_bound_tree::StorageProtocolCall::new(
             *callable,
             signature.callable_type(),
             parameter.ty(),

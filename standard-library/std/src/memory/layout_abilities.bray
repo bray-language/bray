@@ -3,14 +3,6 @@ trusted module std.memory;
 using std.format;
 using std.hash;
 
-impl MemoryLayoutEquatable = MemoryLayout(Equatable<MemoryLayout>)
-{
-    func equals(pos rhs: &MemoryLayout) -> bool
-    {
-        return self.bytes == rhs.bytes && self.align == rhs.align;
-    }
-}
-
 impl MemoryLayoutHashable = MemoryLayout(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
 {
@@ -18,14 +10,6 @@ impl MemoryLayoutHashable = MemoryLayout(std.hash.Hashable<Sink>)
     {
         self.bytes(std.hash.Hashable<Sink>).contribute(&mut sink.*);
         self.align(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-    }
-}
-
-impl MemoryLayoutErrorEquatable = MemoryLayoutError(Equatable<MemoryLayoutError>)
-{
-    func equals(pos rhs: &MemoryLayoutError) -> bool
-    {
-        return (self matches MemoryLayoutError.SizeOverflow) == (rhs matches MemoryLayoutError.SizeOverflow);
     }
 }
 

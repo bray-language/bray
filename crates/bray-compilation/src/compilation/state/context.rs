@@ -19,8 +19,8 @@ use bray_symbols::{
     ImplementationCoherenceDomainKey, ImplementationParticipationQuery, ImplementationRequirementKey,
     ImplementationSelection, ImplementationSymbolId, ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity,
     PredicateSemanticSummary, ProductIdentity, ProductSemantics, ProofOutcome, SemanticValueStore,
-    SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph, TraitImplementationConformanceQuery, TraitSymbolId,
-    TypeAssociatedSurface, TypeId,
+    SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph, TraitApplicationId,
+    TraitImplementationConformanceQuery, TraitSymbolId, TypeAssociatedSurface, TypeId,
 };
 use bray_syntax::SyntaxTree;
 
@@ -32,6 +32,7 @@ use crate::request::{CompilationOptions, DependencyInterfaceInput, PackageInterf
 
 use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::generic_constraint::{UseNeeds, WrittenNeeds};
+use crate::compilation::implementation::PartTraits;
 use crate::compilation::lowering::VisibleBody;
 use crate::compilation::source_graph::ProductSourceGraph;
 use crate::compilation::testing::TestDiscovery;
@@ -151,6 +152,10 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) generic_constraint_satisfaction:
         FactCellMap<GenericConstraintObligationKey, Arc<DiagnosticResult<ProofOutcome>>>,
     pub(in crate::compilation) use_needs: FactCellMap<GenericUse, Arc<UseNeeds>>,
+    pub(in crate::compilation) part_traits: FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<PartTraits>>>,
+    pub(in crate::compilation) parts_conditions: FactCellMap<(NamedTypeSymbolId, TraitSymbolId), Arc<[TypeId]>>,
+    pub(in crate::compilation) parts_requirements:
+        FactCellMap<(NamedTypeSymbolId, TraitSymbolId), Arc<DiagnosticResult<Vec<TraitApplicationId>>>>,
     pub(in crate::compilation) implementation_selections:
         FactCellMap<ImplementationRequirementKey, Arc<DiagnosticResult<ImplementationSelection>>>,
     pub(in crate::compilation) refinement_conformance:

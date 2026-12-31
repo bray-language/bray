@@ -11,7 +11,7 @@ using internal std.platform;
 using internal std.task;
 
 /// Why a clock can't be read or waited for.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ClockError
 {
     /// The system has no such clock.
@@ -19,26 +19,6 @@ union ClockError
 
     /// The system reported a failure.
     Platform(pos error: std.io.IoError);
-}
-
-impl ClockErrorEquatable = ClockError(Equatable<ClockError>)
-{
-    func equals(pos rhs: &ClockError) -> bool
-    {
-        return match self
-        {
-            case ClockError.Unavailable { yield rhs matches ClockError.Unavailable; }
-            case ClockError.Platform(error)
-            {
-                if let ClockError.Platform(other) = rhs
-                {
-                    return error == other;
-                }
-
-                yield false;
-            }
-        };
-    }
 }
 
 impl ClockErrorHashable = ClockError(std.hash.Hashable<Sink>)
@@ -88,7 +68,7 @@ impl ClockErrorFormat = ClockError(std.format.Format<Destination>)
 }
 
 /// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct Instant
 {
     internal ticks: u64;
@@ -185,14 +165,6 @@ overload Instant(Subtract) =
 {
     InstantSubtractDuration,
     InstantSubtractInstant,
-}
-
-impl InstantEquatable = Instant(Equatable<Instant>)
-{
-    func equals(pos rhs: &Instant) -> bool
-    {
-        return self.ticks == rhs.ticks;
-    }
 }
 
 impl InstantComparable = Instant(Comparable<Instant>)

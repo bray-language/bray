@@ -9,7 +9,7 @@ using std.numeric;
 ///
 /// The nanoseconds always count forward from the seconds. Half a second backward is -1 second and 500,000,000
 /// nanoseconds.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct Duration
 {
     internal whole_seconds: i64;
@@ -121,14 +121,6 @@ impl DurationSubtract = Duration(Subtract<Duration>)
             case ?difference { yield difference; }
             case none { panic("a duration must be able to hold the difference"); }
         };
-    }
-}
-
-impl DurationEquatable = Duration(Equatable<Duration>)
-{
-    func equals(pos rhs: &Duration) -> bool
-    {
-        return self.whole_seconds == rhs.whole_seconds && self.subsecond == rhs.subsecond;
     }
 }
 

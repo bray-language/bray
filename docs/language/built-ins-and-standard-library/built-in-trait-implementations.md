@@ -119,6 +119,41 @@ let ordered = first < 7;
 
 `is_equal` is `true`. `ordered` is `true`, because an absent value comes before a present one.
 
+### Structs and unions
+
+A struct or a union has these implementations when its
+[`@parts(...)` directive](../declarations/directives.md#traits-from-the-parts-of-a-type) names the trait. What the
+section above says about the parts of a type form, `const`, `pure`, `total` and `TotalOrder` also holds for them. A type
+that contains itself doesn't meet `TotalOrder` this way.
+
+- **Structs.** `Equatable` holds when every pair of fields is equal. `Comparable` compares the fields in the order of
+  their declaration.
+- **Unions.** The variant decides first. Values with different variants are unequal, and the variant that is declared
+  first comes first. Values with the same variant compare by their payload fields, in the order of their declaration.
+
+The comparison borrows the parts, so a type whose layout is packed can't get these traits from its parts. A type without
+a body can't either.
+
+```bray
+@parts(Equatable, Comparable)
+union Priority
+{
+    Low;
+    Normal;
+    Urgent(pos level: u32);
+}
+
+let is_higher = Priority.Urgent(1) > Priority.Normal;
+```
+
+`is_higher` is `true`, because `Urgent` is declared after `Normal`.
+
+These types of Bray have the implementations as well:
+
+- `unit` and `Ordering` have `Equatable`. `unit` also has `Comparable`.
+- `ConversionError` and `Range<T>` have `Equatable`.
+- `Result<T, E>` has `Equatable` where `T: Equatable<T>` and `E: Equatable<E>` hold.
+
 ### Iterators
 
 Each type `I` that implements `Iterator` has the implementation `I(Iterable)`, which makes the iterator

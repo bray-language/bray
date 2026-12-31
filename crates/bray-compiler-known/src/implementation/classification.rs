@@ -350,7 +350,7 @@ mod tests {
             ImplementationHook::ScalarCompare,
             ImplementationHook::TypeFormEquals,
             ImplementationHook::TypeFormCompare,
-            ImplementationHook::TupleElements,
+            ImplementationHook::TypeParts,
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::IteratorIterate,

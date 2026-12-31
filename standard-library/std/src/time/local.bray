@@ -6,7 +6,7 @@ using std.numeric;
 using std.string;
 
 /// A time of the day without a date. A minute always has 60 seconds here, so there are no leap seconds.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct TimeOfDay
 {
     internal hour_of_day: u8;
@@ -92,15 +92,6 @@ struct TimeOfDay
     }
 }
 
-impl TimeOfDayEquatable = TimeOfDay(Equatable<TimeOfDay>)
-{
-    func equals(pos rhs: &TimeOfDay) -> bool
-    {
-        return self.hour_of_day == rhs.hour_of_day && self.minute_of_hour == rhs.minute_of_hour &&
-            self.second_of_minute == rhs.second_of_minute && self.subsecond == rhs.subsecond;
-    }
-}
-
 impl TimeOfDayComparable = TimeOfDay(Comparable<TimeOfDay>)
 {
     func compare(pos rhs: &TimeOfDay) -> Ordering
@@ -152,7 +143,7 @@ internal func time_from_seconds(pos seconds: i64, nanosecond: u32) -> TimeOfDay
 }
 
 /// A date and a time of the day as a clock shows them. It is no moment, because it doesn't say where the clock is.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct LocalDateTime
 {
     internal calendar_date: Date;
@@ -243,14 +234,6 @@ struct LocalDateTime
         let days: i64 = day_number(date.year() as i64, month = date.month(), day = date.day());
 
         return days * SECONDS_PER_DAY + (time.hour() * 3600 + time.minute() * 60 + time.second()) as i64;
-    }
-}
-
-impl LocalDateTimeEquatable = LocalDateTime(Equatable<LocalDateTime>)
-{
-    func equals(pos rhs: &LocalDateTime) -> bool
-    {
-        return self.calendar_date == rhs.calendar_date && self.clock_time == rhs.clock_time;
     }
 }
 

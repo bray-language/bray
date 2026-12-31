@@ -21,6 +21,20 @@ use crate::compilation::implementation::ConstraintRequirement;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// A declaration whose constraints hold.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(in crate::compilation) struct ConstrainingScope {
+    pub(in crate::compilation) declaration: GenericOwnerId,
+    /// What the parameters of the declaration stand for, or nothing when they stand for themselves.
+    pub(in crate::compilation) arguments: Option<GenericSubstitutionId>,
+}
+
+impl From<GenericOwnerId> for ConstrainingScope {
+    fn from(declaration: GenericOwnerId) -> Self {
+        Self { declaration, arguments: None }
+    }
+}
+
 impl Compilation {
     /// Returns the declarations whose trait constraints a generic instance satisfies: its own one, and the type or the
     /// implementation that contains it.
@@ -50,7 +64,7 @@ impl Compilation {
         &self,
         symbol: AnySymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<GenericOwnerId>, FactQueryError> {
+    ) -> Result<Option<ConstrainingScope>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut current = Some(symbol);
 
@@ -72,7 +86,7 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
                 .map_err(binding_query_error)?;
 
-            return Ok((!template.value().constraints().is_empty()).then_some(declaration));
+            return Ok((!template.value().constraints().is_empty()).then_some(declaration.into()));
         }
 
         Ok(None)
@@ -87,7 +101,7 @@ impl Compilation {
     pub(in crate::compilation) fn stated_choices(
         &self,
         substitution: GenericSubstitutionId,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<SatisfiedConstraint>, FactQueryError> {
         cancellation.check()?;
@@ -191,7 +205,7 @@ impl Compilation {
     pub(in crate::compilation) fn stated_requirement(
         &self,
         requirement: ImplementationRequirementKey,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationRequirementKey, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -221,7 +235,7 @@ impl Compilation {
         &self,
         known: Option<&ConstraintChoice>,
         requirement: ImplementationRequirementKey,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         let required = self.with_self_subjects(requirement, cancellation)?;
@@ -289,12 +303,15 @@ impl Compilation {
     pub(super) fn constraint_choice(
         &self,
         requirement: ImplementationRequirementKey,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         let subjects = self.open_subjects_of(requirement, cancellation)?;
 
-        let mut declarations = subjects.iter().map(|(_, declaration)| *declaration).collect::<BTreeSet<_>>();
+        let mut declarations = subjects
+            .iter()
+            .map(|(_, declaration)| ConstrainingScope::from(*declaration))
+            .collect::<BTreeSet<_>>();
 
         // What holds wherever the parameters are known comes first, so that a type states the same in every declaration
         // that doesn't need more.
@@ -316,8 +333,8 @@ impl Compilation {
         &self,
         requirement: ImplementationRequirementKey,
         subjects: &[(ConstraintSubject, GenericOwnerId)],
-        declarations: &BTreeSet<GenericOwnerId>,
-        scope: Option<GenericOwnerId>,
+        declarations: &BTreeSet<ConstrainingScope>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         if let Some((subject, _)) = subjects.first()
@@ -331,7 +348,7 @@ impl Compilation {
             return Ok(Some(ConstraintChoice::Constraint { constraint, subject }));
         }
 
-        let promised = self.declared_constraints(declarations, cancellation)?;
+        let promised = self.declared_constraints(declarations.iter().copied(), cancellation)?;
         let selection = self.implementation_selection_with_constraint_evidence(requirement, &promised, cancellation)?;
 
         let ImplementationSelection::Selected(instance) = selection.value() else {
@@ -344,7 +361,7 @@ impl Compilation {
     pub(super) fn implementation_choice(
         &self,
         instance: ImplementationInstanceId,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         let instance = self.semantic_value_store()?.implementation_instance_data(instance);
@@ -383,12 +400,16 @@ impl Compilation {
     fn satisfying_constraint(
         &self,
         requirement: ImplementationRequirementKey,
-        declarations: &BTreeSet<GenericOwnerId>,
+        declarations: &BTreeSet<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintReference>, FactQueryError> {
-        for declaration in declarations.iter().copied() {
-            let identity = self.identity_of(declaration, cancellation)?;
-            let requirements = self.constraint_requirements(declaration, identity, cancellation)?;
+        for ConstrainingScope { declaration, arguments } in declarations.iter().copied() {
+            let arguments = match arguments {
+                Some(arguments) => arguments,
+                None => self.identity_of(declaration, cancellation)?,
+            };
+
+            let requirements = self.constraint_requirements(declaration, arguments, cancellation)?;
 
             if let Some(satisfying) = requirements
                 .value()
@@ -456,15 +477,28 @@ impl Compilation {
     }
 
     /// Returns what declarations promise about generic parameters.
-    fn declared_constraints(
+    pub(super) fn declared_constraints(
         &self,
-        declarations: &BTreeSet<GenericOwnerId>,
+        declarations: impl IntoIterator<Item = ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut declared = Vec::new();
 
-        for declaration in declarations.iter().copied() {
+        for ConstrainingScope { declaration, arguments } in declarations {
+            if let Some(arguments) = arguments {
+                let requirements = self.constraint_requirements(declaration, arguments, cancellation)?;
+
+                declared.extend(requirements.value().iter().map(|requirement| {
+                    CheckedConstraintKind::TraitSatisfaction {
+                        subject: requirement.required.subject(),
+                        application: requirement.required.trait_application(),
+                    }
+                }));
+
+                continue;
+            }
+
             let constraints = context
                 .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(declaration))
                 .map_err(binding_query_error)?;

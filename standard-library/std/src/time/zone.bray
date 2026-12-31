@@ -15,7 +15,7 @@ const TIME_ZONE_DATABASE_VERSION: string = "2026c";
 internal const ZONE_TEXT_CAPACITY: usize = 64;
 
 /// Why a time zone can't be loaded.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union TimeZoneError
 {
     /// The time zone database has no zone with this name.
@@ -23,14 +23,6 @@ union TimeZoneError
 
     /// The system doesn't say which zone it uses, or the time zone database can't be read.
     Unavailable;
-}
-
-impl TimeZoneErrorEquatable = TimeZoneError(Equatable<TimeZoneError>)
-{
-    func equals(pos rhs: &TimeZoneError) -> bool
-    {
-        return (self matches TimeZoneError.Unknown) == (rhs matches TimeZoneError.Unknown);
-    }
 }
 
 impl TimeZoneErrorHashable = TimeZoneError(std.hash.Hashable<Sink>)
@@ -66,7 +58,7 @@ impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
 ///
 /// A loaded zone stays in memory until the program ends, so a program holds at most one copy of each zone and a value
 /// of this type can be copied freely.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct TimeZone
     requires(trusted Self.loaded(value = &self))
 {
@@ -110,14 +102,6 @@ struct TimeZone
     func resolve(pos local: LocalDateTime) -> LocalTimeResolution
     {
         return resolved_local_time(self, local = local);
-    }
-}
-
-impl TimeZoneEquatable = TimeZone(Equatable<TimeZone>)
-{
-    func equals(pos rhs: &TimeZone) -> bool
-    {
-        return self.handle == rhs.handle;
     }
 }
 
@@ -217,6 +201,7 @@ struct ZonedDateTime
     }
 }
 
+// The moment and the time zone decide the other fields.
 impl ZonedDateTimeEquatable = ZonedDateTime(Equatable<ZonedDateTime>)
 {
     func equals(pos rhs: &ZonedDateTime) -> bool
@@ -257,7 +242,7 @@ impl ZonedDateTimeFormat = ZonedDateTime(std.format.Format<Destination>)
 }
 
 /// The moments when clocks in a time zone show a date and time.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union LocalTimeResolution
 {
     Unique(pos value: ZonedDateTime);
@@ -267,49 +252,6 @@ union LocalTimeResolution
 
     /// The clocks go forward over the time. The values are the last nanosecond before that and the first moment after.
     Nonexistent(pos before: ZonedDateTime, pos after: ZonedDateTime);
-}
-
-impl LocalTimeResolutionEquatable = LocalTimeResolution(Equatable<LocalTimeResolution>)
-{
-    func equals(pos rhs: &LocalTimeResolution) -> bool
-    {
-        return match self
-        {
-            case LocalTimeResolution.Unique(value)
-            {
-                yield if let LocalTimeResolution.Unique(other) = rhs
-                {
-                    yield value == other;
-                }
-                else
-                {
-                    yield false;
-                };
-            }
-            case LocalTimeResolution.Ambiguous(earlier, later)
-            {
-                yield if let LocalTimeResolution.Ambiguous(other_earlier, other_later) = rhs
-                {
-                    yield earlier == other_earlier && later == other_later;
-                }
-                else
-                {
-                    yield false;
-                };
-            }
-            case LocalTimeResolution.Nonexistent(before, after)
-            {
-                yield if let LocalTimeResolution.Nonexistent(other_before, other_after) = rhs
-                {
-                    yield before == other_before && after == other_after;
-                }
-                else
-                {
-                    yield false;
-                };
-            }
-        };
-    }
 }
 
 impl LocalTimeResolutionHashable = LocalTimeResolution(std.hash.Hashable<Sink>)

@@ -1,0 +1,365 @@
+use bray_diagnostics::DiagnosticKind;
+use bray_symbols::ConstantValueKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
+
+use crate::support::fixtures::source_errors;
+use crate::test_support::{compilation, source_constant_value};
+
+const TYPES: &str = r#"
+    module app;
+
+    @parts(Equatable, Comparable, Copyable)
+    union Level
+    {
+        Low;
+        Middle(pos degree: u32, warning: bool);
+        High(pos degree: u32);
+    }
+
+    @parts(Equatable, Comparable, Copyable)
+    struct Version
+    {
+        major: u32;
+        minor: u32;
+        level: Level;
+    }
+
+    @parts(Equatable, Comparable)
+    struct Holder<T>
+    {
+        value: T;
+    }
+
+    @parts(Equatable, Comparable)
+    union Tree
+    {
+        Leaf(pos value: i32);
+        Node(pos left: box Tree, pos right: box Tree);
+    }
+
+    @parts(Equatable, Comparable)
+    struct Window
+    {
+        name: &string;
+        numbers: &[i32];
+        fixed: [u8; 2];
+        maybe: i32?;
+    }
+
+    struct Plain
+    {
+        value: i32;
+    }
+
+    const func version(pos major: u32, pos minor: u32, pos level: Level) -> Version
+    {
+        return { major = major, minor = minor, level = level };
+    }
+
+    func equal<T>(pos value: &T) -> bool with(T: Equatable<T>)
+    {
+        return value == value;
+    }
+
+    func ordered<T>(pos value: &T) -> bool with(T: Comparable<T>)
+    {
+        return value < value;
+    }
+
+    func sorted<T>(pos value: &T) -> Ordering with(T: TotalOrder<T>)
+    {
+        return value.compare(value);
+    }
+"#;
+
+fn errors(source: &str) -> Vec<(DiagnosticKind, String)> {
+    source_errors(&format!("{TYPES}\n{source}"))
+}
+
+fn assert_constants(source: &str, expected: &[(&str, bool)]) {
+    let constants = expected
+        .iter()
+        .enumerate()
+        .map(|(index, (expression, _))| format!("const RESULT_{index}: bool = {expression};\n"))
+        .collect::<String>();
+
+    let compilation = compilation(&format!("{TYPES}\n{source}\n{constants}"));
+
+    for (index, (expression, expected)) in expected.iter().enumerate() {
+        let value = source_constant_value(&compilation, &format!("RESULT_{index}"));
+
+        assert_eq!(value.kind(), &ConstantValueKind::Boolean(*expected), "{expression}");
+    }
+}
+
+#[test]
+fn fields_are_compared_in_the_order_of_their_declaration() {
+    assert_constants(
+        "",
+        &[
+            ("version(1, 2, Level.Low) == version(1, 2, Level.Low)", true),
+            ("version(1, 2, Level.Low) == version(1, 3, Level.Low)", false),
+            ("version(1, 2, Level.Low) != version(1, 2, Level.High(1))", true),
+            ("version(1, 9, Level.Low) < version(2, 1, Level.Low)", true),
+            ("version(2, 1, Level.Low) < version(1, 9, Level.Low)", false),
+            ("version(1, 2, Level.High(1)) > version(1, 2, Level.Low)", true),
+            ("version(1, 2, Level.Low) <= version(1, 2, Level.Low)", true),
+        ],
+    );
+}
+
+#[test]
+fn the_variant_of_a_union_decides_before_its_payload() {
+    assert_constants(
+        "",
+        &[
+            ("Level.Low == Level.Low", true),
+            ("Level.High(3) == Level.High(3)", true),
+            ("Level.High(3) == Level.High(4)", false),
+            ("Level.High(3) == Level.Middle(3, warning = false)", false),
+            ("Level.Low < Level.Middle(0, warning = false)", true),
+            ("Level.Middle(9, warning = true) < Level.High(1)", true),
+            ("Level.High(1) < Level.Middle(9, warning = true)", false),
+            ("Level.High(1) < Level.High(2)", true),
+            ("Level.Middle(1, warning = true) < Level.Middle(2, warning = false)", true),
+            ("Level.Middle(1, warning = true) > Level.Middle(1, warning = false)", true),
+        ],
+    );
+}
+
+#[test]
+fn built_in_types_have_equality_from_their_parts() {
+    assert_constants(
+        r#"
+        const func number(pos value: i32) -> Result<i32, bool>
+        {
+            return if value < 0 { yield Error(true); } else { yield Ok(value); };
+        }
+        "#,
+        &[
+            ("number(1) == number(1)", true),
+            ("number(1) == number(2)", false),
+            ("number(-1) == number(-2)", true),
+            ("number(-1) == number(1)", false),
+            ("Ordering.Less == Ordering.Less", true),
+            ("Ordering.Less == Ordering.Greater", false),
+            ("(1..4) == (1..4)", true),
+            ("(1..4) == (1..5)", false),
+        ],
+    );
+}
+
+#[test]
+fn every_kind_of_part_can_be_compared() {
+    assert_eq!(
+        errors(
+            r#"
+            func check(pos window: &Window, pos tree: &Tree, pos nothing: &unit) -> bool
+            {
+                return equal(window) && ordered(window) && equal(tree) && ordered(tree) && equal(nothing);
+            }
+            "#
+        ),
+        []
+    );
+}
+
+#[test]
+fn a_generic_type_has_the_trait_when_the_types_of_its_parts_do() {
+    assert_eq!(
+        errors(
+            r#"
+            func check<T>(pos numbers: &Holder<i32>, pos nested: &Holder<Holder<string>>, pos open: &Holder<T>) -> bool
+                with(T: Comparable<T>)
+                with(T: Equatable<T>)
+            {
+                return equal(numbers) && ordered(nested) && equal(open) && ordered(open);
+            }
+            "#
+        ),
+        []
+    );
+
+    for (call, constraint) in [
+        ("equal(value)", "pos value: &Holder<Plain>"),
+        ("ordered(value)", "pos value: &Holder<Plain>"),
+        ("equal(value)", "pos value: &Holder<T>"),
+    ] {
+        let kinds = errors(&format!("func check<T>({constraint}) -> bool {{ return {call}; }}"));
+
+        assert!(
+            matches!(kinds.as_slice(), [(DiagnosticKind::CheckingTypeLacksTrait, _)]),
+            "{call} with {constraint}: {kinds:?}"
+        );
+    }
+}
+
+#[test]
+fn types_that_contain_each_other_can_be_compared() {
+    assert_eq!(
+        errors(
+            r#"
+            @parts(Equatable)
+            struct Folder
+            {
+                name: string;
+                first: (box Entry)?;
+            }
+
+            @parts(Equatable)
+            union Entry
+            {
+                File(pos name: string);
+                Nested(pos folder: Folder);
+            }
+
+            func check(pos folder: &Folder, pos entry: &Entry) -> bool
+            {
+                return equal(folder) && equal(entry);
+            }
+            "#
+        ),
+        []
+    );
+}
+
+#[test]
+fn an_order_is_total_when_every_part_has_a_total_order() {
+    assert_eq!(
+        errors(
+            r#"
+            func check<T>(pos version: &Version, pos numbers: &Holder<i32>, pos open: &Holder<T>) -> bool
+                with(T: TotalOrder<T>)
+            {
+                return sorted(version) == sorted(numbers) && sorted(open) == Ordering.Equal;
+            }
+            "#
+        ),
+        []
+    );
+
+    for ty in ["Holder<r64>", "Holder<T>", "Tree"] {
+        let kinds = errors(&format!(
+            "func check<T>(pos value: &{ty}) -> Ordering with(T: Comparable<T>) {{ return sorted(value); }}"
+        ));
+
+        assert!(
+            matches!(
+                kinds.as_slice(),
+                [(
+                    DiagnosticKind::CheckingTypeLacksTrait | DiagnosticKind::CheckingNoApplicableCandidate,
+                    _
+                )]
+            ),
+            "{ty}: {kinds:?}"
+        );
+    }
+}
+
+#[test]
+fn every_part_needs_the_trait() {
+    let source = format!(
+        r#"{TYPES}
+        @parts(Equatable)
+        struct Outer
+        {{
+            count: i32;
+            plain: Plain;
+        }}
+
+        @parts(Equatable)
+        union Choice
+        {{
+            First(pos plain: Plain);
+            Second;
+        }}
+        "#
+    );
+
+    assert_eq!(
+        source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingPartLacksTrait; 2]
+    );
+
+    assert_goal_state_diagnostic_kind(compilation(&source).check_diagnostics(), DiagnosticKind::CheckingPartLacksTrait);
+}
+
+#[test]
+fn a_type_without_readable_parts_gets_nothing_from_them() {
+    let source = format!(
+        r#"{TYPES}
+        @parts(Equatable)
+        @layout(stable, pack = 1)
+        struct Packed
+        {{
+            small: u8;
+            large: u32;
+        }}
+        "#
+    );
+
+    assert_eq!(
+        source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingHiddenParts]
+    );
+
+    assert_goal_state_diagnostic_kind(compilation(&source).check_diagnostics(), DiagnosticKind::CheckingHiddenParts);
+}
+
+#[test]
+fn a_type_gets_a_trait_from_its_parts_or_from_an_implementation() {
+    let source = format!(
+        r#"{TYPES}
+        @parts(Equatable)
+        struct Twice
+        {{
+            value: i32;
+        }}
+
+        impl Twice(Equatable<Twice>)
+        {{
+            func equals(pos rhs: &Twice) -> bool
+            {{
+                return true;
+            }}
+        }}
+        "#
+    );
+
+    assert_eq!(
+        source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingOverlappingImplementation]
+    );
+
+    // A separate implementation is fine for a trait that the directive doesn't name.
+    assert_eq!(
+        errors(
+            r#"
+            @parts(Equatable)
+            struct Reversed
+            {
+                value: i32;
+            }
+
+            impl Reversed(Comparable<Reversed>)
+            {
+                func compare(pos rhs: &Reversed) -> Ordering
+                {
+                    return rhs.value.compare(&self.value);
+                }
+            }
+            "#
+        ),
+        []
+    );
+}
+
+#[test]
+fn a_type_without_the_directive_has_no_comparison() {
+    let kinds = errors("func check(pos left: &Plain, pos right: &Plain) -> bool { return left == right; }");
+
+    assert!(
+        matches!(kinds.as_slice(), [(DiagnosticKind::CheckingNoApplicableCandidate, _)]),
+        "{kinds:?}"
+    );
+}

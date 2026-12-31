@@ -474,6 +474,13 @@ fn reuse_mapped_cells(
     });
 
     reuse!(use_needs, |key| { CompilationFactKey::UseNeeds(*key) });
+    reuse!(part_traits, |key| { CompilationFactKey::PartTraits(*key) });
+
+    reuse!(parts_conditions, |key| { CompilationFactKey::PartsConditions(key.0, key.1) });
+
+    reuse!(parts_requirements, |key| {
+        CompilationFactKey::PartsRequirements(key.0, key.1)
+    });
 
     reuse!(implementation_selections, |key| {
         CompilationFactKey::ImplementationSelection(*key)

@@ -11,6 +11,7 @@ use bray_symbols::{
     TypeId,
 };
 
+use super::ConstrainingScope;
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::generic_constraint_scope;
@@ -51,7 +52,7 @@ pub(in crate::compilation) struct StatingMap<'a> {
     compilation: &'a Compilation,
     declaration: AnySymbolId,
     values: &'a SemanticValueStore,
-    scope: Option<GenericOwnerId>,
+    scope: Option<ConstrainingScope>,
     /// The declaration that the stated code is a type constraint of. Its constraints aren't known yet.
     incomplete: Option<GenericOwnerId>,
     cancellation: &'a CancellationToken,

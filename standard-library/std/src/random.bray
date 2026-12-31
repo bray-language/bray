@@ -9,21 +9,13 @@ using std.numeric;
 using internal std.platform;
 
 /// Why the system gave no random bytes.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union EntropyError
 {
     /// The system has no source of random bytes.
     Unavailable;
     /// The system reported another failure.
     Platform(pos error: std.io.IoError);
-}
-
-impl EntropyErrorEquatable = EntropyError(Equatable<EntropyError>)
-{
-    func equals(pos rhs: &EntropyError) -> bool
-    {
-        return entropy_io_error(&self) == entropy_io_error(rhs);
-    }
 }
 
 impl EntropyErrorHashable = EntropyError(std.hash.Hashable<Sink>)

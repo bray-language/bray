@@ -16,14 +16,6 @@ internal func rule_number(pos value: &RoundingRule) -> u8
     };
 }
 
-impl RoundingRuleEquatable = RoundingRule(Equatable<RoundingRule>)
-{
-    func equals(pos rhs: &RoundingRule) -> bool
-    {
-        return rule_number(&self) == rule_number(rhs);
-    }
-}
-
 impl RoundingRuleHashable = RoundingRule(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
 {

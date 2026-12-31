@@ -5,14 +5,6 @@ using std.hash;
 using std.path;
 using std.time;
 
-impl FileKindEquatable = FileKind(Equatable<FileKind>)
-{
-    func equals(pos rhs: &FileKind) -> bool
-    {
-        return file_kind_value(self) == file_kind_value(rhs.*);
-    }
-}
-
 impl FileKindHashable = FileKind(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
 {
@@ -45,14 +37,6 @@ impl FileKindFormat = FileKind(std.format.Format<Destination>)
             file_kind_text(&self).as_bytes(),
             options = options
         );
-    }
-}
-
-impl FileAccessEquatable = FileAccess(Equatable<FileAccess>)
-{
-    func equals(pos rhs: &FileAccess) -> bool
-    {
-        return file_access_value(self) == file_access_value(rhs.*);
     }
 }
 
@@ -89,14 +73,6 @@ impl FileAccessFormat = FileAccess(std.format.Format<Destination>)
             file_access_text(&self).as_bytes(),
             options = options
         );
-    }
-}
-
-impl FileCreationEquatable = FileCreation(Equatable<FileCreation>)
-{
-    func equals(pos rhs: &FileCreation) -> bool
-    {
-        return file_creation_value(self) == file_creation_value(rhs.*);
     }
 }
 
@@ -137,14 +113,6 @@ impl FileCreationFormat = FileCreation(std.format.Format<Destination>)
     }
 }
 
-impl OpenOptionsEquatable = OpenOptions(Equatable<OpenOptions>)
-{
-    func equals(pos rhs: &OpenOptions) -> bool
-    {
-        return self.access == rhs.access && self.creation == rhs.creation;
-    }
-}
-
 impl OpenOptionsHashable = OpenOptions(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
 {
@@ -166,14 +134,6 @@ impl OpenOptionsFormat = OpenOptions(std.format.Format<Destination>)
         let text = f"{file_access_text(&self.access)}, {file_creation_text(&self.creation)}".to_string();
 
         return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
-    }
-}
-
-impl FileMetadataEquatable = FileMetadata(Equatable<FileMetadata>)
-{
-    func equals(pos rhs: &FileMetadata) -> bool
-    {
-        return self.kind == rhs.kind && self.bytes == rhs.bytes && self.modified == rhs.modified;
     }
 }
 
@@ -205,14 +165,6 @@ impl FileMetadataFormat = FileMetadata(std.format.Format<Destination>)
         }
 
         return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
-    }
-}
-
-impl DirectoryEntryEquatable = DirectoryEntry(Equatable<DirectoryEntry>)
-{
-    func equals(pos rhs: &DirectoryEntry) -> bool
-    {
-        return self.name == rhs.name && self.metadata == rhs.metadata;
     }
 }
 

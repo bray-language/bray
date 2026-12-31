@@ -27,14 +27,6 @@ internal func radix_text(pos value: &Radix) -> string
     };
 }
 
-impl RadixEquatable = Radix(Equatable<Radix>)
-{
-    func equals(pos rhs: &Radix) -> bool
-    {
-        return radix_number(&self) == radix_number(rhs);
-    }
-}
-
 impl RadixHashable = Radix(std.hash.Hashable<Hasher>)
     with(Hasher: std.hash.HashSink)
 {
@@ -72,14 +64,6 @@ internal func alignment_text(pos value: &Alignment) -> string
         case Alignment.Center { yield "center"; }
         case Alignment.Right { yield "right"; }
     };
-}
-
-impl AlignmentEquatable = Alignment(Equatable<Alignment>)
-{
-    func equals(pos rhs: &Alignment) -> bool
-    {
-        return alignment_number(&self) == alignment_number(rhs);
-    }
 }
 
 impl AlignmentHashable = Alignment(std.hash.Hashable<Hasher>)
@@ -121,14 +105,6 @@ internal func sign_text(pos value: &Sign) -> string
     };
 }
 
-impl SignEquatable = Sign(Equatable<Sign>)
-{
-    func equals(pos rhs: &Sign) -> bool
-    {
-        return sign_number(&self) == sign_number(rhs);
-    }
-}
-
 impl SignHashable = Sign(std.hash.Hashable<Hasher>)
     with(Hasher: std.hash.HashSink)
 {
@@ -166,14 +142,6 @@ internal func escaping_text(pos value: &Escaping) -> string
     };
 }
 
-impl EscapingEquatable = Escaping(Equatable<Escaping>)
-{
-    func equals(pos rhs: &Escaping) -> bool
-    {
-        return escaping_number(&self) == escaping_number(rhs);
-    }
-}
-
 impl EscapingHashable = Escaping(std.hash.Hashable<Hasher>)
     with(Hasher: std.hash.HashSink)
 {
@@ -189,15 +157,6 @@ impl EscapingFormat = Escaping(Format<Destination>)
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
         return write_aligned<Destination>(destination, escaping_text(&self).as_bytes(), options = options);
-    }
-}
-
-impl OptionsEquatable = Options(Equatable<Options>)
-{
-    func equals(pos rhs: &Options) -> bool
-    {
-        return self.radix == rhs.radix && self.precision == rhs.precision && self.width == rhs.width &&
-            self.alignment == rhs.alignment && self.sign == rhs.sign && self.escaping == rhs.escaping;
     }
 }
 

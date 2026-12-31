@@ -359,6 +359,23 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "use_needs"
         }
+        Fact::PartTraits(ty) => {
+            push_symbol(fields, "symbol_kind", "named_type", ty.into_any());
+
+            "part_traits"
+        }
+        Fact::PartsConditions(ty, definition) => {
+            push_symbol(fields, "symbol_kind", "named_type", ty.into_any());
+            push_symbol(fields, "trait_kind", "trait", (*definition).into());
+
+            "parts_conditions"
+        }
+        Fact::PartsRequirements(ty, definition) => {
+            push_symbol(fields, "symbol_kind", "named_type", ty.into_any());
+            push_symbol(fields, "trait_kind", "trait", (*definition).into());
+
+            "parts_requirements"
+        }
         Fact::ImplementationSelection(requirement) => {
             push_implementation_requirement(fields, *requirement);
 

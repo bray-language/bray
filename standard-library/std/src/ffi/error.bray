@@ -5,7 +5,7 @@ using std.hash;
 using internal std.platform;
 
 /// The reasons why the use of a foreign library fails.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ForeignErrorKind
 {
     Unsupported;
@@ -37,14 +37,6 @@ internal func foreign_error_number(pos value: &ForeignErrorKind) -> u8
         case ForeignErrorKind.InvalidResource { yield 8; }
         case ForeignErrorKind.Other { yield 9; }
     };
-}
-
-impl ForeignErrorKindEquatable = ForeignErrorKind(Equatable<ForeignErrorKind>)
-{
-    func equals(pos rhs: &ForeignErrorKind) -> bool
-    {
-        return foreign_error_number(&self) == foreign_error_number(rhs);
-    }
 }
 
 impl ForeignErrorKindHashable = ForeignErrorKind(std.hash.Hashable<Sink>)
@@ -90,7 +82,7 @@ internal func foreign_failure_text(pos kind: &ForeignErrorKind) -> string
 }
 
 /// Why the use of a foreign library failed.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct ForeignError
 {
     kind: ForeignErrorKind;
@@ -106,14 +98,6 @@ struct ForeignError
             kind = kind,
             native_code = native_code,
         };
-    }
-}
-
-impl ForeignErrorEquatable = ForeignError(Equatable<ForeignError>)
-{
-    func equals(pos rhs: &ForeignError) -> bool
-    {
-        return self.kind == rhs.kind && self.native_code == rhs.native_code;
     }
 }
 
