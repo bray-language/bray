@@ -1,12 +1,12 @@
 use super::support::compilation::product_codegen_reachability;
 use super::support::dependencies::{
     GenericDependencyFixture, HOT_INCREMENT_DEPENDENCY, dependency_from_fixture_with_native,
-    generic_dependency_from_fixture, native_fixture_compilation,
+    generic_consumer_for_target_with_source, generic_dependency_from_fixture, native_fixture_compilation,
 };
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
-use crate::{CancellationToken, DependencyInterfaceInput};
+use crate::{CancellationToken, DependencyInterfaceInput, SelectedTarget};
 use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, OptimizationLevel};
 use bray_ir::MirUnitKey;
 use bray_linker::LinkInputSource;
@@ -759,4 +759,64 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
         assert_eq!(imported.linkage(), bray_codegen::CodegenLinkage::Import);
         assert_eq!(imported.name(), &expected);
     }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn lambdas_of_different_imported_declarations_have_different_names() {
+    let names = |source: &'static str, consumer: &str| {
+        let fixture = GenericDependencyFixture {
+            source,
+            runtime_frames: &[],
+            executable_templates: 3,
+            platform_service: None,
+        };
+
+        let compilation = generic_consumer_for_target_with_source(
+            generic_dependency_from_fixture(true, false, fixture),
+            SelectedTarget::baseline(),
+            consumer,
+        );
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
+
+        let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
+            .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
+
+        let mappings = super::support::mappings::realize_codegen_mappings(&compilation, &reachability);
+
+        let instances = reachability.graph().instances().iter().filter_map(|instance| {
+            let MirUnitKey::ImportedExecutable(key) = instance.key().template() else {
+                return None;
+            };
+
+            let symbol = bray_codegen::CodegenSymbolKey::Instance(instance.key().clone());
+            let name = mappings.iter().find_map(|mapping| mapping.symbol(&symbol))?.name().clone();
+
+            Some((*key, name))
+        });
+
+        instances.collect::<std::collections::BTreeMap<_, _>>()
+    };
+
+    // Both declarations have the same number in their consumer, and the linker merges definitions of one name.
+    let first = names(
+        "module first; func call(pos run: const func() -> i32 = const lambda() -> i32 { return 1; }) -> i32 { return run(); }",
+        "module app; using example.dependency.first.call; func main() { _ = example.dependency.first.call(); }",
+    );
+
+    let second = names(
+        "module second; func call(pos run: const func() -> i32 = const lambda() -> i32 { return 2; }) -> i32 { return run(); }",
+        "module app; using example.dependency.second.call; func main() { _ = example.dependency.second.call(); }",
+    );
+
+    assert!(first.keys().eq(second.keys()));
+
+    let distinct = first.values().chain(second.values()).collect::<BTreeSet<_>>();
+
+    assert_eq!(distinct.len(), 6);
 }

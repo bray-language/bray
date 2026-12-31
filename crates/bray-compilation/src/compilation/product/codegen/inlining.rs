@@ -112,9 +112,8 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
     }
 
     fn substituted_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {
-        Ok(self
-            .compilation
-            .substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
+        self.compilation
+            .substitute_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
     }
 
     fn concrete_constant(

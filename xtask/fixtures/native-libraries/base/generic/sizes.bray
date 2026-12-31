@@ -1,0 +1,383 @@
+module sizes;
+
+using core.atomic.Atomic;
+using core.atomic.initialize;
+using core.atomic.load;
+using core.atomic.store;
+
+trait Measured
+{
+    const SIZE: usize;
+}
+
+struct Text {}
+
+impl TextSize = Text(Measured)
+{
+    const SIZE: usize = 4;
+}
+
+const func size_of_type<T>() -> usize
+    with(T: Measured)
+{
+    return T(Measured).SIZE;
+}
+
+const func both_sizes<First, Second>() -> usize
+    with(First: Measured, Second: Measured)
+{
+    return size_of_type<First>() * 1000 + size_of_type<Second>();
+}
+
+// Both calls ask for the same implementation once `T` is `Text`. The caller of this function chooses only the first.
+func constant_sizes<T>() -> usize
+    with(T: Measured)
+{
+    const SIZES: usize = both_sizes<T, Text>();
+
+    return SIZES;
+}
+
+func generated_sizes<T>() -> usize
+    with(T: Measured)
+{
+    return both_sizes<Text, T>();
+}
+
+func array_sizes<T>() -> usize
+    with(T: Measured)
+{
+    let bytes: [u8; both_sizes<T, Text>()] = [0; both_sizes<T, Text>()];
+
+    return bytes.length();
+}
+
+trait Shown
+    with(Self: Measured)
+{
+    predicate is_long(value: &Self) = size_of_type<Self>() > 3;
+
+    func size(length: usize = size_of_type<Self>()) -> usize
+    {
+        return length;
+    }
+
+    func checked_size() -> usize
+        requires(assert(is_long(&self)))
+    {
+        return self.size();
+    }
+}
+
+impl AnyShown = T(Shown)
+    with(T: Measured) {}
+
+func shown_sizes<T>(pos value: &T) -> usize
+    with(T: Shown)
+{
+    let text: Text = {};
+
+    return value.checked_size() * 1000 + text.checked_size();
+}
+
+trait Near<Other>
+    with(Other: Measured)
+{
+    func distance(pos other: &Other) -> usize;
+}
+
+impl TextNear = Text(Near<Other>)
+    with(Other: Measured)
+{
+    func distance(pos other: &Other) -> usize
+    {
+        _ = other;
+
+        return Other(Measured).SIZE;
+    }
+}
+
+trait Walker
+    with(Self: Measured)
+{
+    func walk<T>(pos value: &T) -> usize
+        with(T: Near<Self>);
+
+    func walk_twice<T>(pos value: &T) -> usize
+        with(T: Near<Self>)
+    {
+        return value.distance(&self) * 2;
+    }
+}
+
+impl TextWalker = Text(Walker)
+{
+    func walk<T>(pos value: &T) -> usize
+        with(T: Near<Self>)
+    {
+        return value.distance(&self);
+    }
+}
+
+// `Near<Text>` is written here, so this package chooses what makes `Text` measured.
+func walked_distances<T>(pos value: &T) -> usize
+    with(T: Near<Text>)
+{
+    let text: Text = {};
+
+    return text.walk(value) * 1000 + text.walk_twice(&text);
+}
+
+struct Neighbor<T>
+    with(T: Near<Text>)
+{
+    internal value: T;
+}
+
+func neighbor() -> Neighbor<Text>
+{
+    return
+    {
+        value = {}
+    };
+}
+
+func neighbor_distance<T>(pos neighbor: &Neighbor<T>) -> usize
+    with(T: Near<Text>)
+{
+    let text: Text = {};
+
+    return neighbor.value.distance(&text);
+}
+
+trait Holder
+{
+    type Item;
+
+    func item_size() -> usize
+        with(Self(Holder).Item: Measured)
+    {
+        return Self(Holder).Item(Measured).SIZE;
+    }
+}
+
+impl TextHolder = Text(Holder)
+{
+    type Item = Text;
+}
+
+trait Counted
+{
+    static const func count() -> usize
+        with(Self: Measured)
+    {
+        return Self(Measured).SIZE;
+    }
+
+    static const func count_in_steps() -> usize
+        with(Self: Measured)
+    {
+        const TOTAL: usize =
+        {
+            let mut total: usize = 0;
+
+            for index in total..Self(Measured).SIZE
+            {
+                total += 1;
+            }
+
+            yield total;
+        };
+
+        return TOTAL;
+    }
+
+    func longer_size(pos size: usize) -> usize
+        with(Self: Measured)
+        requires(assert(size > Self(Measured).SIZE))
+        ensures(assert(result > Self(Measured).SIZE))
+    {
+        return size;
+    }
+}
+
+impl TextCounted = Text(Counted) {}
+
+const func count_through<T>() -> usize
+    with(T: Counted, T: Measured)
+{
+    return T(Counted).count() + T(Counted).count_in_steps();
+}
+
+// The members themselves need `Text: Measured`, which this package chooses at each use of them.
+func member_sizes<T>() -> usize
+    with(T: Measured)
+{
+    let text: Text = {};
+    const COUNT: usize = T(Measured).SIZE * 100 + count_through<Text>() * 10;
+
+    return COUNT + text.item_size();
+}
+
+// The size that the member's contract speaks of is the one that this package chooses.
+func longer_size<T>(pos size: usize) -> usize
+    with(T: Measured)
+{
+    let text: Text = {};
+
+    return T(Measured).SIZE * 10 + text.longer_size(size);
+}
+
+struct Letter {}
+
+impl LetterSize = Letter(Measured)
+{
+    const SIZE: usize = 1;
+}
+
+impl LetterCounted = Letter(Counted) {}
+
+// Each body reads a constant of its own `Self`, also after it becomes part of this function.
+func counts() -> usize
+{
+    return Letter(Counted).count() * 10 + Text(Counted).count();
+}
+
+trait Weighed
+{
+    const UNIT: usize;
+
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return 1;
+        }
+    ) -> usize?;
+}
+
+trait SurelyWeighed = Weighed
+{
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return Self(Weighed).UNIT;
+        }
+    ) -> usize;
+}
+
+impl TextWeight = Text(Weighed)
+{
+    const UNIT: usize = 4;
+
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return 1;
+        }
+    ) -> usize
+    {
+        return give();
+    }
+}
+
+func weight_of<S>(pos subject: &S) -> usize
+    with(S: SurelyWeighed)
+{
+    return subject.weight();
+}
+
+func viewed_weight(pos subject: &view SurelyWeighed) -> usize
+{
+    return subject.weight();
+}
+
+// The default argument of the refinement asks for the unit that this package chooses for `Text`.
+func weights<T>() -> usize
+    with(T: Weighed)
+{
+    let text: Text = {};
+
+    return T(Weighed).UNIT * 100 + weight_of(&text) * 10 + viewed_weight(&text);
+}
+
+trait Priced
+{
+    const PRICE: usize;
+}
+
+struct Packed<T>
+    with(T: Measured)
+{
+    item: T;
+}
+
+impl PackedPrice = Packed<T>(Priced)
+    with(T: Measured)
+{
+    const PRICE: usize = T(Measured).SIZE;
+}
+
+static CURRENT_PRICE<T>: usize
+    with(T: Priced) = T(Priced).PRICE;
+
+func current_price<T>() -> usize
+    with(T: Priced)
+{
+    return CURRENT_PRICE<T>;
+}
+
+// `Packed<T>` and `Packed<Text>` can use different sizes of one type, so each has a static of its own.
+func packed_prices<T>() -> usize
+    with(T: Measured)
+{
+    return current_price<Packed<T>>() * 10 + current_price<Packed<Text>>();
+}
+
+static LAST_PRICE<T>: core.atomic.Atomic<usize>
+    with(T: Priced) = core.atomic.initialize<usize>(T(Priced).PRICE);
+
+// Both name the same static for `Packed<Text>`.
+func raise_price<T>() -> usize
+    with(T: Priced)
+{
+    let price: usize = core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
+
+    core.atomic.store<usize, 0>(&LAST_PRICE<T>, price + 1);
+
+    return core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
+}
+
+func last_prices() -> usize
+{
+    let raised: usize = raise_price<Packed<Text>>();
+
+    return raised * 10 + core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
+}
+
+trait Holding
+{
+    type Part;
+}
+
+impl TextHolding = Text(Holding)
+{
+    type Part = i32;
+}
+
+static STEPS<T, const START: usize>: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(START);
+
+// The arguments only have a value and a type once `T` and `N` have one.
+func take_step<T, const N: usize>()
+    with(T: Holding)
+{
+    let taken: usize = core.atomic.load<usize, 0>(&STEPS<i32, 4>);
+
+    core.atomic.store<usize, 0>(&STEPS<T(Holding).Part, N + 1>, taken + 1);
+}
+
+func steps() -> usize
+{
+    take_step<Text, 3>();
+
+    return core.atomic.load<usize, 0>(&STEPS<i32, 4>);
+}

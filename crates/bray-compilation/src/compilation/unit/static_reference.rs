@@ -4,9 +4,8 @@ use bray_checker::{NestedCallableEvidence, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    ImplementationRequirementKey, ImplementationSelection, ProofOutcome, StaticInstanceKey, StaticReferenceSelection,
-    SymbolQueryRequest,
+    GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId, ProofOutcome, StaticInstanceKey,
+    StaticReferenceSelection, SymbolQueryRequest,
 };
 
 use super::support::unit_contract_failure;
@@ -34,28 +33,29 @@ impl Compilation {
 
         if !binding_context.semantic_values().substitution_is_concrete(substitution) {
             return Ok((
-                StaticReferenceSelection::open(StaticInstanceKey::new(declaration, substitution, [], target)),
+                StaticReferenceSelection::open(StaticInstanceKey::new(declaration, substitution, target)),
                 DiagnosticBag::new(),
             ));
         }
 
-        let (witnesses, diagnostics) =
-            self.static_instance_witnesses(declaration, substitution, cancellation, binding_context, source)?;
+        let diagnostics =
+            self.static_instance_diagnostics(declaration, substitution, cancellation, binding_context, source)?;
 
         Ok((
-            StaticReferenceSelection::closed(StaticInstanceKey::new(declaration, substitution, witnesses, target)),
+            StaticReferenceSelection::closed(StaticInstanceKey::new(declaration, substitution, target)),
             diagnostics,
         ))
     }
 
-    pub(in crate::compilation) fn static_instance_witnesses(
+    /// Returns what keeps a concrete static from existing, such as an unsatisfied constraint.
+    pub(in crate::compilation) fn static_instance_diagnostics(
         &self,
         declaration: bray_symbols::StaticSymbolId,
         substitution: bray_symbols::GenericSubstitutionId,
         cancellation: &CancellationToken,
         binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
         source: Option<SourceSpan>,
-    ) -> Result<(Vec<bray_symbols::ImplementationInstanceId>, DiagnosticBag), FactQueryError> {
+    ) -> Result<DiagnosticBag, FactQueryError> {
         let owner =
             GenericOwnerId::try_new(declaration.into()).expect("static declaration retains its generic owner identity");
 
@@ -74,35 +74,7 @@ impl Compilation {
             diagnostics.add(super::reference::static_constraint_diagnostic(source));
         }
 
-        let values = binding_context.semantic_values();
-        let mut witnesses = Vec::new();
-
-        for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
-                continue;
-            };
-
-            let subject = values
-                .substitute_type(subject, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let application = values
-                .substitute_trait_application(application, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let selection = self.implementation_selection_result_with_cancellation(
-                ImplementationRequirementKey::new(subject, application),
-                cancellation,
-            )?;
-
-            diagnostics = diagnostics.merged(selection.diagnostics());
-
-            if let ImplementationSelection::Selected(witness) = selection.value() {
-                witnesses.push(*witness);
-            }
-        }
-
-        Ok((witnesses, diagnostics))
+        Ok(diagnostics)
     }
 
     pub(super) fn nested_callable_evidence(

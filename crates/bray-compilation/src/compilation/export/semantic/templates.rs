@@ -11,8 +11,8 @@ use bray_package_interface::{
 };
 use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId,
-    TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, TraitApplicationId, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -60,6 +60,21 @@ impl bray_package_interface::ExecutableTemplateEncodeContext for ExecutableTempl
 
     fn trait_application_id(&mut self, id: TraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error> {
         self.semantic.trait_application_id(id)
+    }
+
+    fn stated_requirement(
+        &self,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<ImplementationRequirementKey, Self::Error> {
+        self.semantic.stated_requirement(requirement)
+    }
+
+    fn stated_member_use(
+        &self,
+        member: GenericSubstitutionId,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<GenericSubstitutionId, Self::Error> {
+        self.semantic.stated_member_use(member, requirement)
     }
 
     fn implementation_instance_id(

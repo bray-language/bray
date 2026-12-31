@@ -119,7 +119,6 @@ pub(crate) fn selected_call_condition(
         let condition = ExecutionCondition::call(
             callable,
             call.implementation(),
-            call.resolution().implementation_witnesses().iter().copied(),
             arguments,
             match call.resolution().result() {
                 bray_bound_tree::BoundCallResult::Immediate(ty) => {
@@ -236,7 +235,6 @@ where
                         callable.substitution(),
                     ),
                     call.implementation(),
-                    call.resolution().implementation_witnesses().iter().copied(),
                     arguments.clone(),
                     Some(ExecutionCallResult::new(normalization.values, *ty)),
                 ),

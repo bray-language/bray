@@ -188,3 +188,14 @@ pub(in crate::compilation) fn generic_constraint_scope(
         template.diagnostics().clone(),
     ))
 }
+
+/// Whether a unit can rely on the constraints of a declaration around it. It can't when it is a part of them.
+pub(in crate::compilation) fn has_constraints_of(
+    context: &CompilationBindingContext<'_>,
+    unit: &BoundUnitKey,
+    owner: GenericOwnerId,
+) -> Result<bool, FactQueryError> {
+    let scope = generic_constraint_scope(context, unit, owner)?;
+
+    Ok(*scope.value() == bray_checker::GenericConstraintScope::Complete)
+}

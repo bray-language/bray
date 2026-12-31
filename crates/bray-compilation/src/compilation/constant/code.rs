@@ -8,8 +8,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
-use crate::compilation::substitution::identity_substitution;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError, ImportedConstantCodeAddress};
 
 impl Compilation {
@@ -57,12 +56,8 @@ impl Compilation {
             .find_map(GenericOwnerId::try_new)
             .expect("code stands in a declaration that can be generic");
 
-        let subject = match symbols.enclosing_self_type_context(owner) {
-            Some(context @ SelfTypeContext::Trait(_)) => Some(
-                values
-                    .intern_type(TypeData::ContextualSelf(context))
-                    .map_err(FactQueryError::SemanticValueStore)?,
-            ),
+        let trait_self = match symbols.enclosing_self_type_context(owner) {
+            Some(SelfTypeContext::Trait(definition)) => Some(self.open_trait_self(definition, unit, cancellation)?),
             _ => None,
         };
 
@@ -70,8 +65,8 @@ impl Compilation {
             owner,
             ordinal,
             ty,
-            substitution: identity_substitution(values, generic_owner, &visible_generic_parameters(symbols, owner))?,
-            subject,
+            substitution: self.own_arguments(generic_owner, unit, cancellation)?,
+            trait_self,
         })
     }
 

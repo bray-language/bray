@@ -32,6 +32,8 @@ pub enum CodegenGenericArgument {
     Type(CodegenValueKey),
     /// A fully evaluated constant value.
     Constant(CodegenValueKey),
+    /// What satisfies the constraints of the definition. It comes last, and only where the definition has some.
+    Choices(CodegenValueKey),
 }
 
 /// Whether one generated definition is generic and, if so, its exact concrete arguments.
@@ -90,7 +92,6 @@ impl CodegenImplementationWitness {
 struct CodegenInstanceData {
     template: MirUnitKey,
     specialization: CodegenSpecialization,
-    witnesses: Arc<[CodegenImplementationWitness]>,
     contextual_self_witness: Option<CodegenImplementationWitness>,
     runs_entry_checks: bool,
     completes_directly: bool,
@@ -153,17 +154,11 @@ impl CodegenInstanceKey {
         Self(Arc::new(SharedInstanceData { data, digest: OnceLock::new() }))
     }
 
-    /// Creates a concrete identity from its template, specialization, witnesses, and target.
-    pub fn new(
-        template: MirUnitKey,
-        specialization: CodegenSpecialization,
-        witnesses: impl IntoIterator<Item = CodegenImplementationWitness>,
-        target: MirTargetContract,
-    ) -> Self {
+    /// Creates a concrete identity from its template, specialization, and target.
+    pub fn new(template: MirUnitKey, specialization: CodegenSpecialization, target: MirTargetContract) -> Self {
         Self::from_data(CodegenInstanceData {
             template,
             specialization,
-            witnesses: sorted_unique_shared_slice(witnesses),
             contextual_self_witness: None,
             runs_entry_checks: false,
             completes_directly: false,
@@ -171,17 +166,13 @@ impl CodegenInstanceKey {
         })
     }
 
-    /// Selects the implementation witness that supplies contextual `Self` for a trait default body.
-    pub fn try_with_contextual_self_witness(self, witness: CodegenImplementationWitness) -> Option<Self> {
-        if !self.0.data.witnesses.contains(&witness) {
-            return None;
-        }
-
-        Some(Self::from_data(CodegenInstanceData {
-            contextual_self_witness: Some(witness),
-            // The new key owns its Arc-backed parts independently of this one.
+    /// Selects the implementation that supplies contextual `Self` for the code of a trait.
+    pub fn with_contextual_self_witness(self, witness: Option<CodegenImplementationWitness>) -> Self {
+        // The new key owns its Arc-backed parts independently of this one.
+        Self::from_data(CodegenInstanceData {
+            contextual_self_witness: witness,
             ..self.0.data.clone()
-        }))
+        })
     }
 
     /// Selects the definition that calls enter through a trait. It checks what the declaration asserts beyond the trait
@@ -198,9 +189,9 @@ impl CodegenInstanceKey {
         Self::from_data(CodegenInstanceData { completes_directly, ..self.0.data.clone() })
     }
 
-    /// Creates the identity of a non-generic MIR definition without implementation witnesses.
+    /// Creates the identity of a non-generic MIR definition.
     pub fn non_generic(unit: &MirUnit) -> Self {
-        Self::new(unit.key().clone(), CodegenSpecialization::NonGeneric, [], unit.target().clone())
+        Self::new(unit.key().clone(), CodegenSpecialization::NonGeneric, unit.target().clone())
     }
 
     /// Returns the MIR template identity.
@@ -211,11 +202,6 @@ impl CodegenInstanceKey {
     /// Returns the exact generic specialization.
     pub fn specialization(&self) -> &CodegenSpecialization {
         &self.0.data.specialization
-    }
-
-    /// Returns selected implementation witnesses in canonical order.
-    pub fn witnesses(&self) -> &[CodegenImplementationWitness] {
-        &self.0.data.witnesses
     }
 
     /// Returns the implementation witness that supplies contextual `Self`, when required.
@@ -417,7 +403,7 @@ mod tests {
         let other = test_mir_unit_with_declaration(8, 1);
 
         let wrong_template =
-            CodegenInstanceKey::new(other.key().clone(), CodegenSpecialization::NonGeneric, [], mir.target().clone());
+            CodegenInstanceKey::new(other.key().clone(), CodegenSpecialization::NonGeneric, mir.target().clone());
 
         assert_eq!(
             CodegenInstance::try_new(wrong_template, mir.clone(), []),
@@ -486,8 +472,7 @@ mod tests {
 
         let alternate_target = MirTargetContract::new(profile, mir.target().runtime_abi());
 
-        let alternate =
-            CodegenInstanceKey::new(mir.key().clone(), CodegenSpecialization::NonGeneric, [], alternate_target);
+        let alternate = CodegenInstanceKey::new(mir.key().clone(), CodegenSpecialization::NonGeneric, alternate_target);
 
         assert_ne!(original, alternate);
 
@@ -525,14 +510,12 @@ mod tests {
         let first = CodegenInstanceKey::new(
             mir.key().clone(),
             CodegenSpecialization::generic([argument]),
-            [],
             mir.target().clone(),
         );
 
         let second = CodegenInstanceKey::new(
             mir.key().clone(),
             CodegenSpecialization::generic([argument]),
-            [],
             mir.target().clone(),
         );
 
@@ -549,14 +532,12 @@ mod tests {
         let first_key = CodegenInstanceKey::new(
             mir.key().clone(),
             CodegenSpecialization::generic([first_argument]),
-            [],
             mir.target().clone(),
         );
 
         let second_key = CodegenInstanceKey::new(
             mir.key().clone(),
             CodegenSpecialization::generic([second_argument]),
-            [],
             mir.target().clone(),
         );
 

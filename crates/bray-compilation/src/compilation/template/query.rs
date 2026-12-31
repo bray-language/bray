@@ -161,6 +161,20 @@ impl Compilation {
 
         let (template, template_diagnostics) = template.into_parts();
 
+        let declaration = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("a unit belongs to a declaration");
+
+        let stating = self.stating_map(declaration, cancellation)?;
+
+        let template = match (template, stating) {
+            (Some(SourceTemplate { template, sources }), Some(mut stating)) => {
+                Some(SourceTemplate { template: stating.template(template)?, sources })
+            }
+            (template, _) => template,
+        };
+
         Ok(DiagnosticResult::new(template, diagnostics.merged(&template_diagnostics)))
     }
 

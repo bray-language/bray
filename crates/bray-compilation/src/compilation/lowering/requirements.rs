@@ -240,16 +240,9 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let values = self.semantic_value_store()?;
-
         let definition = CallableDefinitionId::try_new(owner).expect("callable body belongs to a callable definition");
-
-        let substitution = crate::compilation::substitution::identity_substitution(
-            values,
-            GenericOwnerId::try_new(owner).expect("callable is a generic owner"),
-            &crate::compilation::binder::visible_generic_parameters(symbols, owner),
-        )?;
-
+        let generic_owner = GenericOwnerId::try_new(owner).expect("callable is a generic owner");
+        let substitution = self.own_arguments(generic_owner, key, cancellation)?;
         let instance = CallableInstanceData::new(definition, substitution);
         let mut requirements = Vec::with_capacity(checked.len());
 

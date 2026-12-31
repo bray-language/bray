@@ -4,7 +4,8 @@ use bray_base::StableDigestHasher;
 use bray_codegen::{CodegenGenericArgument, CodegenValueKey};
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument,
-    GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeId,
+    GenericSubstitutionId, ImplementationInstanceId, SatisfiedConstraint, SemanticValueStore, TraitApplicationId,
+    TypeId,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -79,6 +80,37 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
         selections.argument(argument, || Self::encode_argument(values, binding_context, argument))
     }
 
+    /// Returns the identity of what satisfies the constraints of an instance, or nothing when it has none.
+    pub(super) fn choices_key(
+        values: &'binding_context SemanticValueStore,
+        binding_context: &'binding_context CompilationBindingContext<'compilation>,
+        substitution: GenericSubstitutionId,
+    ) -> Result<Option<CodegenGenericArgument>, FactQueryError> {
+        let compilation = binding_context.compilation();
+        let choices = compilation.stated_choices(substitution, None, &compilation.state.cancellation)?;
+
+        if choices.is_empty() {
+            return Ok(None);
+        }
+
+        let mut encoder = Self {
+            values,
+            binding_context,
+            digest: StableDigestHasher::new(),
+            allow_static_address: false,
+        };
+
+        encoder.bytes(b"bray.codegen-choices.v1");
+
+        for choice in &choices {
+            encoder.value(&choice.without_own_marks())?;
+        }
+
+        Ok(Some(CodegenGenericArgument::Choices(CodegenValueKey::new(
+            encoder.digest.finalize(),
+        ))))
+    }
+
     fn encode_argument(
         values: &'binding_context SemanticValueStore,
         binding_context: &'binding_context CompilationBindingContext<'compilation>,
@@ -142,7 +174,12 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
         // An instance states a choice only when it differs from what its package selects. Another package can select a
         // different implementation, so the identity states every choice.
         let compilation = self.binding_context.compilation();
-        let choices = compilation.stated_choices(id, None, &compilation.state.cancellation)?;
+
+        let choices = compilation
+            .stated_choices(id, None, &compilation.state.cancellation)?
+            .iter()
+            .map(SatisfiedConstraint::without_own_marks)
+            .collect::<Vec<_>>();
 
         if choices.is_empty() {
             return self.value(data);

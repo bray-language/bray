@@ -72,16 +72,6 @@ impl Compilation {
         // Field defaults belong to the constructed type, not the calling function's generics.
         let substitution = self.realize_codegen_substitution(*substitution)?;
 
-        let declaration = values.generic_substitution_data(substitution).owner();
-
-        let witnesses = self.concrete_codegen_constraint_witnesses(
-            declaration,
-            substitution,
-            owner.implementation_witnesses(),
-            cancellation,
-        )?;
-
-        let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
         let specialization = self.codegen_specialization(substitution)?;
 
         let template = self.runtime_default_template(provider.symbol(), &reference, cancellation)?;
@@ -90,7 +80,6 @@ impl Compilation {
             template,
             substitution,
             specialization,
-            &witnesses,
             None,
             owner.key().target().clone(),
         ))
@@ -179,7 +168,7 @@ impl Compilation {
                 )
             })?;
 
-            defaults.push(self.concrete_codegen_bound_helper(owner, unit)?);
+            defaults.push(ConcreteCodegenInstance::inherited_helper(owner, MirUnitKey::Bound(unit)));
         }
 
         Ok(defaults)

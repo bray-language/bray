@@ -227,7 +227,7 @@ impl Compilation {
                 (BoundExpression::AnonymousCallable(lambda), _) => {
                     let code = self.constant_code(lambda.unit(), cancellation)?;
 
-                    code.subject.is_some() || !values.substitution_is_concrete(code.substitution)
+                    code.trait_self.is_some() || !values.substitution_is_concrete(code.substitution)
                 }
                 (_, Some(SemanticSelection::CallableReference(reference))) => {
                     !values.substitution_is_concrete(reference.callable().substitution())

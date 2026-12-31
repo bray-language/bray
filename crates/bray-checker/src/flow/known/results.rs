@@ -32,7 +32,6 @@ impl BodyPremises<'_> {
         let named = ExecutionCondition::call(
             constant.callable(),
             constant.implementation(),
-            constant.witnesses().iter().copied(),
             arguments,
             Some(ExecutionCallResult::new(self.constants, ty)),
         );

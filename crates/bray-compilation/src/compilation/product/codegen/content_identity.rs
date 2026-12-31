@@ -12,8 +12,8 @@ use bray_package_interface::{
 };
 use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, InterfaceSymbolId,
-    SemanticValueStore, TraitApplicationId, TypeId,
+    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, InterfaceSymbolId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -254,6 +254,21 @@ impl ExecutableTemplateEncodeContext for MirContentContext<'_, '_> {
         Ok(InterfaceTraitApplicationId::new(
             self.intern_semantic(StructuralSemanticValue::TraitApplication(id))?,
         ))
+    }
+
+    fn stated_requirement(
+        &self,
+        requirement: ImplementationRequirementKey,
+    ) -> Result<ImplementationRequirementKey, Self::Error> {
+        Ok(requirement)
+    }
+
+    fn stated_member_use(
+        &self,
+        member: GenericSubstitutionId,
+        _requirement: ImplementationRequirementKey,
+    ) -> Result<GenericSubstitutionId, Self::Error> {
+        Ok(member)
     }
 
     fn implementation_instance_id(

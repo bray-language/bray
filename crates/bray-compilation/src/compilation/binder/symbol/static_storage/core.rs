@@ -779,7 +779,6 @@ mod tests {
         };
 
         assert_eq!(instance.template().declaration(), symbols.statics()[0].id());
-        assert_eq!(instance.selected_witnesses().len(), 1);
     }
 
     #[test]

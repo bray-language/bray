@@ -55,7 +55,6 @@ where
     let mut evaluator = TemplateEvaluator::new(context, template, Some(substitution), resolver, limits, &mut budget);
 
     evaluator.selected_implementation = request.selected_implementation();
-    evaluator.implementation_witnesses = request.implementation_witnesses();
     evaluator.arguments = request.arguments();
     evaluator.memory = request.memory();
 
@@ -63,7 +62,7 @@ where
 
     let evaluated = (|| {
         if let crate::ConstantCallTarget::Code(code) = request.target() {
-            evaluator.bind_code_self(code)?;
+            evaluator.contextual_self = code.trait_self;
         } else if let Some(witness) = request.selected_implementation() {
             let symbol = match request.target() {
                 crate::ConstantCallTarget::Declaration(callable) => callable.definition().symbol(),
@@ -325,10 +324,7 @@ where
 
     let mut evaluator = TemplateEvaluator::new(context, Some(template), substitution, resolver, limits, &mut budget);
 
-    let selected_implementation = constant_instance.and_then(|instance| instance.selected_implementation());
-
-    evaluator.selected_implementation = selected_implementation;
-    evaluator.implementation_witnesses = selected_implementation.as_slice();
+    evaluator.selected_implementation = constant_instance.and_then(|instance| instance.selected_implementation());
 
     let evaluated = (|| {
         if let Some(instance) = constant_instance {
@@ -809,7 +805,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("callable instance must intern: {error:?}"));
 
         let call = values
-            .intern_constant_term(ConstantTermData::call(callable_id, None, [], []))
+            .intern_constant_term(ConstantTermData::call(callable_id, None, []))
             .unwrap_or_else(|error| panic!("call term must intern: {error:?}"));
 
         let call = values
@@ -1014,7 +1010,6 @@ mod tests {
             &self,
             _target: &crate::ConstantCallTarget,
             _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-            _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>> {
             Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(
                 crate::ConstantCallContract::new([], self.expected_result_type, []),
@@ -1034,6 +1029,14 @@ mod tests {
     }
 
     impl ConstantTemplateResolver for TypedCallResolver {
+        fn implementation_self(
+            &self,
+            _declaration: bray_symbols::AnySymbolId,
+            _implementation: bray_symbols::ImplementationInstanceId,
+        ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>> {
+            panic!("this fixture has no implementations");
+        }
+
         fn requirement_template(
             &self,
             _target: &crate::ConstantCallTarget,
@@ -1056,7 +1059,6 @@ mod tests {
             &self,
             _requirement: bray_symbols::ImplementationRequirementKey,
             _member: bray_symbols::TraitConstantMemberSymbolId,
-            _implementation: Option<bray_symbols::ImplementationInstanceId>,
             _call_depth: u32,
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
             panic!("this fixture does not evaluate trait constant references");

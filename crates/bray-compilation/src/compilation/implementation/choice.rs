@@ -7,47 +7,19 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference, ConstraintSubject,
-    GenericArgument, GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericParameterSymbolId, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
-    NamedTypeSymbolId, SatisfiedConstraint, SelfTypeContext, SemanticReference, SemanticValueStore, SymbolQueryRequest,
-    TraitApplicationData, TypeData, TypeId,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
+    GenericSubstitutionId, IdMap, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
+    ImplementationSymbolId, NamedTypeSymbolId, SatisfiedConstraint, SelfTypeContext, SemanticReference,
+    SymbolQueryRequest, TraitApplicationData, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::substitution::identity_substitution;
-use crate::compilation::binder::{binding_query_error, imported_implementation};
+use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::implementation_header_constraints;
+use crate::compilation::implementation::ConstraintRequirement;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
-
-/// Returns whether two requirements are the same, or can be once their type members and constants are resolved.
-fn may_be_equal(
-    values: &SemanticValueStore,
-    first: ImplementationRequirementKey,
-    second: ImplementationRequirementKey,
-) -> bool {
-    if first == second {
-        return true;
-    }
-
-    let [first_application, second_application] =
-        [first, second].map(|requirement| values.trait_application_data(requirement.trait_application()));
-
-    let is_resolved = |requirement: ImplementationRequirementKey, application: &TraitApplicationData| {
-        values.type_is_normal(requirement.subject())
-            && values
-                .generic_substitution_data(application.substitution())
-                .bindings()
-                .iter()
-                .all(|binding| match binding.argument() {
-                    GenericArgument::Type(ty) => values.type_is_normal(ty),
-                    GenericArgument::Constant(_) => false,
-                })
-    };
-
-    first_application.definition() == second_application.definition()
-        && !(is_resolved(first, first_application) && is_resolved(second, second_application))
-}
 
 impl Compilation {
     /// Returns the declarations whose trait constraints a generic instance satisfies: its own one, and the type or the
@@ -95,11 +67,12 @@ impl Compilation {
                 return Ok(None);
             }
 
-            let constraints = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(declaration))
+            // The declaration's own constraints can hold a constant that asks for this.
+            let template = context
+                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
                 .map_err(binding_query_error)?;
 
-            return Ok((!constraints.value().constraints().is_empty()).then_some(declaration));
+            return Ok((!template.value().constraints().is_empty()).then_some(declaration));
         }
 
         Ok(None)
@@ -121,39 +94,148 @@ impl Compilation {
 
         let data = self.semantic_value_store()?.generic_substitution_data(substitution);
 
-        if data.bindings().is_empty() {
+        if data.bindings().is_empty() && data.choices().is_empty() {
             return Ok(Vec::new());
+        }
+
+        // What a trait's `Self` stands for has its choices from the implementation.
+        if data.contextual_self().is_some() {
+            return Ok(data.choices().to_vec());
         }
 
         let mut choices = Vec::new();
 
         for declaration in self.constrained_declarations(data.owner().symbol(), cancellation)? {
             for requirement in self.constraint_requirements(declaration, substitution, cancellation)?.value() {
-                // Only the call of a trait member knows what `Self` is there, so it hands over that implementation.
+                let constraint = ConstraintReference::new(declaration, requirement.position);
+
+                // Only the use of a trait member knows what `Self` is there, so it states the implementation.
                 if self.is_about_trait_self(requirement.constraint, cancellation)? {
+                    // The nested choices are shared.
+                    choices.extend(
+                        data.choice(&constraint)
+                            .map(|choice| SatisfiedConstraint::new(constraint, choice.clone())),
+                    );
+
                     continue;
                 }
 
-                let constraint = ConstraintReference::new(declaration, requirement.position);
-                let required = self.with_self_subjects(requirement.required, cancellation)?;
-
-                let choice = match data.choice(&constraint) {
-                    Some(ConstraintChoice::Implementation { implementation, nested, .. }) => {
-                        // The nested choices leave out what this package selects itself, which another package can't know.
-                        let instance =
-                            self.stated_implementation_instance(*implementation, nested, required, cancellation)?;
-
-                        self.implementation_choice(instance, scope, cancellation)?
-                    }
-                    Some(choice @ ConstraintChoice::Constraint { .. }) => Some(choice.clone()),
-                    None => self.constraint_choice(required, scope, cancellation)?,
-                };
+                let required = self.normal_requirement(requirement, declaration, cancellation)?;
+                let choice = self.stated_choice(data.choice(&constraint), required, scope, cancellation)?;
 
                 choices.extend(choice.map(|choice| SatisfiedConstraint::new(constraint, choice)));
             }
         }
 
+        // The application of a trait can belong to a requirement, which states its choice there.
+        let requirement = ConstraintReference::of_trait_self(data.owner());
+
+        // The nested choices are shared.
+        choices.extend(
+            data.choice(&requirement)
+                .map(|choice| SatisfiedConstraint::new(requirement, choice.clone())),
+        );
+
         Ok(choices)
+    }
+
+    /// Returns what a constraint requires of its generic arguments, with the types that the type members in it have.
+    pub(super) fn normal_requirement(
+        &self,
+        requirement: &ConstraintRequirement,
+        declaration: GenericOwnerId,
+        cancellation: &CancellationToken,
+    ) -> Result<ImplementationRequirementKey, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut required = requirement.required;
+
+        let arguments = values.trait_application_data(required.trait_application()).substitution();
+
+        if values.type_is_normal(required.subject()) && values.substitution_is_normal(arguments) {
+            return Ok(required);
+        }
+
+        // Another constraint of the declaration can choose the implementation that gives a type member its type.
+        if !values.is_generic(SemanticReference::ImplementationRequirement(required))
+            && let Some(mut stating) = self.stating_map(declaration.symbol(), cancellation)?
+        {
+            let subject = stating.ty(&requirement.constraint.subject())?;
+            let application = stating.trait_application(&requirement.constraint.trait_application())?;
+
+            required = ImplementationRequirementKey::new(
+                values.substitute_type(subject, requirement.arguments)?,
+                values.substitute_trait_application(application, requirement.arguments)?,
+            );
+        }
+
+        self.with_member_types(required, cancellation)
+    }
+
+    /// Replaces the type members in a requirement with the types that they have.
+    pub(super) fn with_member_types(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<ImplementationRequirementKey, FactQueryError> {
+        let checker = self.checker_context(cancellation)?;
+        let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
+
+        Ok(ImplementationRequirementKey::new(
+            normalizer.normalize_type(requirement.subject())?,
+            normalizer.normalize_trait_application(requirement.trait_application())?,
+        ))
+    }
+
+    /// Returns a requirement that states what satisfies it, for a package that can select another implementation or for
+    /// the arguments that replace the generic parameters in it.
+    pub(in crate::compilation) fn stated_requirement(
+        &self,
+        requirement: ImplementationRequirementKey,
+        scope: Option<GenericOwnerId>,
+        cancellation: &CancellationToken,
+    ) -> Result<ImplementationRequirementKey, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        // Nothing implements a refinement. The implementation of the application that it refines provides its members.
+        let application =
+            applied_refined_trait_application(&self.binding_context(cancellation)?, requirement.trait_application())
+                .map_err(binding_query_error)?
+                .unwrap_or(requirement.trait_application());
+
+        let plain = ImplementationRequirementKey::new(
+            requirement.subject(),
+            values
+                .with_stated_choice(application, None)
+                .map_err(FactQueryError::SemanticValueStore)?,
+        );
+
+        let choice = self.stated_choice(values.stated_choice(application), plain, scope, cancellation)?;
+
+        values
+            .with_stated_choice(application, choice)
+            .map(|application| ImplementationRequirementKey::new(requirement.subject(), application))
+            .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    fn stated_choice(
+        &self,
+        known: Option<&ConstraintChoice>,
+        requirement: ImplementationRequirementKey,
+        scope: Option<GenericOwnerId>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ConstraintChoice>, FactQueryError> {
+        let required = self.with_self_subjects(requirement, cancellation)?;
+
+        match known {
+            Some(ConstraintChoice::Implementation { implementation, nested, .. }) => {
+                // The nested choices leave out what this package selects itself, which another package can't know.
+                let instance = self.stated_implementation_instance(*implementation, nested, required, cancellation)?;
+
+                self.implementation_choice(instance, scope, cancellation)
+            }
+            Some(choice @ ConstraintChoice::Constraint { .. }) => Ok(Some(choice.clone())),
+            None => self.constraint_choice(required, scope, cancellation),
+        }
     }
 
     pub(in crate::compilation) fn is_about_trait_self(
@@ -168,7 +250,7 @@ impl Compilation {
     }
 
     /// Replaces the `Self` of a named type or an implementation in a requirement with the type that it stands for.
-    fn with_self_subjects(
+    pub(super) fn with_self_subjects(
         &self,
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
@@ -204,7 +286,7 @@ impl Compilation {
         Ok(ImplementationRequirementKey::new(subject, application))
     }
 
-    fn constraint_choice(
+    pub(super) fn constraint_choice(
         &self,
         requirement: ImplementationRequirementKey,
         scope: Option<GenericOwnerId>,
@@ -259,14 +341,21 @@ impl Compilation {
         self.implementation_choice(*instance, scope, cancellation)
     }
 
-    fn implementation_choice(
+    pub(super) fn implementation_choice(
         &self,
         instance: ImplementationInstanceId,
         scope: Option<GenericOwnerId>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         let instance = self.semantic_value_store()?.implementation_instance_data(instance);
-        let nested = self.stated_choices(instance.substitution(), scope, cancellation)?;
+        let mut nested = self.stated_choices(instance.substitution(), scope, cancellation)?;
+
+        // What the types of a use already state has only that one form.
+        if !nested.is_empty() {
+            let stated = self.header_constraints(instance.definition(), cancellation)?;
+
+            nested.retain(|choice| !stated.contains(choice.constraint()));
+        }
 
         let is_built_in = self
             .available_compiler_known_symbols()
@@ -276,10 +365,17 @@ impl Compilation {
             return Ok(None);
         }
 
+        // Every implementation that participates in this package has a trait here.
+        let is_own = self
+            .implemented_traits(cancellation)?
+            .value()
+            .trait_of(instance.definition())
+            .is_some();
+
         Ok(Some(ConstraintChoice::Implementation {
             implementation: instance.definition(),
             nested: nested.into(),
-            is_own: false,
+            is_own,
         }))
     }
 
@@ -290,16 +386,8 @@ impl Compilation {
         declarations: &BTreeSet<GenericOwnerId>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintReference>, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-
         for declaration in declarations.iter().copied() {
-            let template = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
-                .map_err(binding_query_error)?;
-
-            let identity =
-                identity_substitution(self.semantic_value_store()?, declaration, template.value().parameters())?;
-
+            let identity = self.identity_of(declaration, cancellation)?;
             let requirements = self.constraint_requirements(declaration, identity, cancellation)?;
 
             if let Some(satisfying) = requirements
@@ -320,9 +408,23 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Returns what a trait itself says about its `Self`, that it implements the trait. It has the last position, which no
-    /// constraint that the trait states can have. Other declarations have none.
-    pub(in crate::compilation) fn trait_self_constraint(
+    /// Returns the generic parameters of a declaration as their own arguments.
+    pub(super) fn identity_of(
+        &self,
+        declaration: GenericOwnerId,
+        cancellation: &CancellationToken,
+    ) -> Result<GenericSubstitutionId, FactQueryError> {
+        let template = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
+            .map_err(binding_query_error)?;
+
+        identity_substitution(self.semantic_value_store()?, declaration, template.value().parameters())
+    }
+
+    /// Returns what a trait itself says about its `Self`, that it implements the trait, or the one that the trait refines.
+    /// Other declarations have none.
+    fn trait_self_constraint(
         &self,
         declaration: GenericOwnerId,
         cancellation: &CancellationToken,
@@ -333,23 +435,22 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        let template = self
-            .binding_context(cancellation)?
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
-            .map_err(binding_query_error)?;
-
-        let identity = identity_substitution(values, declaration, template.value().parameters())?;
+        let identity = self.identity_of(declaration, cancellation)?;
 
         let application = values
             .intern_trait_application(TraitApplicationData::new(definition, identity))
             .map_err(FactQueryError::SemanticValueStore)?;
+
+        let application = applied_refined_trait_application(&self.binding_context(cancellation)?, application)
+            .map_err(binding_query_error)?
+            .unwrap_or(application);
 
         let subject = values
             .intern_type(TypeData::ContextualSelf(context))
             .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(Some((
-            ConstraintReference::new(declaration, u32::MAX),
+            ConstraintReference::of_trait_self(declaration),
             ImplementationRequirementKey::new(subject, application),
         )))
     }
@@ -385,6 +486,11 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<(ConstraintSubject, GenericOwnerId)>, FactQueryError> {
         let values = self.semantic_value_store()?;
+
+        if !values.is_generic(SemanticReference::ImplementationRequirement(requirement)) {
+            return Ok(Vec::new());
+        }
+
         let context = self.binding_context(cancellation)?;
         let mut pending = vec![SemanticReference::ImplementationRequirement(requirement)];
         let mut visited = hashbrown::HashSet::new();
@@ -468,44 +574,6 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Returns the constraints of an implementation, in terms of its own generic parameters, with the implementations that
-    /// it states for them. Constraints that can ask for the same requirement and don't state the same are left out, because
-    /// the code of the implementation can't tell them apart, and its types have to agree with its code.
-    pub(in crate::compilation) fn stated_implementations(
-        &self,
-        implementation: ImplementationInstanceId,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<(ImplementationRequirementKey, ImplementationInstanceId)>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let substitution = values.implementation_instance_data(implementation).substitution();
-        let data = values.generic_substitution_data(substitution);
-        let constraints = self.constraint_requirements(data.owner(), substitution, cancellation)?;
-        let choice_of = |position| data.choice(&ConstraintReference::new(data.owner(), position));
-
-        let mut stated = Vec::new();
-
-        for constraint in constraints.value() {
-            let choice = choice_of(constraint.position);
-
-            let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = choice else {
-                continue;
-            };
-
-            let is_ambiguous = constraints.value().iter().any(|other| {
-                choice_of(other.position) != choice && may_be_equal(values, other.required, constraint.required)
-            });
-
-            if !is_ambiguous {
-                let instance =
-                    self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation)?;
-
-                stated.push((constraint.constraint, instance));
-            }
-        }
-
-        Ok(stated)
-    }
-
     /// Returns the implementation that a generic instance states for a requirement of its constraints, or the one that
     /// this package selects.
     pub(in crate::compilation) fn satisfying_implementation(
@@ -520,49 +588,6 @@ impl Compilation {
             ))),
             None => self.implementation_selection_result_with_cancellation(requirement, cancellation),
         }
-    }
-
-    /// Returns what the use of a trait's member with `member` states for the constraints of the declaration that
-    /// implements the member with `fulfillment`. The two declarations can state equal constraints in another order.
-    pub(in crate::compilation) fn fulfillment_choices(
-        &self,
-        member: GenericSubstitutionId,
-        fulfillment: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<SatisfiedConstraint>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let member_data = values.generic_substitution_data(member);
-        let declaration = member_data.owner();
-
-        if member_data
-            .choices()
-            .iter()
-            .all(|choice| choice.constraint().declaration() != declaration)
-        {
-            return Ok(Vec::new());
-        }
-
-        let stated = self.constraint_requirements(declaration, member, cancellation)?;
-        let fulfilling = values.generic_substitution_data(fulfillment).owner();
-
-        let choices = self
-            .constraint_requirements(fulfilling, fulfillment, cancellation)?
-            .value()
-            .iter()
-            .filter_map(|requirement| {
-                let stated = stated.value().iter().find(|stated| stated.required == requirement.required)?;
-
-                let choice = member_data.choice(&ConstraintReference::new(declaration, stated.position))?;
-
-                // The nested choices are shared.
-                Some(SatisfiedConstraint::new(
-                    ConstraintReference::new(fulfilling, requirement.position),
-                    choice.clone(),
-                ))
-            })
-            .collect();
-
-        Ok(choices)
     }
 
     /// Returns the first two implementations that satisfy the same trait constraint of two types that don't differ in
@@ -606,151 +631,6 @@ impl Compilation {
 
             pair = [first, second];
         }
-    }
-
-    /// Returns the implementations that satisfy what a trait asks of the type that implements it, in terms of the
-    /// implementation's own generic parameters. The package that declares the implementation proves this, so code that
-    /// uses the trait doesn't have to know them. What a constraint of the implementation satisfies isn't among them.
-    pub(in crate::compilation) fn trait_condition_implementations(
-        &self,
-        implementation: ImplementationSymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationInstanceId>, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-
-        if let Some(address) = context
-            .imported_semantic_address(implementation.into_any())
-            .map_err(binding_query_error)?
-        {
-            let imported = imported_implementation(&context, address).map_err(binding_query_error)?;
-
-            return Ok(imported.value().trait_conditions().to_vec());
-        }
-
-        let header = context
-            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
-            .map_err(binding_query_error)?;
-
-        let Some(application) = header.value().trait_application() else {
-            return Ok(Vec::new());
-        };
-
-        let values = self.semantic_value_store()?;
-        let application = values.trait_application_data(application);
-        let definition = application.definition();
-        let declaration = GenericOwnerId::try_new(definition.into()).expect("a trait is a generic declaration");
-        let requirements = self.constraint_requirements(declaration, application.substitution(), cancellation)?;
-
-        if requirements.value().is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let owner =
-            GenericOwnerId::try_new(implementation.into_any()).expect("an implementation is a generic declaration");
-
-        let template = context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-            .map_err(binding_query_error)?;
-
-        let instance = values
-            .intern_implementation_instance(ImplementationInstanceData::new(
-                implementation,
-                identity_substitution(values, owner, template.value().parameters())?,
-            ))
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        // A condition can name a type member, which the implementation gives a type.
-        let checker = self.checker_context(cancellation)?.with_implementation_witnesses([instance]);
-
-        let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
-        let promised = self.declared_constraints(&BTreeSet::from([owner]), cancellation)?;
-        let mut implementations = Vec::new();
-
-        for requirement in requirements.value() {
-            if !self.is_about_trait_self(requirement.constraint, cancellation)? {
-                continue;
-            }
-
-            let context = SelfTypeContext::Trait(definition);
-            let implementing = header.value().subject();
-
-            let subject = values
-                .substitute_contextual_self(requirement.required.subject(), context, implementing)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let application = values
-                .substitute_contextual_self_in_application(
-                    requirement.required.trait_application(),
-                    context,
-                    implementing,
-                )
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let subject = normalizer.normalize_type(subject)?;
-            let application = normalizer.normalize_trait_application(application)?;
-
-            let selection = self.implementation_selection_with_constraint_evidence(
-                ImplementationRequirementKey::new(subject, application),
-                &promised,
-                cancellation,
-            )?;
-
-            if let ImplementationSelection::Selected(instance) = selection.value() {
-                implementations.push(*instance);
-            }
-        }
-
-        Ok(implementations)
-    }
-
-    /// Returns the instance of an implementation that a package states for a constraint.
-    pub(in crate::compilation) fn stated_implementation_instance(
-        &self,
-        implementation: ImplementationSymbolId,
-        nested: &[SatisfiedConstraint],
-        requirement: ImplementationRequirementKey,
-        cancellation: &CancellationToken,
-    ) -> Result<ImplementationInstanceId, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let context = self.binding_context(cancellation)?;
-        let participating = self.implementation_headers_with(implementation, cancellation)?;
-
-        let imported = match &participating {
-            Some(_) => None,
-            None => {
-                let key = context
-                    .symbol_key(implementation.into_any())
-                    .map_err(binding_query_error)?
-                    .expect("an imported implementation has a key");
-
-                self.imported_implementation_header(&context, key, implementation)?
-            }
-        };
-
-        let header = imported
-            .as_ref()
-            .or_else(|| participating.as_ref()?.value().header(implementation))
-            .unwrap_or_else(|| panic!("a stated implementation has a header: {implementation:?}"));
-
-        let substitution = self
-            .match_implementation_header(header, requirement.subject(), requirement.trait_application(), cancellation)?
-            .unwrap_or_else(|| {
-                panic!("a stated implementation fits its constraint: {implementation:?}, {requirement:?}")
-            });
-
-        // The nested choices are shared.
-        let substitution = values
-            .intern_generic_substitution(
-                values
-                    .generic_substitution_data(substitution)
-                    .clone()
-                    .with_choices(nested.iter().cloned()),
-            )
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        values
-            .intern_implementation_instance(ImplementationInstanceData::new(implementation, substitution))
-            .map_err(FactQueryError::SemanticValueStore)
     }
 }
 

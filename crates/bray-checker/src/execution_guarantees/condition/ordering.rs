@@ -131,10 +131,10 @@ impl ExecutionConditionKind {
                 .cmp(other_predicate)
                 .then_with(|| compare_operands(operands, other_operands, child)),
             (
-                C::Call(callable, implementation, witnesses, operands, returned),
-                C::Call(other_callable, other_implementation, other_witnesses, other_operands, other_returned),
-            ) => (callable, implementation, witnesses)
-                .cmp(&(other_callable, other_implementation, other_witnesses))
+                C::Call(callable, implementation, operands, returned),
+                C::Call(other_callable, other_implementation, other_operands, other_returned),
+            ) => (callable, implementation)
+                .cmp(&(other_callable, other_implementation))
                 .then_with(|| compare_operands(operands, other_operands, child))
                 .then_with(|| returned.cmp(other_returned)),
             (C::Projection(field, value), C::Projection(other_field, other_value)) => {

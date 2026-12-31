@@ -401,8 +401,7 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteStaticRealization, CodegenPreparationError> {
-        let (instance, specialization, witnesses) =
-            self.concrete_codegen_static_selection(owner, reference, cancellation)?;
+        let (instance, specialization) = self.concrete_codegen_static_selection(owner, reference, cancellation)?;
 
         let declaration = instance.template().declaration();
         let template = self.static_instance_template(declaration)?;
@@ -450,7 +449,6 @@ impl Compilation {
             initializer_template,
             instance.clone(),
             specialization,
-            &witnesses,
             owner.key().target().clone(),
         );
 

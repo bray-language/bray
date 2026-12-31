@@ -396,6 +396,20 @@ impl<I: SemanticIds> CheckedTemplate<I> {
         self
     }
 
+    /// Replaces the operations for which `replace` returns another one of the same type.
+    pub fn with_operations<E>(
+        mut self,
+        mut replace: impl FnMut(&CheckedTemplateOperation<I>) -> Result<Option<CheckedTemplateOperation<I>>, E>,
+    ) -> Result<Self, E> {
+        for index in 0..self.nodes.len() {
+            if let Some(operation) = replace(&self.nodes[index].operation)? {
+                Arc::make_mut(&mut self.nodes)[index].operation = operation;
+            }
+        }
+
+        Ok(self)
+    }
+
     /// Returns whether the code of this template has variables in memory or uses the memory of its caller.
     pub fn uses_memory(&self) -> bool {
         self.nodes()

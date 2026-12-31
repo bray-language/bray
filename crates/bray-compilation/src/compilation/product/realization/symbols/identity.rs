@@ -1,5 +1,7 @@
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::product::realization::names::{binary_symbol_name, generated_instance_symbol_name};
+use crate::compilation::product::realization::names::{
+    binary_symbol_name, generated_instance_symbol_name, generated_symbol_name,
+};
 use crate::compilation::product::realization::support::source_backed_symbol_key;
 use crate::compilation::product::specialization::ConcreteCodegenInstance;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -9,7 +11,7 @@ use crate::fact::FactQueryError;
 use bray_base::StableDigestHasher;
 use bray_binder::BindingQueryContext;
 use bray_codegen::{CodegenLinkage, CodegenTarget};
-use bray_ir::MirUnitKey;
+use bray_ir::{MirExecutableTemplateId, MirUnitKey};
 use bray_runtime_interface::BinarySymbolName;
 use bray_symbols::{AnySymbolId, PackageIdentity, SymbolKey};
 use std::hash::{Hash, Hasher};
@@ -73,11 +75,30 @@ impl Compilation {
             return binary_symbol_name(target, linkage, "default", hasher.finalize());
         }
 
-        let Some(callable) = realization.callable_instance() else {
-            return generated_instance_symbol_name(target, linkage, realization.key());
-        };
-
         let binding_context = self.binding_context(cancellation)?;
+
+        let Some(callable) = realization.callable_instance() else {
+            let executable = match realization.key().template() {
+                MirUnitKey::ImportedExecutable(executable) => executable,
+                // The key of a source definition has numbers of this product.
+                MirUnitKey::Bound(_) => {
+                    return generated_symbol_name(target, linkage, "instance", &(product, realization.key()));
+                }
+                _ => return generated_instance_symbol_name(target, linkage, realization.key()),
+            };
+
+            // The number of an imported symbol only means something in this compilation, and the linker merges equal names.
+            let owner = self.portable_codegen_symbol_key(&binding_context, executable.owner())?;
+            let mut hasher = StableDigestHasher::new();
+
+            hasher.write(b"bray.codegen-imported-symbol");
+            owner.hash(&mut hasher);
+            executable.template().hash(&mut hasher);
+
+            hash_specialization(realization, &mut hasher);
+
+            return binary_symbol_name(target, linkage, "instance", hasher.finalize());
+        };
 
         let definition = self.portable_codegen_symbol_key(&binding_context, callable.definition().symbol())?;
 
@@ -112,7 +133,8 @@ impl Compilation {
                     )
                     .into()
                 }),
-            MirUnitKey::ImportedExecutable(provider) => {
+            // A lambda in a default belongs to the provider of the default, but isn't the provider.
+            MirUnitKey::ImportedExecutable(provider) if provider.template() == MirExecutableTemplateId::ROOT => {
                 let binding_context = self.binding_context(cancellation)?;
                 let provider = provider.owner();
 
@@ -123,6 +145,7 @@ impl Compilation {
             }
             MirUnitKey::ExternalRuntimeDefault(provider) => Ok(Some(*provider)),
             MirUnitKey::Bound(_)
+            | MirUnitKey::ImportedExecutable(_)
             | MirUnitKey::ExecutableHost(_)
             | MirUnitKey::Predicate(_)
             | MirUnitKey::GeneratedLifecycle(_)
@@ -162,7 +185,6 @@ impl Compilation {
 
 fn hash_specialization(realization: &ConcreteCodegenInstance, hasher: &mut StableDigestHasher) {
     realization.key().specialization().hash(hasher);
-    realization.key().witnesses().hash(hasher);
     realization.key().contextual_self_witness().hash(hasher);
     realization.key().runs_entry_checks().hash(hasher);
     realization.key().completes_directly().hash(hasher);

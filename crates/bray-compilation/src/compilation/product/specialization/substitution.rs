@@ -1,6 +1,5 @@
 use bray_symbols::{
-    ConstantTermId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, NamedTypeSymbolId,
-    StructSymbolId, TypeId,
+    ConstantTermId, GenericSubstitutionId, ImplementationInstanceId, NamedTypeSymbolId, StructSymbolId, TypeId,
 };
 
 use crate::compilation::CodegenPreparationError;
@@ -59,27 +58,6 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(realized)
-    }
-
-    pub(in crate::compilation::product) fn realize_codegen_requirement(
-        &self,
-        requirement: ImplementationRequirementKey,
-    ) -> Result<ImplementationRequirementKey, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-
-        let (isize, usize) = self.codegen_target_integer_types()?;
-
-        let subject = values
-            .realize_target_integers(values.type_data(requirement.subject()), isize, usize)
-            .and_then(|realized| values.intern_type(realized))
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let application = values
-            .realize_target_integers(values.trait_application_data(requirement.trait_application()), isize, usize)
-            .and_then(|realized| values.intern_trait_application(realized))
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        Ok(ImplementationRequirementKey::new(subject, application))
     }
 
     fn codegen_target_integer_types(&self) -> Result<(TypeId, TypeId), CodegenPreparationError> {

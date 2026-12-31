@@ -167,7 +167,7 @@ impl<'body> CalleeBodies<'body> {
         }
 
         let arguments = match call.kind() {
-            ExecutionConditionKind::Call(_, _, _, arguments, _) | ExecutionConditionKind::Predicate(_, arguments) => {
+            ExecutionConditionKind::Call(_, _, arguments, _) | ExecutionConditionKind::Predicate(_, arguments) => {
                 &arguments[..]
             }
             ExecutionConditionKind::Input(_) => &[],

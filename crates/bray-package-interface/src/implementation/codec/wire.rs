@@ -20,6 +20,7 @@ pub(super) fn write_arguments(encoder: &mut WireEncoder, arguments: &[Implementa
         encoder.write_u8(match argument.kind() {
             ImplementationSpecializationArgumentKind::Type => 0,
             ImplementationSpecializationArgumentKind::Constant => 1,
+            ImplementationSpecializationArgumentKind::Choices => 2,
         });
 
         encoder.write_bytes(&argument.identity());
@@ -53,6 +54,7 @@ pub(super) fn read_arguments(
         {
             0 => ImplementationSpecializationArgumentKind::Type,
             1 => ImplementationSpecializationArgumentKind::Constant,
+            2 => ImplementationSpecializationArgumentKind::Choices,
             actual => {
                 return Err(invalid_discriminant(
                     InterfaceValidationField::SpecializationArgumentKind,

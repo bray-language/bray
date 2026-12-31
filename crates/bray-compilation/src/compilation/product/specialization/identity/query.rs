@@ -11,20 +11,24 @@ impl Compilation {
     ) -> Result<CodegenSpecialization, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
 
-        let substitution = values.generic_substitution_data(substitution);
+        let data = values.generic_substitution_data(substitution);
 
-        if substitution.bindings().is_empty() {
+        if data.bindings().is_empty() && data.choices().is_empty() {
             return Ok(CodegenSpecialization::NonGeneric);
         }
 
-        let binding_context = self.binding_context(&self.state.cancellation)?;
+        self.state.codegen_selections.specialization(substitution, || {
+            let binding_context = self.binding_context(&self.state.cancellation)?;
+            let choices = StructuralValueEncoder::choices_key(values, &binding_context, substitution)?;
 
-        let arguments = substitution
-            .bindings()
-            .iter()
-            .map(|binding| StructuralValueEncoder::argument_key(values, &binding_context, binding.argument()))
-            .collect::<Result<Vec<_>, _>>()?;
+            let arguments = data
+                .bindings()
+                .iter()
+                .map(|binding| StructuralValueEncoder::argument_key(values, &binding_context, binding.argument()))
+                .chain(choices.map(Ok))
+                .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(CodegenSpecialization::generic(arguments))
+            Ok(CodegenSpecialization::generic(arguments))
+        })
     }
 }

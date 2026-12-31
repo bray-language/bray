@@ -172,7 +172,12 @@ impl Compilation {
         Ok(passed.0.remove(&code).map(|calls| {
             calls
                 .into_iter()
-                .map(|((constraint, member), changes)| ConstraintCall { constraint, member, inputs: changes.stated() })
+                .map(|((constraint, member), changes)| ConstraintCall {
+                    subject: constraint.subject(),
+                    trait_application: constraint.trait_application(),
+                    member,
+                    inputs: changes.stated(),
+                })
                 .collect()
         }))
     }
@@ -347,7 +352,11 @@ impl Compilation {
         Ok(calls.map(|calls| {
             calls
                 .iter()
-                .map(|call| ((call.constraint, call.member), InputChanges::new(&call.inputs)))
+                .map(|call| {
+                    let constraint = ImplementationRequirementKey::new(call.subject, call.trait_application);
+
+                    ((constraint, call.member), InputChanges::new(&call.inputs))
+                })
                 .collect()
         }))
     }

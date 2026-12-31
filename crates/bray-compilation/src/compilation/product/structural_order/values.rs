@@ -22,7 +22,15 @@ impl OrderEncoder<'_, '_> {
             .map(|binding| self.value(&binding.argument()))
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(sequence(arguments))
+        // Another package can select a different implementation, so the key states every choice.
+        let choices = self
+            .compilation
+            .stated_choices(id, None, &self.compilation.state.cancellation)?
+            .iter()
+            .map(|choice| self.value(&choice.without_own_marks()))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(sequence([sequence(arguments), sequence(choices)]))
     }
 
     pub(super) fn implementation(&self, id: ImplementationInstanceId) -> Result<OrderKey, CodegenPreparationError> {

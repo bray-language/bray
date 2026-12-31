@@ -1,12 +1,12 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ExternalDeclarationIdentity,
-    ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
-    ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
-    SymbolKeyData, SymbolQueryRequest, TraitApplicationData, TraitCallableFulfillmentSymbolId,
-    TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery,
-    TraitTypeMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstraintReference,
+    ExternalDeclarationIdentity, ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData,
+    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey,
+    ImplementationSymbolId, SatisfiedConstraint, SymbolKeyData, SymbolQueryRequest, TraitApplicationData,
+    TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeFulfillmentSymbolId,
+    TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -475,8 +475,7 @@ pub(in crate::compilation) fn instantiate_fulfillment(
     member_substitution: GenericSubstitutionId,
 ) -> Result<GenericSubstitutionId, FactQueryError> {
     let values = binding_context.semantic_values();
-    let member = member_substitution;
-    let member_substitution = values.generic_substitution_data(member);
+    let member_substitution = values.generic_substitution_data(member_substitution);
     let selected_substitution = values.generic_substitution_data(substitution);
 
     let member_parameters = binding_context
@@ -519,18 +518,26 @@ pub(in crate::compilation) fn instantiate_fulfillment(
 
     let fulfillment = super::super::substitution::substitution_for_owner(values, selected, [substitution, own])?;
 
-    let choices =
-        binding_context
-            .compilation()
-            .fulfillment_choices(member, fulfillment, binding_context.cancellation())?;
+    let member_owner = member_substitution.owner();
 
-    if choices.is_empty() {
+    // An implementation states the constraints of the member in the order of the trait. The nested choices are shared.
+    let mut choices = member_substitution
+        .choices()
+        .iter()
+        .filter(|choice| choice.constraint().declaration() == member_owner)
+        .map(|choice| {
+            SatisfiedConstraint::new(
+                ConstraintReference::new(selected_substitution.owner(), choice.constraint().position()),
+                choice.choice().clone(),
+            )
+        })
+        .peekable();
+
+    if choices.peek().is_none() {
         return Ok(fulfillment);
     }
 
     let data = values.generic_substitution_data(fulfillment);
-
-    // The nested choices are shared.
     let choices = data.choices().iter().cloned().chain(choices).collect::<Vec<_>>();
 
     values

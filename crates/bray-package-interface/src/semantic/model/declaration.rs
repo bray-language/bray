@@ -423,7 +423,7 @@ pub struct ImplementationRecord<I: SemanticIds = SymbolIds> {
     pub(crate) implementation: I::Symbol<ImplementationSymbolId>,
     pub(crate) subject: I::Ty,
     pub(crate) trait_application: Option<I::TraitApplication>,
-    pub(crate) trait_conditions: Arc<[I::ImplementationInstance]>,
+    pub(crate) trait_self: Option<I::Substitution>,
 }
 
 /// A `ImplementationRecord` with artifact-local identities.
@@ -440,17 +440,14 @@ impl<I: SemanticIds> ImplementationRecord<I> {
             implementation,
             subject,
             trait_application,
-            trait_conditions: Arc::default(),
+            trait_self: None,
         }
     }
 
-    /// Returns this record with the implementations that satisfy what the trait asks of the subject type.
+    /// Returns this record with what the `Self` of the trait stands for. A trait without constraints of its own needs none.
     #[must_use]
-    pub fn with_trait_conditions(
-        mut self,
-        implementations: impl IntoIterator<Item = I::ImplementationInstance>,
-    ) -> Self {
-        self.trait_conditions = implementations.into_iter().collect();
+    pub fn with_trait_self(mut self, trait_self: Option<I::Substitution>) -> Self {
+        self.trait_self = trait_self;
 
         self
     }

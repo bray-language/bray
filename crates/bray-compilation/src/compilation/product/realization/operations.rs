@@ -335,7 +335,7 @@ impl Compilation {
                     )
                 })?;
 
-                self.concrete_codegen_anonymous_callable(owner, unit, callable_type)?
+                ConcreteCodegenInstance::anonymous_callable(owner, unit, callable_type)
             }
             MirHelperReference::DeclaredCallable(_) | MirHelperReference::TraitViewEntry(_) => {
                 let (selection, default) = match &concrete_reference {

@@ -5,7 +5,7 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{InterfaceConditionalOverlap, InterfaceImplementationRecord};
 use bray_symbols::{
-    AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery, ImplementationSymbolId,
+    AnySymbolId, ConstantDefinitionState, ConstraintReference, ImplementationCoherenceQuery, ImplementationSymbolId,
     PredicateDefinitionState, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKey, SymbolKind,
     SymbolQueryRequest,
 };
@@ -48,17 +48,23 @@ pub(super) fn implementation_semantics(
             .map(|application| export.trait_application_id(application))
             .transpose()?;
 
-        let trait_conditions = binder
+        // Other packages know the rest from the implementation.
+        let trait_self = binder
             .compilation()
-            .trait_condition_implementations(implementation, &binder.compilation().state.cancellation)
+            .implemented_trait_self(implementation, &binder.compilation().state.cancellation)
             .map_err(super::super::fact_query_export_error)?
-            .into_iter()
-            .map(|condition| export.implementation_instance_id(condition))
-            .collect::<Result<Vec<_>, _>>()?;
+            .filter(|trait_self| {
+                let data = binder.semantic_values().generic_substitution_data(*trait_self);
+                let itself = ConstraintReference::of_trait_self(data.owner());
+
+                data.choices().iter().any(|choice| *choice.constraint() != itself)
+            })
+            .map(|trait_self| export.substitution_id(trait_self))
+            .transpose()?;
 
         implementations.push(
             InterfaceImplementationRecord::new(export.symbol_reference(symbol)?, subject, trait_application)
-                .with_trait_conditions(trait_conditions),
+                .with_trait_self(trait_self),
         );
     }
 

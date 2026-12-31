@@ -47,7 +47,6 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         &self,
         callable: bray_symbols::CallableInstanceData,
         implementation: Option<bray_symbols::CallImplementation>,
-        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
     /// Returns what a call of a trait member, or of a default value of one, reads from the table of a trait view.
@@ -58,7 +57,6 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         provider: bray_symbols::DefaultValueProvider,
         substitution: bray_symbols::GenericSubstitutionId,
         implementation: Option<bray_symbols::CallImplementation>,
-        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
     /// Resolves an indexed slice's already-checked nullable bound parameter type.
@@ -74,7 +72,6 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         callable: AnySymbolId,
         substitution: GenericSubstitutionId,
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        implementation_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
 }
@@ -496,7 +493,6 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 state_inputs,
                 memory: _,
                 dispatch,
-                implementation_witnesses,
             } => {
                 let mut inputs = Vec::with_capacity(arguments.len());
 
@@ -535,13 +531,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     states
                 });
 
-                let call = self.context.predicate_call(
-                    *callable,
-                    *substitution,
-                    dispatch.as_ref(),
-                    implementation_witnesses,
-                    inputs,
-                )?;
+                let call = self
+                    .context
+                    .predicate_call(*callable, *substitution, dispatch.as_ref(), inputs)?;
 
                 let result = self.call(block, call)?;
 

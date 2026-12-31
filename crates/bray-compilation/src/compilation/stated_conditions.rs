@@ -1,22 +1,25 @@
 //! The type conditions that the generic declarations around a unit state.
 
 use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::BoundUnitKey;
+use bray_checker::GenericConstraintScope;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest,
-    TypeCondition, TypeId,
+    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId,
+    GenericTypeConstraintsQuery, SymbolQueryRequest, TypeCondition, TypeId,
 };
 
 use super::Compilation;
 use super::binder::{binding_query_error, symbol_ancestry};
-use super::generic_constraint::enclosing_header_type_constraints;
+use super::generic_constraint::{enclosing_header_type_constraints, generic_constraint_scope};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the type conditions that the generic declarations around a unit and some static guards state. A condition
-    /// about a type holds for every type that they state is equal to it.
+    /// about a type holds for every type that they state is equal to it. A type in the constraints of
+    /// a declaration can't rely on any of them.
     pub(in crate::compilation) fn stated_type_conditions(
         &self,
-        key: &bray_bound_tree::BoundUnitKey,
+        key: &BoundUnitKey,
         guards: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
@@ -25,7 +28,7 @@ impl Compilation {
             .symbol_for_key(key.declared_owner())
             .expect("a unit belongs to a declaration");
 
-        self.type_conditions_with(own, guards, cancellation)
+        self.type_conditions_with(own, Some(key), guards, cancellation)
     }
 
     /// Returns the type conditions that a declaration and the generic declarations around it state.
@@ -34,12 +37,13 @@ impl Compilation {
         own: AnySymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
-        self.type_conditions_with(own, &[], cancellation)
+        self.type_conditions_with(own, None, &[], cancellation)
     }
 
     fn type_conditions_with(
         &self,
         own: AnySymbolId,
+        unit: Option<&BoundUnitKey>,
         guards: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
@@ -51,11 +55,32 @@ impl Compilation {
         let mut stated = guards.to_vec();
 
         for owner in symbol_ancestry(symbols, own).into_iter().filter_map(GenericOwnerId::try_new) {
-            let constraints = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
-                .map_err(binding_query_error)?;
+            let scope = match unit {
+                Some(unit) => *generic_constraint_scope(&context, unit, owner)?.value(),
+                None => GenericConstraintScope::Complete,
+            };
 
-            stated.extend(constraints.value().constraints().iter().map(|constraint| constraint.kind()));
+            let kinds = |constraints: &[CheckedConstraint]| {
+                constraints.iter().map(|constraint| constraint.kind()).collect::<Vec<_>>()
+            };
+
+            match scope {
+                GenericConstraintScope::Complete => {
+                    let constraints = context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+                        .map_err(binding_query_error)?;
+
+                    stated.extend(kinds(constraints.value().constraints()));
+                }
+                GenericConstraintScope::TypeHeader => {
+                    let constraints = context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(owner))
+                        .map_err(binding_query_error)?;
+
+                    stated.extend(kinds(constraints.value().constraints()));
+                }
+                GenericConstraintScope::Unavailable => {}
+            }
         }
 
         stated.extend(enclosing_header_type_constraints(&context, own)?);

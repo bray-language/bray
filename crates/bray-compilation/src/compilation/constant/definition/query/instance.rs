@@ -129,10 +129,7 @@ impl Compilation {
             }
         };
 
-        let selected_implementation = instance.selected_implementation();
-
-        let resolver = CompilationConstantTemplateResolver::new(self, cancellation)
-            .with_implementation_witnesses(selected_implementation.as_slice());
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
         let (template_diagnostics, evaluated) = match self.constant_template_key(instance.definition())? {
             Some(key) => {
@@ -140,9 +137,7 @@ impl Compilation {
                 let syntax = key.source();
                 let span = syntax.span();
 
-                let context = self
-                    .checker_context_for(&key, cancellation)?
-                    .with_implementation_witnesses(selected_implementation);
+                let context = self.checker_context_for(&key, cancellation)?;
 
                 let evaluated = match template.value() {
                     Some(built) => Some(checker_result(evaluate_constant_definition_template(
@@ -176,9 +171,7 @@ impl Compilation {
                     .as_ref()
                     .ok_or_else(|| missing_template(instance.definition()))?;
 
-                let context = self
-                    .checker_context(cancellation)?
-                    .with_implementation_witnesses(selected_implementation);
+                let context = self.checker_context(cancellation)?;
 
                 let span = self
                     .dependency_interface_input(address.interface())

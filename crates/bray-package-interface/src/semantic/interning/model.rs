@@ -167,7 +167,7 @@ pub struct ImportedImplementation {
     pub(super) implementation: ImplementationSymbolId,
     pub(super) subject: ImplementationSubject,
     pub(super) trait_application: Option<TraitApplicationId>,
-    pub(super) trait_conditions: Arc<[ImplementationInstanceId]>,
+    pub(super) trait_self: Option<GenericSubstitutionId>,
     pub(super) generic: GenericDeclarationTemplate,
     pub(super) target_dependencies: Arc<[bray_symbols::TargetDependency]>,
 }
@@ -188,9 +188,9 @@ impl ImportedImplementation {
         self.trait_application
     }
 
-    /// Returns the implementations that satisfy what the trait asks of the subject type.
-    pub fn trait_conditions(&self) -> &[ImplementationInstanceId] {
-        &self.trait_conditions
+    /// Returns what the `Self` of the implemented trait stands for, with what satisfies the constraints of the trait.
+    pub const fn trait_self(&self) -> Option<GenericSubstitutionId> {
+        self.trait_self
     }
 
     /// Returns the generic parameters and constraints that the implementation declares.

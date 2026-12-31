@@ -4,8 +4,8 @@ use std::sync::{
 };
 
 use crate::{
-    GenericArgument, GenericOwnerId, GenericParameterSymbolId, NamedTypeSymbolId, SemanticReference, SemanticValue,
-    SymbolGraph,
+    ConstraintChoice, ConstraintReference, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
+    NamedTypeSymbolId, SatisfiedConstraint, SemanticReference, SemanticValue, SymbolGraph,
 };
 
 use super::{
@@ -354,6 +354,11 @@ impl SemanticValueStore {
         self.tables.types.contents(self.id, ty).is_normal()
     }
 
+    /// Returns whether [normalization](Self::type_is_normal) leaves all arguments as they are.
+    pub fn substitution_is_normal(&self, id: GenericSubstitutionId) -> bool {
+        self.tables.substitutions.contents(self.id, id).is_normal()
+    }
+
     /// Returns whether a generic substitution can change a value.
     pub fn is_generic(&self, reference: SemanticReference) -> bool {
         self.contents().reference(reference).is_generic()
@@ -379,6 +384,36 @@ impl SemanticValueStore {
     /// Returns immutable data for a trait application issued by this store.
     pub fn trait_application_data(&self, id: TraitApplicationId) -> &TraitApplicationData {
         self.tables.trait_applications.get(self.id, id)
+    }
+
+    /// Returns what satisfies the requirement that a trait application belongs to, if the requirement states it.
+    pub fn stated_choice(&self, application: TraitApplicationId) -> Option<&ConstraintChoice> {
+        let substitution = self.generic_substitution_data(self.trait_application_data(application).substitution());
+
+        substitution.choice(&ConstraintReference::of_trait_self(substitution.owner()))
+    }
+
+    /// Returns a trait application that states `choice` for the requirement that it belongs to, or nothing.
+    pub fn with_stated_choice(
+        &self,
+        application: TraitApplicationId,
+        choice: Option<ConstraintChoice>,
+    ) -> Result<TraitApplicationId, SemanticValueStoreError> {
+        let data = self.trait_application_data(application);
+        let substitution = self.generic_substitution_data(data.substitution());
+        let constraint = ConstraintReference::of_trait_self(substitution.owner());
+
+        // The nested choices are shared.
+        let choices = substitution
+            .choices()
+            .iter()
+            .filter(|stated| *stated.constraint() != constraint)
+            .cloned()
+            .chain(choice.map(|choice| SatisfiedConstraint::new(constraint, choice)));
+
+        let substitution = self.intern_generic_substitution(substitution.clone().with_choices(choices))?;
+
+        self.intern_trait_application(TraitApplicationData::new(data.definition(), substitution))
     }
 
     /// Interns one canonical substituted callable definition.
@@ -906,7 +941,6 @@ mod tests {
                 .intern_constant_term(ConstantTermData::Call {
                     callable,
                     implementation: None,
-                    implementation_witnesses: [].into(),
                     arguments: [].into(),
                 })
                 .expect("fixture constant term must be interned");

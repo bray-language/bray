@@ -30,6 +30,6 @@ pub struct ConstantCode<I: SemanticIds = SymbolIds> {
     pub ty: I::Ty,
     /// The generic arguments of the declaration around the code.
     pub substitution: I::Substitution,
-    /// What `Self` stands for in the code of a trait.
-    pub subject: Option<I::Ty>,
+    /// What `Self` stands for in the code of a trait, with what satisfies the constraints of the trait.
+    pub trait_self: Option<I::Substitution>,
 }

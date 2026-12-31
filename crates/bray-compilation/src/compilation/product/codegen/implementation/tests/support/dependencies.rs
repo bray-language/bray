@@ -324,7 +324,6 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             PackageImplementationSpecializationKey::new(
                 ImplementationExternalSymbolIdentity::new(owner_symbol.key()),
                 [],
-                [],
                 bundle.implementation_configuration().clone(),
                 CURRENT_TEMPLATE_SCHEMA_REVISION,
                 bundle.surface().dependencies().iter().cloned(),

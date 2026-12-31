@@ -81,8 +81,6 @@ pub(in crate::compilation) fn published_specialization_key(
         return None;
     }
 
-    let witnesses = instance.witnesses().iter().map(published_witness).collect::<Option<Vec<_>>>()?;
-
     let contextual_self = match instance.contextual_self_witness() {
         Some(witness) => Some(published_witness(witness)?),
         None => None,
@@ -92,7 +90,6 @@ pub(in crate::compilation) fn published_specialization_key(
         PackageImplementationSpecializationKey::new(
             ImplementationExternalSymbolIdentity::new(declaration),
             published_arguments(instance.specialization()),
-            witnesses,
             // The key outlives the implementation that it comes from.
             configuration.clone(),
             CURRENT_TEMPLATE_SCHEMA_REVISION,
@@ -122,6 +119,7 @@ fn published_arguments(
             CodegenGenericArgument::Constant(identity) => {
                 (ImplementationSpecializationArgumentKind::Constant, identity)
             }
+            CodegenGenericArgument::Choices(identity) => (ImplementationSpecializationArgumentKind::Choices, identity),
         };
 
         ImplementationSpecializationArgument::new(kind, identity.digest())

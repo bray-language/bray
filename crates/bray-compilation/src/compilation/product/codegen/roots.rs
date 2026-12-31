@@ -179,10 +179,8 @@ impl Compilation {
                 continue;
             }
 
-            let (callable, witnesses) =
-                self.product_root_callable(symbol, definition, &binding_context, cancellation)?;
-
-            let callable = self.concrete_codegen_callable(callable, witnesses, cancellation)?;
+            let callable = self.product_root_callable(symbol, definition, &binding_context, cancellation)?;
+            let callable = self.concrete_codegen_callable(callable, cancellation)?;
 
             if semantic.kind() == ProductKind::Library {
                 roots.extend(
@@ -286,7 +284,7 @@ impl Compilation {
         let definition = CallableDefinitionId::try_new(symbol).expect("a function is callable");
         let substitution = empty_substitution(self.semantic_value_store()?, symbol)?;
         let caller = CallableInstanceData::new(definition, substitution);
-        let caller = self.concrete_codegen_callable(caller, [], cancellation)?;
+        let caller = self.concrete_codegen_callable(caller, cancellation)?;
         let mir = self.codegen_body_mir(caller.key(), cancellation)?;
 
         Ok(self
@@ -321,7 +319,7 @@ impl Compilation {
 
         let substitution = empty_substitution(binding_context.semantic_values(), AnySymbolId::Static(declaration))?;
 
-        let (witnesses, diagnostics) = self.static_instance_witnesses(
+        let diagnostics = self.static_instance_diagnostics(
             declaration,
             substitution,
             cancellation,
@@ -333,21 +331,15 @@ impl Compilation {
             return Err(super::super::super::CodegenPreparationError::Diagnostics(diagnostics).into());
         }
 
-        let instance = bray_symbols::StaticInstanceKey::new(
-            declaration,
-            substitution,
-            witnesses.iter().copied(),
-            target.profile().identity().clone(),
-        );
+        let instance =
+            bray_symbols::StaticInstanceKey::new(declaration, substitution, target.profile().identity().clone());
 
-        let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
         let specialization = self.codegen_specialization(substitution)?;
 
         Ok(Some(ConcreteCodegenInstance::static_initializer(
             MirUnitKey::Bound(initializer),
             instance,
             specialization,
-            &witnesses,
             self.mir_target(),
         )))
     }
@@ -370,7 +362,7 @@ impl Compilation {
         definition: CallableDefinitionId,
         binding_context: &CompilationBindingContext<'_>,
         cancellation: &CancellationToken,
-    ) -> Result<(CallableInstanceData, Vec<bray_symbols::ImplementationInstanceId>), NativeProductPlanningError> {
+    ) -> Result<CallableInstanceData, NativeProductPlanningError> {
         let Some(implementation) = binding_context
             .symbols()
             .containing_symbol(symbol)
@@ -378,7 +370,7 @@ impl Compilation {
         else {
             let substitution = empty_substitution(self.semantic_value_store()?, symbol)?;
 
-            return Ok((CallableInstanceData::new(definition, substitution), Vec::new()));
+            return Ok(CallableInstanceData::new(definition, substitution));
         };
 
         if matches!(implementation, ImplementationSymbolId::Inherent(_)) {
@@ -389,7 +381,7 @@ impl Compilation {
             let callable =
                 super::super::super::implementation::callable_instance(values, symbol, [implementation_substitution])?;
 
-            return Ok((callable, Vec::new()));
+            return Ok(callable);
         }
 
         let headers = self.implementation_headers_with(implementation, cancellation)?;
@@ -410,21 +402,12 @@ impl Compilation {
 
         let implementation_substitution = empty_substitution(values, implementation.into_any())?;
 
-        let callable = super::super::super::implementation::callable_instance(
+        super::super::super::implementation::callable_instance(
             values,
             symbol,
             [application.substitution(), implementation_substitution],
         )
-        .map_err(NativeProductPlanningError::from)?;
-
-        let witness = values
-            .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
-                implementation,
-                implementation_substitution,
-            ))
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        Ok((callable, vec![witness]))
+        .map_err(NativeProductPlanningError::from)
     }
 }
 

@@ -183,12 +183,6 @@ pub(in crate::implementation) fn encode_specialization_key(
 ) {
     write_external_key(encoder, key.declaration().key());
     write_arguments(encoder, key.substitution());
-    encoder.write_count(key.witnesses().len());
-
-    for witness in key.witnesses() {
-        write_witness(encoder, witness);
-    }
-
     encoder.write_u8(u8::from(key.contextual_self().is_some()));
 
     if let Some(witness) = key.contextual_self() {
@@ -213,28 +207,6 @@ pub(in crate::implementation) fn decode_specialization_key(
     let declaration = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
 
     let substitution = read_arguments(reader, &mut budget)?;
-
-    let witness_count = reader
-        .read_number()
-        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
-
-    limits.check(InterfaceLimit::RecordCount, u64::from(witness_count))?;
-
-    let witness_count = host_size(InterfaceValidationField::RecordCount, witness_count)?;
-
-    let mut witnesses = budget.allocate_items_with_minimum(
-        reader,
-        InterfaceValidationContext::Artifact,
-        InterfaceValidationField::Reference,
-        witness_count,
-        3,
-    )?;
-
-    for _ in 0..witness_count {
-        witnesses.push(read_witness(reader, &mut budget)?);
-    }
-
-    check_strictly_increasing(InterfaceValidationField::Reference, &witnesses)?;
 
     let contextual_self = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Reference))? {
         0 => None,
@@ -279,7 +251,6 @@ pub(in crate::implementation) fn decode_specialization_key(
     Ok(PackageImplementationSpecializationKey::new(
         declaration,
         substitution,
-        witnesses,
         configuration,
         template_schema_revision,
         dependencies,
@@ -359,7 +330,6 @@ mod tests {
         PackageImplementationSpecializationKey::new(
             witness(0).definition().clone(),
             [],
-            [witness(1)],
             bundle.implementation_configuration().clone(),
             CURRENT_TEMPLATE_SCHEMA_REVISION,
             [],

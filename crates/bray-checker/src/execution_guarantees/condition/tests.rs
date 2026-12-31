@@ -204,8 +204,8 @@ fn arithmetic_and_const_calls_read_the_same_current_scalar_value() {
         }
 
         assert_eq!(
-            ExecutionCondition::call(callable, None, [], vec![observed], None),
-            ExecutionCondition::call(callable, None, [], vec![value.clone()], None)
+            ExecutionCondition::call(callable, None, vec![observed], None),
+            ExecutionCondition::call(callable, None, vec![value.clone()], None)
         );
     }
 }

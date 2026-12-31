@@ -56,7 +56,7 @@ impl ExecutionCondition {
             value = parent;
         }
 
-        matches!(value.kind(), K::Call(_, _, _, _, Some(returned)) if returned.is_reference)
+        matches!(value.kind(), K::Call(_, _, _, Some(returned)) if returned.is_reference)
     }
 
     pub(crate) fn project(self, projection: bray_bound_tree::StorageProjection) -> Self {

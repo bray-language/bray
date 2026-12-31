@@ -11,7 +11,11 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the type that `Self` stands for inside a struct, a union or an implementation. Any other type is itself.
-    pub(super) fn self_subject(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<TypeId, FactQueryError> {
+    pub(in crate::compilation) fn self_subject(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeId, FactQueryError> {
         match self.semantic_value_store()?.type_data(ty) {
             TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
                 open_named_type(&self.binding_context(cancellation)?, *definition)

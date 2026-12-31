@@ -9,7 +9,7 @@ use bray_ir::{
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::RuntimeAbiRole;
-use bray_symbols::{AnySymbolId, CallableAbi, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, CallableAbi, SemanticReference, TypeData, TypeId};
 
 use super::{InlineSitePolicy, InliningContext, simplify_concrete_mir};
 
@@ -390,7 +390,8 @@ impl<C: InliningContext> Inliner<'_, C> {
         Ok((!belongs_to_instance).then_some(types))
     }
 
-    /// Returns the concrete type of each type in a body. A body whose constants depend on such types has none.
+    /// Returns the concrete type of each type in a body. A body whose constants depend on what belongs to its instance has
+    /// none, such as a default body of a trait that reads a constant of `Self`.
     fn concrete_types(
         &self,
         instance: &C::Instance,
@@ -402,9 +403,14 @@ impl<C: InliningContext> Inliner<'_, C> {
             types.insert(ty, self.context.concrete_type(instance, ty)?);
         }
 
-        let changed = types.iter().any(|(source, target)| source != target);
+        let values = self.context.semantic_values();
 
-        Ok((!changed || body.referenced_constant_terms().is_empty()).then_some(types))
+        let has_open_constants = body
+            .referenced_constant_terms()
+            .into_keys()
+            .any(|term| values.is_generic(SemanticReference::ConstantTerm(term)));
+
+        Ok((!has_open_constants).then_some(types))
     }
 
     fn inline_body_types(&self, instance: &C::Instance, body: &MirUnit) -> Result<Option<InlineBody>, C::Error> {
