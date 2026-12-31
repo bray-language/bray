@@ -14,6 +14,16 @@ impl SemanticValueStore {
         SubstitutionMap::new(self, &Substitution::Members { types, constants }).ty(&ty)
     }
 
+    /// Replaces types and constants throughout a value. What replaces them stays as it is.
+    pub fn replace_members_in_value<T: SemanticValue<SymbolIds>>(
+        &self,
+        value: &T,
+        types: &std::collections::BTreeMap<crate::TypeId, crate::TypeId>,
+        constants: &std::collections::BTreeMap<crate::ConstantTermId, crate::ConstantTermId>,
+    ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
+        self.substitute_value_data(value, &Substitution::Members { types, constants })
+    }
+
     /// Rewrites type identities throughout a constant term without evaluating it.
     pub fn replace_term_types(
         &self,

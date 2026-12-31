@@ -11,13 +11,14 @@ use bray_package_interface::{
 };
 use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
-    AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
+    AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
     ImplementationRequirementKey, TraitApplicationId, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
 use crate::compilation::Compilation;
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
+use crate::fact::FactQueryError;
 
 use super::context::{CheckedConstantExpression, SemanticExporter};
 
@@ -126,7 +127,7 @@ pub(super) fn checked_constraint_expression(
         .map_err(super::super::fact_query_export_error)?;
 
     let patterns = compilation
-        .patterns_with_cancellation(key, cancellation)
+        .patterns_with_cancellation(key.clone(), cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
     let diagnostics = DiagnosticBag::merged_all([
@@ -173,8 +174,23 @@ pub(super) fn checked_constraint_expression(
         return Err(incomplete(expression.owner()));
     }
 
-    let ConstantForm::Term(term) = checked.into_parts().0 else {
-        return Err(incomplete(expression.owner()));
+    let term = match checked.into_parts().0 {
+        ConstantForm::Term(term) => term,
+        // No term expresses the predicate, so its code runs once the generic arguments are known.
+        ConstantForm::Code(_) => {
+            let code = compilation
+                .constant_code(&key, cancellation)
+                .map_err(super::super::fact_query_export_error)?;
+
+            compilation
+                .semantic_value_store()
+                .and_then(|values| {
+                    values
+                        .intern_constant_term(ConstantTermData::Code(code))
+                        .map_err(FactQueryError::SemanticValueStore)
+                })
+                .map_err(super::super::fact_query_export_error)?
+        }
     };
 
     let ty = semantics

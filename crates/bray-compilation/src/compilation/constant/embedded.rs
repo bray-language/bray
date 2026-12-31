@@ -400,7 +400,7 @@ impl Compilation {
         Ok(self.embedded_constant_evaluation(key, cancellation)?.diagnostics().clone())
     }
 
-    /// Reports the constant expressions in written types that have no value.
+    /// Reports the constant expressions in written types that have no value, and the errors of the lambdas in them.
     pub(in crate::compilation) fn report_constant_values(
         &self,
         occurrences: impl IntoIterator<Item = ConstantExpressionOccurrence>,
@@ -411,6 +411,25 @@ impl Compilation {
             let term = self.valued_embedded_constant_term(&occurrence, cancellation)?;
 
             diagnostics.extend(term.diagnostics().iter().cloned());
+
+            if term.diagnostics().has_errors() {
+                continue;
+            }
+
+            let key = self.embedded_constant_key(&occurrence, cancellation)?;
+
+            let mut pending = self
+                .bound_unit_with_cancellation(key, cancellation)?
+                .value()
+                .nested_units()
+                .to_vec();
+
+            while let Some(key) = pending.pop() {
+                let (lambda, errors) = self.semantic_unit_diagnostic_sources(key, cancellation)?;
+
+                pending.extend(lambda.value().nested_units().iter().cloned());
+                diagnostics.extend(errors.iter().flat_map(DiagnosticBag::iter).cloned());
+            }
         }
 
         Ok(())

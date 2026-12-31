@@ -12,26 +12,74 @@ use super::context::SemanticExporter;
 use super::executable::{executable_template_family, executable_template_unit};
 use crate::compilation::Compilation;
 
-/// Returns the code of the `const` lambda expressions in the selected declarations, which a constant evaluation in
-/// another package can run.
-pub(super) fn lambda_bodies(
+/// Returns the code inside the selected declarations that a constant evaluation in another package can run: the `const`
+/// lambda expressions, and the constant expressions that wait for generic arguments in what is exported so far.
+pub(super) fn nested_code_bodies(
     compilation: &Compilation,
     graph: &SymbolGraph,
     selected: &BTreeSet<AnySymbolId>,
     export: &mut SemanticExporter<'_>,
 ) -> Result<Vec<InterfaceConstantCallableBody>, PackageInterfaceExportError> {
-    let cancellation = &compilation.state.cancellation;
-    let values = export.values;
-    let mut bodies = Vec::new();
+    let mut bodies = NestedCodeBodies {
+        compilation,
+        exported: BTreeSet::new(),
+        bodies: Vec::new(),
+    };
 
     for symbol in selected.iter().copied() {
         let declaration = exported_declaration_identity(export, symbol)?;
 
-        let Some(root) = executable_template_unit(compilation, graph, symbol, &declaration)? else {
-            continue;
-        };
+        if let Some(root) = executable_template_unit(compilation, graph, symbol, &declaration)? {
+            bodies.add_lambdas(export, symbol, &root)?;
+        }
+    }
 
-        for unit in executable_template_family(compilation, &root, &declaration)? {
+    // The code of one constant expression can contain another one.
+    loop {
+        let waiting = export
+            .constant_term_ids
+            .keys()
+            .filter_map(|(_, term)| match export.values.constant_term_data(*term) {
+                ConstantTermData::Code(code) if !bodies.exported.contains(&(code.owner, code.ordinal)) => Some(*code),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        if waiting.is_empty() {
+            return Ok(bodies.bodies);
+        }
+
+        for code in waiting {
+            if bodies.exported.insert((code.owner, code.ordinal))
+                && let Some(unit) = compilation.constant_code_unit(&code)
+            {
+                bodies.add_lambdas(export, code.owner, &unit)?;
+                bodies.bodies.push(nested_body(compilation, export, &code, unit)?);
+            }
+        }
+    }
+}
+
+/// The nested code that is exported so far. Each piece of code is exported once.
+struct NestedCodeBodies<'compilation> {
+    compilation: &'compilation Compilation,
+    exported: BTreeSet<(AnySymbolId, u32)>,
+    bodies: Vec<InterfaceConstantCallableBody>,
+}
+
+impl NestedCodeBodies<'_> {
+    /// Adds the `const` lambda expressions in the unit `root` of the declaration `symbol`, with what they require.
+    fn add_lambdas(
+        &mut self,
+        export: &mut SemanticExporter<'_>,
+        symbol: AnySymbolId,
+        root: &BoundUnitKey,
+    ) -> Result<(), PackageInterfaceExportError> {
+        let compilation = self.compilation;
+        let cancellation = &compilation.state.cancellation;
+        let declaration = exported_declaration_identity(export, symbol)?;
+
+        for unit in executable_template_family(compilation, root, &declaration)? {
             if unit.kind() != bray_bound_tree::BoundUnitKind::AnonymousCallable {
                 continue;
             }
@@ -40,15 +88,15 @@ pub(super) fn lambda_bodies(
                 .constant_code(&unit, cancellation)
                 .map_err(super::super::fact_query_export_error)?;
 
-            let TypeData::Callable(ty) = values.type_data(lambda.ty) else {
+            let TypeData::Callable(ty) = export.values.type_data(lambda.ty) else {
                 panic!("a lambda expression has a callable type: {lambda:?}");
             };
 
-            if ty.constness() != CallableConstness::Constant {
+            if ty.constness() != CallableConstness::Constant || !self.exported.insert((lambda.owner, lambda.ordinal)) {
                 continue;
             }
 
-            bodies.push(nested_body(compilation, export, &lambda, unit)?);
+            self.bodies.push(nested_body(compilation, export, &lambda, unit)?);
 
             let requirements = ty.phase_behaviors().invocation().predicate_requirements().len();
 
@@ -67,44 +115,11 @@ pub(super) fn lambda_bodies(
                     index: u32::try_from(index).expect("a lambda expression has fewer conditions than source bytes"),
                 };
 
-                bodies.push(exported_code(export, symbol, code, template)?);
+                self.bodies.push(exported_code(export, lambda.owner, code, template)?);
             }
         }
-    }
 
-    Ok(bodies)
-}
-
-/// Returns the code of the constant expressions that wait for generic arguments in what is exported so far.
-pub(super) fn waiting_code_bodies(
-    compilation: &Compilation,
-    export: &mut SemanticExporter<'_>,
-) -> Result<Vec<InterfaceConstantCallableBody>, PackageInterfaceExportError> {
-    let mut exported = BTreeSet::new();
-    let mut bodies = Vec::new();
-
-    // The code of one constant expression can contain another one.
-    loop {
-        let waiting = export
-            .constant_term_ids
-            .keys()
-            .filter_map(|(_, term)| match export.values.constant_term_data(*term) {
-                ConstantTermData::Code(code) if !exported.contains(&(code.owner, code.ordinal)) => Some(*code),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-
-        if waiting.is_empty() {
-            return Ok(bodies);
-        }
-
-        for code in waiting {
-            if exported.insert((code.owner, code.ordinal))
-                && let Some(unit) = compilation.constant_code_unit(&code)
-            {
-                bodies.push(nested_body(compilation, export, &code, unit)?);
-            }
-        }
+        Ok(())
     }
 }
 

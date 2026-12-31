@@ -351,7 +351,9 @@ pub(super) fn check_body_owner(
         InterfaceConstantCode::Body => template.kind() == CheckedTemplateKind::ConstantCallableBody,
         InterfaceConstantCode::Nested(_) => matches!(
             template.kind(),
-            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::ConstantDefinition
+            CheckedTemplateKind::ConstantCallableBody
+                | CheckedTemplateKind::ConstantDefinition
+                | CheckedTemplateKind::GenericConstraint
         ),
         InterfaceConstantCode::NestedRequirement { .. } => template.kind() == CheckedTemplateKind::CallableContract,
     };

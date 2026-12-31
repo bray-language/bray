@@ -81,26 +81,25 @@ impl Compilation {
                     return Ok(template);
                 }
 
-                if matches!(
-                    key.kind(),
-                    bray_bound_tree::BoundUnitKind::ConstantTemplate | bray_bound_tree::BoundUnitKind::EmbeddedConstant
-                ) {
+                let expression_kind = match key.kind() {
+                    bray_bound_tree::BoundUnitKind::ConstantTemplate
+                    | bray_bound_tree::BoundUnitKind::EmbeddedConstant => Some(CheckedTemplateKind::ConstantDefinition),
+                    bray_bound_tree::BoundUnitKind::Constraint => Some(CheckedTemplateKind::GenericConstraint),
+                    _ => None,
+                };
+
+                if let Some(kind) = expression_kind {
                     let symbols = self.symbol_graph()?;
 
                     let owner = symbols
                         .symbol_for_key(key.declared_owner())
-                        .expect("an initializer has its declaration");
+                        .expect("an initializer or a constraint has its declaration");
 
                     let parameters = crate::compilation::binder::visible_generic_parameters(symbols, owner);
                     let inputs = super::generic_template_inputs(self, parameters)?;
 
-                    let template = self.checked_source_template(
-                        key.clone(),
-                        CheckedTemplateKind::ConstantDefinition,
-                        key.source(),
-                        inputs,
-                        cancellation,
-                    )?;
+                    let template =
+                        self.checked_source_template(key.clone(), kind, key.source(), inputs, cancellation)?;
 
                     return Ok(template);
                 }

@@ -126,6 +126,142 @@ fn code_in_a_predicate_relies_on_the_type_constraints_and_the_predicates_before_
 }
 
 #[test]
+fn code_in_a_predicate_decides_a_call() {
+    const CODE: &str = "holds(const lambda() -> bool { return READ > 5; })";
+
+    for (read, declarations, call) in [
+        (
+            "N",
+            "func size<const N: i32>() -> i32 with(CODE) { return N; }",
+            "_ = size<LIMIT>();",
+        ),
+        (
+            "T.SIZE",
+            "func size<T>() -> i32 with(T: Sized, CODE) { return T.SIZE; }",
+            "_ = size<Text>();",
+        ),
+        (
+            "T.SIZE",
+            "struct Holder<T> with(T: Sized, CODE) { value: i32; }",
+            "let holder: Holder<Text> = { value = 1 };",
+        ),
+        (
+            "Self.WIDTH",
+            "trait Wide { const WIDTH: i32; func width() -> i32 with(CODE) { return Self.WIDTH; } }
+            impl Text(Wide) { const WIDTH: i32 = LIMIT; }",
+            "let text: Text = {}; _ = text.width();",
+        ),
+    ] {
+        let code = CODE.replace("READ", read);
+
+        let errors = |limit: &str| {
+            errors(&format!(
+                "trait Sized {{ const SIZE: i32; }}
+                struct Text {{}}
+                impl Text(Sized) {{ const SIZE: i32 = {limit}; }}
+                const func holds(pos test: const func() -> bool) -> bool {{ return test(); }}
+                {}
+                func run() {{ {} }}",
+                declarations.replace("CODE", &code).replace("LIMIT", limit),
+                call.replace("LIMIT", limit)
+            ))
+        };
+
+        assert_eq!(errors("6"), [], "{declarations}");
+
+        assert!(!errors("5").is_empty(), "{declarations}");
+    }
+}
+
+#[test]
+fn code_in_a_predicate_can_use_a_type_member() {
+    let found = errors(
+        "trait Holder { type Item; }
+        struct Text {}
+        impl Text(Holder) { type Item = i32; }
+        const func takes<T>(pos test: const func(pos value: T) -> bool) -> bool { return true; }
+        func run<T>() with(
+            T: Holder,
+            T(Holder).Item: Copyable,
+            takes<T(Holder).Item>(const lambda(pos value: T(Holder).Item) -> bool { return true; })
+        ) {}
+        func main() { run<Text>(); }",
+    );
+
+    assert_eq!(found, []);
+}
+
+#[test]
+fn code_in_a_type_constraint_can_read_the_parameters() {
+    let errors = |limit: i32| {
+        errors(&format!(
+            "trait Large<const LARGE: bool> {{}}
+            struct Text {{}}
+            impl Text(Large<true>) {{}}
+            const func holds(pos test: const func() -> bool) -> bool {{ return test(); }}
+            func size<T, const N: i32>() with(T: Large<holds(const lambda() -> bool {{ return N > 5; }})>) {{}}
+            func run() {{ size<Text, {limit}>(); }}"
+        ))
+    };
+
+    assert_eq!(errors(6), []);
+
+    assert!(!errors(5).is_empty());
+}
+
+#[test]
+fn code_in_a_type_constraint_can_rely_on_an_earlier_constraint() {
+    let errors = |constraints: &str| {
+        errors(&format!(
+            "trait Sized {{ const SIZE: i32; }}
+            trait Large<const LARGE: bool> {{ const LENGTH: i32; }}
+            struct Text {{}}
+            impl Text(Sized) {{ const SIZE: i32 = 6; }}
+            impl Text(Large<true>) {{ const LENGTH: i32 = 6; }}
+            const func holds(pos test: const func() -> bool) -> bool {{ return test(); }}
+            func size<T>() with({constraints}) {{}}
+            func run() {{ size<Text>(); }}"
+        ))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        errors("T: Sized, T: Large<holds(const lambda() -> bool { return T.SIZE > 5; })>"),
+        []
+    );
+
+    assert_ne!(
+        errors("T: Sized, T: Large<holds(const lambda() -> bool { return T.SIZE > 6; })>"),
+        []
+    );
+
+    let cycle = errors("T: Large<holds(const lambda() -> bool { return T.LENGTH > 5; })>");
+
+    assert!(cycle.contains(&DiagnosticKind::CheckingCyclicConstantDefinition), "{cycle:?}");
+}
+
+#[test]
+fn an_error_in_code_of_a_type_is_reported_without_a_use() {
+    for declaration in [
+        "func run<const N: usize>(pos bytes: &[u8; { let get = const lambda() -> usize { return unknown; }; yield get(); }]) {}",
+        "struct Bytes<const N: usize> { bytes: [u8; { let get = const lambda() -> usize { return unknown; }; yield get(); }]; }",
+        "trait Large<const LARGE: bool> {}
+        const func holds(pos test: const func() -> bool) -> bool { return test(); }
+        func run<T>() with(T: Large<holds(const lambda() -> bool { return unknown; })>) {}",
+    ] {
+        let found = errors(declaration).into_iter().map(|(kind, _)| kind);
+
+        assert_eq!(
+            found.collect::<Vec<_>>(),
+            [DiagnosticKind::BindingUnresolvedName],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
 fn code_in_a_constant_of_a_trait_runs_with_the_implementation() {
     let found = errors(
         "trait Size

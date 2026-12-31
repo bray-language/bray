@@ -2,7 +2,8 @@
 
 use bray_diagnostics::DiagnosticKind;
 
-use super::fixtures::{compilation, execution_consumer, memory_library_compilation};
+use super::fixtures::{compilation, execution_consumer, export, implementation_dependency, memory_library_compilation};
+use crate::test_support::compilation_with_dependencies;
 
 const PROVIDER: &str = r#"
     module tools;
@@ -101,5 +102,52 @@ fn a_generic_body_that_measures_a_type_cannot_get_a_slice() {
             .collect::<Vec<_>>();
 
         assert_eq!(errors, [DiagnosticKind::CheckingInvalidStoredType], "{query}");
+    }
+}
+
+#[test]
+fn a_predicate_of_another_package_can_hold_code() {
+    let provider = compilation(
+        "module tools;
+
+        public trait Sized { const SIZE: usize; }
+
+        public const func holds(pos test: const func() -> bool) -> bool { return test(); }
+
+        public func large<T>() with(T: Sized, holds(const lambda() -> bool { return T.SIZE > 5; })) {}
+
+        public struct Large<const N: usize> with(holds(const lambda() -> bool { return N > 5; })) { value: u8; }
+
+        public func fill<const N: usize>(
+            pos bytes: &[u8; { let get = const lambda() -> usize { return N; }; yield get(); }]
+        ) {}",
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (size, valid) in [(6, true), (5, false)] {
+        for body in [
+            "example.package.tools.large<Text>();".to_owned(),
+            format!("let large: example.package.tools.Large<{size}> = {{ value = 1 }};"),
+        ] {
+            let consumer = compilation_with_dependencies(
+                &format!(
+                    "module app;
+                    using example.package.tools;
+                    using example.package.tools.Sized;
+                    struct Text {{}}
+                    impl Text(example.package.tools.Sized) {{ const SIZE: usize = {size}; }}
+                    func run() {{ let bytes: [u8; 3] = [0; 3]; example.package.tools.fill<3>(&bytes); {body} }}"
+                ),
+                [implementation_dependency(export(&provider))],
+            );
+
+            assert_eq!(
+                !consumer.check_diagnostics().has_errors(),
+                valid,
+                "{body}: {:?}",
+                consumer.check_diagnostics()
+            );
+        }
     }
 }

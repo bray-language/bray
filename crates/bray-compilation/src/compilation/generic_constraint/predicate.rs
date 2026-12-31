@@ -14,7 +14,6 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::super::checker::{CompilationCheckerContext, checker_result};
-use super::super::template::generic_template_inputs;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -77,7 +76,7 @@ impl Compilation {
                 self.predicate_term_outcome(expression.owner(), *term, substitution, Some(span), cancellation)?
             }
             // Only running the code of the clause decides it.
-            ConstantForm::Code(_) => self.run_source_predicate(&key, expression, substitution, span, cancellation)?,
+            ConstantForm::Code(_) => self.run_source_predicate(&key, substitution, span, cancellation)?,
         };
 
         // A clause that can fail has an error where it is written, whatever its arguments are.
@@ -104,21 +103,11 @@ impl Compilation {
     fn run_source_predicate(
         &self,
         key: &BoundUnitKey,
-        expression: bray_symbols::DeclarationExpressionTemplate,
         substitution: GenericSubstitutionId,
         span: SourceSpan,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
-        let symbols = self.symbol_graph()?;
-        let parameters = crate::compilation::binder::visible_generic_parameters(symbols, expression.owner());
-
-        let built = self.checked_source_template(
-            key.clone(),
-            CheckedTemplateKind::GenericConstraint,
-            expression.syntax(),
-            generic_template_inputs(self, parameters)?,
-            cancellation,
-        )?;
+        let built = self.constant_body_template(key.clone(), cancellation)?;
 
         let Some(template) = built.value() else {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, built.diagnostics().clone()));
@@ -184,7 +173,7 @@ impl Compilation {
     }
 
     /// Decides the condition of a predicate that is written for the arguments it is about.
-    pub(super) fn closed_predicate_outcome(
+    pub(in crate::compilation) fn closed_predicate_outcome(
         &self,
         condition: bray_symbols::ConstantTermId,
         cancellation: &CancellationToken,
