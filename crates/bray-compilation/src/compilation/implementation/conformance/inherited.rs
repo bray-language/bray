@@ -80,14 +80,7 @@ impl FulfilledMember {
             return Ok(None);
         };
 
-        let own_self =
-            SelfTypeContext::try_new(implementation.into_any()).expect("an implementation gives its members a `Self`");
-
-        let own_self = values
-            .intern_type(TypeData::ContextualSelf(own_self))
-            .map_err(BindingQueryError::SemanticValue)?;
-
-        Self::of_application(context, requirement, fulfillment, (own_self, application))
+        Self::of_application(context, requirement, fulfillment, (coherence.value().subject(), application))
     }
 
     /// Finds the trait member whose contract clauses `declaration` takes on: what an implementation member fulfills, or
