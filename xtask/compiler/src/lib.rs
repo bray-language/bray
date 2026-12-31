@@ -32,6 +32,7 @@ mod readiness;
 mod runtime_artifact;
 mod standard_library;
 mod text;
+mod toolchain;
 mod windows_crt;
 
 pub use command::run;

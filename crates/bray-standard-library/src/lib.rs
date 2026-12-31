@@ -6,6 +6,7 @@ mod identity;
 mod manifest;
 mod resolver;
 mod root;
+mod signature;
 mod source;
 
 pub use identity::{
@@ -23,4 +24,5 @@ pub use manifest::{
 };
 pub use resolver::{ResolvedStandardLibraryArtifact, StandardLibraryLoadError, StandardLibraryResolver};
 pub use root::StandardLibraryRoot;
+pub use signature::{ToolchainKey, ToolchainSignatureError, ToolchainSigningKey};
 pub use source::PackageSourceAuthority;

@@ -110,6 +110,22 @@ same settings, but unwinds a panic. To measure the language server as users get 
 The `release` profile doesn't use these settings, because the runtime and platform archives that Bray programs link are
 built in it too.
 
+### Sign a released toolchain
+
+A released compiler accepts only [the official standard library and runtime](../tools/bray.md#unofficial-standard-libraries-and-runtimes).
+The private key is a random number of 32 bytes in lowercase hexadecimal digits. The commands read it from
+`BRAY_TOOLCHAIN_SIGNING_KEY`. Never put it into the repository.
+
+1. Print the public key with `cargo xtask toolchain public-key`.
+2. Set `BRAY_TOOLCHAIN_PUBLIC_KEY` to it and build `bray`, `brayc` and `bray-lsp`. Leave the variable unset for all
+   other builds, such as those of the standard library and the runtime.
+3. Assemble the [toolchain layout](../tools/bray.md#toolchain-artifacts).
+4. Run `cargo xtask toolchain sign <toolchain>`. It writes a `.sig` file beside the standard library manifest and the
+   metadata of every runtime.
+
+A signature is valid for one version of Bray, so an older standard library can't replace the current one. A compiler
+accepts only the key that it was built with.
+
 ## Compiler tools follow the task profile
 
 Tasks that run `brayc` or `bray`, such as `performance`, `composition`, native readiness, and native standard-library

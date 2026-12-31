@@ -72,6 +72,10 @@ impl<'project> ProjectCompiler<'project> {
             request.arg("--standard-library-root").arg(root.path());
         }
 
+        if self.accepts_unofficial_toolchain {
+            request.arg("--accept-unofficial-toolchain");
+        }
+
         if inputs.source_authority().is_standard_library() {
             request.arg("--standard-library-source");
         } else if inputs.accepts_trusted_code() {

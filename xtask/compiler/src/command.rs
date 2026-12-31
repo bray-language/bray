@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <compiler-known | composition | message-catalogs | package-interface | performance | readiness | runtime-artifact | standard-library> ...";
+const USAGE: &str = "usage: cargo xtask <compiler-known | composition | message-catalogs | package-interface | performance | readiness | runtime-artifact | standard-library | toolchain> ...";
 
 /// Runs the compiler task selected by process arguments.
 pub fn run() -> ExitCode {
@@ -15,6 +15,7 @@ pub fn run() -> ExitCode {
         Some("readiness") => crate::readiness::run(arguments),
         Some("runtime-artifact") => crate::runtime_artifact::run(arguments),
         Some("standard-library") => crate::standard_library::run(arguments),
+        Some("toolchain") => crate::toolchain::run(arguments),
         _ => {
             eprintln!("{USAGE}");
 
