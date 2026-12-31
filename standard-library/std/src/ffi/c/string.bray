@@ -2,6 +2,7 @@ trusted module std.ffi.c;
 
 using std.bytes;
 using std.format;
+using std.hash;
 using std.memory;
 
 /// Why a text can't be a C string, or a C string can't be a text.
@@ -15,16 +16,31 @@ union StringError
     InvalidEncoding;
 }
 
+/// Returns a number that tells the cases apart.
+internal func string_error_number(pos value: &StringError) -> u8
+{
+    return match value
+    {
+        case StringError.InteriorNul { yield 0; }
+        case StringError.MissingTerminator { yield 1; }
+        case StringError.InvalidEncoding { yield 2; }
+    };
+}
+
 impl StringErrorEquatable = StringError(Equatable<StringError>)
 {
     func equals(pos rhs: &StringError) -> bool
     {
-        return match self
-        {
-            case StringError.InteriorNul { yield rhs matches StringError.InteriorNul; }
-            case StringError.MissingTerminator { yield rhs matches StringError.MissingTerminator; }
-            case StringError.InvalidEncoding { yield rhs matches StringError.InvalidEncoding; }
-        };
+        return string_error_number(&self) == string_error_number(rhs);
+    }
+}
+
+impl StringErrorHashable = StringError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write(string_error_number(&self) as u128);
     }
 }
 
@@ -58,7 +74,7 @@ struct BorrowedNarrowString
     {
         let count: usize = self.units.length();
 
-        return &self.units[0..count - 1];
+        return &self.units[..count - 1];
     }
 
     /// Borrows the narrow units including the terminating NUL.
@@ -95,7 +111,7 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
         return Error(StringError.MissingTerminator);
     }
 
-    if units[0..count - 1].contains(b"\0"[0])
+    if units[..count - 1].contains(b"\0"[0])
     {
         return Error(StringError.InteriorNul);
     }

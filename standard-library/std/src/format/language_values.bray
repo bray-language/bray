@@ -1,0 +1,65 @@
+trusted module std.format;
+
+/// A result is written like the variant that it is, such as `Ok(3)`.
+impl ResultFormat = Result<T, E>(Format<Destination>)
+    with(T: Format<Destination>, E: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let mut parts: PartWriter<Destination> = part_writer<Destination>(destination, options = options);
+
+        match &self
+        {
+            case Ok(value)
+            {
+                try parts.write_bracket(&b"Ok("[..]);
+                try parts.write<T>(&value);
+            }
+            case Error(error)
+            {
+                try parts.write_bracket(&b"Error("[..]);
+                try parts.write<E>(&error);
+            }
+        }
+
+        return parts.write_bracket(&b")"[..]);
+    }
+}
+
+/// A range is written like its literal, such as `0..3`.
+impl RangeFormat = Range<T>(Format<Destination>)
+    with(T: RangeElement, T: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        try self.start.format(&mut destination.*, options);
+        try destination.write(&b".."[..]);
+
+        return self.end.format(destination, options);
+    }
+}
+
+impl UnitFormat = unit(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_aligned<Destination>(destination, &b"unit"[..], options = options);
+    }
+}
+
+impl OrderingFormat = Ordering(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let name: string = match self
+        {
+            case Ordering.Less { yield "less"; }
+            case Ordering.Equal { yield "equal"; }
+            case Ordering.Greater { yield "greater"; }
+        };
+
+        return write_aligned<Destination>(destination, name.as_bytes(), options = options);
+    }
+}

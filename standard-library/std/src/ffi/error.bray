@@ -1,6 +1,7 @@
 trusted module std.ffi;
 
 using std.format;
+using std.hash;
 using internal std.platform;
 
 /// The reasons why the use of a foreign library fails.
@@ -20,23 +21,38 @@ union ForeignErrorKind
     Other;
 }
 
+/// Returns a number that tells the cases apart.
+internal func foreign_error_number(pos value: &ForeignErrorKind) -> u8
+{
+    return match value
+    {
+        case ForeignErrorKind.Unsupported { yield 0; }
+        case ForeignErrorKind.InvalidInput { yield 1; }
+        case ForeignErrorKind.UnavailableSymbol { yield 2; }
+        case ForeignErrorKind.UnavailableLibrary { yield 3; }
+        case ForeignErrorKind.PermissionDenied { yield 4; }
+        case ForeignErrorKind.Exhausted { yield 5; }
+        case ForeignErrorKind.Interrupted { yield 6; }
+        case ForeignErrorKind.IncompatibleAbi { yield 7; }
+        case ForeignErrorKind.InvalidResource { yield 8; }
+        case ForeignErrorKind.Other { yield 9; }
+    };
+}
+
 impl ForeignErrorKindEquatable = ForeignErrorKind(Equatable<ForeignErrorKind>)
 {
     func equals(pos rhs: &ForeignErrorKind) -> bool
     {
-        return match self
-        {
-            case ForeignErrorKind.Unsupported { yield rhs matches ForeignErrorKind.Unsupported; }
-            case ForeignErrorKind.InvalidInput { yield rhs matches ForeignErrorKind.InvalidInput; }
-            case ForeignErrorKind.UnavailableSymbol { yield rhs matches ForeignErrorKind.UnavailableSymbol; }
-            case ForeignErrorKind.UnavailableLibrary { yield rhs matches ForeignErrorKind.UnavailableLibrary; }
-            case ForeignErrorKind.PermissionDenied { yield rhs matches ForeignErrorKind.PermissionDenied; }
-            case ForeignErrorKind.Exhausted { yield rhs matches ForeignErrorKind.Exhausted; }
-            case ForeignErrorKind.Interrupted { yield rhs matches ForeignErrorKind.Interrupted; }
-            case ForeignErrorKind.IncompatibleAbi { yield rhs matches ForeignErrorKind.IncompatibleAbi; }
-            case ForeignErrorKind.InvalidResource { yield rhs matches ForeignErrorKind.InvalidResource; }
-            case ForeignErrorKind.Other { yield rhs matches ForeignErrorKind.Other; }
-        };
+        return foreign_error_number(&self) == foreign_error_number(rhs);
+    }
+}
+
+impl ForeignErrorKindHashable = ForeignErrorKind(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write(foreign_error_number(&self) as u128);
     }
 }
 
@@ -98,6 +114,16 @@ impl ForeignErrorEquatable = ForeignError(Equatable<ForeignError>)
     func equals(pos rhs: &ForeignError) -> bool
     {
         return self.kind == rhs.kind && self.native_code == rhs.native_code;
+    }
+}
+
+impl ForeignErrorHashable = ForeignError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.native_code(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

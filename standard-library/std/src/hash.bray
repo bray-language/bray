@@ -292,6 +292,23 @@ internal func contribute_bytes<Sink>(pos bytes: &[u8], pos sink: &mut Sink) -> u
     write_byte_block<Sink>(&mut sink.*, count = rest, low = low, high = high);
 }
 
+/// `Less` contributes `0`, `Equal` contributes `1` and `Greater` contributes `2`.
+impl OrderingHashable = Ordering(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let number: u128 = match self
+        {
+            case Ordering.Less { yield 0; }
+            case Ordering.Equal { yield 1; }
+            case Ordering.Greater { yield 2; }
+        };
+
+        sink.write(number);
+    }
+}
+
 impl StringHashable = string(Hashable<Sink>)
     with(Sink: HashSink)
 {
