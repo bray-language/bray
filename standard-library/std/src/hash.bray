@@ -250,45 +250,56 @@ impl IsizeHashable = isize(Hashable<Sink>)
     }
 }
 
-/// Contributes the bytes of one block, whose first byte is the lowest one, with their number above them.
-internal func write_byte_block<Sink>(pos sink: &mut Sink, count: usize, low: u64, high: u64) -> unit
-    with(Sink: HashSink)
-{
-    sink.write(low as u128 | (high | count as u64 << 56) as u128 << 64);
-}
-
 /// Contributes bytes in blocks, which is faster than one component for each byte.
+///
+/// A component holds the bytes of a block, the first one in the lowest bits, with their number above them.
 internal func contribute_bytes<Sink>(pos bytes: &[u8], pos sink: &mut Sink) -> unit
     with(Sink: HashSink)
 {
     let count: usize = bytes.length();
     let mut index: usize = 0;
 
-    // Two words that overlap cover the fifteen bytes of a full block.
-    while count - index >= BLOCK_BYTES
+    // A single call of `write` lets the compiler build it into the loop and keep the state of a hasher in registers.
+    loop
     {
-        let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
-        let high: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index + 7) >> 8;
+        let rest: usize = count - index;
 
-        write_byte_block<Sink>(&mut sink.*, count = BLOCK_BYTES, low = low, high = high);
+        let component: u128 = if rest >= BLOCK_BYTES
+        {
+            // Two words that overlap cover the fifteen bytes of a full block.
+            let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
+
+            let high: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index + 7) >> 8;
+
+            yield byte_block(count = BLOCK_BYTES, low = low, high = high);
+        }
+        else if rest >= 8
+        {
+            let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
+            let last: u64 = internal std.bytes.u64_from_little_endian(bytes, index = count - 8);
+
+            yield byte_block(count = rest, low = low, high = last >> 8 * (15 - rest as u64) >> 8);
+        }
+        else
+        {
+            // The number of bytes fits above them in the same word.
+            yield (internal std.bytes.short_from_little_endian(bytes, index = index) | rest as u64 << 56) as u128;
+        };
+
+        sink.write(component);
+
+        if rest < BLOCK_BYTES
+        {
+            return;
+        }
 
         index += BLOCK_BYTES;
     }
+}
 
-    let rest: usize = count - index;
-
-    if rest < 8
-    {
-        // The number of bytes fits above them.
-        sink.write((internal std.bytes.short_from_little_endian(bytes, index = index) | rest as u64 << 56) as u128);
-
-        return;
-    }
-
-    let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
-    let high: u64 = internal std.bytes.u64_from_little_endian(bytes, index = count - 8) >> 8 * (15 - rest as u64) >> 8;
-
-    write_byte_block<Sink>(&mut sink.*, count = rest, low = low, high = high);
+internal func byte_block(count: usize, low: u64, high: u64) -> u128
+{
+    return low as u128 | (high | count as u64 << 56) as u128 << 64;
 }
 
 /// `Less` contributes `0`, `Equal` contributes `1` and `Greater` contributes `2`.
