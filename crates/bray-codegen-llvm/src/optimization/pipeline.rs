@@ -14,6 +14,7 @@ use super::choice::add_without_jumps;
 use super::detour::{limit_detours, release_detours};
 use super::elements::remove_statements;
 use super::failure::share_failures;
+use super::lent::mark_lent_addresses;
 use super::outcome::{keep_statements, settle_outcomes};
 use super::product::multiply_once;
 use super::rare::copy_for_rare_calls;
@@ -100,6 +101,7 @@ fn optimize_for_speed<'context>(
     add_in_groups(module)?;
     multiply_once(module)?;
     remove_statements(module);
+    mark_lent_addresses(module);
     copy_for_rare_calls(context, module, machine)?;
     separate_storage(module);
 
@@ -267,7 +269,7 @@ mod tests {
     use inkwell::context::Context;
     use inkwell::memory_buffer::MemoryBuffer;
     use inkwell::module::{Linkage, Module};
-    use inkwell::values::CallSiteValue;
+    use inkwell::values::{CallSiteValue, InstructionOpcode};
 
     use super::{
         LINK_TIME_PREPARATION, instructions, leave_answers_to_linker, optimization_pipeline, optimize_for_speed,
@@ -485,6 +487,54 @@ mod tests {
 
         assert_eq!(calls, ["stores.cold.1"]);
         assert!(instructions(stores).count() < 20, "the cleanup is in the cold function");
+    }
+
+    #[test]
+    fn a_function_that_calls_itself_twice_loads_the_address_of_borrowed_elements_once() {
+        let ir = "define void @sort(ptr noalias dereferenceable(8) %values, i64 %count) {
+            start:
+                %again = icmp ugt i64 %count, 1
+                br i1 %again, label %halves, label %done
+            halves:
+                %half = lshr i64 %count, 1
+                call void @sort(ptr %values, i64 %half)
+                call void @sort(ptr %values, i64 %half)
+                br label %element
+            element:
+                %index = phi i64 [ 0, %halves ], [ %next, %element ]
+                %elements = load ptr, ptr %values
+                %address = getelementptr i64, ptr %elements, i64 %index
+                %value = load i64, ptr %address
+                %changed = mul i64 %value, %value
+                store i64 %changed, ptr %address
+                %next = add i64 %index, 1
+                %ends = icmp eq i64 %next, %count
+                br i1 %ends, label %done, label %element
+            done:
+                ret void
+            }";
+
+        let context = Context::create();
+        let module = optimized(&context, ir);
+        let sort = module.get_function("sort").expect("the module keeps its public function");
+
+        let loads = instructions(sort)
+            .filter(|instruction| instruction.get_opcode() == InstructionOpcode::Load)
+            .filter(|load| load.get_type().is_pointer_type())
+            .collect::<Vec<_>>();
+
+        let [load] = loads[..] else {
+            panic!("the function loads the address of the elements {} times", loads.len());
+        };
+
+        let block = load.get_parent().expect("the load is in a block");
+
+        assert!(
+            !instructions(sort)
+                .filter(|instruction| instruction.get_parent() == Some(block))
+                .any(|instruction| instruction.get_opcode() == InstructionOpcode::Store),
+            "the load is outside of the loop"
+        );
     }
 
     fn optimized<'context>(context: &'context Context, ir: &str) -> Module<'context> {
