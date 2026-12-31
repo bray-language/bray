@@ -259,7 +259,7 @@
       "production": [{ "path": "crates/bray-compilation/src/fact/cache.rs", "item": "FactCell" }],
       "tests": [
         "narrow_queries_do_not_bind_unrelated_bodies_or_request_package_diagnostics",
-        "updated_snapshots_do_not_eagerly_demand_semantics"
+        "an_update_continues_the_symbols_but_demands_no_other_results"
       ]
     },
     {
