@@ -35,7 +35,7 @@ internal struct State
 
 // The entry names the event that its deadline signals. The directory never reuses the name, so a deadline that passes
 // after the event ended has no effect.
-@copy
+@parts(Copyable)
 internal struct Entry
 {
     deadline: u64;

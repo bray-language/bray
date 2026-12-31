@@ -7,7 +7,7 @@ using std.order;
 using std.string;
 
 /// Why a text isn't a number of the requested type.
-@copy
+@parts(Copyable)
 union ParseError
 {
     /// The text has no digits.

@@ -14,7 +14,7 @@ struct NativePacket
 }
 
 // The target C ABI places the bitfields mode (3 bits), count (12), ready (1) and tag (16) from the lowest bit up.
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeBits
 {
@@ -46,7 +46,7 @@ struct NativeBits
     }
 }
 
-@copy
+@parts(Copyable)
 @layout(c, tag = none)
 union NativeValue
 {

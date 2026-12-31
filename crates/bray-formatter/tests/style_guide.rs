@@ -104,7 +104,7 @@ module app;
 
 /// A point.
 
-@copy
+@parts(Copyable)
 
 struct Point
 {
@@ -138,7 +138,7 @@ func main()
 module app;
 
 /// A point.
-@copy
+@parts(Copyable)
 struct Point
 {
     x: i32;

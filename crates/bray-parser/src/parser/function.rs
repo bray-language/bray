@@ -104,7 +104,7 @@ impl Parser {
     }
 
     fn recover_unknown_function_directive(&mut self, builder: &mut FunctionDirectivesSyntaxBuilder) {
-        self.recover_unsupported_directive(builder, &FUNCTION_DECLARATION_START_KINDS);
+        self.recover_unsupported_directive(builder, &FUNCTION_DECLARATION_START_KINDS, None);
     }
 
     fn parse_function_modifiers(&mut self) -> FunctionModifiersSyntax {

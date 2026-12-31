@@ -1624,7 +1624,7 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
         r#"
         trusted module api;
         struct Owner { mut epoch: u64; }
-        @copy struct NegativeOwner { epoch: u64; }
+        @parts(Copyable) struct NegativeOwner { epoch: u64; }
         trusted predicate dangerous(owner: &NegativeOwner);
         trusted func negative_owner() -> NegativeOwner
             ensures(!trusted dangerous(&result)) { return { epoch = 1 }; }

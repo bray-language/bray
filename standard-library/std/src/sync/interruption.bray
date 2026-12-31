@@ -5,7 +5,7 @@ using std.format;
 using std.hash;
 
 /// The failure that is reported when a guard ends before the code finished its change to the protected value.
-@copy
+@parts(Copyable)
 union LockError
 {
     /// A guard ended between `get_mut` and `keep`.

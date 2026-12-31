@@ -4,7 +4,7 @@ using std.format;
 using std.hash;
 
 /// The reasons why reading or writing fails.
-@copy
+@parts(Copyable)
 union IoErrorKind
 {
     Unsupported;
@@ -87,7 +87,7 @@ impl IoErrorKindFormat = IoErrorKind(std.format.Format<Destination>)
 }
 
 /// Why reading or writing failed, and how far it got.
-@copy
+@parts(Copyable)
 struct IoError
 {
     kind: IoErrorKind;

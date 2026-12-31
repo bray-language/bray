@@ -30,7 +30,7 @@ union EnvironmentPolicy
 }
 
 /// What went wrong with a child process.
-@copy
+@parts(Copyable)
 union ChildErrorKind
 {
     Creation;
@@ -91,7 +91,7 @@ impl ChildErrorKindFormat = ChildErrorKind(std.format.Format<Destination>)
 }
 
 /// Why the use of a child process failed.
-@copy
+@parts(Copyable)
 struct ChildError
 {
     kind: ChildErrorKind;
@@ -135,7 +135,7 @@ impl ChildErrorFormat = ChildError(std.format.Format<Destination>)
 }
 
 /// How a process ended.
-@copy
+@parts(Copyable)
 union ExitStatus
 {
     /// The process ended by itself with this code, which is usually zero for success.

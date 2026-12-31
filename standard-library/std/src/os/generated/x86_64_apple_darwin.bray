@@ -147,7 +147,7 @@ struct PThreadAttribute;
 struct PosixSpawnFileActions;
 
 // Native `struct timespec` has size 16, alignment 8, and aggregate ABI classification.
-@copy
+@parts(Copyable)
 @layout(c)
 struct Timespec
 {

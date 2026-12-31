@@ -23,10 +23,11 @@ Source code does not manually implement `Copyable`.
 element type with a copy contract for every extent, including zero and one. Repetition does not define a separate
 user-defined duplication contract.
 
-A user-declared product or union type opts into derived copy behavior with the `@copy` directive:
+A user-declared product or union type opts into derived copy behavior when its
+[`@parts(...)` directive](../declarations/directives.md#traits-from-the-parts-of-a-type) names `Copyable`:
 
 ```bray
-@copy
+@parts(Copyable)
 struct Point
 {
     x: r64;
@@ -34,19 +35,10 @@ struct Point
 }
 ```
 
-`@copy` attaches to primary representation declarations.
+For a non-generic product or union, `@parts(Copyable)` is accepted only when every represented field or payload field
+has a copy contract and the type has no non-copyable lifecycle or ownership obligations.
 
-The user-declared primary representation declarations that accept `@copy` are `struct` and `union`.
-
-`@copy` does not attach to implementation blocks, trait declarations, callable declarations, modules, aliases, or
-arbitrary type expressions.
-
-Only one `@copy` directive can apply to a primary representation declaration.
-
-For a non-generic product or union, `@copy` is accepted only when every represented field or payload field has a copy
-contract and the type has no non-copyable lifecycle or ownership obligations.
-
-For a generic product or union, `@copy` declares a conditional derived copy contract.
+For a generic product or union, `@parts(Copyable)` declares a conditional derived copy contract.
 
 A concrete instantiation of that generic type is copyable only when every represented field or payload field in that
 concrete instantiation has a copy contract and the concrete instantiation has no non-copyable lifecycle or ownership
@@ -73,7 +65,7 @@ The following type categories have language-defined copy contracts:
 - tuples whose element types are all copyable,
 - fixed-size arrays whose element type is copyable,
 - callable values,
-- product and union values whose concrete type has an accepted `@copy` contract.
+- product and union values whose concrete type has an accepted `@parts(Copyable)` contract.
 
 The following type categories are not copyable by default:
 
@@ -119,25 +111,26 @@ Copying a union copies the active tag and the active payload according to the ac
 
 Inactive payloads have no initialized values to copy.
 
-Declaring `@copy` on a type with any user-declared `destruct`, `finalize`, `enter`, or `exit` lifecycle declaration is
+Declaring `@parts(Copyable)` on a type with any user-declared `destruct`, `finalize`, `enter`, or `exit` lifecycle
+declaration is rejected.
+
+Declaring a `destruct`, `finalize`, `enter`, or `exit` lifecycle declaration for a type that has `@parts(Copyable)` is
 rejected.
 
-Declaring a `destruct`, `finalize`, `enter`, or `exit` lifecycle declaration for a type that has `@copy` is rejected.
+If a type has `@parts(Copyable)`, adding a represented field or payload field that is not copyable for a concrete
+instantiation makes that concrete instantiation not copyable.
 
-If a type has `@copy`, adding a represented field or payload field that is not copyable for a concrete instantiation
-makes that concrete instantiation not copyable.
+For non-generic `@parts(Copyable)` types, such a field or payload makes the declaration invalid.
 
-For non-generic `@copy` types, such a field or payload makes the declaration invalid.
-
-`@copy` does not imply stable layout, plain storage, raw-memory copyability, bitwise relocation, thread sharing, or FFI
-safety.
+`@parts(Copyable)` does not imply stable layout, plain storage, raw-memory copyability, bitwise relocation, thread
+sharing, or FFI safety.
 
 Those are separate contracts.
 
 This is valid:
 
 ```bray
-@copy
+@parts(Copyable)
 struct Pair
 {
     left: i32;
@@ -148,7 +141,7 @@ struct Pair
 This is valid, but `Cell<T>` is copyable only for concrete `T` values that are copyable:
 
 ```bray
-@copy
+@parts(Copyable)
 struct Cell<T>
 {
     value: T;
@@ -158,7 +151,7 @@ struct Cell<T>
 This is rejected because the type declares a destructor:
 
 ```bray
-@copy
+@parts(Copyable)
 struct FileHandle
 {
     raw: DataPointer<u8>;

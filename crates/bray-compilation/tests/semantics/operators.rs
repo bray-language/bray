@@ -89,7 +89,7 @@ fn custom_operator_output_does_not_constrain_its_operand_to_a_scalar() {
         r#"
         module app;
 
-        @copy
+        @parts(Copyable)
         struct Value
         {
             number: i32;
@@ -178,7 +178,7 @@ fn addable(operands: &[&str]) -> String {
         String::new()
     };
 
-    format!("module app; @copy struct Meters {{ mut value: i32; }} {implementations} {family}")
+    format!("module app; @parts(Copyable) struct Meters {{ mut value: i32; }} {implementations} {family}")
 }
 
 #[test]
@@ -344,7 +344,7 @@ fn a_compound_assignment_accepts_the_right_operands_of_its_operator() {
 #[test]
 fn a_constant_function_can_use_a_compound_assignment_with_an_implementation() {
     let source = "module app;
-        @copy struct Meters { value: usize; }
+        @parts(Copyable) struct Meters { value: usize; }
         impl Meters(Add<u8>)
         {
             type Output = Meters;

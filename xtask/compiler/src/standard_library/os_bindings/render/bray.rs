@@ -104,7 +104,7 @@ fn render_type(source: &mut String, ty: &TypeDescription) {
 fn render_structure(source: &mut String, aggregate: &AggregateDescription) {
     render_aggregate_metadata(source, aggregate);
 
-    writeln!(source, "@copy").expect("writing to a string must succeed");
+    writeln!(source, "@parts(Copyable)").expect("writing to a string must succeed");
     writeln!(source, "@layout(c)").expect("writing to a string must succeed");
     writeln!(source, "struct {}", aggregate.name).expect("writing to a string must succeed");
     writeln!(source, "{{").expect("writing to a string must succeed");
@@ -119,7 +119,7 @@ fn render_structure(source: &mut String, aggregate: &AggregateDescription) {
 fn render_union(source: &mut String, aggregate: &AggregateDescription) {
     render_aggregate_metadata(source, aggregate);
 
-    writeln!(source, "@copy").expect("writing to a string must succeed");
+    writeln!(source, "@parts(Copyable)").expect("writing to a string must succeed");
     writeln!(source, "@layout(c, tag = none)").expect("writing to a string must succeed");
     writeln!(source, "union {}", aggregate.name).expect("writing to a string must succeed");
     writeln!(source, "{{").expect("writing to a string must succeed");

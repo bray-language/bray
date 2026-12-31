@@ -7,15 +7,25 @@ use bray_binder::{
 };
 use bray_bound_tree::BoundUnitKey;
 use bray_declarations::{ModulePartRecord, SyntaxAnchor};
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
+    DiagnosticSnippet, SeverityKind,
+};
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableTypeDirectiveKey, DeclarationDirectivesQuery, DirectiveAttachment, DirectiveKind,
-    DirectiveSurface, DirectiveTemplate, ModuleSymbolId, SymbolKeyData, SymbolQueryContract, SymbolQueryRequest,
+    DirectiveSurface, DirectiveTemplate, ModuleSymbolId, NamedTypeSymbolId, SymbolKeyData, SymbolQueryContract,
+    SymbolQueryRequest,
 };
-use bray_syntax::{SyntaxNodeView, SyntaxWalkControl, walk_direct_child_nodes};
+use bray_syntax::{
+    SourceSyntaxNode, StructDeclarationSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TraitApplicationSyntax,
+    UnionDeclarationSyntax, walk_direct_child_nodes,
+};
 
 use super::binding::{CompilationSymbolQueryEvaluator, binder_error};
 use super::cache::CompilationSymbolSemantics;
+use super::environment::type_binder;
 use super::surface::{syntax_node_for_anchor, with_declaration_root};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{
@@ -255,6 +265,95 @@ fn bind_anchors(
     }
 
     Ok(())
+}
+
+/// Returns the place that asks for a copy contract from the parts of `subject`, when its declaration has one.
+///
+/// Adds a diagnostic for every other trait that `@parts(...)` names, and for a trait that it names twice.
+pub(in crate::compilation) fn copyable_part_trait(
+    context: &CompilationBindingContext<'_>,
+    subject: NamedTypeSymbolId,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<Option<SourceSpan>> {
+    let subject = subject.into_any();
+    let mut copyable = None;
+
+    for syntax in with_declaration_root(context, subject, |root| Ok(part_traits(root)))? {
+        let (application, trait_diagnostics) =
+            type_binder(context, subject)?.bind_trait_application(&syntax)?.into_parts();
+
+        diagnostics.add_range(trait_diagnostics);
+
+        let Some(application) = application else {
+            continue;
+        };
+
+        let source = syntax.source();
+        let span = source.span(syntax.range());
+
+        let name = DiagnosticArg::spelling(
+            DiagnosticArgName::ReferencedName,
+            DiagnosticSnippet::from_source(source, syntax.range()),
+        );
+
+        let is_copyable = context
+            .compilation()
+            .is_copyable_trait(application.definition())
+            .map_err(BindingQueryError::Upstream)?;
+
+        let (kind, label, note) = match copyable {
+            _ if !is_copyable => (
+                DiagnosticKind::CheckingTraitNotFromParts,
+                DiagnosticLabelKind::TraitNotFromParts,
+                DiagnosticNoteKind::ImplementTraitNotFromParts,
+            ),
+            Some(_) => (
+                DiagnosticKind::CheckingRepeatedPartsTrait,
+                DiagnosticLabelKind::RepeatedPartsTrait,
+                DiagnosticNoteKind::NamePartsTraitOnce,
+            ),
+            None => {
+                copyable = Some(span);
+
+                continue;
+            }
+        };
+
+        let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(label, span))
+            .with_arg(name)
+            .with_note(DiagnosticNote::new(note));
+
+        if let Some(first) = copyable.filter(|_| is_copyable) {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::FirstTraitName,
+                first,
+            ));
+        }
+
+        diagnostics.add(diagnostic);
+    }
+
+    Ok(copyable)
+}
+
+/// Returns the traits that the `@parts(...)` directive of a type declaration names, in source order.
+fn part_traits(declaration: SyntaxNodeView<'_>) -> Vec<TraitApplicationSyntax> {
+    let directives = match declaration.kind() {
+        SyntaxKind::StructDeclaration => declaration
+            .cast::<StructDeclarationSyntax>()
+            .map(|declaration| declaration.type_directives()),
+        SyntaxKind::UnionDeclaration => declaration
+            .cast::<UnionDeclarationSyntax>()
+            .map(|declaration| declaration.type_directives()),
+        _ => None,
+    };
+
+    // Another directive of the same kind is an error of the declaration.
+    directives
+        .and_then(|directives| directives.parts_directives().next())
+        .map_or_else(Vec::new, |directive| directive.trait_applications().collect())
 }
 
 fn bind_directive_argument_diagnostics(
@@ -566,7 +665,7 @@ mod tests {
             "module app;\n",
             "\n",
             "@layout(c)\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Value\n",
             "{\n",
             "}\n",
@@ -620,7 +719,7 @@ mod tests {
                 .iter()
                 .map(|directive| directive.kind())
                 .collect::<Vec<_>>(),
-            [DirectiveKind::Layout, DirectiveKind::Copy]
+            [DirectiveKind::Layout, DirectiveKind::Parts]
         );
 
         assert_eq!(union.value().directives()[0].kind(), DirectiveKind::Layout);

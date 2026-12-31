@@ -125,8 +125,8 @@ pub enum SyntaxKind {
     TypeDirectives,
     /// `@layout(...)` type directive.
     LayoutDirective,
-    /// `@copy` type directive.
-    CopyDirective,
+    /// `@parts(...)` type directive.
+    PartsDirective,
     /// `@tag(...)` union variant directive.
     TagDirective,
     /// Optional type declaration modifiers in source order.
@@ -510,7 +510,7 @@ const DIRECTIVE_NAMES: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TestDirective, "test"),
     (SyntaxKind::LinkDirective, "link"),
     (SyntaxKind::LayoutDirective, "layout"),
-    (SyntaxKind::CopyDirective, "copy"),
+    (SyntaxKind::PartsDirective, "parts"),
     (SyntaxKind::TagDirective, "tag"),
     (SyntaxKind::AbiDirective, "abi"),
     (SyntaxKind::SymbolDirective, "symbol"),
@@ -599,7 +599,7 @@ impl SyntaxKind {
                 | Self::StructDeclaration
                 | Self::TypeDirectives
                 | Self::LayoutDirective
-                | Self::CopyDirective
+                | Self::PartsDirective
                 | Self::TagDirective
                 | Self::TypeModifiers
                 | Self::StructBody
@@ -976,7 +976,7 @@ impl SyntaxKind {
             Self::StructDeclaration => "struct_declaration",
             Self::TypeDirectives => "type_directives",
             Self::LayoutDirective => "layout_directive",
-            Self::CopyDirective => "copy_directive",
+            Self::PartsDirective => "parts_directive",
             Self::TagDirective => "tag_directive",
             Self::TypeModifiers => "type_modifiers",
             Self::StructBody => "struct_body",
@@ -1300,7 +1300,7 @@ mod tests {
         assert!(SyntaxKind::StructDeclaration.is_node());
         assert!(SyntaxKind::TypeDirectives.is_node());
         assert!(SyntaxKind::LayoutDirective.is_node());
-        assert!(SyntaxKind::CopyDirective.is_node());
+        assert!(SyntaxKind::PartsDirective.is_node());
         assert!(SyntaxKind::TagDirective.is_node());
         assert!(SyntaxKind::TypeModifiers.is_node());
         assert!(SyntaxKind::StructBody.is_node());
@@ -1579,7 +1579,7 @@ mod tests {
         assert_eq!(SyntaxKind::StructDeclaration.as_str(), "struct_declaration");
         assert_eq!(SyntaxKind::TypeDirectives.as_str(), "type_directives");
         assert_eq!(SyntaxKind::LayoutDirective.as_str(), "layout_directive");
-        assert_eq!(SyntaxKind::CopyDirective.as_str(), "copy_directive");
+        assert_eq!(SyntaxKind::PartsDirective.as_str(), "parts_directive");
         assert_eq!(SyntaxKind::TagDirective.as_str(), "tag_directive");
         assert_eq!(SyntaxKind::TypeModifiers.as_str(), "type_modifiers");
 

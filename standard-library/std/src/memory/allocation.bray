@@ -4,7 +4,7 @@ using core.memory;
 using std.numeric;
 
 /// How much memory a value or an array needs, and how its address has to be aligned.
-@copy
+@parts(Copyable)
 struct MemoryLayout
 {
     bytes: usize;
@@ -12,7 +12,7 @@ struct MemoryLayout
 }
 
 /// Why no allocation can hold some elements.
-@copy
+@parts(Copyable)
 union MemoryLayoutError
 {
     /// The elements need more bytes than an allocation can have.
@@ -68,7 +68,7 @@ internal func require_room(pos count: usize, additional: usize)
     assert(additional <= SIZE_LIMIT && count <= SIZE_LIMIT - additional, "no allocation can hold this many elements");
 }
 
-@copy
+@parts(Copyable)
 internal union CapacityGrowth
 {
     Amortized;

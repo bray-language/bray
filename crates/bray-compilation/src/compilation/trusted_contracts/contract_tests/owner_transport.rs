@@ -464,14 +464,14 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
         let source = r#"
             trusted module app;
 
-            @copy
+            @parts(Copyable)
             struct Marker
             {
             }
 
             trusted predicate live(marker: &Marker);
 
-            @copy
+            @parts(Copyable)
             struct Ticket
             {
                 marker: Marker;

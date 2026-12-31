@@ -105,14 +105,14 @@ borrows a byte slice. `char` is one Unicode scalar, excluding surrogates.
 ### Products, fields, and generic identity
 
 ```bray
-@copy
+@parts(Copyable)
 struct Point
 {
     x: r64;
     y: r64;
 }
 
-@copy
+@parts(Copyable)
 struct FixedBuffer<T, const N: usize>
     with(T: Copyable)
 {
@@ -150,7 +150,7 @@ A product field is immutable after initialization unless its declaration uses `m
 ```bray
 using std.ffi.c;
 
-@copy
+@parts(Copyable)
 union Response<T>
     with(T: Copyable)
 {
@@ -180,7 +180,7 @@ For `T?`, use `value.is_present()` or `value.is_absent()` when only the state Bo
 
 ### Copy contracts and lifecycle boundaries
 
-`@copy` requests compiler-derived copying for a product or union representation. Every represented part of a concrete copyable instantiation must itself be copyable. Source code never implements `Copyable`, and copy behavior never runs user code or performs fallible or resource-duplicating work. A type with `@copy` cannot declare `finalize`, `destruct`, `enter`, or `exit` lifecycle behavior.
+`@parts(Copyable)` requests compiler-derived copying for a product or union representation. Every represented part of a concrete copyable instantiation must itself be copyable. Source code never implements `Copyable`, and copy behavior never runs user code or performs fallible or resource-duplicating work. A type with `@parts(Copyable)` cannot declare `finalize`, `destruct`, `enter`, or `exit` lifecycle behavior.
 
 [Named types retain declaration identity](https://github.com/lejmer/bray/blob/develop/docs/language/types/type-identity.md) even when their representations match. Structural forms derive identity from their form, subject types, and compile-time arguments. Named types, fields, traits, and inherent members are public by default.
 
@@ -505,7 +505,7 @@ Overloadable tokens use a closed built-in trait set whose shared-receiver operat
 | Combine ordered heterogeneous values  | [`(T1, T2)`](https://github.com/lejmer/bray/blob/develop/docs/language/types/type-forms.md#tuple-type-form)                                                | Arity and element order define identity, while `(T,)` is distinct from grouped `(T)`.                                        |
 | Store callable behavior               | [`func(...) -> R`](https://github.com/lejmer/bray/blob/develop/docs/language/types/type-forms.md#callable-type-form)                                       | Names, `pos`, modes, ABI, effects, requirements, and result behavior all belong to callable identity.                        |
 | Define reusable behavior              | [`trait` plus `impl`](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md)                                                           | Matching member names do not imply satisfaction. One participating exact implementation is required.                         |
-| Request implicit value copying        | [`@copy`](https://github.com/lejmer/bray/blob/develop/docs/language/types/copy-contracts.md)                                                               | Copying is compiler-derived, infallible, and available only when the concrete representation has no conflicting obligations. |
+| Request implicit value copying        | [`@parts(Copyable)`](https://github.com/lejmer/bray/blob/develop/docs/language/types/copy-contracts.md)                                                    | Copying is compiler-derived, infallible, and available only when the concrete representation has no conflicting obligations. |
 | Attach whole-value lifecycle behavior | [`construct`, `finalize`, `destruct`, `enter`, or `exit`](https://github.com/lejmer/bray/blob/develop/docs/language/types/lifecycle-declarations.md)       | Lifecycle declarations belong to the named type surface and interact with every represented value obligation.                |
 
 **Remember:** Named types preserve identity, generic arguments are explicit and invariant, structural forms carry their own ownership and storage rules, traits require explicit implementations, views require an indirection boundary, and operators exist only through their exact built-in contracts.

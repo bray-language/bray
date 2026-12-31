@@ -5,7 +5,7 @@ using std.memory;
 using std.run;
 
 /// How a load orders the other memory accesses of its thread.
-@copy
+@parts(Copyable)
 union LoadOrder
 {
     Relaxed;
@@ -14,7 +14,7 @@ union LoadOrder
 }
 
 /// How a store orders the other memory accesses of its thread.
-@copy
+@parts(Copyable)
 union StoreOrder
 {
     Relaxed;
@@ -23,7 +23,7 @@ union StoreOrder
 }
 
 /// How an operation that reads and writes in one step orders the other memory accesses of its thread.
-@copy
+@parts(Copyable)
 union ReadModifyWriteOrder
 {
     Relaxed;
@@ -34,7 +34,7 @@ union ReadModifyWriteOrder
 }
 
 /// How a fence orders the memory accesses before and after it.
-@copy
+@parts(Copyable)
 union FenceOrder
 {
     Acquire;
@@ -45,7 +45,7 @@ union FenceOrder
 
 /// How a compare and exchange orders the other memory accesses of its thread. The first part of a name is for an
 /// exchange that succeeds, and the last word is for one that fails.
-@copy
+@parts(Copyable)
 union CompareExchangeOrder
 {
     RelaxedRelaxed;

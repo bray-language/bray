@@ -88,6 +88,9 @@ impl Compilation {
         diagnostics.add_range(surface.diagnostics().iter().cloned());
         diagnostics.add_range(directives.diagnostics().iter().cloned());
 
+        let copyable = binder::copyable_part_trait(&binding_context, subject, &mut diagnostics)
+            .map_err(binder::binding_query_error)?;
+
         // A constructor only makes a value. It has no effect on a copy or on the end of the value.
         let has_lifecycle = surface
             .value()
@@ -153,7 +156,7 @@ impl Compilation {
             }
         };
 
-        Ok(DiagnosticResult::new(definition, diagnostics))
+        Ok(DiagnosticResult::new(definition.with_copyable(copyable), diagnostics))
     }
 
     fn struct_field_definition(
@@ -551,7 +554,7 @@ mod tests {
             "module app;\n",
             "\n",
             "@layout(stable, align = 16)\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Value\n",
             "{\n",
             "    value: i32;\n",
@@ -869,7 +872,7 @@ struct Buffer
         let compilation = compilation(concat!(
             "module app;\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Resource\n",
             "{\n",
             "    value: i32;\n",
@@ -888,7 +891,7 @@ struct Buffer
         let compilation = compilation(concat!(
             "module app;\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Meters\n",
             "{\n",
             "    value: i32;\n",
@@ -1018,7 +1021,7 @@ struct Buffer
 
         let copy = compilation(concat!(
             "module app;\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Pair\n",
             "{\n",
             "    first: box[Heap] i32;\n",
@@ -1073,7 +1076,7 @@ struct Buffer
         let compilation = compilation(concat!(
             "module app;\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Wrapper<T>\n",
             "{\n",
             "    value: T;\n",
@@ -1106,13 +1109,13 @@ struct Buffer
         let compilation = compilation(concat!(
             "module app;\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Phantom<T>\n",
             "{\n",
             "    value: i32;\n",
             "}\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Holder\n",
             "{\n",
             "    value: Phantom<box[Heap] i32>;\n",
@@ -1137,13 +1140,13 @@ struct Buffer
         let compilation = compilation(concat!(
             "module app;\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Wrapper<T>\n",
             "{\n",
             "    value: T;\n",
             "}\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "struct Holder\n",
             "{\n",
             "    value: Wrapper<box[Heap] i32>;\n",

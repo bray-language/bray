@@ -241,8 +241,14 @@ define_diagnostic_categories! {
     GrowingImplementationSearch,
     /// Label for a trait refinement that is named where only a trait can be.
     NamedRefinement,
-    /// The trait of an implementation that only the language gives to types.
-    CopyContractImplemented,
+    /// Label for a place that asks for a copy contract that the parts of the type decide.
+    CopyContractFromParts,
+    /// Label for a trait that `@parts(...)` names and can't give to a type.
+    TraitNotFromParts,
+    /// Label for a trait that `@parts(...)` has named before.
+    RepeatedPartsTrait,
+    /// Label for the name of a directive that the language doesn't define.
+    UnknownDirective,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     UnsatisfiedTraitConstraint,
@@ -445,7 +451,10 @@ impl DiagnosticLabelKind {
             Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::GrowingImplementationSearch => "growing_implementation_search",
             Self::NamedRefinement => "named_refinement",
-            Self::CopyContractImplemented => "copy_contract_implemented",
+            Self::CopyContractFromParts => "copy_contract_from_parts",
+            Self::TraitNotFromParts => "trait_not_from_parts",
+            Self::RepeatedPartsTrait => "repeated_parts_trait",
+            Self::UnknownDirective => "unknown_directive",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::UnsatisfiedTraitConstraint => "unsatisfied_trait_constraint",
             Self::RefinementSelfConstraint => "refinement_self_constraint",

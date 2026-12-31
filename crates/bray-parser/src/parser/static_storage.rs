@@ -98,7 +98,7 @@ impl Parser {
                 continue;
             }
 
-            self.recover_unsupported_directive(&mut builder, &STATIC_DECLARATION_START_KINDS);
+            self.recover_unsupported_directive(&mut builder, &STATIC_DECLARATION_START_KINDS, None);
         }
 
         builder.build()

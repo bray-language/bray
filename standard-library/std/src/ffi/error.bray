@@ -5,7 +5,7 @@ using std.hash;
 using internal std.platform;
 
 /// The reasons why the use of a foreign library fails.
-@copy
+@parts(Copyable)
 union ForeignErrorKind
 {
     Unsupported;
@@ -90,7 +90,7 @@ internal func foreign_failure_text(pos kind: &ForeignErrorKind) -> string
 }
 
 /// Why the use of a foreign library failed.
-@copy
+@parts(Copyable)
 struct ForeignError
 {
     kind: ForeignErrorKind;

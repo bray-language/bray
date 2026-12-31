@@ -4,7 +4,7 @@ trusted module std.ffi.c;
 using std.convert;
 using std.numeric;
 
-@copy
+@parts(Copyable)
 @layout(transparent)
 /// A value of C `short`.
 struct Short

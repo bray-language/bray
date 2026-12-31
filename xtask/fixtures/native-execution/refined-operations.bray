@@ -52,13 +52,13 @@ trait PositiveBounded = Bounded
 
 predicate closed<S>(value: &S) = false;
 
-@copy
+@parts(Copyable)
 struct Number
 {
     value: i32;
 }
 
-@copy
+@parts(Copyable)
 struct NumberCursor
 {
     mut value: i32;

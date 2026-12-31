@@ -1,7 +1,7 @@
 @target(target.c.BOOL == "bool")
 trusted module std.ffi.c;
 
-@copy
+@parts(Copyable)
 @layout(transparent)
 /// A value of C `bool`.
 struct Boolean

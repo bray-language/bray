@@ -33,7 +33,7 @@ union Pair
     Second(pos size: i32, pos mut owned: Probe);
 }
 
-@copy
+@parts(Copyable)
 union Reading
 {
     Byte(pos value: u8);

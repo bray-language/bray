@@ -19,7 +19,7 @@ use bray_syntax::{
     LoopExpressionSyntaxBuilder, MatchArmSyntaxBuilder, MatchBodySyntaxBuilder, MatchExpressionSyntaxBuilder,
     MatchSubjectSyntaxBuilder, MemberAccessOperationSyntaxBuilder, ModuleBodySyntaxBuilder,
     ModuleDirectivesSyntaxBuilder, NamedTraitImplementationDeclarationSyntaxBuilder, OverloadArmListSyntaxBuilder,
-    PanicExpressionSyntaxBuilder, ParameterListSyntaxBuilder, ParameterSyntaxBuilder,
+    PanicExpressionSyntaxBuilder, ParameterListSyntaxBuilder, ParameterSyntaxBuilder, PartsDirectiveSyntaxBuilder,
     PredicateDeclarationSyntaxBuilder, PredicateParameterListSyntaxBuilder, PredicateParameterSyntaxBuilder,
     PrimaryExpressionSyntaxBuilder, RequiresClauseSyntaxBuilder, ResultPropagationExpressionSyntaxBuilder,
     ReturnExpressionSyntaxBuilder, ScopeEnterMemberDeclarationSyntaxBuilder, ScopeExitMemberDeclarationSyntaxBuilder,
@@ -330,6 +330,7 @@ impl_recovery_syntax_sink!(
     BreakExpressionSyntaxBuilder,
     ContinueExpressionSyntaxBuilder,
     DirectiveArgumentListSyntaxBuilder,
+    PartsDirectiveSyntaxBuilder,
     IdentifierListSyntaxBuilder,
 );
 

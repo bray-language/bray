@@ -9,7 +9,7 @@ using internal bray.runtime.bootstrap.event;
 
 // Links identify stable membership slots. Copying a link grants no access, so a link depends on nothing but what its
 // slot holds. Every access needs a lease that keeps the linked slot alive.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct WaitLink
 {

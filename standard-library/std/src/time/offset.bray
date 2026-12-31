@@ -6,7 +6,7 @@ using std.hash;
 internal const MAXIMUM_UTC_OFFSET_SECONDS: i32 = 86399;
 
 /// How far the clocks of a place are ahead of UTC, which is negative west of it.
-@copy
+@parts(Copyable)
 struct UtcOffset
 {
     internal seconds_ahead: i32;

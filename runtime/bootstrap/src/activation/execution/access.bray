@@ -8,7 +8,7 @@ using std.memory;
 
 // Observation copies scheduling metadata only. Reports and record lists remain
 // owned by the initialized resident header.
-@copy
+@parts(Copyable)
 internal struct Snapshot
 {
     descriptor: usize;

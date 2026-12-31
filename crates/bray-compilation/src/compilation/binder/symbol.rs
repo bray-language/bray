@@ -37,7 +37,7 @@ pub(in crate::compilation) use declaration_body::{
     callable_requirement_source, checked_callable_type_contracts, clause_header, clauses_in_force,
     isolation_postcondition_sources, type_group_clauses,
 };
-pub(in crate::compilation) use directive::bind_module_part_directives_for_selection;
+pub(in crate::compilation) use directive::{bind_module_part_directives_for_selection, copyable_part_trait};
 pub(in crate::compilation) use environment::{
     generic_parameter_ids, has_visible_generic_parameters, symbol_ancestry, type_binder, type_scope,
     visible_generic_parameters,

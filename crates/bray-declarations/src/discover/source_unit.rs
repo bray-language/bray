@@ -336,7 +336,7 @@ mod tests {
             "module core.io;\n",
             "using std.io;\n",
             "@symbol(\"entry\") func main() {}\n",
-            "@copy struct Point {}\n",
+            "@parts(Copyable) struct Point {}\n",
             "overload draw = {fast}\n",
             "overload Point(Display) = {point_display}\n",
             "impl Point {}\n",
@@ -670,7 +670,7 @@ mod tests {
 
      using core.io;
 
- @copy public struct Resource<T> with(copyable) requires(valid) { public mut value: T; } @test @abi("C") public async trusted func main<T, const N: Int>(pos value: Int = 1, mut tail: Bool,) -> Unit requires(valid) ensures(done) with(static_ok) uses(core.io) {} public callable Mapper<T> with(copyable) = func(value: T) -> Bool; union Maybe { @tag(1) Some(pos value: Int); } }"#;
+ @parts(Copyable) public struct Resource<T> with(copyable) requires(valid) { public mut value: T; } @test @abi("C") public async trusted func main<T, const N: Int>(pos value: Int = 1, mut tail: Bool,) -> Unit requires(valid) ensures(done) with(static_ok) uses(core.io) {} public callable Mapper<T> with(copyable) = func(value: T) -> Bool; union Maybe { @tag(1) Some(pos value: Int); } }"#;
 
         let sources = source_store([source_text]);
         let snapshot = source(&sources, 0);
@@ -699,7 +699,7 @@ mod tests {
 
         assert_eq!(resource.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
-        assert_eq!(anchor_kinds(resource.surface().directives()), [SyntaxKind::CopyDirective]);
+        assert_eq!(anchor_kinds(resource.surface().directives()), [SyntaxKind::PartsDirective]);
 
         assert_eq!(anchor_kinds(resource.surface().constraints()), [SyntaxKind::WithClause]);
 

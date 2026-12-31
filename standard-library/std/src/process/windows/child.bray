@@ -7,7 +7,7 @@ using std.numeric;
 using std.os.windows;
 using internal std.platform;
 
-@copy
+@parts(Copyable)
 internal struct WindowsChildHandles
 {
     parent: DataPointer<u8>;

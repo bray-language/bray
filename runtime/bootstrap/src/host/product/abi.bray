@@ -12,14 +12,14 @@ using internal bray.runtime.bootstrap.domain;
 // and storage until terminal release. Callback failures return initialized outcomes.
 trusted internal predicate native_host();
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Identity
 {
     bytes: [u8; 32];
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Observation
 {
@@ -34,7 +34,7 @@ internal struct Observation
     last_incident: Identity;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Finalizer
 {
@@ -71,7 +71,7 @@ internal callable Dependency =
     trusted func(pos index: usize) -> Identity
         requires(trusted native_host());
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Static
 {
@@ -98,7 +98,7 @@ internal callable StaticEntry =
     trusted func(pos index: usize) -> Static
         requires(trusted native_host());
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct ProviderHandle
 {
@@ -106,7 +106,7 @@ internal struct ProviderHandle
     epoch: u64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct ProviderObservation
 {
@@ -174,7 +174,7 @@ internal callable StartState =
     @abi(c)
     trusted func(pos operation: u32) -> usize;
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct ProviderOperations
 {
@@ -185,7 +185,7 @@ internal struct ProviderOperations
     start: core.memory.SharedPointer<u8>;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Descriptor
 {

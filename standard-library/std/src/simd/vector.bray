@@ -4,7 +4,7 @@ using std.memory;
 using std.numeric;
 
 /// Holds `N` integers or reals of one type and works on all of them at once.
-@copy
+@parts(Copyable)
 @layout(transparent)
 struct Simd<T, const N: usize>
     with(T: Copyable, vector_element<T>(), is_vector_length(N))

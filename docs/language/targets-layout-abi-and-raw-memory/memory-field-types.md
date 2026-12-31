@@ -13,7 +13,7 @@ struct OwnedPointer<T>
     address: DataPointer<T>;
 }
 
-@copy
+@parts(Copyable)
 @layout(transparent)
 struct SharedPointer<T>
     requires(trusted core.memory.shared_access<T>(pointer = self.address))

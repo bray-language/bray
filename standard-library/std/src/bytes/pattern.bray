@@ -12,7 +12,7 @@ trait BytePattern
 }
 
 /// The bytes that a search in bytes or in a text looks for.
-@copy
+@parts(Copyable)
 union PatternBytes
 {
     One(pos value: bytes<1>);

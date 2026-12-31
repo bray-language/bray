@@ -55,6 +55,8 @@ define_diagnostic_categories! {
     RequirementOrigin,
     /// The first of several values that need one type.
     FirstValue,
+    /// The place that names a trait for the first time.
+    FirstTraitName,
     /// The expression that established a still-live conflicting borrow.
     BorrowOrigin,
     /// The expression that established storage retained by a dependent value.
@@ -107,6 +109,7 @@ impl DiagnosticRelatedLocationKind {
             Self::ConflictingDeclaration => "conflicting_declaration",
             Self::RequirementOrigin => "requirement_origin",
             Self::FirstValue => "first_value",
+            Self::FirstTraitName => "first_trait_name",
             Self::BorrowOrigin => "borrow_origin",
             Self::DependencyStorageOrigin => "dependency_storage_origin",
             Self::LentInput => "lent_input",

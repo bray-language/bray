@@ -810,7 +810,7 @@ mod tests {
     fn merge_preserves_syntax_anchors_and_surface_metadata() {
         let sources = source_store([concat!(
             "@test internal module core;\n",
-            "@copy public struct Resource { public mut value: Int; }\n",
+            "@parts(Copyable) public struct Resource { public mut value: Int; }\n",
         )]);
 
         let snapshot = source(&sources, 0);
@@ -866,7 +866,7 @@ mod tests {
 
         assert_eq!(
             anchor_kinds(struct_declaration.surface().directives()),
-            [SyntaxKind::CopyDirective]
+            [SyntaxKind::PartsDirective]
         );
 
         let [field_id] = child_declaration_ids(&table, *struct_id) else {

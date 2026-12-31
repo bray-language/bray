@@ -46,7 +46,7 @@ syntax_kind_phrases! {
         EntrypointDirective,
         ThreadLocalDirective,
         LayoutDirective,
-        CopyDirective,
+        PartsDirective,
         TagDirective,
         AsKeyword,
         AssertKeyword,

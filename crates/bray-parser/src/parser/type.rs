@@ -1,3 +1,4 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     GenericParameterListSyntax, StructBodySyntax, StructDeclarationSyntax, StructDeclarationSyntaxBuilder, SyntaxKind,
     SyntaxToken, TypeDirectivesSyntax, TypeDirectivesSyntaxBuilder, TypeModifiersSyntax, UnionBodySyntax,
@@ -86,8 +87,8 @@ impl Parser {
                 continue;
             }
 
-            if self.at_directive_kind(SyntaxKind::CopyDirective) {
-                builder.push_copy_directive(self.parse_copy_directive());
+            if self.at_directive_kind(SyntaxKind::PartsDirective) {
+                builder.push_parts_directive(self.parse_parts_directive(&TYPE_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
                 continue;
             }
 
@@ -98,7 +99,11 @@ impl Parser {
     }
 
     fn recover_unknown_type_directive(&mut self, builder: &mut TypeDirectivesSyntaxBuilder) {
-        self.recover_unsupported_directive(builder, &TYPE_DECLARATION_START_KINDS);
+        self.recover_unsupported_directive(
+            builder,
+            &TYPE_DECLARATION_START_KINDS,
+            Some(DiagnosticNoteKind::UseTypeDirective),
+        );
     }
 
     fn parse_type_modifiers(&mut self) -> TypeModifiersSyntax {
@@ -176,8 +181,7 @@ impl Parser {
     fn consume_type_directives_for_scan(&mut self) {
         self.consume_directives_for_scan(&MODULE_ITEM_START_KINDS, |directive_name| {
             match SyntaxKind::directive_from_name(directive_name) {
-                Some(SyntaxKind::LayoutDirective) => DirectiveScanKind::ArgumentList,
-                Some(SyntaxKind::CopyDirective) => DirectiveScanKind::Bare,
+                Some(SyntaxKind::LayoutDirective | SyntaxKind::PartsDirective) => DirectiveScanKind::ArgumentList,
                 _ => DirectiveScanKind::Unknown,
             }
         });
@@ -260,7 +264,7 @@ mod tests {
 
     #[test]
     fn parser_parses_struct_declarations_after_source_unit_modules() {
-        let source = "module main; @copy public struct Point {}";
+        let source = "module main; @parts(Copyable) public struct Point {}";
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
 
@@ -272,8 +276,8 @@ mod tests {
         };
 
         assert_eq!(source_unit.full_text(), source);
-        assert_eq!(declaration.full_text(), "@copy public struct Point {}");
-        assert_eq!(declaration.type_directives().copy_directives().count(), 1);
+        assert_eq!(declaration.full_text(), "@parts(Copyable) public struct Point {}");
+        assert_eq!(declaration.type_directives().parts_directives().count(), 1);
 
         assert_eq!(
             declaration.type_modifiers().visibility_token().map(|token| token.kind()),
@@ -349,6 +353,86 @@ mod tests {
         assert_eq!(layout.directive_argument_list().directive_arguments().count(), 1);
 
         assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn parser_parses_the_traits_of_a_parts_directive() {
+        let source = "module main; @parts(Copyable, compare.Equal<Self>,) union Shape {}";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+
+        let Some(declaration) = source_unit.union_declarations().next() else {
+            panic!("expected a union declaration");
+        };
+
+        let Some(directive) = declaration.type_directives().parts_directives().next() else {
+            panic!("expected a parts directive");
+        };
+
+        assert_eq!(source_unit.full_text(), source);
+
+        assert_eq!(
+            directive
+                .trait_applications()
+                .map(|application| application.full_text().to_string())
+                .collect::<Vec<_>>(),
+            ["Copyable", "compare.Equal<Self>"]
+        );
+
+        assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn a_parts_directive_names_a_trait() {
+        for directive in ["@parts()", "@parts"] {
+            let sources = source_store([format!("module main; {directive} struct Point {{}}").as_str()]);
+            let result = parse_compilation_unit(&sources);
+
+            assert_eq!(
+                diagnostic_kinds(result.diagnostics()),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{directive}"
+            );
+
+            assert_eq!(
+                result.syntax_tree().root().source_units()[0].struct_declarations().count(),
+                1,
+                "{directive}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_directive_names_the_directives_of_a_type() {
+        let sources = source_store(["module main; @derive(Copyable) struct Point {} @copy union Shape {}"]);
+        let result = parse_compilation_unit(&sources);
+
+        let unknown = result
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.kind(),
+                    diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>(),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let expected = (
+            DiagnosticKind::SyntaxUnknownDirective,
+            vec![bray_diagnostics::DiagnosticNoteKind::UseTypeDirective],
+        );
+
+        assert_eq!(unknown, [expected.clone(), expected]);
+
+        bray_testing::assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::SyntaxUnknownDirective);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+
+        assert_eq!(source_unit.struct_declarations().count(), 1);
+        assert_eq!(source_unit.union_declarations().count(), 1);
     }
 
     #[test]
@@ -718,7 +802,7 @@ mod tests {
 
     #[test]
     fn parser_scan_ahead_recognizes_type_declarations_without_consuming_tokens() {
-        let sources = source_store(["@copy public struct Point {}"]);
+        let sources = source_store(["@parts(Copyable) public struct Point {}"]);
         let snapshot = source(&sources, 0);
 
         let mut parser = Parser::new(snapshot);

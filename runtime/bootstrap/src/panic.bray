@@ -88,7 +88,7 @@ trusted internal func allocation_failure(pos consumer: usize) -> ReportOutcome
 }
 
 /// What all places of a source file that can panic have in common. A program holds one constant for each file.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct PanicSource
 {

@@ -115,12 +115,12 @@ Printing the name leaves it usable: Bray's built-in `string` is copyable, unlike
 
 ## Copy the packing record
 
-A Rust type can opt into copying with `#[derive(Clone, Copy)]`. Bray uses `@copy` on the struct or union declaration. Let's use that for a quantity record we can keep while the actual stock changes.
+A Rust type can opt into copying with `#[derive(Clone, Copy)]`. Bray uses `@parts(Copyable)` on the struct or union declaration. Let's use that for a quantity record we can keep while the actual stock changes.
 
 Add this declaration:
 
 ```bray
-@copy
+@parts(Copyable)
 struct Count
 {
     mut quantity: i32;
@@ -150,9 +150,9 @@ Original count: 2
 Planned count: 3
 ```
 
-Both bindings remain usable because the assignment copies `before`. Changing `planned.quantity` updates the new record and leaves the old one at two. Our `Item` also contains copyable fields, but we left it without `@copy` because we want passing an item to transfer ownership of the delivery. A `Count` is only a record of the quantity. Keeping two records is useful (counting both as stock would be rather less useful), and opting into copying lets the type express that choice.
+Both bindings remain usable because the assignment copies `before`. Changing `planned.quantity` updates the new record and leaves the old one at two. Our `Item` also contains copyable fields, but we left it without `@parts(Copyable)` because we want passing an item to transfer ownership of the delivery. A `Count` is only a record of the quantity. Keeping two records is useful (counting both as stock would be rather less useful), and opting into copying lets the type express that choice.
 
-`@copy` derives the operation from the represented fields. Every field must support copying, and the type cannot have incompatible ownership or lifecycle obligations. You don't implement `Copyable` yourself or provide a custom copy body. Use an explicit function such as `clone` for duplication that allocates resources or runs custom logic.
+`@parts(Copyable)` derives the operation from the represented fields. Every field must support copying, and the type cannot have incompatible ownership or lifecycle obligations. You don't implement `Copyable` yourself or provide a custom copy body. Use an explicit function such as `clone` for duplication that allocates resources or runs custom logic.
 
 ## Borrow the item while packing
 

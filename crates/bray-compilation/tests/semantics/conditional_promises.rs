@@ -160,7 +160,7 @@ fn a_call_of_an_implementation_relies_on_the_clauses_of_its_trait_member() {
     let source = |ty: &str| {
         format!(
             r#"
-                @copy
+                @parts(Copyable)
                 struct Copied<T> {{ item: T; }}
 
                 trait Selector

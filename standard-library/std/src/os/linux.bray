@@ -2,7 +2,7 @@
 trusted module std.os.linux;
 
 /// The number by which the system knows an open file. It doesn't close the file.
-@copy
+@parts(Copyable)
 @layout(transparent)
 struct FileDescriptor
 {

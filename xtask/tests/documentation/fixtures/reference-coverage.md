@@ -421,12 +421,12 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `struct-declaration`      | `types.md`                             | `internal struct FILE;`                                           |
 | `struct-declaration-tail` | `types.md`                             | `struct Counter { mut value: i64; }`                              |
 | `union-declaration`       | `types.md`                             | `union List<T> { Node(pos value: T, next: box Self); Empty; }`    |
-| `type-directives`         | `types.md`                             | `@copy`                                                           |
-| `type-directive`          | `types.md`                             | `@copy`                                                           |
+| `type-directives`         | `types.md`                             | `@parts(Copyable)`                                                |
+| `type-directive`          | `types.md`                             | `@parts(Copyable)`                                                |
 | `layout-directive`        | `targets-layout-abi-and-raw-memory.md` | `@layout(c)`                                                      |
-| `copy-directive`          | `types.md`                             | `@copy`                                                           |
+| `parts-directive`         | `types.md`                             | `@parts(Copyable)`                                                |
 | `type-modifiers`          | `types.md`                             | `internal struct FILE;`                                           |
-| `type-constraints`        | `types.md`                             | `@copy struct FixedBuffer<T, const N: usize> with(T: Copyable) {` |
+| `type-constraints`        | `types.md`                             | `struct FixedBuffer<T, const N: usize> with(T: Copyable)`         |
 
 ## Struct bodies
 

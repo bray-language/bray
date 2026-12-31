@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.activation.requirements;
 using core.memory;
 using std.memory;
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct State
 {

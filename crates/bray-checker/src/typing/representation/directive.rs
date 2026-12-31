@@ -440,26 +440,14 @@ where
         members: &MemberRepresentation,
         recovered: &mut bool,
     ) -> DeclaredCopyContract {
-        let Some(directive) = definition
-            .directives()
-            .directives()
-            .iter()
-            .find(|directive| directive.kind() == DirectiveKind::Copy)
-        else {
+        let Some(span) = definition.copyable() else {
             return DeclaredCopyContract::Absent;
         };
 
-        let span = directive_span(directive.syntax());
         let mut problems = Vec::new();
 
         if definition.has_lifecycle() {
             problems.push(DiagnosticCopyContractProblem::LifecycleBehavior);
-        }
-
-        if !directive.arguments().is_empty() {
-            problems.push(DiagnosticCopyContractProblem::UnexpectedArguments {
-                actual: u64::try_from(directive.arguments().len()).unwrap_or(u64::MAX),
-            });
         }
 
         if members.copyable == Copyability::Conditional && !definition.is_generic() {
@@ -561,7 +549,9 @@ where
     }
 
     fn copy_diagnostic(&self, problem: DiagnosticCopyContractProblem, span: SourceSpan) -> Diagnostic {
-        self.representation_diagnostic(DiagnosticKind::CheckingInvalidCopyContract, span)
+        Diagnostic::new(DiagnosticKind::CheckingInvalidCopyContract, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CopyContractFromParts, span))
             .with_arg(DiagnosticArg::copy_contract_problem(problem))
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyContractRequirements))
     }

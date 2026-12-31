@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{ExpressionSyntax, SyntaxKind};
+use crate::{ExpressionSyntax, SyntaxKind, TraitApplicationSyntax};
 
 macro_rules! define_bare_directive_syntax {
     (
@@ -225,20 +225,76 @@ define_argument_list_directive_syntax! {
     }
 }
 
-define_bare_directive_syntax! {
-    /// `@copy` directive.
-    CopyDirectiveSyntax {
-        builder: CopyDirectiveSyntaxBuilder,
-        kind: SyntaxKind::CopyDirective,
-        source_slot: "copy_directive.source",
-        node_name: "copy directive",
-        range_description: "copy-directive",
-        debug_name: "CopyDirectiveSyntax",
-        builder_debug_name: "CopyDirectiveSyntaxBuilder",
-        marker_slot: "copy_directive.directive_marker_token",
-        name_slot: "copy_directive.name_token",
+define_source_syntax_node! {
+    /// `@parts(...)` directive.
+    pub struct PartsDirectiveSyntax {
+        builder: PartsDirectiveSyntaxBuilder,
+        kind: SyntaxKind::PartsDirective,
+        source_slot: "parts_directive.source",
+        node_name: "parts directive",
+        range_description: "parts-directive",
+        debug_name: "PartsDirectiveSyntax",
+        builder_debug_name: "PartsDirectiveSyntaxBuilder",
+        skipped_syntax: true,
+        required_tokens: [
+            {
+                /// Returns the required directive marker token.
+                directive_marker_token;
+                /// Appends the directive marker token.
+                push_directive_marker_token;
+                kind: SyntaxKind::AtToken;
+                slot: "parts_directive.directive_marker_token";
+            },
+            {
+                /// Returns the required directive name token.
+                name_token;
+                /// Appends the directive name token.
+                push_name_token;
+                kind: SyntaxKind::IdentifierToken;
+                slot: "parts_directive.name_token";
+            },
+            {
+                /// Returns the required opening parenthesis token.
+                open_paren_token;
+                /// Appends the opening parenthesis token.
+                push_open_paren_token;
+                kind: SyntaxKind::OpenParenToken;
+                slot: "parts_directive.open_paren_token";
+            },
+            {
+                /// Returns the required closing parenthesis token.
+                close_paren_token;
+                /// Appends the closing parenthesis token.
+                push_close_paren_token;
+                kind: SyntaxKind::CloseParenToken;
+                slot: "parts_directive.close_paren_token";
+            }
+        ],
+        optional_tokens: [
+            {
+                /// Returns the first comma separator token.
+                comma_token;
+                /// Appends a comma separator token.
+                push_separator_token;
+                kind: SyntaxKind::CommaToken;
+                slot: "parts_directive.comma_token";
+            }
+        ],
+        required_children: [],
+        repeated_children: [
+            {
+                /// Returns the named traits in source order.
+                trait_applications;
+                /// Appends a named trait.
+                push_trait_application;
+                ty: TraitApplicationSyntax;
+                kind: SyntaxKind::TraitApplication;
+            }
+        ],
     }
 }
+
+impl crate::node::GreenSeparatedSyntaxNode for PartsDirectiveSyntax {}
 
 define_bare_directive_syntax! {
     /// `@thread_local` directive.

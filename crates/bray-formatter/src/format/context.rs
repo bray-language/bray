@@ -213,7 +213,7 @@ pub(super) fn is_directive(kind: SyntaxKind) -> bool {
             | SyntaxKind::SymbolDirective
             | SyntaxKind::EntrypointDirective
             | SyntaxKind::LayoutDirective
-            | SyntaxKind::CopyDirective
+            | SyntaxKind::PartsDirective
             | SyntaxKind::TagDirective
             | SyntaxKind::ThreadLocalDirective
     )

@@ -182,7 +182,7 @@ fn a_call_names_the_trait_that_a_type_lacks() {
                 struct Labeled {{ value: u32; }}
                 struct Wrap<T> {{ value: T; }}
 
-                @copy
+                @parts(Copyable)
                 struct Pair<T> {{ value: T; }}
 
                 impl WrapEquals = Wrap<T>(Equatable<Wrap<T>>) with(T: Equatable<T>)
@@ -224,7 +224,7 @@ fn a_call_names_the_trait_that_a_type_lacks() {
 
     let implement = Some(DiagnosticNoteKind::ImplementTraitForCall);
     let constrain = Some(DiagnosticNoteKind::ConstrainTypeParameter);
-    let mark = Some(DiagnosticNoteKind::DeclareCopyDirective);
+    let mark = Some(DiagnosticNoteKind::DeclareCopyableParts);
 
     for (call, needed, actual, note) in [
         ("both(plain)", "app.Shown<u32>", "app.Plain", implement),

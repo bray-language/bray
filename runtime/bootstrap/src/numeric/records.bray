@@ -7,14 +7,14 @@ using std.memory;
 // an exclusive result destination for one supported IEEE component width.
 trusted internal predicate native_entry();
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct RealBits
 {
     words: [u64; 2];
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct ComplexBits
 {

@@ -8,7 +8,7 @@ using internal std.platform;
 /// When the loader resolves the symbols of a library, and who can see them. A local library keeps its symbols to
 /// itself, and a global one offers them to libraries that are loaded later. A lazy library resolves a function at its
 /// first call.
-@copy
+@parts(Copyable)
 union LoadPolicy
 {
     PlatformDefault;
@@ -19,7 +19,7 @@ union LoadPolicy
 }
 
 /// A library that every supported system has, whatever its file is called.
-@copy
+@parts(Copyable)
 union SystemLibrary
 {
     CRuntime;
@@ -116,7 +116,7 @@ struct DynamicLibrary
 }
 
 /// The address of a function or a variable in a loaded library.
-@copy
+@parts(Copyable)
 struct DynamicSymbol<T>
 {
     internal owner: &DynamicLibrary;

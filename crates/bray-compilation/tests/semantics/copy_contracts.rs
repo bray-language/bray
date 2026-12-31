@@ -50,7 +50,7 @@ fn generic_code_copies_only_what_a_directive_makes_copyable() {
         ))
     };
 
-    assert_eq!(errors("@copy struct Holder { value: i32; }"), []);
+    assert_eq!(errors("@parts(Copyable) struct Holder { value: i32; }"), []);
 
     let kinds = errors("struct Holder { target: &mut i32; } impl Holder(Copyable) {}")
         .into_iter()
@@ -63,5 +63,60 @@ fn generic_code_copies_only_what_a_directive_makes_copyable() {
             DiagnosticKind::CheckingCopyContractImplemented,
             DiagnosticKind::CheckingTypeLacksTrait,
         ]
+    );
+}
+
+#[test]
+fn a_type_gets_only_traits_that_are_made_from_parts() {
+    let unsuited = r#"
+        module app;
+
+        trait Order {}
+
+        @parts(Order)
+        struct Point
+        {
+            x: i32;
+        }
+        "#;
+
+    assert_eq!(
+        source_errors(unsuited),
+        [(DiagnosticKind::CheckingTraitNotFromParts, "Order".to_owned())]
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation(unsuited).check_diagnostics(),
+        DiagnosticKind::CheckingTraitNotFromParts,
+    );
+
+    let missing = unsuited.replace("trait Order {}", "");
+
+    assert_eq!(
+        source_errors(&missing),
+        [(DiagnosticKind::BindingUnresolvedName, "Order".to_owned())]
+    );
+}
+
+#[test]
+fn a_parts_directive_names_each_trait_once() {
+    let source = r#"
+        module app;
+
+        @parts(Copyable, Copyable)
+        struct Point
+        {
+            x: i32;
+        }
+        "#;
+
+    assert_eq!(
+        source_errors(source),
+        [(DiagnosticKind::CheckingRepeatedPartsTrait, "Copyable".to_owned())]
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation(source).check_diagnostics(),
+        DiagnosticKind::CheckingRepeatedPartsTrait,
     );
 }

@@ -55,10 +55,10 @@ pub use contract::{
     WritesClauseSyntax, WritesClauseSyntaxBuilder,
 };
 pub use directive::{
-    AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, CopyDirectiveSyntax, CopyDirectiveSyntaxBuilder,
-    DirectiveArgumentListSyntax, DirectiveArgumentListSyntaxBuilder, DirectiveArgumentSyntax,
-    DirectiveArgumentSyntaxBuilder, EntrypointDirectiveSyntax, EntrypointDirectiveSyntaxBuilder, LayoutDirectiveSyntax,
-    LayoutDirectiveSyntaxBuilder, LinkDirectiveSyntax, LinkDirectiveSyntaxBuilder, SymbolDirectiveSyntax,
+    AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, DirectiveArgumentListSyntax, DirectiveArgumentListSyntaxBuilder,
+    DirectiveArgumentSyntax, DirectiveArgumentSyntaxBuilder, EntrypointDirectiveSyntax,
+    EntrypointDirectiveSyntaxBuilder, LayoutDirectiveSyntax, LayoutDirectiveSyntaxBuilder, LinkDirectiveSyntax,
+    LinkDirectiveSyntaxBuilder, PartsDirectiveSyntax, PartsDirectiveSyntaxBuilder, SymbolDirectiveSyntax,
     SymbolDirectiveSyntaxBuilder, TagDirectiveSyntax, TagDirectiveSyntaxBuilder, TargetDirectiveSyntax,
     TargetDirectiveSyntaxBuilder, TestDirectiveSyntax, TestDirectiveSyntaxBuilder, ThreadLocalDirectiveSyntax,
     ThreadLocalDirectiveSyntaxBuilder,
