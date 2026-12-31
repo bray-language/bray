@@ -19,6 +19,7 @@ The portable public service modules specified by this chapter are:
 | `std.fs`      | Files, directories, metadata, traversal, and filesystem mutation               |
 | `std.process` | Process context, child-process control, and typed Bray child-process protocols |
 | `std.time`    | Durations, monotonic instants, wall-clock values, deadlines, and timers        |
+| `std.net`     | Network addresses                                                              |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
 Other public `std` modules remain outside this chapter. `std.atomic`, `std.run`, and `std.task` belong to
@@ -469,6 +470,44 @@ Clock resolution is explicit target information. Reading either clock is an I/O 
 provide a valid reading.
 
 A blocking wait blocks its thread. An async wait suspends its task. A wait for a negative duration ends at once.
+
+## Network addresses
+
+`std.net` has a type for each kind of address. All of them are plain values that can be copied, compared, ordered,
+printed and used as keys.
+
+| Type          | Value                                               | Example                             |
+|---------------|-----------------------------------------------------|-------------------------------------|
+| `Ipv4Address` | An address of version 4 of the Internet Protocol    | `192.0.2.1`                         |
+| `Ipv6Address` | An address of version 6 of the Internet Protocol    | `2001:db8::1`                       |
+| `IpAddress`   | An address of either version                        | `192.0.2.1`, `2001:db8::1`          |
+| `Address`     | An IP address with a port and, if needed, its scope | `192.0.2.1:80`, `[2001:db8::1]:80`  |
+
+```bray
+using std.net;
+
+let server = std.net.Address(
+    std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)),
+    port = 80,
+);
+
+let parsed = try std.net.Address.parse(&"192.0.2.1:80");
+```
+
+A link-local IPv6 address can belong to several networks of one machine. The scope of an `Address` is the number of the
+network that is meant, as in `[fe80::1%3]:80`. All other addresses have the scope 0, which is not printed. Another scope
+for an IPv4 address is a violated precondition.
+
+`parse` reads the whole text and accepts no spaces, no names of machines or networks and no leading zeros in decimal
+numbers. `ParseError` has the byte offset where the text stops being valid. For a number that is too large or has a
+leading zero, that is the start of the number.
+
+An IPv6 address prints in the form of RFC 5952, so equal addresses have equal texts. It has lowercase letters, and `::`
+stands for the first of its longest runs of zero groups if that run has at least two of them. An address that holds an
+IPv4 address prints as `::ffff:192.0.2.1`, and `to_ipv4` returns the IPv4 address in it.
+
+Addresses are ordered by version, then by number, port and scope. `from_bytes` and `to_bytes` use the order in which a
+network sends the bytes.
 
 ## Entropy and random generation
 

@@ -161,7 +161,7 @@ struct Date
     /// Writes the date in ISO 8601, such as `2026-08-30`. A year above 9999 has a sign and six digits.
     func to_iso8601() -> string
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_date(self);
 
@@ -188,7 +188,7 @@ impl DateFormat = Date(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_date(self);
 
@@ -256,7 +256,7 @@ impl CalendarPeriodFormat = CalendarPeriod(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_byte(b"P"[0]);
         text.append_period_part(self.year_count, suffix = b"Y"[0]);

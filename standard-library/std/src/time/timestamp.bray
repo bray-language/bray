@@ -88,7 +88,7 @@ struct Timestamp
                 return none;
             }
 
-            let mut text: TemporalText = TemporalText();
+            let mut text: std.format.AsciiText = std.format.AsciiText();
 
             text.append_local(local);
             text.append_offset(offset);
@@ -218,7 +218,7 @@ impl TimestampFormat = Timestamp(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         let second: i64 = floor_remainder<SECONDS_PER_DAY>(self.whole_seconds);
 
