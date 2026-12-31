@@ -57,6 +57,13 @@ scope StandardTask at std.task {
         surface { internal func signal_task_event(pos event: usize) -> u32; }
     }
 
+    declaration StandardTaskEventReset {
+        identity name reset_task_event;
+        implementation TaskEventReset;
+
+        surface { internal func reset_task_event(pos event: usize, seen: usize) -> usize; }
+    }
+
     declaration StandardTaskEventDestruction {
         identity name destroy_task_event;
         implementation TaskEventDestruction;
@@ -76,6 +83,20 @@ scope StandardTask at std.task {
         implementation TaskEventDeadlineWithdrawal;
 
         surface { internal func withdraw_task_event_deadline(pos deadline: u64) -> u32; }
+    }
+
+    declaration StandardTaskReadinessRegistration {
+        identity name start_task_readiness;
+        implementation TaskReadinessRegistration;
+
+        surface { internal func start_task_readiness(pos handle: usize, pos names: DataPointer<usize>) -> u32; }
+    }
+
+    declaration StandardTaskReadinessWithdrawal {
+        identity name withdraw_task_readiness;
+        implementation TaskReadinessWithdrawal;
+
+        surface { internal func withdraw_task_readiness(pos registration: usize) -> u32; }
     }
 
     declaration StandardTaskEventWait {

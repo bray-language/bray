@@ -1,0 +1,140 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.domain;
+using internal bray.runtime.bootstrap.entry;
+using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.pool;
+
+trusted internal func place() -> &Place
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
+    executes(total)
+    uses(raw_memory, unchecked_alias)
+{
+    return &(trusted &bray.runtime.bootstrap.host.synchronization_pointer().*).readiness;
+}
+
+// Nothing before the process watches its first socket.
+trusted internal func service() -> (&Service)?
+    borrows(&SERVICE)
+    executes(total)
+    uses(raw_memory, unchecked_alias, intrinsic, layout_reinterpret)
+{
+    let address = core.atomic.load<usize, 1>(&(place()).service);
+
+    if address == 0
+    {
+        return none;
+    }
+
+    let pointer = trusted std.memory.reinterpret<Service, u8>(
+        trusted core.target.from_exposed_address<u8>(address = address)
+    );
+
+    // Only the address of a static gets published.
+    let published = trusted lambda(pos pointer: DataPointer<Service>)
+        ensures(
+            trusted core.memory.valid_read<Service>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<Service>(pointer = pointer),
+            trusted core.memory.initialized_as<Service>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<Service>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Service>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Service>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Service>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Service>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    published(pointer);
+
+    return trusted &pointer.*;
+}
+
+// Whether the process has watched a socket.
+internal func is_open() -> bool
+{
+    return core.atomic.load<usize, 1>(&(place()).service) != 0;
+}
+
+// Sleeps in the place while `changes` is `seen`. Returns false when the thread has to sleep elsewhere.
+trusted internal func wait(pos changes: &core.atomic.Atomic<u32>, seen: u32, milliseconds: u32) -> bool
+{
+    return if let ?operations = service()
+    {
+        yield operations.drive_service(changes, seen = seen, milliseconds = milliseconds);
+    }
+    else
+    {
+        yield false;
+    };
+}
+
+// Signals the sockets that are ready, unless another thread uses the place.
+trusted internal func look()
+{
+    if let ?operations = service()
+    {
+        _ = operations.drive_service(none, seen = 0, milliseconds = 0);
+    }
+}
+
+// Looks unless another thread has done that since the number of looks was `seen`. Returns the number now.
+trusted internal func look_after(pos seen: usize) -> usize
+{
+    let looks = &(place()).looks;
+
+    if core.atomic.load<usize, 0>(looks) == seen
+    {
+        look();
+    }
+
+    return core.atomic.load<usize, 0>(looks);
+}
+
+trusted internal func interrupt_wait()
+{
+    if let ?operations = service()
+    {
+        operations.interrupt_service();
+    }
+}
+
+trusted internal func prepare(pos owner: &bray.runtime.bootstrap.execution.Reference)
+    requires(
+        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
+{
+    if let ?operations = service()
+    {
+        trusted operations.prepare_service(owner);
+    }
+}
+
+trusted internal func retire()
+{
+    if let ?operations = service()
+    {
+        operations.retire_service();
+    }
+}
+
+// Whether a watcher may sleep until something wakes it. It announces that before it checks for the thread that waits,
+// and that thread gives up the place before it checks for the announcement. So one of the two sees the other.
+internal func rest() -> bool
+{
+    let value = place();
+
+    core.atomic.store<u32, 4>(&value.rests, 1);
+
+    return core.atomic.load<u32, 4>(&value.use) == WAITING;
+}

@@ -42,6 +42,7 @@ trusted internal func initialize_domain(pos memory: core.memory.OwnedPointer<Dom
             state = internal std.memory.open_slot<State>(
                 {
                     closed = false,
+                    signals = 1,
                     head = bray.runtime.bootstrap.task.no_wait_link(),
                     tail = bray.runtime.bootstrap.task.no_wait_link()
                 }

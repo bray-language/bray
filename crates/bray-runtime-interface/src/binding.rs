@@ -81,6 +81,7 @@ impl NativeEntryKind {
             | RuntimeAbiRole::AwaitedFrameComposition
             | RuntimeAbiRole::ProcessStartState
             | RuntimeAbiRole::TaskEventCreation
+            | RuntimeAbiRole::TaskEventReset
             | RuntimeAbiRole::SuspensionRegistration => Some(Self::RuntimeValue),
             RuntimeAbiRole::ThreadAttachmentIdentity | RuntimeAbiRole::TaskEventDeadlineRegistration => {
                 Some(Self::RuntimeIdentity)
@@ -100,6 +101,8 @@ impl NativeEntryKind {
             | RuntimeAbiRole::TaskEventSignal
             | RuntimeAbiRole::TaskEventDestruction
             | RuntimeAbiRole::TaskEventDeadlineWithdrawal
+            | RuntimeAbiRole::TaskReadinessRegistration
+            | RuntimeAbiRole::TaskReadinessWithdrawal
             | RuntimeAbiRole::TaskCancellationRequest
             | RuntimeAbiRole::Wake
             | RuntimeAbiRole::ExecutionShutdown

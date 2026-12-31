@@ -6,6 +6,7 @@ using core.memory;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.readiness;
 using internal bray.runtime.bootstrap.worker;
 using internal bray.runtime.bootstrap.host;
 
@@ -105,10 +106,14 @@ trusted internal func run_worker_task(
 trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scope) -> u32
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
-        trusted bray.runtime.bootstrap.entry.native_entry()
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
 {
+    trusted bray.runtime.bootstrap.readiness.prepare(trusted worker_execution(scope));
+
     return trusted deadline_wait(trusted worker_execution(scope), maximum = 1000);
 }
 

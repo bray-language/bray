@@ -138,6 +138,78 @@
           "native": "O_PATH",
           "type": "i32",
           "value": 2097152
+        },
+        {
+          "name": "EFD_CLOEXEC",
+          "native": "EFD_CLOEXEC",
+          "type": "i32",
+          "value": 524288
+        },
+        {
+          "name": "EFD_NONBLOCK",
+          "native": "EFD_NONBLOCK",
+          "type": "i32",
+          "value": 2048
+        },
+        {
+          "name": "EPOLL_CLOEXEC",
+          "native": "EPOLL_CLOEXEC",
+          "type": "i32",
+          "value": 524288
+        },
+        {
+          "name": "EPOLL_CTL_ADD",
+          "native": "EPOLL_CTL_ADD",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "EPOLL_CTL_DEL",
+          "native": "EPOLL_CTL_DEL",
+          "type": "i32",
+          "value": 2
+        },
+        {
+          "name": "EPOLLIN",
+          "native": "EPOLLIN",
+          "type": "u32",
+          "value": 1
+        },
+        {
+          "name": "EPOLLOUT",
+          "native": "EPOLLOUT",
+          "type": "u32",
+          "value": 4
+        },
+        {
+          "name": "EPOLLERR",
+          "native": "EPOLLERR",
+          "type": "u32",
+          "value": 8
+        },
+        {
+          "name": "EPOLLHUP",
+          "native": "EPOLLHUP",
+          "type": "u32",
+          "value": 16
+        },
+        {
+          "name": "EPOLLRDHUP",
+          "native": "EPOLLRDHUP",
+          "type": "u32",
+          "value": 8192
+        },
+        {
+          "name": "EPOLLET",
+          "native": "EPOLLET",
+          "type": "u32",
+          "value": 2147483648
+        },
+        {
+          "name": "O_NONBLOCK",
+          "native": "O_NONBLOCK",
+          "type": "i32",
+          "value": 2048
         }
       ],
       "functions": [
@@ -414,6 +486,127 @@
           "dependencies": [
             "foreign_call",
             "raw_memory"
+          ]
+        },
+        {
+          "name": "epoll_create1",
+          "native": "epoll_create1",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller owns the returned descriptor",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "epoll_ctl",
+          "native": "epoll_ctl",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "queue",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "operation",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "descriptor",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "event",
+              "type": "DataPointer<u32>",
+              "native_type": "struct epoll_event *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains descriptor and event ownership",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "epoll_wait",
+          "native": "epoll_wait",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "queue",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "events",
+              "type": "DataPointer<u32>",
+              "native_type": "struct epoll_event *"
+            },
+            {
+              "name": "capacity",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "milliseconds",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains descriptor and event ownership",
+          "initialization": "success initializes the returned number of events",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "eventfd",
+          "native": "eventfd",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "count",
+              "type": "u32",
+              "native_type": "unsigned int"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller owns the returned descriptor",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
           ]
         }
       ]

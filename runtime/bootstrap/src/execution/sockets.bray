@@ -1,0 +1,136 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.execution;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.readiness;
+using internal bray.runtime.bootstrap.scheduler;
+using internal bray.runtime.bootstrap.worker;
+
+// Watches a socket and stores the registration, the event for reading and the event for writing. Returns zero or the
+// error of the system.
+@abi(c)
+trusted internal func task_readiness_registration(pos handle: usize, pos names: DataPointer<[usize; 3]>) -> u32
+    requires(
+        trusted core.memory.valid_write<[usize; 3]>(pointer = names, count = 1),
+        trusted core.memory.aligned_for<[usize; 3]>(pointer = names),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    uses(raw_memory, unchecked_init, intrinsic)
+{
+    let selected = trusted entered_current();
+
+    // Only a task waits for a socket.
+    if selected.status != 0 || !trusted has_execution(&selected)
+    {
+        trusted core.target.abort();
+    }
+
+    let failure = trusted ensure_socket_watcher(trusted bound_execution(&selected));
+
+    if failure.stage != 0
+    {
+        return if failure.native_code == 0
+        {
+            yield bray.runtime.bootstrap.readiness.OUT_OF_MEMORY;
+        }
+        else
+        {
+            yield failure.native_code.truncate_to<u32>();
+        };
+    }
+
+    match consume trusted bray.runtime.bootstrap.readiness.watch(handle)
+    {
+        case Ok(watched)
+        {
+            trusted std.memory.write<[usize; 3]>(names, [watched.registration, watched.readable, watched.writable]);
+
+            return 0;
+        }
+        case Error(code) { return code; }
+    }
+}
+
+@abi(c)
+trusted internal func task_readiness_withdrawal(pos registration: usize) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    return if trusted bray.runtime.bootstrap.readiness.unwatch(registration)
+    {
+        yield 0;
+    }
+    else
+    {
+        yield 3;
+    };
+}
+
+// A thread that is about to sleep can then wait for the sockets. The watcher looks at them once that thread has a task.
+// Without a watcher, the next sleep tries it again.
+trusted internal func prepare_socket_wait(pos owner: &Reference)
+    requires(
+        trusted retained(owner = owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted retained(owner = owner))
+{
+    _ = trusted ensure_socket_watcher(owner);
+}
+
+trusted internal func ensure_socket_watcher(pos owner: &Reference) -> bray.runtime.bootstrap.worker.Failure
+    requires(
+        trusted retained(owner = owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted retained(owner = owner))
+{
+    let scheduler = trusted scheduler_reference(owner);
+
+    if trusted bray.runtime.bootstrap.scheduler.claim_socket_watcher(scheduler)
+    {
+        let failure = trusted demand_worker(owner, operation = bray.runtime.bootstrap.worker.WATCH);
+
+        if failure.stage != 0
+        {
+            trusted bray.runtime.bootstrap.scheduler.abandon_watcher(scheduler);
+        }
+
+        return failure;
+    }
+
+    return bray.runtime.bootstrap.worker.no_failure();
+}
+
+// The thread that waited for the sockets of the process has left. Its own group can end, or a task can keep it, so
+// every watcher looks at the sockets until another thread waits.
+trusted internal func wake_watchers()
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        return;
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let mut address = (trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor)).open_executions;
+
+    while address != 0
+    {
+        let execution = open_reference(address);
+
+        trusted bray.runtime.bootstrap.scheduler.wake_watcher(trusted scheduler_reference(&execution));
+
+        address = core.atomic.load<usize, 0>(&(trusted domain(&execution)).next);
+    }
+}

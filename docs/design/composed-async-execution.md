@@ -106,6 +106,26 @@ message itself. An arriving message signals only the first one, and a receive th
 The end of the receiver signals every waiting send, which takes its message back. The end of the last sender signals the
 first waiting receive.
 
+## Sockets
+
+A task that can't read from a socket or write to it yet suspends, and a readiness queue of the operating system tells
+when it is worth another try. The process has one queue. No thread exists only to wait for it, because handing a task to
+another thread costs more than most requests do. A thread that finds no task waits for the queue instead of sleeping, so
+it continues with the socket's task itself. A change that would wake a sleeping thread interrupts this wait. Only one
+thread of the process waits like that, and the others sleep as before.
+
+While tasks are ready no thread waits, so the workers look at the queue themselves after a few turns. The watcher looks
+too, because a turn can take long. It rests while another thread waits for the queue. Several executions share the
+queue, and the waiting thread can belong to any of them. When it leaves, it therefore wakes the watchers of all of them.
+
+Each direction of a socket has a task event that belongs to the process rather than to one execution. Unlike other
+events, it can open again after a signal. The operating system reports a change only once, so a task counts the signals
+before it tries the operation. The event opens again only if no other signal came since then. A task thus never hides a
+change from another one.
+
+The service that drives the queue becomes part of a program only when the program can wait for a socket. The scheduler
+reaches it through an address that the first socket publishes.
+
 ## Host roots and reentry
 
 A host boundary that accepts ownership requiring async cleanup admits its driver resources before accepting the owner.
