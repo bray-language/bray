@@ -67,7 +67,7 @@ impl ClockErrorFormat = ClockError(std.format.Format<Destination>)
 }
 
 /// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, TotalOrder)
 struct Instant
 {
     internal ticks: u64;
@@ -164,14 +164,6 @@ overload Instant(Subtract) =
 {
     InstantSubtractDuration,
     InstantSubtractInstant,
-}
-
-impl InstantComparable = Instant(Comparable<Instant>)
-{
-    func compare(pos rhs: &Instant) -> Ordering
-    {
-        return self.ticks.compare(&rhs.ticks);
-    }
 }
 
 impl InstantHashable = Instant(std.hash.Hashable<Sink>)

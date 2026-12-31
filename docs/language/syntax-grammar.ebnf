@@ -447,10 +447,11 @@ discard-statement =
     "_" "=" expression ";" ;
 
 (* A self-delimiting block-shaped expression can be a block item without a
-   semicolon. Other expression block items are sequenced expressions and end
-   with a semicolon. A block expression does not use a final unterminated
-   expression as its result. Value production is handled by yield. A
-   brace-enclosed expression whose only top-level child is
+   semicolon. A block item that starts with one ends at its closing brace or at
+   the semicolon directly after it. Other expression block items are sequenced
+   expressions and end with a semicolon. A block expression does not use a
+   final unterminated expression as its result. Value production is handled by
+   yield. A brace-enclosed expression whose only top-level child is
    generator-iteration-expression is a general-generator-expression rather
    than a block-expression. *)
 

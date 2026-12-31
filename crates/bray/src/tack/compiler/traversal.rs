@@ -23,6 +23,7 @@ pub(crate) struct ProjectCompiler<'project> {
     pub(super) workspace_root: &'project Path,
     pub(super) graph: &'project ProjectGraph,
     pub(super) toolchain: &'project Toolchain,
+    pub(super) accepts_unofficial_toolchain: bool,
     pub(super) worker_count: usize,
     pub(super) output_format: OutputFormat,
     pub(super) messages: MessageCatalogSelection,
@@ -66,6 +67,7 @@ impl<'project> ProjectCompiler<'project> {
             workspace_root,
             graph,
             toolchain,
+            accepts_unofficial_toolchain: false,
             worker_count,
             output_format,
             messages: MessageCatalogSelection::default(),
@@ -92,6 +94,13 @@ impl<'project> ProjectCompiler<'project> {
 
     pub(crate) const fn output_format(&self) -> OutputFormat {
         self.output_format
+    }
+
+    /// Lets each compiler accept a standard library and a runtime that are not official.
+    pub(crate) const fn with_accepted_unofficial_toolchain(mut self, accepts_unofficial_toolchain: bool) -> Self {
+        self.accepts_unofficial_toolchain = accepts_unofficial_toolchain;
+
+        self
     }
 
     /// Selects the language in which each compiler reports text diagnostics.

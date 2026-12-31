@@ -770,6 +770,32 @@ const STANDARD_LIBRARY_MANIFEST_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StandardLibraryManifestProblem),
 ];
 
+const TOOLCHAIN_SIGNATURE_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read the signature "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
+const TOOLCHAIN_SIGNATURE_MISSING: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" has no signature, so it does not belong to this version of Bray"),
+];
+
+const TOOLCHAIN_SIGNATURE_WRONG: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the signature of "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" is wrong, so the file does not belong to this version of Bray"),
+];
+
+const UNOFFICIAL_STANDARD_LIBRARY_NOT_ACCEPTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this compiler accepts only the official standard library, and another package takes its name",
+)];
+
+const UNOFFICIAL_TOOLCHAIN_ACCEPTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this command accepts an unofficial standard library and runtime",
+)];
+
 const STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("standard library artifact "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
@@ -2660,6 +2686,10 @@ const NOTE_NAME_OVERLOADED_FUNCTION: &[MessageTemplatePart] = &[MessageTemplateP
 const NOTE_COPY_PACKED_VALUE_BEFORE_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Copy the value to a local variable and borrow that variable. To change the original, assign the variable back afterwards.",
 )];
+const NOTE_PARENTHESIZE_LEADING_BLOCK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A statement that starts with a block, an `if`, a `match`, a loop or a `with` ends at the closing brace. Put it in parentheses to use its value in a longer expression, as in `(match value { ... }).field`.",
+)];
+
 const NOTE_ADD_ELSE_BODY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Add an else body, or establish that nothing needs it. For an `if`, a requirement or a constraint in a `with(...)` clause can establish that its condition holds.",
 )];
@@ -2837,6 +2867,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::StandardLibraryRuntimeAbiMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_RUNTIME_ABI_MISMATCH)
         }
+        DiagnosticKind::ToolchainSignatureReadFailed => MessageTemplate::new(TOOLCHAIN_SIGNATURE_READ_FAILED),
+        DiagnosticKind::ToolchainSignatureMissing => MessageTemplate::new(TOOLCHAIN_SIGNATURE_MISSING),
+        DiagnosticKind::ToolchainSignatureWrong => MessageTemplate::new(TOOLCHAIN_SIGNATURE_WRONG),
+        DiagnosticKind::UnofficialStandardLibraryNotAccepted => {
+            MessageTemplate::new(UNOFFICIAL_STANDARD_LIBRARY_NOT_ACCEPTED)
+        }
+        DiagnosticKind::UnofficialToolchainAccepted => MessageTemplate::new(UNOFFICIAL_TOOLCHAIN_ACCEPTED),
         DiagnosticKind::RequestDuplicateSourceInput => MessageTemplate::new(REQUEST_DUPLICATE_SOURCE_INPUT),
         DiagnosticKind::RequestInvalidWorkerBudget => MessageTemplate::new(REQUEST_INVALID_WORKER_BUDGET),
         DiagnosticKind::RequestUnsupportedProductEmission => MessageTemplate::new(REQUEST_UNSUPPORTED_PRODUCT_EMISSION),
@@ -3147,9 +3184,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" from its parts"),
         ]),
         DiagnosticKind::CheckingRepeatedPartsTrait => MessageTemplate::new(&[
-            MessageTemplatePart::Text("this directive names "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
-            MessageTemplatePart::Text(" more than once"),
+            MessageTemplatePart::Text(" repeats an implementation that this directive already gives the type"),
         ]),
         DiagnosticKind::CheckingPartLacksTrait => MessageTemplate::new(&[
             MessageTemplatePart::Text("a part of type "),
@@ -3836,6 +3872,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::AddTrustedToModule
         | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::AcceptTrustedCode
+        | DiagnosticNoteKind::AcceptUnofficialToolchain
+        | DiagnosticNoteKind::ReinstallToolchain
+        | DiagnosticNoteKind::UnofficialToolchainIsTrusted
         | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
         | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::NameByFullPath
@@ -3967,6 +4006,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::CallFinishingMethod => MessageTemplate::new(NOTE_CALL_FINISHING_METHOD),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
+        DiagnosticNoteKind::ParenthesizeLeadingBlock => MessageTemplate::new(NOTE_PARENTHESIZE_LEADING_BLOCK),
         DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
@@ -4218,6 +4258,15 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::AcceptTrustedCode => MessageTemplate::new(&[MessageTemplatePart::Text(
             "if you trust this package, add `\"trusted\": true` to its entry in `bray-workspace.json`, or pass `--accept-trusted-code` to `brayc`",
         )]),
+        DiagnosticNoteKind::AcceptUnofficialToolchain => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "if you trust where the standard library and the runtime come from, pass `--accept-unofficial-toolchain`",
+        )]),
+        DiagnosticNoteKind::ReinstallToolchain => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "install this version of Bray again to restore the official files",
+        )]),
+        DiagnosticNoteKind::UnofficialToolchainIsTrusted => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "they can run any code in the program, so use them only if you trust where they come from",
+        )]),
         DiagnosticNoteKind::RemoveTrustedFromPackageEntry => MessageTemplate::new(&[MessageTemplatePart::Text(
             "remove `\"trusted\": true` from the entry of this package",
         )]),
@@ -4375,9 +4424,9 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ImplementTraitNotFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Write an implementation of the trait for your type, and remove the trait from the directive.",
         )]),
-        DiagnosticNoteKind::NamePartsTraitOnce => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("Remove the repeated name.")])
-        }
+        DiagnosticNoteKind::NamePartsTraitOnce => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Name only one of them. A refinement such as `TotalOrder` includes the trait that it refines.",
+        )]),
         DiagnosticNoteKind::ImplementTraitForPart => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Implement the trait for the type of this part. Or remove the trait from the directive, and write an implementation for the whole type.",
         )]),

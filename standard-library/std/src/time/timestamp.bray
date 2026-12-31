@@ -10,7 +10,7 @@ using internal std.platform;
 /// A moment, counted from 1970-01-01T00:00:00Z without leap seconds.
 ///
 /// The nanoseconds always count forward from the seconds, also before 1970.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, TotalOrder)
 struct Timestamp
 {
     internal whole_seconds: i64;
@@ -197,14 +197,6 @@ overload Timestamp(Subtract) =
 {
     TimestampSubtractDuration,
     TimestampSubtractTimestamp,
-}
-
-impl TimestampComparable = Timestamp(Comparable<Timestamp>)
-{
-    func compare(pos rhs: &Timestamp) -> Ordering
-    {
-        return self.whole_seconds.compare(&rhs.whole_seconds).then(self.subsecond.compare(&rhs.subsecond));
-    }
 }
 
 impl TimestampHashable = Timestamp(std.hash.Hashable<Sink>)

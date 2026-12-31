@@ -165,7 +165,7 @@ impl Compilation {
 
         let types = semantics.types();
 
-        let Some(raw_receiver_type) = self.member_receiver_type(binding_context, unit, types, receiver, diagnostics)?
+        let Some(raw_receiver_type) = self.access_receiver_type(binding_context, unit, types, receiver, diagnostics)?
         else {
             return Ok(None);
         };

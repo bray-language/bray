@@ -12,6 +12,7 @@ use bray_emitter::{
     ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 use bray_linker::NativeExternalToolHost;
+use bray_standard_library::ToolchainKey;
 use bray_symbols::{ProductIdentity, ProductKind};
 use bray_target::{TargetIdentity, TargetOutputDescription, TargetOutputKind};
 use bray_tooling::{OutputFormat, exit_code_from_diagnostics, load_llvm_compilation, native_linker};
@@ -83,8 +84,14 @@ pub fn run_build_request(
             .with_published_artifacts(files);
     }
 
-    let runtime =
-        requires_generation.then(|| spawn_runtime_resolution(configuration.runtime(), &selected_target, product_kind));
+    let runtime = requires_generation.then(|| {
+        spawn_runtime_resolution(
+            configuration.runtime(),
+            &selected_target,
+            product_kind,
+            ToolchainKey::required(options.accepts_unofficial_toolchain()),
+        )
+    });
 
     let compilation = match configuration.backend() {
         DriverBackend::Llvm => load_llvm_compilation(request),

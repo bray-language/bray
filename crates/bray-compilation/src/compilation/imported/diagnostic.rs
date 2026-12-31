@@ -1,10 +1,12 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
-    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticRuntimeAbiVersion, DiagnosticStandardLibraryManifestProblem, SeverityKind,
 };
 use bray_package_interface::{ExecutableTemplateDecodeError, InterfaceProductIdentity, InterfaceValidationError};
-use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError, StandardLibraryManifestError};
+use bray_standard_library::{
+    StandardLibraryArtifactDigest, StandardLibraryLoadError, StandardLibraryManifestError, ToolchainSignatureError,
+};
 use bray_symbols::PackageIdentity;
 
 use crate::request::DependencyInterfaceInput;
@@ -92,6 +94,7 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
 
             (diagnostic, Some(path))
         }
+        StandardLibraryLoadError::Signature(error) => (toolchain_signature_diagnostic(error), None),
         StandardLibraryLoadError::Manifest { path, error } => {
             let diagnostic = Diagnostic::new(DiagnosticKind::StandardLibraryManifestInvalid, SeverityKind::Error)
                 .with_arg(DiagnosticArg::file_path(path.clone()))
@@ -138,6 +141,29 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
         ),
         StandardLibraryLoadError::Implementation { path, cause } => (cause.into_diagnostic(), Some(path)),
     }
+}
+
+/// Reports why the selected standard library or runtime is not the official one.
+pub fn toolchain_signature_diagnostic(error: ToolchainSignatureError) -> Diagnostic {
+    let diagnostic = match error {
+        ToolchainSignatureError::Missing { path } => {
+            Diagnostic::new(DiagnosticKind::ToolchainSignatureMissing, SeverityKind::Error)
+                .with_arg(DiagnosticArg::file_path(path))
+        }
+        ToolchainSignatureError::Wrong { path } => {
+            Diagnostic::new(DiagnosticKind::ToolchainSignatureWrong, SeverityKind::Error)
+                .with_arg(DiagnosticArg::file_path(path))
+        }
+        ToolchainSignatureError::Read { path, kind } => {
+            Diagnostic::new(DiagnosticKind::ToolchainSignatureReadFailed, SeverityKind::Error)
+                .with_arg(DiagnosticArg::file_path(path))
+                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
+        }
+    };
+
+    diagnostic
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReinstallToolchain))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::AcceptUnofficialToolchain))
 }
 
 /// Maps the shared native-index error to its locale-neutral diagnostic cause.
@@ -326,7 +352,7 @@ mod tests {
         InterfaceValidationError, InterfaceValidationField, InterfaceValidationPolicy,
     };
     use bray_runtime_interface::RuntimeAbiVersion;
-    use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError};
+    use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError, ToolchainSignatureError};
     use bray_symbols::PackageIdentity;
     use bray_target::TargetIdentity;
 
@@ -357,6 +383,36 @@ mod tests {
         assert_eq!(diagnostic.notes()[0].args()[2], DiagnosticArg::artifact_path(path));
 
         bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::PackageArtifactReadFailed);
+    }
+
+    #[test]
+    fn signature_failures_name_the_file_and_the_cause() {
+        let path = std::path::PathBuf::from("standard-library/manifest.json");
+
+        for (error, kind) in [
+            (
+                ToolchainSignatureError::Missing { path: path.clone() },
+                DiagnosticKind::ToolchainSignatureMissing,
+            ),
+            (
+                ToolchainSignatureError::Wrong { path: path.clone() },
+                DiagnosticKind::ToolchainSignatureWrong,
+            ),
+            (
+                ToolchainSignatureError::Read {
+                    path: path.clone(),
+                    kind: ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::ToolchainSignatureReadFailed,
+            ),
+        ] {
+            let diagnostics = standard_library_diagnostics(StandardLibraryLoadError::Signature(error), &path);
+            let diagnostic = bray_testing::single_diagnostic(&diagnostics);
+
+            assert!(diagnostic.args().contains(&DiagnosticArg::file_path(path.clone())));
+
+            bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, kind);
+        }
     }
 
     #[test]

@@ -83,6 +83,8 @@ fn assert_constants(source: &str, expected: &[(&str, bool)]) {
         .map(|(index, (expression, _))| format!("const RESULT_{index}: bool = {expression};\n"))
         .collect::<String>();
 
+    assert_eq!(errors(&format!("{source}\n{constants}")), []);
+
     let compilation = compilation(&format!("{TYPES}\n{source}\n{constants}"));
 
     for (index, (expression, expected)) in expected.iter().enumerate() {
@@ -362,4 +364,209 @@ fn a_type_without_the_directive_has_no_comparison() {
         matches!(kinds.as_slice(), [(DiagnosticKind::CheckingTypeLacksTrait, _)]),
         "{kinds:?}"
     );
+}
+
+const ORDERED: &str = "
+    @parts(Equatable, TotalOrder)
+    struct Interval { start: i32; count: u8; }
+
+    @parts(TotalOrder)
+    union Token { End; Word(pos text: string); Nested(pos inner: box Token); Pair(pos both: (i32, Interval)); }
+
+    @parts(TotalOrder)
+    struct Tagged<T> { value: T; tag: Interval; }
+
+    @parts(TotalOrder)
+    struct Chain<T> { value: T; next: (box Chain<T>)?; }
+
+    @parts(Comparable)
+    struct Mixed { tagged: Tagged<i32>; ratio: r64; }
+
+    const func interval(pos start: i32, pos count: u8) -> Interval { return { start = start, count = count }; }
+";
+
+#[test]
+fn a_total_order_of_the_parts_gives_each_pair_an_order() {
+    let source = format!(
+        "{ORDERED}
+        const func nested(pos start: i32) -> Token {{ return Token.Pair((1, interval(start, 2))); }}
+        const func later(pos left: &Interval, pos right: &Interval) -> Ordering
+        {{
+            return left.start.compare(&right.start).then(left.compare(right).reverse());
+        }}"
+    );
+
+    assert_constants(
+        &source,
+        &[
+            ("interval(1, 2).compare(&interval(1, 3)) == Ordering.Less", true),
+            (
+                "interval(1, 2).compare(&interval(1, 2)).then(Ordering.Greater) == Ordering.Greater",
+                true,
+            ),
+            ("later(&interval(1, 2), &interval(1, 3)) == Ordering.Greater", true),
+            ("interval(1, 2) < interval(0, 3)", false),
+            ("interval(1, 2) >= interval(1, 2)", true),
+            ("Token.End < nested(1)", true),
+            ("nested(2) > nested(1)", true),
+            ("nested(2).compare(&nested(2)) == Ordering.Equal", true),
+        ],
+    );
+}
+
+#[test]
+fn a_type_meets_the_total_order_that_it_names() {
+    let check = |body: &str| {
+        errors(&format!(
+            "{ORDERED} func check<T, U>() with(T: TotalOrder<T>, U: Comparable<U>) {{ {body} }}
+        func total<T>() with(T: TotalOrder<T>) {{}}
+        func partial<T>() with(T: Comparable<T>) {{}}"
+        ))
+    };
+
+    // A type that contains itself has a total order too.
+    for ty in [
+        "Interval",
+        "Token",
+        "Tagged<i32>",
+        "Tagged<T>",
+        "Tagged<Tagged<T>>",
+        "Chain<string>",
+        "Chain<T>",
+        "(Token, Tagged<T>)",
+        "Token?",
+        "[Token; 3]",
+    ] {
+        assert_eq!(check(&format!("total<{ty}>(); partial<{ty}>();")), [], "{ty}");
+    }
+
+    for (ty, lacks) in [
+        ("Tagged<r64>", "total"),
+        ("Tagged<r64>", "partial"),
+        ("Tagged<U>", "total"),
+        ("Tagged<U>", "partial"),
+        ("Chain<r64>", "total"),
+        ("Chain<U>", "partial"),
+        ("Mixed", "total"),
+    ] {
+        assert_eq!(check(&format!("{lacks}<{ty}>();")).len(), 1, "{lacks}<{ty}>");
+    }
+
+    assert_eq!(check("partial<Mixed>();"), []);
+}
+
+#[test]
+fn a_total_order_needs_one_of_every_part() {
+    let kinds = |source: &str| {
+        errors(source)
+            .into_iter()
+            .map(|(kind, text)| (kind, text.trim().to_owned()))
+            .collect::<Vec<_>>()
+    };
+
+    let lacks = |name: &str| [(DiagnosticKind::CheckingPartLacksTrait, name.to_owned())];
+    let repeats = |name: &str| [(DiagnosticKind::CheckingRepeatedPartsTrait, name.to_owned())];
+
+    assert_eq!(kinds("@parts(TotalOrder) struct Point { x: r64; }"), lacks("TotalOrder"));
+
+    assert_eq!(
+        kinds("@parts(TotalOrder) struct Point { x: i32; y: (i32, [r64; 2]); }"),
+        lacks("TotalOrder")
+    );
+
+    assert_eq!(
+        kinds("@parts(Comparable) struct Part { x: i32; } @parts(TotalOrder) struct Whole { part: Part; }"),
+        []
+    );
+
+    // Both names stand for an implementation of `Comparable`.
+    assert_eq!(
+        kinds("@parts(Comparable, TotalOrder) struct Point { x: i32; }"),
+        repeats("TotalOrder")
+    );
+
+    assert_eq!(
+        kinds("@parts(TotalOrder, Comparable) struct Point { x: i32; }"),
+        repeats("Comparable")
+    );
+
+    let both = kinds(
+        "@parts(TotalOrder) struct Point { x: i32; }
+        impl Point(Comparable<Point>) { func compare(pos rhs: &Point) -> Ordering { return self.x.compare(&rhs.x); } }",
+    );
+
+    assert!(
+        both.iter()
+            .all(|(kind, _)| *kind == DiagnosticKind::CheckingOverlappingImplementation)
+            && !both.is_empty(),
+        "{both:?}"
+    );
+}
+
+#[test]
+fn a_generic_type_that_contains_itself_is_ordered_when_its_other_parts_are() {
+    let types = "
+        @parts(Equatable, Comparable)
+        struct Link<T> { value: T; next: (box Link<T>)?; }
+
+        @parts(Equatable, Comparable)
+        struct Ring<T> { value: T; others: [box Ring<T>; 2]; }
+
+        func order<T>() with(T: Comparable<T>) {}
+    ";
+
+    assert_eq!(
+        errors(&format!(
+            "{types} func check() {{ order<Link<i32>>(); order<Link<string>>(); order<Ring<i32>>(); }}"
+        )),
+        []
+    );
+
+    assert_eq!(
+        errors(&format!("{types} func check() {{ order<Link<Plain>>(); }}"))
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingTypeLacksTrait]
+    );
+}
+
+#[test]
+fn a_constant_calls_the_comparison_of_a_composite_type() {
+    assert_constants(
+        "",
+        &[
+            ("(1, 2).equals(&(1, 2))", true),
+            ("(1, 2).equals(&(1, 3))", false),
+            ("version(1, 2, Level.Low).equals(&version(1, 2, Level.Low))", true),
+            ("(1, 2).compare(&(1, 3)) == Ordering.Less", true),
+        ],
+    );
+}
+
+#[test]
+fn a_constant_comparison_reports_only_the_error_in_the_comparison_of_a_part() {
+    let kinds = errors(
+        "
+        struct Key { value: i32; }
+
+        impl KeyOrder = Key(Comparable<Key>)
+        {
+            const func compare(pos rhs: &Key) -> Ordering { return missing(rhs); }
+        }
+
+        @parts(Comparable)
+        struct Lock { key: Key; other: i32; }
+
+        const FIRST: Lock = { key = { value = 1 }, other = 1 };
+        const SECOND: Lock = { key = { value = 1 }, other = 2 };
+        const LESS: bool = FIRST < SECOND;
+        const PAIR: bool = (FIRST, 1) < (SECOND, 1);
+        ",
+    )
+    .into_iter()
+    .map(|(kind, _)| kind)
+    .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingUnknownUnionVariant]);
 }

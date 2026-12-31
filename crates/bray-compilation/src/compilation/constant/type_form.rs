@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 
 use bray_bound_tree::StorageProjection;
 use bray_checker::{ConstantCallRequest, ConstantCallTarget, ConstantEvaluationLimits, EvaluatedConstantCall};
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, DeclaredStorageShape,
@@ -9,6 +10,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
+use super::super::foreign::compiler_known_representation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -73,7 +75,12 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         };
 
-        let compare = matches!(values.type_data(result_type), TypeData::Nullable(_));
+        // `compare` returns `Ordering?`, or `Ordering` when every part has a total order.
+        let compare = !matches!(
+            values.type_data(result_type),
+            TypeData::Named { definition, .. }
+                if compiler_known_representation(self, *definition) == Some(RepresentationRole::ScalarBool)
+        );
 
         // Two values that differ in their shape, such as an absent and a present value, are unequal at once.
         if !compare && rest != Ordering::Equal {
@@ -101,17 +108,17 @@ impl Compilation {
 
             let value = evaluated.value();
 
-            let decides = match values.constant_value_data(value).kind() {
-                ConstantValueKind::Boolean(equal) => !equal,
-                ConstantValueKind::NullableAbsent => true,
-                ConstantValueKind::NullablePresent(ordering) => {
-                    let ConstantValueKind::Union { variant, .. } = values.constant_value_data(*ordering).kind() else {
-                        panic!("`compare` returns an `Ordering`, not {ordering:?}");
-                    };
+            let result = match values.constant_value_data(value).kind() {
+                ConstantValueKind::NullablePresent(ordering) => *ordering,
+                _ => value,
+            };
 
-                    *variant != self.ordering_representation().equal_variant()
-                }
-                kind => panic!("a part comparison returns `bool` or `Ordering?`, not {kind:?}"),
+            let decides = match values.constant_value_data(result).kind() {
+                ConstantValueKind::Boolean(equal) => !equal,
+                ConstantValueKind::Union { variant, .. } => *variant != self.ordering_representation().equal_variant(),
+                // What went wrong in the comparison of a part is reported there.
+                ConstantValueKind::NullableAbsent | ConstantValueKind::Error => true,
+                kind => panic!("a part comparison returns `bool`, `Ordering` or `Ordering?`, not {kind:?}"),
             };
 
             if decides {
@@ -221,8 +228,9 @@ impl Compilation {
                 .intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(holds)))
                 .map_err(FactQueryError::SemanticValueStore)?,
             Decision::Ordering(ordering) => {
-                let TypeData::Nullable(ordering_type) = values.type_data(result_type) else {
-                    panic!("`compare` returns `Ordering?`, not {result_type:?}");
+                let nullable = match values.type_data(result_type) {
+                    TypeData::Nullable(ordering_type) => Some(*ordering_type),
+                    _ => None,
                 };
 
                 let representation = self.ordering_representation();
@@ -235,17 +243,21 @@ impl Compilation {
 
                 let ordering = values
                     .intern_constant_value(ConstantValueData::new(
-                        *ordering_type,
+                        nullable.unwrap_or(result_type),
                         ConstantValueKind::Union { variant, fields: Default::default() },
                     ))
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                values
-                    .intern_constant_value(ConstantValueData::new(
-                        result_type,
-                        ConstantValueKind::NullablePresent(ordering),
-                    ))
-                    .map_err(FactQueryError::SemanticValueStore)?
+                if nullable.is_some() {
+                    values
+                        .intern_constant_value(ConstantValueData::new(
+                            result_type,
+                            ConstantValueKind::NullablePresent(ordering),
+                        ))
+                        .map_err(FactQueryError::SemanticValueStore)?
+                } else {
+                    ordering
+                }
             }
         };
 

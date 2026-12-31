@@ -7,11 +7,11 @@ use std::process::ExitCode;
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 use bray_messages::command_help as help;
-use bray_standard_library::PackageSourceAuthority;
 use bray_target::TargetOutputKind;
 use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy};
 use bray_tooling::{
-    CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, message_locales, render_styled_text,
+    CommandLineText, OutputFormat, ToolchainArguments, clap_styles, exit_code_from_diagnostics, message_locales,
+    render_styled_text,
 };
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -153,8 +153,8 @@ struct Cli {
         help = help::TOOLCHAIN_ROOT
     )]
     toolchain_root: Option<PathBuf>,
-    #[arg(long = "standard-library-source", global = true, hide = true)]
-    standard_library_source: bool,
+    #[command(flatten)]
+    toolchain: ToolchainArguments,
     #[arg(long = "cpu-count", global = true, value_name = "N", help = help::CPU_COUNT)]
     cpu_count: Option<usize>,
     #[arg(
@@ -209,14 +209,15 @@ impl Cli {
             return Err(failure(invalid_profile_command(), renderer));
         }
 
+        let source_authority = self
+            .toolchain
+            .source_authority()
+            .map_err(|diagnostics| failure(diagnostics, renderer))?;
+
         Ok(TackInvocation::new(
             self.workspace,
             self.toolchain_root,
-            if self.standard_library_source {
-                PackageSourceAuthority::StandardLibrary
-            } else {
-                PackageSourceAuthority::Ordinary
-            },
+            source_authority,
             worker_count,
             output_format,
             self.verbose,
@@ -224,7 +225,8 @@ impl Cli {
                 .map(|mode| TackProfileConfiguration::new(mode.into(), self.profile_output)),
             command,
         )
-        .with_messages(messages, renderer))
+        .with_messages(messages, renderer)
+        .with_accepted_unofficial_toolchain(self.toolchain.accepts_unofficial_toolchain()))
     }
 }
 

@@ -96,18 +96,26 @@ pub fn lower_type_form_comparison(
         return Ok(builder.finish(entry));
     }
 
-    let ordering = match hook {
-        ImplementationHook::TypeFormEquals => None,
+    let (ordering, compared) = match hook {
+        ImplementationHook::TypeFormEquals => (None, result),
         ImplementationHook::TypeFormCompare => {
-            let TypeData::Nullable(ty) = values.type_data(result) else {
-                panic!("a comparison returns `Ordering?`, not {result:?}");
-            };
-
             let representation = symbols
                 .ordering_representation()
                 .expect("a comparison body has the `Ordering` representation");
 
-            Some((representation, *ty))
+            // The parts are compared through the trait, which returns `Ordering?`. A total order has a value for each pair.
+            let (ordering, compared) = match values.type_data(result) {
+                TypeData::Nullable(ordering) => (*ordering, result),
+                _ => {
+                    let compared = values
+                        .intern_type(TypeData::Nullable(result))
+                        .map_err(SyntheticLoweringError::SemanticValue)?;
+
+                    (result, compared)
+                }
+            };
+
+            (Some((representation, ordering)), compared)
         }
         _ => panic!("{hook:?} isn't a type form comparison"),
     };
@@ -120,7 +128,8 @@ pub fn lower_type_form_comparison(
         boolean: representation(RepresentationRole::ScalarBool)?,
         length: representation(RepresentationRole::ScalarUsize)?,
         report: representation(RepresentationRole::PanicReport)?,
-        result,
+        result: compared,
+        is_total: compared != result,
         ordering,
         parts,
     };

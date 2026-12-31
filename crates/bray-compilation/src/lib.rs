@@ -24,6 +24,7 @@ pub use compilation::{
     PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, PackageInterfaceRequestMismatch,
     ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs, ProductQueryError, ProductSourceGraph,
     SemanticAvailability, SemanticQueryError, SemanticSelectionsView, TestDiscovery, diagnostic_native_artifact_cause,
+    toolchain_signature_diagnostic,
 };
 pub use compiler_known::{
     CompilerKnownCatalogCheckError, CompilerKnownCatalogCheckReport, check_compiler_known_catalog,

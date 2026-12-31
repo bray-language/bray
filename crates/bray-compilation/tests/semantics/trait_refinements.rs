@@ -977,3 +977,27 @@ fn proofs_follow_an_async_member_that_returns_the_value_of_an_optional_trait_res
         );
     }
 }
+
+#[test]
+fn a_generic_implementation_meets_a_refinement_at_every_depth() {
+    let source = "
+        module app;
+
+        struct Wrap<T> { value: T; }
+
+        impl WrapOrder = Wrap<T>(Comparable<Wrap<T>>) with(T: TotalOrder<T>)
+        {
+            func compare(pos rhs: &Wrap<T>) -> Ordering { return self.value.compare(&rhs.value); }
+        }
+
+        func total<T>() with(T: TotalOrder<T>) {}
+
+        func check<T>() with(T: TotalOrder<T>)
+        {
+            total<Wrap<T>>();
+            total<Wrap<Wrap<T>>>();
+        }
+    ";
+
+    assert_goal_state_diagnostic_outcome(compilation(source).check_diagnostics(), None, source);
+}

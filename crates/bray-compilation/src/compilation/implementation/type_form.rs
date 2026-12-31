@@ -3,7 +3,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_lowering::TypeFormPart;
 use bray_symbols::{
     AnySymbolId, CallableInstanceData, ExecutionProperty, GenericArgument, GenericOwnerId, ImplementationInstanceId,
-    ImplementationSelection, SemanticReference, TypeData,
+    ImplementationSelection, ImplementationSymbolId, SemanticReference, TypeData,
 };
 use hashbrown::HashSet;
 
@@ -14,7 +14,7 @@ use super::parts::whole_type;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::FactQueryError;
 
 impl Compilation {
     /// Returns the parts that a built-in comparison of a type form compares through, such as `T(Equatable<T>).equals`
@@ -61,7 +61,10 @@ impl Compilation {
 
         let (requirements, diagnostics) = if self.compares_fields(implementation, callable)? {
             // The package of a struct or a union chose what implements the trait for each field.
-            self.instantiated_parts_requirements(callable.substitution(), trait_symbol, cancellation)?
+            let implementation = ImplementationSymbolId::try_from_any(implementation.symbol())
+                .expect("a type form comparison belongs to an implementation");
+
+            self.instantiated_parts_requirements(implementation, callable.substitution(), cancellation)?
                 .into_parts()
         } else {
             let (requirements, diagnostics) = self
@@ -152,30 +155,28 @@ impl Compilation {
         ))
     }
 
-    /// Returns whether a built-in comparison of a type form is `const`, which it is when all the comparisons that it
-    /// leads to are. Returns nothing when `callable` is not such a comparison.
+    /// Whether `callable` is a built-in comparison of a type form that is `const`, which it is when all the comparisons
+    /// that it leads to are.
     pub(in crate::compilation) fn type_form_is_constant(
         &self,
+        binding_context: &CompilationBindingContext<'_>,
         callable: CallableInstanceData,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<bool>, FactQueryError> {
-        let binding_context = self.binding_context(cancellation)?;
-
-        let Some(reached) = self.reached_comparisons(&binding_context, callable)? else {
-            return Ok(None);
+    ) -> Result<bool, FactQueryError> {
+        let Some(reached) = self.reached_comparisons(binding_context, callable)? else {
+            return Ok(false);
         };
 
         if reached.is_endless || !reached.open.is_empty() {
-            return Ok(Some(false));
+            return Ok(false);
         }
 
         for callable in reached.selected {
-            if !self.declares_constant_callable(callable.definition(), cancellation)? {
-                return Ok(Some(false));
+            if !self.declares_constant_callable(callable.definition(), binding_context.cancellation())? {
+                return Ok(false);
             }
         }
 
-        Ok(Some(true))
+        Ok(true)
     }
 
     /// Returns the comparisons that a built-in comparison of a type form leads to, through the ones of the parts that are

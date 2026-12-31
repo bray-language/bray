@@ -123,8 +123,11 @@ let ordered = first < 7;
 
 A struct or a union has these implementations when its
 [`@parts(...)` directive](../declarations/directives.md#traits-from-the-parts-of-a-type) names the trait. What the
-section above says about the parts of a type form, `const`, `pure`, `total` and `TotalOrder` also holds for them. A type
-that contains itself doesn't meet `TotalOrder` this way.
+section above says about the parts of a type form, `const`, `pure`, `total` and `TotalOrder` also holds for them.
+
+A directive that names `TotalOrder` gives the type the implementation of `Comparable` with a `compare` that returns
+`Ordering`. Every part must meet `TotalOrder`. A type that contains itself meets `TotalOrder` only when its directive
+names it.
 
 - **Structs.** `Equatable` holds when every pair of fields is equal. `Comparable` compares the fields in the order of
   their declaration.

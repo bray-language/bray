@@ -110,10 +110,10 @@ pub fn failure(operation: &str, output: &Output) -> String {
     format!("{operation} failed with status {}{details}", output.status)
 }
 
-const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | language-server | message-catalogs | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test> ...";
+const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | language-server | message-catalogs | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test | toolchain> ...";
 
 /// Tasks that link the compiler run in the `xtask-compiler` executable.
-const COMPILER_TASKS: [&str; 8] = [
+const COMPILER_TASKS: [&str; 9] = [
     "compiler-known",
     "composition",
     "message-catalogs",
@@ -122,6 +122,7 @@ const COMPILER_TASKS: [&str; 8] = [
     "readiness",
     "runtime-artifact",
     "standard-library",
+    "toolchain",
 ];
 
 /// Runs the repository task command selected by process arguments.

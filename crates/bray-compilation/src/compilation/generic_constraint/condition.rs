@@ -164,6 +164,11 @@ impl Compilation {
         known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<ProofOutcome, FactQueryError> {
+        // The search for the answer can depend on what the guards state, as for a type that contains itself.
+        if known.guards.contains(&condition) {
+            return Ok(ProofOutcome::Proven);
+        }
+
         let outcome = self.closed_condition_outcome(condition, cancellation)?;
 
         if outcome != ProofOutcome::Unknown {

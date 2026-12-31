@@ -85,14 +85,16 @@ impl Graph {
     }
 
     /// The condition with the simplest equal values. A boolean in a trusted condition needs trusted evidence,
-    /// so a known one stays what it is.
+    /// so nothing stands for it, but its parts can have simpler equal values.
     pub(super) fn rewritten(&self, condition: &ExecutionCondition) -> ExecutionCondition {
         match condition.kind() {
             K::Trusted(_)
             | K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr, _) => {
                 condition.map_children(|part| self.rewritten(part))
             }
-            _ if self.types.is_boolean(condition) && self.replacements.contains_key(condition) => condition.clone(),
+            _ if self.types.is_boolean(condition) && self.replacements.contains_key(condition) => {
+                condition.map_children(|part| part.with_equalities(&self.replacements))
+            }
             _ => condition.with_equalities(&self.replacements),
         }
     }

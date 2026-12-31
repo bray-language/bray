@@ -159,6 +159,12 @@ define_diagnostic_categories! {
     RemoveTrustedFromModule,
     /// Accept the trusted code of a package in the build.
     AcceptTrustedCode,
+    /// Accept a standard library and a runtime that are not official.
+    AcceptUnofficialToolchain,
+    /// Restore the official standard library and runtime.
+    ReinstallToolchain,
+    /// An unofficial standard library or runtime can run any code in the program.
+    UnofficialToolchainIsTrusted,
     /// Stop accepting trusted code from a package that has none.
     RemoveTrustedFromPackageEntry,
     /// Recovery guidance for a type that contains ever larger versions of a type.
@@ -287,6 +293,8 @@ define_diagnostic_categories! {
     TargetSelectionNeedsIndirection,
     /// Put a comparison in parentheses when `<` was read as the start of a generic argument list.
     ParenthesizeComparison,
+    /// A block at the start of a statement ends at its closing brace, and only parentheses let the expression continue.
+    ParenthesizeLeadingBlock,
     /// Compare the present value of a nullable operand, because a plain value whose type can't be copied doesn't adapt to
     /// the nullable type.
     ComparePresentValue,
@@ -580,6 +588,9 @@ impl DiagnosticNoteKind {
             Self::AddTrustedToModule => "add_trusted_to_module",
             Self::RemoveTrustedFromModule => "remove_trusted_from_module",
             Self::AcceptTrustedCode => "accept_trusted_code",
+            Self::AcceptUnofficialToolchain => "accept_unofficial_toolchain",
+            Self::ReinstallToolchain => "reinstall_toolchain",
+            Self::UnofficialToolchainIsTrusted => "unofficial_toolchain_is_trusted",
             Self::RemoveTrustedFromPackageEntry => "remove_trusted_from_package_entry",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::DropTotalOrTakeAnotherType => "drop_total_or_take_another_type",
@@ -644,6 +655,7 @@ impl DiagnosticNoteKind {
             Self::SeparateStarFromTargetSelection => "separate_star_from_target_selection",
             Self::TargetSelectionNeedsIndirection => "target_selection_needs_indirection",
             Self::ParenthesizeComparison => "parenthesize_comparison",
+            Self::ParenthesizeLeadingBlock => "parenthesize_leading_block",
             Self::ComparePresentValue => "compare_present_value",
             Self::CompareWhatViewOrCallableGives => "compare_what_view_or_callable_gives",
             Self::MeetTraitRefinement => "meet_trait_refinement",

@@ -5,7 +5,10 @@ use std::process::ExitCode;
 
 use bray_base::write_file_atomically;
 use bray_compilation::{Compilation, CompilationProfileReport, CompilationRequest};
-use bray_diagnostics::{Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticProjectCommandFailure};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticProjectCommandFailure, SeverityKind,
+};
 use bray_messages::DiagnosticRenderer;
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, ProductCompilationInputs, SourceInputError,
@@ -220,8 +223,20 @@ fn run_command(arguments: Vec<OsString>) -> DriverRunResult {
     };
 
     let renderer = invocation.options().renderer();
+    let accepts_unofficial_toolchain = invocation.options().accepts_unofficial_toolchain();
+    let mut result = run_invocation(invocation).with_renderer(renderer);
 
-    run_invocation(invocation).with_renderer(renderer)
+    // Every command warns, also one that finds its product unchanged and compiles nothing.
+    if accepts_unofficial_toolchain {
+        result.diagnostics = DiagnosticBag::single(unofficial_toolchain_warning()).merged(&result.diagnostics);
+    }
+
+    result
+}
+
+fn unofficial_toolchain_warning() -> Diagnostic {
+    Diagnostic::new(DiagnosticKind::UnofficialToolchainAccepted, SeverityKind::Warning)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::UnofficialToolchainIsTrusted))
 }
 
 fn run_invocation(invocation: DriverInvocation) -> DriverRunResult {

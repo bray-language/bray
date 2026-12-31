@@ -164,7 +164,7 @@ fn verify_files(root: &Path, files: &[&str], expected: &str, name: &str) {
         hasher.update(bytes);
     }
 
-    let actual = format!("{:x}", hasher.finalize());
+    let actual = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect::<String>();
 
     assert_eq!(actual, expected, "pinned {name} content does not match provenance");
 }

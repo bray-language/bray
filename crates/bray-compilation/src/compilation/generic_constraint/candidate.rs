@@ -9,6 +9,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The constraints that a search for an implementation can rely on.
@@ -335,7 +336,11 @@ impl Compilation {
         evidence: ConstraintEvidence<'_>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let requirement = ImplementationRequirementKey::new(subject, application);
+        // Nothing implements a refinement. A type meets it when its implementation of the refined trait promises enough.
+        let refined = applied_refined_trait_application(&self.binding_context(cancellation)?, application)
+            .map_err(binding_query_error)?;
+
+        let requirement = ImplementationRequirementKey::new(subject, refined.unwrap_or(application));
 
         if evidence.declared.is_empty() || self.requirement_is_concrete(requirement)? {
             return Ok(false);
@@ -347,7 +352,15 @@ impl Compilation {
 
         let selection = self.compute_implementation_selection(requirement, nested, cancellation)?;
 
-        Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
+        let ImplementationSelection::Selected(implementation) = selection.value() else {
+            return Ok(false);
+        };
+
+        if refined.is_none() {
+            return Ok(true);
+        }
+
+        self.implementation_meets_refinement((subject, application), *implementation, evidence.declared, cancellation)
     }
 }
 

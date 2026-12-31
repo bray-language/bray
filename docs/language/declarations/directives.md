@@ -83,7 +83,7 @@ struct Point
 The trait has to define how a type gets it from its parts. These traits do:
 
 - `Copyable`, in [Copy contracts](../types/copy-contracts.md),
-- `Equatable` and `Comparable`, in
+- `Equatable`, `Comparable` and its refinement `TotalOrder`, in
   [Structs and unions](../built-ins-and-standard-library/built-in-trait-implementations.md#structs-and-unions).
 
 The directive names a trait without type arguments. A trait with a type parameter, such as `Equatable<Rhs>`, takes the
@@ -105,6 +105,21 @@ func is_same(pos left: &Point, pos right: &Point) -> bool
 
 `Point` has the implementation `Point(Equatable<Point>)`. The implementation belongs to the type, so it's there wherever
 the type is, without a `using` declaration for it.
+
+The directive can also name a [refinement](../types/traits.md#trait-refinements). The type then gets the refined trait,
+and it meets the refinement. Every part has to meet the refinement too:
+
+```bray
+@parts(Equatable, TotalOrder)
+struct Version
+{
+    major: u32;
+    minor: u32;
+}
+```
+
+`Version` has the implementation `Version(Comparable<Version>)` and meets `TotalOrder<Version>`, so its `compare` returns
+an `Ordering` instead of an `Ordering?`.
 
 Every part has to implement the trait for its own type. All fields count, also those that aren't visible where the type
 is used. A type may contain itself, for example behind a `box`. Its parts may then use the implementation that the
@@ -128,7 +143,7 @@ These are rejected:
 
 - a directive that names no trait,
 - a trait that doesn't define how a type gets it from its parts,
-- a trait that the directive names more than once,
+- a trait that the directive names more than once, also together with a refinement of it,
 - a part whose type can't have the trait,
 - an implementation of a trait that the type also gets from its parts.
 

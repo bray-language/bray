@@ -78,6 +78,7 @@ pub(super) fn load_runtime_provenance(
         bray_runtime_interface::RuntimeArtifactPurpose::Product,
         &target.identity(),
         SelectedTarget::for_native(target).runtime_abi(),
+        None,
     )
     .map_err(|error| CommandError::EntrySmoke(format!("runtime provenance could not authenticate: {error:?}")))?;
 

@@ -8,10 +8,41 @@ use bray_syntax::GenericArgumentListSyntax;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::operation::constraint::unit_generic_constraints;
 use crate::compilation::substitution::contextual_self_type;
 use crate::fact::FactQueryError;
 
 impl Compilation {
+    /// Returns the type that an access selects a member of. The constraints of the unit can make types equal, and then the
+    /// same type stands for them here as in the constraints.
+    pub(super) fn access_receiver_type(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        types: &bray_bound_tree::CheckedExpressionTypes,
+        expression: BoundExpressionId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let receiver = self.member_receiver_type(context, unit, types, expression, diagnostics)?;
+
+        // The type of a value is normal already.
+        let is_written = matches!(
+            unit.view().expression(expression),
+            Some(BoundExpression::Name(name)) if name.target().is_compile_time_qualifier()
+        );
+
+        let (Some(receiver), true) = (receiver, is_written) else {
+            return Ok(receiver);
+        };
+
+        let constraints = unit_generic_constraints(context, unit.key(), diagnostics)?;
+        let checker = CompilationCheckerContext::new(*context).with_type_constraints(&constraints);
+
+        bray_checker::normalize_type_valued_members(&checker, receiver, diagnostics)
+            .map(Some)
+            .map_err(FactQueryError::from)
+    }
+
     pub(in crate::compilation) fn member_receiver_type(
         &self,
         context: &CompilationBindingContext<'_>,

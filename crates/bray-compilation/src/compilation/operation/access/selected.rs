@@ -435,7 +435,8 @@ impl Compilation {
         )
         .expect("checked qualified member retains its trait application");
 
-        let checker = CompilationCheckerContext::new(*binding_context);
+        let constraints = unit_generic_constraints(binding_context, unit.key(), diagnostics)?;
+        let checker = CompilationCheckerContext::new(*binding_context).with_type_constraints(&constraints);
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
 
         let application = normalizer
@@ -463,7 +464,7 @@ impl Compilation {
         };
 
         let Some(receiver_type) =
-            self.member_receiver_type(binding_context, unit, semantics.types(), member.receiver(), diagnostics)?
+            self.access_receiver_type(binding_context, unit, semantics.types(), member.receiver(), diagnostics)?
         else {
             return Ok(None);
         };

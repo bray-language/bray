@@ -17,6 +17,36 @@ Self-delimiting block-shaped expressions can instead appear directly as block it
 expressions. These are block, conditional, match, while, for, loop, and with expressions. A trailing semicolon remains
 valid and makes such an expression a sequenced expression.
 
+A block item that starts with one of these expressions ends at its closing brace. What follows is the next block item,
+also when it could continue an expression:
+
+```bray
+if is_empty
+{
+    first = next;
+}
+
+(first + last).report();
+```
+
+This is a conditional expression and a method call, not a call of the conditional expression. An expression that goes on
+after the block puts the block in parentheses:
+
+```bray
+(match shape
+{
+    case Circle(radius)
+    {
+        yield draw_circle;
+    }
+
+    case _
+    {
+        yield draw_outline;
+    }
+})(canvas);
+```
+
 A sequenced expression can be used for its value, effects, lifecycle behavior, control-flow outcome, flow-sensitive
 contract changes, or `unit` completion according to the surrounding context.
 

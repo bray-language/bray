@@ -7,7 +7,7 @@ using std.format;
 using std.hash;
 
 /// A path in the representation of the operating system.
-@parts(Equatable)
+@parts(Equatable, TotalOrder)
 struct Path
 {
     internal native: NativeText;
@@ -149,14 +149,6 @@ impl PathCloneable = Path(std.clone.Cloneable)
         {
             native = self.native.clone(),
         };
-    }
-}
-
-impl PathComparable = Path(Comparable<Path>)
-{
-    func compare(pos rhs: &Path) -> Ordering
-    {
-        return self.native(Comparable<NativeText>).compare(&rhs.native);
     }
 }
 
