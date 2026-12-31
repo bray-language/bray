@@ -1,4 +1,6 @@
-use bray_codegen::{CodegenFailure, CodegenMappings, CodegenTypeBehavior, CodegenTypeKind};
+use std::collections::{HashMap, HashSet};
+
+use bray_codegen::{CodegenConstantMapping, CodegenFailure, CodegenMappings, CodegenTypeBehavior, CodegenTypeKind};
 use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::BasicValueEnum;
@@ -195,8 +197,8 @@ fn physical_constant<'context>(
         bray_symbols::ConstantValueKind::Tuple(children) => {
             positional_aggregate(module, storage, representation, owner, children, mappings, types)
         }
-        bray_symbols::ConstantValueKind::Array(children) => {
-            array(module, storage, representation, owner, children, mappings, types)
+        bray_symbols::ConstantValueKind::Array(elements) => {
+            array(module, storage, representation, owner, elements, mappings, types)
         }
         bray_symbols::ConstantValueKind::Product(fields) => {
             if fields.is_empty() {
@@ -365,7 +367,7 @@ fn array<'context>(
     storage: Option<&bray_codegen::CodegenStaticStorageMapping>,
     representation: bray_symbols::TypeId,
     owner: &bray_codegen::CodegenInstanceKey,
-    children: &[bray_symbols::ConstantValueId],
+    elements: &bray_symbols::ConstantElements,
     mappings: &CodegenMappings,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
@@ -377,22 +379,108 @@ fn array<'context>(
 
     let total = layout_size(owner, representation, mappings);
     let stride = total.checked_div(*length).unwrap_or(0);
-    let mut values = Vec::with_capacity(children.len());
 
-    for (index, child) in children.iter().enumerate() {
-        let child = mappings
-            .constant(*child)
-            .expect("constant realization requires an established mapping or value");
+    let mut visited = HashSet::new();
 
-        let value = physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
-
-        let index: u64 =
-            crate::conversion::resource_limit(index, bray_diagnostics::DiagnosticCodegenResource::StaticArrayIndex)?;
-
-        values.push((index.saturating_mul(stride), stride, value));
+    // The object file only states the size of zeros, however many there are.
+    if elements.parts().iter().all(|part| is_zero(*part, mappings, &mut visited)) {
+        return physical_aggregate(types, total, []);
     }
 
-    physical_aggregate(types, total, values)
+    let mut known = HashMap::new();
+
+    array_part(elements, stride, mappings, types, &mut known, &mut |element, types| {
+        physical_constant(
+            module,
+            storage,
+            element.value(),
+            element.representation(),
+            owner,
+            mappings,
+            types,
+        )
+    })
+}
+
+/// Builds a part of an array. LLVM gets the same tree, so equal parts are one LLVM constant. `known` holds the parts and
+/// elements that are built already.
+fn array_part<'context, 'types>(
+    elements: &bray_symbols::ConstantElements,
+    stride: u64,
+    mappings: &CodegenMappings,
+    types: &mut LlvmTypeMappings<'context, 'types>,
+    known: &mut HashMap<bray_symbols::ConstantValueId, BasicValueEnum<'context>>,
+    build: &mut impl FnMut(
+        &CodegenConstantMapping,
+        &mut LlvmTypeMappings<'context, 'types>,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure>,
+) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    let mut offset = 0;
+    let mut values = Vec::with_capacity(elements.parts().len());
+
+    for part in elements.parts() {
+        let mapping = constant_mapping(*part, mappings);
+
+        let nested = match mapping.data().kind() {
+            bray_symbols::ConstantValueKind::Array(part) if !elements.has_single_part() => Some(part),
+            _ => None,
+        };
+
+        let length = nested.map_or(1, bray_symbols::ConstantElements::len);
+
+        let size = u64::try_from(length)
+            .expect("the length of an array fits u64")
+            .saturating_mul(stride);
+
+        let value = match known.get(part) {
+            Some(value) => *value,
+            None => {
+                let value = match nested {
+                    Some(elements) => array_part(elements, stride, mappings, types, known, build)?,
+                    None => build(mapping, types)?,
+                };
+
+                known.insert(*part, value);
+
+                value
+            }
+        };
+
+        values.push((offset, size, value));
+        offset += size;
+    }
+
+    physical_aggregate(types, offset, values)
+}
+
+/// Returns whether every bit of the value is zero. `visited` holds the values that are zero already.
+fn is_zero(
+    value: bray_symbols::ConstantValueId,
+    mappings: &CodegenMappings,
+    visited: &mut HashSet<bray_symbols::ConstantValueId>,
+) -> bool {
+    use bray_symbols::ConstantValueKind;
+
+    if !visited.insert(value) {
+        return true;
+    }
+
+    match constant_mapping(value, mappings).data().kind() {
+        ConstantValueKind::Boolean(value) => !value,
+        ConstantValueKind::Character(value) => *value == '\0',
+        ConstantValueKind::Integer(value) => value.magnitude().iter().all(|byte| *byte == 0),
+        ConstantValueKind::Real(bits) => bits.to_bits() == 0,
+        ConstantValueKind::Array(elements) => elements.parts().iter().all(|part| is_zero(*part, mappings, visited)),
+        ConstantValueKind::Tuple(values) => values.iter().all(|value| is_zero(*value, mappings, visited)),
+        ConstantValueKind::Product(fields) => fields.iter().all(|(_, value)| is_zero(*value, mappings, visited)),
+        _ => false,
+    }
+}
+
+fn constant_mapping(value: bray_symbols::ConstantValueId, mappings: &CodegenMappings) -> &CodegenConstantMapping {
+    mappings
+        .constant(value)
+        .expect("constant realization requires an established mapping or value")
 }
 
 #[expect(

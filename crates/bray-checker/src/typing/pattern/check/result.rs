@@ -194,10 +194,6 @@ where
             ConstantLiteralError::NotRepresentable => {
                 diagnostic.with_arg(DiagnosticArg::actual_type(diagnostic_type(self.request, actual)?))
             }
-            ConstantLiteralError::SizeLimitExceeded { actual, maximum } => diagnostic
-                .with_arg(DiagnosticArg::actual_count(actual))
-                .with_arg(DiagnosticArg::maximum_count(maximum))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantEvaluationMustFitLimits)),
         };
 
         self.diagnostics.push(diagnostic);

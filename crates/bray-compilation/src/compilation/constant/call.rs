@@ -387,12 +387,16 @@ impl Compilation {
             request.selected_implementation(),
             Arc::from(request.arguments()),
             request.result_type(),
-            self.requested_target().profile().clone(),
             request.limits(),
         )
         .with_observation(request.is_observation())
         .with_checked_caller(request.has_checked_caller())
         .with_memory(request.memory());
+
+        // The value of a fixed operation takes less time and memory than a record of it.
+        if self.is_fixed_operation(request.target(), cancellation)? {
+            return self.compute_constant_call(&key, cancellation).map(Arc::new);
+        }
 
         let cell = self.state.constant_calls.cell(key.clone());
 
@@ -405,6 +409,35 @@ impl Compilation {
         )?;
 
         Ok(Arc::clone(published))
+    }
+
+    /// Whether the compiler itself defines what a call does.
+    fn is_fixed_operation(
+        &self,
+        target: &bray_checker::ConstantCallTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let bray_checker::ConstantCallTarget::Declaration(callable) = target else {
+            return Ok(false);
+        };
+
+        let symbol = callable.definition().callable_symbol();
+
+        let hook = self
+            .checker_context(cancellation)?
+            .implementation_hook(symbol.into_any())
+            .map_err(checker_constant_query_error)?;
+
+        if hook.is_none() {
+            return Ok(false);
+        }
+
+        let signature = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(symbol))
+            .map_err(binding_query_error)?;
+
+        Ok(!signature.value().has_body())
     }
 
     fn compute_constant_call(
@@ -626,7 +659,6 @@ impl Compilation {
                 hook.hook(),
                 arguments,
                 result_type,
-                limits,
                 |ty| self.constant_memory_layout(ty, cancellation).map_err(checker_call_query_error),
             ));
         }

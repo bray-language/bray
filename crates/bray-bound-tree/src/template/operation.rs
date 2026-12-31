@@ -7,8 +7,8 @@ use bray_symbols::{
 };
 
 use super::{
-    CheckedTemplateConstantUsage, CheckedTemplateDispatch, CheckedTemplateInputId, CheckedTemplateLoopBody,
-    CheckedTemplateNodeId, CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
+    CheckedTemplateDispatch, CheckedTemplateInputId, CheckedTemplateLoopBody, CheckedTemplateNodeId,
+    CheckedTemplateShortCircuitKind, CheckedTemplateTemporaryId,
 };
 
 /// The checked callable and access capability selected for custom indexing.
@@ -88,8 +88,6 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
     Constant {
         /// The checked open or closed constant term.
         term: I::ConstantTerm,
-        /// Materialization work no longer recoverable from a closed value.
-        usage: CheckedTemplateConstantUsage,
     },
     /// Applies a selected unary constant operation.
     #[semantic(tag = 12)]

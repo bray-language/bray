@@ -179,7 +179,7 @@ where
             } else if request.has_checked_caller() {
                 true
             } else if let Some(term) = requirement.condition() {
-                self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget.try_charge_steps(1).map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 let term = self.substitute_term(term);
 
@@ -244,7 +244,7 @@ where
 
     evaluator
         .budget
-        .try_charge_step()
+        .try_charge_steps(1)
         .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
     let data = evaluator.context.semantic_values().constant_term_data(term);
@@ -325,7 +325,7 @@ where
 
             evaluator
                 .budget
-                .try_charge_elements(values.len())
+                .try_charge_steps(values.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Tuple(values.into())))
@@ -344,17 +344,17 @@ where
 
             evaluator
                 .budget
-                .try_charge_elements(values.len())
+                .try_charge_steps(values.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-            Ok(evaluator.intern_value(ty, ConstantValueKind::Array(values.into())))
+            Ok(evaluator.intern_value(ty, evaluator.array_kind(values)))
         }
         ConstantTermData::Product(fields) => {
             let fields = evaluate_fields(evaluator, fields, ty)?;
 
             evaluator
                 .budget
-                .try_charge_elements(fields.len())
+                .try_charge_steps(fields.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Product(fields.into())))
@@ -364,7 +364,7 @@ where
 
             evaluator
                 .budget
-                .try_charge_elements(fields.len())
+                .try_charge_steps(fields.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Union { variant: *variant, fields: fields.into() }))
@@ -530,15 +530,15 @@ where
         (ConstantValueKind::Tuple(elements), ConstantProjectionKind::TupleElement(ordinal)) => {
             ordinal.to_index().and_then(|index| elements.get(index)).copied()
         }
-        (ConstantValueKind::Array(elements), ConstantProjectionKind::ArrayElementOrdinal(index)) => {
-            index.to_index().and_then(|index| elements.get(index)).copied()
-        }
+        (ConstantValueKind::Array(elements), ConstantProjectionKind::ArrayElementOrdinal(index)) => index
+            .to_index()
+            .and_then(|index| elements.get(evaluator.context.semantic_values(), index)),
         (ConstantValueKind::Array(elements), ConstantProjectionKind::ArrayElement(index)) => {
             let index = evaluator.evaluate_term(index, ty)?;
 
             let index = evaluator.context.semantic_values().constant_value_data(index);
 
-            integer_index(index.kind()).and_then(|index| elements.get(index)).copied()
+            integer_index(index.kind()).and_then(|index| elements.get(evaluator.context.semantic_values(), index))
         }
         (ConstantValueKind::Array(elements), ConstantProjectionKind::ArraySlice { lower, upper }) => {
             let mut bounds = [None, None];
@@ -557,16 +557,22 @@ where
                 }
             }
 
-            let elements = crate::constant::array::slice_elements(elements, bounds[0], bounds[1]).ok_or_else(|| {
+            let elements = crate::constant::array::slice_elements(
+                evaluator.context.semantic_values(),
+                elements,
+                bounds[0],
+                bounds[1],
+            )
+            .ok_or_else(|| {
                 TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing)
             })?;
 
             evaluator
                 .budget
-                .try_charge_elements(elements.len())
+                .try_charge_steps(elements.len())
                 .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-            return Ok(evaluator.intern_value(ty, ConstantValueKind::array(elements.iter().copied())));
+            return Ok(evaluator.intern_value(ty, evaluator.array_kind(elements)));
         }
         (ConstantValueKind::Product(fields), ConstantProjectionKind::ProductField(field)) => {
             fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)

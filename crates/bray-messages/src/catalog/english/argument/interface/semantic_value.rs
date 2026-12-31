@@ -23,6 +23,7 @@ pub(super) const fn format_english_semantic_value_defect(defect: Defect) -> &'st
         Defect::PreservationRedundantEntry => {
             "with a preservation entry that repeats its parent's default and has no children"
         }
+        Defect::ArrayPartCount => "with an array value that has another number of parts than its length needs",
         Defect::ConstantValueNotPortable => "with a constant value that only exists inside one compilation",
         Defect::TypeNotPortable => "with a type that only exists inside one compilation",
         Defect::RequirementSubjectProjection => {

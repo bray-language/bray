@@ -33,7 +33,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         let mut copied = 0;
         let value = memory::replaced(self.context.semantic_values(), subject, &path, replacement, &mut copied);
 
-        self.charge_elements(copied)?;
+        self.charge_steps(copied)?;
 
         Ok(value)
     }
@@ -119,14 +119,15 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             panic!("constant slice must receive an array, actual: {subject:?}");
         };
 
-        let elements = crate::constant::array::slice_elements(elements, lower, upper).ok_or_else(outside)?;
+        let elements = crate::constant::array::slice_elements(self.context.semantic_values(), elements, lower, upper)
+            .ok_or_else(outside)?;
 
-        self.charge_elements(elements.len())?;
+        self.charge_steps(elements.len())?;
 
         let values = self.context.semantic_values();
 
         let slice = memory::mutable_target(values, ty).unwrap_or(ty);
-        let slice = self.intern_value(slice, ConstantValueKind::array(elements.iter().copied()));
+        let slice = self.intern_value(slice, self.array_kind(elements));
 
         Ok(self.selected_value(slice, ty))
     }
@@ -218,14 +219,14 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
 
         let (memory, copied) = ConstantMemory::new(values, memory).store(place, value);
 
-        self.charge_elements(copied)?;
+        self.charge_steps(copied)?;
 
         Ok(memory.id())
     }
 
-    pub(super) fn charge_elements(&mut self, count: usize) -> Result<(), TemplateEvaluationFailure> {
+    pub(super) fn charge_steps(&mut self, count: usize) -> Result<(), TemplateEvaluationFailure> {
         self.budget
-            .try_charge_elements(count)
+            .try_charge_steps(count)
             .map_err(TemplateEvaluationFailure::Diagnostic)
     }
 }

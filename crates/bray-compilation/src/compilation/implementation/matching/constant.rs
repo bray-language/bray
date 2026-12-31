@@ -230,17 +230,19 @@ impl HeaderMatcher<'_> {
                     return Ok(false);
                 }
 
-                for element in elements.iter() {
-                    if !self.match_constant_to_value(*value, *element)? {
+                for element in elements.iter(self.values) {
+                    if !self.match_constant_to_value(*value, element)? {
                         return Ok(false);
                     }
                 }
 
                 Ok(true)
             }
-            (ConstantTermData::Tuple(pattern), ConstantValueKind::Tuple(actual))
-            | (ConstantTermData::Array(pattern), ConstantValueKind::Array(actual)) => {
-                self.match_constants_to_values(pattern, actual)
+            (ConstantTermData::Tuple(pattern), ConstantValueKind::Tuple(actual)) => {
+                self.match_constants_to_values(pattern, actual.iter().copied())
+            }
+            (ConstantTermData::Array(pattern), ConstantValueKind::Array(actual)) => {
+                self.match_constants_to_values(pattern, actual.iter(self.values))
             }
             (ConstantTermData::Product(pattern), ConstantValueKind::Product(actual)) => {
                 if pattern.len() != actual.len() {
@@ -288,14 +290,14 @@ impl HeaderMatcher<'_> {
     fn match_constants_to_values(
         &mut self,
         pattern: &[ConstantTermId],
-        actual: &[ConstantValueId],
+        actual: impl ExactSizeIterator<Item = ConstantValueId>,
     ) -> Result<bool, SemanticValueStoreError> {
         if pattern.len() != actual.len() {
             return Ok(false);
         }
 
         for (pattern, actual) in pattern.iter().zip(actual) {
-            if !self.match_constant_to_value(*pattern, *actual)? {
+            if !self.match_constant_to_value(*pattern, actual)? {
                 return Ok(false);
             }
         }
@@ -534,7 +536,10 @@ mod tests {
         let child_data = values.constant_value_data(*child);
 
         let aggregate = values
-            .intern_constant_value(ConstantValueData::new(child_data.ty(), ConstantValueKind::array([*child])))
+            .intern_constant_value(ConstantValueData::new(
+                child_data.ty(),
+                ConstantValueKind::Array(bray_symbols::ConstantElements::short([*child])),
+            ))
             .unwrap_or_else(|error| panic!("closed aggregate value must be valid: {error:?}"));
 
         let actual = values

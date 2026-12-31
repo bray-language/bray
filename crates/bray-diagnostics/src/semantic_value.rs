@@ -49,6 +49,8 @@ define_semantic_value_defects! {
     PreservationRedundantEntry => "preservation_redundant_entry";
     /// A constant value is a recovery value, an address or a borrowed value, which a package interface cannot hold.
     ConstantValueNotPortable => "constant_value_not_portable";
+    /// An array value doesn't have the number of parts that its length needs.
+    ArrayPartCount => "array_part_count";
     /// A type is a recovery type or an exact integer intermediate, which a package interface cannot hold.
     TypeNotPortable => "type_not_portable";
     /// A dependency subject projects from an implementation requirement.

@@ -45,7 +45,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .semantic_values()
             .intern_constant_term(ConstantTermData::Value(value))?;
 
-        Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
+        Ok(self.push_node(CheckedTemplateOperation::Constant { term }, ty))
     }
 
     /// Returns the part of a value of type `owner` that a planned access selects.
@@ -76,10 +76,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         panic!("checked finite array projection retains its length");
                     };
 
-                    let length = self.push_node(
-                        CheckedTemplateOperation::Constant { term: *length, usage: Default::default() },
-                        ty,
-                    );
+                    let length = self.push_node(CheckedTemplateOperation::Constant { term: *length }, ty);
 
                     let remaining = self.push_node(
                         CheckedTemplateOperation::Binary {

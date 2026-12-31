@@ -323,8 +323,14 @@ where
     pub(in crate::constant::template::evaluation) fn nested_limits(
         &self,
     ) -> Result<crate::ConstantEvaluationLimits, TemplateEvaluationFailure> {
-        self.budget.remaining_limits(self.limits).nested_call().ok_or_else(|| {
-            TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
+        self.limits.nested_call().ok_or_else(|| {
+            let maximum = u64::from(crate::ConstantEvaluationLimits::default().call_depth());
+
+            TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Limit {
+                resource: ConstantLimitKind::CallDepth,
+                actual: maximum + 1,
+                maximum,
+            })
         })
     }
 

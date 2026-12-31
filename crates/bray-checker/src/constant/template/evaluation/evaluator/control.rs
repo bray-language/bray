@@ -244,7 +244,7 @@ where
             return Ok(value);
         }
 
-        self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget.try_charge_steps(1).map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let node = self.template().nodes().get(index).unwrap_or_else(|| {
             panic!("evaluate_node requires constant template node, node: {node:?}, index: {index:?}")
@@ -313,14 +313,7 @@ where
                 self.replace_component(subject, *base, *component, value)
             }
             CheckedTemplateOperation::Input(input) => self.evaluate_input(*input),
-            CheckedTemplateOperation::Constant { term, usage } => {
-                let usage = crate::ConstantEvaluationUsage::new(0, usage.aggregate_elements(), usage.literal_bytes())
-                    .with_expansions(usage.expansions());
-
-                self.budget
-                    .try_charge_usage(&usage)
-                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
-
+            CheckedTemplateOperation::Constant { term } => {
                 let term = self.substitute_term(*term);
 
                 self.evaluate_named_constant(term, ty)
@@ -395,7 +388,7 @@ where
                 let values = self.evaluate_nodes(elements)?;
 
                 self.budget
-                    .try_charge_elements(values.len())
+                    .try_charge_steps(values.len())
                     .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 Ok(self.intern_value(ty, ConstantValueKind::Tuple(values.into())))
@@ -405,10 +398,10 @@ where
                 let values = self.evaluate_nodes(elements)?;
 
                 self.budget
-                    .try_charge_elements(values.len())
+                    .try_charge_steps(values.len())
                     .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-                Ok(self.intern_value(ty, ConstantValueKind::Array(values.into())))
+                Ok(self.intern_value(ty, self.array_kind(values)))
             }
             CheckedTemplateOperation::Construct { variant, fields } => self.evaluate_construction(*variant, fields, ty),
             CheckedTemplateOperation::VariantTest { subject, variant } => {

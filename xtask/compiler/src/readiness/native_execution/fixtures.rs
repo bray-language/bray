@@ -5,6 +5,7 @@ pub(super) const GUARDED_ROOT_CLEANUP_FIXTURE: &str = "xtask/fixtures/native-exe
 pub(super) const GUARDED_PART_CLEANUP_FIXTURE: &str = "xtask/fixtures/native-execution/guarded-part-cleanup.bray";
 pub(super) const HEAP_STORAGE_FIXTURE: &str = "xtask/fixtures/native-execution/heap-storage.bray";
 pub(super) const VALUE_REPLACEMENT_FIXTURE: &str = "xtask/fixtures/native-execution/value-replacement.bray";
+pub(super) const CONSTANT_TABLES_FIXTURE: &str = "xtask/fixtures/native-execution/constant-tables.bray";
 pub(super) const RANGE_FIXTURE: &str = "xtask/fixtures/native-execution/half-open-range.bray";
 pub(super) const SEQUENCE_ITERATION_FIXTURE: &str = "xtask/fixtures/native-execution/sequence-iteration.bray";
 pub(super) const DEBUGGER_TRAP_FIXTURE: &str = "xtask/fixtures/native-execution/debugger-trap.bray";

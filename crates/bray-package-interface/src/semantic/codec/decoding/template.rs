@@ -1166,10 +1166,7 @@ mod tests {
                 InterfaceTypeId::new(0),
             ),
             InterfaceCheckedTemplateNode::new(
-                InterfaceCheckedTemplateOperation::Constant {
-                    term: crate::InterfaceConstantTermId::new(0),
-                    usage: bray_bound_tree::CheckedTemplateConstantUsage::new(2, 3, 4),
-                },
+                InterfaceCheckedTemplateOperation::Constant { term: crate::InterfaceConstantTermId::new(0) },
                 InterfaceTypeId::new(0),
             ),
             InterfaceCheckedTemplateNode::new(

@@ -2,6 +2,7 @@ mod application;
 mod callable;
 mod constant;
 mod contextual_self;
+mod elements;
 mod error;
 mod id;
 mod number;
@@ -21,6 +22,7 @@ pub use constant::{
     ConstantBinaryOperation, ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData,
     ConstantUnaryOperation, ConstantValueData, ConstantValueKind,
 };
+pub use elements::{ConstantElementIter, ConstantElements};
 pub use error::{SemanticValueStoreCreateError, SemanticValueStoreError};
 pub use id::{
     CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,

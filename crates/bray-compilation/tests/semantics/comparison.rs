@@ -633,8 +633,8 @@ fn assert_boolean_array_constants(compilation: &Compilation, expected: &[(&str, 
         };
 
         let actual = elements
-            .iter()
-            .map(|element| matches!(values.constant_value_data(*element).kind(), ConstantValueKind::Boolean(true)))
+            .iter(values)
+            .map(|element| matches!(values.constant_value_data(element).kind(), ConstantValueKind::Boolean(true)))
             .collect::<Vec<_>>();
 
         assert_eq!(actual, expected, "{name}");

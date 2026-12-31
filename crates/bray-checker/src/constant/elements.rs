@@ -53,8 +53,8 @@ pub(super) fn element_value<C: CheckerRequestContext + ?Sized>(
 
         arrays.push(
             elements
-                .iter()
-                .map(|element| values.constant_value_data(*element).kind())
+                .iter(values)
+                .map(|element| values.constant_value_data(element).kind())
                 .collect::<Vec<_>>(),
         );
     }
@@ -160,7 +160,7 @@ pub(super) fn element_value<C: CheckerRequestContext + ?Sized>(
         .collect::<Result<Vec<_>, _>>()?;
 
     values
-        .intern_constant_value(ConstantValueData::new(result, ConstantValueKind::Array(elements.into())))
+        .intern_constant_value(ConstantValueData::new(result, ConstantValueKind::array(values, elements)?))
         .map(Some)
 }
 
@@ -174,8 +174,11 @@ pub(super) fn check_divisors(
         return Ok(());
     };
 
-    for divisor in sequence::elements(values, *divisors).into_iter().flatten() {
-        if let ConstantValueKind::Real(divisor) = values.constant_value_data(*divisor).kind() {
+    for divisor in sequence::elements(values, *divisors)
+        .into_iter()
+        .flat_map(|divisors| divisors.iter(values))
+    {
+        if let ConstantValueKind::Real(divisor) = values.constant_value_data(divisor).kind() {
             fold_real_binary(BoundOperator::Divide, *divisor, *divisor)
                 .map_err(|error| ConstantDiagnostic::operation(DiagnosticConstantOperation::Divide, error))?;
         }

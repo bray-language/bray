@@ -1,5 +1,6 @@
 use std::num::NonZeroU16;
 
+use num_bigint::BigUint;
 use rustc_apfloat::Float;
 use rustc_apfloat::ieee::{Double, Half, Quad, Single};
 
@@ -7,13 +8,12 @@ use bray_bound_tree::BoundLiteralKind;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::{
-    ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits, SemanticValueStore,
+    ConstantValueData, ConstantValueKind, IntegerConstant, RealConstantBits, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId,
 };
 use bray_syntax::{MULTILINE_STRING_QUOTES, MultilineStringLayout, template_text_lines};
 
-use super::integer::fits_integer_representation;
-use super::integer::integer_to_usize;
+use super::integer::{fits_integer_representation, from_big_integer, integer_to_usize};
 
 /// Why a source literal cannot become a constant value of its selected representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,29 +22,12 @@ pub enum ConstantLiteralError {
     Invalid,
     /// The normalized value is outside the selected representation's range.
     NotRepresentable,
-    /// The source literal exceeds the deterministic literal-size ceiling.
-    SizeLimitExceeded {
-        /// Literal bytes that would be retained.
-        actual: u64,
-        /// Maximum accepted literal bytes.
-        maximum: u64,
-    },
 }
 
 pub(crate) const fn literal_diagnostic_kind(error: ConstantLiteralError) -> DiagnosticKind {
     match error {
         ConstantLiteralError::Invalid => DiagnosticKind::CheckingInvalidConstantExpression,
         ConstantLiteralError::NotRepresentable => DiagnosticKind::CheckingConstantLiteralNotRepresentable,
-        ConstantLiteralError::SizeLimitExceeded { .. } => DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
-    }
-}
-
-const MAX_INTEGER_LITERAL_BYTES: usize = 4 * 1024;
-
-fn literal_size_error(actual: usize) -> ConstantLiteralError {
-    ConstantLiteralError::SizeLimitExceeded {
-        actual: u64::try_from(actual).unwrap_or(u64::MAX),
-        maximum: u64::try_from(MAX_INTEGER_LITERAL_BYTES).unwrap_or(u64::MAX),
     }
 }
 
@@ -72,17 +55,13 @@ pub(crate) fn check_negated_integer_operand_literal(
     representation: RepresentationRole,
     target_integer_width_bits: impl FnOnce() -> NonZeroU16,
 ) -> Result<ConstantValueKind, ConstantLiteralError> {
-    if text.len() > MAX_INTEGER_LITERAL_BYTES {
-        return Err(literal_size_error(text.len()));
-    }
-
     let Some(integer_representation) = representation.integer_representation() else {
         return Err(ConstantLiteralError::Invalid);
     };
 
     let (radix, digits) = integer_digits(text)?;
 
-    let operand = IntegerConstant::new(IntegerSign::NonNegative, parse_unsigned_magnitude(digits, radix)?);
+    let operand = from_big_integer(parse_unsigned(digits, radix)?.into());
 
     if !fits_integer_representation(&operand.negated(), integer_representation, target_integer_width_bits) {
         return Err(ConstantLiteralError::NotRepresentable);
@@ -102,15 +81,9 @@ pub(super) fn parse_literal(
 
 /// Normalizes an integer literal without assuming a target-selected integer width.
 pub fn normalize_integer_literal(text: &str) -> Result<IntegerConstant, ConstantLiteralError> {
-    if text.len() > MAX_INTEGER_LITERAL_BYTES {
-        return Err(literal_size_error(text.len()));
-    }
-
     let (radix, digits) = integer_digits(text)?;
 
-    let magnitude = parse_unsigned_magnitude(digits, radix)?;
-
-    Ok(IntegerConstant::new(IntegerSign::NonNegative, magnitude))
+    Ok(from_big_integer(parse_unsigned(digits, radix)?.into()))
 }
 
 fn parse_integer(
@@ -118,19 +91,13 @@ fn parse_integer(
     representation: RepresentationRole,
     target_integer_width_bits: impl FnOnce() -> NonZeroU16,
 ) -> Result<ConstantValueKind, ConstantLiteralError> {
-    if text.len() > MAX_INTEGER_LITERAL_BYTES {
-        return Err(literal_size_error(text.len()));
-    }
-
     let Some(integer_representation) = representation.integer_representation() else {
         return Err(ConstantLiteralError::Invalid);
     };
 
     let (radix, digits) = integer_digits(text)?;
 
-    let magnitude = parse_unsigned_magnitude(digits, radix)?;
-
-    let integer = IntegerConstant::new(IntegerSign::NonNegative, magnitude);
+    let integer = from_big_integer(parse_unsigned(digits, radix)?.into());
 
     if !fits_integer_representation(&integer, integer_representation, target_integer_width_bits) {
         return Err(ConstantLiteralError::NotRepresentable);
@@ -149,48 +116,8 @@ fn integer_digits(text: &str) -> Result<(u8, &str), ConstantLiteralError> {
     }
 }
 
-fn parse_unsigned_magnitude(text: &str, radix: u8) -> Result<Vec<u8>, ConstantLiteralError> {
-    let mut magnitude = Vec::new();
-    let mut saw_digit = false;
-
-    for character in text.chars() {
-        if character == '_' {
-            continue;
-        }
-
-        let Some(digit) = character.to_digit(u32::from(radix)) else {
-            return Err(ConstantLiteralError::Invalid);
-        };
-
-        let digit = u8::try_from(digit).map_err(|_| ConstantLiteralError::Invalid)?;
-
-        saw_digit = true;
-
-        multiply_add_magnitude(&mut magnitude, radix, digit);
-    }
-
-    if !saw_digit {
-        return Err(ConstantLiteralError::Invalid);
-    }
-
-    Ok(magnitude)
-}
-
-fn multiply_add_magnitude(magnitude: &mut Vec<u8>, multiplier: u8, addend: u8) {
-    let mut carry = u16::from(addend);
-
-    for byte in magnitude.iter_mut().rev() {
-        let value = u16::from(*byte) * u16::from(multiplier) + carry;
-
-        let [high, low] = value.to_be_bytes();
-
-        *byte = low;
-        carry = u16::from(high);
-    }
-
-    if carry != 0 {
-        magnitude.insert(0, carry.to_be_bytes()[1]);
-    }
+fn parse_unsigned(digits: &str, radix: u8) -> Result<BigUint, ConstantLiteralError> {
+    BigUint::parse_bytes(digits.replace('_', "").as_bytes(), radix.into()).ok_or(ConstantLiteralError::Invalid)
 }
 
 fn parse_real(text: &str, representation: RepresentationRole) -> Result<RealConstantBits, ConstantLiteralError> {
@@ -213,15 +140,7 @@ fn parse_real(text: &str, representation: RepresentationRole) -> Result<RealCons
 fn decimal_real_spelling(text: &str) -> Result<String, ConstantLiteralError> {
     match integer_digits(text)? {
         (10, digits) => Ok(digits.replace('_', "")),
-        (radix, digits) => {
-            if text.len() > MAX_INTEGER_LITERAL_BYTES {
-                return Err(literal_size_error(text.len()));
-            }
-
-            let magnitude = parse_unsigned_magnitude(digits, radix)?;
-
-            Ok(num_bigint::BigUint::from_bytes_be(&magnitude).to_string())
-        }
+        (radix, digits) => Ok(parse_unsigned(digits, radix)?.to_string()),
     }
 }
 
@@ -352,7 +271,7 @@ pub(crate) fn check_byte_string_literal(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(Ok(ConstantValueKind::array(elements)))
+    ConstantValueKind::array(values, elements).map(Ok)
 }
 
 fn decode_quoted_bytes(content: &str, kind: BoundLiteralKind) -> Result<Vec<u8>, ConstantLiteralError> {
@@ -588,7 +507,7 @@ mod tests {
     use bray_compiler_known::RepresentationRole;
     use bray_symbols::{ConstantValueKind, IntegerSign, RealConstantBits};
 
-    use super::{ConstantLiteralError, MAX_INTEGER_LITERAL_BYTES, StringLiteralSourceMap, parse_literal};
+    use super::{ConstantLiteralError, StringLiteralSourceMap, parse_literal};
 
     #[test]
     fn decoded_string_ranges_map_to_whole_source_escapes() {
@@ -767,16 +686,6 @@ mod tests {
                 width64
             },)
             .is_ok()
-        );
-
-        assert_eq!(
-            parse_literal(
-                BoundLiteralKind::Integer,
-                &"1".repeat(MAX_INTEGER_LITERAL_BYTES + 1),
-                RepresentationRole::ScalarI128,
-                || width64,
-            ),
-            Err(ConstantLiteralError::SizeLimitExceeded { actual: 4_097, maximum: 4_096 })
         );
     }
 

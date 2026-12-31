@@ -5,8 +5,8 @@ use bray_bound_tree::{
 use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind};
 use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, RealConstantBits, TargetSizedIntegerType,
-    TypeData, TypeId,
+    ConstantElements, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, RealConstantBits,
+    TargetSizedIntegerType, TypeData, TypeId,
 };
 
 use crate::constant::diagnostic::ConstantDiagnostic;
@@ -219,7 +219,7 @@ where
 
     pub(super) fn build(&mut self, expression: BoundExpressionId) -> Result<ConstantTermId, TermFailure> {
         self.observe_cancellation()?;
-        self.budget.charge_step(expression)?;
+        self.budget.charge_steps(expression, 1)?;
 
         let Some(bound) = self.request.view().expression(expression) else {
             panic!("expression {:?} must have a committed node and inference input", expression);
@@ -299,8 +299,6 @@ where
                 literal.spelling_range()
             );
         };
-
-        self.budget.charge_literal(expression, spelling.len())?;
 
         if literal.kind() == bray_bound_tree::BoundLiteralKind::ByteString {
             let kind = check_byte_string_literal(self.request.semantic_values(), ty, spelling)
@@ -392,7 +390,7 @@ where
                 let terms = self.build_elements(expression, operands, ty)?;
 
                 match self.closed_elements(&terms)? {
-                    Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::array(values))),
+                    Some(values) => Ok(self.intern_value_term(ty, self.array_kind(values))),
                     None => Ok(self.intern_term(ConstantTermData::array(terms))),
                 }
             }
@@ -438,7 +436,7 @@ where
         operands: &[BoundExpressionId],
         ty: TypeId,
     ) -> Result<Vec<ConstantTermId>, TermFailure> {
-        self.budget.charge_elements(owner, operands.len())?;
+        self.budget.charge_steps(owner, operands.len())?;
 
         (0..)
             .zip(operands)
@@ -499,10 +497,15 @@ where
 
         let count = self.array_count(expression, closed_count)?;
 
-        self.budget.charge_elements(expression, count)?;
-        self.budget.charge_expansion(expression, count)?;
+        let elements = ConstantElements::repeated(self.request.semantic_values(), closed_value, count)
+            .expect("the elements of an array belong to the store of the evaluation");
 
-        Ok(self.intern_value_term(ty, ConstantValueKind::array(std::iter::repeat_n(closed_value, count))))
+        Ok(self.intern_value_term(ty, ConstantValueKind::Array(elements)))
+    }
+
+    pub(super) fn array_kind(&self, elements: impl IntoIterator<Item = ConstantValueId>) -> ConstantValueKind {
+        ConstantValueKind::array(self.request.semantic_values(), elements)
+            .expect("the elements of an array belong to the store of the evaluation")
     }
 
     pub(super) fn array_count(
@@ -1151,71 +1154,27 @@ mod tests {
         let element = representation(&unit, &context, RepresentationRole::ScalarU16);
         let expected = tuple_type([element, element]);
 
-        let limits = ConstantEvaluationLimits::new(16, 1, 64);
+        let limits = ConstantEvaluationLimits::default().with_steps(3);
 
         let (_, result) = build(&unit, root, &context, expected, Some(limits));
 
-        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingConstantAggregateLimitExceeded);
+        assert_goal_state_diagnostic_kind(
+            result.diagnostics(),
+            DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded,
+        );
 
         let value = constant_value(*result.value());
 
         assert_eq!(
             result
                 .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantAggregateLimitExceeded)
+                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
                 .count(),
             1
         );
 
         assert_eq!(value.ty(), expected);
         assert_eq!(value.kind(), &ConstantValueKind::Error);
-    }
-
-    #[test]
-    fn operation_and_literal_budgets_produce_distinct_diagnostics() {
-        let (unit, root, context) = literal_unit(
-            BoundUnitId::new(93),
-            "module example;\nconst value: u16 = 255;\n",
-            BoundLiteralKind::Integer,
-        );
-
-        let expected = representation(&unit, &context, RepresentationRole::ScalarU16);
-
-        let cases = [
-            (
-                ConstantEvaluationLimits::new(0, 16, 16),
-                DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded,
-            ),
-            (
-                ConstantEvaluationLimits::new(16, 16, 2),
-                DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
-            ),
-        ];
-
-        for (limits, diagnostic_kind) in cases {
-            let (_, result) = build(&unit, root, &context, expected, Some(limits));
-
-            let value = constant_value(*result.value());
-
-            match diagnostic_kind {
-                DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded => {
-                    assert_goal_state_diagnostic_kind(
-                        result.diagnostics(),
-                        DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded,
-                    );
-                }
-                DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded => {
-                    assert_goal_state_diagnostic_kind(
-                        result.diagnostics(),
-                        DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
-                    );
-                }
-                _ => panic!("test case must name one constant-evaluation budget"),
-            }
-
-            assert_eq!(result.diagnostics().by_kind(diagnostic_kind).count(), 1);
-            assert_eq!(value.kind(), &ConstantValueKind::Error);
-        }
     }
 
     #[test]

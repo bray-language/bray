@@ -456,7 +456,7 @@ fn fulfilled_template(
             panic!("a constant stands for the generic constant {parameter:?}, not {argument:?}");
         };
 
-        Ok::<_, FactQueryError>(CheckedTemplateOperation::Constant { term, usage: Default::default() })
+        Ok::<_, FactQueryError>(CheckedTemplateOperation::Constant { term })
     };
 
     let mut inputs = Vec::new();

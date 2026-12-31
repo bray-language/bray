@@ -152,7 +152,9 @@ define_diagnostic_categories! {
     /// A module has one condition, without a name.
     WriteOneConditionInGate,
     /// Constant-evaluation resource-limit recovery guidance.
-    ConstantEvaluationMustFitLimits,
+    ReduceConstantEvaluationWork,
+    /// Suggests a loop in place of a constant function that calls itself too deeply.
+    ReplaceConstantRecursion,
     /// Move the condition for a type's end from the implementation to the type.
     MoveConditionToType,
     /// Declare a module trusted that contains trusted declarations.
@@ -588,7 +590,8 @@ impl DiagnosticNoteKind {
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::UseTargetPropertiesInGate => "use_target_properties_in_gate",
             Self::WriteOneConditionInGate => "write_one_condition_in_gate",
-            Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
+            Self::ReduceConstantEvaluationWork => "reduce_constant_evaluation_work",
+            Self::ReplaceConstantRecursion => "replace_constant_recursion",
             Self::MoveConditionToType => "move_condition_to_type",
             Self::AddTrustedToModule => "add_trusted_to_module",
             Self::RemoveTrustedFromModule => "remove_trusted_from_module",

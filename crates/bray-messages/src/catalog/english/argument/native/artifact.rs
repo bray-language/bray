@@ -407,7 +407,6 @@ const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticC
         Resource::FrameTerminalState => "final suspension state",
         Resource::FrameDescriptorFieldIndex => "suspension layout field index",
         Resource::PlaceFieldIndex => "field index",
-        Resource::StaticArrayIndex => "static array index",
         Resource::StaticArrayLength => "static array length",
         Resource::StaticPaddingSize => "static padding size",
         Resource::CallBrIndirectDestinationCount => "inline assembly jump target count",

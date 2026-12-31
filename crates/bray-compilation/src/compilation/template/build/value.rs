@@ -23,10 +23,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             .expression(expression)
             .ok_or_else(|| incomplete("missing_literal_value"))?;
 
-        Ok(CheckedTemplateOperation::Constant {
-            term: self.constant_value_term(value)?,
-            usage: Default::default(),
-        })
+        Ok(CheckedTemplateOperation::Constant { term: self.constant_value_term(value)? })
     }
 
     /// Builds the value of a complex literal, such as `1.0 - 2.0i`.
@@ -56,10 +53,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             .semantic_values()
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Complex { real, imaginary }))?;
 
-        Ok(CheckedTemplateOperation::Constant {
-            term: self.constant_value_term(value)?,
-            usage: Default::default(),
-        })
+        Ok(CheckedTemplateOperation::Constant { term: self.constant_value_term(value)? })
     }
 
     fn real_literal(&self, literal: BoundExpressionId) -> Result<bray_symbols::RealConstantBits, FactQueryError> {
@@ -214,7 +208,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     &mut self.diagnostics,
                 )?;
 
-                return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
+                return Ok(CheckedTemplateOperation::Constant { term });
             }
 
             let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::PostconditionResult(_)) = target else {
@@ -238,7 +232,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 self.context.cancellation(),
             )?;
 
-            return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
+            return Ok(CheckedTemplateOperation::Constant { term });
         }
 
         let substitution = match self.selections.expression(expression) {

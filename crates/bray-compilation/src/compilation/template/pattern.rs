@@ -107,10 +107,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     .semantic_values()
                     .intern_constant_term(ConstantTermData::Value(literal.value()))?;
 
-                let right = self.push_node(
-                    CheckedTemplateOperation::Constant { term: value, usage: Default::default() },
-                    checked.input_type(),
-                );
+                let right = self.push_node(CheckedTemplateOperation::Constant { term: value }, checked.input_type());
 
                 self.push_node(
                     CheckedTemplateOperation::Binary {
@@ -131,10 +128,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 self.push_node(operation, boolean)
             }
             Some(PatternPredicate::Constant(term)) => {
-                let right = self.push_node(
-                    CheckedTemplateOperation::Constant { term, usage: Default::default() },
-                    checked.input_type(),
-                );
+                let right = self.push_node(CheckedTemplateOperation::Constant { term }, checked.input_type());
 
                 self.push_node(
                     CheckedTemplateOperation::Binary {
@@ -156,7 +150,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     .semantic_values()
                     .intern_constant_term(ConstantTermData::Value(value))?;
 
-                self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, boolean)
+                self.push_node(CheckedTemplateOperation::Constant { term }, boolean)
             }
         };
 

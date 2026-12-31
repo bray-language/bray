@@ -33,8 +33,6 @@ pub enum DiagnosticCodegenResource {
     /// The host effect progress kind.
     /// The field index.
     PlaceFieldIndex,
-    /// The static array index.
-    StaticArrayIndex,
     /// The static array length.
     StaticArrayLength,
     /// The static padding size.
@@ -68,7 +66,6 @@ impl DiagnosticCodegenResource {
             Self::FrameTerminalState => "frame_terminal_state",
             Self::FrameDescriptorFieldIndex => "frame_descriptor_field_index",
             Self::PlaceFieldIndex => "place_field_index",
-            Self::StaticArrayIndex => "static_array_index",
             Self::StaticArrayLength => "static_array_length",
             Self::StaticPaddingSize => "static_padding_size",
             Self::CallBrIndirectDestinationCount => "callbr_indirect_destination_count",
