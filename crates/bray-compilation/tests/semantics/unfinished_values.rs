@@ -102,6 +102,31 @@ fn an_unfinished_value_ends_by_itself_on_a_failing_exit() {
 }
 
 #[test]
+fn the_propagation_of_an_error_to_a_block_is_a_failing_exit() {
+    let body = "func checked(pos mut session: Session, pos input: Result<unit, bool>) -> bool
+        {
+            let outcome: Result<unit, bool> =
+            {
+                let mut inner: Session = session;
+
+                try input;
+
+                inner.finish();
+
+                yield Ok(unit);
+            };
+
+            return outcome matches Ok(_);
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let successful = body.replace("inner.finish();", "");
+
+    assert_eq!(errors(&successful), [(DiagnosticKind::CheckingUnresolvedFinalization, 11)]);
+}
+
+#[test]
 fn a_finished_value_ends_on_a_successful_exit() {
     let body = "func completed(pos mut session: Session)
         {

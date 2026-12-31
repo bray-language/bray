@@ -42,7 +42,7 @@ fn a_scoped_exit_error_without_a_receiver_is_reported_at_once() {
 
             _ = with lease = resource
             {
-                return Ok(unit);
+                return Error(Failure { value = lease });
             };
             return Ok(unit);
         }

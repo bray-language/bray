@@ -2690,6 +2690,9 @@ const NOTE_PARENTHESIZE_LEADING_BLOCK: &[MessageTemplatePart] = &[MessageTemplat
     "A statement that starts with a block, an `if`, a `match`, a loop or a `with` ends at the closing brace. Put it in parentheses to use its value in a longer expression, as in `(match value { ... }).field`.",
 )];
 
+const NOTE_YIELD_FROM_SCOPED_BODY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Yield the value from the body, and leave after the `with`. The `with` then gives the value or the error.",
+)];
 const NOTE_ADD_ELSE_BODY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Add an else body, or establish that nothing needs it. For an `if`, a requirement or a constraint in a `with(...)` clause can establish that its condition holds.",
 )];
@@ -3377,6 +3380,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" execution guarantee"),
         ]),
+        DiagnosticKind::CheckingScopedExitErrorLost => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this leaves the body of a `with` successfully, although the end of "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" can return an error"),
+        ]),
         DiagnosticKind::CheckingUnresolvedFinalization => MessageTemplate::new(&[
             MessageTemplatePart::Text("ownership of "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -4005,6 +4013,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RequireDisposableType => MessageTemplate::new(NOTE_REQUIRE_DISPOSABLE_TYPE),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
         DiagnosticNoteKind::CallFinishingMethod => MessageTemplate::new(NOTE_CALL_FINISHING_METHOD),
+        DiagnosticNoteKind::YieldFromScopedBody => MessageTemplate::new(NOTE_YIELD_FROM_SCOPED_BODY),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
         DiagnosticNoteKind::ParenthesizeLeadingBlock => MessageTemplate::new(NOTE_PARENTHESIZE_LEADING_BLOCK),

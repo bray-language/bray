@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use bray_symbols::TypeId;
+use bray_declarations::SyntaxAnchor;
+use bray_symbols::{TypeId, UnionVariantSymbolId};
 
 use crate::{MirBlockId, MirStorageId};
 
@@ -68,6 +69,16 @@ pub enum MirRequiredProof {
         /// The type of the generated array.
         array: TypeId,
     },
+    /// Control only reaches the block on a failing exit. The block is where the `exit` of a `with` expression returned an
+    /// error that the code after the body doesn't receive.
+    NoLostExitError {
+        /// The pattern that binds the scoped capability.
+        binding: SyntaxAnchor,
+        /// The type of the scoped capability.
+        capability: TypeId,
+        /// The storage of the value that the callable returns there and the variant that makes the exit a failing one.
+        returned: Option<(MirStorageId, UnionVariantSymbolId)>,
+    },
 }
 
 impl MirRequiredProof {
@@ -75,7 +86,8 @@ impl MirRequiredProof {
     pub const fn storage(&self) -> Option<MirStorageId> {
         match self {
             Self::SourceFillsArray { cursor: storage, .. } | Self::OneYield { yields: storage, .. } => Some(*storage),
-            Self::NoElseBody | Self::NoResult | Self::NoBreak { .. } => None,
+            Self::NoLostExitError { returned: Some((storage, _)), .. } => Some(*storage),
+            Self::NoElseBody | Self::NoResult | Self::NoBreak { .. } | Self::NoLostExitError { .. } => None,
         }
     }
 }
@@ -88,7 +100,7 @@ pub enum MirCleanupExit {
     Successful,
     /// The callable completes with the value in this storage. The exit fails when that value is known to be an error.
     Returning(MirStorageId),
-    /// A panic or a cancellation.
+    /// A panic, a cancellation, or the propagation of an error to a block of the body.
     Failing,
     /// The end of an enclosing value goes on: a destructor's receiver leaves its remaining parts to its owner, and the
     /// exit where that value ended already decided how they end.

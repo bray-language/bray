@@ -443,7 +443,7 @@ func add_note(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
 }
 ```
 
-The value of this `with` is a `Result`, because closing the file can fail. When you leave the body early, with `return` or with an error, that outcome goes to the caller, and an error from closing goes to a cleanup report.
+The value of this `with` is a `Result`, because closing the file can fail. If the body fails, its error goes to the caller, and an error from closing goes to a cleanup report. A successful `return` inside this body is rejected, because the caller would never hear that closing failed. Yield the value instead, and return it after the `with`.
 
 ## Wait for the courier
 

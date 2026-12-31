@@ -12,14 +12,24 @@ use crate::lowering::LoweringError;
 use crate::lowering::inputs::InputExit;
 use crate::lowering::lowerer::Lowerer;
 
+/// What an ordinary exit does once its cleanup is over.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Completion {
+    /// Control goes on in the body.
+    Continues,
+    /// The callable completes with the pending value.
+    Returns,
+    /// Control goes on in the body with an error that was propagated to a block.
+    PropagatesError,
+}
+
 /// An ordinary exit, whose cleanup ends at the exit node with a pending value.
 #[derive(Clone, Copy)]
 pub(super) struct OrdinaryExit<'a> {
     pub(super) exit: AnyBoundNodeId,
     pub(super) coverage: ParameterScopeCleanup,
     pub(super) pending: Option<&'a MirPlace>,
-    /// Whether the exit completes the callable with the pending value.
-    pub(super) returning: bool,
+    pub(super) completion: Completion,
 }
 
 impl Lowerer<'_> {
@@ -36,11 +46,11 @@ impl Lowerer<'_> {
         exit: AnyBoundNodeId,
         scope_depth: usize,
         coverage: ParameterScopeCleanup,
-        returning: bool,
+        completion: Completion,
     ) -> Result<(), LoweringError> {
         let pending = match value {
             Some((value, ty)) => {
-                let kind = if returning {
+                let kind = if completion == Completion::Returns {
                     MirStorageKind::Return
                 } else {
                     MirStorageKind::Temporary
@@ -69,7 +79,7 @@ impl Lowerer<'_> {
             exit,
             coverage,
             pending: pending.as_ref(),
-            returning,
+            completion,
         };
 
         // A panic in the cleanup of scopes inside a catch reaches that catch, so each crossed
@@ -128,9 +138,10 @@ impl Lowerer<'_> {
         let broadcast = self.begin_cleanup_broadcast(current, source)?;
         let previous = self.cleanup_outcome.replace(outcome);
 
-        let exit = match ordinary.pending {
-            Some(pending) if ordinary.returning => MirCleanupExit::Returning(pending.storage()),
-            _ => MirCleanupExit::Successful,
+        let exit = match (ordinary.completion, ordinary.pending) {
+            (Completion::PropagatesError, _) => MirCleanupExit::Failing,
+            (Completion::Returns, Some(pending)) => MirCleanupExit::Returning(pending.storage()),
+            (Completion::Returns, None) | (Completion::Continues, _) => MirCleanupExit::Successful,
         };
 
         let resolved = self.with_cleanup_exit(exit, |lowerer| {

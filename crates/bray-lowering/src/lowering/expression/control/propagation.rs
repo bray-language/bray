@@ -111,7 +111,19 @@ impl Lowerer<'_> {
 
         let propagated = Self::immediate_operand(target.result_type, MirImmediateValue::NullableAbsent);
 
-        self.finish_propagation(id, absent, &source, target, propagated)?;
+        match target.destination {
+            PropagationDestination::Block(block) => self.finish_exit_to_block(
+                absent,
+                &source,
+                target.scope_depth,
+                block,
+                Some((propagated, target.result_type)),
+                id.into(),
+            )?,
+            PropagationDestination::Return => {
+                self.finish_normal_completion(absent, &source, Some((propagated, target.result_type)), id.into())?;
+            }
+        }
 
         Ok(LoweredExpression::continuing(present, Some(value), source))
     }
@@ -190,7 +202,19 @@ impl Lowerer<'_> {
 
         let propagated = self.construct_result(error, &source, target.result_type, false, error_value)?;
 
-        self.finish_propagation(id, error, &source, target, propagated)?;
+        match target.destination {
+            PropagationDestination::Block(block) => self.finish_error_propagation_to_block(
+                error,
+                &source,
+                target.scope_depth,
+                block,
+                (propagated, target.result_type),
+                id.into(),
+            )?,
+            PropagationDestination::Return => {
+                self.finish_normal_completion(error, &source, Some((propagated, target.result_type)), id.into())?;
+            }
+        }
 
         Ok(LoweredExpression::continuing(success, Some(value), source))
     }
@@ -368,29 +392,6 @@ impl Lowerer<'_> {
             .push_block_parameter(block, Self::retained_source(source), operand_type)?;
 
         Ok((block, MirOperand::Value(parameter)))
-    }
-
-    fn finish_propagation(
-        &mut self,
-        expression: BoundExpressionId,
-        current: MirBlockId,
-        source: &MirSourceAnchor,
-        target: PropagationTarget,
-        value: MirOperand,
-    ) -> Result<(), LoweringError> {
-        match target.destination {
-            PropagationDestination::Block(block) => self.finish_exit_to_block(
-                current,
-                source,
-                target.scope_depth,
-                block,
-                Some((value, target.result_type)),
-                expression.into(),
-            ),
-            PropagationDestination::Return => {
-                self.finish_normal_completion(current, source, Some((value, target.result_type)), expression.into())
-            }
-        }
     }
 
     pub(in crate::lowering) fn project_pattern_value(

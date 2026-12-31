@@ -440,6 +440,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::CallableResultRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a reachable path ends without returning a result",
         )]),
+        DiagnosticLabelKind::ScopedExitErrorLost => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "no code receives the error when the body is left here",
+        )]),
         DiagnosticLabelKind::ConditionCanFail => MessageTemplate::new(&[MessageTemplatePart::Text(
             "no else body gives the value when this condition fails or this loop ends without a `break`",
         )]),
