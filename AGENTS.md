@@ -42,12 +42,6 @@ For pull requests, follow the title and description format in [Work on Bray Issu
 
 Before you create, update or merge a pull request whose branch is based on another unmerged branch, read [Stack pull requests](.agents/skills/stack-pull-requests/SKILL.md).
 
-## Repository approvals
-
-Before requesting approval to push or write through repository-hosting tools, verify the exact destination, repository visibility and ownership, and authenticated account using read-only commands. Include those verified results in the approval request.
-
-Reuse verified evidence during the task unless the destination or authentication changes. If trust is unresolved, gather the missing evidence before requesting approval.
-
 ## Compiler invariants and failures
 
 Treat compiler crashes from violated internal invariants as bug catchers. Validate user source and external inputs at their owning boundaries, and report legitimate input and operational failures through typed errors and structured diagnostics. Once a compiler phase has established a contract, downstream code should rely on it. Represent guarantees by construction where practical, and use assertions or contextual `expect()`/`panic!()` calls for impossible states.
