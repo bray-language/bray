@@ -196,3 +196,74 @@ func an_element_of_a_wrapped_deque_changes_through_its_index()
 
     _ = std.testing.assert_error<unit, PanicReport>(changed);
 }
+
+/// Returns a deque with the numbers from zero to `count` that has room for `capacity`. The first one is in slot `head`.
+func deque_from_slot(pos head: usize, count: usize, capacity: usize) -> std.collection.Deque<usize>
+{
+    let mut values: std.collection.Deque<usize> = std.collection.Deque<usize>.with_capacity(capacity);
+
+    for _ in 0..head
+    {
+        values.push(0);
+
+        _ = values.pop_first();
+    }
+
+    values.append(0..count);
+
+    return values;
+}
+
+@test
+func a_deque_changes_in_the_middle_like_a_list_wherever_its_values_start()
+{
+    let capacity: usize = 7;
+
+    for head in 0..capacity
+    {
+        for count in 0..capacity + 1
+        {
+            for index in 0..count + 1
+            {
+                let mut deque: std.collection.Deque<usize> = deque_from_slot(head, count = count, capacity = capacity);
+                let mut list: std.collection.List<usize> = std.collection.List<usize>.from(0..count);
+
+                deque.insert(index, 100);
+                list.insert(index, 100);
+
+                std.testing.assert_equal(&std.collection.List<usize>.from(&deque), &list);
+            }
+
+            for index in 0..count
+            {
+                let mut deque: std.collection.Deque<usize> = deque_from_slot(head, count = count, capacity = capacity);
+                let mut list: std.collection.List<usize> = std.collection.List<usize>.from(0..count);
+
+                std.testing.assert_equal(&deque.take(index), &index);
+                list.remove(index);
+
+                std.testing.assert_equal(&std.collection.List<usize>.from(&deque), &list);
+
+                // The place that became free can be used again.
+                deque.push(200);
+
+                list.push(200);
+
+                std.testing.assert_equal(&std.collection.List<usize>.from(&deque), &list);
+            }
+
+            let mut deque: std.collection.Deque<usize> = deque_from_slot(head, count = count, capacity = capacity);
+            let mut list: std.collection.List<usize> = std.collection.List<usize>.from(0..count);
+
+            deque.reverse();
+            list.reverse();
+
+            std.testing.assert_equal(&std.collection.List<usize>.from(&deque), &list);
+
+            deque.truncate(new_length = 3);
+            list.truncate(new_length = 3);
+
+            std.testing.assert_equal(&std.collection.List<usize>.from(&deque), &list);
+        }
+    }
+}

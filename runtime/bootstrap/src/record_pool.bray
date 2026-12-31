@@ -168,7 +168,7 @@ trusted func add_records(
         return Error(bray.runtime.bootstrap.pool.growth.Request.Records(additional));
     }
 
-    let allocation = std.memory.replace<(std.memory.RawBuffer<ReportRecord>?)>(&mut prepared.records, none);
+    let allocation = std.memory.take<std.memory.RawBuffer<ReportRecord>>(&mut prepared.records);
 
     match consume allocation
     {

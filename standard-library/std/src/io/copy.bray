@@ -2,6 +2,9 @@ trusted module std.io;
 
 using std.bytes;
 
+/// The number of bytes that a copy moves at once when its source fills a smaller buffer.
+internal const COPY_CAPACITY: usize = 65536;
+
 /// Moves all bytes up to the end of `source` to `destination` and returns their number.
 ///
 /// It doesn't flush the destination. When the source or the destination fails, `transferred` in the error is the number
@@ -19,7 +22,7 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
         let (count, failure): (usize, IoError?) = match consume advance_transfer(
             result = result,
             completed = 0,
-            remaining = BUFFER_CAPACITY,
+            remaining = buffer.length(),
             require_progress = false,
         )
         {
@@ -27,7 +30,7 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
             case Error(error) { yield (error.transferred, error); }
         };
 
-        match consume destination.write_all(&buffer.as_slice()[0..count])
+        match consume destination.write_all(&buffer[..count])
         {
             case Ok(_) { copied += count; }
             case Error(error) { return Error(prefixed_error(error, prefix = copied)); }
@@ -41,6 +44,12 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
         if count == 0
         {
             return Ok(copied as u64);
+        }
+
+        // The source probably has much more, and larger parts need fewer calls of the system.
+        if count == buffer.length() && count < COPY_CAPACITY
+        {
+            buffer.resize(new_length = COPY_CAPACITY);
         }
     }
 }
@@ -61,7 +70,7 @@ async func copy_async<Source, Destination>(source: &mut Source, destination: &mu
         let (count, failure): (usize, IoError?) = match consume advance_transfer(
             result = result,
             completed = 0,
-            remaining = BUFFER_CAPACITY,
+            remaining = buffer.length(),
             require_progress = false,
         )
         {
@@ -69,7 +78,7 @@ async func copy_async<Source, Destination>(source: &mut Source, destination: &mu
             case Error(error) { yield (error.transferred, error); }
         };
 
-        match consume await destination.write_all_async(&buffer.as_slice()[0..count])
+        match consume await destination.write_all_async(&buffer[..count])
         {
             case Ok(_) { copied += count; }
             case Error(error) { return Error(prefixed_error(error, prefix = copied)); }
@@ -83,6 +92,12 @@ async func copy_async<Source, Destination>(source: &mut Source, destination: &mu
         if count == 0
         {
             return Ok(copied as u64);
+        }
+
+        // The source probably has much more, and larger parts need fewer calls of the system.
+        if count == buffer.length() && count < COPY_CAPACITY
+        {
+            buffer.resize(new_length = COPY_CAPACITY);
         }
     }
 }

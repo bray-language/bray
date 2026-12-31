@@ -10,8 +10,8 @@ use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirDefaultOwner, Mir
 use bray_lowering::{PredicateLoweringContext, PredicateViewEntry};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstantTermData, ConstantTermId,
-    ConstantValueId, ExactSymbolId, GenericSubstitutionId, ImplementationInstanceId, PredicateDefinitionSymbolId,
-    SymbolQueryRequest, TraitCallableMemberSymbolId, TypeId,
+    ConstantValueId, ExactSymbolId, GenericSubstitutionId, PredicateDefinitionSymbolId, SymbolQueryRequest,
+    TraitCallableMemberSymbolId, TypeId,
 };
 use std::sync::Arc;
 
@@ -127,25 +127,8 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         symbol: AnySymbolId,
         substitution: GenericSubstitutionId,
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        saved_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
-        let witnesses = saved_witnesses
-            .iter()
-            .map(|(implementation, substitution)| {
-                let definition = bray_symbols::ImplementationSymbolId::try_from_any(*implementation)
-                    .expect("checked witness retains its implementation");
-
-                self.values
-                    .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
-                        definition,
-                        *substitution,
-                    ))
-                    .map_err(FactQueryError::SemanticValueStore)
-                    .map_err(CodegenPreparationError::from)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-
         if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(symbol) {
             let requirement = dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement);
 
@@ -181,18 +164,13 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         };
 
         if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
-            return self.default_value_call(provider, substitution, implementation, &witnesses, inputs);
+            return self.default_value_call(provider, substitution, implementation, inputs);
         }
 
         let definition =
             CallableDefinitionId::try_new(symbol).expect("checked predicate call retains a callable declaration");
 
-        self.predicate_instance_call(
-            CallableInstanceData::new(definition, substitution),
-            implementation,
-            &witnesses,
-            inputs,
-        )
+        self.predicate_instance_call(CallableInstanceData::new(definition, substitution), implementation, inputs)
     }
     fn predicate_application(
         &self,
@@ -226,20 +204,17 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         provider: bray_symbols::DefaultValueProvider,
         substitution: GenericSubstitutionId,
         implementation: Option<bray_symbols::CallImplementation>,
-        implementation_witnesses: &[ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
-        self.default_value_call(provider, substitution, implementation, implementation_witnesses, inputs)
+        self.default_value_call(provider, substitution, implementation, inputs)
     }
     fn predicate_instance_call(
         &self,
         callable: CallableInstanceData,
         implementation: Option<bray_symbols::CallImplementation>,
-        implementation_witnesses: &[ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
-        let (signature, parameters) =
-            self.predicate_callable_signature(callable, implementation, implementation_witnesses)?;
+        let (signature, parameters) = self.predicate_callable_signature(callable, implementation)?;
 
         let binding = self.compilation.binding_context(self.cancellation)?;
 
@@ -288,10 +263,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             arguments,
             contracts.value().phase_behaviors().clone(),
             None,
-            implementation_witnesses
-                .iter()
-                .copied()
-                .chain(implementation.and_then(bray_symbols::CallImplementation::selected)),
+            implementation.and_then(bray_symbols::CallImplementation::selected),
             None,
             [],
         )
@@ -350,7 +322,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let implementation = Some(bray_symbols::CallImplementation::Required(requirement));
 
-        let (signature, _) = self.predicate_callable_signature(callable.instance(), implementation, &[])?;
+        let (signature, _) = self.predicate_callable_signature(callable.instance(), implementation)?;
 
         Ok(Some(PredicateViewEntry::Method {
             slot: bray_symbols::SymbolOrdinal::new(slot),

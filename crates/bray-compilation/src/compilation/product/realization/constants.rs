@@ -20,25 +20,8 @@ impl Compilation {
     ) -> Result<ConstantTermId, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
 
-        let term = if let Some(substitution) = instance.and_then(ConcreteCodegenInstance::substitution) {
-            values
-                .substitute_constant_term(term, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?
-        } else {
-            term
-        };
-
-        let binding_context = self.binding_context(cancellation)?;
-
-        let contextual_self = instance
-            .map(|instance| self.codegen_instance_contextual_self(instance, cancellation))
-            .transpose()?
-            .flatten();
-
-        let term = match contextual_self {
-            Some(contextual_self) => values
-                .substitute_constant_term(term, contextual_self)
-                .map_err(FactQueryError::SemanticValueStore)?,
+        let term = match instance {
+            Some(instance) => self.instance_arguments(instance, cancellation)?.constant_term(term)?,
             None => term,
         };
 
@@ -65,24 +48,11 @@ impl Compilation {
                 .map_err(|error| FactQueryError::SemanticValueStore(error).into());
         }
 
-        let mut hint = instance.and_then(ConcreteCodegenInstance::contextual_self_witness);
-
-        if let ConstantTermData::TraitConstant { requirement, .. } = data
-            && let Some(instance) = instance
-        {
-            hint = crate::compilation::implementation::matching_implementation_witness(
-                &binding_context,
-                *requirement,
-                instance.implementation_witnesses(),
-            )?
-            .or(hint);
-        }
-
         let mut diagnostics = DiagnosticBag::new();
 
         let resolved = self.resolve_constant_term_reference(
             term,
-            hint,
+            None,
             bray_checker::ConstantEvaluationLimits::default().call_depth(),
             cancellation,
             &mut diagnostics,
@@ -147,13 +117,8 @@ impl Compilation {
 
         let substitution = instance.and_then(ConcreteCodegenInstance::substitution);
         let ty = self.concrete_codegen_type(ty, substitution, instance, cancellation)?;
-        let witnesses = instance.map_or(&[][..], ConcreteCodegenInstance::implementation_witnesses);
-
-        let context =
-            CompilationCheckerContext::new(binding_context).with_implementation_witnesses(witnesses.iter().copied());
-
-        let resolver =
-            CompilationConstantTemplateResolver::new(self, cancellation).with_implementation_witnesses(witnesses);
+        let context = CompilationCheckerContext::new(binding_context);
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
         let evaluated = checker_result(bray_checker::evaluate_constant_term(&context, term, ty, &resolver, span))?;
 

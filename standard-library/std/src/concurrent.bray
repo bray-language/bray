@@ -2,20 +2,21 @@ module std.concurrent;
 
 using std.channel;
 using std.memory;
+using std.time;
 
-/// Runs computations until the first one ends, and returns how it ended.
+/// Waits until the first of several tasks ends, and returns how it ended.
 ///
-/// The other computations are cancelled and have ended when this returns.
-async func first<T, const N: usize>(pos computations: [Future<T>; N]) -> RunResult<T>
+/// The other tasks are cancelled and have ended when this returns.
+async func first<T, const N: usize>(pos tasks: [Task<T>; N]) -> RunResult<T>
     with(N > 0)
 {
     // The first announcement decides the race, so the channel holds only one.
-    let (sender, receiver) = std.channel.bounded<usize>(capacity = 1);
+    let (sender, mut receiver) = std.channel.bounded<usize>(capacity = 1);
 
     let mut index: usize = 0;
 
-    let runners: [Task<T>?; N] = [
-        each computation in move computations
+    let mut runners: [Task<T>?; N] = [
+        each task in move tasks
         {
             let announcement: Announcement =
             {
@@ -25,23 +26,34 @@ async func first<T, const N: usize>(pos computations: [Future<T>; N]) -> RunResu
 
             index += 1;
 
-            yield watch<T>(computation.start(), announcement).start();
+            yield watch<T>(task, announcement).start();
         }
     ];
 
-    return try await decide<T, N>(runners, receiver).start().join();
+    let winner: Task<T>? = match await receiver.receive()
+    {
+        case ?ended { yield std.memory.take<Task<T>>(&mut runners[ended]); }
+        case none { panic("the tasks of a race ended without an announcement"); }
+    };
+
+    let abandoned: RunResult<unit> = await abandon<T, N>(runners).start().join();
+
+    // Losers report their own failures. A panic here means that the runtime failed to end them.
+    if abandoned matches Panicked(_)
+    {
+        try abandoned;
+    }
+
+    return match consume winner
+    {
+        case ?task { yield await task.join(); }
+        case none { panic("the winner of a race has no task"); }
+    };
 }
 
-/// Runs every computation to its end, and returns how each one ended, in the order of the computations.
-async func all<T, const N: usize>(pos computations: [Future<T>; N]) -> [RunResult<T>; N]
+/// Waits until every task has ended, and returns how each one ended, in the order of the tasks.
+async func all<T, const N: usize>(pos tasks: [Task<T>; N]) -> [RunResult<T>; N]
 {
-    let tasks: [Task<T>; N] = [
-        each computation in move computations
-        {
-            yield computation.start();
-        }
-    ];
-
     return [
         each task in move tasks
         {
@@ -50,7 +62,45 @@ async func all<T, const N: usize>(pos computations: [Future<T>; N]) -> [RunResul
     ];
 }
 
-/// Announces the end of a computation when it ends itself.
+/// Waits for a task until a time limit passes. Returns the value of the task, or none when the limit passes first.
+///
+/// A task that is too late is cancelled and has ended when this returns. A panic or a cancellation of the task
+/// continues in the caller.
+async func within<T>(pos task: Task<T>, limit: std.time.Duration) -> T?
+{
+    let ended = try await first<Limited<T>, 2>([finish<T>(task).start(), expire<T>(limit).start()]);
+
+    return match consume ended
+    {
+        case Finished(value) { yield value; }
+        case Late { yield none; }
+    };
+}
+
+/// What ends first, a task or its time limit. The value of a task can be none too, so this is no nullable value.
+internal union Limited<T>
+{
+    Finished(pos value: T);
+    Late;
+}
+
+internal async func finish<T>(pos task: Task<T>) -> Limited<T>
+    borrows(task)
+{
+    return Limited<T>.Finished(try await task.join());
+}
+
+internal async func expire<T>(pos limit: std.time.Duration) -> Limited<T>
+{
+    if (await std.time.sleep_async(limit)) matches Error(_)
+    {
+        panic("a time limit needs a clock");
+    }
+
+    return Limited<T>.Late;
+}
+
+/// Announces the end of a task when it ends itself.
 internal struct Announcement
 {
     sender: std.channel.Sender<usize>;
@@ -62,58 +112,11 @@ internal struct Announcement
     }
 }
 
-/// Ends like a computation, and announces it.
-internal async func watch<T>(pos computation: Task<T>, pos announcement: Announcement) -> T
-    borrows(computation)
+/// Ends like a task, and announces it.
+internal async func watch<T>(pos task: Task<T>, pos announcement: Announcement) -> T
+    borrows(task)
 {
-    return try await computation.join();
-}
-
-/// Waits for the first announcement, ends all other runners, and returns how the announced one ended.
-internal async func decide<T, const N: usize>(
-    pos mut runners: [Task<T>?; N],
-    pos mut receiver: std.channel.Receiver<usize>,
-) -> RunResult<T>
-{
-    let winner: usize = match await receiver.receive()
-    {
-        case ?index { yield index; }
-        case none { panic("the computations of a race ended without an announcement"); }
-    };
-
-    let losers: [Task<T>?; N] = [
-        each index in 0..N
-        {
-            yield if index == winner
-            {
-                yield none;
-            }
-            else
-            {
-                yield std.memory.take<Task<T>>(&mut runners[index]);
-            };
-        }
-    ];
-
-    let abandoned: RunResult<unit> = await abandon<T, N>(losers).start().join();
-
-    // Losers report their own failures. A panic here means that the runtime failed to end them.
-    if abandoned matches Panicked(_)
-    {
-        try abandoned;
-    }
-
-    return await conclude<T>(std.memory.take<Task<T>>(&mut runners[winner])).start().join();
-}
-
-/// Ends like the runner that won a race.
-internal async func conclude<T>(pos runner: Task<T>?) -> T
-{
-    return match consume runner
-    {
-        case ?task { yield try await task.join(); }
-        case none { panic("the winner of a race has no task"); }
-    };
+    return try await task.join();
 }
 
 /// Ends the runners that lost a race. The run cancels itself, so its cleanup cancels all of them, waits until they have

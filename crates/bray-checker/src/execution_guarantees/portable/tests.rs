@@ -24,7 +24,6 @@ fn portable_descriptor_calls_keep_their_observation_after_substitution() {
     let condition = ExecutionCondition::call(
         callable,
         None,
-        [],
         vec![
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(parameter.into()))
                 .descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
@@ -53,7 +52,6 @@ fn portable_descriptor_calls_keep_their_observation_after_substitution() {
         ExecutionCondition::call(
             callable,
             None,
-            [],
             vec![owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)],
             None
         )
@@ -102,15 +100,15 @@ fn portable_calls_preserve_witness_choices_and_argument_substitution() {
             .expect("checked implementation belongs to this semantic store")
     });
 
-    let selected = Some(CallImplementation::Selected(witnesses[0]));
+    let selected = |index: usize| Some(CallImplementation::Selected(witnesses[index]));
 
     let parameter = BoundReferenceTarget::Surface(CallableParameterSymbolId::from_symbol_id(SymbolId::new(903)).into());
 
     let argument = ExecutionCondition::new(crate::ExecutionConditionKind::Input(parameter.into()));
 
-    let condition = ExecutionCondition::call(callable, selected, [witnesses[1]], vec![argument.clone()], None);
+    let condition = ExecutionCondition::call(callable, selected(1), vec![argument.clone()], None);
 
-    let other = ExecutionCondition::call(callable, selected, [witnesses[0]], vec![argument], None);
+    let other = ExecutionCondition::call(callable, selected(0), vec![argument], None);
 
     assert_ne!(condition, other);
 
@@ -124,13 +122,7 @@ fn portable_calls_preserve_witness_choices_and_argument_substitution() {
 
     let substituted = decoded.substitute(&|_| ExecutionCondition::boolean(true), &ExecutionCondition::unknown());
 
-    let expected = ExecutionCondition::call(
-        callable,
-        selected,
-        [witnesses[1]],
-        vec![ExecutionCondition::boolean(true)],
-        None,
-    );
+    let expected = ExecutionCondition::call(callable, selected(1), vec![ExecutionCondition::boolean(true)], None);
 
     assert_eq!(substituted, expected);
 
@@ -143,8 +135,7 @@ fn portable_calls_preserve_witness_choices_and_argument_substitution() {
 
     let borrowed = ExecutionCondition::call(
         callable,
-        selected,
-        [witnesses[1]],
+        selected(1),
         vec![ExecutionCondition::new(
             crate::ExecutionConditionKind::Input(parameter.into()),
         )],

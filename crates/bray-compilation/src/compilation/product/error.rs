@@ -5,8 +5,8 @@ use bray_ir::MirOperationId;
 use bray_source::{SourceId, TextSize};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantValueId, ConstantValueKind, FunctionSymbolId,
-    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, PackageIdentity, ProductIdentity,
-    ProductKind, StaticReferenceSelection, SymbolKey, TypeId,
+    GenericSubstitutionId, ImplementationInstanceId, PackageIdentity, ProductIdentity, ProductKind,
+    StaticReferenceSelection, SymbolKey, TypeId,
 };
 
 /// Exact product-specialization or realization query failure.
@@ -63,8 +63,6 @@ pub(crate) enum ProductQueryContext {
     Substitution(GenericSubstitutionId),
     /// Product construction for one semantic type.
     Type(TypeId),
-    /// Product construction for one implementation requirement.
-    ImplementationRequirement(ImplementationRequirementKey),
     /// Product construction for one operation in a concrete code generation instance.
     Operation {
         /// The instance containing the operation.
@@ -115,22 +113,14 @@ pub(crate) enum ProductDataKind {
     ConcreteInstance,
     /// A semantic callable instance retained by one concrete code generation instance.
     CallableInstance,
-    /// A concrete anonymous-callable instance.
-    AnonymousCallableInstance,
-    /// A concrete bound-helper instance.
-    BoundHelperInstance,
     /// A concrete generated-lifecycle instance.
     GeneratedLifecycleInstance,
     /// A selected contextual-self witness.
     ContextualSelfWitness,
     /// A concrete generic substitution.
     GenericSubstitution,
-    /// The generic owner of a declaration.
-    GenericOwner,
     /// A callable fulfillment supplied by an implementation.
     CallableFulfillment,
-    /// A built-in conversion plan.
-    ConversionPlan,
     /// A compiler-known representation declaration.
     CompilerKnownRepresentation,
     /// A static declaration's initializer.

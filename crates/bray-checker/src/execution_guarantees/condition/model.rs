@@ -139,7 +139,6 @@ pub enum ExecutionConditionKind {
     Call(
         ExecutionCallee,
         Option<bray_symbols::CallImplementation>,
-        Arc<[bray_symbols::ImplementationInstanceId]>,
         ExecutionOperands,
         Option<ExecutionCallResult>,
     ),
@@ -433,7 +432,7 @@ impl ExecutionCondition {
     pub(crate) fn contains_trusted(&self) -> bool {
         if let ExecutionConditionKind::Operation(_, operands)
         | ExecutionConditionKind::Predicate(_, operands)
-        | ExecutionConditionKind::Call(_, _, _, operands, _) = self.kind()
+        | ExecutionConditionKind::Call(_, _, operands, _) = self.kind()
         {
             return operands.contains_trusted();
         }
@@ -471,7 +470,7 @@ impl ExecutionCondition {
             }
             ExecutionConditionKind::Operation(_, operands)
             | ExecutionConditionKind::Predicate(_, operands)
-            | ExecutionConditionKind::Call(_, _, _, operands, _) => operands.contains_trusted(),
+            | ExecutionConditionKind::Call(_, _, operands, _) => operands.contains_trusted(),
             ExecutionConditionKind::Tagged(_, value)
             | ExecutionConditionKind::VariantTest(_, value)
             | ExecutionConditionKind::Discriminant(value)

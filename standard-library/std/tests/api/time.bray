@@ -12,18 +12,39 @@ using std.time;
 func clock_readings_obey_their_value_contracts() -> Result<unit, std.time.ClockError>
 {
     let first: std.time.Instant = try std.time.Instant.now();
-    let delay: std.time.Duration = std.time.Duration(0, nanoseconds = 1000000);
+    let delay: std.time.Duration = std.time.Duration.milliseconds(1);
 
     try std.time.sleep(delay);
 
     let second: std.time.Instant = try std.time.Instant.now();
-    let elapsed: std.time.Duration = std.testing.assert_present<std.time.Duration>(second.duration_since(first));
+    let elapsed: std.time.Duration = second - first;
     let wall: std.time.Timestamp = try std.time.Timestamp.now();
 
-    assert(elapsed.seconds() >= 0);
-    assert(elapsed.nanoseconds() < 1000000000);
-    assert(elapsed.seconds() > 0 || elapsed.nanoseconds() >= 1000000);
+    assert(elapsed >= delay);
     assert(wall.nanoseconds() < 1000000000);
+
+    return Ok(unit);
+}
+
+@test
+func an_instant_moves_by_a_duration() -> Result<unit, std.time.ClockError>
+{
+    let start: std.time.Instant = try std.time.Instant.now();
+    let delay: std.time.Duration = std.time.Duration(2, nanoseconds = 700000000);
+    let later: std.time.Instant = start + delay;
+
+    assert(later > start);
+    assert(later - start == delay);
+    assert(start - later == std.time.Duration(0) - delay);
+    assert(later - delay == start);
+    assert(start + (std.time.Duration(0) - delay) == start - delay);
+
+    // The clock counts nanoseconds from an unknown start on in 64 bits.
+    let longest: std.time.Duration = std.time.Duration(i64.MAX);
+
+    assert(start.checked_add(longest) matches none);
+    assert(start.checked_subtract(longest) matches none);
+    assert(start.checked_subtract(delay) == start - delay);
 
     return Ok(unit);
 }
@@ -43,14 +64,14 @@ func a_negative_sleep_ends_at_once() -> Result<unit, std.time.ClockError>
 async func suspended_sleep_waits_for_the_whole_duration() -> Result<unit, std.time.ClockError>
 {
     let start: std.time.Instant = try std.time.Instant.now();
-    let delay: std.time.Duration = std.time.Duration(0, nanoseconds = 1000000);
+    let delay: std.time.Duration = std.time.Duration.milliseconds(1);
 
     try await std.time.sleep_async(delay);
 
     let end: std.time.Instant = try std.time.Instant.now();
-    let elapsed: std.time.Duration = std.testing.assert_present<std.time.Duration>(end.duration_since(start));
+    let elapsed: std.time.Duration = end - start;
 
-    assert(elapsed.seconds() > 0 || elapsed.nanoseconds() >= 1000000);
+    assert(elapsed >= delay);
 
     return Ok(unit);
 }
@@ -86,13 +107,13 @@ async func cancellation_ends_a_suspended_sleep()
 async func a_suspended_sleep_leaves_its_thread_to_other_tasks() -> Result<unit, std.time.ClockError>
     requires(same_thread_execution())
 {
-    let delay: std.time.Duration = std.time.Duration(0, nanoseconds = 1000000);
+    let delay: std.time.Duration = std.time.Duration.milliseconds(1);
 
     let first: RunResult<i32> = await std.concurrent.first<i32, 3>(
         [
-            answer_after_sleep(1, delay = LONGEST),
-            answer_after_sleep(2, delay = delay),
-            answer_after_sleep(3, delay = LONGEST),
+            answer_after_sleep(1, delay = LONGEST).start(),
+            answer_after_sleep(2, delay = delay).start(),
+            answer_after_sleep(3, delay = LONGEST).start(),
         ]
     );
 

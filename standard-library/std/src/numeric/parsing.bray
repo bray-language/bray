@@ -1,6 +1,7 @@
 module std.numeric;
 
 using std.format;
+using std.hash;
 using std.memory;
 using std.order;
 using std.string;
@@ -37,6 +38,25 @@ impl ParseErrorEquatable = ParseError(Equatable<ParseError>)
                 yield false;
             }
         };
+    }
+}
+
+impl ParseErrorHashable = ParseError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        // The offset of a wrong digit follows its number.
+        match self
+        {
+            case ParseError.Empty { sink.write(0); }
+            case ParseError.Overflow { sink.write(1); }
+            case ParseError.InvalidDigit(offset)
+            {
+                sink.write(2);
+                offset(std.hash.Hashable<Sink>).contribute(sink);
+            }
+        }
     }
 }
 

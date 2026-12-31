@@ -120,7 +120,6 @@ impl ConstantCallContract {
 pub struct ConstantCallRequest {
     target: ConstantCallTarget,
     selected_implementation: Option<ImplementationInstanceId>,
-    implementation_witnesses: Arc<[ImplementationInstanceId]>,
     arguments: Arc<[ConstantValueId]>,
     memory: Option<ConstantValueId>,
     result_type: TypeId,
@@ -141,7 +140,6 @@ impl ConstantCallRequest {
         Self {
             target,
             selected_implementation,
-            implementation_witnesses: shared_slice(selected_implementation),
             arguments: shared_slice(arguments),
             memory: None,
             result_type,
@@ -181,28 +179,6 @@ impl ConstantCallRequest {
         self.observation = observation;
 
         self
-    }
-
-    /// Retains implementation choices before inherited choices for the same requirement.
-    pub fn with_implementation_witnesses(
-        mut self,
-        witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-    ) -> Self {
-        let mut seen = std::collections::BTreeSet::new();
-
-        self.implementation_witnesses = shared_slice(
-            witnesses
-                .into_iter()
-                .chain(self.selected_implementation)
-                .filter(|witness| seen.insert(*witness)),
-        );
-
-        self
-    }
-
-    /// Returns saved implementation choices in lookup priority order.
-    pub fn implementation_witnesses(&self) -> &[ImplementationInstanceId] {
-        &self.implementation_witnesses
     }
 
     /// Whether this request consumes an internally established observation proof.
@@ -268,7 +244,6 @@ pub trait ConstantCallResolver: Sync {
         &self,
         target: &ConstantCallTarget,
         selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> CheckerQueryResult<DiagnosticResult<Option<ConstantCallContract>>, Self::UpstreamError>;
 
     /// Evaluates one exact call without evaluating unrelated semantic queries.
@@ -278,6 +253,14 @@ pub trait ConstantCallResolver: Sync {
 
 /// Resolves stable references used by an imported const-callable body template.
 pub trait ConstantTemplateResolver: ConstantCallResolver {
+    /// Returns what `Self` stands for in a declaration that belongs to an implementation or to the trait that it is for. In
+    /// a trait it also has what satisfies the constraints of the trait.
+    fn implementation_self(
+        &self,
+        declaration: bray_symbols::AnySymbolId,
+        implementation: ImplementationInstanceId,
+    ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>, Self::UpstreamError>;
+
     /// Returns the complete checked expression graph of one ordinary caller requirement.
     fn requirement_template(
         &self,
@@ -299,7 +282,6 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
         member: bray_symbols::TraitConstantMemberSymbolId,
-        selected_implementation: Option<ImplementationInstanceId>,
         call_depth: u32,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>, Self::UpstreamError>;
 

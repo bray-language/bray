@@ -672,13 +672,6 @@ trusted async func check_standard_output()
         assert(trusted output_flush_count() == fail_flush);
 
         check_output_success();
-        trusted output_reset(fail_write, fail_flush);
-
-        let async_line: Result<unit, std.io.IoError> = await std.io.print_line_async("ab");
-        let line_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(async_line);
-
-        check_output_error(line_error, transferred = progress);
-        check_output_success();
 
         if stage != 1
         {
@@ -693,22 +686,6 @@ trusted async func check_standard_output()
 
             _ = std.testing.assert_error<unit, PanicReport>(print_failure);
 
-            check_output_success();
-            trusted output_reset(fail_write, fail_flush);
-
-            let async_print: Result<unit, std.io.IoError> = await std.io.print_async("ab");
-            let print_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(async_print);
-
-            let print_progress: usize = if stage == 0
-            {
-                yield 1;
-            }
-            else
-            {
-                yield 2;
-            };
-
-            check_output_error(print_error, transferred = print_progress);
             check_output_success();
         }
 
@@ -738,10 +715,9 @@ trusted async func check_standard_output()
     check_output_error(flush_error, transferred = 0);
     check_output_success();
     trusted output_reset(0, 0);
-    std.testing.assert_ok<unit, std.io.IoError>(await std.io.print_async("ab"));
-    std.testing.assert_ok<unit, std.io.IoError>(await std.io.print_line_async("ab"));
+    std.testing.assert_ok<unit, std.io.IoError>(await writer.write_all_async("ab".as_bytes()));
+    std.testing.assert_ok<unit, std.io.IoError>(await writer.flush_async());
 
-    assert(trusted output_byte_count() == 5);
-    assert(trusted output_flush_count() == 2);
-    assert(trusted output_byte(4) == 10);
+    assert(trusted output_byte_count() == 2);
+    assert(trusted output_flush_count() == 1);
 }

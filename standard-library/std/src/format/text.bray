@@ -13,14 +13,5 @@ func to_string<T>(pos value: &T, options: Options = Options()) -> string
 
     _ = value(Format<TextSink>).format(&mut sink, &options);
 
-    return written_text(&sink);
-}
-
-internal func written_text(pos sink: &TextSink) -> string
-{
-    match sink.to_string()
-    {
-        case Ok(text) { return text; }
-        case Error(_) { panic("the text of a value must be valid UTF-8"); }
-    }
+    return sink.to_string();
 }

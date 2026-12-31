@@ -513,3 +513,28 @@ func an_ordered_map_stays_usable_when_an_element_panics_during_clear()
 
     assert(core.atomic.load<u64, 1>(&ended) == (1 << count) - 1);
 }
+
+@test
+async func an_ordered_map_ends_each_element_once_after_it_shrinks()
+{
+    let ends = no_ends();
+    let count: u64 = 60;
+
+    // The finalizer of one element panics.
+    let caught: Result<unit, PanicReport> = catch
+    {
+        {
+            let mut map: std.collection.OrderedMap<u64, Element> = ordered_map(&ends, count = count);
+
+            map.shrink_to_fit();
+
+            std.testing.assert_equal(&map.length(), &(count as usize));
+        }
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = count);
+}

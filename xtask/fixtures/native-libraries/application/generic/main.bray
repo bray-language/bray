@@ -10,6 +10,7 @@ using fixture.middle.marks.base_mark;
 using fixture.middle.marks.hold_key;
 using fixture.middle.marks.own_mark;
 using fixture.middle.numbers;
+using sizes.verify_sizes;
 
 func main() -> i32
 {
@@ -34,6 +35,7 @@ func main() -> i32
     fixture.middle.numbers.verify_generated(3);
 
     verify_marks();
+    sizes.verify_sizes();
 
     return 0;
 }

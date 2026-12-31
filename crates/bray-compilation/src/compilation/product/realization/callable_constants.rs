@@ -7,14 +7,14 @@ use bray_codegen::{
 };
 use bray_ir::{MirAnonymousCallableReference, MirExecutableTemplateId, MirImportedExecutableKey, MirUnit, MirUnitKey};
 use bray_symbols::{
-    CallableDefinitionId, CallableExecution, ConstantCallable, ConstantCode, ConstantValueId, ConstantValueKind,
-    GenericOwnerId, GenericSubstitutionData, ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext,
-    TraitApplicationData, TypeData, TypeId,
+    CallableExecution, ConstantCallable, ConstantCode, ConstantValueId, ConstantValueKind, GenericOwnerId,
+    GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey,
+    SelfTypeContext, TraitApplicationData, TypeData,
 };
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
-use crate::compilation::binder::{binding_query_error, visible_generic_parameters};
+use crate::compilation::binder::visible_generic_parameters;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The function that a callable value in a constant stands for.
@@ -120,7 +120,7 @@ impl Compilation {
                     // The value doesn't say whether a path through a trait selected the function.
                     self.entered_through_trait(function, cancellation)?
                 }
-                ConstantCallable::Code(lambda) => self.concrete_codegen_lambda(owner, lambda, cancellation)?,
+                ConstantCallable::Code(lambda) => self.concrete_codegen_lambda(lambda, cancellation)?,
             };
 
             let TypeData::Callable(ty) = values.type_data(data.ty()) else {
@@ -136,7 +136,6 @@ impl Compilation {
     /// Returns the function of a lambda expression, as the declaration around it creates it.
     fn concrete_codegen_lambda(
         &self,
-        owner: &ConcreteCodegenInstance,
         lambda: &ConstantCode,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
@@ -153,62 +152,40 @@ impl Compilation {
             MirAnonymousCallableReference::Imported(key) => MirUnitKey::ImportedExecutable(*key),
         };
 
-        let binding_context = self.binding_context(cancellation)?;
-        let mut around = Some(lambda.owner);
-
-        // The function around a default value has the constraints.
-        while let Some(symbol) = around
-            && CallableDefinitionId::try_new(symbol).is_none()
-        {
-            around = binding_context.containing_symbol(symbol).map_err(binding_query_error)?;
-        }
-
-        let declaration = around.unwrap_or(lambda.owner);
-
         let substitution = self.realize_codegen_substitution(lambda.substitution)?;
 
         let implementation = lambda
-            .subject
-            .map(|subject| self.concrete_codegen_code_implementation(owner, lambda, subject, cancellation))
+            .trait_self
+            .map(|trait_self| self.concrete_codegen_code_implementation(lambda, trait_self, cancellation))
             .transpose()?;
 
-        let mut witnesses = self.concrete_codegen_forwarded_constraint_witnesses(
-            owner,
-            declaration,
-            substitution,
-            implementation.as_slice(),
-            cancellation,
-        )?;
-
-        witnesses.extend(implementation);
+        let contextual_self = implementation
+            .map(|implementation| self.contextual_self_witness(implementation, cancellation))
+            .transpose()?;
 
         let around = ConcreteCodegenInstance::specialized_helper(
             template,
             substitution,
             self.codegen_specialization(substitution)?,
-            &self.concrete_codegen_witnesses(witnesses, cancellation)?,
-            implementation,
+            contextual_self,
             self.mir_target(),
         );
 
-        self.concrete_codegen_anonymous_callable(&around, &reference, lambda.ty)
+        Ok(ConcreteCodegenInstance::anonymous_callable(&around, &reference, lambda.ty))
     }
 
     /// Returns the implementation whose `Self` some code of a trait runs with.
     fn concrete_codegen_code_implementation(
         &self,
-        owner: &ConcreteCodegenInstance,
         code: &ConstantCode,
-        subject: TypeId,
+        trait_self: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
         let binding_context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
+        let trait_self = values.generic_substitution_data(trait_self);
 
-        let Some(SelfTypeContext::Trait(definition)) = binding_context
-            .enclosing_self_type_context(code.owner)
-            .map_err(binding_query_error)?
-        else {
+        let Some((SelfTypeContext::Trait(definition), subject)) = trait_self.contextual_self() else {
             panic!("only the code of a trait keeps what `Self` stands for: {code:?}");
         };
 
@@ -234,11 +211,7 @@ impl Compilation {
         .expect("each parameter of the trait has its argument")
         .with_choices(
             // The nested choices are shared.
-            around
-                .choices()
-                .iter()
-                .filter(|choice| choice.constraint().declaration().symbol() == definition.into())
-                .cloned(),
+            trait_self.choices().iter().cloned(),
         );
 
         let application = values
@@ -248,10 +221,6 @@ impl Compilation {
             })
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        self.concrete_codegen_requirement_witness(
-            owner.implementation_witnesses().iter().copied(),
-            ImplementationRequirementKey::new(subject, application),
-            cancellation,
-        )
+        self.codegen_implementation(ImplementationRequirementKey::new(subject, application), cancellation)
     }
 }

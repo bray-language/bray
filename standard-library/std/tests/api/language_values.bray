@@ -1,0 +1,74 @@
+module bray.standard_library_tests.language_values;
+
+using std.collection;
+using std.ffi;
+using std.ffi.c;
+using std.format;
+using std.hash;
+using std.numeric;
+using std.string;
+using std.testing;
+
+@test
+func results_print_like_the_variant_that_they_are()
+{
+    let good: Result<i32, string> = Ok(3);
+    let bad: Result<i32, string> = Error("no \"digits\"");
+    let nothing: Result<unit, i32> = Ok(unit);
+    let nested: Result<i32?, (i32, i32)> = Ok(none);
+
+    std.testing.assert_equal(&std.format.to_string(&good), &"Ok(3)");
+    std.testing.assert_equal(&std.format.to_string(&bad), &"Error(\"no \\\"digits\\\"\")");
+    std.testing.assert_equal(&std.format.to_string(&nothing), &"Ok(unit)");
+    std.testing.assert_equal(&std.format.to_string(&nested), &"Ok(none)");
+}
+
+@test
+func ranges_and_orderings_print()
+{
+    let range: Range<i32> = -1..3;
+    let options: std.format.Options = std.format.Options(width = 7);
+
+    std.testing.assert_equal(&std.format.to_string(&range), &"-1..3");
+    std.testing.assert_equal(&std.format.to_string(&Ordering.Less), &"less");
+    std.testing.assert_equal(&std.format.to_string(&Ordering.Greater, options = options), &"greater");
+    std.testing.assert_equal(&std.format.to_string(&Ordering.Equal, options = options), &"  equal");
+    std.testing.assert_equal(&std.format.to_string(&unit), &"unit");
+}
+
+internal func assert_is_key<T>(pos value: T, equal: T, other: T)
+    with(T: Equatable<T>, T: std.hash.Hashable<std.collection.KeyHasher>, disposable<T>())
+{
+    let mut seen: std.collection.HashSet<T> = std.collection.HashSet<T>.reproducible();
+
+    seen.insert(value);
+
+    assert(seen.contains(&equal));
+    assert(!seen.contains(&other));
+}
+
+@test
+func orderings_rules_and_errors_are_keys()
+{
+    assert_is_key<Ordering>(Ordering.Less, equal = Ordering.Less, other = Ordering.Greater);
+    assert_is_key<std.numeric.RoundingRule>(TowardZero, equal = TowardZero, other = NearestEven);
+    assert_is_key<std.numeric.ParseError>(.InvalidDigit(1), equal = .InvalidDigit(1), other = .InvalidDigit(2));
+    assert_is_key<std.numeric.ParseError>(.Empty, equal = .Empty, other = .Overflow);
+    assert_is_key<std.ffi.ForeignErrorKind>(Unsupported, equal = Unsupported, other = Other);
+
+    assert_is_key<std.ffi.ForeignError>(
+        std.ffi.ForeignError(Other, native_code = 1),
+        equal = std.ffi.ForeignError(Other, native_code = 1),
+        other = std.ffi.ForeignError(Other)
+    );
+
+    let mut texts: std.collection.HashMap<std.ffi.c.StringError, i32> = std.collection.HashMap<
+        std.ffi.c.StringError,
+        i32
+    >.reproducible();
+
+    texts.insert(.InteriorNul, 1);
+    texts.insert(.InvalidEncoding, 2);
+
+    std.testing.assert_equal(texts.get(&std.ffi.c.StringError.InvalidEncoding, default = &0), &2);
+}

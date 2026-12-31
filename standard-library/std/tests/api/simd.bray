@@ -1,5 +1,6 @@
 module bray.standard_library_tests.simd;
 
+using std.format;
 using std.numeric;
 using std.simd;
 using std.testing;
@@ -288,4 +289,14 @@ func vectors_wider_than_a_register_work()
     std.testing.assert_equal(&vector.sum(), &2016);
     std.testing.assert_equal(&(vector + vector)[count - 1], &126);
     std.testing.assert_equal(&vector.equal_elements(std.simd.Simd<u32, 64>.splat(40)).bits(), &1099511627776);
+}
+
+@test
+func vectors_and_masks_print_like_arrays()
+{
+    let values: std.simd.Simd<i32, 4> = std.simd.Simd<i32, 4>([1, -2, 3, 4]);
+    let mask: std.simd.SimdMask<2> = std.simd.SimdMask<2>([true, false]);
+
+    std.testing.assert_equal(&std.format.to_string(&values), &"[1, -2, 3, 4]");
+    std.testing.assert_equal(&std.format.to_string(&mask), &"[true, false]");
 }

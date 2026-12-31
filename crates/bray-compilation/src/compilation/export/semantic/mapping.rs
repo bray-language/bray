@@ -190,10 +190,7 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         &mut self,
         id: &ImplementationRequirementKey,
     ) -> Result<(InterfaceTypeId, InterfaceTraitApplicationId), Self::Error> {
-        Ok((
-            self.0.type_id(id.subject())?,
-            self.0.trait_application_id(id.trait_application())?,
-        ))
+        self.0.requirement_id(*id)
     }
 
     fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<InterfaceSymbolReference, Self::Error> {

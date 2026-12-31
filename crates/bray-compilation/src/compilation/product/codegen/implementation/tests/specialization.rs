@@ -4,7 +4,6 @@ use super::support::compilation::{
 };
 use super::support::specialization::{CONCRETE_GENERIC_SOURCE, concrete_generic_specializations};
 use crate::compilation::product::codegen::{ConcreteCodegenRoot, NativeDemandReason};
-use crate::compilation::product::specialization::ConcreteCodegenInstance;
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::{
     CodegenGenericArgument, CodegenLinkage, CodegenOptions, CodegenPartitionPolicy, CodegenResultMapping,
@@ -13,9 +12,8 @@ use bray_codegen::{
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, ConstantTermData, ConstantValueData, ConstantValueKind,
-    GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, ImplementationRequirementKey,
-    ImplementationSelection, NamedTypeSymbolId, ProductIdentity, ProductKind, SymbolOrigin, TraitApplicationData,
-    TypeData,
+    GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, NamedTypeSymbolId,
+    ProductIdentity, ProductKind, SymbolOrigin, TypeData,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -557,30 +555,8 @@ fn concrete_generic_specializations_are_stable_across_store_order() {
 
 #[test]
 #[ignore = "tier:native"]
-fn concrete_generic_instances_retain_exact_implementation_witnesses() {
-    let compilation = crate::test_support::compilation(concat!(
-        "module app;\n",
-        "\n",
-        "func entry()\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "trait Converts<T>\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "struct Wrapper<T>\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "impl WrapperConverts = Wrapper<T>(Converts<T>) with(true)\n",
-        "{\n",
-        "}\n",
-        "\n",
-        "func target<T>()\n",
-        "{\n",
-        "}\n",
-    ));
+fn one_generic_instance_keeps_the_reason_of_every_root() {
+    let compilation = crate::test_support::compilation("module app; func entry() {} func target<T>() {}");
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -589,31 +565,9 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
     );
 
     let cancellation = CancellationToken::new();
-
-    let target = compilation
-        .selected_target()
-        .codegen_target()
-        .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
-
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("test symbols must resolve: {error:?}"));
-
-    let values = compilation
-        .semantic_value_store()
-        .unwrap_or_else(|error| panic!("test values must resolve: {error:?}"));
-
-    let wrapper = symbols
-        .structures()
-        .iter()
-        .find(|symbol| symbol.origin() == SymbolOrigin::Source)
-        .unwrap_or_else(|| panic!("test wrapper must be declared"));
-
-    let conversion = symbols
-        .traits()
-        .iter()
-        .find(|symbol| symbol.origin() == SymbolOrigin::Source)
-        .unwrap_or_else(|| panic!("test trait must be declared"));
+    let target = compilation.selected_target().codegen_target().expect("the target is valid");
+    let symbols = compilation.symbol_graph().expect("the symbols resolve");
+    let values = compilation.semantic_value_store().expect("the values resolve");
 
     let target_function = symbols
         .functions()
@@ -623,50 +577,16 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
                 .member_name(symbol.id().into())
                 .is_some_and(|name| name.as_str() == "target")
         })
-        .unwrap_or_else(|| panic!("test target must be declared"));
+        .expect("the source declares `target`");
 
     let boolean_definition = compilation
         .available_compiler_known_symbols()
         .representation_symbol::<bray_symbols::StructSymbolId>(RepresentationRole::ScalarBool)
-        .unwrap_or_else(|| panic!("test bool representation must be available"));
+        .expect("`bool` is available");
 
     let boolean = named_test_type(values, boolean_definition, [], []);
 
-    let wrapper_type = named_test_type(
-        values,
-        wrapper.id(),
-        wrapper
-            .generic_type_parameters()
-            .iter()
-            .copied()
-            .map(GenericParameterSymbolId::Type),
-        [GenericArgument::Type(boolean)],
-    );
-
-    let trait_substitution = test_substitution(
-        values,
-        conversion.id().into(),
-        conversion
-            .generic_type_parameters()
-            .iter()
-            .copied()
-            .map(GenericParameterSymbolId::Type),
-        [GenericArgument::Type(boolean)],
-    );
-
-    let trait_application = values
-        .intern_trait_application(TraitApplicationData::new(conversion.id(), trait_substitution))
-        .unwrap_or_else(|error| panic!("test trait application must intern: {error:?}"));
-
-    let selection = compilation
-        .implementation_selection_result(ImplementationRequirementKey::new(wrapper_type, trait_application))
-        .unwrap_or_else(|error| panic!("test witness must select: {error:?}"));
-
-    let ImplementationSelection::Selected(witness) = *selection.value() else {
-        panic!("test generic implementation must be selected");
-    };
-
-    let callable_substitution = test_substitution(
+    let substitution = test_substitution(
         values,
         target_function.id().into(),
         target_function
@@ -677,28 +597,11 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
         [GenericArgument::Type(boolean)],
     );
 
-    let definition = CallableDefinitionId::try_new(target_function.id().into())
-        .unwrap_or_else(|| panic!("test target must be callable"));
+    let definition = CallableDefinitionId::try_new(target_function.id().into()).expect("a function is callable");
 
     let root = compilation
-        .concrete_codegen_callable(
-            CallableInstanceData::new(definition, callable_substitution),
-            [witness],
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("test concrete root must realize: {error:?}"));
-
-    assert!(
-        ConcreteCodegenInstance::try_callable(
-            root.key().clone(),
-            root.callable_instance()
-                .unwrap_or_else(|| panic!("test root must retain its callable")),
-            CodegenSpecialization::NonGeneric,
-            [],
-            None,
-        )
-        .is_none()
-    );
+        .concrete_codegen_callable(CallableInstanceData::new(definition, substitution), &cancellation)
+        .expect("the root is a valid instance");
 
     let root_key = root.key().clone();
 
@@ -713,11 +616,16 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
             CodegenOptions::default(),
             &cancellation,
         )
-        .unwrap_or_else(|error| panic!("generic reachability must close: {error:?}"));
+        .expect("the root reaches nothing else");
 
     let [instance] = reachability.graph().instances() else {
-        panic!("test root must be the only reachable instance");
+        panic!("the root is the only instance");
     };
+
+    assert!(matches!(
+        instance.key().specialization(),
+        CodegenSpecialization::Generic(arguments) if arguments.len() == 1
+    ));
 
     assert_eq!(
         reachability
@@ -731,17 +639,6 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
             NativeDemandReason::NativeExport,
         ]
     );
-
-    assert!(matches!(
-        instance.key().witnesses()[0].specialization(),
-        CodegenSpecialization::Generic(_)
-    ));
-
-    let realization = reachability
-        .instance(instance.key())
-        .unwrap_or_else(|| panic!("test witness payload must be retained"));
-
-    assert_eq!(realization.implementation_witnesses(), [witness]);
 }
 
 fn named_test_type(

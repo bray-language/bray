@@ -141,7 +141,16 @@ impl AsyncRecoveringWriterIo = AsyncRecoveringWriter(std.io.AsyncWriter)
 @test
 async func asynchronous_standard_output_is_captured() -> Result<unit, std.io.IoError>
 {
-    return try await std.io.print_async("captured-async-output").start().join();
+    return try await write_captured_output().start().join();
+}
+
+async func write_captured_output() -> Result<unit, std.io.IoError>
+{
+    let mut output: std.io.StandardOutput = std.io.standard_output();
+
+    try await output.write_all_async("captured-async-output".as_bytes());
+
+    return await output.flush_async();
 }
 
 @test

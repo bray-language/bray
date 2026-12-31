@@ -224,9 +224,13 @@ impl Compilation {
                 return Ok(Some(SemanticResolution::new(expression, error, [], None)));
             }
 
-            report(DiagnosticKind::BindingUnresolvedName, diagnostics);
-
-            return Ok(None);
+            return self.resolve_trait_member_selector(
+                site,
+                semantics,
+                (receiver, &subjects),
+                (selector, name),
+                diagnostics,
+            );
         }
 
         let (definition, substitution) = match data {

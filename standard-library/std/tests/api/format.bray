@@ -640,21 +640,20 @@ trusted func a_text_sink_keeps_its_text_after_a_copy()
 
     try sink.write_text(&"br");
 
-    std.testing.assert_equal(&std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()), &"br");
+    std.testing.assert_equal(&sink.to_string(), &"br");
 
     try sink.write_text(&"ay");
 
-    std.testing.assert_equal(&std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()), &"bray");
+    std.testing.assert_equal(&sink.to_string(), &"bray");
 }
 
 @test
-trusted func a_text_sink_rejects_bytes_that_are_not_text()
+func a_text_sink_rejects_bytes_that_are_not_text()
 {
     let mut sink: std.format.TextSink = std.format.TextSink(capacity = 1);
 
-    try sink.as_byte_sink_mut().write_repeated(value = 255, count = 1);
-
-    _ = std.testing.assert_error<string, std.string.Utf8Error>(sink.to_string());
+    _ = sink.write_repeated(value = 255, count = 1);
+    _ = std.testing.assert_error<string, PanicReport>(catch sink.to_string());
 }
 
 @test

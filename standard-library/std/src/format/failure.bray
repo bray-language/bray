@@ -30,7 +30,7 @@ internal func write_failure<Destination>(
         case Error(_) { panic("the description of a failure is too long"); }
     };
 
-    return write_aligned<Destination>(destination, &storage[0..length], options = options);
+    return write_aligned<Destination>(destination, &storage[..length], options = options);
 }
 
 internal func render_failure(

@@ -198,7 +198,6 @@ pub fn selection_facts(
     let call = values.intern_constant_term(ConstantTermData::call(
         values.intern_callable_instance(function)?,
         Some(CallImplementation::Selected(implementation)),
-        [implementation],
         arguments,
     ))?;
 
@@ -451,13 +450,8 @@ impl KnownCallees {
         call: &ExecutionCondition,
         type_of: impl FnOnce(&ExecutionCondition) -> Option<TypeId>,
     ) -> Option<ExecutionCondition> {
-        let ExecutionConditionKind::Call(
-            ExecutionCallee::Function(function),
-            implementation,
-            witnesses,
-            arguments,
-            result,
-        ) = call.kind()
+        let ExecutionConditionKind::Call(ExecutionCallee::Function(function), implementation, arguments, result) =
+            call.kind()
         else {
             return None;
         };
@@ -479,7 +473,6 @@ impl KnownCallees {
         Some(ExecutionCondition::new(ExecutionConditionKind::Call(
             function.into(),
             implementation,
-            witnesses.clone(),
             arguments.clone(),
             *result,
         )))

@@ -1,0 +1,69 @@
+module sizes;
+
+using fixture.base.sizes.AnyShown;
+using fixture.base.sizes.Measured;
+using fixture.base.sizes.Neighbor;
+using fixture.base.sizes.Text;
+using fixture.base.sizes.TextNear;
+using fixture.base.sizes.array_sizes;
+using fixture.base.sizes.constant_sizes;
+using fixture.base.sizes.counts;
+using fixture.base.sizes.generated_sizes;
+using fixture.base.sizes.last_prices;
+using fixture.base.sizes.longer_size;
+using fixture.base.sizes.member_sizes;
+using fixture.base.sizes.neighbor;
+using fixture.base.sizes.neighbor_distance;
+using fixture.base.sizes.packed_prices;
+using fixture.base.sizes.shown_sizes;
+using fixture.base.sizes.steps;
+using fixture.base.sizes.walked_distances;
+using fixture.base.sizes.Weighed;
+using fixture.base.sizes.weights;
+
+// The base package has another implementation, which no `using` brings in here.
+impl OwnSize = fixture.base.sizes.Text(fixture.base.sizes.Measured)
+{
+    const SIZE: usize = 7;
+}
+
+impl OwnWeight = fixture.base.sizes.Text(fixture.base.sizes.Weighed)
+{
+    const UNIT: usize = 7;
+
+    func weight(
+        pos give: const func() -> usize = const lambda() -> usize
+        {
+            return 1;
+        }
+    ) -> usize
+    {
+        return give() + 1;
+    }
+}
+
+// Each use keeps the implementation of the package that chooses the type, also where both end in one function.
+func verify_sizes()
+{
+    let text: fixture.base.sizes.Text = {};
+
+    assert(fixture.base.sizes.constant_sizes<fixture.base.sizes.Text>() == 7004);
+    assert(fixture.base.sizes.generated_sizes<fixture.base.sizes.Text>() == 4007);
+    assert(fixture.base.sizes.array_sizes<fixture.base.sizes.Text>() == 7004);
+    assert(fixture.base.sizes.shown_sizes(&text) == 7004);
+    assert(fixture.base.sizes.walked_distances(&text) == 4008);
+    assert(fixture.base.sizes.member_sizes<fixture.base.sizes.Text>() == 784);
+    assert(fixture.base.sizes.longer_size<fixture.base.sizes.Text>(5) == 75);
+    assert(fixture.base.sizes.packed_prices<fixture.base.sizes.Text>() == 74);
+    assert(fixture.base.sizes.last_prices() == 55);
+    assert(fixture.base.sizes.steps() == 5);
+    assert(fixture.base.sizes.counts() == 14);
+    assert(fixture.base.sizes.weights<fixture.base.sizes.Text>() == 744);
+    assert(named_distance(&fixture.base.sizes.neighbor()) == 4);
+}
+
+// The type that this package writes is the type of the imported value.
+func named_distance(pos neighbor: &fixture.base.sizes.Neighbor<fixture.base.sizes.Text>) -> usize
+{
+    return fixture.base.sizes.neighbor_distance(neighbor);
+}

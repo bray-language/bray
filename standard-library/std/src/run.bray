@@ -58,11 +58,11 @@ extern internal func cancellation_deliverable() -> bool;
 
 extern internal func propagate_cancellation();
 
-const STARTS_BLOCKING: u32 = 0;
+internal const STARTS_BLOCKING: u32 = 0;
 
-const STOPS_BLOCKING: u32 = 1;
+internal const STOPS_BLOCKING: u32 = 1;
 
-const FINDS_LOCK_TAKEN: u32 = 2;
+internal const FINDS_LOCK_TAKEN: u32 = 2;
 
 // Threads that mostly wait for each other's locks run their tasks faster if there are fewer of them.
 internal func report_taken_lock()

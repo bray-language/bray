@@ -8,12 +8,16 @@ use sha2::{Digest, Sha256};
 use crate::text::normalize_line_endings;
 use xtask::workspace;
 
-use super::tables::Tables;
+use super::case;
+use super::tables::{PROPERTY_NAMES, Tables};
 
-const VERSION: &str = "17.0.0";
+const VERSION: &str = "18.0.0";
 const GENERATOR_REVISION: u32 = 1;
-const INPUT_ROOT: &str = "standard-library/targets/unicode/17.0.0";
-const TABLE_OUTPUT: &str = "standard-library/std/src/runtime/character/unicode_tables.bray";
+const INPUT_ROOT: &str = "standard-library/targets/unicode/18.0.0";
+/// The generated sources, below the root of the standard library packages.
+const TABLE_OUTPUT: &str = "std/src/runtime/character/unicode_tables.bray";
+const CASE_OUTPUT: &str = "std/src/character/case_tables.bray";
+const PACKAGE_ROOT: &str = "standard-library";
 const METADATA_OUTPUT: &str = "standard-library/targets/unicode/metadata.json";
 
 pub(in crate::standard_library) fn run(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
@@ -39,33 +43,47 @@ pub(in crate::standard_library) fn verify() -> Result<(), String> {
 pub(in crate::standard_library) fn verify_source(source: &Path) -> Result<(), String> {
     verify()?;
 
-    let path = source.join("std/src/runtime/character/unicode_tables.bray");
+    let root = workspace::root()?.join(PACKAGE_ROOT);
 
-    // Minimal source-only bundles may omit character classification entirely.
-    if !path
-        .try_exists()
-        .map_err(|error| workspace::io_error("inspect", &path, error))?
-    {
-        return Ok(());
+    for output in [TABLE_OUTPUT, CASE_OUTPUT] {
+        let path = source.join(output);
+
+        // Minimal source-only bundles may omit the tables entirely.
+        if !path
+            .try_exists()
+            .map_err(|error| workspace::io_error("inspect", &path, error))?
+        {
+            continue;
+        }
+
+        let expected_path = root.join(output);
+
+        let expected =
+            std::fs::read(&expected_path).map_err(|error| workspace::io_error("read", &expected_path, error))?;
+
+        check_outputs(&[(path, expected)])?;
     }
 
-    let root = workspace::root()?;
-    let expected_path = root.join(TABLE_OUTPUT);
-
-    let expected = std::fs::read(&expected_path).map_err(|error| workspace::io_error("read", &expected_path, error))?;
-
-    check_outputs(&[(path, expected)])
+    Ok(())
 }
 
 fn generate(check: bool) -> Result<(), String> {
     let root = workspace::root()?;
     let inputs = load_inputs(&root)?;
-    let tables = load_tables(&inputs)?;
+    let case_inputs = load_case_inputs(&root)?;
+
+    let [unicode_data, special_casing] = &case_inputs;
+
+    let conversions = case::conversions(&unicode_data.contents, &special_casing.contents)?;
+    let tables = Tables::new(&load_properties(&inputs)?);
     let table = tables.render(VERSION, GENERATOR_REVISION);
-    let metadata = render_metadata(&inputs, &tables, &table)?;
+    let case_table = case::render(conversions, VERSION, GENERATOR_REVISION);
+    let metadata = render_metadata(inputs.iter().chain(&case_inputs), &tables, [&table, &case_table])?;
+    let packages = root.join(PACKAGE_ROOT);
 
     let outputs = [
-        (root.join(TABLE_OUTPUT), table.into_bytes()),
+        (packages.join(TABLE_OUTPUT), table.into_bytes()),
+        (packages.join(CASE_OUTPUT), case_table.into_bytes()),
         (root.join(METADATA_OUTPUT), metadata),
     ];
 
@@ -76,18 +94,23 @@ fn generate(check: bool) -> Result<(), String> {
     }
 }
 
-fn load_tables(inputs: &[Input; 3]) -> Result<Tables, String> {
-    let alphabetic = property_ranges(&inputs[0].contents, &["Alphabetic"])?;
-    let whitespace = property_ranges(&inputs[1].contents, &["White_Space"])?;
-    let numeric = property_ranges(&inputs[2].contents, &["Decimal", "Digit", "Numeric"])?;
-
-    Ok(Tables::new([&alphabetic, &numeric, &whitespace]))
+/// Reads the characters with each property, in the order of `PROPERTY_NAMES`.
+pub(super) fn load_properties([core, list, numeric]: &[Input; 3]) -> Result<[Vec<(u32, u32)>; 7], String> {
+    Ok([
+        property_ranges(&core.contents, &["Alphabetic"])?,
+        property_ranges(&numeric.contents, &["Decimal", "Digit", "Numeric"])?,
+        property_ranges(&list.contents, &["White_Space"])?,
+        property_ranges(&core.contents, &["Lowercase"])?,
+        property_ranges(&core.contents, &["Uppercase"])?,
+        property_ranges(&core.contents, &["Cased"])?,
+        property_ranges(&core.contents, &["Case_Ignorable"])?,
+    ])
 }
 
-pub(in crate::standard_library) fn table_payloads() -> Result<[Vec<u8>; 5], String> {
+pub(in crate::standard_library) fn table_payloads() -> Result<Vec<Vec<u8>>, String> {
     let root = workspace::root()?;
 
-    Ok(load_tables(&load_inputs(&root)?)?.payloads())
+    Ok(Tables::new(&load_properties(&load_inputs(&root)?)?).payloads())
 }
 
 pub(super) struct Input {
@@ -100,15 +123,15 @@ pub(super) fn load_inputs(root: &Path) -> Result<[Input; 3], String> {
     [
         (
             "DerivedCoreProperties.txt",
-            "24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08",
+            "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9",
         ),
         (
             "PropList.txt",
-            "130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd",
+            "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6",
         ),
         (
             "DerivedNumericType.txt",
-            "7c83684d3336b698381745b78a971c3e1242cb3fcac58604469086c19b6edcee",
+            "3dade4d96bd00d71b10022bf70b370090f3ca947f977ad4dc2854e06c4d074f6",
         ),
     ]
     .map(|(name, digest)| load_input(root, name, digest))
@@ -116,6 +139,22 @@ pub(super) fn load_inputs(root: &Path) -> Result<[Input; 3], String> {
     .collect::<Result<Vec<_>, _>>()?
     .try_into()
     .map_err(|_| "Unicode input inventory is incomplete".to_owned())
+}
+
+/// Loads the files that say what a character becomes when its case changes.
+pub(super) fn load_case_inputs(root: &Path) -> Result<[Input; 2], String> {
+    Ok([
+        load_input(
+            root,
+            "UnicodeData.txt",
+            "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950",
+        )?,
+        load_input(
+            root,
+            "SpecialCasing.txt",
+            "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2",
+        )?,
+    ])
 }
 
 fn load_input(root: &Path, name: &'static str, expected_digest: &str) -> Result<Input, String> {
@@ -193,6 +232,7 @@ struct Metadata<'a> {
     unicode_version: &'a str,
     generator_revision: u32,
     tables_sha256: String,
+    case_tables_sha256: String,
     table_bytes: BTreeMap<&'a str, usize>,
     inputs: Vec<MetadataInput<'a>>,
 }
@@ -203,18 +243,23 @@ struct MetadataInput<'a> {
     sha256: &'a str,
 }
 
-fn render_metadata(inputs: &[Input], tables: &Tables, source: &str) -> Result<Vec<u8>, String> {
+fn render_metadata<'a>(
+    inputs: impl Iterator<Item = &'a Input>,
+    tables: &Tables,
+    [source, case_source]: [&str; 2],
+) -> Result<Vec<u8>, String> {
     let metadata = Metadata {
         format: 1,
         unicode_version: VERSION,
         generator_revision: GENERATOR_REVISION,
         tables_sha256: lowercase_hex(&Sha256::digest(source.as_bytes())),
-        table_bytes: ["root", "branches", "alphabetic", "numeric", "whitespace"]
+        case_tables_sha256: lowercase_hex(&Sha256::digest(case_source.as_bytes())),
+        table_bytes: ["root", "branches"]
             .into_iter()
-            .zip(tables.sizes())
+            .chain(PROPERTY_NAMES)
+            .zip(tables.payloads().iter().map(Vec::len))
             .collect(),
         inputs: inputs
-            .iter()
             .map(|input| MetadataInput { name: input.name, sha256: &input.digest })
             .collect(),
     };
@@ -295,7 +340,7 @@ mod tests {
             load_input(
                 directory.path(),
                 "PropList.txt",
-                "130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd"
+                "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6"
             )
             .is_err()
         );

@@ -35,7 +35,6 @@ impl Compilation {
         &self,
         target: &ConstantCallTarget,
         selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<ConstantCallContract>>, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -45,7 +44,7 @@ impl Compilation {
         let contextual_self = self.constant_invocation_self_context(target, selected_implementation, cancellation)?;
 
         let context = crate::compilation::checker::CompilationCheckerContext::new(binding)
-            .with_implementation_witnesses(implementation_witnesses.iter().copied().chain(selected_implementation))
+            .with_implementation_witnesses(selected_implementation)
             .with_contextual_self(contextual_self)?;
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&context, Some(target.substitution()));
@@ -223,12 +222,11 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>, FactQueryError> {
         if let ConstantCallTarget::Code(code) = target {
-            let context = self
-                .binding_context(cancellation)?
-                .symbols()
-                .enclosing_self_type_context(code.owner);
+            let values = self.semantic_value_store()?;
 
-            return Ok(context.zip(code.subject));
+            return Ok(code
+                .trait_self
+                .and_then(|trait_self| values.generic_substitution_data(trait_self).contextual_self()));
         }
 
         let Some(witness) = witness else {

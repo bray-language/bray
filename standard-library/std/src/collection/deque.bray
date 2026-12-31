@@ -286,6 +286,28 @@ struct Deque<T>
         return internal std.collection.ring.take_back<T>(&mut self.storage);
     }
 
+    /// Inserts `value` before the value at `index`, or at the end when `index` is the length.
+    ///
+    /// This moves the values on the side of `index` that has fewer of them. Panics when `index` is larger than the
+    /// length.
+    trusted mut func insert(pos index: usize, pos value: T)
+    {
+        let count: usize = self.length();
+
+        assert(index <= count);
+
+        if index < count / 2
+        {
+            self.push_first(value);
+            internal std.collection.ring.relocate<T>(&mut self.storage, from = 0, to = index);
+        }
+        else
+        {
+            self.push(value);
+            internal std.collection.ring.relocate<T>(&mut self.storage, from = count, to = index);
+        }
+    }
+
     /// Stores `value` at `index` and returns the value that was there.
     ///
     /// Panics when no value has that index.
@@ -309,13 +331,61 @@ struct Deque<T>
         internal std.memory.swap_slots<T>(&mut self.storage.slots, left = left_index, right = right_index);
     }
 
-    /// Drops every value and keeps the allocation.
-    trusted mut func clear()
+    /// Removes the value at `index` and keeps the order of the others.
+    ///
+    /// Panics when no value has that index.
+    mut func remove(pos index: usize)
         with(disposable<T>())
     {
-        while self.storage.occupancy.count > 0
+        _ = self.take(index);
+    }
+
+    /// Removes the value at `index`, keeps the order of the others and returns the value.
+    ///
+    /// This moves the values on the side of `index` that has fewer of them. Panics when no value has that index.
+    trusted mut func take(pos index: usize) -> T
+    {
+        let count: usize = self.length();
+
+        assert(index < count);
+
+        if index < count / 2
+        {
+            internal std.collection.ring.relocate<T>(&mut self.storage, from = index, to = 0);
+
+            return internal std.collection.ring.take_front<T>(&mut self.storage);
+        }
+
+        internal std.collection.ring.relocate<T>(&mut self.storage, from = index, to = count - 1);
+
+        return internal std.collection.ring.take_back<T>(&mut self.storage);
+    }
+
+    /// Drops values from the end until at most `new_length` are left.
+    trusted mut func truncate(new_length: usize)
+        with(disposable<T>())
+    {
+        while self.storage.occupancy.count > new_length
         {
             _ = internal std.collection.ring.take_back<T>(&mut self.storage);
+        }
+    }
+
+    /// Drops every value and keeps the allocation.
+    mut func clear()
+        with(disposable<T>())
+    {
+        self.truncate(new_length = 0);
+    }
+
+    /// Reverses the order of the values in place.
+    mut func reverse()
+    {
+        let count: usize = self.length();
+
+        for left in 0..count / 2
+        {
+            self.swap(left, count - 1 - left);
         }
     }
 }

@@ -299,11 +299,7 @@ trusted internal func finish_registration(
     let woken = waiting != 0 && make_ready(state, waiting);
     let following = take_next(state, follower = follower, takes = takes);
 
-    let audience = if watched || state.selective
-    {
-        yield Audience.Waits;
-    }
-    else if woken && following != waiting
+    let woken_audience = if woken && following != waiting
     {
         let lane = entry(state, waiting).lane;
 
@@ -312,6 +308,15 @@ trusted internal func finish_registration(
     else
     {
         yield Audience.Nobody;
+    };
+
+    let audience = if watched || state.selective
+    {
+        yield with_waits(woken_audience);
+    }
+    else
+    {
+        yield woken_audience;
     };
 
     let handover: Handover =

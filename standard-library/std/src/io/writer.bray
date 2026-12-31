@@ -14,40 +14,47 @@ trait Writer
     /// Writes the complete borrowed byte range or reports the exact accepted prefix.
     mut func write_all(pos source: &[u8]) -> Result<unit, IoError>
     {
-        let length: usize = source.length();
-        let mut written: usize = 0;
+        return write_in_parts<Self>(&mut self, source);
+    }
+}
 
-        while written < length
+/// Writes until the writer has taken every byte.
+internal func write_in_parts<Sink>(pos writer: &mut Sink, pos source: &[u8]) -> Result<unit, IoError>
+    with(Sink: Writer)
+{
+    let length: usize = source.length();
+    let mut written: usize = 0;
+
+    while written < length
+    {
+        let remaining: &[u8] = &source[written..length];
+        let result: Result<usize, IoError> = writer.write(remaining);
+
+        match result
         {
-            let remaining: &[u8] = &source[written..length];
-            let result: Result<usize, IoError> = self.write(remaining);
-
-            match result
+            case Ok(transferred)
             {
-                case Ok(transferred)
+                if transferred == length - written
                 {
-                    if transferred == length - written
-                    {
-                        return Ok(unit);
-                    }
+                    return Ok(unit);
                 }
-                case Error(_) {}
             }
-
-            match consume advance_transfer(
-                result = result,
-                completed = written,
-                remaining = length - written,
-                require_progress = true,
-            )
-            {
-                case Ok(next) { written = next; }
-                case Error(error) { return Error(error); }
-            }
+            case Error(_) {}
         }
 
-        return Ok(unit);
+        match consume advance_transfer(
+            result = result,
+            completed = written,
+            remaining = length - written,
+            require_progress = true,
+        )
+        {
+            case Ok(next) { written = next; }
+            case Error(error) { return Error(error); }
+        }
     }
+
+    return Ok(unit);
 }
 
 /// Takes bytes one part after the other in async code.
@@ -113,7 +120,7 @@ internal func buffer_bytes<Sink>(pos writer: &mut BufferedWriter<Sink>, pos sour
 
     if accepted > 0
     {
-        let accepted_source: &[u8] = &source[0..accepted];
+        let accepted_source: &[u8] = &source[..accepted];
 
         let available_destination: &mut [u8] = &mut destination[
             writer.staging.length..writer.staging.length + accepted
@@ -380,6 +387,18 @@ impl BufferedWriterSinkWriter = BufferedWriter<Sink>(Writer)
         let result: Result<usize, IoError> = self.write_buffered(source);
 
         return result;
+    }
+
+    mut func write_all(pos source: &[u8]) -> Result<unit, IoError>
+    {
+        if source.length() <= self.staging.capacity - self.staging.length
+        {
+            _ = buffer_bytes(&mut self, source);
+
+            return Ok(unit);
+        }
+
+        return write_in_parts<Self>(&mut self, source);
     }
 
     mut func flush() -> Result<unit, IoError>

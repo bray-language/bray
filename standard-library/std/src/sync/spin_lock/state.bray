@@ -27,7 +27,7 @@ const func marker<T>(pos guard: &(std.sync.SpinLockGuard<T>?)) -> &Marker
 }
 
 // A thread that has to look at a taken lock this often reports that it waits.
-const SHORT_WAIT: u32 = 10;
+internal const SHORT_WAIT: u32 = 10;
 
 /// Waits for a lock that another thread has, and takes it.
 ///
@@ -43,7 +43,7 @@ trusted internal func acquire_taken(pos locked: &core.atomic.Atomic<u32>)
         {
             wait.pause();
 
-            if wait.looks == std.sync.LOOKS - SHORT_WAIT
+            if wait.looks == internal std.sync.LOOKS - SHORT_WAIT
             {
                 internal std.run.report_taken_lock();
             }

@@ -1,6 +1,6 @@
 //! Errors for values whose type differs from the type of their place, and for values that need one type and differ.
 
-use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, DiagnosticRelatedLocationKind};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticNoteKind, DiagnosticRelatedLocationKind};
 use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -305,6 +305,37 @@ fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
 }
 
 #[test]
+fn a_function_type_that_differs_only_in_its_clauses_is_explained() {
+    for (clauses, expected) in [
+        ("writes(value)", "writes()"),
+        ("requires(value.count > 5)", ""),
+        ("", "ensures(value.count > 5)"),
+    ] {
+        for (declaration, value) in [
+            (
+                format!("func change(pos value: &mut Holder) {clauses} {{}}"),
+                "change".to_owned(),
+            ),
+            (String::new(), format!("lambda(pos value: &mut Holder) {clauses} {{}}")),
+        ] {
+            let compilation = compilation(&format!(
+                "{DECLARATIONS}{declaration} func check() {{ let own: func(pos value: &mut Holder) {expected} = {value}; }}"
+            ));
+
+            let mismatch = compilation
+                .check_diagnostics()
+                .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+                .next()
+                .unwrap_or_else(|| panic!("{value} breaks {expected}: {:#?}", compilation.check_diagnostics()));
+
+            let notes = mismatch.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+            assert_eq!(notes, [DiagnosticNoteKind::KeepCallableTypeClauses], "{value}, {expected}");
+        }
+    }
+}
+
+#[test]
 fn a_question_mark_inside_a_box_or_a_borrow_does_not_make_the_whole_type_nullable() {
     for (ty, suggestion) in [
         ("box usize?", "(box usize)?"),
@@ -498,4 +529,86 @@ fn no_borrow_is_suggested_where_it_does_not_help() {
         assert_eq!(error.kind(), DiagnosticKind::CheckingIncompatibleExpressionType, "{source}");
         assert!(error.notes().is_empty(), "{source}: {error:?}");
     }
+}
+
+/// The help shows a conversion that the compiler then accepts, or says which functions change a number that may not fit.
+#[test]
+fn a_number_of_another_type_gets_the_conversion_that_fits() {
+    for (statement, wrong, conversion) in [
+        ("let other: i64 = VALUE;", "small", Some("small as i64")),
+        ("let other: i64? = VALUE;", "small", Some("small as i64")),
+        ("let other: r64 = VALUE;", "small", Some("small as r64")),
+        ("let other: i64 = -VALUE;", "small", Some("small as i64")),
+        ("let other: [i64; 2] = [VALUE, 2];", "small", Some("small as i64")),
+        ("let other = [large, VALUE];", "small", Some("small as i64")),
+        ("let other = [VALUE, large];", "small", Some("small as i64")),
+        ("take(VALUE);", "small", Some("small as i64")),
+        ("take(VALUE);", "count()", Some("count() as i64")),
+        ("_ = large + VALUE;", "small", Some("small as i64")),
+        // The left operand decides the type, so the hint is about it.
+        ("_ = VALUE + large;", "small", Some("small as i64")),
+        ("_ = VALUE < large;", "small", Some("small as i64")),
+        ("let other: i32 = VALUE;", "large", None),
+        ("let other: u32 = VALUE;", "small", None),
+        ("_ = small + VALUE;", "size", None),
+        ("_ = small << VALUE;", "large", None),
+        ("let mut total = small; total += VALUE;", "large", None),
+    ] {
+        let source = |value: &str| {
+            format!(
+                "module app;
+
+                func count() -> u16 {{ return 1; }}
+                func take(pos value: i64) {{}}
+
+                func test(pos small: i32, pos large: i64, pos size: usize)
+                {{
+                    {}
+                }}",
+                statement.replace("VALUE", value)
+            )
+        };
+
+        let checked = compilation(&source(wrong));
+        let diagnostics = checked.check_diagnostics();
+        let errors = diagnostics.errors().collect::<Vec<_>>();
+
+        let [error] = errors.as_slice() else {
+            panic!("{statement} with {wrong} must have one error: {errors:?}");
+        };
+
+        let rendered = DiagnosticRenderer::english().render(error);
+
+        let [note] = rendered.notes() else {
+            panic!("{statement} with {wrong} must have one help: {rendered:?}");
+        };
+
+        let Some(conversion) = conversion else {
+            assert_eq!(error.notes()[0].kind(), DiagnosticNoteKind::ConvertNumberByRule, "{statement}");
+
+            continue;
+        };
+
+        assert!(
+            note.message().starts_with(&format!("Write `{conversion}`. ")),
+            "{statement} with {wrong}: {note:?}"
+        );
+
+        let corrected = compilation(&source(conversion));
+
+        assert!(
+            !corrected.check_diagnostics().has_errors(),
+            "{statement} with {conversion}: {:?}",
+            corrected.check_diagnostics()
+        );
+    }
+}
+
+#[test]
+fn a_number_with_a_type_suffix_is_one_error() {
+    let compilation = compilation("module app; func size() -> u32 { let first = 2u32 + 1; return 1; }");
+    let diagnostics = compilation.check_diagnostics();
+    let kinds = diagnostics.errors().map(Diagnostic::kind).collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::LexicalInvalidNumericSuffix]);
 }

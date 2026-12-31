@@ -97,7 +97,6 @@ where
                 expression,
                 fulfillment,
                 Some(bray_symbols::CallImplementation::Selected(witness)),
-                &[witness],
                 arguments,
             )?;
 
@@ -124,7 +123,6 @@ where
                 expression,
                 fulfillment,
                 Some(bray_symbols::CallImplementation::Selected(witness)),
-                &[witness],
                 arguments,
             );
         }
@@ -147,7 +145,6 @@ where
             expression,
             fulfillment,
             Some(bray_symbols::CallImplementation::Selected(witness)),
-            &[witness],
             arguments,
         )?;
 
@@ -635,7 +632,6 @@ where
                     expression,
                     callable,
                     Some(bray_symbols::CallImplementation::Selected(witness)),
-                    std::slice::from_ref(&witness),
                     inputs.into_iter().map(|(_, value)| value),
                 )
             }

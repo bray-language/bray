@@ -37,7 +37,7 @@ impl BodyPremises<'_> {
     /// when a value is none of them.
     pub(super) fn known_of_slice(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
         let known = match value.kind() {
-            ExecutionConditionKind::Call(ExecutionCallee::Function(function), _, _, operands, _) => {
+            ExecutionConditionKind::Call(ExecutionCallee::Function(function), _, operands, _) => {
                 self.length.filter(|(length, _)| length == function)?;
 
                 let [sequence] = &operands[..] else {

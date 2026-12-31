@@ -1,5 +1,6 @@
 trusted module std.time;
 
+using std.convert;
 using std.format;
 using std.hash;
 using std.io;
@@ -37,6 +38,21 @@ impl ClockErrorEquatable = ClockError(Equatable<ClockError>)
                 yield false;
             }
         };
+    }
+}
+
+impl ClockErrorHashable = ClockError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let error: std.io.IoError? = match self
+        {
+            case ClockError.Unavailable { yield none; }
+            case ClockError.Platform(cause) { yield cause; }
+        };
+
+        error(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -87,21 +103,88 @@ struct Instant
         );
     }
 
-    /// Returns the time from an earlier reading to this one, or none when the other reading is later.
-    func duration_since(pos earlier: Instant) -> Duration?
+    /// Returns the instant a duration later, or none when an instant can't hold it.
+    func checked_add(pos duration: Duration) -> Instant?
     {
-        if self.ticks < earlier.ticks
-        {
-            return none;
-        }
+        return self.moved(by = duration.total_nanoseconds());
+    }
 
-        let elapsed: u64 = self.ticks - earlier.ticks;
+    /// Returns the instant a duration earlier, or none when an instant can't hold it.
+    func checked_subtract(pos duration: Duration) -> Instant?
+    {
+        return self.moved(by = -duration.total_nanoseconds());
+    }
 
+    // The clock starts at an unknown time, so only the difference of two of these durations has a meaning.
+    internal func time_since_start() -> Duration
+    {
         return Duration(
-            std.numeric.truncate_to<i64>(elapsed / NANOSECONDS_PER_SECOND as u64),
-            nanoseconds = std.numeric.truncate_to<u32>(elapsed % NANOSECONDS_PER_SECOND as u64),
+            std.numeric.truncate_to<i64>(self.ticks / NANOSECONDS_PER_SECOND as u64),
+            nanoseconds = std.numeric.truncate_to<u32>(self.ticks % NANOSECONDS_PER_SECOND as u64),
         );
     }
+
+    internal func moved(by: i128) -> Instant?
+    {
+        match std.convert<u64>(self.ticks as i128 + by)
+        {
+            case Ok(ticks)
+            {
+                return Self
+                {
+                    ticks = ticks,
+                };
+            }
+            case Error(_) { return none; }
+        }
+    }
+}
+
+/// Moves an instant forward by a duration. Panics when an instant can't hold the result.
+impl InstantAdd = Instant(Add<Duration>)
+{
+    type Output = Instant;
+
+    func add(pos rhs: &Duration) -> Instant
+    {
+        return match self.checked_add(rhs.*)
+        {
+            case ?sum { yield sum; }
+            case none { panic("an instant must be able to hold the sum"); }
+        };
+    }
+}
+
+/// Moves an instant back by a duration. Panics when an instant can't hold the result.
+impl InstantSubtractDuration = Instant(Subtract<Duration>)
+{
+    type Output = Instant;
+
+    func subtract(pos rhs: &Duration) -> Instant
+    {
+        return match self.checked_subtract(rhs.*)
+        {
+            case ?difference { yield difference; }
+            case none { panic("an instant must be able to hold the difference"); }
+        };
+    }
+}
+
+/// Returns the time between two readings, which is negative when the right one is later.
+impl InstantSubtractInstant = Instant(Subtract<Instant>)
+{
+    type Output = Duration;
+
+    func subtract(pos rhs: &Instant) -> Duration
+    {
+        return self.time_since_start() - rhs.time_since_start();
+    }
+}
+
+overload Instant(Subtract) =
+{
+    InstantSubtractDuration,
+    InstantSubtractInstant,
 }
 
 impl InstantEquatable = Instant(Equatable<Instant>)
@@ -129,8 +212,8 @@ impl InstantHashable = Instant(std.hash.Hashable<Sink>)
     }
 }
 
-/// Reads scalar monotonic nanoseconds for trusted runtime components.
-trusted func monotonic_nanoseconds() -> Result<u64, ClockError>
+/// Returns the nanoseconds since the unknown start of the monotonic clock.
+trusted internal func monotonic_nanoseconds() -> Result<u64, ClockError>
 {
     let mut ticks: u64 = 0;
 

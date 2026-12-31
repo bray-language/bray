@@ -2,8 +2,8 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallableContractsQuery, CallablePhaseBehavior, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, GenericSubstitutionId, ReceiverMode, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    CallableSignatureTemplate, CallableSymbolId, GenericSubstitutionId, ReceiverMode, SelfTypeContext,
+    SymbolQueryRequest, TypeExpressionTemplate,
 };
 
 use crate::compilation::binder::binding_query_error;
@@ -27,10 +27,8 @@ pub(super) fn callable_contract_mismatch(
 
     let input_count = signature.value().parameters().len() + usize::from(signature.value().receiver().is_some());
 
-    let own_self = fulfillment_self_context(binding_context, fulfillment.into_any())?
+    let own_context = fulfillment_self_context(binding_context, fulfillment.into_any())?
         .expect("an implementation member has a `Self`");
-
-    let own_self = context.values.intern_type(bray_symbols::TypeData::ContextualSelf(own_self))?;
 
     let own = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, fulfillment);
 
@@ -52,7 +50,7 @@ pub(super) fn callable_contract_mismatch(
     let mismatch = contract_set_mismatch(
         context,
         generic_substitution,
-        own_self,
+        own_context,
         input_count,
         &limits,
         requirement.value(),
@@ -109,7 +107,7 @@ fn input_limits(
 fn contract_set_mismatch(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
-    own_self: bray_symbols::TypeId,
+    own_context: SelfTypeContext,
     input_count: usize,
     limits: &[bray_checker::ExecutionCondition],
     requirement: &CallableContractSet,
@@ -120,7 +118,7 @@ fn contract_set_mismatch(
     if let Some(index) = added_requirement(
         context,
         generic_substitution,
-        own_self,
+        own_context,
         input_count,
         limits,
         requirement.invocation_preconditions(),
@@ -197,7 +195,7 @@ fn hidden_end(
 fn added_requirement(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
-    own_self: bray_symbols::TypeId,
+    own_context: SelfTypeContext,
     input_count: usize,
     limits: &[bray_checker::ExecutionCondition],
     requirement: &[CallableContractClause],
@@ -221,7 +219,7 @@ fn added_requirement(
                 Some(established) => established,
                 None => {
                     let mut conditions =
-                        established_requirements(context, generic_substitution, own_self, input_count, requirement)?;
+                        established_requirements(context, generic_substitution, input_count, requirement)?;
 
                     conditions.extend_from_slice(limits);
 
@@ -235,7 +233,7 @@ fn added_requirement(
                         bray_checker::execution_condition_from_type_term(context.values, condition, input_count)?;
 
                     bray_checker::execution_condition_follows(&condition, established) || {
-                        let known = with_named_facts(context, own_self, established, &condition)?;
+                        let known = with_named_facts(context, own_context, established, &condition)?;
 
                         bray_checker::execution_condition_follows(&condition, &known)
                     }
@@ -256,7 +254,7 @@ fn added_requirement(
 /// `condition` names.
 fn with_named_facts(
     context: &CompatibilityContext<'_, '_>,
-    own_self: bray_symbols::TypeId,
+    own_context: SelfTypeContext,
     established: &[bray_checker::ExecutionCondition],
     condition: &bray_checker::ExecutionCondition,
 ) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
@@ -264,14 +262,9 @@ fn with_named_facts(
 
     known.push(condition.clone());
 
-    // A trait refinement compares its own members with those of the refined trait.
-    let TypeData::ContextualSelf(owner) = context.values.type_data(own_self) else {
-        panic!("a compared member has the `Self` of its implementation or refinement: {own_self:?}");
-    };
-
     // The declaration around the member reports the errors in its constraints.
     let constraints =
-        enclosing_generic_constraints(context.binding_context, owner.symbol(), &mut DiagnosticBag::new())?
+        enclosing_generic_constraints(context.binding_context, own_context.symbol(), &mut DiagnosticBag::new())?
             .iter()
             .map(|constraint| constraint.kind())
             .collect::<Vec<_>>();
@@ -293,7 +286,6 @@ fn with_named_facts(
 fn established_requirements(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
-    own_self: bray_symbols::TypeId,
     input_count: usize,
     requirement: &[CallableContractClause],
 ) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
@@ -311,7 +303,7 @@ fn established_requirements(
             continue;
         };
 
-        let condition = substitute_requirement_term(context, generic_substitution, own_self, condition)?;
+        let condition = substitute_requirement_term(context, generic_substitution, condition)?;
 
         established.push(bray_checker::execution_condition_from_type_term(
             context.values,
@@ -344,11 +336,10 @@ fn trusted_requirement_is_stated(
     Ok(false)
 }
 
-/// Writes a trait member's condition for the implementation member, where `Self` is the implementation's.
+/// Writes a trait member's condition for the implementation member, where `Self` is the implementing type.
 pub(super) fn substitute_requirement_term(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
-    own_self: bray_symbols::TypeId,
     condition: bray_symbols::ConstantTermId,
 ) -> Result<bray_symbols::ConstantTermId, FactQueryError> {
     let values = context.values;
@@ -362,8 +353,8 @@ pub(super) fn substitute_requirement_term(
 
     Ok(values.substitute_contextual_self_in_constant_term(
         condition,
-        bray_symbols::SelfTypeContext::Trait(application.definition()),
-        own_self,
+        SelfTypeContext::Trait(application.definition()),
+        context.subject,
     )?)
 }
 
@@ -375,27 +366,12 @@ fn trusted_predicates_are_compatible(
     fulfillment: bray_symbols::PredicateSemanticSummary,
 ) -> Result<bool, FactQueryError> {
     let values = context.values;
-    let subject = context.subject;
-    let trait_application = context.trait_application;
 
     let (Some(required), Some(provided)) = (requirement.condition(), fulfillment.condition()) else {
         return Ok(false);
     };
 
-    let application = values.trait_application_data(trait_application);
-    let required = values.substitute_constant_term(required, application.substitution())?;
-
-    let required = match generic_substitution {
-        Some(substitution) => values.substitute_constant_term(required, substitution)?,
-        None => required,
-    };
-
-    let required = values.substitute_contextual_self_in_constant_term(
-        required,
-        bray_symbols::SelfTypeContext::Trait(application.definition()),
-        subject,
-    )?;
-
+    let required = substitute_requirement_term(context, generic_substitution, required)?;
     let required = bray_checker::execution_condition_from_type_term(values, required, input_count)?;
 
     let provided = bray_checker::execution_condition_from_type_term(values, provided, input_count)?;

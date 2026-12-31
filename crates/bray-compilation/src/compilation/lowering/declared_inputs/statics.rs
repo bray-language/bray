@@ -390,7 +390,7 @@ impl Compilation {
         };
 
         let target = self.requested_target().profile().identity().clone();
-        let instance = StaticInstanceKey::new(declaration, substitution, [], target);
+        let instance = StaticInstanceKey::new(declaration, substitution, target);
 
         let reference = if self.semantic_value_store()?.substitution_is_concrete(substitution) {
             StaticReferenceSelection::closed(instance)

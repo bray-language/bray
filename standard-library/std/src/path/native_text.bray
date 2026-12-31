@@ -80,33 +80,17 @@ impl NativeTextComparable = NativeText(Comparable<NativeText>)
 
         while index < left.length() && index < right.length()
         {
-            let left_unit: u32 = native_unit(left, index = index);
-            let right_unit: u32 = native_unit(right, index = index);
+            let order: Ordering = native_unit(left, index = index).compare(&native_unit(right, index = index));
 
-            if left_unit < right_unit
+            if order != Ordering.Equal
             {
-                return Ordering.Less;
-            }
-
-            if left_unit > right_unit
-            {
-                return Ordering.Greater;
+                return order;
             }
 
             index += width;
         }
 
-        if left.length() < right.length()
-        {
-            return Ordering.Less;
-        }
-
-        if left.length() > right.length()
-        {
-            return Ordering.Greater;
-        }
-
-        return Ordering.Equal;
+        return left.length().compare(&right.length());
     }
 }
 
@@ -249,7 +233,7 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
 
     let kept: &[u8] = if child_has_root
     {
-        yield &base[0..path_prefix_length(base)];
+        yield &base[..path_prefix_length(base)];
     }
     else
     {

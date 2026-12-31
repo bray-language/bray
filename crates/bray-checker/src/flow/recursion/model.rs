@@ -290,7 +290,6 @@ impl RemainingFunction {
         ExecutionCondition::call(
             self.callable,
             Some(self.implementation),
-            self.implementation.selected(),
             vec![cursor],
             Some(ExecutionCallResult::new(values, self.result)),
         )

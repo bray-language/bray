@@ -62,7 +62,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirCallTarget::Direct(reference) => {
                 self.wire.write_number(0);
-                self.callable_instance(reference.instance())?;
+                self.called_instance(reference.instance(), call.trait_dispatch())?;
                 reference.abi().visit(self)?;
             }
             MirCallTarget::Indirect { callee, abi } => {
@@ -80,7 +80,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 match reference {
                     bray_ir::MirPredicateReference::Clause { callable, ordinal } => {
                         self.wire.write_number(0);
-                        self.callable_instance(callable.instance())?;
+                        self.called_instance(callable.instance(), call.trait_dispatch())?;
                         callable.abi().visit(self)?;
                         self.wire.write_number(ordinal.raw());
                     }
@@ -162,6 +162,19 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
+    fn called_instance(
+        &mut self,
+        instance: bray_symbols::CallableInstanceData,
+        dispatch: Option<bray_symbols::ImplementationRequirementKey>,
+    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        let substitution = match dispatch {
+            Some(dispatch) => Self::semantic(self.context.stated_member_use(instance.substitution(), dispatch))?,
+            None => instance.substitution(),
+        };
+
+        self.callable_instance(bray_symbols::CallableInstanceData::new(instance.definition(), substitution))
+    }
+
     fn call_conversion(
         &mut self,
         conversion: Option<bray_symbols::TypeId>,
@@ -181,7 +194,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         &mut self,
         selection: &bray_ir::MirCallableSelection,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
-        self.callable_instance(selection.reference().instance())?;
+        self.called_instance(selection.reference().instance(), selection.trait_dispatch())?;
         selection.reference().abi().visit(self)?;
 
         match selection.trait_dispatch() {

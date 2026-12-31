@@ -523,11 +523,8 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<DiagnosticResult<Option<TypeId>>> {
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        let witness = match &self.stated_implementations {
-            Some(stated) => match stated.iter().find(|(constraint, _)| *constraint == requirement) {
-                Some((_, instance)) => Some(*instance),
-                None => return Ok(DiagnosticResult::new(None, bray_diagnostics::DiagnosticBag::new())),
-            },
+        let witness = match self.semantic_values().stated_choice(application) {
+            Some(_) => None,
             None => self.matching_implementation_witness(requirement, &[])?,
         };
 

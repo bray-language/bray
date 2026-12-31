@@ -201,7 +201,7 @@ trusted internal func lookup(pos runtime: u64, identity: usize, remove: bool) ->
         {
             offer_entry(row, position = position, empty = &mut host.empty_event);
 
-            return std.memory.replace<(Reference?)>(&mut row.owner, none);
+            return std.memory.take<Reference>(&mut row.owner);
         }
 
         let acquired: Reference? = trusted retain_entry(&row.*, &lease);
@@ -243,7 +243,7 @@ trusted internal func take_next(pos runtime: u64, cursor: usize) -> (Reference?,
             {
                 offer_entry(&mut rows[index], position = index + 1, empty = &mut host.empty_event);
 
-                return (std.memory.replace<(Reference?)>(&mut rows[index].owner, none), index + 1);
+                return (std.memory.take<Reference>(&mut rows[index].owner), index + 1);
             }
         }
     }

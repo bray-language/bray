@@ -61,7 +61,7 @@ struct Path
 
         if prefix_length > 0
         {
-            output.append(&source[0..prefix_length]);
+            output.append(&source[..prefix_length]);
         }
 
         if rooted

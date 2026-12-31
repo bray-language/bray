@@ -65,7 +65,7 @@ internal func environment_parts(pos text: &[u8]) -> (&[u8], &[u8])?
             return none;
         }
 
-        return (&text[0..separator], &text[separator + width..]);
+        return (&text[..separator], &text[separator + width..]);
     }
 
     return none;

@@ -696,7 +696,7 @@ impl<'body> BodyPremises<'body> {
         array_length(self.constants, ty, returned.ty).or_else(|| {
             let sequence = value.descriptor(ExecutionDescriptorKind::Reference);
 
-            Some(ExecutionCondition::call(length, None, [], vec![sequence], Some(returned)))
+            Some(ExecutionCondition::call(length, None, vec![sequence], Some(returned)))
                 .filter(|length| !length.is_unknown())
         })
     }

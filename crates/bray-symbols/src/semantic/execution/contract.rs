@@ -196,8 +196,10 @@ pub struct ConditionalExecutionContract<I: SemanticIds = SymbolIds> {
 /// constraint an implementation needs this to see that a cycle through both of them ends.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct ConstraintCall<I: SemanticIds = SymbolIds> {
-    /// What the constraint asks for, in terms of the generic parameters of the declaration.
-    pub constraint: I::ImplementationRequirement,
+    /// The type that the constraint is about, in terms of the generic parameters of the declaration.
+    pub subject: I::Ty,
+    /// The trait that the constraint requires.
+    pub trait_application: I::TraitApplication,
     /// The called member of the trait.
     pub member: I::Symbol<TraitCallableMemberSymbolId>,
     /// For each input of the member, how everything that it contains compares to what each input of the generic code

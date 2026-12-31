@@ -1,5 +1,6 @@
 mod abi;
 mod aggregate;
+mod arguments;
 mod callable_constants;
 mod cancellation;
 mod cleanup_report;
@@ -35,10 +36,6 @@ mod types;
 mod value_mappings;
 
 pub(in crate::compilation::product) use cancellation::cancellation_free_instances;
-pub(in crate::compilation::product) use contextual_self::{
-    substitute_callable_instance, substitute_contextual_self, substitute_contextual_self_in_application,
-    substitute_contextual_self_in_substitution,
-};
 #[cfg(test)]
 pub(in crate::compilation) use names::generated_frame_symbol_name;
 pub(in crate::compilation) use names::{generated_identity, generated_symbol_name};

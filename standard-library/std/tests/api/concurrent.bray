@@ -4,8 +4,9 @@ using std.atomic;
 using std.concurrent;
 using std.task;
 using std.testing;
+using std.time;
 
-/// Counts what the computations of one test do.
+/// Counts what the tasks of one test do.
 struct Counts
 {
     started: std.atomic.Atomic<usize>;
@@ -119,22 +120,20 @@ async func endless_owner(pos owned: Owned) -> i32
 
 @test
 async func first_returns_the_result_that_ends_the_race()
-    requires(same_thread_execution())
 {
-    let last = await std.concurrent.first<i32, 3>([endless(), endless(), value(13)]);
+    let last = await std.concurrent.first<i32, 3>([endless().start(), endless().start(), value(13).start()]);
 
     std.testing.assert_equal(&std.testing.assert_completed<i32>(last), &13);
 
-    let leading = await std.concurrent.first<i32, 2>([value(17), endless()]);
+    let leading = await std.concurrent.first<i32, 2>([value(17).start(), endless().start()]);
 
     std.testing.assert_equal(&std.testing.assert_completed<i32>(leading), &17);
 }
 
 @test
 async func first_returns_an_error_as_a_result()
-    requires(same_thread_execution())
 {
-    let result = await std.concurrent.first<Result<i32, i32>, 2>([endless_result(), failure(5)]);
+    let result = await std.concurrent.first<Result<i32, i32>, 2>([endless_result().start(), failure(5).start()]);
 
     std.testing.assert_equal(
         &std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)),
@@ -144,34 +143,35 @@ async func first_returns_an_error_as_a_result()
 
 @test
 async func first_returns_a_panic_or_cancellation_that_ends_the_race()
-    requires(same_thread_execution())
 {
-    _ = std.testing.assert_panicked<i32>(await std.concurrent.first<i32, 2>([endless(), panicking()]));
+    _ = std.testing.assert_panicked<i32>(await std.concurrent.first<i32, 2>([endless().start(), panicking().start()]));
 
-    std.testing.assert_cancelled<i32>(await std.concurrent.first<i32, 2>([cancelled(), endless()]));
+    std.testing.assert_cancelled<i32>(await std.concurrent.first<i32, 2>([cancelled().start(), endless().start()]));
 }
 
 @test
-async func first_returns_one_result_when_all_computations_end()
-    requires(same_thread_execution())
+async func first_returns_one_result_when_all_tasks_end()
 {
-    let result = std.testing.assert_completed<i32>(await std.concurrent.first<i32, 3>([value(1), value(2), value(3)]));
+    let result = std.testing.assert_completed<i32>(
+        await std.concurrent.first<i32, 3>([value(1).start(), value(2).start(), value(3).start()])
+    );
 
     assert(result >= 1 && result <= 3);
 }
 
 @test
-async func first_accepts_one_computation()
-    requires(same_thread_execution())
+async func first_accepts_one_task()
 {
-    std.testing.assert_equal(&std.testing.assert_completed<i32>(await std.concurrent.first<i32, 1>([value(19)])), &19);
+    std.testing.assert_equal(
+        &std.testing.assert_completed<i32>(await std.concurrent.first<i32, 1>([value(19).start()])),
+        &19
+    );
 
-    _ = std.testing.assert_panicked<i32>(await std.concurrent.first<i32, 1>([panicking()]));
+    _ = std.testing.assert_panicked<i32>(await std.concurrent.first<i32, 1>([panicking().start()]));
 }
 
 @test
 async func first_ends_the_values_of_the_losers_before_it_returns()
-    requires(same_thread_execution())
 {
     let counts = no_counts();
 
@@ -181,14 +181,14 @@ async func first_ends_the_values_of_the_losers_before_it_returns()
                 {
                     counts = &counts
                 }
-            ),
-            value(23),
+            ).start(),
+            value(23).start(),
             endless_owner(
                 {
                     counts = &counts,
                     fail = true
                 }
-            )
+            ).start()
         ],
     );
 
@@ -210,12 +210,12 @@ async func cancelling_first_ends_every_computation()
                 {
                     counts = &counts
                 }
-            ),
+            ).start(),
             endless_owner(
                 {
                     counts = &counts
                 }
-            )
+            ).start()
         ],
     ).start();
 
@@ -230,11 +230,10 @@ async func cancelling_first_ends_every_computation()
 }
 
 @test
-async func all_returns_the_results_in_the_order_of_the_computations()
-    requires(same_thread_execution())
+async func all_returns_the_results_in_the_order_of_the_tasks()
 {
     let [slow, broken, stopped, quick] = await std.concurrent.all<i32, 4>(
-        [late_value(1, turns = 50), panicking(), cancelled(), value(4)],
+        [late_value(1, turns = 50).start(), panicking().start(), cancelled().start(), value(4).start()],
     );
 
     std.testing.assert_equal(&std.testing.assert_completed<i32>(slow), &1);
@@ -247,9 +246,8 @@ async func all_returns_the_results_in_the_order_of_the_computations()
 
 @test
 async func all_returns_an_error_as_a_result()
-    requires(same_thread_execution())
 {
-    let [result] = await std.concurrent.all<Result<i32, i32>, 1>([failure(7)]);
+    let [result] = await std.concurrent.all<Result<i32, i32>, 1>([failure(7).start()]);
 
     std.testing.assert_equal(
         &std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)),
@@ -258,21 +256,20 @@ async func all_returns_an_error_as_a_result()
 }
 
 @test
-async func all_accepts_no_computations_and_one_computation()
-    requires(same_thread_execution())
+async func all_accepts_no_tasks_and_one_task()
 {
     let none_run: [RunResult<i32>; 0] = await std.concurrent.all<i32, 0>(
         [
             each index in 0..0
             {
-                yield value(index);
+                yield value(index).start();
             }
         ]
     );
 
     std.testing.assert_equal(&none_run.length(), &0);
 
-    let [single] = await std.concurrent.all<i32, 1>([value(29)]);
+    let [single] = await std.concurrent.all<i32, 1>([value(29).start()]);
 
     std.testing.assert_equal(&std.testing.assert_completed<i32>(single), &29);
 }
@@ -284,17 +281,17 @@ async func cancelling_all_ends_every_computation()
 
     let run: Task<[RunResult<i32>; 3]> = std.concurrent.all<i32, 3>(
         [
-            value(1),
+            value(1).start(),
             endless_owner(
                 {
                     counts = &counts
                 }
-            ),
+            ).start(),
             endless_owner(
                 {
                     counts = &counts
                 }
-            )
+            ).start()
         ],
     ).start();
 
@@ -308,7 +305,7 @@ async func cancelling_all_ends_every_computation()
     std.testing.assert_equal(&counted(&counts.destroyed), &2);
 }
 
-func failing_owners(pos counts: &Counts) -> [Future<i32>; 2]
+async func failing_owners(pos counts: &Counts) -> [Task<i32>; 2]
 {
     return [
         endless_owner(
@@ -316,13 +313,13 @@ func failing_owners(pos counts: &Counts) -> [Future<i32>; 2]
                 counts = counts,
                 fail = true
             }
-        ),
+        ).start(),
         endless_owner(
             {
                 counts = counts,
                 fail = true
             }
-        )
+        ).start()
     ];
 }
 
@@ -331,17 +328,49 @@ async func cancelling_before_the_start_ends_values_whose_finalizers_fail()
 {
     let counts = no_counts();
 
-    let race: Task<RunResult<i32>> = std.concurrent.first<i32, 2>(failing_owners(&counts)).start();
+    let race: Task<RunResult<i32>> = std.concurrent.first<i32, 2>(await failing_owners(&counts)).start();
 
     std.testing.assert_cancelled<RunResult<i32>>(await race.cancel());
 
     std.testing.assert_equal(&counted(&counts.finalized), &2);
     std.testing.assert_equal(&counted(&counts.destroyed), &2);
 
-    let run: Task<[RunResult<i32>; 2]> = std.concurrent.all<i32, 2>(failing_owners(&counts)).start();
+    let run: Task<[RunResult<i32>; 2]> = std.concurrent.all<i32, 2>(await failing_owners(&counts)).start();
 
     std.testing.assert_cancelled<[RunResult<i32>; 2]>(await run.cancel());
 
     std.testing.assert_equal(&counted(&counts.finalized), &4);
     std.testing.assert_equal(&counted(&counts.destroyed), &4);
+}
+
+/// A limit that no test reaches.
+const NEVER_REACHED: std.time.Duration = std.time.Duration(3600);
+
+@test
+async func within_returns_the_value_of_a_task_that_ends_in_time()
+{
+    let answer: i32? = await std.concurrent.within<i32>(late_value(31, turns = 50).start(), limit = NEVER_REACHED);
+
+    assert(answer matches ?31);
+}
+
+@test
+async func within_ends_a_task_that_is_too_late()
+{
+    let limit = std.time.Duration.milliseconds(1);
+
+    let answer: i32? = await std.concurrent.within<i32>(endless().start(), limit = limit);
+
+    assert(answer matches none);
+}
+
+@test
+async func within_continues_the_panic_and_the_cancellation_of_its_task()
+{
+    let panicked: Task<i32?> = std.concurrent.within<i32>(panicking().start(), limit = NEVER_REACHED).start();
+    let ended: Task<i32?> = std.concurrent.within<i32>(cancelled().start(), limit = NEVER_REACHED).start();
+
+    _ = std.testing.assert_panicked<i32?>(await panicked.join());
+
+    std.testing.assert_cancelled<i32?>(await ended.join());
 }

@@ -67,6 +67,11 @@ impl Parser {
         let source = self.syntax_source();
         let actual = self.peek();
 
+        // The lexer already reported an invalid token, such as a number with a type suffix.
+        if actual.kind() == SyntaxKind::InvalidToken {
+            return;
+        }
+
         let diagnostic = match actual.is_end_of_file() {
             true => diagnostic::unexpected_eof(&source, SyntaxKind::Expression, actual),
             false => diagnostic::expected_expression(&source, actual, range),

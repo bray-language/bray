@@ -7,7 +7,7 @@ use bray_codegen::{
 };
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_symbols::{
-    BorrowKind, DeclaredLayoutMode, GenericSubstitutionId, IntegerConstant, NamedTypeSymbolId, StructSymbolId,
+    BorrowKind, DeclaredLayoutMode, GenericSubstitutionId, IdMap, IntegerConstant, NamedTypeSymbolId, StructSymbolId,
     TypeData, TypeId,
 };
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetValueLayout};
@@ -520,8 +520,16 @@ impl Compilation {
             .into());
         };
 
-        let ty = self
-            .semantic_value_store()?
+        let values = self.semantic_value_store()?;
+        let owner = values.generic_substitution_data(substitution).owner();
+
+        // With the arguments, two constraints can ask for the same requirement and state different implementations.
+        let ty = match self.stating_map(owner.symbol(), cancellation)? {
+            Some(mut stating) => stating.ty(&ty)?,
+            None => ty,
+        };
+
+        let ty = values
             .substitute_type(ty, substitution)
             .map_err(FactQueryError::SemanticValueStore)?;
 

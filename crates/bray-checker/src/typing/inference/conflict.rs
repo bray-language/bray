@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+    BoundExpression, BoundExpressionId, BoundOperator, MemberTarget, SelectedOperation, SemanticSelection,
+    SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -11,11 +12,11 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
-use crate::diagnostic::{block_span, borrow_note, expression_span};
-use crate::representation::representation_type;
+use crate::diagnostic::{block_span, borrow_note, expression_snippet, expression_span, is_single_term};
+use crate::representation::{representation_type, type_representation};
 use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid,
-    conversion_hides_end, declaration_path,
+    CheckerQueryError, CheckerRequestContext, CheckerUnitView, built_in_conversion_plan_for_context,
+    callable_contract_conversion_is_valid, callable_contract_note, declaration_path,
 };
 
 use super::check::diagnostic_type;
@@ -137,15 +138,16 @@ where
             .with_arg(DiagnosticArg::expected_type(diagnostic_type(request, conflict.expected)?))
             .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
 
-        // The two types can read the same, because a message doesn't show the promises of a callable type.
-        if callable_contract_conversion_is_valid(request.context(), conflict.value.ty, conflict.expected)? {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ConvertCallableContract));
-        } else if conversion_hides_end(request.context(), conflict.value.ty, conflict.expected) {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
+        if let Some(note) = callable_contract_note(request.context(), conflict.value.ty, conflict.expected)? {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
         } else if is_text(request, conflict.expected) && request.context().is_template(conflict.value.ty)? {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::MakeStringOfTemplate));
         } else if let TypeSite::Expression(value) = conflict.value.site
             && let Some(note) = borrow_note(request, value, conflict.value.ty, conflict.expected)?
+        {
+            diagnostic = diagnostic.with_note(note);
+        } else if let TypeSite::Expression(value) = conflict.value.site
+            && let Some(note) = number_note(request, conflict, other_operand(request, value))?
         {
             diagnostic = diagnostic.with_note(note);
         }
@@ -186,7 +188,7 @@ where
 
         let [(first_span, first), (span, different)] = values;
 
-        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingDifferentValueTypes, SeverityKind::Error)
+        let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingDifferentValueTypes, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DifferentValueType, span))
             .with_related_location(DiagnosticRelatedLocation::new(
@@ -196,10 +198,87 @@ where
             .with_arg(DiagnosticArg::first_value_type(diagnostic_type(request, first.ty)?))
             .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, different.ty)?));
 
+        let other = match first.site {
+            TypeSite::Expression(other) => Some(other),
+            TypeSite::BlockEnd(_) => None,
+        };
+
+        if let Some(note) = number_note(request, &PlaceConflict { value: different, expected: first.ty }, other)? {
+            diagnostic = diagnostic.with_note(note);
+        }
+
         diagnostics.push(explain_block_end(diagnostic, [first, different]));
     }
 
     Ok(diagnostics)
+}
+
+/// Explains how a number gets the type that its place needs. When every value of its type fits, the hint shows the
+/// conversion. When only the other way round fits, it shows the conversion of `other`, the value that decides the type.
+fn number_note<C>(
+    request: CheckerUnitView<'_, C>,
+    conflict: &PlaceConflict,
+    other: Option<BoundExpressionId>,
+) -> Result<Option<DiagnosticNote>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let TypeSite::Expression(value) = conflict.value.site else {
+        return Ok(None);
+    };
+
+    let actual = conflict.value.ty;
+
+    let expected = match request.semantic_values().type_data(conflict.expected) {
+        TypeData::Nullable(present) => *present,
+        _ => conflict.expected,
+    };
+
+    let is_number = |ty| type_representation(request, ty).is_some_and(|role| role.numeric_kind().is_some());
+
+    // A literal takes the type of its place, so its value doesn't fit.
+    if !is_number(actual) || !is_number(expected) || contextual_numeric_kind(request, value).is_some() {
+        return Ok(None);
+    }
+
+    let converts = |source, target| {
+        built_in_conversion_plan_for_context(request.context(), source, target).map(|conversion| conversion.is_some())
+    };
+
+    let conversion = match other {
+        _ if converts(actual, expected)? => Some((value, expected)),
+        Some(other) if converts(expected, actual)? => Some((other, actual)),
+        _ => None,
+    };
+
+    let Some((number, target)) = conversion.filter(|(number, _)| is_single_term(request, *number)) else {
+        return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::ConvertNumberByRule)));
+    };
+
+    Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::ConvertNumber).with_arg(
+        DiagnosticArg::converted_number(expression_snippet(request, number), diagnostic_type(request, target)?),
+    )))
+}
+
+/// Returns the left operand for the right operand of an operation on two values of one type, such as `left + right` or
+/// `left < right`.
+fn other_operand<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> Option<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let operation = request.view().expression_parent(value)?;
+
+    let Some(BoundExpression::Binary(binary)) = request.view().expression(operation) else {
+        return None;
+    };
+
+    // The amount of a shift doesn't decide the type of the shifted number.
+    let is_shift = matches!(binary.operator(), BoundOperator::ShiftLeft | BoundOperator::ShiftRight);
+
+    match binary.operands() {
+        [left, right] if *right == value && !is_shift => Some(*left),
+        _ => None,
+    }
 }
 
 /// Returns whether a type is `string` or a borrow of it.

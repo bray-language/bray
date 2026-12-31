@@ -1,5 +1,4 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::GenericConstraintScope;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
@@ -13,7 +12,7 @@ use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, enclosing_static_guards, symbol_ancestry,
 };
 use crate::compilation::generic_constraint::{
-    enclosing_header_constraints, generic_constraint_scope, implementation_header_constraints,
+    enclosing_header_constraints, has_constraints_of, implementation_header_constraints,
 };
 use crate::compilation::substitution::identity_substitution;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
@@ -32,7 +31,7 @@ pub(in crate::compilation) fn unit_generic_constraints(
 
     // A clause can't rely on its own predicates while they are checked.
     let mut result = generic_constraints_of(binding_context, owner, diagnostics, |owner| {
-        Ok(*generic_constraint_scope(binding_context, key, owner)?.value() == GenericConstraintScope::Complete)
+        has_constraints_of(binding_context, key, owner)
     })?;
 
     let (placed, reported) = placement_constraints(binding_context, key, result.len())?.into_parts();

@@ -12,39 +12,7 @@ trait Reader
     /// Fills the borrowed byte range or reports the exact initialized prefix.
     mut func read_exact(pos destination: &mut [u8]) -> Result<unit, IoError>
     {
-        let length: usize = destination.length();
-        let mut read: usize = 0;
-
-        while read < length
-        {
-            let remaining: &mut [u8] = &mut destination[read..length];
-            let result: Result<usize, IoError> = self.read(remaining);
-
-            match result
-            {
-                case Ok(transferred)
-                {
-                    if transferred == length - read
-                    {
-                        return Ok(unit);
-                    }
-                }
-                case Error(_) {}
-            }
-
-            match consume advance_transfer(
-                result = result,
-                completed = read,
-                remaining = length - read,
-                require_progress = true,
-            )
-            {
-                case Ok(next) { read = next; }
-                case Error(error) { return Error(error); }
-            }
-        }
-
-        return Ok(unit);
+        return read_in_parts<Self>(&mut self, destination);
     }
 
     /// Returns all bytes up to the end of the input.
@@ -55,6 +23,45 @@ trait Reader
     {
         return read_rest<Self>(&mut self, expected = 0);
     }
+}
+
+/// Reads until the destination is full.
+internal func read_in_parts<Source>(pos reader: &mut Source, pos destination: &mut [u8]) -> Result<unit, IoError>
+    with(Source: Reader)
+{
+    let length: usize = destination.length();
+    let mut read: usize = 0;
+
+    while read < length
+    {
+        let remaining: &mut [u8] = &mut destination[read..length];
+        let result: Result<usize, IoError> = reader.read(remaining);
+
+        match result
+        {
+            case Ok(transferred)
+            {
+                if transferred == length - read
+                {
+                    return Ok(unit);
+                }
+            }
+            case Error(_) {}
+        }
+
+        match consume advance_transfer(
+            result = result,
+            completed = read,
+            remaining = length - read,
+            require_progress = true,
+        )
+        {
+            case Ok(next) { read = next; }
+            case Error(error) { return Error(error); }
+        }
+    }
+
+    return Ok(unit);
 }
 
 /// Gives bytes one part after the other in async code.
@@ -101,7 +108,7 @@ trait AsyncReader
 
         loop
         {
-            let remaining: &mut [u8] = &mut content.as_slice_mut()[filled..];
+            let remaining: &mut [u8] = &mut content[filled..];
             let length: usize = remaining.length();
 
             let next: usize = try advance_transfer(
@@ -141,7 +148,7 @@ internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Res
 
     loop
     {
-        let remaining: &mut [u8] = &mut content.as_slice_mut()[filled..];
+        let remaining: &mut [u8] = &mut content[filled..];
         let length: usize = remaining.length();
 
         let next: usize = try advance_transfer(
@@ -185,16 +192,10 @@ internal func copy_buffered_bytes<Source>(pos reader: &mut BufferedReader<Source
         let buffered: &[u8] = reader.storage.as_slice();
         let source: &[u8] = &buffered[reader.start..reader.start + copied];
 
-        internal std.memory.copy_bytes(&mut destination[0..copied], source);
+        internal std.memory.copy_bytes(&mut destination[..copied], source);
     }
 
     reader.start += copied;
-
-    if reader.start == reader.length
-    {
-        reader.start = 0;
-        reader.length = 0;
-    }
 
     return copied;
 }
@@ -255,13 +256,13 @@ internal func buffered_read_result<Source>(
 /// Moves the staged bytes of the current line to `line`. Returns whether the line is complete.
 internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, line: &mut std.bytes.Buffer) -> bool
 {
-    let staged: &[u8] = &reader.storage.as_slice()[reader.start..reader.length];
+    let staged: &[u8] = &reader.storage[reader.start..reader.length];
 
     match staged.find(b"\n"[0])
     {
         case ?end
         {
-            line.append(&staged[0..end]);
+            line.append(&staged[..end]);
             reader.start += end + 1;
 
             let bytes: &[u8] = line.as_slice();
@@ -284,17 +285,13 @@ internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, li
     }
 }
 
-internal func read_buffered<Source>(
+/// Reads from the source of a reader that holds no bytes.
+internal func read_refilled<Source>(
     pos reader: &mut BufferedReader<Source>,
     pos destination: &mut [u8],
 ) -> Result<usize, IoError>
     with(Source: Reader)
 {
-    if reader.length > reader.start
-    {
-        return Ok(copy_buffered_bytes(reader, destination));
-    }
-
     let destination_length: usize = destination.length();
 
     if destination_length == 0
@@ -445,7 +442,24 @@ impl BufferedReaderSourceReader = BufferedReader<Source>(Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, IoError>
     {
-        return read_buffered(&mut self, destination);
+        if self.length > self.start
+        {
+            return Ok(copy_buffered_bytes(&mut self, destination));
+        }
+
+        return read_refilled(&mut self, destination);
+    }
+
+    mut func read_exact(pos destination: &mut [u8]) -> Result<unit, IoError>
+    {
+        if destination.length() <= self.length - self.start
+        {
+            _ = copy_buffered_bytes(&mut self, destination);
+
+            return Ok(unit);
+        }
+
+        return read_in_parts<Self>(&mut self, destination);
     }
 }
 

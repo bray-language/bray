@@ -14,10 +14,10 @@ use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::super::checker::CompilationCheckerContext;
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::substitute_contextual_self;
 use super::support::{
     callable_type_signature, codegen_checker_error, invocation_signature, is_void_result, void_signature,
 };
+use crate::compilation::substitution::empty_substitution;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -104,8 +104,6 @@ impl Compilation {
         let substitution = callable.substitution();
         let binding_context = self.binding_context(cancellation)?;
 
-        let contextual_self = self.codegen_instance_contextual_self(instance, cancellation)?;
-
         let template = binding_context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()))
             .map_err(super::super::super::binder::binding_query_error)?;
@@ -118,7 +116,7 @@ impl Compilation {
         let signature = bray_checker::resolve_callable_signature_template(
             values,
             template.value(),
-            substitution,
+            empty_substitution(values, definition.symbol())?,
             constants.value(),
         );
 
@@ -134,10 +132,10 @@ impl Compilation {
             .into());
         };
 
-        let signature = signature.try_map_types(|ty| substitute_contextual_self(values, ty, contextual_self))?;
+        let mut arguments = self.instance_arguments(instance, cancellation)?;
+        let signature = signature.try_map_types(|ty| arguments.ty(ty))?;
 
-        let checker = CompilationCheckerContext::new(binding_context)
-            .with_implementation_witnesses(instance.implementation_witnesses().iter().copied());
+        let checker = CompilationCheckerContext::new(binding_context);
 
         let mut diagnostics = DiagnosticBag::new();
 

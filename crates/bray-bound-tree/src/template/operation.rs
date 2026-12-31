@@ -161,12 +161,6 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         state_inputs: Option<Arc<[u32]>>,
         /// The memory that the call can change. The memory after the call is its only state output.
         memory: Option<CheckedTemplateNodeId>,
-        /// Saved implementation declarations and generic applications in lookup priority order.
-        #[expect(
-            clippy::type_complexity,
-            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
-        )]
-        implementation_witnesses: Arc<[(I::Symbol<AnySymbolId>, I::Substitution)]>,
         /// The exact selected witness source when dispatch requires one.
         dispatch: Option<CheckedTemplateDispatch<I>>,
     },
@@ -409,7 +403,6 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             ordinals: shared_slice(ordinals),
             state_inputs: None,
             memory: None,
-            implementation_witnesses: Arc::from([]),
             dispatch,
         }
     }
@@ -429,23 +422,35 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             ordinals: shared_slice(ordinals),
             state_inputs: None,
             memory: None,
-            implementation_witnesses: Arc::from([]),
             dispatch,
         }
     }
 
-    /// Retains concrete implementation choices independently of the callable's dispatch route.
-    pub fn with_implementation_witnesses(
-        mut self,
-        witnesses: impl IntoIterator<Item = (I::Symbol<AnySymbolId>, I::Substitution)>,
-    ) -> Self {
-        let Self::Call { implementation_witnesses, .. } = &mut self else {
-            panic!("only invocation operations retain implementation witnesses");
-        };
+    /// Returns this operation with other generic arguments for the trait's member that it uses, or nothing when it uses
+    /// none.
+    pub fn with_member_arguments<E>(
+        &self,
+        replace: impl FnOnce(&I::Substitution, &CheckedTemplateDispatch<I>) -> Result<I::Substitution, E>,
+    ) -> Result<Option<Self>, E> {
+        // The other parts of an operation are shared.
+        let mut operation = self.clone();
 
-        *implementation_witnesses = shared_slice(witnesses);
+        match &mut operation {
+            Self::Call { substitution, dispatch: Some(dispatch), .. }
+            | Self::Declaration {
+                substitution: Some(substitution),
+                dispatch: Some(dispatch),
+                ..
+            } => *substitution = replace(substitution, dispatch)?,
+            Self::Index { call: Some(call), .. } | Self::Slice { call: Some(call), .. } => {
+                let call = Arc::make_mut(call);
 
-        self
+                call.substitution = replace(&call.substitution, &call.dispatch)?;
+            }
+            _ => return Ok(None),
+        }
+
+        Ok(Some(operation))
     }
 
     /// Returns the value snapshot supplying one declared mutable call input.

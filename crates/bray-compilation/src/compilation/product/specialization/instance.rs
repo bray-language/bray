@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bray_codegen::{CodegenImplementationWitness, CodegenInstanceKey, CodegenSpecialization};
 use bray_ir::{MirGeneratedLifecycleRole, MirHelperReference, MirTargetContract, MirUnitKey};
 use bray_symbols::{CallableInstanceData, GenericSubstitutionId, ImplementationInstanceId, StaticInstanceKey};
@@ -12,47 +10,24 @@ pub(in crate::compilation::product) struct ConcreteCodegenInstance {
     static_initializer: Option<StaticInstanceKey>,
     lifecycle: Option<MirHelperReference>,
     substitution: Option<GenericSubstitutionId>,
-    witnesses: Arc<[ImplementationInstanceId]>,
     contextual_self_witness: Option<ImplementationInstanceId>,
 }
 
+/// The implementation that gives the code of a trait its `Self`, with its identity.
+pub(super) type ContextualSelfWitness = (CodegenImplementationWitness, ImplementationInstanceId);
+
 impl ConcreteCodegenInstance {
-    pub(in crate::compilation::product) fn try_callable(
-        key: CodegenInstanceKey,
+    pub(super) fn callable(
+        template: MirUnitKey,
         callable: CallableInstanceData,
         specialization: CodegenSpecialization,
-        witnesses: impl IntoIterator<Item = (CodegenImplementationWitness, ImplementationInstanceId)>,
-        contextual_self_witness: Option<ImplementationInstanceId>,
-    ) -> Option<Self> {
-        let mut witnesses: Vec<_> = witnesses.into_iter().collect();
-
-        witnesses.sort_unstable_by(|left, right| left.0.cmp(&right.0));
-
-        let identities: Vec<_> = witnesses.iter().map(|(identity, _)| identity.clone()).collect();
-
-        let contextual_self_identity = contextual_self_witness.and_then(|selected| {
-            witnesses
-                .iter()
-                .find_map(|(identity, witness)| (*witness == selected).then_some(identity))
-        });
-
-        if key.specialization() != &specialization
-            || key.witnesses() != identities
-            || key.contextual_self_witness() != contextual_self_identity
-        {
-            return None;
-        }
-
-        Some(Self {
-            key,
+        contextual_self: Option<ContextualSelfWitness>,
+        target: MirTargetContract,
+    ) -> Self {
+        Self {
             callable: Some(callable),
-            anonymous_callable_type: None,
-            static_initializer: None,
-            lifecycle: None,
-            substitution: Some(callable.substitution()),
-            witnesses: witnesses.into_iter().map(|(_, witness)| witness).collect::<Vec<_>>().into(),
-            contextual_self_witness,
-        })
+            ..Self::specialized_helper(template, callable.substitution(), specialization, contextual_self, target)
+        }
     }
 
     pub(in crate::compilation::product) fn generated(key: CodegenInstanceKey) -> Self {
@@ -63,7 +38,6 @@ impl ConcreteCodegenInstance {
             static_initializer: None,
             lifecycle: None,
             substitution: None,
-            witnesses: Arc::from([]),
             contextual_self_witness: None,
         }
     }
@@ -72,7 +46,7 @@ impl ConcreteCodegenInstance {
         owner: &Self,
         reference: &bray_ir::MirAnonymousCallableReference,
         callable_type: bray_symbols::TypeId,
-    ) -> Option<Self> {
+    ) -> Self {
         let template = match reference {
             // The nested instance owns the source key beyond the parent MIR operation borrow.
             bray_ir::MirAnonymousCallableReference::Bound(key) => MirUnitKey::Bound(key.clone()),
@@ -80,111 +54,72 @@ impl ConcreteCodegenInstance {
         };
 
         // The nested instance shares its parent's immutable specialization context.
-        Some(Self {
-            key: Self::inherited_key(owner, template, owner.key.specialization().clone())?,
+        Self {
+            key: Self::inherited_key(owner, template, owner.key.specialization().clone()),
             callable: None,
             anonymous_callable_type: Some(callable_type),
             static_initializer: None,
             lifecycle: None,
             substitution: owner.substitution,
-            witnesses: Arc::clone(&owner.witnesses),
             contextual_self_witness: owner.contextual_self_witness,
-        })
+        }
     }
 
-    pub(in crate::compilation::product) fn inherited_helper(owner: &Self, template: MirUnitKey) -> Option<Self> {
-        Some(Self {
-            key: Self::inherited_key(owner, template, owner.key.specialization().clone())?,
+    pub(in crate::compilation::product) fn inherited_helper(owner: &Self, template: MirUnitKey) -> Self {
+        Self {
+            key: Self::inherited_key(owner, template, owner.key.specialization().clone()),
             callable: None,
             anonymous_callable_type: None,
             static_initializer: None,
             lifecycle: None,
             substitution: owner.substitution,
-            witnesses: Arc::clone(&owner.witnesses),
             contextual_self_witness: owner.contextual_self_witness,
-        })
+        }
     }
 
-    /// Retains selected witnesses for a helper whose reference is already fully instantiated.
-    pub(in crate::compilation::product) fn closed_helper(owner: &Self, template: MirUnitKey) -> Option<Self> {
-        let key = Self::inherited_key(owner, template, CodegenSpecialization::NonGeneric)?;
-
-        Some(Self {
-            witnesses: Arc::clone(&owner.witnesses),
+    /// Creates a helper whose reference is already fully instantiated.
+    pub(in crate::compilation::product) fn closed_helper(owner: &Self, template: MirUnitKey) -> Self {
+        Self {
             contextual_self_witness: owner.contextual_self_witness,
-            ..Self::generated(key)
-        })
+            ..Self::generated(Self::inherited_key(owner, template, CodegenSpecialization::NonGeneric))
+        }
     }
 
     pub(in crate::compilation::product) fn static_initializer(
         template: MirUnitKey,
         instance: StaticInstanceKey,
         specialization: CodegenSpecialization,
-        witnesses: &[(CodegenImplementationWitness, ImplementationInstanceId)],
         target: MirTargetContract,
     ) -> Self {
         let substitution = instance.substitution();
 
         Self {
-            key: CodegenInstanceKey::new(
-                template,
-                specialization,
-                witnesses.iter().map(|(identity, _)| identity.clone()),
-                target,
-            ),
+            key: CodegenInstanceKey::new(template, specialization, target),
             callable: None,
             anonymous_callable_type: None,
             static_initializer: Some(instance),
             lifecycle: None,
             substitution: Some(substitution),
-            witnesses: witnesses.iter().map(|(_, witness)| *witness).collect::<Vec<_>>().into(),
             contextual_self_witness: None,
         }
-    }
-
-    pub(super) fn specialization_key(
-        template: MirUnitKey,
-        specialization: CodegenSpecialization,
-        witnesses: &[(CodegenImplementationWitness, ImplementationInstanceId)],
-        contextual_self_witness: Option<ImplementationInstanceId>,
-        target: MirTargetContract,
-    ) -> CodegenInstanceKey {
-        let key = CodegenInstanceKey::new(
-            template,
-            specialization,
-            witnesses.iter().map(|(identity, _)| identity.clone()),
-            target,
-        );
-
-        let Some(selected) = contextual_self_witness else {
-            return key;
-        };
-
-        let identity = witnesses
-            .iter()
-            .find_map(|(identity, witness)| (*witness == selected).then_some(identity.clone()))
-            .expect("selected contextual Self witness belongs to the specialization");
-
-        key.try_with_contextual_self_witness(identity)
-            .expect("selected contextual Self identity belongs to the specialization key")
     }
 
     pub(in crate::compilation::product) fn specialized_helper(
         template: MirUnitKey,
         substitution: GenericSubstitutionId,
         specialization: CodegenSpecialization,
-        witnesses: &[(CodegenImplementationWitness, ImplementationInstanceId)],
-        contextual_self_witness: Option<ImplementationInstanceId>,
+        contextual_self: Option<ContextualSelfWitness>,
         target: MirTargetContract,
     ) -> Self {
+        let (identity, contextual_self_witness) = contextual_self.unzip();
+
         Self {
-            key: Self::specialization_key(template, specialization, witnesses, contextual_self_witness, target),
+            key: CodegenInstanceKey::new(template, specialization, target).with_contextual_self_witness(identity),
             callable: None,
             anonymous_callable_type: None,
             static_initializer: None,
             lifecycle: None,
             substitution: Some(substitution),
-            witnesses: witnesses.iter().map(|(_, witness)| *witness).collect(),
             contextual_self_witness,
         }
     }
@@ -208,7 +143,6 @@ impl ConcreteCodegenInstance {
             static_initializer: None,
             lifecycle: Some(reference),
             substitution: None,
-            witnesses: Arc::from([]),
             contextual_self_witness: None,
         })
     }
@@ -267,29 +201,12 @@ impl ConcreteCodegenInstance {
         self.lifecycle.as_ref() == Some(helper) && helper.lifecycle_type().is_some_and(|ty| values.is_owned_view(ty))
     }
 
-    pub(in crate::compilation::product) fn implementation_witnesses(&self) -> &[ImplementationInstanceId] {
-        &self.witnesses
-    }
-
     pub(in crate::compilation::product) const fn contextual_self_witness(&self) -> Option<ImplementationInstanceId> {
         self.contextual_self_witness
     }
 
-    fn inherited_key(
-        owner: &Self,
-        template: MirUnitKey,
-        specialization: CodegenSpecialization,
-    ) -> Option<CodegenInstanceKey> {
-        let key = CodegenInstanceKey::new(
-            template,
-            specialization,
-            owner.key.witnesses().iter().cloned(),
-            owner.key.target().clone(),
-        );
-
-        match owner.key.contextual_self_witness().cloned() {
-            Some(witness) => key.try_with_contextual_self_witness(witness),
-            None => Some(key),
-        }
+    fn inherited_key(owner: &Self, template: MirUnitKey, specialization: CodegenSpecialization) -> CodegenInstanceKey {
+        CodegenInstanceKey::new(template, specialization, owner.key.target().clone())
+            .with_contextual_self_witness(owner.key.contextual_self_witness().cloned())
     }
 }

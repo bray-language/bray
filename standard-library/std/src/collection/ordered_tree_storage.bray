@@ -77,6 +77,59 @@ trusted internal func ordered_tree_reserve_nodes<Item>(pos tree: &mut OrderedTre
     trusted internal std.memory.raw_buffer_replace<Item>(destination = &mut tree.storage.slots, source = items);
 }
 
+/// Reduces the capacity to what the items need. The items keep their order, so no key is compared.
+trusted internal func ordered_tree_shrink<Item>(pos tree: &mut OrderedTree<Item>)
+    uses(manual_alloc)
+{
+    let node_capacity: usize = std.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
+
+    if ordered_tree_required_nodes(tree.count) >= node_capacity
+    {
+        return;
+    }
+
+    let mut replacement: OrderedTree<Item> = OrderedTree<Item>.with_capacity(tree.count);
+    let mut current: OrderedTreePlace? = ordered_tree_minimum<Item>(&tree.*);
+
+    let mut end: OrderedTreePlace =
+    {
+        node = 0,
+        position = 0,
+    };
+
+    while let ?next = current
+    {
+        // `next` names the place in `current`, which changes before the item moves.
+        let place: OrderedTreePlace = next;
+
+        current = ordered_tree_successor<Item>(&tree.*, place = place);
+
+        let item: Item = ordered_tree_take_for_iteration<Item>(&mut tree.*, place = place);
+        let last: OrderedTreePlace = ordered_tree_insert<Item>(&mut replacement, item, at = end);
+
+        end =
+        {
+            node = last.node,
+            position = last.position + 1,
+        };
+    }
+
+    tree.root = replacement.root;
+    tree.free = replacement.free;
+    tree.used = replacement.used;
+    tree.count = replacement.count;
+
+    trusted internal std.memory.raw_buffer_replace<OrderedTreeNode>(
+        destination = &mut tree.storage.occupancy.nodes,
+        source = replacement.storage.occupancy.nodes,
+    );
+
+    trusted internal std.memory.raw_buffer_replace<Item>(
+        destination = &mut tree.storage.slots,
+        source = replacement.storage.slots,
+    );
+}
+
 /// Takes a reserved node into use.
 trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<Item>, level: u8) -> usize
     uses(raw_memory)

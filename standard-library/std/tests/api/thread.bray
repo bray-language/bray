@@ -4,6 +4,7 @@ module bray.standard_library_tests.thread;
 using core.atomic;
 using std.run;
 using std.thread;
+using internal std.thread;
 using std.task;
 using std.testing;
 
@@ -53,7 +54,7 @@ internal func observe_identity(pos state: unit) -> std.thread.Id
 
 internal func observe_platform_identity(pos state: unit) -> u64
 {
-    return std.thread.current_platform_identity();
+    return internal std.thread.current_platform_identity();
 }
 
 // The state of a thread that `std.thread.start` runs can't hold borrows, so the states of such threads count through
@@ -173,9 +174,9 @@ func main_native_thread_identity_is_stable()
 @test
 func native_platform_identity_is_stable_and_distinguishes_concurrent_threads()
 {
-    let expected: u64 = std.thread.current_platform_identity();
+    let expected: u64 = internal std.thread.current_platform_identity();
 
-    std.testing.assert_equal(&std.thread.current_platform_identity(), &expected);
+    std.testing.assert_equal(&internal std.thread.current_platform_identity(), &expected);
 
     let mut thread: std.thread.Thread<u64> = std.testing.assert_ok<std.thread.Thread<u64>, std.thread.ThreadError>(
         std.thread.start<unit, u64>(observe_platform_identity, unit)

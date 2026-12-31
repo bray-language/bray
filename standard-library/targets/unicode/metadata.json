@@ -1,27 +1,40 @@
 {
   "format": 1,
-  "unicode_version": "17.0.0",
+  "unicode_version": "18.0.0",
   "generator_revision": 1,
-  "tables_sha256": "2bbfd9dbfa36924e2e844f552ddd5e318ca3d76bad278b69d6fef801f4463f80",
+  "tables_sha256": "4ad8189dda864bb6a7665dc1503cf1ee30460604c33efe75eae66ed00ee8803f",
+  "case_tables_sha256": "7aa9a6bc74be27fc4ce655dfdef9cddec4b65f0289044f822ca575f8c5958670",
   "table_bytes": {
-    "alphabetic": 1556,
-    "branches": 5248,
-    "numeric": 1556,
+    "alphabetic": 2244,
+    "branches": 5632,
+    "case_ignorable": 2244,
+    "cased": 2244,
+    "lowercase": 2244,
+    "numeric": 2244,
     "root": 2176,
-    "whitespace": 1556
+    "uppercase": 2244,
+    "whitespace": 2244
   },
   "inputs": [
     {
       "name": "DerivedCoreProperties.txt",
-      "sha256": "24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08"
+      "sha256": "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9"
     },
     {
       "name": "PropList.txt",
-      "sha256": "130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd"
+      "sha256": "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6"
     },
     {
       "name": "DerivedNumericType.txt",
-      "sha256": "7c83684d3336b698381745b78a971c3e1242cb3fcac58604469086c19b6edcee"
+      "sha256": "3dade4d96bd00d71b10022bf70b370090f3ca947f977ad4dc2854e06c4d074f6"
+    },
+    {
+      "name": "UnicodeData.txt",
+      "sha256": "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950"
+    },
+    {
+      "name": "SpecialCasing.txt",
+      "sha256": "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2"
     }
   ]
 }

@@ -722,6 +722,44 @@ fn an_unproven_requirement_names_a_borrowed_argument_by_its_place() {
 }
 
 #[test]
+fn an_unproven_requirement_names_the_receiver_without_the_method() {
+    let source = r#"
+        module app;
+
+        struct Counter { count: usize; func check() requires(self.count > 3) {} func again() { self.check(); } }
+        struct Holder { counter: Counter; }
+
+        static LIMITS: Counter = Counter { count = 1 };
+
+        func parameter(pos counter: &Counter) { counter.check(); }
+        func local() { let own = Counter { count = 1 }; own.check(); }
+        func field(pos holder: &Holder) { holder.counter.check(); }
+        func element(pos counters: &[Counter; 2]) { counters[1].check(); }
+        func shared() { LIMITS.check(); }
+        func outside() { app.LIMITS.check(); }
+    "#;
+
+    let messages = compilation(source)
+        .check_diagnostics()
+        .errors()
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
+        .collect::<Vec<_>>();
+
+    let expected = [
+        "self",
+        "counter",
+        "own",
+        "holder.counter",
+        "counters[1]",
+        "LIMITS",
+        "LIMITS",
+    ]
+    .map(|receiver| format!("cannot establish call requirement `({receiver}.count > 3)`"));
+
+    assert_eq!(messages, expected);
+}
+
+#[test]
 fn awaiting_a_call_checks_what_it_requires_of_the_thread() {
     let source = r#"
         module app;

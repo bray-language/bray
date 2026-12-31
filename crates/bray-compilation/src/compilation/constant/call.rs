@@ -32,7 +32,6 @@ pub(in crate::compilation) struct CompilationConstantCallResolver<'compilation> 
     compilation: &'compilation Compilation,
     cancellation: &'compilation CancellationToken,
     substitution: Option<bray_symbols::GenericSubstitutionId>,
-    implementation_witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
 }
 
 impl<'compilation> CompilationConstantCallResolver<'compilation> {
@@ -40,21 +39,7 @@ impl<'compilation> CompilationConstantCallResolver<'compilation> {
         compilation: &'compilation Compilation,
         cancellation: &'compilation CancellationToken,
     ) -> Self {
-        Self {
-            compilation,
-            cancellation,
-            substitution: None,
-            implementation_witnesses: &[],
-        }
-    }
-
-    pub(in crate::compilation) const fn with_implementation_witnesses(
-        mut self,
-        witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
-    ) -> Self {
-        self.implementation_witnesses = witnesses;
-
-        self
+        Self { compilation, cancellation, substitution: None }
     }
 
     fn substitute_implementation(
@@ -93,19 +78,9 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
         &self,
         target: &bray_checker::ConstantCallTarget,
         selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> CheckerQueryResult<DiagnosticResult<Option<bray_checker::ConstantCallContract>>> {
         self.compilation
-            .constant_call_contract(
-                target,
-                selected_implementation,
-                &implementation_witnesses
-                    .iter()
-                    .chain(self.implementation_witnesses)
-                    .copied()
-                    .collect::<Vec<_>>(),
-                self.cancellation,
-            )
+            .constant_call_contract(target, selected_implementation, self.cancellation)
             .map_err(checker_call_query_error)
     }
 
@@ -114,12 +89,15 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
 
         let selected = request.target().substitution();
 
-        let selected = self
-            .substitution
-            .map(|parent| values.substitute_generic_substitution(selected, parent))
-            .transpose()
-            .map_err(|error| checker_call_query_error(error.into()))?
-            .unwrap_or(selected);
+        let replaced = |substitution| {
+            self.substitution
+                .map_or(Ok(substitution), |parent| {
+                    values.substitute_generic_substitution(substitution, parent)
+                })
+                .map_err(|error| checker_call_query_error(error.into()))
+        };
+
+        let selected = replaced(selected)?;
 
         let target = match request.target() {
             bray_checker::ConstantCallTarget::Declaration(callable) => {
@@ -151,7 +129,7 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
                 bray_checker::ConstantCallTarget::Code(bray_symbols::ConstantCode {
                     ty,
                     substitution: selected,
-                    subject: code.subject.map(instantiate).transpose()?,
+                    trait_self: code.trait_self.map(replaced).transpose()?,
                     ..*code
                 })
             }
@@ -168,14 +146,6 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
             .map(|witness| self.substitute_implementation(values, witness))
             .transpose()?;
 
-        let witnesses = request
-            .implementation_witnesses()
-            .iter()
-            .chain(self.implementation_witnesses)
-            .copied()
-            .map(|witness| self.substitute_implementation(values, witness))
-            .collect::<Result<Vec<_>, _>>()?;
-
         let request = ConstantCallRequest::new(
             target,
             witness,
@@ -183,7 +153,6 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
             request.result_type(),
             request.limits(),
         )
-        .with_implementation_witnesses(witnesses)
         .with_observation(request.is_observation())
         .with_checked_caller(request.has_checked_caller())
         .with_memory(request.memory());
@@ -204,7 +173,6 @@ impl ConstantCallResolver for CompilationConstantCallResolver<'_> {
 
 pub(in crate::compilation) struct CompilationConstantTemplateResolver<'compilation> {
     calls: CompilationConstantCallResolver<'compilation>,
-    implementation_witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
 }
 
 impl<'compilation> CompilationConstantTemplateResolver<'compilation> {
@@ -214,18 +182,7 @@ impl<'compilation> CompilationConstantTemplateResolver<'compilation> {
     ) -> Self {
         Self {
             calls: CompilationConstantCallResolver::new(compilation, cancellation),
-            implementation_witnesses: &[],
         }
-    }
-
-    pub(in crate::compilation) fn with_implementation_witnesses(
-        mut self,
-        witnesses: &'compilation [bray_symbols::ImplementationInstanceId],
-    ) -> Self {
-        self.implementation_witnesses = witnesses;
-        self.calls = self.calls.with_implementation_witnesses(witnesses);
-
-        self
     }
 }
 
@@ -240,9 +197,8 @@ impl ConstantCallResolver for CompilationConstantTemplateResolver<'_> {
         &self,
         target: &bray_checker::ConstantCallTarget,
         selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
-        implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> CheckerQueryResult<DiagnosticResult<Option<bray_checker::ConstantCallContract>>> {
-        self.calls.contract(target, selected_implementation, implementation_witnesses)
+        self.calls.contract(target, selected_implementation)
     }
 
     fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
@@ -251,6 +207,17 @@ impl ConstantCallResolver for CompilationConstantTemplateResolver<'_> {
 }
 
 impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
+    fn implementation_self(
+        &self,
+        declaration: bray_symbols::AnySymbolId,
+        implementation: bray_symbols::ImplementationInstanceId,
+    ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>> {
+        self.calls
+            .compilation
+            .implementation_self(declaration, implementation, self.calls.cancellation)
+            .map_err(checker_call_query_error)
+    }
+
     fn requirement_template(
         &self,
         target: &bray_checker::ConstantCallTarget,
@@ -293,15 +260,13 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
         member: bray_symbols::TraitConstantMemberSymbolId,
-        selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
         call_depth: u32,
     ) -> CheckerQueryResult<DiagnosticResult<ConstantReferenceResolution>> {
         let context = self
             .calls
             .compilation
             .checker_context(self.calls.cancellation)
-            .map_err(checker_call_query_error)?
-            .with_implementation_witnesses(self.implementation_witnesses.iter().copied());
+            .map_err(checker_call_query_error)?;
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
         let subject = normalizer.normalize_type(requirement.subject())?;
@@ -315,23 +280,6 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
             return Ok(DiagnosticResult::new(ConstantReferenceResolution::Invalid, diagnostics));
         }
 
-        let selected_implementation = if selected_implementation.is_some() || self.implementation_witnesses.is_empty() {
-            selected_implementation
-        } else {
-            let context = self
-                .calls
-                .compilation
-                .binding_context(self.calls.cancellation)
-                .map_err(checker_call_query_error)?;
-
-            super::super::implementation::matching_implementation_witness(
-                &context,
-                requirement,
-                self.implementation_witnesses,
-            )
-            .map_err(checker_call_query_error)?
-        };
-
         let term = self
             .calls
             .compilation
@@ -343,13 +291,7 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         let result = self
             .calls
             .compilation
-            .resolve_constant_term_reference(
-                term,
-                selected_implementation,
-                call_depth,
-                self.calls.cancellation,
-                &mut diagnostics,
-            )
+            .resolve_constant_term_reference(term, None, call_depth, self.calls.cancellation, &mut diagnostics)
             .map_err(checker_call_query_error)?;
 
         Ok(DiagnosticResult::new(result, diagnostics))
@@ -451,7 +393,6 @@ impl Compilation {
             self.requested_target().profile().clone(),
             request.limits(),
         )
-        .with_implementation_witnesses(request.implementation_witnesses())
         .with_observation(request.is_observation())
         .with_checked_caller(request.has_checked_caller())
         .with_memory(request.memory());
@@ -476,12 +417,7 @@ impl Compilation {
     ) -> Result<DiagnosticResult<Option<EvaluatedConstantCall>>, FactQueryError> {
         let target = key.invocation();
 
-        let checked_contract = self.constant_call_contract(
-            target,
-            key.selected_implementation(),
-            key.implementation_witnesses(),
-            cancellation,
-        )?;
+        let checked_contract = self.constant_call_contract(target, key.selected_implementation(), cancellation)?;
 
         let Some(contract) = checked_contract.value() else {
             return Ok(DiagnosticResult::new(None, checked_contract.diagnostics().clone()));
@@ -512,16 +448,9 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, template.into_parts().1));
         }
 
-        let contextual_self =
-            self.constant_invocation_self_context(target, key.selected_implementation(), cancellation)?;
+        let context = self.checker_context(cancellation)?;
 
-        let context = self
-            .checker_context(cancellation)?
-            .with_implementation_witnesses(key.implementation_witnesses().iter().copied())
-            .with_contextual_self(contextual_self)?;
-
-        let resolver = CompilationConstantTemplateResolver::new(self, cancellation)
-            .with_implementation_witnesses(key.implementation_witnesses());
+        let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
         let request = ConstantCallRequest::new(
             target.clone(),
@@ -530,7 +459,6 @@ impl Compilation {
             result_type,
             key.limits(),
         )
-        .with_implementation_witnesses(key.implementation_witnesses().iter().copied())
         .with_observation(key.is_observation())
         .with_checked_caller(key.has_checked_caller())
         .with_memory(key.memory());

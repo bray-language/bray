@@ -70,6 +70,14 @@ impl DiagnosticArg {
         )
     }
 
+    /// Creates a number with the conversion that its place needs.
+    pub const fn converted_number(value: crate::DiagnosticSnippet, target: crate::DiagnosticType) -> Self {
+        Self::new(
+            DiagnosticArgName::ConvertedNumber,
+            DiagnosticArgValue::ConvertedNumber { value, target },
+        )
+    }
+
     /// Creates an expression with the borrow or the `.*` that its place needs.
     pub const fn borrow_expression(expression: crate::DiagnosticBorrowExpression) -> Self {
         Self::new(

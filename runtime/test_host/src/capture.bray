@@ -4,8 +4,8 @@ using core.atomic;
 using std.memory;
 using internal std.memory;
 using std.numeric;
-using std.sync;
-using std.thread;
+using internal std.sync;
+using internal std.thread;
 using internal std.platform;
 using internal bray.runtime.test_host.command;
 using internal bray.runtime.test_host.permanent;
@@ -149,7 +149,7 @@ internal func take() -> (bray.runtime.test_host.result.Stream, bray.runtime.test
 
 internal func holds(pos stream: u32) -> bool
 {
-    return core.atomic.load<u64, 0>(&TURNS[stream as usize].thread) == std.thread.current_platform_identity();
+    return core.atomic.load<u64, 0>(&TURNS[stream as usize].thread) == internal std.thread.current_platform_identity();
 }
 
 internal func begin(pos stream: u32) -> std.platform.PlatformStatus
@@ -161,8 +161,8 @@ internal func begin(pos stream: u32) -> std.platform.PlatformStatus
 
     let turn = &TURNS[stream as usize];
 
-    std.sync.acquire_blocking_word_lock(&turn.lock);
-    core.atomic.store<u64, 0>(&turn.thread, std.thread.current_platform_identity());
+    internal std.sync.acquire_blocking_word_lock(&turn.lock);
+    core.atomic.store<u64, 0>(&turn.thread, internal std.thread.current_platform_identity());
 
     return internal std.platform.success_status();
 }
@@ -177,7 +177,7 @@ internal func end(pos stream: u32) -> std.platform.PlatformStatus
     let turn = &TURNS[stream as usize];
 
     core.atomic.store<u64, 0>(&turn.thread, 0);
-    std.sync.release_blocking_word_lock(&turn.lock);
+    internal std.sync.release_blocking_word_lock(&turn.lock);
 
     return internal std.platform.success_status();
 }

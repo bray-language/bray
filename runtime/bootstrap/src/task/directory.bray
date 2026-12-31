@@ -261,7 +261,7 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
         return Error(Growth.Slots(count, entries.total + count));
     }
 
-    let backing = std.memory.replace<(std.memory.RawBuffer<Slot>?)>(&mut prepared.slots, none);
+    let backing = std.memory.take<std.memory.RawBuffer<Slot>>(&mut prepared.slots);
 
     match consume backing
     {

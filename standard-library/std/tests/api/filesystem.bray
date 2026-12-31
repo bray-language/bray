@@ -494,7 +494,7 @@ func assert_renamed_byte(
 
     let content: std.bytes.Buffer = try std.fs.read(current);
 
-    assert(content.length() == 1 && content.as_slice()[0] == value);
+    assert(content.length() == 1 && content[0] == value);
 
     return Ok(unit);
 }

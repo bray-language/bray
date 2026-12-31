@@ -3,7 +3,7 @@ internal module bray.runtime.bootstrap.entry.test_host;
 
 using core.atomic;
 using std.sync;
-using std.thread;
+using internal std.thread;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.entry.bridge;
 using internal bray.runtime.bootstrap.entry.bridge.address;
@@ -54,7 +54,7 @@ internal func register(pos host: Host, control: bray.runtime.bootstrap.entry.bri
         };
     }
 
-    core.atomic.store<u64, 2>(&THREAD, std.thread.current_platform_identity());
+    core.atomic.store<u64, 2>(&THREAD, internal std.thread.current_platform_identity());
 }
 
 /// Whether the calling thread runs the entry of a test.
@@ -62,7 +62,7 @@ internal func selected() -> bool
 {
     let thread = core.atomic.load<u64, 1>(&THREAD);
 
-    return thread != 0 && thread == std.thread.current_platform_identity();
+    return thread != 0 && thread == internal std.thread.current_platform_identity();
 }
 
 /// Tells the host of this process about an event. Returns `STATUS_NOT_INITIALIZED` when the event concerns no host.

@@ -72,9 +72,7 @@ where
             };
 
             if let Some(requirement) = self.instantiate_dispatch_requirement(dispatch)? {
-                let witnesses = self.implementation_witnesses.to_vec();
-
-                let (selected, witness) = self.select_callable(callable, requirement, &witnesses)?;
+                let (selected, witness) = self.select_callable(callable, requirement)?;
 
                 callable = selected;
                 implementation = Some(witness);
@@ -146,7 +144,6 @@ where
         arguments: &[CheckedTemplateNodeId],
         ordinals: &[u32],
         dispatch: Option<&bray_bound_tree::CheckedTemplateDispatch>,
-        saved_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         result_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
         let mut arguments = self.evaluate_arguments(arguments, ordinals)?;
@@ -165,12 +162,6 @@ where
         let implementation = implementation
             .map(|(declaration, substitution)| self.instantiate_implementation(declaration, substitution));
 
-        let witnesses = saved_witnesses
-            .iter()
-            .map(|(declaration, substitution)| self.instantiate_implementation(*declaration, *substitution))
-            .chain(self.implementation_witnesses.iter().copied())
-            .collect::<Vec<_>>();
-
         let limits = self.nested_limits()?;
         let requirement = self.instantiate_dispatch_requirement(dispatch)?;
 
@@ -188,7 +179,7 @@ where
             let predicate =
                 bray_symbols::PredicateInstanceData::new(predicate, substitution).with_requirement(requirement);
 
-            let Some((predicate, implementation)) = self.select_predicate(predicate, &witnesses)? else {
+            let Some((predicate, implementation)) = self.select_predicate(predicate)? else {
                 return Ok(recovery_value(self.context.semantic_values(), result_type));
             };
 
@@ -198,8 +189,7 @@ where
                 observed(arguments),
                 result_type,
                 limits,
-            )
-            .with_implementation_witnesses(witnesses);
+            );
 
             return self.resolve_call(&request, result_type);
         }
@@ -207,7 +197,7 @@ where
         if let Some(provider) = bray_symbols::DefaultValueProvider::try_from_symbol(symbol) {
             let implementation = match (implementation, requirement) {
                 (Some(witness), _) => Some(witness),
-                (None, Some(requirement)) => Some(self.select_implementation(requirement, &witnesses)?),
+                (None, Some(requirement)) => Some(self.select_implementation(requirement)?),
                 (None, None) => None,
             };
 
@@ -217,8 +207,7 @@ where
                 observed(arguments),
                 result_type,
                 limits,
-            )
-            .with_implementation_witnesses(witnesses);
+            );
 
             return self.resolve_call(&request, result_type);
         }
@@ -230,7 +219,7 @@ where
         let mut implementation = implementation;
 
         if let Some(requirement) = requirement {
-            let (selected, witness) = self.select_callable(callable, requirement, &witnesses)?;
+            let (selected, witness) = self.select_callable(callable, requirement)?;
 
             callable = selected;
             implementation = Some(witness);
@@ -245,7 +234,6 @@ where
         );
 
         let request = request
-            .with_implementation_witnesses(witnesses)
             .with_observation(state_inputs.is_some())
             .with_checked_caller(self.template().is_checked_body())
             .with_memory(memory);
@@ -305,7 +293,6 @@ where
         };
 
         let request = ConstantCallRequest::new(target, implementation, arguments, result_type, self.nested_limits()?)
-            .with_implementation_witnesses(self.implementation_witnesses.iter().copied())
             .with_checked_caller(self.template().is_checked_body())
             .with_memory(memory);
 
@@ -391,7 +378,6 @@ where
     pub(in crate::constant::template::evaluation) fn select_implementation(
         &mut self,
         requirement: bray_symbols::ImplementationRequirementKey,
-        witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> Result<bray_symbols::ImplementationInstanceId, TemplateEvaluationFailure> {
         let refined = self
             .context
@@ -406,7 +392,7 @@ where
 
         let selection = self
             .context
-            .implementation_selection(requirement, witnesses)
+            .implementation_selection(requirement, &[])
             .map_err(|error| self.record_query_failure(error))?;
 
         self.diagnostics.extend(selection.diagnostics().iter().cloned());
@@ -427,7 +413,6 @@ where
     pub(in crate::constant::template::evaluation) fn select_predicate(
         &mut self,
         predicate: bray_symbols::PredicateInstanceData,
-        witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> Result<
         Option<(
             bray_symbols::PredicateInstanceData,
@@ -439,7 +424,7 @@ where
             return Ok(Some((predicate, None)));
         };
 
-        let implementation = self.select_implementation(requirement, witnesses)?;
+        let implementation = self.select_implementation(requirement)?;
 
         let selected = self
             .context
@@ -455,7 +440,6 @@ where
         &mut self,
         callable: CallableInstanceData,
         requirement: bray_symbols::ImplementationRequirementKey,
-        witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> Result<(CallableInstanceData, bray_symbols::ImplementationInstanceId), TemplateEvaluationFailure> {
         let declared = self
             .context
@@ -463,11 +447,11 @@ where
             .intern_callable_instance(callable)
             .expect("checked abstract invocation retains valid arguments");
 
-        let implementation = self.select_implementation(requirement, witnesses)?;
+        let implementation = self.select_implementation(requirement)?;
 
         let (callable, ..) = self
             .context
-            .witness_callable(declared, requirement, witnesses)
+            .witness_callable(declared, requirement, &[])
             .map_err(|error| self.record_query_failure(error))?
             .ok_or(TemplateEvaluationFailure::Diagnosed)?;
 

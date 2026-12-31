@@ -21,6 +21,8 @@ pub(in crate::compilation) struct ConstraintRequirement {
     pub(in crate::compilation) constraint: ImplementationRequirementKey,
     /// The same for some generic arguments.
     pub(in crate::compilation) required: ImplementationRequirementKey,
+    /// Those generic arguments. For a constraint on the elements of a tuple, they name one element.
+    pub(in crate::compilation) arguments: GenericSubstitutionId,
 }
 
 impl Compilation {
@@ -51,18 +53,19 @@ impl Compilation {
 
         let mut asked = Vec::new();
 
-        for constraint in constraints
-            .value()
-            .constraints()
-            .iter()
-            .map(|constraint| constraint.kind())
-            .chain(header)
+        let declared = constraints.value().constraints().iter().map(|constraint| constraint.kind());
+
+        // A member of an implementation has the constraints of the trait's member at the same positions, also where two of
+        // them became equal.
+        for (constraint, is_declared) in declared
+            .map(|constraint| (constraint, true))
+            .chain(header.into_iter().map(|constraint| (constraint, false)))
         {
             let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint else {
                 continue;
             };
 
-            if asked.contains(&(subject, application)) {
+            if !is_declared && asked.contains(&(subject, application)) {
                 continue;
             }
 
@@ -109,6 +112,7 @@ impl Compilation {
                     position,
                     constraint,
                     required: ImplementationRequirementKey::new(subject, application),
+                    arguments: substitution,
                 });
             }
         }

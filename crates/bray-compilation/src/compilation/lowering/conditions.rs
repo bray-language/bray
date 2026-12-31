@@ -5,6 +5,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, BoundUnitKey, BoundUnitKind,
     OperatorTarget, SelectedOperation, SemanticSelection, StorageProjection,
 };
+use bray_checker::GenericConstraintScope;
 use bray_checker::flow::CompletionClauses;
 use bray_checker::predicate_block_diagnostics;
 use bray_declarations::SyntaxAnchor;
@@ -18,7 +19,7 @@ use bray_symbols::{
 use bray_syntax::SyntaxKind;
 
 use super::super::Compilation;
-use super::super::generic_constraint::enclosing_header_constraints;
+use super::super::generic_constraint::{enclosing_header_constraints, generic_constraint_scope};
 use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
 use super::limited::BodyScope;
@@ -282,30 +283,36 @@ impl Compilation {
                 continue;
             };
 
-            if key.kind() == BoundUnitKind::Constraint && symbol == own {
-                let template = context
-                    .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-                    .map_err(binding_query_error)?;
+            match *generic_constraint_scope(&context, key, owner)?.value() {
+                GenericConstraintScope::Complete => {
+                    let constraints = context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+                        .map_err(binding_query_error)?;
 
-                for constraint in template.value().constraints() {
-                    if let GenericConstraintTemplate::Source { unit, .. } = constraint
-                        && unit.range().start() < key.source().range().start()
-                    {
-                        conditions.extend(self.unit_conditions(self.constraint_unit_key(own, *unit)?, cancellation)?);
+                    conditions.extend(
+                        constraints
+                            .value()
+                            .constraints()
+                            .iter()
+                            .filter_map(|constraint| constant_condition(&constraint.kind())),
+                    );
+                }
+                GenericConstraintScope::TypeHeader => {
+                    let template = context
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
+                        .map_err(binding_query_error)?;
+
+                    for constraint in template.value().constraints() {
+                        if let GenericConstraintTemplate::Source { unit, .. } = constraint
+                            && unit.range().end() <= key.source().range().start()
+                        {
+                            let earlier = self.constraint_unit_key(symbol, *unit)?;
+
+                            conditions.extend(self.unit_conditions(earlier, cancellation)?);
+                        }
                     }
                 }
-            } else {
-                let constraints = context
-                    .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
-                    .map_err(binding_query_error)?;
-
-                conditions.extend(
-                    constraints
-                        .value()
-                        .constraints()
-                        .iter()
-                        .filter_map(|constraint| constant_condition(&constraint.kind())),
-                );
+                GenericConstraintScope::Unavailable => {}
             }
         }
 

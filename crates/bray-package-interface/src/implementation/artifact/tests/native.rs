@@ -115,7 +115,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     let key = PackageImplementationSpecializationKey::new(
         ImplementationExternalSymbolIdentity::new(owner_symbol.key()),
         [],
-        [],
         fixture.bundle.implementation_configuration().clone(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,
         fixture.bundle.surface().dependencies().iter().cloned(),
@@ -375,7 +374,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
 
     let wrong_key = PackageImplementationSpecializationKey::new(
         ImplementationExternalSymbolIdentity::new(other_owner.key()),
-        [],
         [],
         fixture.bundle.implementation_configuration().clone(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,

@@ -288,10 +288,7 @@ impl ValueTypes {
 
                 let returned = super::super::ExecutionCallResult::new(values, usize);
 
-                Some((
-                    pointee,
-                    ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned)),
-                ))
+                Some((pointee, ExecutionCondition::call(callable, None, Vec::new(), Some(returned))))
             })
             .collect();
 
@@ -412,7 +409,7 @@ impl ValueTypes {
             K::Input(name) => self.named(name),
             K::Projection(part, owner) => self.part(self.type_of(owner)?, *part),
             K::Element(sequence, _) => self.part(self.type_of(sequence)?, StorageProjection::AnyElement),
-            K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
+            K::Call(_, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
             K::Literal(value) => Some(value.ty()),
             K::BodyValue(_, ty) | K::BodyOwner(_, ty) | K::Position(ConditionPosition { ty, .. }) => Some(*ty),
