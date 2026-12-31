@@ -128,20 +128,11 @@ impl Lowerer<'_> {
         // The trailing segment owns inputs outside the selected lexical scopes.
         for scope in scopes.iter().copied().map(Some).chain(std::iter::once(None)) {
             let depth = if let Some(scope) = scope {
-                let depth = self
-                    .active_scopes
+                self.active_scopes
                     .iter()
                     .position(|active| *active == scope)
                     .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {scope:?}"))
-                    + 1;
-
-                if phase == MirCleanupPhase::LifecycleResolution
-                    && let Some(expression) = self.scoped_uses.get(&scope).copied()
-                {
-                    visit(self, CleanupStep::ScopedExit(expression))?;
-                }
-
-                depth
+                    + 1
             } else {
                 0
             };
@@ -177,6 +168,26 @@ impl Lowerer<'_> {
 
             let mut owners = self.ended_owners(scope, phase, coverage, pending_inputs)?;
 
+            if phase == MirCleanupPhase::LifecycleResolution
+                && let Some(expression) = self.scoped_uses.get(&scope).copied()
+            {
+                let capability = self.scoped_capability_storage(expression);
+
+                // What the body declared can borrow the scoped capability, so it ends before the exit gets the
+                // capability.
+                let mut capability = owners
+                    .extract_if(.., |owner| Some(owner.storage()) == capability)
+                    .collect::<Vec<_>>();
+
+                if let Some(step) = CleanupStep::candidates(&mut owners) {
+                    visit(self, step)?;
+                }
+
+                visit(self, CleanupStep::ScopedExit(expression))?;
+
+                owners.append(&mut capability);
+            }
+
             if let Some(step) = CleanupStep::candidates(&mut owners) {
                 visit(self, step)?;
             }
@@ -187,6 +198,24 @@ impl Lowerer<'_> {
         }
 
         Ok(())
+    }
+
+    /// Returns the storage that holds the capability of a with expression, once lowering has reached it.
+    fn scoped_capability_storage(
+        &self,
+        expression: bray_bound_tree::BoundExpressionId,
+    ) -> Option<bray_ir::MirStorageId> {
+        let plan = self.input.storage_plan();
+
+        let access = plan
+            .occurrence_plans(bray_bound_tree::BoundExecutionSite::ScopedExit(expression))
+            .next()
+            .expect("selected exit retains its capability access")
+            .access();
+
+        let identity = plan.root_identity(access).expect("a scoped capability has its own storage");
+
+        self.storages.get(&identity).copied()
     }
 
     /// Returns the owners a scope ends in one phase, the last declared first. A pending input that holds an owner's

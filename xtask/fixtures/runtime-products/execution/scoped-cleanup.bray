@@ -33,6 +33,8 @@ internal static ERRORS: core.atomic.Atomic<usize> = core.atomic.initialize<usize
 
 internal static CAPTURES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
+internal static LOCALS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
 internal static FINALIZERS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 internal static INVALID_ORDER: core.atomic.Atomic<bool> = core.atomic.initialize<bool>(false);
@@ -96,10 +98,41 @@ struct BodyLocal
 
     destruct()
     {
-        if core.atomic.load<usize, 1>(&EXITS) != self.previous_exits + 1
-        {
-            core.atomic.store<bool, 4>(&INVALID_ORDER, true);
-        }
+        end_before_exit(self.previous_exits);
+    }
+}
+
+func end_before_exit(pos previous_exits: usize)
+{
+    _ = core.atomic.fetch_add<usize, 0>(&LOCALS, value = 1);
+
+    if core.atomic.load<usize, 1>(&EXITS) != previous_exits
+    {
+        core.atomic.store<bool, 4>(&INVALID_ORDER, true);
+    }
+}
+
+struct WaitingLocal
+{
+    previous_exits: usize;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        end_before_exit(self.previous_exits);
+    }
+}
+
+struct FailingLocal
+{
+    previous_exits: usize;
+
+    finalize() -> Result<unit, u32>
+    {
+        end_before_exit(self.previous_exits);
+
+        return Error(17);
     }
 }
 
@@ -448,6 +481,11 @@ async func nullable() -> Result<unit, Failure>?
 
     _ = with capability = scope
     {
+        let waiting = WaitingLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
         _ = absent?;
 
         yield unit;
@@ -468,6 +506,11 @@ async func propagate_error() -> Result<unit, Failure>
 
     return with capability = scope
     {
+        let waiting = WaitingLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
         try failed;
 
         yield unit;
@@ -484,6 +527,16 @@ async func panic_scope(pos forward: bool)
 
     _ = with capability = scope
     {
+        let waiting = WaitingLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
+        let failing = FailingLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
         if forward
         {
             let report = std.testing.assert_error<unit, PanicReport>(
@@ -514,6 +567,11 @@ async func cancel_scope(pos panic_exit: bool)
 
     _ = with capability = scope
     {
+        let waiting = WaitingLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
         let outcome: RunResult<unit> = Cancelled;
 
         try outcome;
@@ -716,8 +774,12 @@ trusted async func main()
     std.testing.assert_cancelled<unit>(await abnormal_entry(true).start().join());
 
     assert(!core.atomic.load<bool, 1>(&ABNORMAL_ENTRY_BODY), "failed entry ran its body");
-    assert(!core.atomic.load<bool, 1>(&INVALID_ORDER), "body locals ended before their selected exit");
+    assert(!core.atomic.load<bool, 1>(&INVALID_ORDER), "a value of a body ended after the exit");
     assert(!core.atomic.load<bool, 1>(&ENTERED_INACTIVE), "cleanup entered an inactive Future body");
+
+    // Four normal scopes, six transfers, two propagations, two cancellations, and two values in each of two panics.
+    assert(core.atomic.load<usize, 1>(&LOCALS) == 18, "a value of a body did not end exactly once");
+
     assert(core.atomic.load<usize, 1>(&ENTRIES) == 23);
     assert(core.atomic.load<usize, 1>(&EXITS) == 17);
 

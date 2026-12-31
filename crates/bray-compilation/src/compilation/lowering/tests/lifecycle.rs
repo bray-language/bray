@@ -3624,6 +3624,82 @@ fn scoped_result_completion_reaches_the_following_return() {
 }
 
 #[test]
+fn an_exit_can_take_the_resource_after_everything_that_borrows_it_ended() {
+    for body in [
+        "try with file = File {} {}; return Ok(1);",
+        "let count: i32 = try with file = File {} { yield 1 as i32; }; return Ok(count);",
+        "try with file = File {} { return Ok(1); }; return Ok(2);",
+        "loop { try with file = File {} { break; }; } return Ok(1);",
+        "try with mut file = File {} { try with user = User<&mut File> { inner = &mut file } {}; }; return Ok(1);",
+        "try with mut file = File {} {
+            try with user = User<&mut File> { inner = &mut file } { return Ok(1); };
+        }; return Ok(2);",
+        "try with mut file = File {} { let watcher: Watcher = { file = &mut file }; }; return Ok(1);",
+        "try with mut file = File {} {
+            try with user = User<Watcher> { inner = { file = &mut file } } { return Ok(1); };
+        }; return Ok(2);",
+    ] {
+        let source = format!(
+            "module app;
+            struct File {{
+                consume enter() -> Self {{ return self; }}
+                exit(pos mut file: Self) -> Result<unit, bool> {{ return file.close(); }}
+                mut open: bool = true;
+                predicate closed(file: &File) = !file.open;
+                finalize() -> Result<unit, bool>
+                    when(Self.closed(file = &self)) {{ executes(pure, total) ensures(result matches Ok(_)) }}
+                {{ if self.open {{ return Error(true); }} return Ok(unit); }}
+                consume mut func close() -> Result<unit, bool> {{ self.open = false; return Ok(unit); }}
+            }}
+            struct User<T> {{
+                mut inner: T;
+                consume enter() -> Self {{ return self; }}
+                exit(pos user: Self) -> Result<unit, bool> with(disposable<T>()) {{ return Ok(unit); }}
+            }}
+            struct Watcher {{ mut file: &mut File; destruct() {{ self.file.open = true; }} }}
+            func caller() -> Result<i32, bool> {{ {body} }}"
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_error_free(compilation.check_diagnostics(), true, &source);
+
+        let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
+
+        assert_eq!(lowered_mir(&lowered).validate(), Ok(()), "{source}");
+    }
+}
+
+#[test]
+fn a_with_body_cannot_yield_a_borrow_of_its_own_value() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            struct Lock {
+                enter() -> u32 { return 3; }
+                exit(pos count: u32) {}
+            }
+
+            func caller(pos lock: &Lock) -> u32 {
+                let count: &u32 = with held = lock {
+                    let local: u32 = held + 1;
+
+                    yield &local;
+                };
+
+                return count.*;
+            }
+        "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+}
+
+#[test]
 fn discard_spellings_preserve_owned_storage_and_lifecycle_requirements() {
     for prefix in ["let _", "_"] {
         for (declaration, expected) in [

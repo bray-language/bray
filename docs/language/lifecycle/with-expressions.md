@@ -29,7 +29,14 @@ The `exit` lifecycle declaration runs for:
 - cancellation,
 - any other control-flow exit from the body.
 
-The scoped capability remains live while `exit` runs, before ordinary local destruction caused by leaving the body.
+The values that belong to the body end first, in the ordinary order of a scope exit. Then `exit` runs, and the scoped
+capability ends last. This order is the same on every path. A failure at the end of a value of the body doesn't keep
+`exit` from running.
+
+So a value of the body can borrow from the capability, and an `exit` can take the capability and end it itself. A
+program can observe the order. A lock that `exit` releases, for example, is held until the values of the body have
+ended.
+
 After exit completes, the original body result or control-flow outcome continues.
 
 If `exit` returns an error while a `return`, `break`, `continue`, propagation, panic, or cancellation outcome is
