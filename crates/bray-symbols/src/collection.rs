@@ -79,7 +79,10 @@ pub(crate) struct RecordPositions {
 
 impl RecordPositions {
     pub(crate) fn new(positions: SymbolPositions) -> Self {
-        Self { records: SymbolTable::new(positions), reader: PieceReader::default() }
+        Self {
+            records: SymbolTable::new(positions),
+            reader: PieceReader::default(),
+        }
     }
 
     pub(crate) const fn observe(&mut self, reader: PieceReader) {

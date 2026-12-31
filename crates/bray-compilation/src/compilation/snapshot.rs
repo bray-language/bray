@@ -98,6 +98,7 @@ fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut Compilatio
         .unzip::<_, _, Vec<_>, Vec<_>>();
 
     let (runtime, survivors) = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
+
     let reusable = &survivors.retained;
 
     updated.fact_runtime = runtime;
@@ -198,12 +199,24 @@ macro_rules! for_each_fixed_cell {
         $each!(implementation_coherence, CompilationFactKey::ImplementationCoherence);
         $each!(callable_overload_validation, CompilationFactKey::CallableOverloadValidation);
         $each!(foreign_callable_validation, CompilationFactKey::ForeignCallableValidation);
-        $each!(type_associated_implementation_index, CompilationFactKey::TypeAssociatedImplementationIndex);
+        $each!(
+            type_associated_implementation_index,
+            CompilationFactKey::TypeAssociatedImplementationIndex
+        );
         $each!(semantic_diagnostics, CompilationFactKey::SemanticDiagnostics);
-        $each!(imported_standard_library_recognition, CompilationFactKey::ImportedStandardLibraryRecognition);
-        $each!(execution_guarantee_diagnostics, CompilationFactKey::ExecutionGuaranteeDiagnostics);
+        $each!(
+            imported_standard_library_recognition,
+            CompilationFactKey::ImportedStandardLibraryRecognition
+        );
+        $each!(
+            execution_guarantee_diagnostics,
+            CompilationFactKey::ExecutionGuaranteeDiagnostics
+        );
         $each!(check_diagnostics, CompilationFactKey::CheckDiagnostics);
-        $each!(package_interface_export_bundle, CompilationFactKey::PackageInterfaceExportBundle);
+        $each!(
+            package_interface_export_bundle,
+            CompilationFactKey::PackageInterfaceExportBundle
+        );
     };
 }
 
@@ -212,7 +225,9 @@ macro_rules! for_each_indexed_cell {
     ($each:ident) => {
         $each!(declared_units, |index| CompilationFactKey::DeclaredUnits(SourceId::new(index)));
         $each!(source_bodies, |index| CompilationFactKey::SourceBodies(SourceId::new(index)));
-        $each!(source_reference_indexes, |index| CompilationFactKey::SourceReferenceIndex(SourceId::new(index)));
+        $each!(source_reference_indexes, |index| CompilationFactKey::SourceReferenceIndex(
+            SourceId::new(index)
+        ));
         $each!(loaded_dependency_interfaces, dependency_interface_key);
         $each!(loaded_dependency_implementations, dependency_implementation_key);
     };
@@ -223,36 +238,68 @@ macro_rules! for_each_mapped_cell {
     ($each:ident) => {
         $each!(callable_type_directives, |key| CompilationFactKey::CallableTypeDirectives(*key));
         $each!(test_discoveries, |key| CompilationFactKey::TestDiscovery(key.clone()));
-        $each!(foreign_callable_contracts, |key| CompilationFactKey::ForeignCallableContract(*key));
+        $each!(foreign_callable_contracts, |key| CompilationFactKey::ForeignCallableContract(
+            *key
+        ));
         $each!(foreign_static_contracts, |key| CompilationFactKey::ForeignStaticContract(*key));
         $each!(imported_semantics, |key| CompilationFactKey::ImportedSemanticRecord(*key));
-        $each!(imported_constant_callable_bodies, |key| CompilationFactKey::ImportedConstantCallableBody(*key));
-        $each!(imported_executable_templates, |key| CompilationFactKey::ImportedExecutableTemplate(*key));
-        $each!(implementation_indexes, |key| CompilationFactKey::ImplementationHeaderIndex(*key));
-        $each!(implementation_participation, |key| CompilationFactKey::ImplementationParticipation(key.clone()));
+        $each!(imported_constant_callable_bodies, |key| {
+            CompilationFactKey::ImportedConstantCallableBody(*key)
+        });
+        $each!(imported_executable_templates, |key| {
+            CompilationFactKey::ImportedExecutableTemplate(*key)
+        });
+        $each!(implementation_indexes, |key| CompilationFactKey::ImplementationHeaderIndex(
+            *key
+        ));
+        $each!(implementation_participation, |key| {
+            CompilationFactKey::ImplementationParticipation(key.clone())
+        });
         $each!(type_associated_surfaces, |key| CompilationFactKey::TypeAssociatedSurface(*key));
-        $each!(declared_type_representations, |key| CompilationFactKey::DeclaredTypeRepresentation(*key));
+        $each!(declared_type_representations, |key| {
+            CompilationFactKey::DeclaredTypeRepresentation(*key)
+        });
         $each!(type_fields, |key| CompilationFactKey::TypeFields(key.0, key.1));
-        $each!(contract_entry_templates, |key| CompilationFactKey::ContractEntryTemplate(key.0, key.1));
-        $each!(declared_type_requirements, |key| CompilationFactKey::DeclaredTypeRequirements(*key));
+        $each!(contract_entry_templates, |key| CompilationFactKey::ContractEntryTemplate(
+            key.0, key.1
+        ));
+        $each!(declared_type_requirements, |key| CompilationFactKey::DeclaredTypeRequirements(
+            *key
+        ));
         $each!(borrowed_inputs, |key| CompilationFactKey::BorrowedInputs(*key));
-        $each!(implementation_candidate_sets, |key| CompilationFactKey::ImplementationCandidateSet(*key));
-        $each!(trait_implementation_conformance, |key| CompilationFactKey::TraitImplementationConformance(*key));
-        $each!(generic_constraint_satisfaction, |key| CompilationFactKey::GenericConstraintSatisfaction(*key));
+        $each!(implementation_candidate_sets, |key| {
+            CompilationFactKey::ImplementationCandidateSet(*key)
+        });
+        $each!(trait_implementation_conformance, |key| {
+            CompilationFactKey::TraitImplementationConformance(*key)
+        });
+        $each!(generic_constraint_satisfaction, |key| {
+            CompilationFactKey::GenericConstraintSatisfaction(*key)
+        });
         $each!(use_needs, |key| CompilationFactKey::UseNeeds(*key));
         $each!(part_traits, |key| CompilationFactKey::PartTraits(*key));
         $each!(parts_conditions, |key| CompilationFactKey::PartsConditions(key.0, key.1));
         $each!(parts_requirements, |key| CompilationFactKey::PartsRequirements(key.0, key.1));
-        $each!(implementation_selections, |key| CompilationFactKey::ImplementationSelection(*key));
-        $each!(refinement_conformance, |key| CompilationFactKey::RefinementConformance(key.0, key.1));
+        $each!(implementation_selections, |key| CompilationFactKey::ImplementationSelection(
+            *key
+        ));
+        $each!(refinement_conformance, |key| CompilationFactKey::RefinementConformance(
+            key.0, key.1
+        ));
         $each!(iteration_sources, |key| CompilationFactKey::IterationSource(key.clone()));
         $each!(native_products, |key| CompilationFactKey::NativeProduct(Arc::new(key.clone())));
-        $each!(constant_instances, |key| CompilationFactKey::ConstantInstance(Arc::new(key.clone())));
+        $each!(constant_instances, |key| CompilationFactKey::ConstantInstance(Arc::new(
+            key.clone()
+        )));
         $each!(constant_calls, |key| CompilationFactKey::ConstantCall(Arc::new(key.clone())));
-        $each!(codegen_artifacts, |key| CompilationFactKey::CodegenArtifact(Arc::new(key.clone())));
+        $each!(codegen_artifacts, |key| CompilationFactKey::CodegenArtifact(Arc::new(
+            key.clone()
+        )));
         $each!(optimized_mir, |key| CompilationFactKey::OptimizedMir(Arc::new(key.clone())));
         $each!(bound_units, |key| CompilationFactKey::BoundUnit(key.clone()));
-        $each!(declared_value_type_templates, |key| CompilationFactKey::DeclaredValueTypeTemplates(key.clone()));
+        $each!(declared_value_type_templates, |key| {
+            CompilationFactKey::DeclaredValueTypeTemplates(key.clone())
+        });
         $each!(expression_semantics, |key| CompilationFactKey::ExpressionSemantics(key.clone()));
         $each!(checked_patterns, |key| CompilationFactKey::CheckedPatterns(key.clone()));
         $each!(storage_plans, |key| CompilationFactKey::StoragePlan(key.clone()));
@@ -260,13 +307,23 @@ macro_rules! for_each_mapped_cell {
         $each!(memory_operations, |key| CompilationFactKey::MemoryOperations(key.clone()));
         $each!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));
         $each!(generic_needs, |key| CompilationFactKey::GenericNeeds(key.clone()));
-        $each!(constant_body_templates, |key| CompilationFactKey::ConstantBodyTemplate(key.clone()));
-        $each!(contract_clause_entries, |key| CompilationFactKey::ContractClauseEntries(key.clone()));
-        $each!(checked_body_behaviors, |key| CompilationFactKey::CheckedBodyBehavior(key.clone()));
+        $each!(constant_body_templates, |key| CompilationFactKey::ConstantBodyTemplate(
+            key.clone()
+        ));
+        $each!(contract_clause_entries, |key| CompilationFactKey::ContractClauseEntries(
+            key.clone()
+        ));
+        $each!(checked_body_behaviors, |key| CompilationFactKey::CheckedBodyBehavior(
+            key.clone()
+        ));
         $each!(unit_checks, |key| CompilationFactKey::UnitCheck(key.clone()));
         $each!(lowered_units, |key| CompilationFactKey::LoweredUnit(key.clone()));
-        $each!(symbolic_constant_terms, |key| CompilationFactKey::SymbolicConstantTerm(key.clone()));
-        $each!(embedded_constant_values, |key| CompilationFactKey::EmbeddedConstantValue(key.clone()));
+        $each!(symbolic_constant_terms, |key| CompilationFactKey::SymbolicConstantTerm(
+            key.clone()
+        ));
+        $each!(embedded_constant_values, |key| CompilationFactKey::EmbeddedConstantValue(
+            key.clone()
+        ));
     };
 }
 
@@ -350,6 +407,7 @@ impl Compilation {
     /// Returns the facts that both snapshots have computed with different results.
     fn different_results(&self, other: &Self) -> Vec<String> {
         let (left, right) = (&self.state, &other.state);
+
         let mut different = Vec::new();
 
         macro_rules! compare_fixed {
@@ -379,7 +437,9 @@ impl Compilation {
         for_each_mapped_cell!(compare_mapped);
 
         left.symbol_semantics.compare(&right.symbol_semantics, &mut different);
-        left.discovery_symbol_semantics.compare(&right.discovery_symbol_semantics, &mut different);
+
+        left.discovery_symbol_semantics
+            .compare(&right.discovery_symbol_semantics, &mut different);
 
         different
     }
@@ -394,8 +454,8 @@ mod tests {
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{ProductKind, TypeData};
     use bray_syntax::{SourceSyntaxNode, SyntaxText};
-    use bray_testing::EditedProject;
     use bray_target::NativeTarget;
+    use bray_testing::EditedProject;
 
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};

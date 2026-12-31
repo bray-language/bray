@@ -816,7 +816,12 @@ pub(super) mod tests {
             .symbol_graph()
             .unwrap_or_else(|error| panic!("symbol graph query must complete: {error:?}"));
 
-        assert!(source_symbols.symbols().all(|symbol| symbol.symbol_id() < template.owner().symbol_id()));
+        assert!(
+            source_symbols
+                .symbols()
+                .all(|symbol| symbol.symbol_id() < template.owner().symbol_id())
+        );
+
         assert_eq!(template.kind(), CheckedTemplateKind::CallableContract);
 
         assert_eq!(template.template().kind(), CheckedTemplateKind::CallableContract);

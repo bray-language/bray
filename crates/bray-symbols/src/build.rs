@@ -38,15 +38,11 @@ pub(crate) fn build_source_symbol_graph<'syntax>(
     let container_declarations = containing_declarations(declarations);
 
     // The builder and the IDs share the numbers of the declarations.
-    let mut graph = SymbolGraphBuilder::new(roots.roots, compiler_known, ids.clone(), vec![roots.package], roots.modules);
+    let mut graph =
+        SymbolGraphBuilder::new(roots.roots, compiler_known, ids.clone(), vec![roots.package], roots.modules);
 
-    let source_identities = push_source_symbols(
-        &mut graph,
-        declarations,
-        &roots.module_owners,
-        &container_declarations,
-        &ids,
-    )?;
+    let source_identities =
+        push_source_symbols(&mut graph, declarations, &roots.module_owners, &container_declarations, &ids)?;
 
     crate::inference::push_inferred_implementation_parameters(
         &mut graph,
@@ -241,7 +237,8 @@ fn push_source_symbols(
         }
 
         if let Some(owner) = receiver_owner(id, declaration.surface().has_static_modifier()) {
-            let receiver_id = ReceiverParameterSymbolId::from_symbol_id(ids.of_declaration(declaration.id(), SymbolRole::Receiver));
+            let receiver_id =
+                ReceiverParameterSymbolId::from_symbol_id(ids.of_declaration(declaration.id(), SymbolRole::Receiver));
 
             let receiver_key =
                 SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(synthesized_subject_key.clone()));
@@ -551,7 +548,10 @@ mod tests {
         assert_eq!(graph.roots().compiler_known().symbol_id().raw(), 0);
         assert_eq!(graph.roots().packages().len(), 1);
 
-        assert_eq!(graph.roots().packages()[0].symbol_id(), graph.compiler_known_provider().symbol_end());
+        assert_eq!(
+            graph.roots().packages()[0].symbol_id(),
+            graph.compiler_known_provider().symbol_end()
+        );
 
         assert_eq!(graph.modules().len(), graph.compiler_known_provider().modules().len() + 1);
 

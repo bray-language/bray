@@ -18,8 +18,8 @@ use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbolId, CompilerKnownEnvironmentSymbolId,
     CompilerKnownSymbolProvider, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleOwnerId, ModulePathKey,
     ModuleSymbolId, PackageIdentity, PackageSymbolId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId,
-    SymbolGraphBuildError, SymbolId, SymbolKeyData, SymbolKind, SymbolProvider, SymbolRecordId, SymbolRootId, SymbolRootKey,
-    UnionPayloadDefaultProviderSymbolId,
+    SymbolGraphBuildError, SymbolId, SymbolKeyData, SymbolKind, SymbolProvider, SymbolRecordId, SymbolRootId,
+    SymbolRootKey, UnionPayloadDefaultProviderSymbolId,
 };
 
 /// The deterministic roots of an immutable compilation-wide symbol graph.

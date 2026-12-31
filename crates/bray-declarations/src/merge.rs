@@ -275,10 +275,15 @@ impl TableBuilder {
         let container_ids = self
             .containers
             .iter()
-            .map(|container| container.declaration.map_or(ContainerId::ROOT, |id| ContainerId::of(declaration_id(id))))
+            .map(|container| {
+                container
+                    .declaration
+                    .map_or(ContainerId::ROOT, |id| ContainerId::of(declaration_id(id)))
+            })
             .collect::<Vec<_>>();
 
-        let container_id = |position: ContainerId| container_ids[position.to_index().expect("a position fits in usize")];
+        let container_id =
+            |position: ContainerId| container_ids[position.to_index().expect("a position fits in usize")];
 
         let part_ids = self
             .module_parts
@@ -600,11 +605,13 @@ mod tests {
         // Every ID follows from the place of a declaration in the source. The root has the number zero.
         let place = |raw: u32| match raw {
             0 => 0,
-            raw => 1 + forward
-                .declarations()
-                .iter()
-                .position(|declaration| declaration.id().raw() == raw)
-                .expect("every ID has the number of a declaration"),
+            raw => {
+                1 + forward
+                    .declarations()
+                    .iter()
+                    .position(|declaration| declaration.id().raw() == raw)
+                    .expect("every ID has the number of a declaration")
+            }
         };
 
         assert_eq!(
@@ -655,13 +662,7 @@ mod tests {
             forward
                 .module_parts()
                 .iter()
-                .map(|part| {
-                    (
-                        place(part.id().raw()),
-                        part.syntax_kind(),
-                        place(part.module_container().raw()),
-                    )
-                })
+                .map(|part| { (place(part.id().raw()), part.syntax_kind(), place(part.module_container().raw()),) })
                 .collect::<Vec<_>>(),
             [
                 (1, SyntaxKind::SourceUnitModuleDeclaration, 1),

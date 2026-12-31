@@ -176,8 +176,12 @@ mod tests {
             .expect("three parameters have IDs");
 
         let declared = ids.declarations.iter().map(DeclarationId::new).flat_map(|declaration| {
-            [SymbolRole::Declared, SymbolRole::Receiver, SymbolRole::DefaultProvider]
-                .map(|role| ids.of_declaration(declaration, role))
+            [
+                SymbolRole::Declared,
+                SymbolRole::Receiver,
+                SymbolRole::DefaultProvider,
+            ]
+            .map(|role| ids.of_declaration(declaration, role))
         });
 
         let symbols = (0..5)
@@ -228,6 +232,9 @@ mod tests {
             .add_inferred([1, 1, 2, 2, 3].map(SymbolId::new).into(), Some(&before))
             .expect("five parameters have IDs");
 
-        assert_eq!([0, 2, 3].map(|position| after.inferred(position)), [0, 1, 2].map(|position| before.inferred(position)));
+        assert_eq!(
+            [0, 2, 3].map(|position| after.inferred(position)),
+            [0, 1, 2].map(|position| before.inferred(position))
+        );
     }
 }

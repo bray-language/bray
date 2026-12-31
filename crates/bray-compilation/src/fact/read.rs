@@ -14,13 +14,21 @@ pub(crate) enum Read {
     /// A piece of the declarations and symbols of all module parts, enabled or not.
     Discovery(TablePiece),
     /// A body, or the surface from the first region to the last one.
-    Syntax { source: SourceId, first: u32, last: u32 },
+    Syntax {
+        source: SourceId,
+        first: u32,
+        last: u32,
+    },
 }
 
 impl Read {
     pub(crate) const fn syntax(source: SourceId, first: u32, last: u32) -> Self {
         // A node that starts in a body lies in it.
-        let last = if SourceRegions::is_body(first) { first } else { last };
+        let last = if SourceRegions::is_body(first) {
+            first
+        } else {
+            last
+        };
 
         Self::Syntax { source, first, last }
     }

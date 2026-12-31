@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use bray_declarations::{
-    ChangedPieces, DeclarationChunkResult, DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, ObservedPart, PieceReader,
-    SyntaxAnchor, TablePiece, TablePieceKind,
-    merge_selected_declaration_chunks, trusted_module_diagnostics, unaccepted_trusted_module_diagnostics,
+    ChangedPieces, DeclarationChunkResult, DeclarationId, DeclarationKind, DeclarationTable, ModulePartId,
+    ObservedPart, PieceReader, SyntaxAnchor, TablePiece, TablePieceKind, merge_selected_declaration_chunks,
+    trusted_module_diagnostics, unaccepted_trusted_module_diagnostics,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticName};
 use bray_source::SourceSnapshot;
@@ -111,6 +111,7 @@ impl ProductSourceGraph {
         symbol: AnySymbolId,
     ) -> Option<&ModuleContributionGate> {
         let declaration = symbols.symbol_key(symbol)?.source_declaration_id()?;
+
         self.declarations.declaration(declaration)?;
 
         let part = self.declarations.module_part(*self.module_parts.get(&declaration)?)?;
@@ -176,13 +177,10 @@ impl Compilation {
 
         let diagnostics = gate_diagnostics.merged(&declaration_diagnostics);
 
-        Ok(ProductSourceGraph::new(
-            self.product_kind(),
-            declarations,
-            contribution_gates,
-            diagnostics,
+        Ok(
+            ProductSourceGraph::new(self.product_kind(), declarations, contribution_gates, diagnostics)
+                .observed(self.table_reader(PRODUCT_READER)),
         )
-        .observed(self.table_reader(PRODUCT_READER)))
     }
 
     /// Reports each module whose headers and trusted code disagree about `trusted`, and each trusted module that this

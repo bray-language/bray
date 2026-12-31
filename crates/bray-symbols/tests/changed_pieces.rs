@@ -14,7 +14,6 @@ use bray_syntax::SyntaxTree;
 use bray_testing::EditedProject;
 
 thread_local! {
-    // rust-style: allow(global-mutable-state, reason = "a reader is a plain function, as in the compiler")
     static READS: RefCell<Vec<TablePiece>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -32,7 +31,10 @@ impl Version {
             let source = sources.insert_input(source).expect("the source must load");
 
             if let Some(previous) = previous.and_then(|previous| previous.sources.get(source)) {
-                sources.get(source).expect("the source is in the store").continue_regions(previous);
+                sources
+                    .get(source)
+                    .expect("the source is in the store")
+                    .continue_regions(previous);
             }
         }
 
@@ -66,7 +68,13 @@ impl Version {
 
     fn symbol_ids(&self) -> BTreeSet<AnySymbolId> {
         let mut found = BTreeSet::new();
-        let mut next = self.symbols.packages().iter().map(|package| package.id().into()).collect::<Vec<_>>();
+
+        let mut next = self
+            .symbols
+            .packages()
+            .iter()
+            .map(|package| package.id().into())
+            .collect::<Vec<_>>();
 
         next.extend(self.symbols.modules().iter().map(|module| AnySymbolId::from(module.id())));
 
@@ -111,7 +119,12 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
     assert_answer("containers", &|version| format!("{:?}", version.declarations.containers()));
     assert_answer("module parts", &|version| format!("{:?}", version.declarations.module_parts()));
 
-    for source in previous.sources.iter().chain(current.sources.iter()).map(|source| source.source_id()) {
+    for source in previous
+        .sources
+        .iter()
+        .chain(current.sources.iter())
+        .map(|source| source.source_id())
+    {
         assert_answer("declarations of a source", &|version| {
             format!("{:?}", version.declarations.source_declarations(source))
         });
@@ -120,7 +133,9 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
     let tables = [&previous.declarations, &current.declarations];
 
     for declaration in tables.iter().flat_map(|table| table.declarations()).map(|record| record.id()) {
-        assert_answer("declaration", &|version| format!("{:?}", version.declarations.declaration(declaration)));
+        assert_answer("declaration", &|version| {
+            format!("{:?}", version.declarations.declaration(declaration))
+        });
 
         assert_answer("symbol of a declaration", &|version| {
             format!("{:?}", version.symbols.symbol_for_declaration(declaration))
@@ -128,7 +143,9 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
     }
 
     for container in tables.iter().flat_map(|table| table.containers()) {
-        assert_answer("container", &|version| format!("{:?}", version.declarations.container(container.id())));
+        assert_answer("container", &|version| {
+            format!("{:?}", version.declarations.container(container.id()))
+        });
 
         if let Some(path) = container.module_path() {
             assert_answer("container of a path", &|version| {
@@ -138,8 +155,13 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
     }
 
     for part in tables.iter().flat_map(|table| table.module_parts()) {
-        assert_answer("module part", &|version| format!("{:?}", version.declarations.module_part(part.id())));
-        assert_answer("links", &|version| format!("{:?}", version.declarations.link_declarations(part.id())));
+        assert_answer("module part", &|version| {
+            format!("{:?}", version.declarations.module_part(part.id()))
+        });
+
+        assert_answer("links", &|version| {
+            format!("{:?}", version.declarations.link_declarations(part.id()))
+        });
 
         assert_answer("module of a part", &|version| {
             format!("{:?}", version.symbols.module_for_part(part.id()).map(|module| module.id()))
@@ -154,7 +176,10 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
         assert_answer("module of a path", &|version| {
             let owner: ModuleOwnerId = module.owner();
 
-            format!("{:?}", version.symbols.module_by_path(owner, module.path()).map(|module| module.id()))
+            format!(
+                "{:?}",
+                version.symbols.module_by_path(owner, module.path()).map(|module| module.id())
+            )
         });
     }
 
@@ -163,7 +188,11 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
     assert_answer("structs", &|version| format!("{:?}", version.symbols.structures()));
     assert_answer("receivers", &|version| format!("{:?}", version.symbols.receiver_parameters()));
 
-    let symbols = previous.symbol_ids().into_iter().chain(current.symbol_ids()).collect::<BTreeSet<_>>();
+    let symbols = previous
+        .symbol_ids()
+        .into_iter()
+        .chain(current.symbol_ids())
+        .collect::<BTreeSet<_>>();
 
     let names = symbols
         .iter()
@@ -172,14 +201,24 @@ fn assert_differences_are_announced(previous: &Version, current: &Version) {
         .collect::<BTreeSet<_>>();
 
     for symbol in symbols {
-        assert_answer("children", &|version| format!("{:?}", version.symbols.declaration_children(symbol)));
+        assert_answer("children", &|version| {
+            format!("{:?}", version.symbols.declaration_children(symbol))
+        });
+
         assert_answer("members", &|version| format!("{:?}", version.symbols.members(symbol)));
         assert_answer("name", &|version| format!("{:?}", version.symbols.member_name(symbol)));
         assert_answer("entry", &|version| format!("{:?}", version.symbols.member_entry(symbol)));
         assert_answer("key", &|version| format!("{:?}", version.symbols.symbol_key(symbol)));
-        assert_answer("anchor", &|version| format!("{:?}", version.symbols.declaration_syntax_anchor(symbol)));
+
+        assert_answer("anchor", &|version| {
+            format!("{:?}", version.symbols.declaration_syntax_anchor(symbol))
+        });
+
         assert_answer("owner", &|version| format!("{:?}", version.symbols.containing_symbol(symbol)));
-        assert_answer("recovery", &|version| format!("{:?}", version.symbols.symbol_is_recovered(symbol)));
+
+        assert_answer("recovery", &|version| {
+            format!("{:?}", version.symbols.symbol_is_recovered(symbol))
+        });
 
         for name in &names {
             assert_answer(name, &|version| format!("{:?}", version.symbols.lookup_member(symbol, name)));

@@ -373,7 +373,13 @@ func labels(pos square: &app.shapes.Square) -> i32
     slots: &[
         Slot {
             name: "gate",
-            texts: &["", "@target(false)\n", "@test\n", "@target(true)\n", "@target(absent)\n"],
+            texts: &[
+                "",
+                "@target(false)\n",
+                "@test\n",
+                "@target(true)\n",
+                "@target(absent)\n",
+            ],
         },
         Slot {
             name: "module",
@@ -381,7 +387,12 @@ func labels(pos square: &app.shapes.Square) -> i32
         },
         Slot {
             name: "link",
-            texts: &["", "export app.users.first;", "using app.choices;", "export app.choices.Reply;"],
+            texts: &[
+                "",
+                "export app.users.first;",
+                "using app.choices;",
+                "export app.choices.Reply;",
+            ],
         },
         Slot {
             name: "functions",
@@ -408,7 +419,12 @@ func labels(pos square: &app.shapes.Square) -> i32
         },
         Slot {
             name: "call",
-            texts: &["square.label()", "square.size()", "square.rank()", "app.shapes.one()"],
+            texts: &[
+                "square.label()",
+                "square.size()",
+                "square.rank()",
+                "app.shapes.one()",
+            ],
         },
     ],
 };

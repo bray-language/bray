@@ -137,7 +137,11 @@ mod tests {
         let fresh = regions(&[1, 2, 3], None);
         let continued = regions(&[1, 5, 2, 4, 3], Some(&fresh));
 
-        assert_eq!(continued.numbers().map(|number| number % 2).collect::<Vec<_>>(), [1, 1, 0, 0, 1]);
+        assert_eq!(
+            continued.numbers().map(|number| number % 2).collect::<Vec<_>>(),
+            [1, 1, 0, 0, 1]
+        );
+
         assert_eq!(continued.bodies().count(), 3);
         assert!(fresh.numbers().all(|number| continued.tokens(number).is_some()));
     }

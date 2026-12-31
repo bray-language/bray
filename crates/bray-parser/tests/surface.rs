@@ -181,7 +181,11 @@ fn a_removed_declaration_moves_no_other() {
 #[test]
 fn a_new_or_removed_declaration_changes_what_is_around_it() {
     let source = parse(SOURCE);
-    let edited = continue_source(&source, &SOURCE.replace("func length(self)", "func area(self) {}\n    func length(self)"));
+
+    let edited = continue_source(
+        &source,
+        &SOURCE.replace("func length(self)", "func area(self) {}\n    func length(self)"),
+    );
 
     let (_, start, end, _) = nodes(&source)
         .into_iter()
@@ -289,7 +293,10 @@ fn assert_same_surface(before: &str, after: &str, expected: bool) {
 
     let source = parse(SOURCE);
 
-    assert_eq!(continue_source(&source, &edited).changed_regions(&source).keeps_surface(), expected);
+    assert_eq!(
+        continue_source(&source, &edited).changed_regions(&source).keeps_surface(),
+        expected
+    );
 }
 
 /// Returns the places of the changed bodies among all bodies of [`SOURCE`].

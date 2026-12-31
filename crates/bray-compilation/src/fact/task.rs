@@ -97,7 +97,10 @@ impl RecordedDependencies {
     }
 
     pub(crate) fn of_fact(fact: FactNumber) -> Self {
-        Self { facts: DependencyList(vec![fact]), ..Self::default() }
+        Self {
+            facts: DependencyList(vec![fact]),
+            ..Self::default()
+        }
     }
 
     pub(crate) fn frozen_facts(&self) -> impl Iterator<Item = &'static CompilationFactKey> {
@@ -148,7 +151,13 @@ pub(crate) struct DependencyList<T>(Vec<T>);
 impl<T: Copy + Ord> DependencyList<T> {
     fn record(&mut self, dependency: T) {
         // Mostly it has just asked for them.
-        if self.0.iter().rev().take(RECENT_DEPENDENCIES).any(|recent| *recent == dependency) {
+        if self
+            .0
+            .iter()
+            .rev()
+            .take(RECENT_DEPENDENCIES)
+            .any(|recent| *recent == dependency)
+        {
             return;
         }
 

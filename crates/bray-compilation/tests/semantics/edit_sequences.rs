@@ -92,9 +92,14 @@ fn diagnostics_with_text_places(compilation: &Compilation) -> Vec<String> {
                 diagnostic.notes(),
             );
 
-            (0..).zip(compilation.declaration_table().declarations()).fold(text, |text, (place, declaration)| {
-                text.replace(&format!("declaration: {} }}", declaration.id().raw()), &format!("declaration: #{place} }}"))
-            })
+            (0..)
+                .zip(compilation.declaration_table().declarations())
+                .fold(text, |text, (place, declaration)| {
+                    text.replace(
+                        &format!("declaration: {} }}", declaration.id().raw()),
+                        &format!("declaration: #{place} }}"),
+                    )
+                })
         })
         .collect()
 }

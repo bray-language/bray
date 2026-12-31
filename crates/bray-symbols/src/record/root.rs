@@ -191,10 +191,7 @@ impl ModuleSymbol {
             declarations: input.declarations,
             module_parts: input.module_parts,
             is_recovered: input.is_recovered,
-            relationships: ObservedPart::new(
-                ModuleRelationships::default(),
-                members_piece(input.id.symbol_id()),
-            ),
+            relationships: ObservedPart::new(ModuleRelationships::default(), members_piece(input.id.symbol_id())),
         }
     }
 

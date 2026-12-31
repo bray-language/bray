@@ -5,9 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::RepresentationTypes;
 use bray_codegen::CodegenConfiguration;
-use bray_declarations::{
-    DeclarationChunkResult, SyntaxAnchor, discover_source_unit_declarations,
-};
+use bray_declarations::{DeclarationChunkResult, SyntaxAnchor, discover_source_unit_declarations};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceId, SourceInput, SourceLoadError, SourceSnapshot, SourceStore};
@@ -338,6 +336,7 @@ impl Compilation {
         }
 
         let index = source_id.to_index().expect("a loaded source has an index");
+
         let (first, last) = (anchor.full_range().start().region(), anchor.full_range().end().region());
 
         self.state.fact_runtime.record_syntax(source_id, first, last);

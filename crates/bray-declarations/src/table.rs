@@ -105,6 +105,7 @@ impl DeclarationTable {
             |left, right| left == right,
             |changes, container| {
                 let id = container.id();
+
                 let has_same_head = previous
                     .find_container(id)
                     .zip(self.find_container(id))
@@ -130,6 +131,7 @@ impl DeclarationTable {
             |left, right| left == right,
             |changes, part| {
                 let id = part.id();
+
                 let has_same_head = previous
                     .find_module_part(id)
                     .zip(self.find_module_part(id))
@@ -159,7 +161,11 @@ impl DeclarationTable {
         let count = declarations.len();
 
         // A table that has more declarations than that is still complete. Its symbol graph reports the error.
-        let bits = if count < 1 << DeclarationId::BITS { DeclarationId::BITS } else { u32::BITS - 1 };
+        let bits = if count < 1 << DeclarationId::BITS {
+            DeclarationId::BITS
+        } else {
+            u32::BITS - 1
+        };
 
         let key = |kind: DeclarationKind, syntax: SyntaxAnchor| (kind, syntax.source_id(), syntax.full_range().start());
 
@@ -227,8 +233,7 @@ impl DeclarationTable {
 
     /// Returns a declaration record by ID.
     pub fn declaration(&self, id: DeclarationId) -> Option<&DeclarationRecord> {
-        self.reader
-            .read(|| TablePiece::new(TablePieceKind::Declaration, id.raw()));
+        self.reader.read(|| TablePiece::new(TablePieceKind::Declaration, id.raw()));
 
         self.declarations.get(self.numbers.position(id.raw())?)
     }
@@ -285,8 +290,7 @@ impl DeclarationTable {
 
     /// Returns the module container ID for a syntactic module path.
     pub fn module_container_id(&self, path: &ModulePath) -> Option<ContainerId> {
-        self.reader
-            .read(|| TablePiece::of_key(TablePieceKind::ModuleContainer, path));
+        self.reader.read(|| TablePiece::of_key(TablePieceKind::ModuleContainer, path));
 
         self.module_index.get(path).copied()
     }
@@ -390,7 +394,11 @@ mod tests {
                 .iter()
                 .copied()
                 .filter(|id| {
-                    table.declaration(*id).expect("fixture `declaration` call must succeed").kind().is_link()
+                    table
+                        .declaration(*id)
+                        .expect("fixture `declaration` call must succeed")
+                        .kind()
+                        .is_link()
                 })
                 .collect::<Vec<_>>();
 
@@ -503,7 +511,10 @@ mod tests {
             table.module_index,
         );
 
-        assert_eq!(table.link_declarations(table.module_parts()[0].id()), Some(candidates.as_slice()));
+        assert_eq!(
+            table.link_declarations(table.module_parts()[0].id()),
+            Some(candidates.as_slice())
+        );
     }
 
     #[test]

@@ -21,10 +21,7 @@ impl SpacedNumbers {
     pub fn new(count: usize, bits: u32) -> Self {
         let distance_bits = Self::distance_bits(count, bits);
 
-        let numbers = (1..)
-            .take(count)
-            .map(|place: u32| place << distance_bits)
-            .collect();
+        let numbers = (1..).take(count).map(|place: u32| place << distance_bits).collect();
 
         Self { numbers, distance_bits }
     }
@@ -140,7 +137,9 @@ fn fill_gaps(numbers: &mut [Option<u32>], end: u32) {
                 .checked_sub(1)
                 .map_or(0, |index| numbers[index].expect("places before a gap have a number"));
 
-            let high = numbers.get(range.end).map_or(end, |number| number.expect("a gap ends at a number"));
+            let high = numbers
+                .get(range.end)
+                .map_or(end, |number| number.expect("a gap ends at a number"));
 
             let room = u64::from(high - low - 1);
             let count = range.len() as u64;

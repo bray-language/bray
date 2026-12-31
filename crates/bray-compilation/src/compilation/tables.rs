@@ -59,11 +59,9 @@ impl Compilation {
 
     /// Returns enabled source declarations for the selected product and target.
     pub fn product_source_graph(&self) -> Result<&ProductSourceGraph, FactQueryError> {
-        self.fallible_table_query(
-            CompilationFactKey::ProductSourceGraph,
-            &self.state.product_source_graph,
-            || self.build_product_source_graph(None),
-        )
+        self.fallible_table_query(CompilationFactKey::ProductSourceGraph, &self.state.product_source_graph, || {
+            self.build_product_source_graph(None)
+        })
     }
 
     /// Makes the current evaluation depend on every declaration and symbol of the product, for a result that comes from
@@ -207,11 +205,9 @@ impl Compilation {
             let before = before.as_ref().ok();
 
             let current = self
-                .fallible_table_query(
-                    CompilationFactKey::ProductSourceGraph,
-                    &self.state.product_source_graph,
-                    || self.build_product_source_graph(before),
-                )
+                .fallible_table_query(CompilationFactKey::ProductSourceGraph, &self.state.product_source_graph, || {
+                    self.build_product_source_graph(before)
+                })
                 .ok();
 
             let is_comparable = current.zip(before).is_some_and(|(current, before)| {

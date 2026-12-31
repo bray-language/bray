@@ -218,11 +218,7 @@ impl RelationshipIndex {
         children.push(id);
 
         if let Ok(ordinal) = ordinal {
-            let current = self
-                .symbols
-                .entry(id.symbol_id())
-                .owner
-                .get_or_insert((owner, ordinal));
+            let current = self.symbols.entry(id.symbol_id()).owner.get_or_insert((owner, ordinal));
 
             if owner < current.0 {
                 *current = (owner, ordinal);
@@ -756,11 +752,11 @@ impl BuildRelationships<UnionPayloadFieldSymbolId> for UnionPayloadFieldRelation
 
 #[cfg(test)]
 mod tests {
-    use crate::collection::SymbolPositions;
     use super::{
         CallableParameterRelationships, GenericParameterRelationships, RelationshipIndex,
         ordinal_within_generic_parameters, ordinal_within_kind, owner_and_ordinal,
     };
+    use crate::collection::SymbolPositions;
     use crate::{
         AnySymbolId, CallableParameterSymbolId, FunctionSymbolId, GenericConstParameterSymbolId,
         GenericTypeParameterSymbolId, SymbolId,

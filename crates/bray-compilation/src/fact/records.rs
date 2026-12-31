@@ -220,10 +220,7 @@ impl FactRecords {
         changed: ChangedTables<'_>,
         is_survivor: impl Fn(&CompilationFactKey) -> bool,
     ) -> BTreeSet<CompilationFactKey> {
-        let invalidated = self.drop_outdated(
-            |record| changed.affect(record) && is_survivor(&record.key),
-            |_| false,
-        );
+        let invalidated = self.drop_outdated(|record| changed.affect(record) && is_survivor(&record.key), |_| false);
 
         // The tables come from nothing that reads them.
         assert!(

@@ -49,10 +49,17 @@ impl SourceUnitSyntax {
     /// quote it. So whatever a reader takes from an unchanged region is the same in both.
     pub fn changed_regions(&self, previous: &Self) -> ChangedRegions {
         let (previous, current) = (RegionContents::of(previous), RegionContents::of(self));
+
         let (mut left, mut right) = (previous.iter().peekable(), current.iter().peekable());
+
         let mut changed = ChangedRegions::default();
 
-        while let Some(number) = [left.peek(), right.peek()].into_iter().flatten().map(|(number, _)| *number).min() {
+        while let Some(number) = [left.peek(), right.peek()]
+            .into_iter()
+            .flatten()
+            .map(|(number, _)| *number)
+            .min()
+        {
             let left = left.next_if(|(candidate, _)| *candidate == number);
             let right = right.next_if(|(candidate, _)| *candidate == number);
 
@@ -117,6 +124,7 @@ impl<'syntax> RegionContents<'syntax> {
                 }
                 Some(GreenElement::Token(token)) => {
                     let (number, _) = current.expect("every token has a region");
+
                     let mut number = number;
                     let starts_region = current.is_some_and(|(_, end)| token_index == end);
 
