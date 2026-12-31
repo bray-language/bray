@@ -56,7 +56,6 @@ fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
         include_str!("../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/buffer.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/function.bray"),
-        include_str!("../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../standard-library/std/src/order/ordering.bray"),
         include_str!("../../../../../../standard-library/std/src/order/sequence.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
@@ -67,12 +66,11 @@ fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
         r#"module app;
 
 using std.collection;
-using std.bytes;
 using std.memory;
 
 struct Probe
 {
-    bytes: std.bytes.Buffer;
+    bytes: std.collection.List<u8>;
 }
 
 func main(pos stopped: Result<unit, i32>) -> Result<unit, i32>
@@ -83,7 +81,7 @@ func main(pos stopped: Result<unit, i32>) -> Result<unit, i32>
 
         values.push(
             {
-                bytes = std.bytes.Buffer.from(&bytes[..]),
+                bytes = std.collection.List<u8>.from(&bytes[..]),
             }
         );
 

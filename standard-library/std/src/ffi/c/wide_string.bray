@@ -1,7 +1,6 @@
 @target(target.c.WCHAR == "u16" || target.c.WCHAR == "i32")
 trusted module std.ffi.c;
 
-using std.bytes;
 using std.character;
 using std.clone;
 using std.collection;
@@ -143,7 +142,7 @@ internal func wide_unit_is_nul(pos value: &WideChar) -> bool
 }
 
 trusted internal func append_wide_decoded_scalar(
-    pos bytes: &mut std.bytes.Buffer,
+    pos bytes: &mut std.collection.List<u8>,
     scalar: u32,
 ) -> Result<unit, StringError>
 {
@@ -155,12 +154,12 @@ trusted internal func append_wide_decoded_scalar(
 
     let encoding: std.character.Utf8Encoding = character.to_utf8();
 
-    bytes.append(encoding.as_slice());
+    bytes.append_bytes(encoding.as_slice());
 
     return Ok(unit);
 }
 
-internal func decoded_wide_string(pos bytes: &std.bytes.Buffer) -> Result<string, StringError>
+internal func decoded_wide_string(pos bytes: &std.collection.List<u8>) -> Result<string, StringError>
 {
     match string.from_utf8(bytes.as_slice())
     {

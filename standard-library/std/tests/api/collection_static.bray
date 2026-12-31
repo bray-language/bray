@@ -19,7 +19,9 @@ static INDEX: std.sync.Mutex<Index> = std.sync.Mutex<Index>(
     }
 );
 
-static BYTES: std.sync.Mutex<std.bytes.Buffer> = std.sync.Mutex<std.bytes.Buffer>(std.bytes.Buffer());
+static BYTES: std.sync.Mutex<std.collection.List<u8>> = std.sync.Mutex<std.collection.List<u8>>(
+    std.collection.List<u8>()
+);
 
 static NO_VALUES: std.collection.List<u32> = std.collection.List<u32>();
 
@@ -74,8 +76,8 @@ func threads_fill_collections_that_start_empty_in_a_static() -> Result<unit, std
 @test
 func a_static_buffer_allocates_on_its_first_insertion()
 {
-    let mut guard: std.sync.MutexGuard<std.bytes.Buffer> = BYTES.lock();
-    let bytes: &mut std.bytes.Buffer = guard.get_mut();
+    let mut guard: std.sync.MutexGuard<std.collection.List<u8>> = BYTES.lock();
+    let bytes: &mut std.collection.List<u8> = guard.get_mut();
 
     std.testing.assert_equal(&bytes.capacity(), &0);
 

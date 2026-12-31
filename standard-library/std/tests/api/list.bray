@@ -139,3 +139,57 @@ func an_append_continues_when_the_reserved_room_is_full()
         assert(values[count + 1..2 * count + 1] == source[..count]);
     }
 }
+
+func assert_numbers<const N: usize>(pos values: &std.collection.List<usize>, pos expected: [usize; N])
+{
+    assert_holds(values, &expected[..]);
+}
+
+@test
+func a_list_repeats_a_value_when_it_grows()
+{
+    let mut values: std.collection.List<usize> = numbered(count = 2);
+
+    values.append(7, count = 0);
+    assert_numbers(&values, [0, 1]);
+
+    values.append(7, count = 3);
+    assert_numbers(&values, [0, 1, 7, 7, 7]);
+
+    values.resize(new_length = 40, fill = 9);
+    std.testing.assert_equal(&values.length(), &40);
+    assert(values[4] == 7 && values[5] == 9 && values[39] == 9);
+
+    values.resize(new_length = 3, fill = 9);
+    assert_numbers(&values, [0, 1, 7]);
+
+    values.resize(new_length = 3, fill = 9);
+    assert_numbers(&values, [0, 1, 7]);
+}
+
+@test
+func repeating_a_value_more_often_than_memory_allows_panics()
+{
+    let mut values: std.collection.List<usize> = numbered(count = 2);
+
+    let result: Result<unit, PanicReport> = catch
+    {
+        values.append(7, count = usize.MAX);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(result);
+
+    assert_numbers(&values, [0, 1]);
+}
+
+@test
+func a_list_made_from_other_elements_has_no_extra_room()
+{
+    let numbers: [usize; 5] = [1, 2, 3, 4, 5];
+
+    std.testing.assert_equal(&std.collection.List<usize>.from(&numbers[..]).capacity(), &5);
+    std.testing.assert_equal(&std.collection.List<usize>.from(numbers).capacity(), &5);
+    std.testing.assert_equal(&std.collection.List<usize>.from(&numbers[..0]).capacity(), &0);
+}

@@ -237,7 +237,7 @@ internal func segment_is_dot_dot(pos bytes: &[u8], start: usize, end: usize) -> 
 }
 
 internal func append_segment(
-    pos output: &mut std.bytes.Buffer,
+    pos output: &mut std.collection.List<u8>,
     pos source: &[u8],
     current_length: usize,
     start: usize,
@@ -252,7 +252,7 @@ internal func append_segment(
         next_length += native_unit_bytes();
     }
 
-    output.append(&source[start..end]);
+    output.append_bytes(&source[start..end]);
 
     return next_length + end - start;
 }

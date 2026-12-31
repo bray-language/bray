@@ -595,7 +595,7 @@ impl PartsFormat = Parts(std.format.Format<Destination>)
 
 func repeated(pos byte: u8, count: usize) -> string
 {
-    let mut bytes = std.bytes.Buffer();
+    let mut bytes = std.collection.List<u8>();
 
     bytes.append(byte, count = count);
 

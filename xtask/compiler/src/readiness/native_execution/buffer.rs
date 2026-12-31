@@ -9,21 +9,9 @@ use bray_tooling::{load_llvm_compilation, source_inputs_from_file_arguments};
 use super::core::{NativeAuditTarget, execute_product};
 use super::fixtures::{PRODUCT_NAME, STANDARD_CHARACTER_SOURCE, STANDARD_MEMORY_SOURCE, STANDARD_STRING_SOURCE};
 
-const STANDARD_BUFFER_FIXTURES: &[&str] = &[
-    "xtask/fixtures/native-execution/standard-raw-buffer.bray",
-    "xtask/fixtures/native-execution/standard-buffer.bray",
-    "xtask/fixtures/native-execution/standard-buffer-reserve.bray",
-    "xtask/fixtures/native-execution/standard-buffer-from-slice.bray",
-    "xtask/fixtures/native-execution/standard-buffer-push.bray",
-    "xtask/fixtures/native-execution/standard-buffer-append.bray",
-    "xtask/fixtures/native-execution/standard-buffer-resize.bray",
-    "xtask/fixtures/native-execution/standard-buffer-truncate.bray",
-    "xtask/fixtures/native-execution/standard-buffer-clear.bray",
-    "xtask/fixtures/native-execution/standard-buffer-pop.bray",
-];
+const STANDARD_RAW_BUFFER_FIXTURE: &str = "xtask/fixtures/native-execution/standard-raw-buffer.bray";
 const STANDARD_ROOT_SOURCE: &str = "standard-library/std/src/std.bray";
 const STANDARD_BYTES_ROOT_SOURCE: &str = "standard-library/std/src/bytes.bray";
-const STANDARD_BYTES_SOURCE: &str = "standard-library/std/src/bytes/buffer.bray";
 const STANDARD_BYTES_COMPARISON_SOURCE: &str = "standard-library/std/src/bytes/comparison.bray";
 const STANDARD_NUMERIC_LIMITS_SOURCE: &str = "standard-library/std/src/numeric/limits.bray";
 const STANDARD_FORMAT_ROOT_SOURCE: &str = "standard-library/std/src/format.bray";
@@ -40,7 +28,19 @@ const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_ROOT_SOURCE,
     STANDARD_MEMORY_SOURCE,
     STANDARD_BYTES_ROOT_SOURCE,
-    STANDARD_BYTES_SOURCE,
+    "standard-library/std/src/memory/byte_buffer.bray",
+    "standard-library/std/src/memory/slot_buffer.bray",
+    "standard-library/std/src/collection.bray",
+    "standard-library/std/src/collection/byte_list.bray",
+    "standard-library/std/src/collection/list.bray",
+    "standard-library/std/src/collection/slice.bray",
+    "standard-library/std/src/order.bray",
+    "standard-library/std/src/order/ordering.bray",
+    "standard-library/std/src/order/sequence.bray",
+    "standard-library/std/src/order/slice.bray",
+    "standard-library/std/src/order/places/short_parts.bray",
+    "standard-library/std/src/order/places/sorting.bray",
+    "standard-library/std/src/order/places/splitting.bray",
     STANDARD_STRING_SOURCE,
     STANDARD_CHARACTER_SOURCE,
     STANDARD_NUMERIC_LIMITS_SOURCE,
@@ -60,7 +60,6 @@ const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
 ];
 const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
     STANDARD_BYTES_ROOT_SOURCE,
-    STANDARD_BYTES_SOURCE,
     STANDARD_BYTES_COMPARISON_SOURCE,
     "standard-library/std/src/runtime/text.bray",
     "standard-library/std/src/runtime/character/scalar_value.bray",
@@ -68,27 +67,11 @@ const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
 ];
 
 pub(super) fn audit_standard_buffer(native: NativeAuditTarget<'_>) -> Result<(), String> {
-    for fixture in STANDARD_BUFFER_FIXTURES {
-        let fixtures = [
-            STANDARD_ROOT_SOURCE,
-            STANDARD_MEMORY_SOURCE,
-            STANDARD_BYTES_ROOT_SOURCE,
-            STANDARD_BYTES_SOURCE,
-            STANDARD_BYTES_COMPARISON_SOURCE,
-            fixture,
-        ];
+    let output = BuiltFixture::build_standard_library("bray-native-standard-buffer-", native.target, |output| {
+        build_standard_library_fixtures(native, output, &[STANDARD_RAW_BUFFER_FIXTURE])
+    })?;
 
-        let output = BuiltFixture::build_standard_library("bray-native-standard-buffer-", native.target, |output| {
-            build_standard_library_fixtures(native, output, &fixtures)
-        })
-        .map_err(|error| format!("{fixture}: {error}"))?;
-
-        let context = format!("executing standard byte-buffer fixture {fixture}");
-
-        execute_product(output.executable(), 0, &context)?;
-    }
-
-    Ok(())
+    execute_product(output.executable(), 0, "executing standard raw buffer fixture")
 }
 
 pub(super) fn audit_standard_format(native: NativeAuditTarget<'_>) -> Result<(), String> {

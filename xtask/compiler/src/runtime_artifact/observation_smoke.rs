@@ -227,7 +227,7 @@ fn smoke_test_generated_products(
 
     let memory_records = read_records(&memory_output)?;
 
-    // The buffer grows three times, and then a new buffer gets a copy of its bytes.
+    // The list grows three times, and then another list gets a copy of its bytes in one step.
     let expected_memory_records = [(1, 16), (1, 32), (1, 64), (1, 64), (2, 64)];
 
     if memory_records != expected_memory_records {

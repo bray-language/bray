@@ -28,7 +28,12 @@ pub(super) fn audit_api(
         // Runs first because of its long limit. Rosetta translates a program at its first start, which takes most of a
         // second.
         test_batch_plan("api-sequential", std::iter::empty::<&str>(), 1, Some(5000))?,
-        test_batch_plan("startup-byte-buffer", ["byte_buffer_mutation"], 1, Some(1000))?,
+        test_batch_plan(
+            "startup-byte-list",
+            ["a_list_of_bytes_changes_its_content_and_its_length"],
+            1,
+            Some(1000),
+        )?,
         test_batch_plan(
             "startup-output-lock",
             ["repeated_standard_output_locks_are_released"],
@@ -77,7 +82,9 @@ pub(in crate::standard_library) fn api_selection<'catalog>(
         "api-sequential" | "api-parallel" => {
             return Ok(catalog.identities().iter().map(String::as_str).collect());
         }
-        "startup-byte-buffer" | "no-build" => &["bray.standard_library_tests.bytes.byte_buffer_mutation"],
+        "startup-byte-list" | "no-build" => {
+            &["bray.standard_library_tests.bytes.a_list_of_bytes_changes_its_content_and_its_length"]
+        }
         "startup-output-lock" => &["bray.standard_library_tests.lifecycle.repeated_standard_output_locks_are_released"],
         "api-filtered" => &[
             "bray.standard_library_tests.io_async.asynchronous_standard_output_is_captured",
@@ -108,7 +115,7 @@ fn audit_no_build_rerun(
 ) -> Result<(), BuildError> {
     let request = test_batch_request([test_batch_plan(
         "no-build",
-        ["byte_buffer_mutation"],
+        ["a_list_of_bytes_changes_its_content_and_its_length"],
         1,
         Some(1000),
     )?])?;

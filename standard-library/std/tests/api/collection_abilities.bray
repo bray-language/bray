@@ -11,14 +11,14 @@ internal func assert_text<Value>(
     pos expected: string,
     width: usize = 0
 ) -> Result<unit, std.memory.MemoryLayoutError>
-    with(Value: std.format.Format<std.format.ByteSink>)
+    with(Value: std.format.Format<std.collection.List<u8>>)
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink();
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>();
     let options: std.format.Options = std.format.Options(width = width);
 
     try sink.write_value(value, options = options);
 
-    std.testing.assert_equal(sink.as_bytes(), expected.as_bytes());
+    std.testing.assert_equal(sink.as_slice(), expected.as_bytes());
 
     return Ok(unit);
 }

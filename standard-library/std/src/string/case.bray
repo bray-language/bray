@@ -1,6 +1,7 @@
 module std.string;
 
 using std.bytes;
+using std.collection;
 using internal std.character;
 using internal std.runtime.character;
 using internal std.runtime.text;
@@ -28,7 +29,7 @@ impl TextSlice
     func to_lowercase() -> string
     {
         let bytes: &[u8] = self.bytes;
-        let mut result: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+        let mut result: std.collection.List<u8> = std.collection.List<u8>.with_capacity(bytes.length());
         let mut rest: Characters = self.characters();
 
         loop
@@ -44,7 +45,7 @@ impl TextSlice
                     // A capital sigma has another small form at the end of a word.
                     if character == 'Σ' && ends_word(bytes, from = start, next = rest.offset)
                     {
-                        result.append('ς'.to_utf8().as_slice());
+                        result.append_bytes('ς'.to_utf8().as_slice());
                     }
                     else
                     {
@@ -60,7 +61,7 @@ impl TextSlice
     func to_uppercase() -> string
     {
         let bytes: &[u8] = self.bytes;
-        let mut result: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+        let mut result: std.collection.List<u8> = std.collection.List<u8>.with_capacity(bytes.length());
         let mut rest: Characters = self.characters();
 
         loop
@@ -78,7 +79,12 @@ impl TextSlice
 
 /// Appends the ASCII characters that begin at `from`, with all capital or all small letters in the other case. Returns
 /// where they end.
-internal func append_ascii(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8], from: usize, capital: bool) -> usize
+internal func append_ascii(
+    pos buffer: &mut std.collection.List<u8>,
+    pos bytes: &[u8],
+    from: usize,
+    capital: bool
+) -> usize
 {
     let end: usize = internal std.runtime.text.ascii_end(bytes, from = from);
 
@@ -93,7 +99,7 @@ internal func append_ascii(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8], 
 
     let start: usize = buffer.length();
 
-    buffer.append(&bytes[from..end]);
+    buffer.append_bytes(&bytes[from..end]);
 
     for byte in &mut buffer[start..]
     {
@@ -117,7 +123,7 @@ internal func append_ascii(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8], 
 }
 
 /// Appends up to three characters. Zeros follow the last one.
-internal func append_characters(pos buffer: &mut std.bytes.Buffer, pos scalars: [u32; 3])
+internal func append_characters(pos buffer: &mut std.collection.List<u8>, pos scalars: [u32; 3])
 {
     for index in 0 as usize..3
     {
@@ -128,7 +134,7 @@ internal func append_characters(pos buffer: &mut std.bytes.Buffer, pos scalars: 
 
         match char.from_code_point(scalars[index])
         {
-            case ?character { buffer.append(character.to_utf8().as_slice()); }
+            case ?character { buffer.append_bytes(character.to_utf8().as_slice()); }
             case none { panic("the case tables hold only characters"); }
         }
     }

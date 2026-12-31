@@ -1,6 +1,7 @@
 internal module bray.runtime.test_host.command;
 
 using std.bytes;
+using std.collection;
 using internal bray.runtime.test_host.reader;
 
 /// The longest message in either direction.
@@ -24,7 +25,7 @@ internal union Capture
 /// What the runner asks this process to do. One process runs one test.
 internal struct Command
 {
-    payload: std.bytes.Buffer;
+    payload: std.collection.List<u8>;
     entry: u32;
     timeout: u64?;
     capture: Capture;
@@ -43,7 +44,9 @@ internal struct Command
     }
 }
 
-internal func decode_command(pos payload: std.bytes.Buffer) -> Result<Command, bray.runtime.test_host.reader.Reader>
+internal func decode_command(
+    pos payload: std.collection.List<u8>
+) -> Result<Command, bray.runtime.test_host.reader.Reader>
 {
     let mut reader = bray.runtime.test_host.reader.reader();
     let bytes = payload.as_slice();

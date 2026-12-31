@@ -1,5 +1,6 @@
 trusted module std.format;
 
+using std.collection;
 using std.memory;
 
 // The audit compiles only the parts of this module that contain no trusted declaration.
@@ -35,7 +36,7 @@ func matches_text_at(pos bytes: &[u8], pos expected: &string, offset: usize) -> 
 
 func main()
 {
-    let mut sink: ByteSink = ByteSink(capacity = 81);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(81);
     let separator: string = "|";
     let greeting: string = "Hello, world!";
     let truth: bool = true;
@@ -182,7 +183,7 @@ func main()
 
     try sink.write_value(&escaped_character, options = escaped_character_options);
 
-    let formatted: &[u8] = sink.as_bytes();
+    let formatted: &[u8] = sink.as_slice();
 
     assert(formatted.length() == 81, "formatted length differs");
     assert(matches_text_at(formatted, offset = 0, expected = &"Hello, world!|"), "string formatting differs");

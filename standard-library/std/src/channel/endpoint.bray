@@ -2,6 +2,7 @@ trusted module std.channel;
 
 using core.memory;
 using std.channel.owner;
+using std.collection;
 using std.task;
 
 /// The end of a channel that sends messages. Every sender of a channel can belong to another task or thread.

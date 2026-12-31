@@ -4,6 +4,7 @@ using core.atomic;
 using core.memory;
 using std.bytes;
 using std.channel;
+using std.collection;
 using std.io;
 using std.memory;
 using std.run;
@@ -561,7 +562,7 @@ func write_blocks()
 func failure_message_over_the_bound()
 {
     // The bound is 1048576 bytes.
-    let mut text = std.bytes.Buffer();
+    let mut text = std.collection.List<u8>();
 
     let letter: u8 = 120;
 

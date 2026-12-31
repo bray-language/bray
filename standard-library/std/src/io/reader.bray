@@ -1,6 +1,6 @@
 trusted module std.io;
 
-using std.bytes;
+using std.collection;
 using std.memory;
 
 /// Gives bytes one part after the other, such as a file does.
@@ -19,7 +19,7 @@ trait Reader
     ///
     /// They are in memory at once, so an endless input uses up all of it. An error loses the bytes that were read
     /// before it, and `transferred` is their number.
-    mut func read_all() -> Result<std.bytes.Buffer, IoError>
+    mut func read_all() -> Result<std.collection.List<u8>, IoError>
     {
         return read_rest<Self>(&mut self, expected = 0);
     }
@@ -98,13 +98,13 @@ trait AsyncReader
 
     /// Returns all bytes up to the end of the input, as `read_all` does. A cancellation loses the bytes that were
     /// read before.
-    mut async func read_all_async() -> Result<std.bytes.Buffer, IoError>
+    mut async func read_all_async() -> Result<std.collection.List<u8>, IoError>
     {
-        let mut content: std.bytes.Buffer = std.bytes.Buffer();
+        let mut content: std.collection.List<u8> = std.collection.List<u8>();
         let mut filled: usize = 0;
 
         // Some files of the system return their content only to the first read, so that read is never small.
-        content.resize(new_length = BUFFER_CAPACITY);
+        content.resize(new_length = BUFFER_CAPACITY, fill = 0);
 
         loop
         {
@@ -129,22 +129,22 @@ trait AsyncReader
 
             if filled == content.length()
             {
-                content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY);
+                content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY, fill = 0);
             }
         }
     }
 }
 
 /// Reads everything that is left. `expected` is a guess of its length and only saves work.
-internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Result<std.bytes.Buffer, IoError>
+internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Result<std.collection.List<u8>, IoError>
     with(Source: Reader)
 {
-    let mut content: std.bytes.Buffer = std.bytes.Buffer();
+    let mut content: std.collection.List<u8> = std.collection.List<u8>();
     let mut filled: usize = 0;
 
     // Some files of the system return their content only to the first read, so that read is never small. One more byte
     // than expected shows the end without another growth.
-    content.resize(new_length = expected + BUFFER_CAPACITY);
+    content.resize(new_length = expected + BUFFER_CAPACITY, fill = 0);
 
     loop
     {
@@ -169,7 +169,7 @@ internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Res
 
         if filled == content.length()
         {
-            content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY);
+            content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY, fill = 0);
         }
     }
 }
@@ -254,7 +254,10 @@ internal func buffered_read_result<Source>(
 }
 
 /// Moves the staged bytes of the current line to `line`. Returns whether the line is complete.
-internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, line: &mut std.bytes.Buffer) -> bool
+internal func take_line_part<Source>(
+    pos reader: &mut BufferedReader<Source>,
+    line: &mut std.collection.List<u8>
+) -> bool
 {
     let staged: &[u8] = &reader.storage[reader.start..reader.length];
 
@@ -262,7 +265,7 @@ internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, li
     {
         case ?end
         {
-            line.append(&staged[..end]);
+            line.append_bytes(&staged[..end]);
             reader.start += end + 1;
 
             let bytes: &[u8] = line.as_slice();
@@ -277,7 +280,7 @@ internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, li
         }
         case none
         {
-            line.append(staged);
+            line.append_bytes(staged);
             reader.start = reader.length;
 
             return false;
@@ -376,10 +379,10 @@ impl BufferedReader<Source>
     /// Both `\n` and `\r\n` end a line. The last line doesn't need an ending. The whole line is in memory, so an input
     /// without line endings can use up all of it. An error loses the bytes of the line that were read before it, and
     /// `transferred` is their number.
-    mut func read_line() -> Result<std.bytes.Buffer?, IoError>
+    mut func read_line() -> Result<std.collection.List<u8>?, IoError>
         with(Source: Reader)
     {
-        let mut line: std.bytes.Buffer = std.bytes.Buffer();
+        let mut line: std.collection.List<u8> = std.collection.List<u8>();
 
         while !take_line_part(&mut self, line = &mut line)
         {
@@ -407,10 +410,10 @@ impl BufferedReader<Source>
 
     /// Returns the bytes of the next line without its line ending, as `read_line` does. A cancellation loses the
     /// bytes of the line that were read before.
-    mut async func read_line_async() -> Result<std.bytes.Buffer?, IoError>
+    mut async func read_line_async() -> Result<std.collection.List<u8>?, IoError>
         with(Source: AsyncReader)
     {
-        let mut line: std.bytes.Buffer = std.bytes.Buffer();
+        let mut line: std.collection.List<u8> = std.collection.List<u8>();
 
         while !take_line_part(&mut self, line = &mut line)
         {

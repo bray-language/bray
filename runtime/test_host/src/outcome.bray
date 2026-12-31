@@ -1,7 +1,7 @@
 internal module bray.runtime.test_host.outcome;
 
 using internal std.bytes;
-using std.bytes;
+using std.collection;
 using internal bray.runtime.test_host.command;
 
 // The numbers of the protocol's fields that a bound can name.
@@ -55,7 +55,7 @@ internal struct Excess
 /// false from then on.
 internal struct Encoding
 {
-    mut bytes: std.bytes.Buffer;
+    mut bytes: std.collection.List<u8>;
     mut complete: bool;
 
     mut func append(pos value: &[u8])
@@ -113,7 +113,7 @@ internal func encoding() -> Encoding
 {
     return
     {
-        bytes = std.bytes.Buffer(),
+        bytes = std.collection.List<u8>(),
         complete = true
     };
 }

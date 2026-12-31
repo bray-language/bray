@@ -222,6 +222,20 @@ pub(super) const MEMORY_SOURCES: [&str; 8] = [
     include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
 ];
 
+/// The list of the standard library with everything that its source needs.
+pub(super) const LIST_SOURCES: [&str; 10] = [
+    include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
+    include_str!("../../../../../../../standard-library/std/src/collection/slice.bray"),
+    include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/slice.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/places/short_parts.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/places/sorting.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/places/splitting.bray"),
+    include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+];
+
 /// The spin lock of the standard library, with a processor that no other thread wants.
 pub(super) const SPIN_LOCK_SOURCES: [&str; 7] = [
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),

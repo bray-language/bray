@@ -1,1 +1,1 @@
-trusted module std.bytes;
+module std.bytes;

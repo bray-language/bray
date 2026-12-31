@@ -1,6 +1,7 @@
 module bray.standard_library_tests.real_parsing;
 
 using std.bytes;
+using std.collection;
 using std.format;
 using std.numeric;
 using std.string;
@@ -175,15 +176,15 @@ func reads_back<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS:
     options: std.format.Options = std.format.Options(),
 ) -> bool
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 64);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(64);
 
-    _ = internal std.format.write_real_bits<std.format.ByteSink, FRACTION_BITS, EXPONENT_BITS, WORDS>(
+    _ = internal std.format.write_real_bits<std.collection.List<u8>, FRACTION_BITS, EXPONENT_BITS, WORDS>(
         &mut sink,
         bits = bits,
         options = &options
     );
 
-    let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(sink.as_bytes()));
+    let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(sink.as_slice()));
 
     return read_bits<FRACTION_BITS, EXPONENT_BITS, WORDS>(&text) == bits;
 }

@@ -3,12 +3,12 @@ trusted internal module bray.runtime.test_host.session;
 using core.atomic;
 using core.memory;
 using std.bytes;
+using std.collection;
 using std.fs;
 using std.memory;
 using std.path;
 using std.process;
 using std.sync;
-using internal std.bytes;
 using internal std.memory;
 using internal std.platform;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
@@ -300,7 +300,7 @@ trusted internal func record_report(
     lent(pointer);
 
     let primary = trusted std.memory.read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(pointer);
-    let mut message = std.bytes.Buffer();
+    let mut message = std.collection.List<u8>();
 
     if let ?callback = copy
     {
@@ -550,7 +550,7 @@ internal func read_command() -> bray.runtime.test_host.command.Command
         return reject(&b"test host rejected the runner's command: "[..], &TooLong, COMMAND_REJECTED);
     }
 
-    let mut payload = std.bytes.Buffer();
+    let mut payload = std.collection.List<u8>();
     let mut part: bytes<4096> = [0; 4096];
 
     while payload.length() < length

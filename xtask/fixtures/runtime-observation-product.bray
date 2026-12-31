@@ -1,11 +1,11 @@
 module runtime_observation_product;
 
-using std.bytes;
-using std.memory;
+using std.collection;
+using std.format;
 
 func main()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>();
     let mut index: usize = 0;
 
     while index < 64
@@ -14,7 +14,9 @@ func main()
         index += 1;
     }
 
-    let copied: std.bytes.Buffer = buffer.clone();
+    let mut copied: std.collection.List<u8> = std.collection.List<u8>.with_capacity(64);
+
+    _ = copied(std.format.Sink).write(buffer.as_slice());
 
     assert(copied.length() == 64);
 }
