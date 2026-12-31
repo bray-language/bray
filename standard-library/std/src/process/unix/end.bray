@@ -1,0 +1,58 @@
+@target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
+trusted module std.process;
+
+using std.memory;
+using internal std.os.unix;
+using internal std.platform;
+using internal std.task;
+
+/// Signals an event when a child has ended. This ends before anybody reaps the child, because the system can give its
+/// number to another process afterwards.
+internal struct ChildEnd
+{
+    registration: usize;
+    event: usize;
+
+    trusted destruct()
+    {
+        let status: u32 = internal std.task.withdraw_task_readiness(self.registration);
+
+        assert(status == 0, "the wait for a child process could not be withdrawn");
+    }
+}
+
+/// Returns `none` when the child has ended already.
+trusted internal func watch_child_end(pos child: u64) -> Result<ChildEnd?, std.platform.PlatformStatus>
+    requires(trusted child_handle_live(handle = child))
+{
+    let mut names: [usize; 3] = [0; 3];
+
+    let code: u32 = internal std.task.start_task_readiness(
+        child.truncate_to<usize>(),
+        kind = internal std.task.PROCESS_END,
+        names = std.memory.address_of_mut<usize>(&mut names[0]),
+    );
+
+    // macOS doesn't find a process that has ended, even if nobody has reaped it.
+    if code == std.os.unix.ESRCH.truncate_to<u32>()
+    {
+        return Ok(none);
+    }
+
+    if code != 0
+    {
+        return Error(internal std.platform.unix_error_status_from(code.truncate_to<i32>()));
+    }
+
+    return Ok(
+        {
+            registration = names[0],
+            event = names[1],
+        }
+    );
+}
+
+internal func child_end_event(pos end: &ChildEnd) -> usize
+{
+    return end.event;
+}

@@ -164,6 +164,12 @@
           "value": 98
         },
         {
+          "name": "SYS_PIDFD_OPEN",
+          "native": "SYS_pidfd_open",
+          "type": "isize",
+          "value": 434
+        },
+        {
           "name": "DIRECTORY_NAME_CAPACITY",
           "native": "sizeof(((struct dirent *)0)->d_name)",
           "type": "usize",

@@ -12,6 +12,8 @@ const AT_SYMLINK_NOFOLLOW: i32 = std.os.darwin.AT_SYMLINK_NOFOLLOW;
 
 const ENOENT: i32 = std.os.darwin.ENOENT;
 
+const ESRCH: i32 = std.os.darwin.ESRCH;
+
 const O_APPEND: i32 = std.os.darwin.O_APPEND;
 
 const O_CLOEXEC: i32 = std.os.darwin.O_CLOEXEC;

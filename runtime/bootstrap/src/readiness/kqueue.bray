@@ -56,8 +56,33 @@ trusted internal func close_queue(pos queue: usize, interrupt: usize)
     _ = trusted std.os.darwin.close(queue.truncate_to<i32>());
 }
 
-trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
+// Returns what the queue watches. It knows a process by its number.
+trusted internal func open_source(pos source: usize, kind: u32) -> Result<usize, u32>
 {
+    _ = kind;
+
+    return Ok(source);
+}
+
+trusted internal func close_source(pos handle: usize, kind: u32)
+{
+    _ = (handle, kind);
+}
+
+trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, registration: usize) -> Result<unit, u32>
+{
+    if kind == PROCESS
+    {
+        return change_filter(
+            queue,
+            identity = handle,
+            filter = std.os.darwin.EVFILT_PROC,
+            flags = WATCH,
+            filter_flags = std.os.darwin.NOTE_EXIT,
+            registration = registration
+        );
+    }
+
     try change_filter(
         queue,
         identity = handle,
@@ -87,8 +112,20 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, registration
     return second;
 }
 
-trusted internal func unwatch_handle(pos queue: usize, handle: usize)
+trusted internal func unwatch_handle(pos queue: usize, handle: usize, kind: u32)
 {
+    if kind == PROCESS
+    {
+        _ = change_filter(
+            queue,
+            identity = handle,
+            filter = std.os.darwin.EVFILT_PROC,
+            flags = std.os.darwin.EV_DELETE
+        );
+
+        return;
+    }
+
     for filter in [std.os.darwin.EVFILT_READ, std.os.darwin.EVFILT_WRITE]
     {
         _ = change_filter(queue, identity = handle, filter = filter, flags = std.os.darwin.EV_DELETE);
@@ -198,7 +235,7 @@ trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices:
             notices[taken] =
             {
                 registration = registration,
-                readable = event.filter == std.os.darwin.EVFILT_READ,
+                readable = event.filter == std.os.darwin.EVFILT_READ || event.filter == std.os.darwin.EVFILT_PROC,
                 writable = event.filter == std.os.darwin.EVFILT_WRITE
             };
 

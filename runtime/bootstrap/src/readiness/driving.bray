@@ -139,7 +139,7 @@ trusted internal func retire_place()
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if host.watched_sockets != 0
+        if host.watched_sources != 0
         {
             return;
         }

@@ -89,7 +89,7 @@ scope StandardTask at std.task {
         identity name start_task_readiness;
         implementation TaskReadinessRegistration;
 
-        surface { internal func start_task_readiness(pos handle: usize, pos names: DataPointer<usize>) -> u32; }
+        surface { internal func start_task_readiness(pos source: usize, kind: u32, names: DataPointer<usize>) -> u32; }
     }
 
     declaration StandardTaskReadinessWithdrawal {

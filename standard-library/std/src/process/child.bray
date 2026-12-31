@@ -9,6 +9,7 @@ using std.memory;
 using std.path;
 using internal std.platform;
 using std.run;
+using internal std.task;
 
 /// The count of the child that this program starts next.
 internal static NEXT_CHILD: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(1);
@@ -384,10 +385,22 @@ struct ChildProcess
         return terminate_child(&self, mode = 0);
     }
 
-    /// Waits until the process has ended, and returns how it ended.
+    /// Blocks the thread until the process has ended, and returns how it ended. First closes the pipes that
+    /// nobody took.
     mut func wait() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || Self.complete(value = &self))
     {
+        return wait_for_child(&mut self);
+    }
+
+    /// Suspends the task until the process has ended, and returns how it ended. First closes the pipes that
+    /// nobody took. Cancelling the task ends the wait at once. The process keeps running and stays with this owner,
+    /// which can wait again or end it.
+    mut async func wait_async() -> Result<ExitStatus, ChildError>
+        ensures(result matches Error(_) || Self.complete(value = &self))
+    {
+        try await suspend_until_child_ends(&mut self);
+
         return wait_for_child(&mut self);
     }
 
@@ -685,6 +698,24 @@ trusted internal func wait_for_child(pos process: &mut ChildProcess) -> Result<E
 
     // The child is gone now, so an unknown exit status is an error that leaves nothing to clean up.
     return internal std.process.exit_status(status);
+}
+
+/// Suspends the task until the child has ended. The caller still has to reap it.
+trusted internal async func suspend_until_child_ends(pos process: &mut ChildProcess) -> Result<unit, ChildError>
+{
+    try close_retained_pipes(&mut process.*);
+
+    let handle: u64 = try open_child_handle(&process.child, kind = Waiting);
+
+    match consume trusted watch_child_end(handle)
+    {
+        case Ok(?end) { internal std.task.wait_for_task_event(child_end_event(&end)); }
+        // It has ended already.
+        case Ok(none) {}
+        case Error(status) { return internal std.process.child_status(status, kind = Waiting); }
+    }
+
+    return Ok(unit);
 }
 
 trusted internal func terminate_child(pos process: &ChildProcess, mode: u32) -> Result<unit, ChildError>

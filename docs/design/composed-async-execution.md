@@ -106,7 +106,7 @@ message itself. An arriving message signals only the first one, and a receive th
 The end of the receiver signals every waiting send, which takes its message back. The end of the last sender signals the
 first waiting receive.
 
-## Sockets
+## Sockets and child processes
 
 A task that can't read from a socket or write to it yet suspends, and a readiness queue of the operating system tells
 when it is worth another try. The process has one queue. No thread exists only to wait for it, because handing a task to
@@ -123,8 +123,13 @@ events, it can open again after a signal. The operating system reports a change 
 before it tries the operation. The event opens again only if no other signal came since then. A task thus never hides a
 change from another one.
 
-The service that drives the queue becomes part of a program only when the program can wait for a socket. The scheduler
-reaches it through an address that the first socket publishes.
+The same queue tells when a child process has ended, except on Windows. There the thread pool of the system waits,
+because its completion ports can't watch a process. Either way the runtime only signals an event. It never reaps a
+process, because the owner in the standard library does that once its task continues. The watch ends before that, since
+the system can then give the number of the process to another one.
+
+The service that drives the queue becomes part of a program only when the program can wait for a socket or, outside
+Windows, for a child process. The scheduler reaches it through an address that the first of them publishes.
 
 ## Host roots and reentry
 

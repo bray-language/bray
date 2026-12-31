@@ -154,8 +154,8 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                     .map_err(CommandError::EntrySmoke)?;
                 }
 
-                // None of these programs waits for a socket. On Windows, the last of these calls also keeps a program from
-                // starting before Windows 11.
+                // None of these programs waits for a socket or a child process. On Windows, the last of these calls also
+                // keeps a program from starting before Windows 11.
                 super::smoke::audit_link_symbols(
                     &symbols,
                     &[],

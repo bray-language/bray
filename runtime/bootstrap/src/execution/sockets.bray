@@ -10,10 +10,15 @@ using internal bray.runtime.bootstrap.readiness;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.worker;
 
-// Watches a socket and stores the registration, the event for reading and the event for writing. Returns zero or the
+// Watches a socket or the end of a process, as `kind` says. Stores the registration, the event for reading and the
+// event for writing. The first event of a process says that it has ended, and it has no second one. Returns zero or the
 // error of the system.
 @abi(c)
-trusted internal func task_readiness_registration(pos handle: usize, pos names: DataPointer<[usize; 3]>) -> u32
+trusted internal func task_readiness_registration(
+    pos source: usize,
+    pos kind: u32,
+    pos names: DataPointer<[usize; 3]>
+) -> u32
     requires(
         trusted core.memory.valid_write<[usize; 3]>(pointer = names, count = 1),
         trusted core.memory.aligned_for<[usize; 3]>(pointer = names),
@@ -25,7 +30,7 @@ trusted internal func task_readiness_registration(pos handle: usize, pos names: 
 {
     let selected = trusted entered_current();
 
-    // Only a task waits for a socket.
+    // Only a task waits for a socket or a process.
     if selected.status != 0 || !trusted has_execution(&selected)
     {
         trusted core.target.abort();
@@ -45,7 +50,7 @@ trusted internal func task_readiness_registration(pos handle: usize, pos names: 
         };
     }
 
-    match consume trusted bray.runtime.bootstrap.readiness.watch(handle)
+    match consume trusted bray.runtime.bootstrap.readiness.watch(source, kind = kind)
     {
         case Ok(watched)
         {

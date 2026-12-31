@@ -146,10 +146,10 @@ internal struct HostOwner
     mut empty_event: usize;
     // The number of entries in the directories before `events`.
     mut retired_events: usize;
-    // The sockets that the process watches, the position of the first empty record, and how many are live.
+    // The sockets and child processes that are watched, the position of the first empty record, and how many are live.
     mut records: std.memory.RawBuffer<bray.runtime.bootstrap.readiness.Record>?;
     mut empty_record: usize;
-    mut watched_sockets: usize;
+    mut watched_sources: usize;
 }
 
 internal struct HostStorage
@@ -197,6 +197,6 @@ internal static HOST_OWNER: Uninit<HostOwner> = internal std.memory.store_withou
         retired_events = 0,
         records = none,
         empty_record = 0,
-        watched_sockets = 0
+        watched_sources = 0
     }
 );
