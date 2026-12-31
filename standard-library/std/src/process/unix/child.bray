@@ -4,7 +4,6 @@ trusted module std.process;
 using core.memory;
 using std.fs;
 using std.memory;
-using std.numeric;
 using internal std.os.unix;
 using std.path;
 using internal std.platform;
@@ -193,7 +192,7 @@ trusted internal func platform_child_spawn(
         return internal std.platform.other_status();
     }
 
-    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(child), value = std.numeric.truncate_to<u64>(process));
+    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(child), value = process.truncate_to<u64>());
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_input),

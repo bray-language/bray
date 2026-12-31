@@ -2,7 +2,6 @@
 trusted module std.thread;
 
 using std.memory;
-using std.numeric;
 using std.os.linux;
 
 /// Returns the current native thread's opaque platform identity.
@@ -40,7 +39,7 @@ trusted internal func platform_available_processors() -> usize
 
     for word in mask
     {
-        count += std.numeric.count_ones<u64>(word.*);
+        count += word.*.count_ones();
     }
 
     return count as usize;

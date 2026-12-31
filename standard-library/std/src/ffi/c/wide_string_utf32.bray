@@ -3,7 +3,6 @@ trusted module std.ffi.c;
 
 using std.bytes;
 using std.collection;
-using std.numeric;
 using std.string;
 
 /// Returns `StringError.InvalidEncoding` for a non-Unicode scalar value.
@@ -23,7 +22,7 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
             return Error(StringError.InvalidEncoding);
         }
 
-        try internal append_wide_decoded_scalar(&mut bytes, scalar = std.numeric.truncate_to<u32>(scalar));
+        try internal append_wide_decoded_scalar(&mut bytes, scalar = scalar.truncate_to<u32>());
     }
 
     return internal decoded_wide_string(&bytes);

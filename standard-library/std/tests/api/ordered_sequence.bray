@@ -4,7 +4,6 @@ using core.atomic;
 using std.bytes;
 using std.collection;
 using std.memory;
-using std.numeric;
 using std.order;
 using internal std.order;
 using std.testing;
@@ -27,7 +26,7 @@ impl KeyedValueComparable = KeyedValue(Comparable<KeyedValue>)
 
 func keyed_value(key: u32, position: u32) -> KeyedValue
 {
-    let bytes: bytes<1> = [std.numeric.truncate_to<u8>(position)];
+    let bytes: bytes<1> = [position.truncate_to<u8>()];
 
     return
     {
@@ -127,8 +126,8 @@ impl BorrowedSequenceOrdering = BorrowedSequence(std.order.OrderedSequence)
 /// Returns the element at `index` of a sequence with a shape that is hard for some ways to choose a pivot.
 func shaped(shape: usize, index: usize) -> u32
 {
-    let position: u32 = std.numeric.truncate_to<u32>(index);
-    let count: u32 = std.numeric.truncate_to<u32>(LARGE_COUNT);
+    let position: u32 = index.truncate_to<u32>();
+    let count: u32 = LARGE_COUNT.truncate_to<u32>();
 
     return match shape
     {
@@ -369,7 +368,7 @@ trusted func sort_stable_keeps_the_order_of_equal_owned_values()
         let current: &KeyedValue = &values[index];
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
-        std.testing.assert_equal(&current.bytes[0], &std.numeric.truncate_to<u8>(current.position));
+        std.testing.assert_equal(&current.bytes[0], &current.position.truncate_to<u8>());
     }
 }
 
@@ -475,7 +474,7 @@ trusted func sort_stable_orders_a_wrapped_deque_with_room_left()
         let current: &KeyedValue = &values[index];
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
-        std.testing.assert_equal(&current.bytes[0], &std.numeric.truncate_to<u8>(current.position));
+        std.testing.assert_equal(&current.bytes[0], &current.position.truncate_to<u8>());
     }
 }
 

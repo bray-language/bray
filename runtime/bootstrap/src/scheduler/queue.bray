@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.target;
 using std.memory;
-using std.numeric;
 
 trusted internal func queue(pos state: &mut State, pos index: usize) -> &mut Queue
     uses(intrinsic, raw_memory)

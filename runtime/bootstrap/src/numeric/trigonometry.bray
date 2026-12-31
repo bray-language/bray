@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.math;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.integer;
 
@@ -13,10 +12,10 @@ trusted internal func anchor_index(pos value: &bray.runtime.bootstrap.numeric.nu
 
     if shift < 0
     {
-        let guard_index: usize = std.numeric.truncate_to<usize>(-shift - 1);
+        let guard_index: usize = (-shift - 1).truncate_to<usize>();
 
         let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(source, guard_index / 64) & 1 <<
-            std.numeric.truncate_to<u64>(guard_index % 64) != 0;
+            (guard_index % 64).truncate_to<u64>() != 0;
 
         if guard && (index & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(source, bits = guard_index))
         {
@@ -24,7 +23,7 @@ trusted internal func anchor_index(pos value: &bray.runtime.bootstrap.numeric.nu
         }
     }
 
-    return std.numeric.truncate_to<usize>(index);
+    return index.truncate_to<usize>();
 }
 
 trusted internal func nearest_integer(
@@ -36,7 +35,7 @@ trusted internal func nearest_integer(
         return bray.runtime.bootstrap.numeric.number.duplicate(value);
     }
 
-    let shift: usize = std.numeric.truncate_to<usize>(-value.scale);
+    let shift: usize = (-value.scale).truncate_to<usize>();
     let mut magnitude = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, count = shift);
 
     if bray.runtime.bootstrap.numeric.integer.bit(&value.mantissa, shift - 1) &&
@@ -107,7 +106,7 @@ trusted internal func arctangent(
     if precision <= 896
     {
         let index: usize = anchor_index(&x);
-        let mut rational = bray.runtime.bootstrap.numeric.number.integer(std.numeric.truncate_to<u64>(index));
+        let mut rational = bray.runtime.bootstrap.numeric.number.integer(index.truncate_to<u64>());
 
         rational.scale -= 4;
 
@@ -155,7 +154,7 @@ trusted internal func arctangent(
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&term) || bray.runtime.bootstrap.numeric.number.exponent(
             &term
-        ) < bray.runtime.bootstrap.numeric.number.exponent(&result) - std.numeric.truncate_to<i64>(work) - 8
+        ) < bray.runtime.bootstrap.numeric.number.exponent(&result) - work.truncate_to<i64>() - 8
         {
             break;
         }
@@ -164,7 +163,7 @@ trusted internal func arctangent(
         index += 1;
     }
 
-    result.scale += std.numeric.truncate_to<i64>(reductions);
+    result.scale += reductions.truncate_to<i64>();
     bray.runtime.bootstrap.numeric.number.combine_assign(&mut result, &anchor, subtract = false, precision = work);
 
     if reciprocal
@@ -206,7 +205,7 @@ trusted internal func sine_cosine(
 
     let growth: usize = if top > 0
     {
-        yield std.numeric.truncate_to<usize>(top);
+        yield top.truncate_to<usize>();
     }
     else
     {
@@ -229,15 +228,14 @@ trusted internal func sine_cosine(
         let top_remainder: i64 = bray.runtime.bootstrap.numeric.number.exponent(&remainder);
         let mut required: usize = work + growth + 16;
 
-        if bray.runtime.bootstrap.numeric.number.is_zero(&remainder) || top_remainder < std.numeric.truncate_to<i64>(
-            growth
-        ) + 7 - std.numeric.truncate_to<i64>(available)
+        if bray.runtime.bootstrap.numeric.number.is_zero(&remainder) || top_remainder < growth.truncate_to<i64>() + 7 -
+            available.truncate_to<i64>()
         {
             required = available * 2;
         }
         else if top_remainder < 0
         {
-            required += std.numeric.truncate_to<usize>(-top_remainder);
+            required += (-top_remainder).truncate_to<usize>();
         }
 
         if available >= required
@@ -279,10 +277,7 @@ trusted internal func sine_cosine(
         reductions += 1;
     }
 
-    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(
-        &remainder,
-        amount = -std.numeric.truncate_to<i64>(reductions)
-    );
+    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(&remainder, amount = -reductions.truncate_to<i64>());
 
     let step = bray.runtime.bootstrap.numeric.number.product(&reduced, &reduced, precision = work);
 
@@ -319,10 +314,10 @@ trusted internal func sine_cosine(
         let sine_small: bool = bray.runtime.bootstrap.numeric.number.is_zero(&sine_term) ||
             bray.runtime.bootstrap.numeric.number.exponent(&sine_term) < bray.runtime.bootstrap.numeric.number.exponent(
                 &sine
-            ) - std.numeric.truncate_to<i64>(work) - 8;
+            ) - work.truncate_to<i64>() - 8;
 
         let cosine_small: bool = bray.runtime.bootstrap.numeric.number.is_zero(&cosine_term) ||
-            bray.runtime.bootstrap.numeric.number.exponent(&cosine_term) < -std.numeric.truncate_to<i64>(work) - 8;
+            bray.runtime.bootstrap.numeric.number.exponent(&cosine_term) < -work.truncate_to<i64>() - 8;
 
         if sine_small && cosine_small
         {

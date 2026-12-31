@@ -2,7 +2,6 @@ trusted internal module std.platform;
 
 using core.target;
 using core.memory;
-using std.numeric;
 using std.memory;
 
 @parts(Copyable)
@@ -211,7 +210,7 @@ trusted internal func pointer_handle(pos pointer: DataPointer<u8>) -> u64
 trusted internal func handle_pointer(pos handle: u64) -> DataPointer<u8>
     uses(intrinsic)
 {
-    return trusted core.target.from_exposed_address<u8>(address = std.numeric.truncate_to<usize>(handle));
+    return trusted core.target.from_exposed_address<u8>(address = handle.truncate_to<usize>());
 }
 
 internal const func successful_status(pos status: PlatformStatus) -> bool

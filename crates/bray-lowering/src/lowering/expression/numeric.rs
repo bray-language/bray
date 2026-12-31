@@ -1,3 +1,5 @@
+use std::iter;
+
 use bray_bound_tree::{BoundExpressionId, SelectedArgument, SelectedCall};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirBlockId, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind, MirSourceAnchor};
@@ -7,6 +9,7 @@ use super::super::LoweringError;
 use super::super::block::LoweredExpression;
 use super::super::lowerer::Lowerer;
 use super::core::operation_contract;
+use crate::synthetic::integer::{is_single_operation, single_operation};
 
 impl Lowerer<'_> {
     pub(super) fn lower_numeric_call(
@@ -25,6 +28,10 @@ impl Lowerer<'_> {
             return Ok(self.lower_support_query(id, current, source, contract.callable(), hook));
         }
 
+        if let Some(value) = self.lower_integer_operation(id, current, &source, selection, hook)? {
+            return Ok(Some(value));
+        }
+
         let is_domain_query = hook.is_numeric_domain_query();
 
         // The comparisons of a domain query show the flow checker what its answer says about the value.
@@ -34,11 +41,13 @@ impl Lowerer<'_> {
             return Ok(None);
         }
 
-        let [argument @ SelectedArgument::Explicit { .. }] = selection.arguments() else {
-            panic!("a checked numeric conversion or its domain query has one explicit scalar input");
+        let lowered = match (selection.receiver(), selection.arguments()) {
+            (Some(receiver), []) => self.lower_receiver_value(receiver, current)?,
+            (None, [argument @ SelectedArgument::Explicit { .. }]) => {
+                self.lower_selected_argument_input(id, argument, current, &source)?
+            }
+            _ => panic!("a checked numeric conversion or its domain query has one explicit scalar input"),
         };
-
-        let lowered = self.lower_selected_argument_input(id, argument, current, &source)?;
 
         let Some(block) = lowered.block else {
             return Ok(Some(lowered));
@@ -84,6 +93,58 @@ impl Lowerer<'_> {
         )?;
 
         Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
+    }
+
+    /// Lowers a call of a number method that is one operation of the machine, for a known integer type.
+    fn lower_integer_operation(
+        &mut self,
+        id: BoundExpressionId,
+        mut current: MirBlockId,
+        source: &MirSourceAnchor,
+        selection: &SelectedCall,
+        hook: ImplementationHook,
+    ) -> Result<Option<LoweredExpression>, LoweringError> {
+        let result = self.expression_type(id);
+
+        let is_known = self
+            .input
+            .available_compiler_known_symbols()
+            .type_representation(self.input.semantic_values(), result)
+            .is_some_and(|representation| representation.integer_representation().is_some());
+
+        let (true, Some(receiver)) = (is_known && is_single_operation(hook), selection.receiver()) else {
+            return Ok(None);
+        };
+
+        let mut operands = Vec::with_capacity(1 + selection.arguments().len());
+
+        for argument in iter::once(None).chain(selection.arguments().iter().map(Some)) {
+            let lowered = match argument {
+                None => self.lower_receiver_value(receiver, current)?,
+                Some(argument) => self.lower_selected_argument_input(id, argument, current, source)?,
+            };
+
+            let Some(block) = lowered.block else {
+                return Ok(Some(lowered));
+            };
+
+            current = block;
+            operands.push(lowered.value.expect("an integer operand has a value"));
+        }
+
+        let value = self.push_typed_value_operation(
+            id,
+            current,
+            Self::retained_source(source),
+            single_operation(hook, operands),
+            result,
+        )?;
+
+        Ok(Some(LoweredExpression::continuing(
+            current,
+            Some(value),
+            Self::retained_source(source),
+        )))
     }
 
     fn names_concrete_types(&self, callable: CallableInstanceData) -> bool {

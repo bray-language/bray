@@ -321,13 +321,7 @@ A boundary acknowledges the trust. It doesn't prove anything, and it doesn't hid
 
 ## Give your word
 
-Something has to be the first to say that a pointer is fine. When `address_of` can't, that's us. Suppose that the codes of several crates are in a slice, and we want to read one by its position. Add this import above `using std.io;`:
-
-```bray
-using std.numeric;
-```
-
-The order of the imports doesn't matter to the compiler. Then add:
+Something has to be the first to say that a pointer is fine. When `address_of` can't, that's us. Suppose that the codes of several crates are in a slice, and we want to read one by its position. Add:
 
 ```bray
 trusted func code_address(pos codes: &[u8], index: usize) -> DataPointer<u8>
@@ -340,7 +334,7 @@ trusted func code_address(pos codes: &[u8], index: usize) -> DataPointer<u8>
 {
     let first: DataPointer<u8> = core.memory.address_of<u8>(&codes[0]);
 
-    return core.memory.offset<u8>(first, elements = std.numeric.truncate_to<isize>(index));
+    return core.memory.offset<u8>(first, elements = index.truncate_to<isize>());
 }
 
 func code_at(pos codes: &[u8], index: usize) -> u8

@@ -2,7 +2,6 @@ trusted internal module std.order.places;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.order;
 using internal std.order;
 
@@ -286,7 +285,7 @@ trusted internal func distribute<T, const KEEPS_EQUAL: bool>(
         let group: DataPointer<T> = choose_place<T>(
             in_front,
             place<T>(spare, 0, count = count),
-            place<T>(spare, std.numeric.wrapping_subtract<usize>(count - 1, offset), count = 1)
+            place<T>(spare, (count - 1).wrapping_subtract(offset), count = 1)
         );
 
         copy_place<T>(part, from = offset, destination = group, to = filled, count = 1);
@@ -470,5 +469,5 @@ trusted internal func place<T>(pos first: DataPointer<T>, pos index: usize, coun
     )
     executes(pure, total)
 {
-    return std.memory.offset<T>(first, elements = std.numeric.truncate_to<isize>(index));
+    return std.memory.offset<T>(first, elements = index.truncate_to<isize>());
 }

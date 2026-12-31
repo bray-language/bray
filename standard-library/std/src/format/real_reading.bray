@@ -84,7 +84,7 @@ internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32,
         // `r64` has more than twice the digits of `r32`, so rounding the value again gives the closest one.
         if let ?value = short_real(&numeral, coefficient_limit = 1 << 24, exponent_limit = 10)
         {
-            return Ok(sign | real32_bits(&std.numeric.round_to<r32>(value)));
+            return Ok(sign | real32_bits(&value.round_to<r32>()));
         }
     }
 
@@ -162,7 +162,7 @@ internal func read_real_numeral<const NATIVE: bool>(
     {
         numeral.coefficient = word as u128;
         numeral.digits = digits;
-        numeral.exponent = -std.numeric.truncate_to<i64>(position - fraction);
+        numeral.exponent = -(position - fraction).truncate_to<i64>();
         numeral.start = first;
     }
     else
@@ -219,14 +219,14 @@ internal func append_digits(pos number: u64, pos bytes: &[u8], start: usize) -> 
 
     while position < bytes.length()
     {
-        let digit: u8 = std.numeric.wrapping_subtract(bytes[position], b"0"[0]);
+        let digit: u8 = bytes[position].wrapping_subtract(b"0"[0]);
 
         if digit > 9
         {
             break;
         }
 
-        word = std.numeric.wrapping_add(std.numeric.wrapping_multiply(word, 10 as u64), digit as u64);
+        word = word.wrapping_multiply(10 as u64).wrapping_add(digit as u64);
         position += 1;
     }
 
@@ -255,7 +255,7 @@ internal func read_real_digits<const NATIVE: bool>(
     if numeral.digits < NATIVE_REAL_DIGITS
     {
         let (word, end): (u64, usize) = append_digits(
-            std.numeric.truncate_to<u64>(numeral.coefficient),
+            numeral.coefficient.truncate_to<u64>(),
             &bytes[..lesser(count, position + NATIVE_REAL_DIGITS - numeral.digits)],
             start = position
         );
@@ -285,11 +285,11 @@ internal func read_real_digits<const NATIVE: bool>(
 
     if is_fraction
     {
-        numeral.exponent -= std.numeric.truncate_to<i64>(kept - start);
+        numeral.exponent -= (kept - start).truncate_to<i64>();
     }
     else
     {
-        numeral.exponent += std.numeric.truncate_to<i64>(next - kept);
+        numeral.exponent += (next - kept).truncate_to<i64>();
     }
 
     return next;
@@ -376,9 +376,9 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     let RealApproximation { scaled, scale, above, below } = approximate_real<(FRACTION_BITS < 64)>(numeral);
 
     // The exponent of the last bit that the value can store. Subnormal values have that of the smallest normal one.
-    let bias: i32 = std.numeric.truncate_to<i32>(infinity >> (FRACTION_BITS + 1) as u128);
+    let bias: i32 = (infinity >> (FRACTION_BITS + 1) as u128).truncate_to<i32>();
 
-    let fraction_bits: i32 = std.numeric.truncate_to<i32>(FRACTION_BITS);
+    let fraction_bits: i32 = FRACTION_BITS.truncate_to<i32>();
     let last: i32 = greater(scale + 126, 1 - bias) - fraction_bits;
     let dropped: i32 = last - scale;
 
@@ -392,7 +392,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
         return infinity;
     }
 
-    let half: u128 = std.numeric.truncate_to<u128>(dropped - 1);
+    let half: u128 = (dropped - 1).truncate_to<u128>();
     let significand: u128 = (scaled >> half) / 2;
     let middle: u128 = significand * 2 + 1 << half;
 
@@ -421,7 +421,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
 
     // The first bit of a normal significand adds one to the exponent. So does a significand that rounds up to the next
     // power of two.
-    let biased: u128 = std.numeric.truncate_to<u128>(last + fraction_bits + bias - 1);
+    let biased: u128 = (last + fraction_bits + bias - 1).truncate_to<u128>();
 
     let bits: u128 = (biased << FRACTION_BITS as u128) + significand;
 
@@ -472,16 +472,16 @@ internal func short_real(pos numeral: &RealNumeral, coefficient_limit: u128, exp
         return none;
     }
 
-    let digits: i64 = std.numeric.truncate_to<i64>(numeral.coefficient);
+    let digits: i64 = numeral.coefficient.truncate_to<i64>();
 
-    let value: r64 = std.numeric.round_to<r64>(digits);
+    let value: r64 = digits.round_to<r64>();
 
     if numeral.exponent > 0
     {
-        return value * EXACT_REAL_64_POWERS[std.numeric.truncate_to<usize>(numeral.exponent)];
+        return value * EXACT_REAL_64_POWERS[numeral.exponent.truncate_to<usize>()];
     }
 
-    return value / EXACT_REAL_64_POWERS[std.numeric.truncate_to<usize>(-numeral.exponent)];
+    return value / EXACT_REAL_64_POWERS[(-numeral.exponent).truncate_to<usize>()];
 }
 
 /// A number as `scaled * 2^scale`, where `scaled` has 127 bits. One bit stays free, so that a number just below a power
@@ -500,23 +500,23 @@ internal struct RealApproximation
 
 internal func approximate_real<const NATIVE: bool>(pos numeral: &RealNumeral) -> RealApproximation
 {
-    let exponent: i32 = std.numeric.truncate_to<i32>(numeral.exponent);
+    let exponent: i32 = numeral.exponent.truncate_to<i32>();
 
     if NATIVE
     {
-        let coefficient: u64 = std.numeric.truncate_to<u64>(numeral.coefficient);
-        let zeroes: u64 = std.numeric.count_leading_zeros<u64>(coefficient);
+        let coefficient: u64 = numeral.coefficient.truncate_to<u64>();
+        let zeroes: u64 = coefficient.count_leading_zeros();
         let factor: u128 = (coefficient << zeroes) as u128;
-        let power: u128 = NATIVE_REAL_POWERS[std.numeric.truncate_to<usize>(exponent - NATIVE_REAL_POWER_MINIMUM)];
-        let low: u128 = factor * std.numeric.truncate_to<u64>(power) as u128;
+        let power: u128 = NATIVE_REAL_POWERS[(exponent - NATIVE_REAL_POWER_MINIMUM).truncate_to<usize>()];
+        let low: u128 = factor * power.truncate_to<u64>() as u128;
         let high: u128 = factor * (power >> 64) + (low >> 64);
-        let scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) - 62;
+        let scale: i32 = real_log2(exponent) - zeroes.truncate_to<i32>() - 62;
 
         // The power is rounded up by at most one unit, which is up to four units here. The digits that the coefficient
         // dropped are less than 2^68 units.
         return normalized_real(
             high,
-            std.numeric.truncate_to<u64>(low),
+            low.truncate_to<u64>(),
             scale = scale,
             above = 4,
             dropped = 1 << 68,
@@ -524,9 +524,9 @@ internal func approximate_real<const NATIVE: bool>(pos numeral: &RealNumeral) ->
         );
     }
 
-    let zeroes: u128 = std.numeric.count_leading_zeros<u128>(numeral.coefficient);
+    let zeroes: u128 = numeral.coefficient.count_leading_zeros();
     let product: [u64; 6] = real_product(numeral.coefficient << zeroes, power = &real_power(exponent));
-    let scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) + 2;
+    let scale: i32 = real_log2(exponent) - zeroes.truncate_to<i32>() + 2;
 
     // The power is rounded up by less than one unit. The digits that the coefficient dropped are less than 65 units.
     return normalized_real(
@@ -589,7 +589,7 @@ internal func greater(pos left: i32, pos right: i32) -> i32
 /// Returns the position of the point behind the first digit that isn't zero.
 internal func real_numeral_magnitude(pos numeral: &RealNumeral) -> i64
 {
-    return numeral.exponent + std.numeric.truncate_to<i64>(numeral.digits);
+    return numeral.exponent + numeral.digits.truncate_to<i64>();
 }
 
 /// Compares all digits of a number with `significand * 2^exponent`, the middle between two values.
@@ -605,7 +605,7 @@ internal func compare_real_middle<const WORDS: usize, const CAPACITY: usize>(
 
     if exponent < 0
     {
-        precision = std.numeric.truncate_to<usize>(-exponent);
+        precision = (-exponent).truncate_to<usize>();
     }
 
     let text: RealText = fixed_real_text<WORDS>(

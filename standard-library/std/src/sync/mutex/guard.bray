@@ -36,7 +36,7 @@ struct MutexGuard<T>
     trusted destruct()
         executes(total)
     {
-        internal std.sync.mutex.release(&self.mutex.tickets);
+        internal release_blocking_word_lock(&self.mutex.taken);
     }
 
     internal trusted func pointer() -> DataPointer<T>

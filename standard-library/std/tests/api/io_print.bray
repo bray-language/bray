@@ -2,7 +2,6 @@ module bray.standard_library_tests.io_print;
 
 using std.bytes;
 using std.io;
-using std.numeric;
 using std.testing;
 
 struct CountingWriter
@@ -197,7 +196,7 @@ impl CountingReaderIo = CountingReader(std.io.Reader)
 
         for index in 0..transferred
         {
-            destination[index] = std.numeric.truncate_to<u8>(self.remaining - index);
+            destination[index] = (self.remaining - index).truncate_to<u8>();
         }
 
         self.calls += 1;

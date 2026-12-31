@@ -1,7 +1,6 @@
 trusted module std.collection;
 
 using std.memory;
-using std.numeric;
 using std.order;
 
 /// Makes room for `additional` items, whatever the order of their insertion.
@@ -182,16 +181,16 @@ trusted internal func ordered_tree_free_node<Item>(pos tree: &mut OrderedTree<It
 
     nodes[node].parent = tree.free;
     nodes[node].length = 0;
-    tree.free = std.numeric.truncate_to<u32>(node);
+    tree.free = node.truncate_to<u32>();
     tree.used -= 1;
 }
 
 /// Makes `child` the child of `parent` at `position`.
 internal func ordered_tree_attach_child(pos nodes: &mut [OrderedTreeNode], parent: usize, position: usize, child: usize)
 {
-    nodes[parent].children[position] = std.numeric.truncate_to<u32>(child);
-    nodes[child].parent = std.numeric.truncate_to<u32>(parent);
-    nodes[child].position = std.numeric.truncate_to<u8>(position);
+    nodes[parent].children[position] = child.truncate_to<u32>();
+    nodes[child].parent = parent.truncate_to<u32>();
+    nodes[child].position = position.truncate_to<u8>();
 }
 
 trusted internal func ordered_tree_take_for_iteration<Item>(
@@ -210,7 +209,7 @@ trusted internal func ordered_tree_take_for_iteration<Item>(
         &mut tree.storage.occupancy.nodes
     );
 
-    nodes[place.node].first = std.numeric.truncate_to<u8>(place.position + 1);
+    nodes[place.node].first = (place.position + 1).truncate_to<u8>();
     tree.count -= 1;
 
     return item;

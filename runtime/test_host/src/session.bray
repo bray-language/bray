@@ -5,7 +5,6 @@ using core.memory;
 using std.bytes;
 using std.fs;
 using std.memory;
-using std.numeric;
 using std.path;
 using std.process;
 using std.sync;
@@ -119,7 +118,7 @@ trusted internal func test_entry_selection(pos entry: u32) -> u8
 
     if status != 0
     {
-        fail(bray.runtime.test_host.outcome.THREAD_START, std.numeric.truncate_to<u64>(status));
+        fail(bray.runtime.test_host.outcome.THREAD_START, status.truncate_to<u64>());
     }
 
     bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.register(
@@ -207,7 +206,7 @@ internal func start_timer()
 
         if status != 0
         {
-            fail(bray.runtime.test_host.outcome.THREAD_START, std.numeric.truncate_to<u64>(status));
+            fail(bray.runtime.test_host.outcome.THREAD_START, status.truncate_to<u64>());
         }
     }
 }
@@ -512,7 +511,7 @@ internal func wait_for_limit()
 
     let status = internal std.platform.clock_sleep(
         seconds = limit / 1000000000,
-        nanoseconds = std.numeric.truncate_to<u32>(limit % 1000000000)
+        nanoseconds = (limit % 1000000000).truncate_to<u32>()
     );
 
     if internal std.platform.successful_status(status)

@@ -3,7 +3,6 @@ trusted module bray.standard_library_tests.hash_table;
 using std.collection;
 using internal std.collection;
 using std.hash;
-using std.numeric;
 using std.testing;
 
 /// A key that shares its hash with every key of the same remainder.
@@ -54,10 +53,7 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink()
 
     for step in 0..steps
     {
-        random = std.numeric.wrapping_add<u64>(
-            std.numeric.wrapping_multiply<u64>(random, 6364136223846793005),
-            1442695040888963407,
-        );
+        random = random.wrapping_multiply(6364136223846793005).wrapping_add(1442695040888963407);
 
         let value: usize = (random >> 33) as usize % 96;
 
@@ -183,8 +179,8 @@ func protected_hash(pos component: u128) -> usize
 @test
 func a_protected_hash_is_a_sip_hash_of_its_components()
 {
-    let narrow: usize = std.numeric.truncate_to<usize>(16420422780248148448 as u64);
-    let wide: usize = std.numeric.truncate_to<usize>(1053265731791802365 as u64);
+    let narrow: usize = (16420422780248148448 as u64).truncate_to<usize>();
+    let wide: usize = (1053265731791802365 as u64).truncate_to<usize>();
 
     // A component that fits into one word contributes only that word.
     std.testing.assert_equal(&protected_hash(5), &narrow);

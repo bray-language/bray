@@ -39,10 +39,8 @@ fn numeric_saturation_and_wrapping_agree_in_source_and_imported_constants() {
             r#"
             module app;
 
-            using std.numeric;
-
             const INPUT: {source_type} = {value};
-            const VALUE: {target_type} = std.numeric.{policy}<{target_type}>(INPUT);
+            const VALUE: {target_type} = INPUT.{policy}<{target_type}>();
             const CORRECT: bool = VALUE == {expected};
         "#
         );
@@ -82,7 +80,7 @@ fn numeric_saturation_requires_a_value_other_than_nan() {
             func limited(pos value: r64) -> u8
                 requires({condition})
             {{
-                return std.numeric.saturate_to<u8>(value);
+                return value.saturate_to<u8>();
             }}
         "#
         );
@@ -121,7 +119,7 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
             func required(pos value: r64) -> u8
                 requires(std.numeric.{domain}<u8>(value))
             {{
-                return std.numeric.{policy}<u8>(value);
+                return value.{policy}<u8>();
             }}
 
             func tested(pos value: r64) -> u8
@@ -166,11 +164,9 @@ fn numeric_policies_reject_types_that_they_have_no_result_for() {
             r#"
             module app;
 
-            using std.numeric;
-
             func invalid(pos value: {source_type}) -> {target_type}
             {{
-                return std.numeric.{policy}<{target_type}>(value);
+                return value.{policy}<{target_type}>();
             }}
         "#
         );
@@ -178,10 +174,11 @@ fn numeric_policies_reject_types_that_they_have_no_result_for() {
         let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
         let imported = execution_consumer(&provider, &source);
 
-        let expected = if policy == "wrap_to" {
-            DiagnosticKind::CheckingTypeConditionNotSatisfied
-        } else {
-            DiagnosticKind::CheckingNoApplicableCandidate
+        let expected = match (policy, source_type) {
+            ("wrap_to", "u8") => DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            // Only integers have the method.
+            ("wrap_to", _) => DiagnosticKind::BindingUnresolvedName,
+            _ => DiagnosticKind::CheckingNoApplicableCandidate,
         };
 
         for compilation in [&local, &imported] {

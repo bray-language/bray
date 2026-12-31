@@ -5,7 +5,6 @@ using std.string;
 using std.bytes;
 using std.format;
 using std.hash;
-using std.numeric;
 using std.testing;
 using std.time;
 

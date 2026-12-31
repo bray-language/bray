@@ -1,6 +1,5 @@
 trusted module std.bytes;
 
-using std.numeric;
 using std.simd;
 using internal std.simd;
 
@@ -87,7 +86,7 @@ internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
 {
     let word: u64 = internal u32_from_little_endian(bytes, index = index);
 
-    return std.numeric.reverse_bytes<u64>(word) >> 32;
+    return word.reverse_bytes() >> 32;
 }
 
 /// Reports whether two slices have the same bytes.
@@ -211,7 +210,7 @@ internal func equal_bytes_in_block(pos left: &[u8], pos right: &[u8], index: usi
     );
 
     // The bits after the ones of the block count as differences, so the number is at most the size of a block.
-    return std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(~equal.bits()));
+    return (~equal.bits()).count_trailing_zeros().truncate_to<usize>();
 }
 
 /// Compares the bytes one after another. If one sequence is the start of the other, the shorter one is less.
@@ -342,11 +341,7 @@ internal func compare_long(pos left: &[u8], pos right: &[u8], when_equal: Orderi
 /// Compares two numbers by their lowest byte first.
 internal func order_little_endian(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
 {
-    return internal order_words(
-        std.numeric.reverse_bytes<u64>(left),
-        std.numeric.reverse_bytes<u64>(right),
-        when_equal = when_equal
-    );
+    return internal order_words(left.reverse_bytes(), right.reverse_bytes(), when_equal = when_equal);
 }
 
 /// Compares two numbers, and returns `when_equal` if they are equal.

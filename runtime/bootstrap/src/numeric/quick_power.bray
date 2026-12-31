@@ -1,7 +1,5 @@
 internal module bray.runtime.bootstrap.numeric.quick_power;
 
-using std.numeric;
-
 /// A positive number as `mantissa * 2^(exponent - 52)`, where the mantissa has 53 bits.
 @parts(Copyable)
 internal struct Positive
@@ -42,9 +40,7 @@ internal func quick_power<const FRACTION_BITS: u64, const EXPONENT_BITS: u64>(po
     if base & sign_bit != 0
     {
         // The last bit of the exponent that isn't zero decides whether it is an integer, and an odd one.
-        let last: i64 = factor.exponent - 52 + std.numeric.truncate_to<i64>(
-            std.numeric.count_trailing_zeros<u64>(factor.mantissa)
-        );
+        let last: i64 = factor.exponent - 52 + factor.mantissa.count_trailing_zeros().truncate_to<i64>();
 
         if last < 0
         {
@@ -78,7 +74,7 @@ internal func positive<const FRACTION_BITS: u64, const EXPONENT_BITS: u64>(pos b
     let bias: u64 = exponent_bias<EXPONENT_BITS>();
     let field: u64 = bits >> FRACTION_BITS & 2 * bias + 1;
     let fraction: u64 = bits & (one << FRACTION_BITS) - 1;
-    let mut exponent: i64 = std.numeric.truncate_to<i64>(field) - std.numeric.truncate_to<i64>(bias);
+    let mut exponent: i64 = field.truncate_to<i64>() - bias.truncate_to<i64>();
 
     if field > 2 * bias
     {
@@ -95,10 +91,10 @@ internal func positive<const FRACTION_BITS: u64, const EXPONENT_BITS: u64>(pos b
         }
 
         // A subnormal number has the exponent of the smallest normal one, but not its first bit.
-        let zeroes: u64 = std.numeric.count_leading_zeros<u64>(fraction) - 11;
+        let zeroes: u64 = fraction.count_leading_zeros() - 11;
 
         mantissa = fraction << zeroes;
-        exponent = 53 - std.numeric.truncate_to<i64>(bias + FRACTION_BITS + zeroes);
+        exponent = 53 - (bias + FRACTION_BITS + zeroes).truncate_to<i64>();
     }
 
     return Positive
@@ -112,7 +108,7 @@ internal func positive<const FRACTION_BITS: u64, const EXPONENT_BITS: u64>(pos b
 internal func high_product(pos left: u128, pos right: u64) -> u128
 {
     let factor: u128 = right as u128;
-    let low: u128 = std.numeric.truncate_to<u64>(left) as u128 * factor;
+    let low: u128 = left.truncate_to<u64>() as u128 * factor;
 
     return (left >> 64) * factor + (low >> 64);
 }
@@ -120,7 +116,7 @@ internal func high_product(pos left: u128, pos right: u64) -> u128
 /// Returns the first 64 bits of a product of fractions.
 internal func high_word(pos left: u64, pos right: u64) -> u64
 {
-    return std.numeric.truncate_to<u64>(left as u128 * right as u128 >> 64);
+    return (left as u128 * right as u128 >> 64).truncate_to<u64>();
 }
 
 /// Returns the logarithm to base 2, or nothing for the logarithm of one.
@@ -129,7 +125,7 @@ internal func high_word(pos left: u64, pos right: u64) -> u64
 /// first twelve terms of the series give the logarithm of that with an error of less than `2^-83 * rest`.
 internal func binary_logarithm(pos value: Positive) -> Scaled?
 {
-    let part: usize = std.numeric.truncate_to<usize>(value.mantissa >> 45 & 127);
+    let part: usize = (value.mantissa >> 45 & 127).truncate_to<usize>();
     let scaled: u64 = value.mantissa * RECIPROCALS[part];
     let one: u64 = 1 << 61;
     let is_below: bool = scaled < one;
@@ -158,7 +154,7 @@ internal func binary_logarithm(pos value: Positive) -> Scaled?
     sum = alternated(LOGARITHM_TERMS[1], high_product(sum, factor) >> 6, is_added = is_below);
     sum = alternated(LOGARITHM_TERMS[0], high_product(sum, factor) >> 6, is_added = is_below);
 
-    let whole: i128 = (value.exponent as i128 << 116) + std.numeric.truncate_to<i128>(LOGARITHMS[part]);
+    let whole: i128 = (value.exponent as i128 << 116) + LOGARITHMS[part].truncate_to<i128>();
 
     if whole == 0
     {
@@ -168,17 +164,17 @@ internal func binary_logarithm(pos value: Positive) -> Scaled?
         }
 
         // The base is close to one, so its logarithm is small and has to keep its first bits.
-        let zeroes: u64 = std.numeric.count_leading_zeros<u64>(rest);
+        let zeroes: u64 = rest.count_leading_zeros();
 
         return Scaled
         {
             magnitude = high_product(sum, rest << zeroes),
-            scale = 123 + std.numeric.truncate_to<i64>(zeroes),
+            scale = 123 + zeroes.truncate_to<i64>(),
             negative = is_below
         };
     }
 
-    let step: i128 = std.numeric.truncate_to<i128>(high_product(sum, factor) >> 16);
+    let step: i128 = (high_product(sum, factor) >> 16).truncate_to<i128>();
 
     let logarithm: i128 = if is_below
     {
@@ -221,10 +217,10 @@ internal func magnitude_of(pos value: i128) -> u128
 {
     if value < 0
     {
-        return std.numeric.truncate_to<u128>(-value);
+        return (-value).truncate_to<u128>();
     }
 
-    return std.numeric.truncate_to<u128>(value);
+    return value.truncate_to<u128>();
 }
 
 /// Returns the magnitude of the exponent of the result times `2^116`, or nothing if no normal number has it.
@@ -240,15 +236,15 @@ internal func product(pos logarithm: Scaled, pos factor: Positive) -> i128?
             return 0;
         }
 
-        return std.numeric.truncate_to<i128>(bits >> std.numeric.truncate_to<u128>(-shift));
+        return (bits >> (-shift).truncate_to<u128>()).truncate_to<i128>();
     }
 
-    if std.numeric.truncate_to<i64>(std.numeric.count_leading_zeros<u128>(bits)) <= shift
+    if bits.count_leading_zeros().truncate_to<i64>() <= shift
     {
         return none;
     }
 
-    return std.numeric.truncate_to<i128>(bits << std.numeric.truncate_to<u128>(shift));
+    return (bits << shift.truncate_to<u128>()).truncate_to<i128>();
 }
 
 /// Raises two to the power of a number that is given times `2^116`.
@@ -267,9 +263,9 @@ internal func power_of_two(pos exponent: i128, negative: bool) -> Power
     };
 
     let one: u128 = 1;
-    let fraction: u128 = std.numeric.wrap_to<u128>(signed) & (one << 116) - 1;
-    let start: u128 = POWERS[std.numeric.truncate_to<usize>(fraction >> 109)];
-    let rest: u64 = std.numeric.truncate_to<u64>((fraction & (one << 109) - 1) >> 45);
+    let fraction: u128 = signed.wrap_to<u128>() & (one << 116) - 1;
+    let start: u128 = POWERS[(fraction >> 109).truncate_to<usize>()];
+    let rest: u64 = ((fraction & (one << 109) - 1) >> 45).truncate_to<u64>();
     let mut small: u64 = SMALL_POWER_TERMS[5];
 
     for index in 0 as usize..5
@@ -281,11 +277,11 @@ internal func power_of_two(pos exponent: i128, negative: bool) -> Power
 
     sum = POWER_TERMS[0] + (high_product(sum, rest) >> 7);
 
-    let growth: u64 = std.numeric.truncate_to<u64>(high_product(sum, rest) >> 63);
+    let growth: u64 = (high_product(sum, rest) >> 63).truncate_to<u64>();
 
     return
     {
-        exponent = std.numeric.truncate_to<i64>(signed >> 116),
+        exponent = (signed >> 116).truncate_to<i64>(),
         fraction = start + (high_product(start, growth) >> 7)
     };
 }
@@ -293,7 +289,7 @@ internal func power_of_two(pos exponent: i128, negative: bool) -> Power
 /// Rounds a power to the closest normal number, or returns nothing if the error of the power can change that number.
 internal func rounded<const FRACTION_BITS: u64, const EXPONENT_BITS: u64>(pos power: Power) -> u64?
 {
-    let bias: i64 = std.numeric.truncate_to<i64>(exponent_bias<EXPONENT_BITS>());
+    let bias: i64 = exponent_bias<EXPONENT_BITS>().truncate_to<i64>();
     let field: i64 = power.exponent + bias;
 
     if field <= 0 || field > 2 * bias
@@ -316,9 +312,7 @@ internal func rounded<const FRACTION_BITS: u64, const EXPONENT_BITS: u64>(pos po
 
     // The first bit of the fraction adds one to the exponent. So does a fraction that rounds up to the next power of
     // two, and infinity follows the largest number.
-    let bits: u64 = (std.numeric.truncate_to<u64>(field - 1) << FRACTION_BITS) + std.numeric.truncate_to<u64>(
-        power.fraction >> dropped
-    );
+    let bits: u64 = ((field - 1).truncate_to<u64>() << FRACTION_BITS) + (power.fraction >> dropped).truncate_to<u64>();
 
     if rest > half
     {

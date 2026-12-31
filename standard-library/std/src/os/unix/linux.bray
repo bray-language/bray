@@ -4,7 +4,6 @@ trusted internal module std.os.unix;
 using core.memory;
 using std.memory;
 using std.memory.function;
-using std.numeric;
 using std.os.linux;
 
 const AT_SYMLINK_NOFOLLOW: i32 = std.os.linux.AT_SYMLINK_NOFOLLOW;
@@ -192,14 +191,11 @@ trusted func seek(pos descriptor: i32, offset: i64, origin: i32) -> i64
 trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, length: usize) -> isize
     requires(length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length))
     ensures(
-        result < 0 || std.numeric.truncate_to<usize>(result) <= length,
-        result < 0 || trusted core.memory.valid_read<u8>(
-            pointer = destination,
-            count = std.numeric.truncate_to<usize>(result)
-        ),
+        result < 0 || result.truncate_to<usize>() <= length,
+        result < 0 || trusted core.memory.valid_read<u8>(pointer = destination, count = result.truncate_to<usize>()),
         result < 0 || trusted core.memory.initialized_range_as<u8>(
             pointer = destination,
-            count = std.numeric.truncate_to<usize>(result)
+            count = result.truncate_to<usize>()
         ),
     )
     uses(foreign_call)
@@ -240,7 +236,7 @@ trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usi
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length),
     )
-    ensures(result < 0 || std.numeric.truncate_to<usize>(result) <= length)
+    ensures(result < 0 || result.truncate_to<usize>() <= length)
     uses(foreign_call)
 {
     return trusted std.os.linux.write(descriptor, source = source, length = length);
@@ -479,7 +475,7 @@ trusted func pthread_key_delete(pos key: u64) -> i32
         return std.os.linux.EINVAL;
     }
 
-    return trusted std.os.linux.pthread_key_delete(std.numeric.truncate_to<u32>(key));
+    return trusted std.os.linux.pthread_key_delete(key.truncate_to<u32>());
 }
 
 trusted func pthread_getspecific(pos key: u64) -> DataPointer<u8>
@@ -491,7 +487,7 @@ trusted func pthread_getspecific(pos key: u64) -> DataPointer<u8>
         return std.memory.null<u8>();
     }
 
-    return trusted std.os.linux.pthread_getspecific(std.numeric.truncate_to<u32>(key));
+    return trusted std.os.linux.pthread_getspecific(key.truncate_to<u32>());
 }
 
 trusted func pthread_setspecific(pos key: u64, pos value: DataPointer<u8>) -> i32
@@ -503,7 +499,7 @@ trusted func pthread_setspecific(pos key: u64, pos value: DataPointer<u8>) -> i3
         return std.os.linux.EINVAL;
     }
 
-    return trusted std.os.linux.pthread_setspecific(std.numeric.truncate_to<u32>(key), value = value);
+    return trusted std.os.linux.pthread_setspecific(key.truncate_to<u32>(), value = value);
 }
 
 /// Ends the process at once, without its exit handlers.

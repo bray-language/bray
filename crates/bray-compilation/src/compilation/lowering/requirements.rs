@@ -508,7 +508,7 @@ impl Compilation {
     }
 
     /// Returns the checks of the asserted requirements of the built-in integer operators that `selections` apply. Each
-    /// failed check reports its condition over the operands, named as the `std.numeric` policies name them.
+    /// failed check reports its condition over the operands, named as the methods of the integers name them.
     pub(super) fn lowering_operator_checks(
         &self,
         unit: &bray_bound_tree::BoundUnit,
@@ -555,7 +555,7 @@ impl Compilation {
     }
 
     /// Returns the checks of the asserted requirements of a built-in integer operator on operands of type `ty`. Each
-    /// failed check reports its condition over the operands, named as the `std.numeric` policies name them.
+    /// failed check reports its condition over the operands, named as the methods of the integers name them.
     pub(in crate::compilation) fn integer_operator_checks(
         &self,
         checker: &crate::compilation::checker::CompilationCheckerContext<'_>,

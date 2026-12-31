@@ -21,21 +21,21 @@ func integer_limits_and_checked_arithmetic()
     let zero: u8 = 0;
     let one_hundred_twenty_eight: u8 = 128;
 
-    let sum: u8? = std.numeric.checked_add(twenty, 22);
-    let overflow: u8? = std.numeric.checked_add(u8.MAX, 1);
-    let signed_sum: i32? = std.numeric.checked_add(-60 as i32, 18);
-    let signed_product: i32? = std.numeric.checked_multiply(-6 as i32, 7);
-    let difference: u8? = std.numeric.checked_subtract(fifty, 8);
-    let underflow: u8? = std.numeric.checked_subtract(zero, 1);
-    let product_overflow: u8? = std.numeric.checked_multiply(one_hundred_twenty_eight, 2);
-    let division_by_zero: i32? = std.numeric.checked_divide(10 as i32, 0);
-    let division_overflow: i32? = std.numeric.checked_divide(i32.MIN, -1);
-    let remainder: i32? = std.numeric.checked_remainder(-43 as i32, 5);
-    let remainder_overflow: i32? = std.numeric.checked_remainder(i32.MIN, -1);
-    let shifted: u8? = std.numeric.checked_shift_left(twenty, 1);
-    let shifted_too_far: u8? = std.numeric.checked_shift_left(twenty, 8);
-    let negative_shift: i32? = std.numeric.checked_shift_right(-84 as i32, -1);
-    let wide_product: u128? = std.numeric.checked_multiply(u128.MAX, 2);
+    let sum: u8? = twenty.checked_add(22);
+    let overflow: u8? = u8.MAX.checked_add(1);
+    let signed_sum: i32? = (-60 as i32).checked_add(18);
+    let signed_product: i32? = (-6 as i32).checked_multiply(7);
+    let difference: u8? = fifty.checked_subtract(8);
+    let underflow: u8? = zero.checked_subtract(1);
+    let product_overflow: u8? = one_hundred_twenty_eight.checked_multiply(2);
+    let division_by_zero: i32? = (10 as i32).checked_divide(0);
+    let division_overflow: i32? = i32.MIN.checked_divide(-1);
+    let remainder: i32? = (-43 as i32).checked_remainder(5);
+    let remainder_overflow: i32? = i32.MIN.checked_remainder(-1);
+    let shifted: u8? = twenty.checked_shift_left(1);
+    let shifted_too_far: u8? = twenty.checked_shift_left(8);
+    let negative_shift: i32? = (-84 as i32).checked_shift_right(-1);
+    let wide_product: u128? = u128.MAX.checked_multiply(2);
 
     let sum_value: u8 = std.testing.assert_present<u8>(sum);
     let signed_sum_value: i32 = std.testing.assert_present<i32>(signed_sum);
@@ -68,35 +68,35 @@ func wrapping_and_saturating_arithmetic()
     let two_hundred: u8 = 200;
     let one_hundred: u8 = 100;
 
-    std.testing.assert_equal(&std.numeric.wrapping_add(two_hundred, one_hundred), &44);
-    std.testing.assert_equal(&std.numeric.wrapping_subtract(one_hundred, two_hundred), &156);
-    std.testing.assert_equal(&std.numeric.wrapping_multiply(two_hundred, 2), &144);
-    std.testing.assert_equal(&std.numeric.wrapping_add(i8.MAX, 1), &i8.MIN);
-    std.testing.assert_equal(&std.numeric.wrapping_multiply(i64.MIN, -1), &i64.MIN);
+    std.testing.assert_equal(&two_hundred.wrapping_add(one_hundred), &44);
+    std.testing.assert_equal(&one_hundred.wrapping_subtract(two_hundred), &156);
+    std.testing.assert_equal(&two_hundred.wrapping_multiply(2), &144);
+    std.testing.assert_equal(&i8.MAX.wrapping_add(1), &i8.MIN);
+    std.testing.assert_equal(&i64.MIN.wrapping_multiply(-1), &i64.MIN);
 
-    std.testing.assert_equal(&std.numeric.saturating_add(two_hundred, one_hundred), &255);
-    std.testing.assert_equal(&std.numeric.saturating_subtract(one_hundred, two_hundred), &0);
-    std.testing.assert_equal(&std.numeric.saturating_multiply(two_hundred, 2), &255);
-    std.testing.assert_equal(&std.numeric.saturating_add(two_hundred, 5), &205);
-    std.testing.assert_equal(&std.numeric.saturating_add(i8.MIN, -1), &i8.MIN);
-    std.testing.assert_equal(&std.numeric.saturating_subtract(i8.MIN, 1), &i8.MIN);
-    std.testing.assert_equal(&std.numeric.saturating_subtract(100 as i8, -100), &i8.MAX);
-    std.testing.assert_equal(&std.numeric.saturating_multiply(-100 as i8, 2), &i8.MIN);
-    std.testing.assert_equal(&std.numeric.saturating_multiply(2 as i8, -100), &i8.MIN);
-    std.testing.assert_equal(&std.numeric.saturating_multiply(-100 as i8, -2), &i8.MAX);
-    std.testing.assert_equal(&std.numeric.saturating_add(i128.MAX, i128.MAX), &i128.MAX);
+    std.testing.assert_equal(&two_hundred.saturating_add(one_hundred), &255);
+    std.testing.assert_equal(&one_hundred.saturating_subtract(two_hundred), &0);
+    std.testing.assert_equal(&two_hundred.saturating_multiply(2), &255);
+    std.testing.assert_equal(&two_hundred.saturating_add(5), &205);
+    std.testing.assert_equal(&i8.MIN.saturating_add(-1), &i8.MIN);
+    std.testing.assert_equal(&i8.MIN.saturating_subtract(1), &i8.MIN);
+    std.testing.assert_equal(&(100 as i8).saturating_subtract(-100), &i8.MAX);
+    std.testing.assert_equal(&(-100 as i8).saturating_multiply(2), &i8.MIN);
+    std.testing.assert_equal(&(2 as i8).saturating_multiply(-100), &i8.MIN);
+    std.testing.assert_equal(&(-100 as i8).saturating_multiply(-2), &i8.MAX);
+    std.testing.assert_equal(&i128.MAX.saturating_add(i128.MAX), &i128.MAX);
 }
 
-const MARKS: u64 = std.numeric.reverse_bytes<u64>(0x8000);
+const MARKS: u64 = (0x8000 as u64).reverse_bytes();
 
-const MARK_POSITION: u64 = std.numeric.count_trailing_zeros<u64>(MARKS) >> 3;
+const MARK_POSITION: u64 = MARKS.count_trailing_zeros() >> 3;
 
 @test
 func constants_use_bit_operations()
 {
     std.testing.assert_equal(&MARKS, &0x0080000000000000);
     std.testing.assert_equal(&MARK_POSITION, &6);
-    std.testing.assert_equal(&std.numeric.rotate_right(MARKS, count = MARK_POSITION * 8), &0x80);
+    std.testing.assert_equal(&MARKS.rotate_right(count = MARK_POSITION * 8), &0x80);
 }
 
 @test
@@ -104,27 +104,27 @@ func bit_counts()
 {
     let marks: u64 = 0x0000800000008000;
 
-    std.testing.assert_equal(&std.numeric.count_ones(marks), &2);
-    std.testing.assert_equal(&std.numeric.count_leading_zeros(marks), &16);
-    std.testing.assert_equal(&std.numeric.count_trailing_zeros(marks), &15);
-    std.testing.assert_equal(&(marks >> std.numeric.count_trailing_zeros(marks)), &0x100000001);
+    std.testing.assert_equal(&marks.count_ones(), &2);
+    std.testing.assert_equal(&marks.count_leading_zeros(), &16);
+    std.testing.assert_equal(&marks.count_trailing_zeros(), &15);
+    std.testing.assert_equal(&(marks >> marks.count_trailing_zeros()), &0x100000001);
 
     // A negative number has a one in its highest bit.
-    std.testing.assert_equal(&std.numeric.count_ones(-1 as i32), &32);
+    std.testing.assert_equal(&(-1 as i32).count_ones(), &32);
 
-    std.testing.assert_equal(&std.numeric.count_leading_zeros(i16.MIN), &0);
-    std.testing.assert_equal(&std.numeric.count_trailing_zeros(i16.MIN), &15);
-    std.testing.assert_equal(&std.numeric.count_ones(i128.MAX), &127);
+    std.testing.assert_equal(&i16.MIN.count_leading_zeros(), &0);
+    std.testing.assert_equal(&i16.MIN.count_trailing_zeros(), &15);
+    std.testing.assert_equal(&i128.MAX.count_ones(), &127);
 }
 
 @test
 func bit_counts_of_zero_are_the_bit_width()
 {
-    std.testing.assert_equal(&std.numeric.count_ones(0 as i8), &0);
-    std.testing.assert_equal(&std.numeric.count_leading_zeros(0 as i8), &8);
-    std.testing.assert_equal(&std.numeric.count_trailing_zeros(0 as i8), &8);
-    std.testing.assert_equal(&std.numeric.count_leading_zeros(0 as u64), &64);
-    std.testing.assert_equal(&std.numeric.count_trailing_zeros(0 as i128), &128);
+    std.testing.assert_equal(&(0 as i8).count_ones(), &0);
+    std.testing.assert_equal(&(0 as i8).count_leading_zeros(), &8);
+    std.testing.assert_equal(&(0 as i8).count_trailing_zeros(), &8);
+    std.testing.assert_equal(&(0 as u64).count_leading_zeros(), &64);
+    std.testing.assert_equal(&(0 as i128).count_trailing_zeros(), &128);
 }
 
 @test
@@ -132,30 +132,30 @@ func rotations_reduce_their_count_modulo_the_bit_width()
 {
     let bits: u8 = 0x96;
 
-    std.testing.assert_equal(&std.numeric.rotate_left(bits, count = 0), &bits);
-    std.testing.assert_equal(&std.numeric.rotate_left(bits, count = 1), &0x2d);
-    std.testing.assert_equal(&std.numeric.rotate_right(bits, count = 1), &0x4b);
-    std.testing.assert_equal(&std.numeric.rotate_left(bits, count = 8), &bits);
-    std.testing.assert_equal(&std.numeric.rotate_left(bits, count = 9), &0x2d);
-    std.testing.assert_equal(&std.numeric.rotate_right(bits, count = 255), &0x2d);
+    std.testing.assert_equal(&bits.rotate_left(count = 0), &bits);
+    std.testing.assert_equal(&bits.rotate_left(count = 1), &0x2d);
+    std.testing.assert_equal(&bits.rotate_right(count = 1), &0x4b);
+    std.testing.assert_equal(&bits.rotate_left(count = 8), &bits);
+    std.testing.assert_equal(&bits.rotate_left(count = 9), &0x2d);
+    std.testing.assert_equal(&bits.rotate_right(count = 255), &0x2d);
 
     let one: i32 = 1;
 
-    std.testing.assert_equal(&std.numeric.rotate_right(one, count = 1), &i32.MIN);
-    std.testing.assert_equal(&std.numeric.rotate_left(one, count = -1), &i32.MIN);
-    std.testing.assert_equal(&std.numeric.rotate_right(one, count = -1), &2);
-    std.testing.assert_equal(&std.numeric.rotate_left(one, count = i32.MIN), &1);
-    std.testing.assert_equal(&std.numeric.rotate_left(1 as u128, count = 127), &0x80000000000000000000000000000000);
+    std.testing.assert_equal(&one.rotate_right(count = 1), &i32.MIN);
+    std.testing.assert_equal(&one.rotate_left(count = -1), &i32.MIN);
+    std.testing.assert_equal(&one.rotate_right(count = -1), &2);
+    std.testing.assert_equal(&one.rotate_left(count = i32.MIN), &1);
+    std.testing.assert_equal(&(1 as u128).rotate_left(count = 127), &0x80000000000000000000000000000000);
 }
 
 @test
 func reversed_bytes()
 {
-    std.testing.assert_equal(&std.numeric.reverse_bytes(0x12 as u8), &0x12);
-    std.testing.assert_equal(&std.numeric.reverse_bytes(0x1234 as u16), &0x3412);
-    std.testing.assert_equal(&std.numeric.reverse_bytes(0x0102030405060708 as u64), &0x0807060504030201);
-    std.testing.assert_equal(&std.numeric.reverse_bytes(1 as i32), &0x01000000);
-    std.testing.assert_equal(&std.numeric.reverse_bytes(1 as i128), &0x01000000000000000000000000000000);
+    std.testing.assert_equal(&(0x12 as u8).reverse_bytes(), &0x12);
+    std.testing.assert_equal(&(0x1234 as u16).reverse_bytes(), &0x3412);
+    std.testing.assert_equal(&(0x0102030405060708 as u64).reverse_bytes(), &0x0807060504030201);
+    std.testing.assert_equal(&(1 as i32).reverse_bytes(), &0x01000000);
+    std.testing.assert_equal(&(1 as i128).reverse_bytes(), &0x01000000000000000000000000000000);
 }
 
 func holds(pos outcome: Result<bool, PanicReport>) -> bool
@@ -448,15 +448,15 @@ func checked_integer_conversion_preserves_values_and_rejects_out_of_range()
 @test
 func saturated_integers()
 {
-    std.testing.assert_equal(&std.numeric.saturate_to<u8>(300 as i32), &255);
-    std.testing.assert_equal(&std.numeric.saturate_to<u8>(-1 as i32), &0);
-    std.testing.assert_equal(&std.numeric.saturate_to<u8>(200 as i32), &200);
-    std.testing.assert_equal(&std.numeric.saturate_to<i8>(200 as u8), &127);
-    std.testing.assert_equal(&std.numeric.saturate_to<i8>(i64.MIN), &i8.MIN);
-    std.testing.assert_equal(&std.numeric.saturate_to<i128>(u128.MAX), &i128.MAX);
-    std.testing.assert_equal(&std.numeric.saturate_to<u128>(i128.MIN), &0);
-    std.testing.assert_equal(&std.numeric.saturate_to<u128>(u128.MAX), &u128.MAX);
-    std.testing.assert_equal(&std.numeric.saturate_to<isize>(usize.MAX), &isize.MAX);
+    std.testing.assert_equal(&(300 as i32).saturate_to<u8>(), &255);
+    std.testing.assert_equal(&(-1 as i32).saturate_to<u8>(), &0);
+    std.testing.assert_equal(&(200 as i32).saturate_to<u8>(), &200);
+    std.testing.assert_equal(&(200 as u8).saturate_to<i8>(), &127);
+    std.testing.assert_equal(&i64.MIN.saturate_to<i8>(), &i8.MIN);
+    std.testing.assert_equal(&u128.MAX.saturate_to<i128>(), &i128.MAX);
+    std.testing.assert_equal(&i128.MIN.saturate_to<u128>(), &0);
+    std.testing.assert_equal(&u128.MAX.saturate_to<u128>(), &u128.MAX);
+    std.testing.assert_equal(&usize.MAX.saturate_to<isize>(), &isize.MAX);
 }
 
 func byte_of(pos value: r64) -> u8
@@ -464,7 +464,7 @@ func byte_of(pos value: r64) -> u8
     // Only NaN isn't equal to itself.
     if value == value
     {
-        return std.numeric.saturate_to<u8>(value);
+        return value.saturate_to<u8>();
     }
 
     return 7;
@@ -495,13 +495,13 @@ func saturated_reals()
 func long_of(pos value: r64) -> i64
     requires(value == value)
 {
-    return std.numeric.saturate_to<i64>(value);
+    return value.saturate_to<i64>();
 }
 
 func wide_of(pos value: r32) -> u128
     requires(value == value)
 {
-    return std.numeric.saturate_to<u128>(value);
+    return value.saturate_to<u128>();
 }
 
 @test
@@ -530,11 +530,11 @@ func saturated_reals_at_the_limits_of_wide_integers()
 @test
 func wrapped_integers()
 {
-    std.testing.assert_equal(&std.numeric.wrap_to<u8>(300 as i32), &44);
-    std.testing.assert_equal(&std.numeric.wrap_to<u8>(-1 as i32), &255);
-    std.testing.assert_equal(&std.numeric.wrap_to<i8>(200 as u8), &-56);
-    std.testing.assert_equal(&std.numeric.wrap_to<i64>(-5 as i8), &-5);
-    std.testing.assert_equal(&std.numeric.wrap_to<u128>(-1 as i8), &u128.MAX);
+    std.testing.assert_equal(&(300 as i32).wrap_to<u8>(), &44);
+    std.testing.assert_equal(&(-1 as i32).wrap_to<u8>(), &255);
+    std.testing.assert_equal(&(200 as u8).wrap_to<i8>(), &-56);
+    std.testing.assert_equal(&(-5 as i8).wrap_to<i64>(), &-5);
+    std.testing.assert_equal(&(-1 as i8).wrap_to<u128>(), &u128.MAX);
 }
 
 @test

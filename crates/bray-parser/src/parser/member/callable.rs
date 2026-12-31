@@ -23,7 +23,8 @@ const TYPE_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 9] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const TRAIT_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 7] = [
+const TRAIT_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 8] = [
+    SyntaxKind::ExternKeyword,
     SyntaxKind::AsyncKeyword,
     SyntaxKind::TrustedKeyword,
     SyntaxKind::ConstKeyword,
@@ -40,7 +41,8 @@ const CALLABLE_MEMBER_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const CALLABLE_MEMBER_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 17] = [
+const CALLABLE_MEMBER_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 18] = [
+    SyntaxKind::ExternKeyword,
     SyntaxKind::SemicolonToken,
     SyntaxKind::CloseBraceToken,
     SyntaxKind::EndOfFileToken,
@@ -161,6 +163,11 @@ impl Parser {
         let mut builder = TraitCallableMemberModifiersSyntax::builder(self.syntax_source(), start);
 
         while self.at_trait_callable_member_modifier() {
+            if self.at(SyntaxKind::ExternKeyword) {
+                builder.push_extern_token(self.expect(SyntaxKind::ExternKeyword));
+                continue;
+            }
+
             if self.at(SyntaxKind::AsyncKeyword) {
                 builder.push_async_token(self.expect(SyntaxKind::AsyncKeyword));
                 continue;
@@ -286,7 +293,8 @@ impl Parser {
     }
 
     fn at_trait_callable_member_modifier(&mut self) -> bool {
-        self.at(SyntaxKind::AsyncKeyword)
+        self.at(SyntaxKind::ExternKeyword)
+            || self.at(SyntaxKind::AsyncKeyword)
             || self.at(SyntaxKind::TrustedKeyword)
             || self.at(SyntaxKind::ConstKeyword)
             || self.at(SyntaxKind::StaticKeyword)

@@ -1,6 +1,5 @@
 internal module bray.runtime.bootstrap.numeric.fixed;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.integer;
 
@@ -30,8 +29,8 @@ internal func product(
 {
     let (a, a_scale) = bray.runtime.bootstrap.numeric.format.finite_parts(format, left);
     let (b, b_scale) = bray.runtime.bootstrap.numeric.format.finite_parts(format, right);
-    let factors: [u64; 2] = [std.numeric.truncate_to<u64>(a), std.numeric.truncate_to<u64>(a >> 64)];
-    let multipliers: [u64; 2] = [std.numeric.truncate_to<u64>(b), std.numeric.truncate_to<u64>(b >> 64)];
+    let factors: [u64; 2] = [a.truncate_to<u64>(), (a >> 64).truncate_to<u64>()];
+    let multipliers: [u64; 2] = [b.truncate_to<u64>(), (b >> 64).truncate_to<u64>()];
     let mut result: [u64; 4] = [0; 4];
 
     for row in 0..factors.length()
@@ -44,11 +43,11 @@ internal func product(
 
             let combined: u128 = factors[row] as u128 * multipliers[column] as u128 + result[index] as u128 + carry;
 
-            result[index] = std.numeric.truncate_to<u64>(combined);
+            result[index] = combined.truncate_to<u64>();
             carry = combined >> 64;
         }
 
-        result[row + 2] = std.numeric.truncate_to<u64>(carry);
+        result[row + 2] = carry.truncate_to<u64>();
     }
 
     return
@@ -77,7 +76,7 @@ internal func aligned(pos value: &Product, scale: i64) -> ([u64; 9], bool)
 
     if shift < 0 && bray.runtime.bootstrap.numeric.integer.words_below(
         &value.words[..],
-        bits = std.numeric.truncate_to<usize>(-shift)
+        bits = (-shift).truncate_to<usize>()
     )
     {
         result[0] |= 1;
@@ -91,8 +90,8 @@ internal func sum(pos left: &Product, pos right: &Product) -> Sum
 {
     let a_bits: usize = bray.runtime.bootstrap.numeric.integer.words_bits(&left.words[..]);
     let b_bits: usize = bray.runtime.bootstrap.numeric.integer.words_bits(&right.words[..]);
-    let a_top: i64 = std.numeric.truncate_to<i64>(a_bits) + left.scale;
-    let b_top: i64 = std.numeric.truncate_to<i64>(b_bits) + right.scale;
+    let a_top: i64 = a_bits.truncate_to<i64>() + left.scale;
+    let b_top: i64 = b_bits.truncate_to<i64>() + right.scale;
     let mut scale: i64 = left.scale;
     let mut top: i64 = a_top;
 
@@ -199,11 +198,11 @@ internal func divide_component(
     }
 
     let desired: usize = format.fraction_bits + 8;
-    let shift: i64 = std.numeric.truncate_to<i64>(desired + b_bits) - std.numeric.truncate_to<i64>(a_bits);
+    let shift: i64 = (desired + b_bits).truncate_to<i64>() - a_bits.truncate_to<i64>();
 
     let a_shift: usize = if shift > 0
     {
-        yield std.numeric.truncate_to<usize>(shift);
+        yield shift.truncate_to<usize>();
     }
     else
     {
@@ -212,7 +211,7 @@ internal func divide_component(
 
     let b_shift: usize = if shift < 0
     {
-        yield std.numeric.truncate_to<usize>(-shift);
+        yield (-shift).truncate_to<usize>();
     }
     else
     {
@@ -231,7 +230,7 @@ internal func divide_component(
         u[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
             &numerator.words[..],
             index,
-            shift = std.numeric.truncate_to<i64>(a_shift + normalization)
+            shift = (a_shift + normalization).truncate_to<i64>()
         );
     }
 
@@ -240,7 +239,7 @@ internal func divide_component(
         v[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
             &denominator.words[..],
             index,
-            shift = std.numeric.truncate_to<i64>(b_shift + normalization)
+            shift = (b_shift + normalization).truncate_to<i64>()
         );
     }
 

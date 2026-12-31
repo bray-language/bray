@@ -1207,7 +1207,8 @@ trait-callable-member-modifiers =
     { trait-callable-member-modifier } ;
 
 trait-callable-member-modifier =
-      callable-modifier
+      "extern"
+    | callable-modifier
     | "static"
     | "consume"
     | "mut" ;

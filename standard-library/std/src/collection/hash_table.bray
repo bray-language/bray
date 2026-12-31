@@ -1,6 +1,5 @@
 trusted module std.collection;
 
-using std.numeric;
 using std.memory;
 
 // A search compares the tags of a whole group of buckets at once. One word holds the tags of a group, and its lowest
@@ -193,13 +192,13 @@ internal func hash_table_group(pos hash: usize, group_count: usize) -> usize
 
 internal func hash_table_next_group(pos group: usize, group_count: usize) -> usize
 {
-    return std.numeric.wrapping_add<usize>(group, 1) & group_count - 1;
+    return group.wrapping_add(1) & group_count - 1;
 }
 
 /// Counts the groups that a search passes on its way from `first` to `last`.
 internal func hash_table_group_distance(pos first: usize, last: usize, group_count: usize) -> usize
 {
-    return std.numeric.wrapping_subtract<usize>(last, first) & group_count - 1;
+    return last.wrapping_subtract(first) & group_count - 1;
 }
 
 /// Marks the highest bit of every byte that is `tag`, which must be the tag of an item.
@@ -208,8 +207,8 @@ internal func hash_table_group_distance(pos first: usize, last: usize, group_cou
 /// to an item too, so the comparison of the hashes rejects it.
 internal func hash_table_candidates(pos tags: u64, tag: u64) -> u64
 {
-    let difference: u64 = tags ^ std.numeric.wrapping_multiply<u64>(tag, HASH_TABLE_GROUP_ONES);
-    let borrowed: u64 = std.numeric.wrapping_subtract<u64>(difference, HASH_TABLE_GROUP_ONES);
+    let difference: u64 = tags ^ tag.wrapping_multiply(HASH_TABLE_GROUP_ONES);
+    let borrowed: u64 = difference.wrapping_subtract(HASH_TABLE_GROUP_ONES);
 
     return borrowed & ~difference & HASH_TABLE_GROUP_OCCUPIED;
 }
@@ -228,7 +227,7 @@ internal func hash_table_without_first(pos marks: u64) -> u64
 /// Returns the bucket of the lowest marked byte in a group. At least one byte must have a mark.
 internal func hash_table_first(pos group: usize, pos marks: u64) -> usize
 {
-    let position: u64 = std.numeric.count_trailing_zeros<u64>(marks) >> 3;
+    let position: u64 = marks.count_trailing_zeros() >> 3;
 
     return group << 3 | position as usize;
 }
@@ -237,10 +236,10 @@ internal func hash_table_first(pos group: usize, pos marks: u64) -> usize
 internal func hash_table_end(pos group: usize, pos marks: u64) -> usize
     executes(total)
 {
-    let position: u64 = std.numeric.count_leading_zeros<u64>(marks) >> 3;
-    let end: u64 = std.numeric.wrapping_subtract<u64>(8, position);
+    let position: u64 = marks.count_leading_zeros() >> 3;
+    let end: u64 = (8 as u64).wrapping_subtract(position);
 
-    return std.numeric.wrapping_add<usize>(group << 3, end as usize);
+    return (group << 3).wrapping_add(end as usize);
 }
 
 trusted internal func hash_table_item<Item>(pos table: &HashTable<Item>, index: usize) -> &Item
@@ -304,7 +303,7 @@ trusted internal func hash_table_previous_end(pos groups: &std.memory.RawBuffer<
 
     if group < tags.length()
     {
-        let before: u64 = std.numeric.wrapping_subtract<u64>(1 << hash_table_tag_shift(position), 1);
+        let before: u64 = (1 << hash_table_tag_shift(position)).wrapping_subtract(1);
         let occupied: u64 = tags[group] & before & HASH_TABLE_GROUP_OCCUPIED;
 
         if occupied != 0

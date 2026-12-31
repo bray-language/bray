@@ -286,12 +286,12 @@ impl RwLockWriteGuard<T>
 }
 ```
 
-`Mutex<T>` admits contending callers in ticket order. `SpinLock<T>` admits them in no specified order. A spin lock keeps
-the native thread active while waiting and is intended for short critical sections. A mutex blocks the native thread
-while it waits. A guard exclusively owns access authority until explicit `unlock()` or lifecycle resolution, including
-scope exit during panic. Every exit releases the lock. [Unfinished changes](#unfinished-changes) define what the next
-acquisition of a mutex or a reader-writer lock does. A spin lock doesn't track changes. Its next acquisition proceeds
-with the value as the last guard left it.
+`Mutex<T>` and `SpinLock<T>` admit contending callers in no specified order. A spin lock keeps the native thread active
+while waiting and is intended for short critical sections. A mutex blocks the native thread while it waits. A guard
+exclusively owns access authority until explicit `unlock()` or lifecycle resolution, including scope exit during panic.
+Every exit releases the lock. [Unfinished changes](#unfinished-changes) define what the next acquisition of a mutex or a
+reader-writer lock does. A spin lock doesn't track changes. Its next acquisition proceeds with the value as the last
+guard left it.
 
 `ConditionVariable.wait` releases its supplied mutex guard, waits for a notification or a spurious wake, then reacquires
 and returns a guard for the same mutex. The condition variable keeps no borrow of the mutex afterwards. Callers recheck

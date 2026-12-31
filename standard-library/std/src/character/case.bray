@@ -1,6 +1,5 @@
 module std.character;
 
-using std.numeric;
 using internal std.runtime.character;
 
 impl char
@@ -70,7 +69,7 @@ internal func changed_scalars(
     // An entry with one number has the distance to the new character.
     if scalars[1] == 0
     {
-        return [std.numeric.wrapping_add(scalar, scalars[0]), 0, 0];
+        return [scalar.wrapping_add(scalars[0]), 0, 0];
     }
 
     return scalars;

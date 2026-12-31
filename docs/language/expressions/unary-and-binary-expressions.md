@@ -145,7 +145,7 @@ func share(pos amount: u64, pos people: u64) -> u64
 
 func grow(pos size: u64, pos extra: u64) -> u64
 {
-    return std.numeric.saturating_add(size, extra);
+    return size.saturating_add(extra);
 }
 ```
 

@@ -2,7 +2,6 @@ trusted module std.time;
 
 using std.format;
 using std.hash;
-using std.numeric;
 using std.string;
 
 /// The last year that dates have. The first one is its negative.
@@ -81,8 +80,8 @@ struct Date
         return
         {
             calendar_year = year,
-            month_of_year = std.numeric.truncate_to<u8>(month),
-            day_of_month = std.numeric.truncate_to<u8>(day),
+            month_of_year = month.truncate_to<u8>(),
+            day_of_month = day.truncate_to<u8>(),
         };
     }
 
@@ -142,8 +141,8 @@ struct Date
             return none;
         }
 
-        let month: u32 = std.numeric.truncate_to<u32>(months - year * 12) + 1;
-        let last_day: u32 = days_in_month(std.numeric.truncate_to<i32>(year), month);
+        let month: u32 = (months - year * 12).truncate_to<u32>() + 1;
+        let last_day: u32 = days_in_month(year.truncate_to<i32>(), month);
         let mut day: u32 = self.day();
 
         if day > last_day
@@ -363,7 +362,7 @@ internal func calendar_day(pos number: i64) -> (i64, u32, u32)
         yield 0;
     };
 
-    return (year, std.numeric.truncate_to<u32>(month), std.numeric.truncate_to<u32>(day));
+    return (year, month.truncate_to<u32>(), day.truncate_to<u32>());
 }
 
 internal func date_from_day(pos number: i64) -> Date?
@@ -375,5 +374,5 @@ internal func date_from_day(pos number: i64) -> Date?
         return none;
     }
 
-    return Date(std.numeric.truncate_to<i32>(year), month, day);
+    return Date(year.truncate_to<i32>(), month, day);
 }

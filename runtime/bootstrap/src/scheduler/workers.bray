@@ -3,21 +3,12 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.target;
-using std.order;
 using internal bray.runtime.bootstrap.host.product;
 
-// The watcher looks once per millisecond how the active workers get on. It lets more workers take movable tasks while
-// one is ready and the active ones started fewer than `LONG_TURNS` turns each since the last look. For shorter turns, a
-// second thread costs more than it brings, because the tasks reach each other faster on one thread.
-const LONG_TURNS: u64 = 40;
-
-// Several workers that waited for a lock more often than this each since the last look slow each other down. All but
-// one then stop. The watcher adds workers again after a pause, which doubles every time that this doesn't help.
-const CROWDED: u64 = 100;
-
-const FIRST_PAUSE: u32 = 16;
-
-const LONGEST_PAUSE: u32 = 1024;
+// The watcher looks once per millisecond how the active workers get on, and lets more workers take movable tasks while
+// one is ready and that helps. It doesn't try that when a worker starts this many turns between two looks. Scheduling
+// then takes most of the time, and the workers share its lock.
+const MANY_TURNS: u64 = 1000;
 
 // The watcher sleeps until a worker gets a task again after it has found no active worker this often.
 internal const QUIET_LOOKS: u32 = 16;
@@ -184,7 +175,7 @@ internal func activate(pos state: &mut State, thread: u64, granted: bool) -> boo
 // Whether the next active worker that looks for a task has to stop instead.
 internal func leaves(pos state: &State) -> bool
 {
-    return state.crowded && state.active > 1 || state.active > state.processors;
+    return state.trial.pause != 0 && state.active > 1 || state.active > state.processors;
 }
 
 // Counts a worker as active that runs other code than a task, or whose blocking operation has ended.
@@ -282,11 +273,12 @@ trusted internal func needs_watcher(pos owner: &Reference) -> bool
     return claim_watcher(guard.get_mut());
 }
 
-trusted internal func report_contention(pos owner: &Reference)
+// This takes no lock, because the scheduler calls it too when a worker finds its lock taken.
+trusted internal func report_wait(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    _ = core.atomic.fetch_add<u64, 0>(&(trusted domain(owner)).contention, 1);
+    _ = core.atomic.fetch_add<u64, 0>(&(trusted domain(owner)).waits, 1);
 }
 
 // Decides how many workers take movable tasks. The watcher calls this, and says whether its last sleep took its whole
@@ -302,12 +294,12 @@ trusted internal func watch(pos owner: &Reference, rested: bool) -> Watch
         let mut guard = trusted lock(value);
         let state = guard.get_mut();
         let turns = state.turns - state.watched_turns;
-        let contention = core.atomic.load<u64, 0>(&value.contention);
-        let taken_locks = contention - state.watched_contention;
+        let waits = core.atomic.load<u64, 0>(&value.waits);
+        let new_waits = waits - state.watched_waits;
         let active = state.active;
 
         state.watched_turns = state.turns;
-        state.watched_contention = contention;
+        state.watched_waits = waits;
         state.grants = 0;
 
         if active == 0
@@ -322,9 +314,21 @@ trusted internal func watch(pos owner: &Reference, rested: bool) -> Watch
             state.quiet_looks = 0;
         }
 
-        if rested && active != 0
+        let processors = state.processors;
+
+        if rested && active != 0 && judge(
+            &mut state.trial,
+            turns = turns,
+            waits = new_waits,
+            processors = processors
+        ) && active < processors && turns / (active as u64) < MANY_TURNS
         {
-            judge(state, turns = turns, taken_locks = taken_locks);
+            state.grants = ready_movable(state, at_most = processors - active);
+
+            if state.grants != 0
+            {
+                begin(&mut state.trial);
+            }
         }
 
         yield (
@@ -353,34 +357,6 @@ trusted internal func watch(pos owner: &Reference, rested: bool) -> Watch
     announce(value, audience);
 
     return next;
-}
-
-trusted internal func judge(pos state: &mut State, turns: u64, taken_locks: u64)
-{
-    let active = state.active;
-    let processors = state.processors;
-
-    if active > 1 && taken_locks / active as u64 > CROWDED
-    {
-        state.crowded = true;
-        state.last_pause = std.order.clamp<u32>(state.last_pause * 2, minimum = FIRST_PAUSE, maximum = LONGEST_PAUSE);
-        state.pause = state.last_pause;
-    }
-    else if active > 1
-    {
-        state.crowded = false;
-        state.last_pause /= 2;
-    }
-    else if state.pause != 0
-    {
-        state.pause -= 1;
-    }
-
-    if state.pause == 0 && active < processors && turns / (active as u64) < LONG_TURNS
-    {
-        state.crowded = false;
-        state.grants = ready_movable(state, at_most = processors - active);
-    }
 }
 
 trusted internal func ready_movable(pos state: &mut State, at_most: usize) -> usize

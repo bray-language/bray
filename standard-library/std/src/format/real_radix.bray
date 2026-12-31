@@ -1,7 +1,5 @@
 trusted module std.format;
 
-using std.numeric;
-
 internal func real_significand_bits(pos mut value: u128) -> u32
 {
     let mut count: u32 = 0;
@@ -42,14 +40,14 @@ internal func radix_real_text(pos storage: &mut [u8], significand: u128, exponen
     {
         let bits: u32 = real_significand_bits(significand) - 1;
 
-        output_exponent = exponent + std.numeric.truncate_to<i32>(bits);
+        output_exponent = exponent + bits.truncate_to<i32>();
         digits = (bits + group - 1) / group;
 
         if let ?precision = options.precision
         {
             if precision < digits as usize
             {
-                digits = std.numeric.truncate_to<u32>(precision);
+                digits = precision.truncate_to<u32>();
             }
         }
 
@@ -133,7 +131,7 @@ internal func render_real_radix_digits(
     for _ in 0..fraction
     {
         start -= 1;
-        storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient) & mask, uppercase = uppercase);
+        storage[start] = digit_byte(coefficient.truncate_to<u8>() & mask, uppercase = uppercase);
         coefficient >>= bits;
     }
 
@@ -144,7 +142,7 @@ internal func render_real_radix_digits(
     }
 
     start -= 1;
-    storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient), uppercase = uppercase);
+    storage[start] = digit_byte(coefficient.truncate_to<u8>(), uppercase = uppercase);
     start -= 1;
 
     storage[start] = match options.radix

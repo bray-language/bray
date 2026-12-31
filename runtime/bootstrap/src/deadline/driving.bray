@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.deadline;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal std.platform;
 
 internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>
@@ -45,7 +44,7 @@ internal func wait_reference(pos owner: &Reference, maximum: u32) -> Result<u32,
         return Ok(
             if milliseconds < maximum as u64
             {
-                yield std.numeric.truncate_to<u32, u64>(milliseconds);
+                yield milliseconds.truncate_to<u32>();
             }
             else
             {

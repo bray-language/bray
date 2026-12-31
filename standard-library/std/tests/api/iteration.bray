@@ -143,6 +143,25 @@ func skipping_uses_the_way_in_which_an_iterator_passes_elements()
 }
 
 @test
+func a_skipped_iterator_waits_until_an_element_is_wanted()
+{
+    let events: Events = no_events();
+
+    let mut skipped = Source
+    {
+        events = &events,
+        left = 3
+    }
+    .skip(count = 2);
+
+    assert(skipped.advance(count = 0) == 0);
+    assert(events.read() == 0);
+
+    assert(skipped.advance(count = 1) == 1);
+    assert(events.read() == 121212);
+}
+
+@test
 func slices_pass_elements_up_to_their_end()
 {
     let values: [i32; 5] = [1, 2, 3, 4, 5];

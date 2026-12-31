@@ -1,7 +1,6 @@
 trusted module std.collection;
 
 using std.memory;
-using std.numeric;
 using std.order;
 using internal std.collection.ring;
 using internal std.iteration;

@@ -2,7 +2,6 @@ trusted module std.time;
 
 using std.format;
 using std.hash;
-using std.numeric;
 using std.string;
 
 /// A time of the day without a date. A minute always has 60 seconds here, so there are no leap seconds.
@@ -24,9 +23,9 @@ struct TimeOfDay
 
         return
         {
-            hour_of_day = std.numeric.truncate_to<u8>(hour),
-            minute_of_hour = std.numeric.truncate_to<u8>(minute),
-            second_of_minute = std.numeric.truncate_to<u8>(second),
+            hour_of_day = hour.truncate_to<u8>(),
+            minute_of_hour = minute.truncate_to<u8>(),
+            second_of_minute = second.truncate_to<u8>(),
             subsecond = nanosecond,
         };
     }
@@ -135,9 +134,9 @@ internal func time_from_seconds(pos seconds: i64, nanosecond: u32) -> TimeOfDay
 {
     return
     {
-        hour_of_day = std.numeric.truncate_to<u8>(seconds / 3600),
-        minute_of_hour = std.numeric.truncate_to<u8>(seconds % 3600 / 60),
-        second_of_minute = std.numeric.truncate_to<u8>(seconds % 60),
+        hour_of_day = (seconds / 3600).truncate_to<u8>(),
+        minute_of_hour = (seconds % 3600 / 60).truncate_to<u8>(),
+        second_of_minute = (seconds % 60).truncate_to<u8>(),
         subsecond = nanosecond,
     };
 }

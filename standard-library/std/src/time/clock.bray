@@ -5,7 +5,6 @@ using std.format;
 using std.hash;
 using std.io;
 using std.memory;
-using std.numeric;
 using std.run;
 using internal std.platform;
 using internal std.task;
@@ -99,8 +98,8 @@ struct Instant
     internal func time_since_start() -> Duration
     {
         return Duration(
-            std.numeric.truncate_to<i64>(self.ticks / NANOSECONDS_PER_SECOND as u64),
-            nanoseconds = std.numeric.truncate_to<u32>(self.ticks % NANOSECONDS_PER_SECOND as u64),
+            (self.ticks / NANOSECONDS_PER_SECOND as u64).truncate_to<i64>(),
+            nanoseconds = (self.ticks % NANOSECONDS_PER_SECOND as u64).truncate_to<u32>(),
         );
     }
 
@@ -214,7 +213,7 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
         yield internal std.platform.clock_sleep(
-            seconds = std.numeric.truncate_to<u64>(duration.seconds()),
+            seconds = duration.seconds().truncate_to<u64>(),
             nanoseconds = duration.nanoseconds(),
         );
     };
@@ -230,15 +229,11 @@ trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockErro
         return Ok(unit);
     }
 
-    let interval: u64 = std.numeric.saturating_add<u64>(
-        std.numeric.saturating_multiply<u64>(
-            std.numeric.truncate_to<u64>(duration.seconds()),
-            NANOSECONDS_PER_SECOND as u64,
-        ),
-        duration.nanoseconds() as u64,
-    );
+    let interval: u64 = duration.seconds().truncate_to<u64>().saturating_multiply(
+        NANOSECONDS_PER_SECOND as u64
+    ).saturating_add(duration.nanoseconds() as u64);
 
-    let deadline: u64 = std.numeric.saturating_add<u64>(try monotonic_nanoseconds(), interval);
+    let deadline: u64 = (try monotonic_nanoseconds()).saturating_add(interval);
 
     if !(await internal std.task.wait_until(deadline))
     {

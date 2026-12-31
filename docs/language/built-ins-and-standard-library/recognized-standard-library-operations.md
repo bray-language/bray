@@ -7,13 +7,14 @@ The exact recognized identities are listed by the [conformance catalog](conforma
 `std.convert<Target, Source>(source)` is an ordinary standard-library facade over `CheckedConvertTo<Target>` and is not
 recognized.
 
-The recognized numeric-policy operations are `std.numeric.round_to`, `std.numeric.truncate_to`,
-`std.numeric.saturate_to`, `std.numeric.wrap_to`, the [integer arithmetic policies](#integer-arithmetic-policies), and
-the [integer bit operations](#integer-bit-operations).
+Every number has the methods `round_to`, `truncate_to` and `saturate_to` of the trait `std.numeric.NumberConversion`.
+Every integer also has the methods of the trait `std.numeric.Integer`, which are `wrap_to`, the [integer arithmetic
+policies](#integer-arithmetic-policies) and the [integer bit operations](#integer-bit-operations). The methods work
+without a `using` declaration. In the rules below, the source is the number that the method is called on.
 
-`std.numeric.truncate_to` exposes `const`. Integer-to-integer truncation retains the low target bits under the integer
-truncation policy. Real-to-integer truncation discards the fractional part toward zero. Its ordinary requirement accepts
-exactly finite inputs whose truncated result is representable in the target integer type. This includes negative
+`source.truncate_to<Target>()` exposes `const`. Integer-to-integer truncation retains the low target bits under the
+integer truncation policy. Real-to-integer truncation discards the fractional part toward zero. Its ordinary requirement
+accepts exactly finite inputs whose truncated result is representable in the target integer type. This includes negative
 fractions that truncate to unsigned zero and fractions that truncate to the minimum signed integer. A call must
 establish this requirement, so NaN, infinity and other out-of-domain inputs never reach the conversion.
 
@@ -22,25 +23,26 @@ belong to an explicitly named rounding policy. Boolean, character, complex and a
 `std.numeric.supports_truncation<Target, Source>()` reports the supported type domain, and
 `std.numeric.in_truncation_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
-`std.numeric.saturate_to` exposes `const`. The target is an integer type, and the source is an integer or a real type. It
-returns the source, without the fraction of a real number, when the target type can hold that value, and otherwise the
-minimum or maximum value of the target type that is nearest to it. Positive infinity gives the maximum and negative
-infinity the minimum. NaN has no nearest value, so the ordinary requirement rejects it.
+`source.saturate_to<Target>()` exposes `const`. The target is an integer type, and the source is an integer or a real
+type. It returns the source, without the fraction of a real number, when the target type can hold that value, and
+otherwise the minimum or maximum value of the target type that is nearest to it. Positive infinity gives the maximum and
+negative infinity the minimum. NaN has no nearest value, so the ordinary requirement rejects it.
 `std.numeric.supports_saturation<Target, Source>()` reports the supported type domain, and
 `std.numeric.in_saturation_domain<Target, Source>(source)` observes the value domain for a supported pair. It holds for
 every integer, and for a real `source` when `source == source`.
 
-`std.numeric.wrap_to` exposes `const` and has
-[`with(integer<Target>(), integer<Source>())`](../contracts-and-trust/static-constraints.md#integer-types). It returns
-the source reduced modulo two to the power of the bit width of the target type, read in the two's complement range of
-that type. It accepts every source value.
+`source.wrap_to<Target>()` exposes `const` and has
+[`with(integer<Target>())`](../contracts-and-trust/static-constraints.md#integer-types). It returns the source reduced
+modulo two to the power of the bit width of the target type, read in the two's complement range of that type. It accepts
+every source value.
 
-Ordinary calls, callable values, constant evaluation and imported contracts use the same domains. Predicate calls must
-establish the selected input requirements. The `const` modifier does not itself confer totality.
+Ordinary calls, constant evaluation and imported contracts use the same domains. Predicate calls must establish the
+selected input requirements. The `const` modifier does not itself confer totality.
 
-`std.numeric.round_to` exposes `const`. It converts a real number to an integer type, or an integer or a real number to a
-real type. A value that the target type holds stays the same. Any other value lies between two neighboring values of the
-target type, and the `std.numeric.RoundingRule` argument selects one of them:
+`source.round_to<Target>(rule)` exposes `const`. It converts a real number to an integer type, or an integer or a real
+number to a real type. A value that the target type holds stays the same. Any other value lies between two neighboring
+values of the target type, and `rule` selects one of them. It is a `std.numeric.RoundingRule` and `NearestEven` by
+default:
 
 | Rule | Result |
 | --- | --- |
@@ -59,9 +61,9 @@ maximum, whichever rule is selected. The ordinary requirement rejects other valu
 `std.numeric.supports_rounding<Target, Source>()` reports the supported type domain, and
 `std.numeric.in_rounding_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
-`std.numeric.converts_losslessly<Target, Source>()` returns whether a numeric type has a built-in
-[plain conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal
-value for every value of the source type. The answer is `false` when one of the types isn't numeric.
+`std.numeric.converts_losslessly<Target, Source>()` returns whether a numeric type has a built-in [plain
+conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal value
+for every value of the source type. The answer is `false` when one of the types isn't numeric.
 
 The recognized members of the string API are `string.length()`, `string.is_empty()`, `string.characters()`,
 `string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library implementations over the
@@ -104,33 +106,31 @@ declaration.
 
 ## Integer arithmetic policies
 
-These operations give integer arithmetic a result where the operators have an
-[asserted requirement](../expressions/unary-and-binary-expressions.md#integer-arithmetic). Each takes two operands of
-the same type `T`, has [`with(integer<T>())`](../contracts-and-trust/static-constraints.md#integer-types), and is `pure`
-and `total`.
+These operations give integer arithmetic a result where the operators have an [asserted
+requirement](../expressions/unary-and-binary-expressions.md#integer-arithmetic). Each is a method of an integer type
+`T`, takes a second operand of the same type, and is `pure` and `total`.
 
-- `wrapping_add(left, right)`, `wrapping_subtract(left, right)`, and `wrapping_multiply(left, right)` return the exact
+- `left.wrapping_add(right)`, `left.wrapping_subtract(right)`, and `left.wrapping_multiply(right)` return the exact
   result reduced modulo two to the power of the bit width of `T`, read in the two's complement range of `T`.
-- `saturating_add(left, right)`, `saturating_subtract(left, right)`, and `saturating_multiply(left, right)` return the
+- `left.saturating_add(right)`, `left.saturating_subtract(right)`, and `left.saturating_multiply(right)` return the
   exact result when it fits, and otherwise the minimum or maximum value of `T` that is nearest to it.
-- `checked_add(left, right)`, `checked_subtract(left, right)`, `checked_multiply(left, right)`,
-  `checked_divide(left, right)`, `checked_remainder(left, right)`, `checked_shift_left(left, right)`, and
-  `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
+- `left.checked_add(right)`, `left.checked_subtract(right)`, `left.checked_multiply(right)`,
+  `left.checked_divide(right)`, `left.checked_remainder(right)`, `left.checked_shift_left(right)`, and
+  `left.checked_shift_right(right)` return a `T?`. It holds the operator's result when the operator's requirement
   holds, and is absent otherwise.
 
 ## Integer bit operations
 
-These operations work on the two's complement bits of an integer type `T`. Each has
-[`with(integer<T>())`](../contracts-and-trust/static-constraints.md#integer-types), returns a `T`, and is `const`, `pure`
-and `total`.
+These operations work on the two's complement bits of an integer. Each is a method of an integer type `T`, returns a
+`T`, and is `const`, `pure` and `total`.
 
-- `count_ones(value)` returns how many bits are set.
-- `count_leading_zeros(value)` and `count_trailing_zeros(value)` return how many zero bits come before the most
+- `value.count_ones()` returns how many bits are set.
+- `value.count_leading_zeros()` and `value.count_trailing_zeros()` return how many zero bits come before the most
   significant set bit and after the least significant one. Both return the bit width for zero.
-- `rotate_left(value, count)` and `rotate_right(value, count)` move the bits toward the most and the least significant
+- `value.rotate_left(count)` and `value.rotate_right(count)` move the bits toward the most and the least significant
   end. A bit that leaves at one end enters at the other. `count` has the type `T` and counts modulo the bit width, so a
   left rotation by -1 is a right rotation by one.
-- `reverse_bytes(value)` returns the bytes in the opposite order.
+- `value.reverse_bytes()` returns the bytes in the opposite order.
 
 ## Navigation
 

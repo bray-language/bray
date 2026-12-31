@@ -2,7 +2,6 @@
 trusted module std.process;
 
 using std.memory;
-using std.numeric;
 using internal std.platform;
 
 trusted internal func spawn_storage(
@@ -136,7 +135,7 @@ trusted internal func copy_native_text(
 {
     let start: DataPointer<u8> = std.memory.offset<u8>(
         destination.pointer.address,
-        elements = std.numeric.truncate_to<isize>(destination.initialized),
+        elements = destination.initialized.truncate_to<isize>(),
     );
 
     let length: usize = text.length();
@@ -163,7 +162,7 @@ trusted internal func copy_environment_entry(
 {
     let start: DataPointer<u8> = std.memory.offset<u8>(
         destination.pointer.address,
-        elements = std.numeric.truncate_to<isize>(destination.initialized),
+        elements = destination.initialized.truncate_to<isize>(),
     );
 
     let key_length: usize = entry.key.length();

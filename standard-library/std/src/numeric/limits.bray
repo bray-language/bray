@@ -105,5 +105,5 @@ impl isize
     const MIN: isize = -isize.MAX - 1;
 
     /// The largest value.
-    const MAX: isize = truncate_to<isize>(usize.MAX >> 1);
+    const MAX: isize = (usize.MAX >> 1).truncate_to<isize>();
 }

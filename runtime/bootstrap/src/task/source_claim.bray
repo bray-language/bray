@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.target;
 using internal std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.scheduler;
 
@@ -14,7 +13,7 @@ trusted internal func source_claim(pos owner: &Reference) -> u64
     ensures(trusted retained(owner = owner), trusted resolution_owner(owner = owner))
     uses(intrinsic)
 {
-    return std.numeric.truncate_to<u64, usize>(trusted core.target.expose_address<Slot>(owner.pointer.address));
+    return (trusted core.target.expose_address<Slot>(owner.pointer.address)).truncate_to<u64>();
 }
 
 // Wake borrows storage only. It does not acquire the source resolution right.
@@ -39,7 +38,7 @@ trusted internal func borrow_wake_claim(pos source: &u64) -> Reference
     borrows()
     uses(raw_memory, unchecked_alias, intrinsic)
 {
-    let address = std.numeric.truncate_to<usize, u64>(trusted std.memory.read<u64>(std.memory.address_of<u64>(source)));
+    let address = (trusted std.memory.read<u64>(std.memory.address_of<u64>(source))).truncate_to<usize>();
     let pointer = trusted core.target.from_exposed_address<Slot>(address = address);
 
     let permit = trusted lambda(pos source: &u64, pos pointer: DataPointer<Slot>)

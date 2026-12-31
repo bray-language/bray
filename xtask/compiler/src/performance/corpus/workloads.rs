@@ -111,7 +111,6 @@ func main()
 
 using std.format;
 using std.hash;
-using std.numeric;
 using std.string;
 
 func parsed_literal() -> bool

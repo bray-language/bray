@@ -5,7 +5,6 @@ using std.character;
 using std.format;
 using std.hash;
 using std.memory;
-using std.numeric;
 using internal std.platform;
 
 internal const REPLACEMENT: char = '\u{FFFD}';
@@ -260,7 +259,7 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
 /// Hands over the storage of a path and the index at which its terminated text starts.
 internal func path_storage(pos path: Path) -> (std.memory.RawBuffer<u8>, isize)
 {
-    let start: isize = std.numeric.truncate_to<isize>(path.native.start);
+    let start: isize = path.native.start.truncate_to<isize>();
 
     return (path.native.bytes.storage, start);
 }
@@ -375,11 +374,11 @@ internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, scalar: u32
 
 internal func append_native_unit(pos buffer: &mut std.bytes.Buffer, pos value: u32)
 {
-    buffer.push(std.numeric.truncate_to<u8>(value));
+    buffer.push(value.truncate_to<u8>());
 
     if native_unit_bytes() == 2
     {
-        buffer.push(std.numeric.truncate_to<u8>(value / 256));
+        buffer.push((value / 256).truncate_to<u8>());
     }
 }
 
@@ -430,11 +429,11 @@ internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
 
     while index < bytes.length()
     {
-        let first: u16 = std.numeric.truncate_to<u16>(native_unit(bytes, index = index));
+        let first: u16 = native_unit(bytes, index = index).truncate_to<u16>();
 
         let second: u16? = if index + 2 < bytes.length()
         {
-            yield std.numeric.truncate_to<u16>(native_unit(bytes, index = index + 2));
+            yield native_unit(bytes, index = index + 2).truncate_to<u16>();
         }
         else
         {

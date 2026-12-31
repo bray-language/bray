@@ -1,7 +1,6 @@
 trusted module std.collection;
 
 using std.memory;
-using std.numeric;
 
 trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<Item>, place: OrderedTreePlace) -> Item
     uses(raw_memory)
@@ -64,7 +63,7 @@ trusted internal func ordered_tree_close_gap<Item>(pos tree: &mut OrderedTree<It
 
     internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = gap + 1, to = gap, count = length - position);
 
-    nodes[node].length = std.numeric.truncate_to<u8>(length);
+    nodes[node].length = length.truncate_to<u8>();
 }
 
 /// Gives nodes that hold too few items after a removal new ones, from a leaf up to the root.
@@ -191,7 +190,7 @@ trusted internal func ordered_tree_borrow_from_right<Item>(
     internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = between, to = end, count = 1);
     internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = first, to = between, count = 1);
 
-    nodes[left].length = std.numeric.truncate_to<u8>(length + 1);
+    nodes[left].length = (length + 1).truncate_to<u8>();
 
     if nodes[left].level > 0
     {
@@ -240,8 +239,8 @@ trusted internal func ordered_tree_borrow_from_left<Item>(
         count = 1,
     );
 
-    nodes[left].length = std.numeric.truncate_to<u8>(last);
-    nodes[right].length = std.numeric.truncate_to<u8>(length + 1);
+    nodes[left].length = last.truncate_to<u8>();
+    nodes[right].length = (length + 1).truncate_to<u8>();
 
     if nodes[left].level > 0
     {
@@ -292,7 +291,7 @@ trusted internal func ordered_tree_merge<Item>(
         count = added,
     );
 
-    nodes[left].length = std.numeric.truncate_to<u8>(kept + 1 + added);
+    nodes[left].length = (kept + 1 + added).truncate_to<u8>();
 
     if nodes[left].level > 0
     {
