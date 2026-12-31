@@ -16,6 +16,7 @@ use super::isolation::Isolations;
 use super::memory::MemoryOrigins;
 use super::operations::StartedCall;
 use super::paths::not;
+use super::point_facts::PointFacts;
 use crate::execution_guarantees::{
     ExecutionDescriptorKind, Facts, Range, array_length, decode_condition, is_arithmetic,
 };
@@ -207,7 +208,7 @@ impl<'body> BodyPremises<'body> {
         known: &KnownFacts,
         location: BodyLocation,
         entry: &[ExecutionCondition],
-    ) -> Option<Facts> {
+    ) -> Option<PointFacts<'_>> {
         let mut facts = self.at(known, location);
 
         for condition in entry {
