@@ -95,8 +95,10 @@ impl Compilation {
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
             TypeData::Named { definition, .. }
-                if matches!(known.content, Content::SharedChange | Content::OpenStorage)
-                    && self.basic_type(*definition).is_some_and(BasicType::has_open_storage) =>
+                if matches!(
+                    known.content,
+                    Content::SharedChange | Content::OpenStorage | Content::MutableAccess
+                ) && self.basic_type(*definition).is_some_and(BasicType::has_open_storage) =>
             {
                 true
             }
@@ -147,6 +149,8 @@ impl Compilation {
                     Content::RawPointer { .. }
                     | Content::UnknownPartOrPointer
                     | Content::ChangingBorrow { pointers: true }
+                    | Content::SharedPlace
+                    | Content::MutableAccess
                     | Content::Borrow
                     | Content::LentBorrow => true,
                     // The pointer can address what a borrow of its target type borrows.
@@ -161,6 +165,8 @@ impl Compilation {
                         Content::RawPointer { .. }
                             | Content::UnknownPartOrPointer
                             | Content::ChangingBorrow { pointers: true }
+                            | Content::SharedPlace
+                            | Content::MutableAccess
                     )
                 }
                 Some(role) if is_plain(role) => false,
@@ -245,6 +251,8 @@ impl Compilation {
                 | Content::MutableBorrow
                 | Content::StoredBorrow
                 | Content::Shared
+                | Content::SharedPlace
+                | Content::MutableAccess
                 | Content::RawPointer { .. } => true,
                 Content::LentBorrow
                 | Content::LentReference
@@ -308,6 +316,10 @@ impl Compilation {
                 self.may_contain(target, targets)?
             }
             Content::MutableBorrow => kind == BorrowKind::Mutable,
+            Content::SharedPlace => kind == BorrowKind::Shared || self.may_contain_within(target, visiting, known)?,
+            Content::MutableAccess => {
+                kind == BorrowKind::Mutable || self.may_contain_within(target, visiting, known)?
+            }
             Content::ChangingBorrow { .. } => {
                 kind == BorrowKind::Mutable || self.may_contain(target, known.changed_targets())?
             }

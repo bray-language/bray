@@ -337,6 +337,8 @@ impl Compilation {
             hidden_inputs: &hidden_inputs,
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
+            takes_shared: &|ty| types.shared_places.known(ty),
+            gives_mutable: &|ty| types.mutable_access.known(ty),
             shares_open_storage: &|ty| isolation.shared_open.known(ty),
             leads_to_changes: &|ty| types.changing.known(ty),
             changes_borrowed: &|ty| types.changing_references.known(ty),

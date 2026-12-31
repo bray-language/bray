@@ -67,6 +67,11 @@ pub(super) enum Content {
     /// A mutable borrow that leads to a place that `targets` looks for, so code that gets the value can store a borrow
     /// there.
     ChangeablePlace,
+    /// A place for a shared borrow or a raw pointer, in the value or behind a mutable borrow in it.
+    SharedPlace,
+    /// Anything through which code that gets only a shared borrow of the value could get a mutable one: a mutable borrow, a
+    /// raw pointer, or atomic or guarded storage, in the value or behind any borrow in it.
+    MutableAccess,
     /// Guarded storage whose content has what `targets` looks for, in the value or behind any borrow in it. Code that
     /// gets the value can change the content even behind a shared borrow.
     Guarded {
@@ -106,6 +111,7 @@ impl Content {
                 | Self::MutableBorrow
                 | Self::RawPointer { .. }
                 | Self::Shared
+                | Self::SharedPlace
         )
     }
 
@@ -122,7 +128,9 @@ impl Content {
                 | Self::UnknownPart
                 | Self::UnknownPartOrPointer
                 | Self::ChangingBorrow { .. }
+                | Self::SharedPlace
                 | Self::Place { .. } => true,
+                Self::MutableAccess => !basic.shares_content,
                 _ => false,
             }
     }
@@ -296,6 +304,16 @@ impl TypeContents {
     /// Answers whether code that gets a value can store a borrow of a kind and target type behind a mutable borrow in it.
     pub(in crate::compilation::lowering) fn changeable_place(kind: BorrowKind, target: TypeId) -> Self {
         Self::changing(Content::ChangeablePlace, Self::place(kind, target))
+    }
+
+    /// Answers whether a value has a place for a shared borrow, in it or behind its mutable borrows.
+    pub(in crate::compilation::lowering) fn shared_places() -> Self {
+        Self::of(Content::SharedPlace)
+    }
+
+    /// Answers whether code that gets only a shared borrow of a value could get a mutable borrow through it.
+    pub(in crate::compilation::lowering) fn mutable_access() -> Self {
+        Self::of(Content::MutableAccess)
     }
 
     /// Answers whether code that gets only a shared borrow of a value can change it.
