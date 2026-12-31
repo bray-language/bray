@@ -22,7 +22,7 @@ impl IdHashable = Id(std.hash.Hashable<Sink>)
     func contribute(pos sink: &mut Sink) -> unit
     {
         self.identity.number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.identity.started(std.hash.Hashable<Sink>).contribute(sink);
+        self.identity.child(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -177,7 +177,11 @@ func current_id() -> Id
 {
     return
     {
-        identity = internal identity_context(),
+        identity =
+        {
+            number = internal std.platform.process_number(),
+            child = 0,
+        },
     };
 }
 

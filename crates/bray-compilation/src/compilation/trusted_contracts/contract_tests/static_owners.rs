@@ -228,9 +228,8 @@ fn production_process_context_preserves_static_authority_on_every_platform() {
         );
 
         for name in [
-            "process_identity",
             "process_number",
-            "identity_context",
+            "current_id",
             "argument_context",
             "environment_context",
             "directory_context",

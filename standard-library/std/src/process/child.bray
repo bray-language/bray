@@ -1,5 +1,6 @@
 trusted module std.process;
 
+using core.atomic;
 using std.collection;
 using std.format;
 using std.hash;
@@ -8,6 +9,9 @@ using std.memory;
 using std.path;
 using internal std.platform;
 using std.run;
+
+/// The count of the child that this program starts next.
+internal static NEXT_CHILD: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(1);
 
 /// What a child process uses as one of its standard streams.
 union ChildStreamPolicy
@@ -534,7 +538,7 @@ trusted internal func empty_child_process() -> ChildProcess
         identity =
         {
             number = 0,
-            started = 0,
+            child = 0,
         },
     };
 }
@@ -552,8 +556,12 @@ trusted internal func adopt_child_process(
 {
     adopt_child(&mut process.child, handle = handle);
 
-    // Nobody has reaped the child yet, so the handle still names it.
-    process.identity = internal std.platform.child_identity(handle);
+    // Nobody has reaped the child yet, so the handle still leads to its number.
+    process.identity =
+    {
+        number = internal std.platform.child_number(handle),
+        child = core.atomic.fetch_add<u64, 0>(&NEXT_CHILD, 1),
+    };
 
     if input != 0
     {
