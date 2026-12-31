@@ -297,7 +297,10 @@ scope Ambient at ambient {
     declaration Ordering {
         operation Comparison;
 
-        surface { union Ordering {} }
+        surface {
+            @parts(Copyable, Equatable)
+            union Ordering {}
+        }
     }
 
     declaration OrderingLess {

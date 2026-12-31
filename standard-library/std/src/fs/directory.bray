@@ -6,6 +6,7 @@ using std.path;
 using internal std.platform;
 
 /// A file or directory inside a directory.
+@parts(Equatable)
 struct DirectoryEntry
 {
     /// The name of the entry in its directory. `directory.join(&entry.name)` is its path.

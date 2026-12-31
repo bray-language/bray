@@ -450,8 +450,8 @@ impl Compilation {
         Ok(possible)
     }
 
-    /// Returns the substitutions under which the static guards of a callable have to hold: one for each element in a
-    /// built-in implementation for tuples, and the callable's own otherwise.
+    /// Returns the substitutions under which the static guards of a callable have to hold: one for each part in a
+    /// built-in implementation for types with parts, and the callable's own otherwise.
     fn condition_substitutions(
         &self,
         callable: CallableInstanceData,
@@ -463,7 +463,7 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         match owner {
-            Some(owner) => self.element_substitutions(owner, callable.substitution()),
+            Some(owner) => self.part_substitutions(owner, callable.substitution(), cancellation),
             None => Ok(vec![callable.substitution()]),
         }
     }

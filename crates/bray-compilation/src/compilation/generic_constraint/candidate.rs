@@ -94,9 +94,9 @@ impl Compilation {
             return Ok(false);
         }
 
-        // The constraints of a built-in implementation for tuples hold for each element.
+        // The constraints of a built-in implementation for types with parts hold for each part.
         for substitution in
-            self.element_substitutions(candidate.implementation().into_any(), candidate.substitution())?
+            self.element_substitutions(candidate.implementation().into_any(), candidate.substitution(), cancellation)?
         {
             if !self.candidate_constraints_are_established_under(candidate, substitution, evidence, cancellation)? {
                 return Ok(false);

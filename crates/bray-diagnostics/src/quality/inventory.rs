@@ -1120,6 +1120,18 @@ impl DiagnosticKind {
                     [DiagnosticNoteKind::NamePartsTraitOnce]
                 ),
             ),
+            Self::CheckingPartLacksTrait => Self::quality_source(
+                &[ExpectedType, ActualType],
+                related_note_components!(
+                    &[ExpectedType, ActualType],
+                    DiagnosticRelatedLocationKind::PartWithoutTrait,
+                    [DiagnosticNoteKind::ImplementTraitForPart]
+                ),
+            ),
+            Self::CheckingHiddenParts => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], [DiagnosticNoteKind::ImplementTraitNotFromParts]),
+            ),
             Self::CheckingMisalignedPackedBorrow => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),

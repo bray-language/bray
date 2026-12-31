@@ -8,19 +8,11 @@ using std.memory;
 using std.sync;
 
 /// The reason why a message was not sent. It returns the message.
+@parts(Equatable)
 union SendError<T>
 {
     /// Nobody can receive the message anymore.
     Closed(pos value: T);
-}
-
-impl SendErrorEquatable = SendError<T>(Equatable<SendError<T>>)
-    with(T: Equatable<T>)
-{
-    func equals(pos rhs: &SendError<T>) -> bool
-    {
-        return unsent_message(&self) == unsent_message(rhs);
-    }
 }
 
 impl SendErrorHashable = SendError<T>(std.hash.Hashable<Sink>)
@@ -57,24 +49,13 @@ impl SendErrorFormat = SendError<T>(std.format.Format<Destination>)
 }
 
 /// The reason why a message was not sent without waiting. It returns the message.
+@parts(Equatable)
 union SendNowError<T>
 {
     /// The channel has no room for the message right now.
     Full(pos value: T);
     /// Nobody can receive the message anymore.
     Closed(pos value: T);
-}
-
-impl SendNowErrorEquatable = SendNowError<T>(Equatable<SendNowError<T>>)
-    with(T: Equatable<T>)
-{
-    func equals(pos rhs: &SendNowError<T>) -> bool
-    {
-        let (left_message, left_full) = send_now_error_parts(&self);
-        let (right_message, right_full) = send_now_error_parts(rhs);
-
-        return left_full == right_full && left_message == right_message;
-    }
 }
 
 impl SendNowErrorHashable = SendNowError<T>(std.hash.Hashable<Sink>)

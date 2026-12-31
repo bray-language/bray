@@ -148,7 +148,7 @@ impl super::super::Compilation {
             }),
             DiagnosticBag::merged_all([head.diagnostics(), coherence.diagnostics()]),
         )
-        .with_tuple_elements(self.is_tuple_implementation(implementation.into_any())))
+        .for_parts(self.is_parts_implementation(implementation.into_any())))
     }
 
     fn compute_implementation_candidate_set(

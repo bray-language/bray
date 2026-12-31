@@ -135,6 +135,8 @@ define_interface_rules! {
         CopyDependencyKind => "copy_dependency_kind";
         /// A copy dependency names a generic parameter of another declaration.
         CopyDependencyOwner => "copy_dependency_owner";
+        /// A type gets a trait from other parts than its storage has.
+        PartsRequirementCount => "parts_requirement_count";
         /// A provenance line is zero.
         ProvenanceLine => "provenance_line";
         /// An exported runtime requirement names a runtime.

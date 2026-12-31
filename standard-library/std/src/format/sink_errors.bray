@@ -2,15 +2,6 @@ trusted module std.format;
 
 using std.hash;
 
-impl CountingSinkErrorEquatable = CountingSinkError(Equatable<CountingSinkError>)
-{
-    func equals(pos rhs: &CountingSinkError) -> bool
-    {
-        // There is only one reason.
-        return true;
-    }
-}
-
 impl CountingSinkErrorHashable = CountingSinkError(std.hash.Hashable<Hasher>)
     with(Hasher: std.hash.HashSink)
 {
@@ -27,15 +18,6 @@ impl CountingSinkErrorFormat = CountingSinkError(Format<Destination>)
             "the length of the text doesn't fit into a usize",
             options = options
         );
-    }
-}
-
-impl FixedSinkErrorEquatable = FixedSinkError(Equatable<FixedSinkError>)
-{
-    func equals(pos rhs: &FixedSinkError) -> bool
-    {
-        // There is only one reason.
-        return true;
     }
 }
 

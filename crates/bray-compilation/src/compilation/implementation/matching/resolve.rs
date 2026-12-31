@@ -89,6 +89,12 @@ impl Compilation {
         actual: HeaderTypes,
         cancellation: &CancellationToken,
     ) -> Result<HeaderMatch, FactQueryError> {
+        if self.is_parts_implementation(implementation.into_any())
+            && !self.gets_implementation_from_parts(implementation, actual.subject, cancellation)?
+        {
+            return Ok(HeaderMatch::Differs);
+        }
+
         let values = self.semantic_value_store()?;
 
         let usize =

@@ -113,7 +113,7 @@ impl ByteSinkFormatting = ByteSink(Sink)
 }
 
 /// Describes a counting destination failure.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union CountingSinkError
 {
     /// The formatted length cannot be represented by `usize`.
@@ -182,7 +182,7 @@ internal func checked_count(length: usize, additional: usize) -> Result<usize, C
 }
 
 /// Describes a borrowed fixed destination failure.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union FixedSinkError
 {
     /// The remaining destination cannot hold the requested output.

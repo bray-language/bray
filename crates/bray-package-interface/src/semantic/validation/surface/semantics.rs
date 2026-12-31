@@ -313,6 +313,16 @@ impl InterfaceSemantics {
                     return broken(Rule::CopyDependenciesWithoutConditionalCopy);
                 }
 
+                let parts = representation.storage().member_types().count();
+
+                if representation
+                    .parts_implementations()
+                    .iter()
+                    .any(|implementation| implementation.requirements().len() != parts)
+                {
+                    return broken(Rule::PartsRequirementCount);
+                }
+
                 for dependency in representation.copy_dependencies() {
                     let parameter = local_symbol(dependency)?;
                     let subject = Some(Subject::Declaration(parameter.raw()));

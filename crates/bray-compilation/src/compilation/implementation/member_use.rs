@@ -2,12 +2,11 @@
 
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateDispatch};
 use bray_symbols::{
-    CallImplementation, CallableInstanceData, ConstantTermData, ConstraintReference, GenericOwnerId,
-    GenericSubstitutionId, ImplementationInstanceData, ImplementationRequirementKey, ImplementationSymbolId,
-    SatisfiedConstraint,
+    CallImplementation, CallableInstanceData, ConstantTermData, ConstraintReference, GenericSubstitutionId,
+    ImplementationInstanceData, ImplementationRequirementKey, ImplementationSymbolId, SatisfiedConstraint,
 };
 
-use super::implementation_instance_requirement;
+use super::{ConstrainingScope, implementation_instance_requirement};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -19,7 +18,7 @@ impl Compilation {
         &self,
         member: GenericSubstitutionId,
         requirement: ImplementationRequirementKey,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<GenericSubstitutionId, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -68,7 +67,7 @@ impl Compilation {
         &self,
         member: GenericSubstitutionId,
         implementation: CallImplementation,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<GenericSubstitutionId, FactQueryError> {
         let requirement = match implementation {
@@ -86,7 +85,7 @@ impl Compilation {
     pub(in crate::compilation) fn stated_member_term(
         &self,
         term: &ConstantTermData,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstantTermData>, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -117,7 +116,7 @@ impl Compilation {
     pub(super) fn stated_member_template(
         &self,
         template: CheckedTemplate,
-        scope: Option<GenericOwnerId>,
+        scope: Option<ConstrainingScope>,
         cancellation: &CancellationToken,
     ) -> Result<CheckedTemplate, FactQueryError> {
         template.with_operations(|operation| {

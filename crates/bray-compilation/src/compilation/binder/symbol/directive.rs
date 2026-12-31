@@ -16,11 +16,11 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableTypeDirectiveKey, DeclarationDirectivesQuery, DirectiveAttachment, DirectiveKind,
     DirectiveSurface, DirectiveTemplate, ModuleSymbolId, NamedTypeSymbolId, SymbolKeyData, SymbolQueryContract,
-    SymbolQueryRequest,
+    SymbolQueryRequest, TraitSymbolId,
 };
 use bray_syntax::{
-    SourceSyntaxNode, StructDeclarationSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TraitApplicationSyntax,
-    UnionDeclarationSyntax, walk_direct_child_nodes,
+    PathSyntax, SourceSyntaxNode, StructDeclarationSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    TypeDirectivesSyntax, UnionDeclarationSyntax, walk_direct_child_nodes,
 };
 
 use super::binding::{CompilationSymbolQueryEvaluator, binder_error};
@@ -31,6 +31,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
+use crate::compilation::implementation::PartTraits;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
 
@@ -267,80 +268,133 @@ fn bind_anchors(
     Ok(())
 }
 
-/// Returns the place that asks for a copy contract from the parts of `subject`, when its declaration has one.
+/// Returns the traits that the `@parts(...)` directive of a type declaration names.
 ///
-/// Adds a diagnostic for every other trait that `@parts(...)` names, and for a trait that it names twice.
-pub(in crate::compilation) fn copyable_part_trait(
+/// Adds a diagnostic for a trait that a type can't get from its parts, and for a trait that the directive names twice.
+pub(in crate::compilation) fn bind_part_traits(
     context: &CompilationBindingContext<'_>,
     subject: NamedTypeSymbolId,
     diagnostics: &mut DiagnosticBag,
-) -> BindingQueryResult<Option<SourceSpan>> {
+) -> BindingQueryResult<PartTraits> {
     let subject = subject.into_any();
-    let mut copyable = None;
+    let mut traits = PartTraits::default();
+    let mut named = Vec::<(TraitSymbolId, SourceSpan)>::new();
 
-    for syntax in with_declaration_root(context, subject, |root| Ok(part_traits(root)))? {
-        let (application, trait_diagnostics) =
-            type_binder(context, subject)?.bind_trait_application(&syntax)?.into_parts();
+    let (paths, lends_parts) =
+        with_declaration_root(context, subject, |root| Ok((part_trait_paths(root), lends_parts(root))))?;
+
+    for path in paths {
+        let (definition, trait_diagnostics) = type_binder(context, subject)?.bind_trait_name(&path)?.into_parts();
 
         diagnostics.add_range(trait_diagnostics);
 
-        let Some(application) = application else {
+        let Some(definition) = definition else {
             continue;
         };
 
-        let source = syntax.source();
-        let span = source.span(syntax.range());
+        let span = path.source().span(path.range());
+        let first = named.iter().find(|(known, _)| *known == definition).map(|(_, first)| *first);
 
-        let name = DiagnosticArg::spelling(
-            DiagnosticArgName::ReferencedName,
-            DiagnosticSnippet::from_source(source, syntax.range()),
-        );
+        named.push((definition, span));
 
-        let is_copyable = context
-            .compilation()
-            .is_copyable_trait(application.definition())
-            .map_err(BindingQueryError::Upstream)?;
+        if let Some(first) = first {
+            diagnostics.add(
+                part_trait_diagnostic(
+                    &path,
+                    DiagnosticKind::CheckingRepeatedPartsTrait,
+                    DiagnosticLabelKind::RepeatedPartsTrait,
+                    DiagnosticNoteKind::NamePartsTraitOnce,
+                )
+                .with_related_location(DiagnosticRelatedLocation::new(
+                    DiagnosticRelatedLocationKind::FirstTraitName,
+                    first,
+                )),
+            );
 
-        let (kind, label, note) = match copyable {
-            _ if !is_copyable => (
-                DiagnosticKind::CheckingTraitNotFromParts,
-                DiagnosticLabelKind::TraitNotFromParts,
-                DiagnosticNoteKind::ImplementTraitNotFromParts,
-            ),
-            Some(_) => (
-                DiagnosticKind::CheckingRepeatedPartsTrait,
-                DiagnosticLabelKind::RepeatedPartsTrait,
-                DiagnosticNoteKind::NamePartsTraitOnce,
-            ),
-            None => {
-                copyable = Some(span);
+            continue;
+        }
+
+        let compilation = context.compilation();
+
+        if compilation.is_copyable_trait(definition).map_err(BindingQueryError::Upstream)? {
+            traits.copyable = Some(span);
+        } else if compilation
+            .parts_implementation(definition, context.cancellation)
+            .map_err(BindingQueryError::Upstream)?
+            .is_some()
+        {
+            if !lends_parts {
+                diagnostics.add(part_trait_diagnostic(
+                    &path,
+                    DiagnosticKind::CheckingHiddenParts,
+                    DiagnosticLabelKind::HiddenParts,
+                    DiagnosticNoteKind::ImplementTraitNotFromParts,
+                ));
 
                 continue;
             }
-        };
 
-        let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(label, span))
-            .with_arg(name)
-            .with_note(DiagnosticNote::new(note));
-
-        if let Some(first) = copyable.filter(|_| is_copyable) {
-            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::FirstTraitName,
-                first,
+            traits.named.push((definition, Some(span)));
+        } else {
+            diagnostics.add(part_trait_diagnostic(
+                &path,
+                DiagnosticKind::CheckingTraitNotFromParts,
+                DiagnosticLabelKind::TraitNotFromParts,
+                DiagnosticNoteKind::ImplementTraitNotFromParts,
             ));
         }
-
-        diagnostics.add(diagnostic);
     }
 
-    Ok(copyable)
+    Ok(traits)
 }
 
-/// Returns the traits that the `@parts(...)` directive of a type declaration names, in source order.
-fn part_traits(declaration: SyntaxNodeView<'_>) -> Vec<TraitApplicationSyntax> {
-    let directives = match declaration.kind() {
+fn part_trait_diagnostic(
+    path: &PathSyntax,
+    kind: DiagnosticKind,
+    label: DiagnosticLabelKind,
+    note: DiagnosticNoteKind,
+) -> Diagnostic {
+    let source = path.source();
+    let span = source.span(path.range());
+
+    Diagnostic::new(kind, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(label, span))
+        .with_arg(DiagnosticArg::spelling(
+            DiagnosticArgName::ReferencedName,
+            DiagnosticSnippet::from_source(source, path.range()),
+        ))
+        .with_note(DiagnosticNote::new(note))
+}
+
+/// Returns the paths of the traits that the `@parts(...)` directive of a type declaration names, in source order.
+fn part_trait_paths(declaration: SyntaxNodeView<'_>) -> Vec<PathSyntax> {
+    // Another directive of the same kind is an error of the declaration.
+    type_directives(declaration)
+        .and_then(|directives| directives.parts_directives().next())
+        .map_or_else(Vec::new, |directive| directive.trait_paths().collect())
+}
+
+/// Whether code can borrow each part of a type. A type without a body shows no parts, and those of a packed layout can
+/// lie at any address.
+fn lends_parts(declaration: SyntaxNodeView<'_>) -> bool {
+    let has_no_body = declaration
+        .cast::<StructDeclarationSyntax>()
+        .is_some_and(|declaration| declaration.struct_body().is_none());
+
+    let is_packed = type_directives(declaration).is_some_and(|directives| {
+        directives
+            .layout_directives()
+            .flat_map(|directive| directive.directive_argument_list().directive_arguments().collect::<Vec<_>>())
+            .filter_map(|argument| argument.name_token())
+            .any(|name| name.text() == "pack")
+    });
+
+    !has_no_body && !is_packed
+}
+
+fn type_directives(declaration: SyntaxNodeView<'_>) -> Option<TypeDirectivesSyntax> {
+    match declaration.kind() {
         SyntaxKind::StructDeclaration => declaration
             .cast::<StructDeclarationSyntax>()
             .map(|declaration| declaration.type_directives()),
@@ -348,12 +402,7 @@ fn part_traits(declaration: SyntaxNodeView<'_>) -> Vec<TraitApplicationSyntax> {
             .cast::<UnionDeclarationSyntax>()
             .map(|declaration| declaration.type_directives()),
         _ => None,
-    };
-
-    // Another directive of the same kind is an error of the declaration.
-    directives
-        .and_then(|directives| directives.parts_directives().next())
-        .map_or_else(Vec::new, |directive| directive.trait_applications().collect())
+    }
 }
 
 fn bind_directive_argument_diagnostics(

@@ -433,6 +433,7 @@ impl Compilation {
                 self.declared_type_requirements(subject.into_any(), cancellation)?
                     .diagnostics()
                     .clone(),
+                self.missing_part_diagnostics(*subject, cancellation)?,
             ])
         })?;
 

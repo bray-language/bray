@@ -3,6 +3,7 @@ trusted module std.collection;
 using std.memory;
 
 /// A sequence that returns its values in the order in which they were added.
+@parts(Equatable, Comparable)
 struct Queue<T>
 {
     internal mut storage: Deque<T>;

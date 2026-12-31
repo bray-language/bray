@@ -8,9 +8,9 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, BorrowKind, ConstantTermData, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionData, GenericTypeParameterSymbolId, ImportedSymbolSkeleton, ModuleSymbolId, SelfTypeContext,
-    SemanticValueStore, SymbolGraph, SymbolName, TraitApplicationData, TraitApplicationId, TraitApplicationTemplate,
-    TraitTypeMemberSymbolId, TypeData, TypeExpressionTemplate, TypeId,
+    GenericSubstitutionData, GenericTypeParameterSymbolId, ImportedSymbolSkeleton, MemberLookupResult, ModuleSymbolId,
+    SelfTypeContext, SemanticValueStore, SymbolGraph, SymbolName, TraitApplicationData, TraitApplicationId,
+    TraitApplicationTemplate, TraitSymbolId, TraitTypeMemberSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{
     ImplementationSubjectSyntax, PathSyntax, SourceSyntaxNode, SyntaxToken, TraitApplicationSyntax,
@@ -235,6 +235,21 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         self.check_cancellation()?;
 
         Ok(DiagnosticResult::new(application, self.diagnostics))
+    }
+
+    /// Binds the name of a trait where the trait stands without arguments.
+    pub fn bind_trait_name(
+        mut self,
+        path: &PathSyntax,
+    ) -> BindingQueryResult<DiagnosticResult<Option<TraitSymbolId>>, Upstream> {
+        self.check_cancellation()?;
+
+        let definition = match self.bind_trait_path(path)? {
+            MemberLookupResult::Found(definition) => Some(definition),
+            _ => None,
+        };
+
+        Ok(DiagnosticResult::new(definition, self.diagnostics))
     }
 
     /// Binds one implementation subject through ordinary type rules.

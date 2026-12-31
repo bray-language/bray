@@ -7,7 +7,7 @@ using std.order;
 using std.string;
 
 /// Why a text isn't a number of the requested type.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 union ParseError
 {
     /// The text has no digits.
@@ -18,27 +18,6 @@ union ParseError
 
     /// The type can't hold the number.
     Overflow;
-}
-
-impl ParseErrorEquatable = ParseError(Equatable<ParseError>)
-{
-    func equals(pos rhs: &ParseError) -> bool
-    {
-        return match self
-        {
-            case ParseError.Empty { yield rhs matches ParseError.Empty; }
-            case ParseError.Overflow { yield rhs matches ParseError.Overflow; }
-            case ParseError.InvalidDigit(offset)
-            {
-                if let ParseError.InvalidDigit(other) = rhs
-                {
-                    return offset == other;
-                }
-
-                yield false;
-            }
-        };
-    }
 }
 
 impl ParseErrorHashable = ParseError(std.hash.Hashable<Sink>)

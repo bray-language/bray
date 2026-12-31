@@ -12,6 +12,7 @@ struct OwnedValue
     bytes: std.bytes.Buffer;
 }
 
+@parts(Equatable)
 struct CollisionKey
 {
     value: u64;
@@ -21,14 +22,6 @@ struct OwnedHashValue
 {
     identity: u64;
     bytes: std.bytes.Buffer;
-}
-
-impl CollisionKeyEquatable = CollisionKey(Equatable<CollisionKey>)
-{
-    func equals(pos rhs: &CollisionKey) -> bool
-    {
-        return self.value == rhs.value;
-    }
 }
 
 impl CollisionKeyHashable = CollisionKey(std.hash.Hashable<Sink>)

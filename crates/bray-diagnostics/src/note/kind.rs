@@ -457,6 +457,10 @@ define_diagnostic_categories! {
     ImplementTraitNotFromParts,
     /// Name a trait only once in a `@parts(...)` directive.
     NamePartsTraitOnce,
+    /// Implement a trait for the type of a part, so that the whole type can get it.
+    ImplementTraitForPart,
+    /// A type gets a trait from its parts or from an implementation, not from both.
+    ChooseTraitSource,
     /// The directives that a struct or union takes.
     UseTypeDirective,
     FixStaticSelfReferenceArguments,
@@ -725,6 +729,8 @@ impl DiagnosticNoteKind {
             Self::DeclareCopyableParts => "declare_copyable_parts",
             Self::ImplementTraitNotFromParts => "implement_trait_not_from_parts",
             Self::NamePartsTraitOnce => "name_parts_trait_once",
+            Self::ImplementTraitForPart => "implement_trait_for_part",
+            Self::ChooseTraitSource => "choose_trait_source",
             Self::UseTypeDirective => "use_type_directive",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",

@@ -3,7 +3,7 @@ module std.string;
 using internal std.runtime.text;
 
 /// Says that bytes aren't valid UTF-8, and where.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct Utf8Error
 {
     internal invalid_from: usize;
@@ -13,14 +13,6 @@ struct Utf8Error
     func offset() -> usize
     {
         return self.invalid_from;
-    }
-}
-
-impl Utf8ErrorEquatable = Utf8Error(Equatable<Utf8Error>)
-{
-    func equals(pos rhs: &Utf8Error) -> bool
-    {
-        return self.invalid_from == rhs.invalid_from;
     }
 }
 

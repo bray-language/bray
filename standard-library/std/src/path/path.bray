@@ -6,6 +6,7 @@ using std.format;
 using std.hash;
 
 /// A path in the representation of the operating system.
+@parts(Equatable)
 struct Path
 {
     internal native: NativeText;
@@ -136,14 +137,6 @@ struct Path
         }
 
         return path_from_valid_text(native_text_from_buffer(output));
-    }
-}
-
-impl PathEquatable = Path(Equatable<Path>)
-{
-    func equals(pos rhs: &Path) -> bool
-    {
-        return self.native == rhs.native;
     }
 }
 

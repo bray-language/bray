@@ -39,8 +39,8 @@ The built-in surface consists of:
   and the built-in refinement `TotalOrder<Rhs>`,
 - the built-in `Ordering` result used by relational comparison, with its methods `reverse` and `then`,
 - the [built-in implementations](built-in-trait-implementations.md#built-in-implementations) of `Equatable` and
-  `Comparable` for scalar types, `string`, and type forms, of the arithmetic operator traits for numeric types, and of
-  `CheckedConvertTo` between integer types,
+  `Comparable` for scalar types, `string`, type forms, structs and unions, of the arithmetic operator traits for numeric
+  types, and of `CheckedConvertTo` between integer types,
 - the built-in literals and special values `true`, `false`, `unit`, and `none`.
 
 `Heap` is an ambient built-in struct declaration with the stable built-in declaration key `Heap`. Default-storage owned

@@ -9,7 +9,7 @@ using std.numeric;
 internal const TEXT_CAPACITY: usize = 128;
 
 /// The position of the first byte where a text stops being a valid date or time.
-@parts(Copyable)
+@parts(Copyable, Equatable)
 struct ParseError
 {
     internal position: usize;
@@ -19,14 +19,6 @@ struct ParseError
         executes(pure, total)
     {
         return self.position;
-    }
-}
-
-impl ParseErrorEquatable = ParseError(Equatable<ParseError>)
-{
-    func equals(pos rhs: &ParseError) -> bool
-    {
-        return self.position == rhs.position;
     }
 }
 

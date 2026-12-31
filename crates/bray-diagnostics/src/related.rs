@@ -91,6 +91,8 @@ define_diagnostic_categories! {
     RepresentationMember,
     /// A stored member that prevents the containing type from being copied.
     NonCopyableMember,
+    /// A part that lacks the trait that its type asks for from its parts.
+    PartWithoutTrait,
     /// A declaration or member edge in an inline representation cycle.
     RepresentationCycleLocation,
     /// An earlier pattern that already covers the reported arm or alternative.
@@ -127,6 +129,7 @@ impl DiagnosticRelatedLocationKind {
             Self::ConflictingDependency => "conflicting_dependency",
             Self::RepresentationMember => "representation_member",
             Self::NonCopyableMember => "non_copyable_member",
+            Self::PartWithoutTrait => "part_without_trait",
             Self::RepresentationCycleLocation => "representation_cycle_location",
             Self::CoveredByPattern => "covered_by_pattern",
             Self::SelectionCandidate => "selection_candidate",

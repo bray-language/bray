@@ -112,7 +112,10 @@ scope Ambient at ambient {
     declaration Unit {
         representation Unit;
 
-        surface { internal struct Unit {} }
+        surface {
+            @parts(Equatable, Comparable)
+            internal struct Unit {}
+        }
     }
 
     declaration Never {
@@ -130,7 +133,10 @@ scope Ambient at ambient {
     declaration Range {
         representation Range;
 
-        surface { struct Range<T> with(T: RangeElement) {} }
+        surface {
+            @parts(Equatable)
+            struct Range<T> with(T: RangeElement) {}
+        }
     }
 
     declaration RangeStart {
@@ -228,7 +234,10 @@ scope Ambient at ambient {
     declaration Result {
         representation Result;
 
-        surface { union Result<T, E> {} }
+        surface {
+            @parts(Equatable)
+            union Result<T, E> {}
+        }
     }
 
     declaration ResultVariant0Ok {
@@ -258,7 +267,10 @@ scope Ambient at ambient {
     declaration ConversionError {
         representation ConversionError;
 
-        surface { union ConversionError {} }
+        surface {
+            @parts(Copyable, Equatable)
+            union ConversionError {}
+        }
     }
 
     declaration ConversionErrorVariant0OutOfRange {

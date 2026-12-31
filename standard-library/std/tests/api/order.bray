@@ -183,18 +183,11 @@ func strings_compare_by_code_point_through_their_trait_bound()
     assert(!same_values<string>("bray", "brew"));
 }
 
+@parts(Equatable)
 struct Point
 {
     x: i32;
     y: i32;
-}
-
-impl PointEquatable = Point(Equatable<Point>)
-{
-    func equals(pos rhs: &Point) -> bool
-    {
-        return self.x == rhs.x && self.y == rhs.y;
-    }
 }
 
 struct Distances
@@ -390,4 +383,75 @@ func equal_slices_of_reals_can_have_different_bytes()
 
     assert(zeros == negative_zeros);
     assert(zeros[..] == negative_zeros[..]);
+}
+
+@parts(Equatable, Comparable)
+union Shape
+{
+    Dot;
+    Circle(pos radius: i32);
+    Group(pos first: box Shape, pos second: box Shape);
+    Label(pos text: string, pos size: r64);
+}
+
+@parts(Equatable, Comparable)
+struct Labeled<T>
+{
+    small: u8;
+    value: T;
+    shape: Shape;
+}
+
+@test
+func a_union_compares_its_variant_before_its_payload()
+{
+    assert(Shape.Dot == Shape.Dot);
+    assert(Shape.Circle(3) == Shape.Circle(3));
+    assert(Shape.Circle(3) != Shape.Circle(4));
+    assert(Shape.Dot != Shape.Circle(0));
+    assert(Shape.Circle(100) < Shape.Label("a", 0.0));
+    assert(Shape.Circle(3) < Shape.Circle(4));
+    assert(Shape.Label("b", 1.0) > Shape.Label("a", 2.0));
+    assert(Shape.Label("a", 1.0) < Shape.Label("a", 2.0));
+
+    let group = Shape.Group(box(Shape.Circle(1)), box(Shape.Dot));
+    let larger = Shape.Group(box(Shape.Circle(1)), box(Shape.Circle(0)));
+
+    assert(group == group);
+    assert(group < larger);
+}
+
+@test
+func parts_without_an_order_leave_the_whole_without_one()
+{
+    let not_a_number = 0.0 / 0.0;
+    let left = Shape.Label("a", not_a_number);
+
+    assert(left != left);
+    assert(left.compare(&left) matches none);
+    assert(Shape.Dot.compare(&left) matches ?Ordering.Less);
+}
+
+@test
+func fields_are_compared_in_the_order_of_their_declaration()
+{
+    let labeled = lambda(small: u8, value: string, shape: Shape) -> Labeled<string>
+    {
+        return
+        {
+            small = small,
+            value = value,
+            shape = shape
+        };
+    };
+
+    let first = labeled(small = 1, value = "z", shape = Shape.Circle(9));
+    let second = labeled(small = 2, value = "a", shape = Shape.Dot);
+    let third = labeled(small = 2, value = "a", shape = Shape.Circle(1));
+
+    assert(first == first);
+    assert(first < second);
+    assert(second < third);
+    assert(third > first);
+    assert(second != third);
 }

@@ -52,7 +52,7 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        for substitution in self.element_substitutions(template.owner().symbol(), substitution)? {
+        for substitution in self.element_substitutions(template.owner().symbol(), substitution, cancellation)? {
             if self.generic_constraint_disproven(template, substitution, cancellation)? {
                 return Ok(true);
             }
@@ -73,7 +73,7 @@ impl Compilation {
             return Ok(true);
         }
 
-        for substitution in self.element_substitutions(template.owner().symbol(), substitution)? {
+        for substitution in self.element_substitutions(template.owner().symbol(), substitution, cancellation)? {
             for constraint in template.constraints() {
                 if let Some((subject, application)) =
                     self.substituted_trait_constraint(constraint, substitution, cancellation)?
@@ -185,7 +185,7 @@ impl Compilation {
     }
 
     /// Returns whether `constraint` of `owner` holds under `substitution`. The constraint of a built-in implementation
-    /// for tuples holds when it holds for each element.
+    /// for types with parts holds when it holds for each part.
     pub(super) fn evaluate_constraint(
         &self,
         owner: bray_symbols::GenericOwnerId,
@@ -196,7 +196,7 @@ impl Compilation {
         let mut outcome = ProofOutcome::Proven;
         let mut diagnostics = DiagnosticBag::new();
 
-        for substitution in self.element_substitutions(owner.symbol(), substitution)? {
+        for substitution in self.element_substitutions(owner.symbol(), substitution, cancellation)? {
             let (element, element_diagnostics) = self
                 .evaluate_constraint_once(owner, constraint, substitution, cancellation)?
                 .into_parts();
@@ -587,7 +587,7 @@ impl Compilation {
     /// Whether no choice of the open parameters of a trait constraint satisfies it, because it unifies with the head of
     /// no participating implementation. A constraint of a parameter itself isn't decided, because each package can
     /// implement the trait for types of its own.
-    fn is_never_implemented(
+    pub(in crate::compilation) fn is_never_implemented(
         &self,
         subject: TypeId,
         application: TraitApplicationId,
@@ -617,11 +617,15 @@ impl Compilation {
         let definition = values.trait_application_data(application).definition();
         let headers = self.implementation_header_index(definition, cancellation)?;
 
-        Ok(headers
-            .value()
-            .compatible_headers(subject, values)
-            .into_iter()
-            .all(|header| !implementation_may_satisfy(header, subject, application, values)))
+        for header in headers.value().compatible_headers(subject, values) {
+            if implementation_may_satisfy(header, subject, application, values)
+                && self.covers_type(header, subject, cancellation)?
+            {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
     }
 
     /// Whether a trait is the one of plain conversions, some of which need no implementation.

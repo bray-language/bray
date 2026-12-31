@@ -41,6 +41,10 @@ pub(super) struct Reached {
     witnesses: HashSet<ImplementationInstanceId>,
     /// The types of the values whose ends have been added.
     ended: HashSet<(TypeId, Inputs)>,
+    /// The built-in comparisons whose parts have been added.
+    compared: HashSet<(CallableInstanceData, Inputs)>,
+    /// The built-in comparisons whose parts are being added, from the outermost one inwards.
+    comparing: Vec<CallableInstanceData>,
 }
 
 impl Reached {
@@ -502,6 +506,15 @@ impl Compilation {
 
         // A built-in comparison of a type form only compares the parts of its operands.
         if let Some(parts) = self.type_form_parts(&context, callable)? {
+            // A type can be among its own parts. One that contains ever larger versions of itself has its own error.
+            if !reached.compared.insert((callable, inputs))
+                || self.compares_endlessly(callable, reached.comparing.iter().copied())?
+            {
+                return Ok(());
+            }
+
+            reached.comparing.push(callable);
+
             for TypeFormPart { member, requirement } in parts.value().iter().copied() {
                 match self.selected_witness(requirement, available, cancellation)? {
                     Some(witness) => {
@@ -512,6 +525,8 @@ impl Compilation {
                     }
                 }
             }
+
+            reached.comparing.pop();
 
             return Ok(());
         }

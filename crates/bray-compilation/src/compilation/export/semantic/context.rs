@@ -14,12 +14,13 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId, ExternalSymbolKey,
-    GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
     SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
 use crate::compilation::Compilation;
+use crate::compilation::implementation::ConstrainingScope;
 
 use super::implementation::incomplete_type;
 use super::templates::{incomplete, index};
@@ -44,7 +45,7 @@ macro_rules! export_acyclic_semantic_value {
 pub(super) use export_acyclic_semantic_value;
 
 /// The portable indices of semantic values, by the scope that they are exported for.
-pub(super) type ExportedIds<Id, Exported> = BTreeMap<(Option<GenericOwnerId>, Id), Exported>;
+pub(super) type ExportedIds<Id, Exported> = BTreeMap<(Option<ConstrainingScope>, Id), Exported>;
 
 #[derive(Clone, Copy)]
 pub(super) struct CheckedConstantExpression {
@@ -61,7 +62,7 @@ pub(in crate::compilation::export) struct SemanticExporter<'a> {
     pub(super) declaration: Option<AnySymbolId>,
     /// The declaration whose constraints decide what satisfies the constraints of the generic instances in it, if other
     /// declarations can have other ones for the same instance.
-    pub(super) scope: Option<GenericOwnerId>,
+    pub(super) scope: Option<ConstrainingScope>,
     pub(super) type_ids: ExportedIds<TypeId, InterfaceTypeId>,
     pub(super) substitution_ids: ExportedIds<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
     pub(super) trait_application_ids: ExportedIds<TraitApplicationId, InterfaceTraitApplicationId>,
@@ -193,7 +194,7 @@ impl<'a> SemanticExporter<'a> {
         &self,
         id: Id,
         reference: impl Fn(Id) -> SemanticReference,
-    ) -> (Option<GenericOwnerId>, Id) {
+    ) -> (Option<ConstrainingScope>, Id) {
         (self.scope.filter(|_| self.values.is_generic(reference(id))), id)
     }
 

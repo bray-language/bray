@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{ExpressionSyntax, SyntaxKind, TraitApplicationSyntax};
+use crate::{ExpressionSyntax, PathSyntax, SyntaxKind};
 
 macro_rules! define_bare_directive_syntax {
     (
@@ -283,12 +283,12 @@ define_source_syntax_node! {
         required_children: [],
         repeated_children: [
             {
-                /// Returns the named traits in source order.
-                trait_applications;
-                /// Appends a named trait.
-                push_trait_application;
-                ty: TraitApplicationSyntax;
-                kind: SyntaxKind::TraitApplication;
+                /// Returns the paths of the named traits in source order.
+                trait_paths;
+                /// Appends the path of a named trait.
+                push_trait_path;
+                ty: PathSyntax;
+                kind: SyntaxKind::Path;
             }
         ],
     }

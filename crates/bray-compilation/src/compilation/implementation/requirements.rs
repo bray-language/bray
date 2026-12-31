@@ -83,8 +83,8 @@ impl Compilation {
         let mut requirements = Vec::new();
         let mut positions = 0..;
 
-        // The constraint of a built-in implementation for tuples asks one requirement of each element.
-        for substitution in self.element_substitutions(owner.symbol(), substitution)? {
+        // The constraint of a built-in implementation for types with parts asks one requirement of each part.
+        for substitution in self.element_substitutions(owner.symbol(), substitution, cancellation)? {
             for (subject, application) in asked.iter().copied() {
                 let constraint = ImplementationRequirementKey::new(subject, application);
 

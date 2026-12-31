@@ -222,7 +222,7 @@ fn validate_context(
 /// Whether a declaration of `kind` can carry `hook`. A trait implementation carries only the hook that describes its
 /// parameters. Every other hook implements a callable.
 fn hook_accepts(hook: crate::ImplementationHook, kind: CatalogDeclarationKind) -> bool {
-    if hook == crate::ImplementationHook::TupleElements {
+    if hook == crate::ImplementationHook::TypeParts {
         return kind == CatalogDeclarationKind::NamedTraitImplementation;
     }
 

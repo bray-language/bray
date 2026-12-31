@@ -51,6 +51,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         }
         Rule::CopyDependencyKind => "names a copy dependency that is not a generic type parameter",
         Rule::CopyDependencyOwner => "names a copy dependency that its type does not declare as a generic parameter",
+        Rule::PartsRequirementCount => "gives a type a trait from another number of parts than the type has",
         Rule::ProvenanceLine => "gives a provenance line of zero",
         Rule::RuntimeRequirementRuntime => "names a runtime in an exported runtime requirement",
         Rule::RuntimeRequirementRoles => "names runtime roles in an exported runtime requirement",

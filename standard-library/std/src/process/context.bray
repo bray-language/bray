@@ -9,17 +9,10 @@ using std.path;
 using internal std.platform;
 
 /// Names one lifetime of a process.
+@parts(Equatable)
 struct Id
 {
     internal identity: std.platform.ProcessIdentity;
-}
-
-impl IdEquatable = Id(Equatable<Id>)
-{
-    func equals(pos rhs: &Id) -> bool
-    {
-        return self.identity.number == rhs.identity.number && self.identity.started == rhs.identity.started;
-    }
 }
 
 impl IdHashable = Id(std.hash.Hashable<Sink>)
@@ -46,6 +39,7 @@ impl IdFormat = Id(std.format.Format<Destination>)
 }
 
 /// An environment variable.
+@parts(Equatable)
 struct EnvironmentEntry
 {
     key: std.path.NativeText;
@@ -59,14 +53,6 @@ struct EnvironmentEntry
             key = self.key.clone(),
             value = self.value.clone(),
         };
-    }
-}
-
-impl EnvironmentEntryEquatable = EnvironmentEntry(Equatable<EnvironmentEntry>)
-{
-    func equals(pos rhs: &EnvironmentEntry) -> bool
-    {
-        return self.key == rhs.key && self.value == rhs.value;
     }
 }
 

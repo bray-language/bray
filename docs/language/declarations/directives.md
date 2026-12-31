@@ -80,14 +80,57 @@ struct Point
 }
 ```
 
-A trait in the directive is written like the trait of an implementation. It has to define how a type gets it from its
-parts. `Copyable` does, in [Copy contracts](../types/copy-contracts.md).
+The trait has to define how a type gets it from its parts. These traits do:
+
+- `Copyable`, in [Copy contracts](../types/copy-contracts.md),
+- `Equatable` and `Comparable`, in
+  [Structs and unions](../built-ins-and-standard-library/built-in-trait-implementations.md#structs-and-unions).
+
+The directive names a trait without type arguments. A trait with a type parameter, such as `Equatable<Rhs>`, takes the
+type itself as its argument:
+
+```bray
+@parts(Equatable)
+struct Point
+{
+    x: i32;
+    y: i32;
+}
+
+func is_same(pos left: &Point, pos right: &Point) -> bool
+{
+    return left == right;
+}
+```
+
+`Point` has the implementation `Point(Equatable<Point>)`. The implementation belongs to the type, so it's there wherever
+the type is, without a `using` declaration for it.
+
+Every part has to implement the trait for its own type. All fields count, also those that aren't visible where the type
+is used. A type may contain itself, for example behind a `box`. Its parts may then use the implementation that the
+directive gives.
+
+In a generic type, the type of a part can depend on a type parameter. The type then has the trait for the type arguments
+with which every part has it:
+
+```bray
+@parts(Equatable)
+struct Holder<T>
+{
+    value: T;
+}
+```
+
+`Holder<i32>` implements `Equatable<Holder<i32>>`. `Holder<T>` implements `Equatable<Holder<T>>` where `T: Equatable<T>`
+holds.
 
 These are rejected:
 
 - a directive that names no trait,
 - a trait that doesn't define how a type gets it from its parts,
-- a trait that the directive names more than once.
+- a trait that the directive names more than once,
+- a part whose type can't have the trait,
+- an implementation of a trait that the type also gets from its parts.
 
 ## Navigation
 

@@ -329,7 +329,7 @@ impl Compilation {
     }
 
     /// Returns the substitutions under which the constraints of the only implementation whose header fits `requirement`
-    /// have to hold, one for each element when the implementation is for tuples. An implementation for every type only
+    /// have to hold, one for each part when the implementation is for types with parts. An implementation for every type only
     /// counts when no other one fits.
     pub(in crate::compilation) fn fitting_implementation(
         &self,
@@ -343,7 +343,7 @@ impl Compilation {
 
         let (own, general): (Vec<_>, Vec<_>) = candidates.value().candidates().iter().partition(|candidate| {
             headers.value().header(candidate.implementation()).is_some_and(|header| {
-                header.tuple_elements() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
+                header.is_for_parts() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
             })
         });
 
@@ -357,7 +357,7 @@ impl Compilation {
             return Ok(Vec::new());
         };
 
-        self.element_substitutions(candidate.implementation().into_any(), candidate.substitution())
+        self.element_substitutions(candidate.implementation().into_any(), candidate.substitution(), cancellation)
     }
 
     /// Returns the first type with an implementation that a `using` declaration has to bring in, so that each of the

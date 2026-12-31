@@ -103,24 +103,27 @@ fn substitutions(
         unifier.substitution(right.generic())?,
     ];
 
-    let tuples_fit = [left, right]
+    let parts_fit = [left, right]
         .into_iter()
         .zip(overlap)
-        .all(|(header, substitution)| !header.tuple_elements() || may_bind_tuple(values, substitution));
+        .all(|(header, substitution)| !header.is_for_parts() || may_bind_parts(values, substitution));
 
-    Ok(tuples_fit.then_some(overlap))
+    Ok(parts_fit.then_some(overlap))
 }
 
-/// Whether a substitution of a built-in implementation for tuples can bind its parameter to a tuple. A parameter that
-/// is still open can become any tuple.
-fn may_bind_tuple(values: &SemanticValueStore, substitution: GenericSubstitutionId) -> bool {
+/// Whether a substitution of a built-in implementation for types with parts can bind its parameter to such a type. A
+/// parameter that is still open can become any of them.
+fn may_bind_parts(values: &SemanticValueStore, substitution: GenericSubstitutionId) -> bool {
     values
         .generic_substitution_data(substitution)
         .bindings()
         .iter()
         .all(|binding| match binding.argument() {
             GenericArgument::Type(ty) => {
-                matches!(values.type_data(ty), TypeData::Tuple(_) | TypeData::TypeParameter(_))
+                matches!(
+                    values.type_data(ty),
+                    TypeData::Tuple(_) | TypeData::Named { .. } | TypeData::TypeParameter(_)
+                )
             }
             GenericArgument::Constant(_) => false,
         })

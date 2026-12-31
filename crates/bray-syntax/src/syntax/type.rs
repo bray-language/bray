@@ -51,7 +51,7 @@ mod tests {
     use bray_source::{SourceSnapshot, TextSize};
 
     use crate::test_support::{
-        SPACE, directive_argument, keyword, snapshot as test_snapshot, source_token, token, trait_application,
+        SPACE, directive_argument, identifier_path, keyword, snapshot as test_snapshot, source_token, token,
     };
     use crate::{
         DirectiveArgumentListSyntax, LayoutDirectiveSyntax, PartsDirectiveSyntax, StructBodySyntax,
@@ -144,7 +144,7 @@ mod tests {
 
         builder.push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 6));
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 6, 7));
-        builder.push_trait_application(trait_application(snapshot, 7, 15));
+        builder.push_trait_path(identifier_path(snapshot, 7, 15));
         builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, 15, 16, true));
 
         builder.build()

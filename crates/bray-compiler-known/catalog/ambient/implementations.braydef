@@ -1619,27 +1619,27 @@ scope Ambient at ambient {
         }
     }
 
-    declaration TupleEquatableImplementation {
-        implementation TupleElements;
+    declaration PartsEquatableImplementation {
+        implementation TypeParts;
 
-        surface { impl TupleEquatable = T(Equatable<T>) with(T: Equatable<T>) {} }
+        surface { impl PartsEquatable = T(Equatable<T>) with(T: Equatable<T>) {} }
     }
 
-    declaration TupleEquatableCall {
-        owner TupleEquatableImplementation;
+    declaration PartsEquatableCall {
+        owner PartsEquatableImplementation;
         implementation TypeFormEquals;
 
         surface { func equals(pos rhs: &T) -> bool borrows() executes(pure, total) {} }
     }
 
-    declaration TupleComparableImplementation {
-        implementation TupleElements;
+    declaration PartsComparableImplementation {
+        implementation TypeParts;
 
-        surface { impl TupleComparable = T(Comparable<T>) with(T: Comparable<T>) {} }
+        surface { impl PartsComparable = T(Comparable<T>) with(T: Comparable<T>) {} }
     }
 
-    declaration TupleComparableCall {
-        owner TupleComparableImplementation;
+    declaration PartsComparableCall {
+        owner PartsComparableImplementation;
         implementation TypeFormCompare;
 
         surface {

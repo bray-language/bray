@@ -1,8 +1,12 @@
 use std::cmp::Ordering;
 
+use bray_bound_tree::StorageProjection;
 use bray_checker::{ConstantCallRequest, ConstantCallTarget, ConstantEvaluationLimits, EvaluatedConstantCall};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, TypeData, TypeId};
+use bray_symbols::{
+    AnySymbolId, CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, DeclaredStorageShape,
+    GenericSubstitutionId, NamedTypeSymbolId, TypeData, TypeId,
+};
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -55,11 +59,14 @@ impl Compilation {
 
             Some((vec![(0, left, right)], Ordering::Equal))
         } else {
-            constant_pairs(
-                values,
-                values.observed_constant_value(left),
-                values.observed_constant_value(right),
-            )
+            let [left, right] = [left, right].map(|operand| values.observed_constant_value(operand));
+
+            match values.type_data(values.constant_value_data(left).ty()) {
+                TypeData::Named { definition, substitution } => {
+                    self.constant_field_pairs(*definition, *substitution, left, right, cancellation)?
+                }
+                _ => constant_pairs(values, left, right),
+            }
         };
 
         let Some((pairs, rest)) = pairs else {
@@ -119,6 +126,85 @@ impl Compilation {
         };
 
         self.decided(decision, result_type, diagnostics)
+    }
+
+    /// The pairs of fields that a comparison of two constant values of a struct or a union compares in order, each with
+    /// the position of its part, and how the values compare once all those pairs are equal. Returns nothing when the
+    /// values don't show all their fields.
+    fn constant_field_pairs(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        left: ConstantValueId,
+        right: ConstantValueId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(Vec<PartPair>, Ordering)>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let [left, right] = [left, right].map(|value| match values.constant_value_data(value).kind() {
+            ConstantValueKind::Product(fields) => Some((
+                None,
+                fields
+                    .iter()
+                    .map(|(field, value)| (AnySymbolId::from(*field), *value))
+                    .collect::<Vec<_>>(),
+            )),
+            ConstantValueKind::Union { variant, fields } => Some((
+                Some(*variant),
+                fields
+                    .iter()
+                    .map(|(field, value)| (AnySymbolId::from(*field), *value))
+                    .collect(),
+            )),
+            _ => None,
+        });
+
+        let (Some((left_variant, left)), Some((right_variant, right))) = (left, right) else {
+            return Ok(None);
+        };
+
+        if left_variant != right_variant {
+            let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
+
+            let DeclaredStorageShape::Union(variants) = representation.value().storage() else {
+                panic!("a value with a variant belongs to a union: {definition:?}");
+            };
+
+            let position = |variant| variants.iter().position(|declared| Some(declared.variant()) == variant);
+
+            return Ok(Some((Vec::new(), position(left_variant).cmp(&position(right_variant)))));
+        }
+
+        let Some(parts) = self.type_fields(definition, substitution, cancellation)? else {
+            return Ok(None);
+        };
+
+        let value_of = |fields: &[(AnySymbolId, ConstantValueId)], field| {
+            fields.iter().find(|(named, _)| *named == field).map(|(_, value)| *value)
+        };
+
+        let mut pairs = Vec::new();
+
+        for (position, part) in parts.iter().enumerate() {
+            // The other variants have fields too.
+            if let StorageProjection::ActiveUnionPayloadField { variant, .. } = part.selector
+                && Some(variant) != left_variant
+            {
+                continue;
+            }
+
+            let Some(field) = part.field else {
+                return Ok(None);
+            };
+
+            let (Some(left), Some(right)) = (value_of(&left, field), value_of(&right, field)) else {
+                return Ok(None);
+            };
+
+            pairs.push((position, left, right));
+        }
+
+        Ok(Some((pairs, Ordering::Equal)))
     }
 
     fn decided(

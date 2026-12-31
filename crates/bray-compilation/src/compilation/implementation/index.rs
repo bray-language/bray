@@ -10,12 +10,12 @@ use bray_symbols::{
     TypeData, TypeId,
 };
 
-/// A header subject's prefilter: a generic subject, a tuple of any length, or the outermost form of the subject, one
+/// A header subject's prefilter: a generic subject, any type with parts, or the outermost form of the subject, one
 /// borrow layer deep.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum SubjectBucket {
     Generic,
-    AnyTuple,
+    AnyParts,
     BorrowGeneric(BorrowKind),
     Form(SubjectForm),
     BorrowForm(BorrowKind, SubjectForm),
@@ -47,7 +47,7 @@ pub(in crate::compilation) struct ImplementationHeader {
     generic: GenericDeclarationTemplate,
     target_dependencies: Arc<[TargetDependency]>,
     diagnostics: DiagnosticBag,
-    tuple_elements: bool,
+    for_parts: bool,
 }
 
 impl ImplementationHeader {
@@ -68,21 +68,22 @@ impl ImplementationHeader {
             generic,
             target_dependencies: shared_slice(target_dependencies),
             diagnostics,
-            tuple_elements: false,
+            for_parts: false,
         }
     }
 
-    /// Marks a built-in implementation for tuples of any length, whose one parameter stands for the tuple. The index
-    /// offers it only for tuple subjects.
-    pub(super) const fn with_tuple_elements(mut self, tuple_elements: bool) -> Self {
-        self.tuple_elements = tuple_elements;
+    /// Marks a built-in implementation for the types that get its trait from their parts, whose one parameter stands for
+    /// the whole type. The index offers it only for types that can have parts.
+    pub(super) const fn for_parts(mut self, for_parts: bool) -> Self {
+        self.for_parts = for_parts;
 
         self
     }
 
-    /// Whether this is a built-in implementation for tuples of any length. Its one parameter stands for the tuple.
-    pub(in crate::compilation) const fn tuple_elements(&self) -> bool {
-        self.tuple_elements
+    /// Whether this is a built-in implementation for the types that get its trait from their parts. Its one parameter
+    /// stands for the whole type.
+    pub(in crate::compilation) const fn is_for_parts(&self) -> bool {
+        self.for_parts
     }
 
     /// Returns this header with another spelling of the same subject and trait application.
@@ -187,8 +188,8 @@ impl ImplementationHeaderIndex {
 }
 
 fn subject_bucket(header: &ImplementationHeader, values: &SemanticValueStore) -> SubjectBucket {
-    if header.tuple_elements {
-        return SubjectBucket::AnyTuple;
+    if header.for_parts {
+        return SubjectBucket::AnyParts;
     }
 
     let parameters = header.parameters().iter().copied().collect::<BTreeSet<_>>();
@@ -226,8 +227,8 @@ fn classify_subject(
 fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBucket> {
     let mut buckets = vec![form_bucket(subject, values), SubjectBucket::Generic];
 
-    if let TypeData::Tuple(_) = values.type_data(subject) {
-        buckets.push(SubjectBucket::AnyTuple);
+    if let TypeData::Tuple(_) | TypeData::Named { .. } = values.type_data(subject) {
+        buckets.push(SubjectBucket::AnyParts);
     }
 
     if let TypeData::Borrow { kind, .. } = values.type_data(subject) {

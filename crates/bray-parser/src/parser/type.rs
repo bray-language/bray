@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn parser_parses_the_traits_of_a_parts_directive() {
-        let source = "module main; @parts(Copyable, compare.Equal<Self>,) union Shape {}";
+        let source = "module main; @parts(Copyable, compare.Equal,) union Shape {}";
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
 
@@ -375,10 +375,10 @@ mod tests {
 
         assert_eq!(
             directive
-                .trait_applications()
-                .map(|application| application.full_text().to_string())
+                .trait_paths()
+                .map(|path| path.full_text().to_string())
                 .collect::<Vec<_>>(),
-            ["Copyable", "compare.Equal<Self>"]
+            ["Copyable", "compare.Equal"]
         );
 
         assert!(result.diagnostics().is_empty());

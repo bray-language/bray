@@ -434,6 +434,10 @@ define_diagnostic_categories! {
     CheckingTraitNotFromParts,
     /// A `@parts(...)` directive names one trait twice.
     CheckingRepeatedPartsTrait,
+    /// A part of a type lacks the trait that the type asks for from its parts.
+    CheckingPartLacksTrait,
+    /// A type whose parts can't be borrowed asks for a trait from them.
+    CheckingHiddenParts,
     /// A borrow of a packed field or payload component that isn't aligned for its type.
     CheckingMisalignedPackedBorrow,
     /// A default value changes an earlier by-value argument, or borrows it in a way that lets it change.
@@ -1131,6 +1135,8 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => 7193,
             Self::CheckingTraitNotFromParts => 7321,
             Self::CheckingRepeatedPartsTrait => 7322,
+            Self::CheckingPartLacksTrait => 7323,
+            Self::CheckingHiddenParts => 7324,
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
             Self::CheckingUnnamedStaticInResult => 7300,
@@ -1594,6 +1600,8 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => "checking_copy_contract_implemented",
             Self::CheckingTraitNotFromParts => "checking_trait_not_from_parts",
             Self::CheckingRepeatedPartsTrait => "checking_repeated_parts_trait",
+            Self::CheckingPartLacksTrait => "checking_part_lacks_trait",
+            Self::CheckingHiddenParts => "checking_hidden_parts",
             Self::CheckingMisalignedPackedBorrow => "checking_misaligned_packed_borrow",
             Self::CheckingDefaultChangesArgument => "checking_default_changes_argument",
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",
