@@ -100,6 +100,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn is_trait_from_parts(&self, subject: TypeId, application: TraitApplicationId) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .is_trait_from_parts(subject, application, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
     fn stated_implementation(
         &self,
         substitution: bray_symbols::GenericSubstitutionId,

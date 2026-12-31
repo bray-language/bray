@@ -143,7 +143,6 @@ impl Compilation {
                         diagnostics.add_range(self.overlap_diagnostics(
                             [(left, left_participant), (right, right_participant)],
                             symbols,
-                            imported,
                             cancellation,
                         )?);
 
@@ -184,9 +183,9 @@ impl Compilation {
                 continue;
             }
 
-            let left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
+            let left_context = self.implementation_diagnostic_context(left, cancellation)?;
 
-            let right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
+            let right_context = self.implementation_diagnostic_context(right, cancellation)?;
 
             let note = DiagnosticNoteKind::GroupImplementationOverloads;
 
@@ -258,8 +257,6 @@ impl Compilation {
         let index = self.implementation_header_index(definition, cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.symbol_graph()?;
-        let binding_context = self.binding_context(cancellation)?;
-        let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
         let side = |candidate: &ImplementationSelectionCandidate| {
             let implementation = values.implementation_instance_data(candidate.instance()).definition();
@@ -282,7 +279,7 @@ impl Compilation {
             panic!("an ambiguity has at least two implementations: {candidates:?}");
         };
 
-        self.overlap_diagnostics([side(first), side(second)], symbols, imported, cancellation)
+        self.overlap_diagnostics([side(first), side(second)], symbols, cancellation)
     }
 
     /// Returns the errors of two implementations that overlap.
@@ -291,7 +288,6 @@ impl Compilation {
         [(left, left_participant), (right, right_participant)]: [(&ImplementationHeader, Option<&ParticipatingImplementation>);
             2],
         symbols: &SymbolGraph,
-        imported: Option<&ImportedSymbolSkeleton>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -301,14 +297,14 @@ impl Compilation {
             other.is_for_parts() && matches!(values.type_data(own.subject()), TypeData::Named { .. })
         };
 
-        let mut left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
-        let mut right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
+        let mut left_context = self.implementation_diagnostic_context(left, cancellation)?;
+        let mut right_context = self.implementation_diagnostic_context(right, cancellation)?;
 
         // The parameter that stands for every type with parts says less than the type they share.
         if from_parts(left, right) {
-            right_context.subject = left_context.subject.clone();
+            right_context = left_context.clone();
         } else if from_parts(right, left) {
-            left_context.subject = right_context.subject.clone();
+            left_context = right_context.clone();
         }
 
         // A source implementation with the key of a built-in one adds nothing.
@@ -344,19 +340,15 @@ impl Compilation {
     fn implementation_diagnostic_context(
         &self,
         header: &super::index::ImplementationHeader,
-        symbols: &SymbolGraph,
-        imported: Option<&ImportedSymbolSkeleton>,
         cancellation: &CancellationToken,
     ) -> Result<ImplementationDiagnosticContext, FactQueryError> {
         let checker = self.checker_context(cancellation)?;
 
         let subject = bray_checker::diagnostic_type(&checker, header.subject()).map_err(FactQueryError::from)?;
 
-        let application = self.semantic_value_store()?.trait_application_data(header.trait_application());
+        let implemented = bray_checker::diagnostic_applied_trait(&checker, header.trait_application())?;
 
-        let trait_definition = symbol_diagnostic_identity(symbols, imported, application.definition().into())?;
-
-        Ok(ImplementationDiagnosticContext { subject, trait_definition })
+        Ok(ImplementationDiagnosticContext { subject, implemented })
     }
 
     fn resolve_implementation_families(
@@ -533,9 +525,10 @@ struct ResolvedImplementationFamilies {
     diagnostics: DiagnosticBag,
 }
 
+#[derive(Clone)]
 struct ImplementationDiagnosticContext {
     subject: DiagnosticType,
-    trait_definition: bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
+    implemented: DiagnosticType,
 }
 
 fn bind_family_header(
@@ -767,7 +760,7 @@ fn participant_diagnostic(
     let diagnostic = source_diagnostic(anchor, kind)
         .with_label(DiagnosticLabel::primary(label, span))
         .with_arg(DiagnosticArg::actual_type(context.subject.clone()))
-        .with_arg(DiagnosticArg::interface_symbol_identity(context.trait_definition.clone()));
+        .with_arg(DiagnosticArg::expected_type(context.implemented.clone()));
 
     let Some(related) = related else {
         return diagnostic;

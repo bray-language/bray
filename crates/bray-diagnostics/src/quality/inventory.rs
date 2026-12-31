@@ -1537,9 +1537,9 @@ impl DiagnosticKind {
                 related_components!(&[PatternUnreachability], DiagnosticRelatedLocationKind::CoveredByPattern),
             ),
             Self::CheckingOverlappingImplementation => Self::quality_source(
-                &[ActualType, ConflictingType, InterfaceSymbolIdentity],
+                &[ActualType, ConflictingType, ExpectedType],
                 note_components!(
-                    &[ActualType, ConflictingType, InterfaceSymbolIdentity],
+                    &[ActualType, ConflictingType, ExpectedType],
                     [
                         DiagnosticNoteKind::SeparateOverlappingImplementations,
                         DiagnosticNoteKind::UseBuiltInImplementation,
@@ -1547,9 +1547,9 @@ impl DiagnosticKind {
                 ),
             ),
             Self::CheckingUngroupedImplementationOverloads => Self::quality_source(
-                &[ActualType, ConflictingType, InterfaceSymbolIdentity],
+                &[ActualType, ConflictingType, ExpectedType],
                 note_components!(
-                    &[ActualType, ConflictingType, InterfaceSymbolIdentity],
+                    &[ActualType, ConflictingType, ExpectedType],
                     DiagnosticNoteKind::GroupImplementationOverloads
                 ),
             ),

@@ -222,8 +222,9 @@ fn a_call_names_the_trait_that_a_type_lacks() {
         )
     };
 
-    let implement = Some(DiagnosticNoteKind::ImplementTraitForCall);
+    let implement = Some(DiagnosticNoteKind::ImplementLackedTrait);
     let constrain = Some(DiagnosticNoteKind::ConstrainTypeParameter);
+    let take = Some(DiagnosticNoteKind::TakeTraitFromParts);
     let mark = Some(DiagnosticNoteKind::DeclareCopyableParts);
 
     for (call, needed, actual, note) in [
@@ -237,10 +238,10 @@ fn a_call_names_the_trait_that_a_type_lacks() {
         ("named(labels)", "app.Named", "app.Labeled", implement),
         ("named(wrapped)", "app.Named", "T", constrain),
         // The built-in implementation for every type that is a range element says nothing about these.
-        ("equal(plain)", "Equatable<app.Plain>", "app.Plain", implement),
-        ("equal(plains)", "Equatable<app.Plain>", "app.Plain", implement),
-        ("equal(several)", "Equatable<app.Plain>", "app.Plain", implement),
-        ("equal(tuple)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(plain)", "Equatable<app.Plain>", "app.Plain", take),
+        ("equal(plains)", "Equatable<app.Plain>", "app.Plain", take),
+        ("equal(several)", "Equatable<app.Plain>", "app.Plain", take),
+        ("equal(tuple)", "Equatable<app.Plain>", "app.Plain", take),
         ("equal(open_tuple)", "Equatable<T>", "T", constrain),
         ("copied(plain)", "Copyable", "app.Plain", mark),
         ("copied(pair)", "Copyable", "app.Plain", mark),
@@ -260,7 +261,7 @@ fn a_call_names_the_trait_that_a_type_lacks() {
 
         assert_eq!(
             DiagnosticRenderer::english().render(diagnostic).message(),
-            format!("this call needs a type that implements {needed}, but {actual} doesn't implement it")
+            format!("{actual} doesn't implement {needed}, which is needed here")
         );
 
         assert_eq!(diagnostic.notes().first().map(|note| note.kind()), note, "{call}");

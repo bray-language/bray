@@ -213,6 +213,13 @@ pub trait CheckerRequestContext: Sync {
         requirement: bray_symbols::ImplementationRequirementKey,
     ) -> CheckerQueryResult<Vec<bray_symbols::GenericSubstitutionId>, Self::UpstreamError>;
 
+    /// Whether a struct or a union can get the trait of an application from its parts.
+    fn is_trait_from_parts(
+        &self,
+        subject: bray_symbols::TypeId,
+        application: bray_symbols::TraitApplicationId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
     /// Returns the implementation that a generic instance states for a requirement of its trait constraints, or `None`
     /// where the current package selects one.
     fn stated_implementation(

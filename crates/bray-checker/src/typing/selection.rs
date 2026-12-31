@@ -15,7 +15,7 @@ mod order;
 mod propagation;
 
 pub(crate) use call::{argument_parameter_indices, viable_candidate_indices};
-pub(crate) use check::{select_callable, select_iteration_source, select_operation};
+pub(crate) use check::{failed_operator_note, select_callable, select_iteration_source, select_operation};
 pub(crate) use input::{InputMatch, construction_rejects_form, match_input};
 pub(crate) use model::CallableSelectionRequest;
 pub(in crate::typing::selection) use model::OperationCandidatePlan;

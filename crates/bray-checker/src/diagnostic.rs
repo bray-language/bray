@@ -10,8 +10,8 @@ pub(crate) use expression::{
 pub use path::{declaration_path, diagnostic_declaration_path};
 pub use report::{anchor_diagnostics, part_lacks_trait_diagnostic, unimported_implementation_diagnostic};
 pub(crate) use report::{escaping_storage_dependency_diagnostic, report_endless_type};
-pub(crate) use ty::{diagnostic_applied_trait, diagnostic_generic_arguments};
+pub(crate) use ty::diagnostic_generic_arguments;
 pub use ty::{
-    diagnostic_borrow_kind, diagnostic_generic_argument, diagnostic_generic_parameter, diagnostic_type,
-    diagnostic_type_within, is_default_storage,
+    diagnostic_applied_trait, diagnostic_borrow_kind, diagnostic_generic_argument, diagnostic_generic_parameter,
+    diagnostic_type, diagnostic_type_within, is_default_storage,
 };

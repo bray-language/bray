@@ -156,6 +156,14 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(Vec::new())
     }
 
+    fn is_trait_from_parts(
+        &self,
+        _: TypeId,
+        _: bray_symbols::TraitApplicationId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(false)
+    }
+
     fn stated_implementation(
         &self,
         _: bray_symbols::GenericSubstitutionId,
