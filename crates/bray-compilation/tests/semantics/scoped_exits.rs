@@ -1,6 +1,7 @@
 //! Exits from the body of a `with` expression whose `exit` can return an error.
 
 use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind};
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
@@ -231,6 +232,9 @@ fn the_error_shows_the_binding_and_says_to_yield() {
     );
 
     let compilation = compilation(&source);
+
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingScopedExitErrorLost);
+
     let diagnostics = compilation.check_diagnostics().iter().collect::<Vec<_>>();
 
     let [diagnostic] = diagnostics.as_slice() else {
