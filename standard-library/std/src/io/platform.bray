@@ -4,7 +4,7 @@ using core.atomic;
 using std.memory;
 using internal std.platform;
 using std.run;
-using std.sync;
+using internal std.sync;
 
 internal static INPUT_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
@@ -14,7 +14,7 @@ internal static ERROR_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32
 
 trusted internal func acquire_stream_lock(pos lock: &core.atomic.Atomic<u32>) -> std.platform.PlatformStatus
 {
-    std.sync.acquire_blocking_word_lock(lock);
+    internal std.sync.acquire_blocking_word_lock(lock);
 
     return internal std.platform.success_status();
 }
@@ -22,7 +22,7 @@ trusted internal func acquire_stream_lock(pos lock: &core.atomic.Atomic<u32>) ->
 trusted internal func release_stream_lock(pos lock: &core.atomic.Atomic<u32>) -> std.platform.PlatformStatus
     executes(total)
 {
-    std.sync.release_blocking_word_lock(lock);
+    internal std.sync.release_blocking_word_lock(lock);
 
     return internal std.platform.success_status();
 }

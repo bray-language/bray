@@ -30,7 +30,7 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
             case Error(error) { yield (error.transferred, error); }
         };
 
-        match consume destination.write_all(&buffer[0..count])
+        match consume destination.write_all(&buffer[..count])
         {
             case Ok(_) { copied += count; }
             case Error(error) { return Error(prefixed_error(error, prefix = copied)); }
@@ -78,7 +78,7 @@ async func copy_async<Source, Destination>(source: &mut Source, destination: &mu
             case Error(error) { yield (error.transferred, error); }
         };
 
-        match consume await destination.write_all_async(&buffer[0..count])
+        match consume await destination.write_all_async(&buffer[..count])
         {
             case Ok(_) { copied += count; }
             case Error(error) { return Error(prefixed_error(error, prefix = copied)); }

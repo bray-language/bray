@@ -120,7 +120,7 @@ internal func buffer_bytes<Sink>(pos writer: &mut BufferedWriter<Sink>, pos sour
 
     if accepted > 0
     {
-        let accepted_source: &[u8] = &source[0..accepted];
+        let accepted_source: &[u8] = &source[..accepted];
 
         let available_destination: &mut [u8] = &mut destination[
             writer.staging.length..writer.staging.length + accepted

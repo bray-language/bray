@@ -141,7 +141,7 @@ trusted internal func host_access() -> HostLease
 {
     let synchronization = trusted &synchronization_pointer().*;
 
-    let native_thread: u64 = std.thread.current_platform_identity();
+    let native_thread: u64 = internal std.thread.current_platform_identity();
 
     if native_thread == 0
     {

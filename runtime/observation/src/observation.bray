@@ -7,8 +7,8 @@ using internal std.io;
 using std.numeric;
 using std.path;
 using std.process;
-using std.sync;
-using std.thread;
+using internal std.sync;
+using internal std.thread;
 using internal std.time;
 
 const ALLOCATION_RECORD: u8 = 1;
@@ -57,12 +57,12 @@ trusted internal func fatal(pos message: string) -> never
 
 trusted internal func acquire_state()
 {
-    std.sync.acquire_blocking_word_lock(&STATE_LOCK);
+    internal std.sync.acquire_blocking_word_lock(&STATE_LOCK);
 }
 
 trusted internal func release_state()
 {
-    std.sync.release_blocking_word_lock(&STATE_LOCK);
+    internal std.sync.release_blocking_word_lock(&STATE_LOCK);
 }
 
 trusted internal func observation_path() -> std.path.Path
@@ -157,7 +157,7 @@ trusted internal func initialize()
         return;
     }
 
-    core.atomic.store<u64, 0>(&INITIALIZATION_OWNER, value = std.thread.current_platform_identity());
+    core.atomic.store<u64, 0>(&INITIALIZATION_OWNER, value = internal std.thread.current_platform_identity());
     core.atomic.store<u32, 2>(&INITIALIZATION_STATE, value = INITIALIZING);
 
     let path: std.path.Path = internal observation_path();
@@ -189,7 +189,7 @@ trusted internal func initialization_reentered() -> bool
         return false;
     }
 
-    return core.atomic.load<u64, 0>(&INITIALIZATION_OWNER) == std.thread.current_platform_identity();
+    return core.atomic.load<u64, 0>(&INITIALIZATION_OWNER) == internal std.thread.current_platform_identity();
 }
 
 @abi(c)
