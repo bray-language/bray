@@ -8,7 +8,7 @@ using internal std.platform;
 using std.memory;
 using std.time;
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct PlatformPath
 {
@@ -27,7 +27,7 @@ internal struct PlatformFileOptions
     reserved: u64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct PlatformFileMetadata
 {

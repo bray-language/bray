@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.storage;
 
 // The memory that one frame needs. The compiler emits it with the frame.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Descriptor
 {
@@ -11,7 +11,7 @@ internal struct Descriptor
 }
 
 // The storage of a new frame, and the record that keeps a report of its failure.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Claim
 {
@@ -20,7 +20,7 @@ internal struct Claim
 }
 
 // The blocks of one size. Each free block starts with the address of the next one.
-@copy
+@parts(Copyable)
 internal struct Class
 {
     mut free: usize;

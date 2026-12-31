@@ -9,7 +9,7 @@ using std.numeric;
 ///
 /// The nanoseconds always count forward from the seconds. Half a second backward is -1 second and 500,000,000
 /// nanoseconds.
-@copy
+@parts(Copyable)
 struct Duration
 {
     internal whole_seconds: i64;

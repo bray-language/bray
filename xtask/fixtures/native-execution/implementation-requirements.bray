@@ -74,7 +74,7 @@ impl Table(Source)
     }
 }
 
-@copy
+@parts(Copyable)
 struct Number
 {
     value: i32;
@@ -91,7 +91,7 @@ impl Number(Add<i32>)
     }
 }
 
-@copy
+@parts(Copyable)
 struct Distance
 {
     value: i64;

@@ -33,7 +33,7 @@ struct CallbackContext<State>
 }
 
 /// A function for C to call, together with the pointer to its state. The state lives at least as long as this value.
-@copy
+@parts(Copyable)
 struct BorrowedCallback<State, Entry>
 {
     internal owner: &CallbackContext<State>;

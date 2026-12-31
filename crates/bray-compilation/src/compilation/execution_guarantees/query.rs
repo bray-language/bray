@@ -1084,7 +1084,7 @@ mod tests {
                     r#"
                     trusted module app;
 
-                    @copy
+                    @parts(Copyable)
                     struct Owner
                     {{
                         value: u32;

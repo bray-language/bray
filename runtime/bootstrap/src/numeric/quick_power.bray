@@ -3,7 +3,7 @@ internal module bray.runtime.bootstrap.numeric.quick_power;
 using std.numeric;
 
 /// A positive number as `mantissa * 2^(exponent - 52)`, where the mantissa has 53 bits.
-@copy
+@parts(Copyable)
 internal struct Positive
 {
     mantissa: u64;
@@ -11,7 +11,7 @@ internal struct Positive
 }
 
 /// A number as `magnitude / 2^scale`.
-@copy
+@parts(Copyable)
 internal struct Scaled
 {
     magnitude: u128;
@@ -20,7 +20,7 @@ internal struct Scaled
 }
 
 /// A power as `2^exponent * fraction / 2^127`, where the fraction has 128 bits.
-@copy
+@parts(Copyable)
 internal struct Power
 {
     exponent: i64;

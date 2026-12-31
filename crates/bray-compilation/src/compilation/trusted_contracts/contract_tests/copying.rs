@@ -158,7 +158,7 @@ fn copied_scalar_result_does_not_copy_borrowed_authority() {
 const INDEX_COPY_SOURCE: &str = r#"
     trusted module app;
 
-    @copy
+    @parts(Copyable)
     struct Item
     {
         value: i32;
@@ -280,7 +280,7 @@ fn vacuous_conditional_guarantees_do_not_restrict_ordinary_copies() {
             let compilation = compilation(&format!(
                 r#"
                 trusted module app;
-                @copy struct Owner
+                @parts(Copyable) struct Owner
                 {{
                     epoch: u64;
                 }}
@@ -318,7 +318,7 @@ fn output_authority_copy_checks_follow_current_completion_guards() {
         let compilation = compilation(&format!(
             r#"
             trusted module app;
-            @copy struct Owner
+            @parts(Copyable) struct Owner
             {{
                 epoch: u64;
             }}
@@ -349,7 +349,7 @@ fn output_authority_copy_checks_follow_current_completion_guards() {
         let source = format!(
             r#"
             trusted module app;
-            @copy struct Owner
+            @parts(Copyable) struct Owner
             {{
                 epoch: u64;
             }}
@@ -382,11 +382,11 @@ fn copying_a_structural_owner_cannot_duplicate_nested_authority() {
         &[
             r#"
                 trusted module app;
-                @copy struct Owner
+                @parts(Copyable) struct Owner
                 {
                     epoch: u64;
                 }
-                @copy struct Holder
+                @parts(Copyable) struct Holder
                 {
                     owner: Owner;
                 }
@@ -432,7 +432,7 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
         let compilation = compilation(&format!(
             r#"
             trusted module app;
-            @copy struct Owner
+            @parts(Copyable) struct Owner
             {{
                 epoch: u64;
             }}
@@ -489,7 +489,7 @@ fn negative_entry_evidence_retains_witness_copy_obligations() {
     let compilation = compilation(
         r#"
         trusted module app;
-        @copy struct Owner
+        @parts(Copyable) struct Owner
         {
             epoch: u64;
         }
@@ -518,7 +518,7 @@ fn negative_trusted_guarantees_retain_witness_copy_obligations() {
         let source = format!(
             r#"
             trusted module app;
-            @copy struct Owner
+            @parts(Copyable) struct Owner
             {{
                 epoch: u64;
             }}
@@ -642,7 +642,7 @@ fn implicit_copy_cannot_duplicate_a_live_witness() {
         &[
             r#"
                 trusted module app;
-                @copy struct Owner
+                @parts(Copyable) struct Owner
                 {
                     epoch: u64;
                 }
@@ -671,7 +671,7 @@ fn enclosing_owner_authority_cannot_be_duplicated_by_copying() {
     let compilation = compilation(
         r#"
         trusted module app;
-        @copy struct Owner
+        @parts(Copyable) struct Owner
         {
             epoch: u64;
         }
@@ -709,7 +709,7 @@ fn repeated_array_witness_copies_use_the_checked_extent() {
             r#"
             trusted module app;
 
-            @copy
+            @parts(Copyable)
             struct Owner
             {{
                 epoch: u64;

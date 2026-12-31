@@ -45,7 +45,7 @@ internal const CAUSE_EXPLICIT_FAILURE: u32 = 2;
 internal const CAUSE_WORKER: u32 = 8;
 
 /// A bound of the protocol that a part of the result exceeds.
-@copy
+@parts(Copyable)
 internal struct Excess
 {
     field: u8;
@@ -120,7 +120,7 @@ internal func encoding() -> Encoding
 }
 
 /// Where a report comes from.
-@copy
+@parts(Copyable)
 internal struct Source
 {
     namespace: [u64; 4];
@@ -131,7 +131,7 @@ internal struct Source
 }
 
 /// A panic as the runtime reports it.
-@copy
+@parts(Copyable)
 internal struct Report
 {
     cause: u32;
@@ -142,7 +142,7 @@ internal struct Report
 }
 
 /// How many steps failed while the process left its entry, and the status of the first one.
-@copy
+@parts(Copyable)
 internal struct CleanupFailure
 {
     mut count: u32;
@@ -150,7 +150,7 @@ internal struct CleanupFailure
 }
 
 /// An infrastructure failure that needs no memory until the result is written.
-@copy
+@parts(Copyable)
 internal struct Failure
 {
     kind: u8;

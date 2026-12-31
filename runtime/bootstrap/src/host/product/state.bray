@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.host.product;
 
 internal const ABI_VERSION: u32 = 1;
 
-@copy
+@parts(Copyable)
 internal union Phase
 {
     Forming;

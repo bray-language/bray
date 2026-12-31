@@ -24,7 +24,7 @@ const TARGET_FENCE_SOURCE: &str = r#"trusted module app;
 
 using core.target;
 
-@copy
+@parts(Copyable)
 union FenceChoice
 {
     Acquire;
@@ -95,7 +95,7 @@ const ATOMIC_FENCE_SOURCE: &str = r#"module app;
 
 using core.atomic;
 
-@copy
+@parts(Copyable)
 union FenceOrder
 {
     Acquire;

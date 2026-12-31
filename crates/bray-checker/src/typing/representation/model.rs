@@ -183,6 +183,8 @@ pub struct DeclaredTypeDefinition {
     has_body: bool,
     has_lifecycle: bool,
     is_generic: bool,
+    /// The place that asks for a copy contract from the parts of the type.
+    copyable: Option<SourceSpan>,
     recovered: bool,
 }
 
@@ -211,6 +213,7 @@ impl DeclaredTypeDefinition {
             has_body,
             has_lifecycle,
             is_generic,
+            copyable: None,
             recovered,
         }
     }
@@ -234,8 +237,21 @@ impl DeclaredTypeDefinition {
             has_body: true,
             has_lifecycle,
             is_generic,
+            copyable: None,
             recovered,
         }
+    }
+
+    /// Sets the place that asks for a copy contract from the parts of the type.
+    pub const fn with_copyable(mut self, copyable: Option<SourceSpan>) -> Self {
+        self.copyable = copyable;
+
+        self
+    }
+
+    /// Returns the place that asks for a copy contract from the parts of the type.
+    pub const fn copyable(&self) -> Option<SourceSpan> {
+        self.copyable
     }
 
     /// Returns the named type described by this definition.

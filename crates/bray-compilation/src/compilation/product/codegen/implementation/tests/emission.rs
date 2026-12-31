@@ -789,7 +789,7 @@ fn returned_padded_tuple_destructuring_preserves_the_aggregate_payload() {
         &[r#"
 module app;
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct Records
 {

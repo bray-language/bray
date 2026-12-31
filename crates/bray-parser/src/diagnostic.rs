@@ -113,6 +113,18 @@ pub(crate) fn invalid_directive_target(
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
 }
 
+pub(crate) fn unknown_directive(snapshot: &SourceSnapshot, marker: &SyntaxToken, name: &SyntaxToken) -> Diagnostic {
+    let range = marker.range().cover(name.range());
+    let span = SourceSpan::from_text(snapshot.source_id(), range);
+
+    diagnostic(span, DiagnosticKind::SyntaxUnknownDirective)
+        .with_arg(DiagnosticArg::spelling(
+            bray_diagnostics::DiagnosticArgName::ReferencedName,
+            bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range),
+        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnknownDirective, span))
+}
+
 fn diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
     Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span)
 }
@@ -149,6 +161,7 @@ mod tests {
 
     use super::{
         expected_expression, expected_token, invalid_directive_target, nesting_limit_exceeded, unexpected_eof,
+        unknown_directive,
     };
 
     #[test]
@@ -264,6 +277,26 @@ mod tests {
 
         assert!(unexpected.suggestions().is_empty());
         bray_testing::assert_goal_state_diagnostic(&unexpected);
+    }
+
+    #[test]
+    fn unknown_directives_cover_the_directive_name() {
+        let snapshot = snapshot("@derive");
+
+        let marker = token(SyntaxKind::AtToken, 0, "@");
+        let name = token(SyntaxKind::IdentifierToken, 1, "derive");
+
+        let diagnostic = unknown_directive(&snapshot, &marker, &name);
+
+        assert_eq!(
+            diagnostic.primary_span(),
+            Some(bray_source::SourceSpan::from_text(
+                snapshot.source_id(),
+                TextRange::new(TextSize::ZERO, TextSize::new(7))
+            ))
+        );
+
+        bray_testing::assert_goal_state_diagnostic(&diagnostic);
     }
 
     #[test]

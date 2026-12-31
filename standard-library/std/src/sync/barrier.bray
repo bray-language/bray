@@ -5,7 +5,7 @@ using std.format;
 using std.hash;
 
 /// The part that a thread has in one round of a `Barrier`.
-@copy
+@parts(Copyable)
 union BarrierWait
 {
     /// The thread arrived last. Each round has one leader.

@@ -173,7 +173,7 @@ module app.transfer;
 using std.fs;
 using std.io;
 
-@copy
+@parts(Copyable)
 struct Options
 {
     radix: Radix;

@@ -270,7 +270,7 @@ fn defaulted_call_member_access_infers_source_and_imported_receivers() {
             flag: Flag;
         }
 
-        @copy
+        @parts(Copyable)
         struct Reference
         {
             holder: &Holder;

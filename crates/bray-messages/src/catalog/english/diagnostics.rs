@@ -2743,7 +2743,7 @@ const NOTE_UNION_TAG_DIRECTIVE_FORMS: &[MessageTemplatePart] = &[MessageTemplate
 )];
 
 const NOTE_COPY_CONTRACT_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "a copy contract takes no arguments and requires every stored member to be copyable without lifecycle behavior",
+    "`@parts(Copyable)` needs parts that can all be copied, and a type without a destructor, a finalizer, `enter` or `exit`.",
 )];
 
 const NOTE_STORED_TYPE_REQUIRES_INDIRECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2950,6 +2950,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::SyntaxUnexpectedEof => MessageTemplate::new(SYNTAX_UNEXPECTED_EOF),
         DiagnosticKind::SyntaxNestingLimitExceeded => MessageTemplate::new(SYNTAX_NESTING_LIMIT_EXCEEDED),
         DiagnosticKind::SyntaxInvalidDirectiveTarget => MessageTemplate::new(SYNTAX_INVALID_DIRECTIVE_TARGET),
+        DiagnosticKind::SyntaxUnknownDirective => MessageTemplate::new(&[
+            MessageTemplatePart::Text("there is no directive "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+        ]),
         DiagnosticKind::DeclarationDuplicateName => MessageTemplate::new(DECLARATION_DUPLICATE_NAME),
         DiagnosticKind::DeclarationConflictingModuleVisibility => {
             MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_VISIBILITY)
@@ -3138,6 +3142,16 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingCopyContractImplemented => {
             MessageTemplate::new(&[MessageTemplatePart::Text("`Copyable` can't be implemented")])
         }
+        DiagnosticKind::CheckingTraitNotFromParts => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a type can't get "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" from its parts"),
+        ]),
+        DiagnosticKind::CheckingRepeatedPartsTrait => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this directive names "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" more than once"),
+        ]),
         DiagnosticKind::CheckingBorrowsEntryMutableThroughShared => MessageTemplate::new(&[
             MessageTemplatePart::Text("this entry borrows "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -4025,7 +4039,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::RefineTraitItself
-        | DiagnosticNoteKind::DeclareCopyDirective
+        | DiagnosticNoteKind::DeclareCopyableParts
+        | DiagnosticNoteKind::ImplementTraitNotFromParts
+        | DiagnosticNoteKind::NamePartsTraitOnce
+        | DiagnosticNoteKind::UseTypeDirective
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
     }
@@ -4328,8 +4345,17 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
         DiagnosticNoteKind::RefineTraitItself => MessageTemplate::new(NOTE_REFINE_TRAIT_ITSELF),
-        DiagnosticNoteKind::DeclareCopyDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Write `@copy` above the declaration of your struct or union. It can be copied when all of its parts can.",
+        DiagnosticNoteKind::DeclareCopyableParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write `@parts(Copyable)` above the declaration of your struct or union. It can be copied when all of its parts can.",
+        )]),
+        DiagnosticNoteKind::ImplementTraitNotFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write an implementation of the trait for your type, and remove the trait from the directive.",
+        )]),
+        DiagnosticNoteKind::NamePartsTraitOnce => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("Remove the repeated name.")])
+        }
+        DiagnosticNoteKind::UseTypeDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A struct or union takes `@layout(...)` and `@parts(...)`. With `@parts(Copyable)` its values can be copied.",
         )]),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
         DiagnosticNoteKind::ImplementConversion => MessageTemplate::new(&[MessageTemplatePart::Text(

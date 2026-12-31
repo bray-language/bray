@@ -724,7 +724,7 @@ fn named_callable_contract_applications_export_in_public_signatures() {
 #[test]
 fn member_access_distinguishes_trait_applications_from_value_arguments() {
     let declarations = r#"
-        @copy
+        @parts(Copyable)
         struct Flag
         {
             value: bool;

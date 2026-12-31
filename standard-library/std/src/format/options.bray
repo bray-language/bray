@@ -1,7 +1,7 @@
 trusted module std.format;
 
 /// The base and the letters of the digits of a number.
-@copy
+@parts(Copyable)
 union Radix
 {
     Binary;
@@ -12,7 +12,7 @@ union Radix
 }
 
 /// Where a text stands in a wider field.
-@copy
+@parts(Copyable)
 union Alignment
 {
     Left;
@@ -21,7 +21,7 @@ union Alignment
 }
 
 /// What stands in front of a number that isn't negative.
-@copy
+@parts(Copyable)
 union Sign
 {
     NegativeOnly;
@@ -30,7 +30,7 @@ union Sign
 }
 
 /// Whether a text or a character is written as it is, or quoted like a literal.
-@copy
+@parts(Copyable)
 union Escaping
 {
     Raw;
@@ -38,7 +38,7 @@ union Escaping
 }
 
 /// How a value is written as text.
-@copy
+@parts(Copyable)
 struct Options
 {
     radix: Radix;

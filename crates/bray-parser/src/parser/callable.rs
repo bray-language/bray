@@ -111,7 +111,7 @@ impl Parser {
         builder: &mut CallableDirectivesSyntaxBuilder,
         form_start_kinds: &[SyntaxKind],
     ) {
-        self.recover_unsupported_directive(builder, form_start_kinds);
+        self.recover_unsupported_directive(builder, form_start_kinds, None);
     }
 
     pub(super) fn parse_callable_modifiers(&mut self) -> CallableModifiersSyntax {

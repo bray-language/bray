@@ -4,7 +4,7 @@ using std.numeric;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.integer;
 
-@copy
+@parts(Copyable)
 internal struct Product
 {
     words: [u64; 4];
@@ -12,7 +12,7 @@ internal struct Product
     negative: bool;
 }
 
-@copy
+@parts(Copyable)
 internal struct Sum
 {
     words: [u64; 9];

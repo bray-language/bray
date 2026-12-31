@@ -8,7 +8,7 @@ internal const NATIVE_REAL_DIGITS: usize = 19;
 internal const WIDE_REAL_DIGITS: usize = 38;
 
 /// A decimal number in a text.
-@copy
+@parts(Copyable)
 internal struct RealNumeral
 {
     /// The first digits as an integer, from the first one that isn't zero on. A format of at most 64 bits needs only

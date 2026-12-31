@@ -204,16 +204,13 @@ fn format_integer_bounds(signed: bool, width_bits: u16) -> String {
 pub(super) fn format_english_copy_contract_problem(problem: DiagnosticCopyContractProblem) -> String {
     match problem {
         DiagnosticCopyContractProblem::LifecycleBehavior => {
-            String::from("the type declares lifecycle behavior that prevents implicit copying")
-        }
-        DiagnosticCopyContractProblem::UnexpectedArguments { actual } => {
-            format!("the copy directive does not accept arguments but {actual} were supplied")
+            String::from("a type with a destructor, a finalizer, `enter` or `exit` can't be copied")
         }
         DiagnosticCopyContractProblem::ConditionalMembersRequireGenericType => {
-            String::from("conditionally copyable members require a generic containing type")
+            String::from("a part of this type can be copied only for some type arguments")
         }
         DiagnosticCopyContractProblem::NonCopyableMember => {
-            String::from("a stored member does not provide a copy contract")
+            String::from("this type can't be copied, because one of its parts can't")
         }
     }
 }

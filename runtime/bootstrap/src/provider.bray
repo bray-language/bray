@@ -28,7 +28,7 @@ internal callable References =
 
 // Native inputs carry these exact callable contracts. Their declared behavior is
 // not reconstructed from raw code-address bits.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Callbacks
 {

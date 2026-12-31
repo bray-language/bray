@@ -35,7 +35,7 @@ internal struct ReportPrimary
     mut provider_callbacks: usize;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct ReportRecords
 {

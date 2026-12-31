@@ -19,8 +19,8 @@ pub enum DirectiveKind {
     Link,
     /// Selects a type layout policy.
     Layout,
-    /// Marks a type as implicitly copyable.
-    Copy,
+    /// Names the traits that a type gets from its parts.
+    Parts,
     /// Supplies an explicit union variant tag.
     Tag,
     /// Selects a callable application binary interface.
@@ -41,7 +41,7 @@ impl DirectiveKind {
             SyntaxKind::TestDirective => Some(Self::Test),
             SyntaxKind::LinkDirective => Some(Self::Link),
             SyntaxKind::LayoutDirective => Some(Self::Layout),
-            SyntaxKind::CopyDirective => Some(Self::Copy),
+            SyntaxKind::PartsDirective => Some(Self::Parts),
             SyntaxKind::TagDirective => Some(Self::Tag),
             SyntaxKind::AbiDirective => Some(Self::Abi),
             SyntaxKind::SymbolDirective => Some(Self::Symbol),

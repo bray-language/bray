@@ -4,7 +4,7 @@ using std.format;
 using std.hash;
 
 /// The place from which `seek` counts its offset.
-@copy
+@parts(Copyable)
 union SeekOrigin
 {
     Start;

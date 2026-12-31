@@ -1,7 +1,7 @@
 trusted module std.bytes;
 
 /// Goes through the parts of some bytes between the separators.
-@copy
+@parts(Copyable)
 struct Split
 {
     internal source: &[u8];
@@ -67,7 +67,7 @@ impl SplitReadIterable = &Split(Iterable)
 }
 
 /// Goes through the lines of some bytes, without their ends.
-@copy
+@parts(Copyable)
 struct Lines
 {
     internal source: &[u8];

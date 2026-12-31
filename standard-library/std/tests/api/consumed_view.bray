@@ -408,7 +408,7 @@ trait Stamp
     consume func press(pos times: usize = self.number()) -> usize;
 }
 
-@copy
+@parts(Copyable)
 struct Seal
 {
     padding: [u64; 4];

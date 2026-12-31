@@ -1555,8 +1555,8 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
         "trusted internal module std.platform; using core.memory; using std.memory; using std.numeric; using std.os.windows; {} {} {} {} {} {} {} {} trusted internal func observe_cursor() {{ BODY _ = trusted internal native_environment_entry(&owner); }}",
         section(
             representation,
-            "@copy\n@layout(c)\ninternal struct PlatformStatus",
-            "@copy\n@layout(c)\ninternal struct NativeTextPair"
+            "@parts(Copyable)\n@layout(c)\ninternal struct PlatformStatus",
+            "@parts(Copyable)\n@layout(c)\ninternal struct NativeTextPair"
         ),
         section(
             windows,
@@ -3391,7 +3391,7 @@ fn thread_storage_load_only_initializes_successful_outputs() {
     let platform = r#"
         trusted internal module std.platform;
         trusted internal predicate witnessed();
-        @copy @layout(c) internal struct PlatformStatus {
+        @parts(Copyable) @layout(c) internal struct PlatformStatus {
             category: u32; reserved: u32; native_code: i64;
         }
     "#;
@@ -4205,7 +4205,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
                 pointer: DataPointer<u8>;
             }}
 
-            @copy
+            @parts(Copyable)
             struct Link
             {{
                 value: {ty};
@@ -4290,7 +4290,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         using core.memory;
         using std.memory;
 
-        @copy
+        @parts(Copyable)
         struct Link
         {
             pointer: DataPointer<u32>;

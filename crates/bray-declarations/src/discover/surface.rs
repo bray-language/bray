@@ -534,7 +534,7 @@ fn static_directives(directives: bray_syntax::StaticDirectivesSyntax) -> Vec<Syn
 fn type_directives(directives: bray_syntax::TypeDirectivesSyntax) -> Vec<SyntaxAnchor> {
     let mut anchors = syntax_anchors(directives.layout_directives());
 
-    anchors.extend(syntax_anchors(directives.copy_directives()));
+    anchors.extend(syntax_anchors(directives.parts_directives()));
 
     sorted_anchors(anchors)
 }

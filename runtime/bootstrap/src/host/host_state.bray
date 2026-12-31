@@ -91,7 +91,7 @@ internal callable WorkerDetach =
         requires(trusted attached_worker(context = context));
 
 // The context stays valid while its attachment has a product domain.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct AttachedWorker
 {

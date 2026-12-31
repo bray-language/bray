@@ -148,7 +148,7 @@ overload parse =
     parse_real,
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct Header
 {

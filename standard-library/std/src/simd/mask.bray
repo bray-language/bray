@@ -1,7 +1,7 @@
 module std.simd;
 
 /// Holds `N` Boolean values, one for each element of a comparison.
-@copy
+@parts(Copyable)
 @layout(transparent)
 struct SimdMask<const N: usize>
     with(is_vector_length(N))

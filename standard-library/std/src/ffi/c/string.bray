@@ -64,7 +64,7 @@ impl StringErrorFormat = StringError(std.format.Format<Destination>)
 }
 
 /// A C string of narrow characters that something else owns. It ends with a NUL and has none before.
-@copy
+@parts(Copyable)
 struct BorrowedNarrowString
 {
     internal units: &[u8];

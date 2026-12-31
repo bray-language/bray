@@ -155,7 +155,7 @@ fn repeated_arrays_preserve_copyable_sources_and_borrow_dependencies() {
         r#"
         module app;
 
-        @copy
+        @parts(Copyable)
         struct Point
         {
             value: i32;

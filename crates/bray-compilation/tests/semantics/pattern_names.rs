@@ -582,7 +582,7 @@ func item_number<T>(pos item: &T(Source).Item) -> u32
 fn an_arm_can_name_the_variant_that_it_matches() {
     let header = r#"module app;
 
-@copy
+@parts(Copyable)
 union Choice { Empty; Full(pos value: u32); }
 
 struct Holder { choice: Choice; }

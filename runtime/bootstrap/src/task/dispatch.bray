@@ -163,7 +163,7 @@ trusted internal func add_worker_failure(
 }
 
 // Why a task paused.
-@copy
+@parts(Copyable)
 internal union Pause
 {
     // The task runs again when what it waits for is there.
@@ -175,7 +175,7 @@ internal union Pause
 }
 
 // How a turn of a task ended.
-@copy
+@parts(Copyable)
 internal union Turn
 {
     // The task has an outcome now, which also ended its turn.

@@ -403,7 +403,7 @@ fn joined_mutated_values_do_not_inherit_their_entry_contents() {
         let source = format!(
             r#"
             module app;
-            @copy struct State
+            @parts(Copyable) struct State
             {{
                 mut ready: bool;
             }}

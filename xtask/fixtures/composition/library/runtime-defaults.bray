@@ -10,7 +10,7 @@ struct DefaultFlagHolder
     flag: DefaultFlag;
 }
 
-@copy
+@parts(Copyable)
 struct DefaultFlagReference
 {
     holder: &DefaultFlagHolder;

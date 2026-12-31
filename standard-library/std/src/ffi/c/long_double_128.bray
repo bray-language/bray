@@ -1,7 +1,7 @@
 @target(target.c.LONG_DOUBLE == "r128")
 trusted module std.ffi.c;
 
-@copy
+@parts(Copyable)
 @layout(transparent)
 /// A value of C `long double`.
 struct LongDouble

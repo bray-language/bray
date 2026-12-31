@@ -7,7 +7,7 @@ using std.collection;
 using std.memory;
 
 /// A C string of wide characters that something else owns. It ends with a NUL and has none before.
-@copy
+@parts(Copyable)
 struct BorrowedWideString
 {
     internal units_value: &[WideChar];

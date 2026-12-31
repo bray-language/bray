@@ -347,6 +347,12 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         | DiagnosticLabelKind::UnknownEscape
         | DiagnosticLabelKind::InvalidUnicodeEscape
         | DiagnosticLabelKind::UnterminatedBlockCommentStart => lexical_template(kind),
+        DiagnosticLabelKind::CallableAbiDirective
+        | DiagnosticLabelKind::DirectiveArgument
+        | DiagnosticLabelKind::CopyContractFromParts
+        | DiagnosticLabelKind::TraitNotFromParts
+        | DiagnosticLabelKind::RepeatedPartsTrait
+        | DiagnosticLabelKind::UnknownDirective => directive_template(kind),
         DiagnosticLabelKind::ExpectedTokenInsertionPoint => MessageTemplate::new(EXPECTED_TOKEN_INSERTION_POINT),
         DiagnosticLabelKind::ExpectedExpression => MessageTemplate::new(EXPECTED_EXPRESSION),
         DiagnosticLabelKind::NestingLimitExceeded => MessageTemplate::new(NESTING_LIMIT_EXCEEDED),
@@ -357,7 +363,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::AlternativePattern => MessageTemplate::new(ALTERNATIVE_PATTERN),
         DiagnosticLabelKind::PatternFailure => MessageTemplate::new(PATTERN_FAILURE),
         DiagnosticLabelKind::MatchCoverage => MessageTemplate::new(MATCH_COVERAGE),
-        DiagnosticLabelKind::CallableAbiDirective => MessageTemplate::new(CALLABLE_ABI_DIRECTIVE),
         DiagnosticLabelKind::GenericApplication => {
             MessageTemplate::new(&[MessageTemplatePart::Text("generic application")])
         }
@@ -368,7 +373,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnreadStore => MessageTemplate::new(UNREAD_STORE),
         DiagnosticLabelKind::ControlTransferWithoutTarget => MessageTemplate::new(CONTROL_TRANSFER_WITHOUT_TARGET),
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
-        DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
         DiagnosticLabelKind::ModuleExport => MessageTemplate::new(MODULE_EXPORT),
         DiagnosticLabelKind::MisalignedPackedBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this borrows a part of a packed value",
@@ -498,9 +502,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::NamedRefinement => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this names a trait refinement")])
         }
-        DiagnosticLabelKind::CopyContractImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the parts of a type decide whether it can be copied",
-        )]),
         DiagnosticLabelKind::GrowingImplementationSearch => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the `with(...)` clause of this implementation needs it again for a larger type",
         )]),
@@ -586,5 +587,26 @@ const fn lexical_template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::InvalidUnicodeEscape => MessageTemplate::new(INVALID_UNICODE_ESCAPE),
         DiagnosticLabelKind::UnterminatedBlockCommentStart => MessageTemplate::new(UNTERMINATED_BLOCK_COMMENT_START),
         _ => panic!("only a label for a token has a template here"),
+    }
+}
+
+/// Returns the labels of a directive.
+const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
+    match kind {
+        DiagnosticLabelKind::CallableAbiDirective => MessageTemplate::new(CALLABLE_ABI_DIRECTIVE),
+        DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
+        DiagnosticLabelKind::CopyContractFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the parts of a type decide whether it can be copied",
+        )]),
+        DiagnosticLabelKind::TraitNotFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this trait doesn't say how a type gets it from its parts",
+        )]),
+        DiagnosticLabelKind::RepeatedPartsTrait => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this repeats a trait")])
+        }
+        DiagnosticLabelKind::UnknownDirective => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("no directive has this name")])
+        }
+        _ => panic!("only a label for a directive has a template here"),
     }
 }

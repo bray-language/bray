@@ -19,7 +19,7 @@ internal struct Reference
     pointer: core.memory.SharedOwner<Domain>;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Lane
 {
@@ -27,7 +27,7 @@ internal struct Lane
     thread: u64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Requirements
 {
@@ -36,7 +36,7 @@ internal struct Requirements
     origin: u64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Observation
 {
@@ -46,7 +46,7 @@ internal struct Observation
 }
 
 // What a thread does after the scheduler has ended the turn that it ran.
-@copy
+@parts(Copyable)
 internal struct Handover
 {
     // The threads that have to learn of the end.
@@ -59,7 +59,7 @@ internal struct Handover
 trusted internal predicate turn_acquired(owner: &Observation);
 
 // What the task of a row does.
-@copy
+@parts(Copyable)
 internal union Phase
 {
     // It waits until something wakes it.
@@ -154,7 +154,7 @@ internal struct Idle
 
 // The thread that makes a task ready, and the lanes that it serves as soon as its current task pauses. It has no lanes
 // when it runs no task or doesn't look for the next one by itself.
-@copy
+@parts(Copyable)
 internal struct Follower
 {
     thread: u64;
@@ -233,7 +233,7 @@ internal struct Queue
     mut next: usize;
 }
 
-@copy
+@parts(Copyable)
 internal union Growth
 {
     Entries(pos capacity: usize);

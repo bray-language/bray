@@ -9,7 +9,7 @@ using internal bray.runtime.bootstrap;
 
 // The compiler describes the concrete RunResult<T>. These fields describe
 // representation and never establish ownership of its source or destination.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Layout
 {

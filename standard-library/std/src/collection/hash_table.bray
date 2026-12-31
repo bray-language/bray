@@ -44,7 +44,7 @@ internal struct HashTableTags
 ///
 /// The low part is zero when the hashes are the same in every run. Otherwise both parts are random. Whoever chooses the
 /// keys of a table doesn't know them, and so can't choose keys with equal hashes.
-@copy
+@parts(Copyable)
 internal struct HashSecret
 {
     low: u64;

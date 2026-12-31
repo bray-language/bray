@@ -227,7 +227,7 @@ where
             _ => false,
         };
 
-        is_own.then_some(DiagnosticNoteKind::DeclareCopyDirective)
+        is_own.then_some(DiagnosticNoteKind::DeclareCopyableParts)
     } else if context.refined_trait_application(application)?.is_some() {
         Some(DiagnosticNoteKind::ImplementRefinedTrait)
     } else {
