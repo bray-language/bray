@@ -72,13 +72,19 @@ internal callable Prepare = trusted func(pos owner: &bray.runtime.bootstrap.exec
 // Closes the queue once no socket is watched. The host shuts down, so no thread uses the place.
 internal callable Retire = trusted func();
 
-// A socket that the place watches. Its registration holds the number of the record and its generation, like the name of
-// an event, so a late notice reaches no later socket.
+// What the place can watch.
+internal const SOCKET: u32 = 0;
+
+internal const PROCESS: u32 = 1;
+
+// A socket or a process that the place watches. Its registration holds the number of the record and its generation, like the name of
+// an event, so a late notice reaches no later one.
 internal struct Record
 {
     mut generation: u32;
     mut live: bool;
     mut handle: usize;
+    mut kind: u32;
     mut readable: usize;
     mut writable: usize;
     // The position of the next empty record, counted from one, or zero.

@@ -67,9 +67,47 @@ trusted internal func close_handle(pos handle: usize)
     _ = trusted std.os.linux.close(handle.truncate_to<i32>());
 }
 
-trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
+// Returns what the queue watches. A process gets a descriptor that is ready for reading once the process has ended.
+trusted internal func open_source(pos source: usize, kind: u32) -> Result<usize, u32>
     uses(foreign_call)
 {
+    if kind == SOCKET
+    {
+        return Ok(source);
+    }
+
+    // The C library has a function for this call only since version 2.36.
+    let descriptor = trusted std.os.linux.syscall(std.os.linux.SYS_PIDFD_OPEN, source.truncate_to<i32>(), 0);
+
+    return if descriptor < 0
+    {
+        yield Error(error_code());
+    }
+    else
+    {
+        yield Ok(descriptor.truncate_to<usize>());
+    };
+}
+
+trusted internal func close_source(pos handle: usize, kind: u32)
+{
+    if kind == PROCESS
+    {
+        close_handle(handle);
+    }
+}
+
+// The queue treats the descriptor of a process like a socket.
+trusted internal func watch_handle(
+    pos queue: usize,
+    handle: usize,
+    kind: u32,
+    registration: usize
+) -> Result<unit, u32>
+    uses(foreign_call)
+{
+    _ = kind;
+
     let mut event: [u32; EVENT_WORDS] = [0; EVENT_WORDS];
 
     event[0] = CHANGES;
@@ -93,9 +131,11 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, registration
     };
 }
 
-trusted internal func unwatch_handle(pos queue: usize, handle: usize)
+trusted internal func unwatch_handle(pos queue: usize, handle: usize, kind: u32)
     uses(foreign_call)
 {
+    _ = kind;
+
     _ = trusted std.os.linux.epoll_ctl(
         queue.truncate_to<i32>(),
         operation = std.os.linux.EPOLL_CTL_DEL,

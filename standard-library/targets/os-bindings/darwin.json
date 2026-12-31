@@ -50,6 +50,12 @@
           "value": 12
         },
         {
+          "name": "ESRCH",
+          "native": "ESRCH",
+          "type": "i32",
+          "value": 3
+        },
+        {
           "name": "ENOSYS",
           "native": "ENOSYS",
           "type": "i32",
@@ -164,6 +170,12 @@
           "value": -10
         },
         {
+          "name": "EVFILT_PROC",
+          "native": "EVFILT_PROC",
+          "type": "i16",
+          "value": -5
+        },
+        {
           "name": "EVFILT_WRITE",
           "native": "EVFILT_WRITE",
           "type": "i16",
@@ -192,6 +204,12 @@
           "native": "NOTE_TRIGGER",
           "type": "u32",
           "value": 16777216
+        },
+        {
+          "name": "NOTE_EXIT",
+          "native": "NOTE_EXIT",
+          "type": "u32",
+          "value": 2147483648
         }
       ],
       "functions": [

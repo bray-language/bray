@@ -51,8 +51,33 @@ trusted internal func close_queue(pos queue: usize, interrupt: usize)
     _ = trusted std.os.windows.close_handle(trusted core.target.from_exposed_address<u8>(address = queue));
 }
 
-trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
+// Returns what the queue watches. The standard library waits for a process without this queue, so programs that wait for
+// one also run on systems that can't wait for sockets like this.
+trusted internal func open_source(pos source: usize, kind: u32) -> Result<usize, u32>
+    uses(intrinsic)
 {
+    if kind != SOCKET
+    {
+        trusted core.target.abort();
+    }
+
+    return Ok(source);
+}
+
+trusted internal func close_source(pos handle: usize, kind: u32)
+{
+    _ = (handle, kind);
+}
+
+trusted internal func watch_handle(
+    pos queue: usize,
+    handle: usize,
+    kind: u32,
+    registration: usize
+) -> Result<unit, u32>
+{
+    _ = kind;
+
     return change_registration(
         queue,
         handle = handle,
@@ -63,8 +88,10 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, registration
     );
 }
 
-trusted internal func unwatch_handle(pos queue: usize, handle: usize)
+trusted internal func unwatch_handle(pos queue: usize, handle: usize, kind: u32)
 {
+    _ = kind;
+
     _ = change_registration(
         queue,
         handle = handle,

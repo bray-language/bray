@@ -11,7 +11,7 @@ using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
-// What the owner of a socket gets to know about its registration.
+// What the owner of a socket or a process gets to know about its registration. A process only has the first event.
 @parts(Copyable)
 internal struct Watched
 {
@@ -20,21 +20,30 @@ internal struct Watched
     writable: usize;
 }
 
-// Watches a socket until `unwatch`. The error is the one of the system.
-trusted internal func watch(pos handle: usize) -> Result<Watched, u32>
+// Watches a socket or the end of the process with a number until `unwatch`. The error is the one of the system.
+trusted internal func watch(pos source: usize, kind: u32) -> Result<Watched, u32>
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
     let queue = try open_place();
+    let handle = try open_source(source, kind = kind);
     let readable = bray.runtime.bootstrap.event.create(bray.runtime.bootstrap.event.EVERY_RUNTIME);
-    let writable = bray.runtime.bootstrap.event.create(bray.runtime.bootstrap.event.EVERY_RUNTIME);
 
-    let registration = if readable == 0 || writable == 0
+    let writable = if kind == PROCESS
     {
         yield 0;
     }
     else
     {
-        yield add_record(handle, readable = readable, writable = writable);
+        yield bray.runtime.bootstrap.event.create(bray.runtime.bootstrap.event.EVERY_RUNTIME);
+    };
+
+    let registration = if readable == 0 || writable == 0 && kind != PROCESS
+    {
+        yield 0;
+    }
+    else
+    {
+        yield add_record(handle, kind = kind, readable = readable, writable = writable);
     };
 
     let watched: Watched =
@@ -47,16 +56,18 @@ trusted internal func watch(pos handle: usize) -> Result<Watched, u32>
     if registration == 0
     {
         trusted end_events(watched);
+        close_source(handle, kind = kind);
 
         return Error(OUT_OF_MEMORY);
     }
 
     // The record exists before the first notice can come.
-    if let Error(code) = watch_handle(queue, handle = handle, registration = registration)
+    if let Error(code) = watch_handle(queue, handle = handle, kind = kind, registration = registration)
     {
         _ = take_record(registration);
 
         trusted end_events(watched);
+        close_source(handle, kind = kind);
 
         return Error(code);
     }
@@ -64,13 +75,14 @@ trusted internal func watch(pos handle: usize) -> Result<Watched, u32>
     return Ok(watched);
 }
 
-// The socket has to be open still. Returns false when nothing has this registration.
+// A socket has to be open still, and nobody may have reaped a process. Returns false when nothing has this registration.
 trusted internal func unwatch(pos registration: usize) -> bool
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    if let ?(handle, watched) = take_record(registration)
+    if let ?(handle, kind, watched) = take_record(registration)
     {
-        unwatch_handle(core.atomic.load<usize, 1>(&(place()).queue), handle = handle);
+        unwatch_handle(core.atomic.load<usize, 1>(&(place()).queue), handle = handle, kind = kind);
+        close_source(handle, kind = kind);
 
         trusted end_events(watched);
 

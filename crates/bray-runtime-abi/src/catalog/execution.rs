@@ -315,17 +315,17 @@ macro_rules! runtime_role_catalog {
                 effects: []
             }
             TaskReadinessRegistration {
-                "Signal two task events whenever a socket becomes ready for reading or writing.", "task_readiness_registration",
-                native: (TASK_READINESS_REGISTRATION_SYMBOL = "bray_runtime_task_readiness_registration", [Usize, Pointer] -> U32),
+                "Signal task events when a socket becomes ready for reading or writing, or when a process ends.", "task_readiness_registration",
+                native: (TASK_READINESS_REGISTRATION_SYMBOL = "bray_runtime_task_readiness_registration", [Usize, U32, Pointer] -> U32),
                 service: Execution,
                 call_hook: (TaskReadinessRegistration),
-                compiler: Bray [Usize, Pointer] -> U32,
+                compiler: Bray [Usize, U32, Pointer] -> U32,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.task_readiness_registration"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [CreateTaskEvent, SignalTaskEvent, EstablishVisibility]
             }
             TaskReadinessWithdrawal {
-                "Stop signaling the readiness of a socket and release its task events.", "task_readiness_withdrawal",
+                "Stop watching a socket or a process and release its task events.", "task_readiness_withdrawal",
                 native: (TASK_READINESS_WITHDRAWAL_SYMBOL = "bray_runtime_task_readiness_withdrawal", [Usize] -> U32),
                 service: Execution,
                 call_hook: (TaskReadinessWithdrawal),

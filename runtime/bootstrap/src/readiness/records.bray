@@ -10,7 +10,7 @@ using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 
 // Returns the registration of the new record. Zero means that there is no memory.
-trusted internal func add_record(pos handle: usize, readable: usize, writable: usize) -> usize
+trusted internal func add_record(pos handle: usize, kind: u32, readable: usize, writable: usize) -> usize
 {
     let mut prepared: std.memory.RawBuffer<Record>? = none;
 
@@ -19,6 +19,7 @@ trusted internal func add_record(pos handle: usize, readable: usize, writable: u
         let capacity = match consume add_prepared(
             &mut prepared,
             handle = handle,
+            kind = kind,
             readable = readable,
             writable = writable
         )
@@ -41,6 +42,7 @@ trusted internal func add_record(pos handle: usize, readable: usize, writable: u
 trusted internal func add_prepared(
     pos prepared: &mut(std.memory.RawBuffer<Record>?),
     handle: usize,
+    kind: u32,
     readable: usize,
     writable: usize
 ) -> Result<usize, usize>
@@ -67,6 +69,7 @@ trusted internal func add_prepared(
         row.generation += 1;
         row.live = true;
         row.handle = handle;
+        row.kind = kind;
         row.readable = readable;
         row.writable = writable;
 
@@ -98,6 +101,7 @@ trusted internal func add_prepared(
                 generation = 1,
                 live = true,
                 handle = handle,
+                kind = kind,
                 readable = readable,
                 writable = writable,
                 next = 0
@@ -112,8 +116,8 @@ trusted internal func add_prepared(
     return trusted core.target.abort();
 }
 
-// Ends a record and returns its socket and its events. Its registration stays unknown from then on.
-trusted internal func take_record(pos registration: usize) -> (usize, Watched)?
+// Ends a record and returns its handle, its kind and its events. Its registration stays unknown from then on.
+trusted internal func take_record(pos registration: usize) -> (usize, u32, Watched)?
     uses(raw_memory)
 {
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -146,6 +150,7 @@ trusted internal func take_record(pos registration: usize) -> (usize, Watched)?
 
             return (
                 row.handle,
+                row.kind,
                 {
                     registration = registration,
                     readable = row.readable,
