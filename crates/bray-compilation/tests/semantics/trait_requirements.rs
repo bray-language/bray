@@ -317,3 +317,57 @@ fn a_type_parameter_has_the_methods_of_an_implementation_that_its_constraints_al
 
     assert_eq!(missing.iter().map(|(_, line)| *line).collect::<Vec<_>>(), [3, 4], "{missing:?}");
 }
+
+#[test]
+fn an_implementation_can_repeat_a_predicate_about_its_own_members() {
+    let declarations = |member: &str| {
+        format!(
+            "trait Cut {{ type Item; const LIMIT: i32; func cut<T>() with(Self.LIMIT > 0, T == Item); }}
+            trait Fixed {{ const SIZE: i32; }}
+            struct Note {{}}
+            struct Pile<T> {{ value: T; }}
+            {member}"
+        )
+    };
+
+    for (member, valid) in [
+        (
+            "impl Note(Cut) { type Item = u8; const LIMIT: i32 = 2; func cut<T>() with(Note(Cut).LIMIT > 0, T == u8) {} }",
+            true,
+        ),
+        (
+            "impl Note(Cut) { type Item = u8; const LIMIT: i32 = 2; func cut<T>() with(LIMIT > 0, T == Note(Cut).Item) {} }",
+            true,
+        ),
+        (
+            "impl Note(Cut) { type Item = u8; const LIMIT: i32 = 2; func cut<T>() with(LIMIT > 2, T == u8) {} }",
+            false,
+        ),
+        (
+            "impl Note(Cut) { type Item = u8; const LIMIT: i32 = 2; func cut<T>() with(LIMIT > 0, T == u16) {} }",
+            false,
+        ),
+        (
+            "impl Pile<T>(Cut) with(T: Fixed) {
+                type Item = T;
+                const LIMIT: i32 = T.SIZE;
+                func cut<U>() with(Self(Cut).LIMIT > 0, U == T) {}
+            }",
+            true,
+        ),
+        (
+            "impl Pile<T>(Cut) with(T: Fixed) {
+                type Item = T;
+                const LIMIT: i32 = T.SIZE;
+                func cut<U>() with(Self(Cut).LIMIT > 1, U == T) {}
+            }",
+            false,
+        ),
+    ] {
+        let expected = vec![DiagnosticKind::CheckingIncompatibleTraitFulfillment; usize::from(!valid)];
+
+        let found = errors(&declarations(member)).into_iter().map(|(kind, _)| kind);
+
+        assert_eq!(found.collect::<Vec<_>>(), expected, "{member}");
+    }
+}

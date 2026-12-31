@@ -1,9 +1,13 @@
-use bray_symbols::{CheckedConstraintKind, GenericConstraintSet, GenericSubstitutionId, SelfTypeContext};
+use bray_binder::BindingQueryContext;
+use bray_symbols::{
+    CheckedConstraintKind, ConstantTermId, GenericConstraintSet, GenericSubstitutionId, ProofOutcome, SelfTypeContext,
+};
 
 use crate::fact::FactQueryError;
 
 use super::check::CompatibilityContext;
 use super::mismatch::{ConstraintCategory, GenericConstraintMismatch};
+use super::types::bound_members;
 
 /// Compares the constraints of both members in the terms of the implementation, where `Self` is the implementing type.
 pub(super) fn constraints_are_compatible(
@@ -19,6 +23,12 @@ pub(super) fn constraints_are_compatible(
             provided: fulfillment.constraints().len(),
         }));
     }
+
+    if requirement.constraints().is_empty() {
+        return Ok(None);
+    }
+
+    let members = bound_members(context, fulfillment_context)?;
 
     for (index, (requirement, fulfillment)) in
         requirement.constraints().iter().zip(fulfillment.constraints()).enumerate()
@@ -38,11 +48,31 @@ pub(super) fn constraints_are_compatible(
             None => fulfillment.kind(),
         };
 
+        if requirement == fulfillment {
+            continue;
+        }
+
+        // The trait and the implementation can name a member of the implementation in different ways.
+        let with_bound_members = |constraint| {
+            (0..=members.len()).try_fold(constraint, |constraint, _| {
+                context
+                    .values
+                    .replace_members_in_value(&constraint, &members, context.constant_names)
+            })
+        };
+
+        let requirement = with_bound_members(requirement)?;
+        let fulfillment = with_bound_members(fulfillment)?;
+
         let mismatch = match (requirement, fulfillment) {
             (CheckedConstraintKind::Predicate(required), CheckedConstraintKind::Predicate(provided)) => {
-                let same = required.condition().is_some()
-                    && required.condition() == provided.condition()
-                    && required.domain() == provided.domain();
+                let same = required.domain() == provided.domain()
+                    && match (required.condition(), provided.condition()) {
+                        (Some(required), Some(provided)) => {
+                            required == provided || have_the_same_value(context, required, provided)?
+                        }
+                        _ => false,
+                    };
 
                 (!same).then_some(GenericConstraintMismatch::Predicate { index })
             }
@@ -69,6 +99,21 @@ pub(super) fn constraints_are_compatible(
     }
 
     Ok(None)
+}
+
+/// Whether two conditions depend on nothing and both hold or both fail. The condition of an implementation for one type
+/// is a plain value where it reads only constants of that implementation.
+fn have_the_same_value(
+    context: &CompatibilityContext<'_, '_>,
+    required: ConstantTermId,
+    provided: ConstantTermId,
+) -> Result<bool, FactQueryError> {
+    let compilation = context.binding_context.compilation();
+    let cancellation = context.binding_context.cancellation();
+    let required = compilation.closed_predicate_outcome(required, cancellation)?;
+
+    Ok(matches!(required, ProofOutcome::Proven | ProofOutcome::Disproven)
+        && required == compilation.closed_predicate_outcome(provided, cancellation)?)
 }
 
 /// Writes a trait member's constraint for the implementation member.

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_checker::TypeNormalizer;
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
+use bray_symbols::{GenericSubstitutionId, SelfTypeContext, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::check::CompatibilityContext;
 use super::mismatch::TypeMismatch;
@@ -15,19 +15,11 @@ use crate::fact::FactQueryError;
 /// types they mean are compared and returned.
 pub(super) fn type_mismatch(
     context: &CompatibilityContext<'_, '_>,
-    fulfillment_context: Option<bray_symbols::SelfTypeContext>,
+    fulfillment_context: Option<SelfTypeContext>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: &TypeExpressionTemplate,
     fulfillment: &TypeExpressionTemplate,
 ) -> Result<Option<TypeMismatch>, FactQueryError> {
-    let own_type = |ty: TypeId| match fulfillment_context {
-        Some(implementation) => context
-            .values
-            .substitute_contextual_self(ty, implementation, context.subject)
-            .map_err(FactQueryError::SemanticValueStore),
-        None => Ok(ty),
-    };
-
     let compilation = context.binding_context.compilation();
 
     let (Some(requirement), Some(fulfillment)) = (
@@ -39,13 +31,13 @@ pub(super) fn type_mismatch(
     };
 
     let requirement = substitute_requirement_type(context, generic_substitution, requirement)?;
-    let fulfillment = own_type(fulfillment)?;
+    let fulfillment = own_type(context, fulfillment_context, fulfillment)?;
 
     if requirement == fulfillment {
         return Ok(None);
     }
 
-    let members = bound_members(context, own_type)?;
+    let members = bound_members(context, fulfillment_context)?;
     let requirement = with_bound_members(context, &members, requirement)?;
     let fulfillment = with_bound_members(context, &members, fulfillment)?;
 
@@ -82,11 +74,23 @@ pub(super) fn type_mismatch(
     Ok((!is_compatible).then_some(TypeMismatch { required: requirement, provided: fulfillment }))
 }
 
+/// Writes a type of the implementation member with the implementing type for `Self`.
+fn own_type(
+    context: &CompatibilityContext<'_, '_>,
+    fulfillment_context: Option<SelfTypeContext>,
+    ty: TypeId,
+) -> Result<TypeId, FactQueryError> {
+    match fulfillment_context {
+        Some(implementation) => Ok(context.values.substitute_contextual_self(ty, implementation, context.subject)?),
+        None => Ok(ty),
+    }
+}
+
 /// Returns the type that the implementation gives each type member of its trait. A trait refinement gives the members no
 /// types of its own.
-fn bound_members(
+pub(super) fn bound_members(
     context: &CompatibilityContext<'_, '_>,
-    own_type: impl Fn(TypeId) -> Result<TypeId, FactQueryError>,
+    fulfillment_context: Option<SelfTypeContext>,
 ) -> Result<BTreeMap<TypeId, TypeId>, FactQueryError> {
     let compilation = context.binding_context.compilation();
     let mut members = BTreeMap::new();
@@ -102,7 +106,7 @@ fn bound_members(
             .map_err(FactQueryError::SemanticValueStore)?;
 
         if let Some(bound) = compilation.computed_type(context.binding_context, bound)? {
-            members.insert(member, own_type(bound)?);
+            members.insert(member, own_type(context, fulfillment_context, bound)?);
         }
     }
 
