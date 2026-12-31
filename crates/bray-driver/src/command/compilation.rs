@@ -5,7 +5,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_messages::command_help as help;
-use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy};
+use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity};
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole, RuntimeRoleSourceBinding};
 use bray_symbols::{
     NativeLinkKind, NativeLinkRequirement, PackageIdentity, PackageVersion, ProductIdentity, ProductKind,
@@ -69,7 +69,7 @@ impl DriverDependencyInterface {
             self.package.clone(),
             self.product.clone(),
             bray_package_interface::PackageArtifactInput::file(self.path.clone(), None),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         if let Some(path) = &self.implementation_path {

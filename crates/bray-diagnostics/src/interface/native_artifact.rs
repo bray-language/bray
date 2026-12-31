@@ -1,8 +1,6 @@
 /// Exact failure while authenticating native units inside a package implementation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticNativeArtifactCause {
-    /// index size limit exceeded in the native package artifact.
-    IndexSizeLimitExceeded,
     /// index malformed in the native package artifact.
     IndexMalformed(crate::DiagnosticDocumentParseKind),
     /// index unsupported schema in the native package artifact.
@@ -53,7 +51,6 @@ impl DiagnosticNativeArtifactCause {
     /// Returns the stable machine key for this native validation failure.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::IndexSizeLimitExceeded => "index_size_limit_exceeded",
             Self::IndexMalformed(_) => "index_malformed",
             Self::IndexUnsupportedSchema => "index_unsupported_schema",
             Self::IndexInvalidTarget => "index_invalid_target",

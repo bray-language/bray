@@ -6,9 +6,7 @@ use bray_symbols::{
 };
 
 use crate::implementation::hash::{compute_artifact_hash, compute_payload_hash};
-use crate::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBoundary, InterfaceValidationLimits,
-};
+use crate::{InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBoundary};
 
 use super::super::encoding::encode_artifact;
 use super::super::{ARTIFACT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH, PackageImplementationArtifact};
@@ -26,7 +24,6 @@ fn artifacts_decode_only_the_requested_constant_body() {
         [fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("constant body artifact must validate: {error:?}"));
 
@@ -67,9 +64,8 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
     let encoded = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], None, &[], &[])
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
-    let pristine =
-        PackageImplementationArtifact::try_from_bytes(Arc::clone(&encoded), InterfaceValidationLimits::default())
-            .unwrap_or_else(|error| panic!("test artifact must validate: {error:?}"));
+    let pristine = PackageImplementationArtifact::try_from_bytes(Arc::clone(&encoded))
+        .unwrap_or_else(|error| panic!("test artifact must validate: {error:?}"));
 
     let entry = pristine
         .directory
@@ -111,7 +107,7 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
 
     bytes[ARTIFACT_HASH_OFFSET..ARTIFACT_HASH_OFFSET + 32].copy_from_slice(&artifact_hash);
 
-    let artifact = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default())
+    let artifact = PackageImplementationArtifact::try_from_bytes(bytes)
         .unwrap_or_else(|error| panic!("directory validation must remain lazy: {error:?}"));
 
     let first = artifact.constant_callable_body(
@@ -148,7 +144,6 @@ fn artifacts_load_executable_templates_independently() {
         [],
         [template.clone()],
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("executable template artifact must validate: {error:?}"));
 
@@ -213,7 +208,6 @@ fn artifacts_load_native_boundaries_by_declaration_owner() {
         [],
         [],
         [boundary.clone()],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("native boundary artifact must validate: {error:?}"));
 

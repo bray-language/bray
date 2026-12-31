@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::EncodedSemanticTestInterface,
-};
+use bray_package_interface::{InterfaceLanguageRevision, test_support::EncodedSemanticTestInterface};
 use bray_symbols::{PackageIdentity, PackageVersion};
 
 use super::{
@@ -67,7 +65,7 @@ pub(crate) fn encoded_semantic_dependency(fixture: &EncodedSemanticTestInterface
         fixture.product.clone(),
         "dependency.brayi",
         Arc::<[u8]>::from(fixture.bytes.clone()),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     )
 }
 

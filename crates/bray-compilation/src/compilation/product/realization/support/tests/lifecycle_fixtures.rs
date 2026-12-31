@@ -80,9 +80,8 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
     use crate::{Compilation, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest};
 
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
-        InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceIdentity, ValidatedPackageInterface,
-        encode_package_interface,
+        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
+        PackageInterfaceIdentity, ValidatedPackageInterface, encode_package_interface,
     };
 
     use std::sync::Arc;
@@ -138,7 +137,7 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
         .expect("provider export must succeed");
 
     let encoded = encode_package_interface(bundle).expect("standard interface must encode");
-    let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+    let policy = InterfaceLanguageRevision::new(0);
 
     let validated =
         ValidatedPackageInterface::try_new(encoded.bytes(), policy).expect("standard interface must validate");
@@ -151,7 +150,6 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
         [],
         bundle.executable_templates().iter().cloned(),
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("standard portable implementation must retain exported templates");
 

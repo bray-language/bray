@@ -4,17 +4,7 @@ pub(crate) const fn format_english_interface_limit(limit: DiagnosticInterfaceLim
     match limit {
         DiagnosticInterfaceLimit::LoadedInterfaceCount => "selected package-interface count",
         DiagnosticInterfaceLimit::ImportedSymbolCount => "imported symbol count",
-        DiagnosticInterfaceLimit::FileSize => "file size",
-        DiagnosticInterfaceLimit::ImplementationFileSize => "implementation file size",
-        DiagnosticInterfaceLimit::SectionCount => "section count",
-        DiagnosticInterfaceLimit::ImplementationEntryCount => "implementation artifact entry count",
-        DiagnosticInterfaceLimit::RecordCount => "record count",
-        DiagnosticInterfaceLimit::StringLength => "string length",
-        DiagnosticInterfaceLimit::BlobLength => "blob length",
-        DiagnosticInterfaceLimit::DecodedAllocation => "decoded allocation",
         DiagnosticInterfaceLimit::SemanticTypeDepth => "semantic type depth",
-        DiagnosticInterfaceLimit::TemplateGraphSize => "template graph size",
-        DiagnosticInterfaceLimit::ExternalReferenceCount => "external reference count",
     }
 }
 

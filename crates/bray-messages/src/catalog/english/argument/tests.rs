@@ -46,8 +46,8 @@ fn representative_values_render_in_english() {
         ),
         (DiagnosticArgValue::WorkerCount(4), "4"),
         (
-            DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
-            "implementation artifact entry count",
+            DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::SemanticTypeDepth),
+            "semantic type depth",
         ),
     ] {
         assert_eq!(format_value(&value), expected);

@@ -218,10 +218,7 @@ mod tests {
                 ]
             );
 
-            assert_eq!(
-                first.encode_json().unwrap_or_else(|_| panic!("runtime metadata must encode")),
-                second.encode_json().unwrap_or_else(|_| panic!("runtime metadata must encode"))
-            );
+            assert_eq!(first.encode_json(), second.encode_json());
         }
     }
 

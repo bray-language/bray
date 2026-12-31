@@ -618,9 +618,7 @@ mod tests {
     };
     use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet};
     use bray_diagnostics::DiagnosticKind;
-    use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
-    };
+    use bray_package_interface::{InterfaceLanguageRevision, test_support::encoded_semantic_test_interface};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{
         AnySymbolId, MemberLookupResult, ModulePathKey, PackageIdentity, TypeExpressionTemplate,
@@ -744,7 +742,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("test product identity must be valid")),
             "invalid.brayi",
             Arc::<[u8]>::from(vec![0; 112]),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);

@@ -405,7 +405,7 @@ pub(super) mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
     use bray_package_interface::{
         ImportedSemanticRecord, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceSemanticRecordKind,
-        InterfaceSymbolReference, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
+        InterfaceSymbolReference, test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::{
@@ -666,7 +666,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "package-identity-mismatch.brayi",
             Arc::<[u8]>::from(fixture.bytes.clone()),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let package_compilation = compilation([package_dependency]);
@@ -696,7 +696,7 @@ pub(super) mod tests {
             expected_product.clone(),
             "product-identity-mismatch.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let product_compilation = compilation([product_dependency]);
@@ -771,7 +771,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "example-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -857,7 +857,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "predicate-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -992,7 +992,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "implementation-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -1040,7 +1040,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "example-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -1191,7 +1191,7 @@ pub(super) mod tests {
             product(product_name),
             format!("{package_name}-{product_name}.brayi"),
             Arc::<[u8]>::from(vec![0; 112]),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         )
     }
 

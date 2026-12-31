@@ -1,11 +1,11 @@
 use std::ops::Range;
 use std::sync::Arc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use bray_symbols::InterfaceSymbolId;
 
+use crate::InterfaceValidationError;
 use crate::implementation::{InterfaceConstantCode, PackageImplementationIdentity};
-use crate::{InterfaceValidationError, InterfaceValidationLimits};
 
 pub(in crate::implementation) const ARTIFACT_HASH_OFFSET: usize = 80;
 pub(in crate::implementation) const BYTE_ORDER_MARKER: u32 = 0x0102_0304;
@@ -74,13 +74,11 @@ pub struct PackageImplementationArtifact {
     pub(in crate::implementation) directory: Arc<[ImplementationDirectoryEntry]>,
     pub(super) decoded: Arc<[DecodedPayload]>,
     pub(super) native_index: Arc<NativeIndex>,
-    pub(super) allocation: Arc<Mutex<crate::decode::DecodeBudget>>,
-    pub(super) limits: InterfaceValidationLimits,
 }
 
 impl PartialEq for PackageImplementationArtifact {
     fn eq(&self, other: &Self) -> bool {
-        self.artifact_hash == other.artifact_hash && self.identity == other.identity && self.limits == other.limits
+        self.artifact_hash == other.artifact_hash && self.identity == other.identity
     }
 }
 
@@ -90,7 +88,6 @@ impl std::hash::Hash for PackageImplementationArtifact {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.artifact_hash.hash(state);
         self.identity.hash(state);
-        self.limits.hash(state);
     }
 }
 

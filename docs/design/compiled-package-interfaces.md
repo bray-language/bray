@@ -98,23 +98,22 @@ records have equal bytes. Section and record directories make narrow reads possi
 publication, while requested semantic records decode only their transitive record closure.
 
 Interface sections are stored uncompressed, because almost every compilation reads all of them. Implementation payloads
-can be compressed. That compression is deterministic and bounded, and doesn't change the decoded semantic identity.
-Unknown required semantics are rejected. Optional non-semantic data has an explicit discard-or-preserve policy for tools
-that rewrite artifacts, rather than an unknown field silently affecting compilation.
+can be compressed. That compression is deterministic and doesn't change the decoded semantic identity. Unknown required
+semantics are rejected. Optional non-semantic data has an explicit discard-or-preserve policy for tools that rewrite
+artifacts, rather than an unknown field silently affecting compilation.
 
 The semantic content hash commits to every consumer-relevant record and support dependency. The interface artifact hash
 identifies the exact stored bytes, including provenance. It covers the header and the directory, and the directory holds
 the content hash of each section, so a separately supplied artifact hash, such as the one in the standard library
 manifest, covers the whole file. Loading an interface authenticates all sections. Almost every compilation reads them,
 and a damaged file must be rejected before any query depends on it. Packed implementation metadata commits to the
-framing and to each payload's encoded checksum and decoded content identity. Consumers validate bounded metadata before
+framing and to each payload's encoded checksum and decoded content identity. Consumers validate the metadata before
 reading and authenticating only demanded templates, native indexes and physical units.
 
-Resource limits follow the loading strategy. Eager package interfaces retain a complete-file byte ceiling. Packed
-implementations bound directory storage, retained metadata, individual payloads and demanded decoding allocations,
-without a default ceiling on the sum of payload bytes stored on disk. Callers may impose a separate implementation
-file-size ceiling when distribution policy requires one. Large packed files retain the same framing and authentication
-checks as small files.
+A package can be of any size, so neither format limits the length of a file, a payload or a table. Damaged input can't
+ask for more memory than its length justifies: a reader compares every count with the bytes that are left before it
+allocates room for the items, and reports a failed allocation as an error. The nesting depth of semantic values is
+limited, because readers descend into them recursively.
 
 Unread payload bytes are not verified by metadata validation. Publication and explicit acquisition verification
 stream the complete payload inventory. Distribution may also require a full-file digest. A full-file digest request

@@ -395,14 +395,12 @@ fn build_bundle(
             &unicode_metadata,
         )?;
 
-        let configuration = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
-            implementation_bytes.as_slice(),
-            bray_package_interface::InterfaceValidationLimits::default(),
-        )
-        .expect("the compiler produces a valid package implementation")
-        .identity()
-        .configuration()
-        .clone();
+        let configuration =
+            bray_package_interface::PackageImplementationArtifact::try_from_bytes(implementation_bytes.as_slice())
+                .expect("the compiler produces a valid package implementation")
+                .identity()
+                .configuration()
+                .clone();
 
         let foreign_package = |name: &str, archive: &[u8], links: &[NativeLinkRequirement]| {
             let bytes = crate::native_package::publish(name, configuration.clone(), archive, links)

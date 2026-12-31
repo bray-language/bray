@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_symbols::InterfaceSymbolId;
 
-use crate::{InterfaceConstantCallableBody, InterfaceValidationError, InterfaceValidationLimits};
+use crate::{InterfaceConstantCallableBody, InterfaceValidationError};
 
 use super::super::encoding::encode_artifact;
 use super::super::{ImplementationPayloadKind, PackageImplementationArtifact};
@@ -34,13 +34,11 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
     let replacement = encode_artifact(&replacement_identity, &[], &[], &[], None, &[], &[])
         .expect("fixture implementation artifact must encode");
 
-    let limits = InterfaceValidationLimits::default();
+    let parsed =
+        PackageImplementationArtifact::try_from_bytes(original.clone()).expect("fixture from bytes must succeed");
 
-    let parsed = PackageImplementationArtifact::try_from_bytes(original.clone(), limits)
-        .expect("fixture from bytes must succeed");
-
-    let replacement_parsed = PackageImplementationArtifact::try_from_bytes(replacement.clone(), limits)
-        .expect("fixture from bytes must succeed");
+    let replacement_parsed =
+        PackageImplementationArtifact::try_from_bytes(replacement.clone()).expect("fixture from bytes must succeed");
 
     assert_eq!(original.len(), replacement.len());
     assert_ne!(parsed.identity(), replacement_parsed.identity());
@@ -50,7 +48,7 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
 
     std::fs::write(&path, &original).expect("fixture contents must be written");
 
-    let opened = PackageImplementationArtifact::try_open(&path, limits).expect("fixture open must succeed");
+    let opened = PackageImplementationArtifact::try_open(&path).expect("fixture open must succeed");
 
     std::fs::write(&path, &replacement).expect("fixture contents must be written");
 
@@ -66,7 +64,7 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
     ] {
         std::fs::write(&path, &original).expect("fixture contents must be written");
 
-        let opened = PackageImplementationArtifact::try_open(&path, limits).expect("fixture open must succeed");
+        let opened = PackageImplementationArtifact::try_open(&path).expect("fixture open must succeed");
 
         let mut changed = original.to_vec();
 
@@ -104,8 +102,7 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
         .expect("fixture implementation artifact must encode");
 
     let pristine =
-        PackageImplementationArtifact::try_from_bytes(Arc::clone(&bytes), InterfaceValidationLimits::default())
-            .expect("fixture from bytes must succeed");
+        PackageImplementationArtifact::try_from_bytes(Arc::clone(&bytes)).expect("fixture from bytes must succeed");
 
     let entry = pristine
         .directory
@@ -179,7 +176,6 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
         [fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
 
@@ -236,7 +232,6 @@ fn complete_verification_rechecks_in_place_metadata_and_file_length() {
         [fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
 

@@ -22,14 +22,13 @@ use crate::{
 };
 
 /// Returns nothing for an owner without records of the kind.
-pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
+pub(crate) fn decode_selected_semantic_graph(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
     mut context: SemanticDecodeContext,
 ) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
-    let limits = context.limits();
     let directory = read_directory(sections, &mut context)?;
     let requested = requested_records(&directory, owner, kind)?;
 
@@ -37,7 +36,7 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
         return Ok(None);
     }
 
-    let tables = SelectedTables::read(sections, kind, &mut context)?;
+    let tables = SelectedTables::read(sections, kind)?;
     let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
 
     for record in requested {
@@ -49,13 +48,13 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
 
     let semantics = remap_selected_records(builder.records)?;
 
-    semantics.validate(surface, limits)?;
+    semantics.validate(surface)?;
 
     Ok(Some(semantics))
 }
 
 /// Decodes the closure of the interface values that one executable template references.
-pub(in crate::semantic::codec::decoding) fn decode_selected_template_values(
+pub(crate) fn decode_selected_template_values(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
@@ -63,8 +62,6 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_template_values(
     context: SemanticDecodeContext,
 ) -> Result<(InterfaceSemantics, crate::ExecutableTemplateSlots), InterfaceValidationError> {
     use crate::implementation::TemplateTable;
-
-    let limits = context.limits();
 
     let records = select_values(sections, owner, context, |builder| {
         for (table, record) in [
@@ -85,22 +82,20 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_template_values(
 
     let (semantics, slots) = remap_selected_template_values(records)?;
 
-    semantics.validate(surface, limits)?;
+    semantics.validate(surface)?;
 
     Ok((semantics, slots))
 }
 
 /// Decodes the closure of the interface values that one checked template references. The returned template refers to
 /// these values.
-pub(in crate::semantic::codec::decoding) fn decode_selected_checked_template(
+pub(crate) fn decode_selected_checked_template(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     template: &InterfaceCheckedTemplate,
     context: SemanticDecodeContext,
 ) -> Result<(InterfaceSemantics, InterfaceCheckedTemplate), InterfaceValidationError> {
-    let limits = context.limits();
-
     let records = select_values(sections, owner, context, |builder| {
         builder.include_value(template);
 
@@ -109,7 +104,7 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_checked_template(
 
     let (semantics, template) = remap_selected_checked_template(records, template)?;
 
-    semantics.validate(surface, limits)?;
+    semantics.validate(surface)?;
 
     Ok((semantics, template))
 }
@@ -124,7 +119,7 @@ fn select_values(
     include: impl FnOnce(&mut SelectionBuilder<'_, '_>) -> Result<(), InterfaceValidationError>,
 ) -> Result<SelectedRecords, InterfaceValidationError> {
     let directory = read_directory(sections, &mut context)?;
-    let tables = SelectedTables::read(sections, VALUE_SELECTION, &mut context)?;
+    let tables = SelectedTables::read(sections, VALUE_SELECTION)?;
     let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
 
     include(&mut builder)?;
@@ -138,7 +133,7 @@ fn read_directory(
 ) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
     let directory = bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
 
-    directory::decode_semantic_directory(directory, context.limits(), context)
+    directory::decode_semantic_directory(directory, context)
 }
 
 /// Finds the records that a request for one kind starts with. A symbol can lack a record of an optional kind.

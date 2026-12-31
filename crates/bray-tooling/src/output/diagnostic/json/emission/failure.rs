@@ -35,7 +35,6 @@ impl DiagnosticEmissionFailureJson {
             )],
             Failure::Codegen(failure) => codegen_failure_context(failure),
             Failure::Staging(failure) => staging_failure_context(failure),
-            Failure::NativeIndexSizeLimitExceeded => Vec::new(),
             Failure::NativeRead { path, kind } => vec![
                 field(
                     "path",

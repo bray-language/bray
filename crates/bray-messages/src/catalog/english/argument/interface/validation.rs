@@ -178,7 +178,6 @@ pub(crate) fn format_english_interface_validation_failure(
             use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
 
             let detail = match cause {
-                Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
                 Cause::IndexMalformed(_) => "native index encoding is malformed",
                 Cause::IndexUnsupportedSchema => "native index schema is unsupported",
                 Cause::IndexInvalidTarget => "native index target is invalid",
@@ -240,7 +239,7 @@ pub(crate) fn format_english_interface_validation_failure(
             message
         }
         Failure::ResourceLimitExceeded { limit, actual, maximum } => format!(
-            "package interface requires {} of {actual}, but the configured maximum is {maximum}",
+            "package interface requires {} of {actual}, but the maximum is {maximum}",
             format_english_interface_limit(*limit)
         ),
     }

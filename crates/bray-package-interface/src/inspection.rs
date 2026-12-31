@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::decode::DecodeBudget;
 use crate::{
     InterfaceHeader, InterfaceSectionTag, InterfaceValidationError, ValidatedInterfaceSection,
     ValidatedPackageInterface,
@@ -236,19 +235,16 @@ impl ValidatedPackageInterface {
 
         let selected_sections = selected_sections(self, selected)?;
 
-        crate::semantic::validate_decode_allocation(&selected_sections, self.limits())?;
-
         let mut strings = None;
-        let mut surface_budget = DecodeBudget::new(self.limits());
         let mut sections = Vec::new();
 
         for section in selected_sections {
             let section_tag = section.tag();
 
             let records = if is_semantic_section(section_tag) {
-                crate::semantic::decode_inspection_records(section, self.limits())?
+                crate::semantic::decode_inspection_records(section)?
             } else {
-                decode_surface_inspection_records(self, section, &mut strings, &mut surface_budget)?
+                decode_surface_inspection_records(self, section, &mut strings)?
             };
 
             sections.push(InterfaceInspectionSection {
@@ -302,41 +298,40 @@ fn decode_surface_inspection_records(
     interface: &ValidatedPackageInterface,
     section: ValidatedInterfaceSection<'_>,
     strings: &mut Option<Vec<Arc<str>>>,
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
     let (kind, count) = match section.tag() {
         InterfaceSectionTag::Strings => {
-            let strings = decode_strings_index(interface, strings, budget)?;
+            let strings = decode_strings_index(interface, strings)?;
 
             (InterfaceInspectionRecordKind::Strings, strings.len())
         }
         InterfaceSectionTag::PackageMetadata => {
-            let strings = decode_strings_index(interface, strings, budget)?;
+            let strings = decode_strings_index(interface, strings)?;
 
             crate::surface::decode_metadata(section, strings)?;
 
             (InterfaceInspectionRecordKind::PackageMetadata, 1)
         }
         InterfaceSectionTag::Dependencies => {
-            let strings = decode_strings_index(interface, strings, budget)?;
-            let dependencies = crate::surface::decode_dependencies(section, strings, budget)?;
+            let strings = decode_strings_index(interface, strings)?;
+            let dependencies = crate::surface::decode_dependencies(section, strings)?;
 
             (InterfaceInspectionRecordKind::Dependencies, dependencies.len())
         }
         InterfaceSectionTag::SymbolIdentities => {
-            let strings = decode_strings_index(interface, strings, budget)?;
-            let symbols = crate::surface::decode_symbols(section, strings, budget)?;
+            let strings = decode_strings_index(interface, strings)?;
+            let symbols = crate::surface::decode_symbols(section, strings)?;
 
             (InterfaceInspectionRecordKind::SymbolIdentities, symbols.len())
         }
         InterfaceSectionTag::Relationships => {
-            let relationships = crate::surface::decode_relationships(section, budget)?;
+            let relationships = crate::surface::decode_relationships(section)?;
 
             (InterfaceInspectionRecordKind::Relationships, relationships.len())
         }
         InterfaceSectionTag::ReExports => {
-            let strings = decode_strings_index(interface, strings, budget)?;
-            let re_exports = crate::surface::decode_re_exports(section, strings, budget)?;
+            let strings = decode_strings_index(interface, strings)?;
+            let re_exports = crate::surface::decode_re_exports(section, strings)?;
 
             (InterfaceInspectionRecordKind::ReExports, re_exports.len())
         }
@@ -364,7 +359,6 @@ fn decode_surface_inspection_records(
 fn decode_strings_index<'strings>(
     interface: &ValidatedPackageInterface,
     strings: &'strings mut Option<Vec<Arc<str>>>,
-    budget: &mut DecodeBudget,
 ) -> Result<&'strings [Arc<str>], InterfaceValidationError> {
     if strings.is_none() {
         let section = interface
@@ -376,7 +370,7 @@ fn decode_strings_index<'strings>(
                 },
             })?;
 
-        *strings = Some(crate::surface::decode_strings(section, budget)?);
+        *strings = Some(crate::surface::decode_strings(section)?);
     }
 
     strings.as_deref().ok_or(InterfaceValidationError::Malformed {
@@ -412,7 +406,7 @@ mod tests {
     use crate::artifact::{EncodedArtifactSection, assemble_sections};
     use crate::surface::encode_surface;
     use crate::test_support::package_interface_export_bundle;
-    use crate::{InterfaceLanguageRevision, InterfaceSectionTag, InterfaceValidationPolicy, ValidatedPackageInterface};
+    use crate::{InterfaceLanguageRevision, InterfaceSectionTag, ValidatedPackageInterface};
 
     #[test]
     fn inspection_reports_every_current_section_in_canonical_order() {
@@ -478,44 +472,6 @@ mod tests {
     }
 
     #[test]
-    fn selected_semantic_sections_share_one_aggregate_allocation_preflight() {
-        let bundle = package_interface_export_bundle();
-
-        let sections = [
-            EncodedArtifactSection::new(InterfaceSectionTag::SemanticTypes, 0, vec![0; 4]),
-            EncodedArtifactSection::new(InterfaceSectionTag::Constants, 0, vec![0; 4]),
-        ];
-
-        let artifact = assemble_sections(&sections, bundle.surface().identity().clone(), bundle.language_revision())
-            .unwrap_or_else(|error| panic!("test sections must assemble: {error:?}"));
-
-        let limits = crate::InterfaceValidationLimits::default().with_decoded_allocation(64);
-
-        let interface = ValidatedPackageInterface::try_new(
-            artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)).with_limits(limits),
-        )
-        .unwrap_or_else(|error| panic!("test interface envelope must validate: {error:?}"));
-
-        let error = match interface.inspect(&[
-            InterfaceSectionTag::SemanticTypes,
-            InterfaceSectionTag::Constants,
-        ]) {
-            Ok(_) => panic!("aggregate semantic allocation must be rejected"),
-            Err(error) => error,
-        };
-
-        assert_eq!(
-            error,
-            crate::InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::DecodedAllocation,
-                actual: 512,
-                maximum: 64,
-            }
-        );
-    }
-
-    #[test]
     fn inspection_decodes_only_selected_section_payloads() {
         let bundle = package_interface_export_bundle();
         let mut sections = encoded_sections(&bundle);
@@ -530,11 +486,8 @@ mod tests {
         let artifact = assemble_sections(&sections, bundle.surface().identity().clone(), bundle.language_revision())
             .unwrap_or_else(|error| panic!("test sections must assemble: {error:?}"));
 
-        let interface = ValidatedPackageInterface::try_new(
-            artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
-        .unwrap_or_else(|error| panic!("test interface envelope must validate: {error:?}"));
+        let interface = ValidatedPackageInterface::try_new(artifact.shared_bytes(), InterfaceLanguageRevision::new(0))
+            .unwrap_or_else(|error| panic!("test interface envelope must validate: {error:?}"));
 
         let inspection = interface
             .inspect(&[InterfaceSectionTag::TargetDependencies])
@@ -566,11 +519,8 @@ mod tests {
         let artifact = crate::encode_package_interface(&bundle)
             .unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
 
-        ValidatedPackageInterface::try_new(
-            artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
-        .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"))
+        ValidatedPackageInterface::try_new(artifact.shared_bytes(), InterfaceLanguageRevision::new(0))
+            .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"))
     }
 
     fn encoded_sections(bundle: &crate::PackageInterfaceExportBundle) -> Vec<EncodedArtifactSection> {

@@ -9,8 +9,8 @@ static NEXT_FILE_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};
 
 use crate::{
-    InterfaceArtifactHash, InterfaceValidationError, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageImplementationArtifact, ValidatedPackageInterface,
+    InterfaceArtifactHash, InterfaceLanguageRevision, InterfaceValidationError, PackageImplementationArtifact,
+    ValidatedPackageInterface,
 };
 
 /// One immutable package artifact input, loaded only when its consumer demands it.
@@ -180,14 +180,14 @@ impl PackageArtifactInput {
             .clone()
     }
 
-    /// Loads and validates an interface under one policy. A metadata commitment covers its header and directory, and
+    /// Loads and validates an interface that the compiler of `language_revision` is to read. A metadata commitment covers its header and directory, and
     /// the directory holds the hash of each section.
     pub fn load_interface(
         &self,
-        policy: InterfaceValidationPolicy,
+        language_revision: InterfaceLanguageRevision,
     ) -> Result<ValidatedPackageInterface, PackageArtifactLoadError> {
-        let interface =
-            ValidatedPackageInterface::try_new(self.read()?, policy).map_err(PackageArtifactLoadError::Validation)?;
+        let interface = ValidatedPackageInterface::try_new(self.read()?, language_revision)
+            .map_err(PackageArtifactLoadError::Validation)?;
 
         self.validate_metadata_digest(*interface.header().artifact_hash().as_bytes())?;
 
@@ -204,14 +204,12 @@ impl PackageArtifactInput {
 
         self.implementation
             .get_or_init(|| {
-                let limits = InterfaceValidationLimits::default();
-
                 let has_bytes = self.supplied_bytes.is_some() || self.bytes.get().is_some();
 
                 let artifact = if has_bytes {
-                    PackageImplementationArtifact::try_from_bytes(self.read_bytes()?, limits)
+                    PackageImplementationArtifact::try_from_bytes(self.read_bytes()?)
                 } else {
-                    PackageImplementationArtifact::try_open(&self.path, limits)
+                    PackageImplementationArtifact::try_open(&self.path)
                 }
                 .map_err(PackageArtifactLoadError::Validation)?;
 
@@ -299,7 +297,7 @@ mod tests {
     fn interface_commitments_reject_other_metadata_and_changed_sections() {
         let bundle = crate::test_support::package_interface_export_bundle();
         let interface = crate::encode_package_interface(&bundle).expect("fixture package interface must encode");
-        let policy = crate::InterfaceValidationPolicy::new(bundle.language_revision());
+        let policy = bundle.language_revision();
 
         let commitment = crate::ValidatedPackageInterface::metadata_digest(interface.bytes())
             .expect("encoded interfaces have metadata");
@@ -396,12 +394,8 @@ mod tests {
 
         let interface = crate::encode_package_interface(&bundle).expect("fixture package interface must encode");
 
-        let artifact = crate::PackageImplementationArtifact::try_from_export_bundle(
-            &interface,
-            &bundle,
-            crate::InterfaceValidationLimits::default(),
-        )
-        .expect("fixture from export bundle must succeed");
+        let artifact = crate::PackageImplementationArtifact::try_from_export_bundle(&interface, &bundle)
+            .expect("fixture from export bundle must succeed");
 
         let original = artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed");
 
@@ -415,8 +409,7 @@ mod tests {
             [],
         )
         .expect("fixture native artifact index must be valid")
-        .encode()
-        .expect("fixture artifact must encode");
+        .encode();
 
         let replacement = artifact
             .try_native_only_artifact(&index, &[])

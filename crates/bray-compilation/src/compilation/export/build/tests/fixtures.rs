@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_package_interface::{
     InterfaceCallableContract, InterfaceIds, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-    InterfaceValidationPolicy, PackageInterfaceExportBundle, PackageInterfaceIdentity, encode_package_interface,
+    PackageInterfaceExportBundle, PackageInterfaceIdentity, encode_package_interface,
 };
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_symbols::{CallableExecutionContract, PackageIdentity, ProductKind};
@@ -99,12 +99,9 @@ pub(super) fn execution_bundle_dependency(bundle: &PackageInterfaceExportBundle)
 pub(super) fn implementation_dependency(bundle: &PackageInterfaceExportBundle) -> DependencyInterfaceInput {
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation = bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-        &artifact,
-        bundle,
-        bray_package_interface::InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let implementation =
+        bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle)
+            .expect("fixture from export bundle must succeed");
 
     bundle_dependency(bundle, artifact.shared_bytes())
         .with_implementation_artifact("provider.brayimpl", Arc::new(implementation))
@@ -116,7 +113,7 @@ fn bundle_dependency(bundle: &PackageInterfaceExportBundle, bytes: Arc<[u8]>) ->
         bundle.surface().identity().product().clone(),
         "provider.brayi",
         bytes,
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     )
 }
 

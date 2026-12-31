@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::CheckedTemplate;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_package_interface::{InterfaceSymbolResolver, InterfaceValidationLimits};
+use bray_package_interface::InterfaceSymbolResolver;
 use bray_symbols::AnySymbolId;
 
 use super::diagnostic::{
@@ -258,9 +258,7 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::new(None, skeleton.diagnostics().clone()));
         };
 
-        let limits = input.validation_policy().limits();
-
-        let references = bray_package_interface::executable_template_references(&template, limits);
+        let references = bray_package_interface::executable_template_references(&template);
 
         let references = match references {
             Ok(references) => references,
@@ -317,7 +315,6 @@ impl super::super::Compilation {
             graph,
             Some(&slots),
             &resolver,
-            limits,
         ) {
             Ok(template) => template,
             Err(error) => {
@@ -447,7 +444,7 @@ impl super::super::Compilation {
                 }
             };
 
-        if let Err(error) = values.validate_checked_template(surface, &template, InterfaceValidationLimits::default()) {
+        if let Err(error) = values.validate_checked_template(surface, &template) {
             return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
         }
 
@@ -482,8 +479,8 @@ mod tests {
     use bray_bound_tree::CheckedTemplateKind;
     use bray_diagnostics::DiagnosticKind;
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
-        ValidatedPackageInterface, encode_package_interface, test_support::package_interface_export_bundle,
+        InterfaceLanguageRevision, PackageImplementationArtifact, ValidatedPackageInterface, encode_package_interface,
+        test_support::package_interface_export_bundle,
     };
     use bray_symbols::ImportedSemanticAddress;
 
@@ -573,7 +570,7 @@ mod tests {
         let encoded =
             encode_package_interface(&bundle).unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
 
-        let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+        let policy = InterfaceLanguageRevision::new(0);
 
         let interface = ValidatedPackageInterface::try_new(encoded.bytes(), policy)
             .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"));
@@ -589,7 +586,6 @@ mod tests {
             [body],
             [],
             [],
-            InterfaceValidationLimits::default(),
         )
         .unwrap_or_else(|error| panic!("test implementation artifact must validate: {error:?}"));
 

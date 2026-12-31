@@ -95,7 +95,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
         let index = NativeArtifactIndex::try_new(original_index.target(), original_index.producer(), units, [])
             .expect("role provider index must validate");
 
-        let bytes = index.encode().expect("role provider index must encode");
+        let bytes = index.encode();
 
         let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
@@ -233,7 +233,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
     let index = NativeArtifactIndex::try_new(original.target(), original.producer(), [replacement], [])
         .expect("fixture native artifact index must be valid");
 
-    let encoded = index.encode().expect("fixture artifact must encode");
+    let encoded = index.encode();
 
     let artifact = artifact
         .try_native_only_artifact(
@@ -434,7 +434,7 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
         let index = NativeArtifactIndex::try_new(original_index.target(), original_index.producer(), [unit], [])
             .expect("fixture native artifact index must be valid");
 
-        let bytes = index.encode().expect("fixture artifact must encode");
+        let bytes = index.encode();
 
         let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 

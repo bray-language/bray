@@ -7,20 +7,19 @@ use super::{
     DependencyInterfaceId, InterfaceDependency, InterfaceProductIdentity, InterfaceReExport, InterfaceSymbolReference,
     PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
 };
-use crate::decode::{DecodeBudget, read_number, read_optional_number, wire_error};
+use crate::decode::{read_number, read_optional_number, wire_error};
 use crate::semantic::decode_variant;
 use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;
 use crate::{
-    InterfaceContentHash, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
-    InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-    InterfaceValidationLimits, ValidatedInterfaceSection, ValidatedPackageInterface,
+    InterfaceContentHash, InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceSectionTag, InterfaceUtf8Failure,
+    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, ValidatedInterfaceSection,
+    ValidatedPackageInterface,
 };
 use bray_base::WireReader;
 
 pub(crate) fn decode_surface(
     interface: &ValidatedPackageInterface,
-    limits: InterfaceValidationLimits,
 ) -> Result<PackageInterfaceSurface, InterfaceValidationError> {
     let strings_section = required_section(interface, InterfaceSectionTag::Strings)?;
     let metadata_section = required_section(interface, InterfaceSectionTag::PackageMetadata)?;
@@ -29,17 +28,14 @@ pub(crate) fn decode_surface(
     let relationships_section = required_section(interface, InterfaceSectionTag::Relationships)?;
     let re_exports_section = required_section(interface, InterfaceSectionTag::ReExports)?;
 
-    decode_sections(
-        IdentitySections {
-            strings: strings_section,
-            metadata: metadata_section,
-            dependencies: dependencies_section,
-            symbols: symbols_section,
-            relationships: relationships_section,
-            re_exports: re_exports_section,
-        },
-        limits,
-    )
+    decode_sections(IdentitySections {
+        strings: strings_section,
+        metadata: metadata_section,
+        dependencies: dependencies_section,
+        symbols: symbols_section,
+        relationships: relationships_section,
+        re_exports: re_exports_section,
+    })
 }
 
 pub(super) struct IdentitySections<'bytes> {
@@ -53,16 +49,13 @@ pub(super) struct IdentitySections<'bytes> {
 
 pub(super) fn decode_sections(
     sections: IdentitySections<'_>,
-    limits: InterfaceValidationLimits,
 ) -> Result<PackageInterfaceSurface, InterfaceValidationError> {
-    let mut budget = DecodeBudget::new(limits);
-
-    let strings = decode_strings(sections.strings, &mut budget)?;
+    let strings = decode_strings(sections.strings)?;
     let identity = decode_metadata(sections.metadata, &strings)?;
-    let dependencies = decode_dependencies(sections.dependencies, &strings, &mut budget)?;
-    let symbols = decode_symbols(sections.symbols, &strings, &mut budget)?;
-    let relationships = decode_relationships(sections.relationships, &mut budget)?;
-    let re_exports = decode_re_exports(sections.re_exports, &strings, &mut budget)?;
+    let dependencies = decode_dependencies(sections.dependencies, &strings)?;
+    let symbols = decode_symbols(sections.symbols, &strings)?;
+    let relationships = decode_relationships(sections.relationships)?;
+    let re_exports = decode_re_exports(sections.re_exports, &strings)?;
 
     validate_order(&dependencies, InterfaceSectionTag::Dependencies)?;
     validate_order(&relationships, InterfaceSectionTag::Relationships)?;
@@ -86,7 +79,6 @@ fn required_section(
 
 pub(crate) fn decode_strings(
     section: ValidatedInterfaceSection<'_>,
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<Arc<str>>, InterfaceValidationError> {
     let context = section_context(section);
 
@@ -94,7 +86,7 @@ pub(crate) fn decode_strings(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut strings = budget.allocate_items(&reader, context, InterfaceValidationField::String, count)?;
+    let mut strings = crate::decode::allocate_items(&reader, context, InterfaceValidationField::String, count)?;
 
     for index in 0..count {
         let record_context = InterfaceValidationContext::Record { section: section.tag(), index: index as u64 };
@@ -109,12 +101,6 @@ pub(crate) fn decode_strings(
                 InterfaceIntegerTarget::Usize,
             )
         })?;
-
-        budget
-            .limits()
-            .check(InterfaceLimit::StringLength, u64::try_from(length).unwrap_or(u64::MAX))?;
-
-        budget.charge(length)?;
 
         let offset = reader.position();
 
@@ -198,7 +184,6 @@ pub(crate) fn decode_metadata(
 pub(crate) fn decode_dependencies(
     section: ValidatedInterfaceSection<'_>,
     strings: &[Arc<str>],
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<InterfaceDependency>, InterfaceValidationError> {
     let context = section_context(section);
 
@@ -206,7 +191,8 @@ pub(crate) fn decode_dependencies(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut dependencies = budget.allocate_items(&reader, context, InterfaceValidationField::Dependency, count)?;
+    let mut dependencies =
+        crate::decode::allocate_items(&reader, context, InterfaceValidationField::Dependency, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
@@ -234,7 +220,6 @@ pub(crate) fn decode_dependencies(
 pub(crate) fn decode_symbols(
     section: ValidatedInterfaceSection<'_>,
     strings: &[Arc<str>],
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<ImportedSymbolIdentityInput>, InterfaceValidationError> {
     let context = section_context(section);
 
@@ -242,7 +227,7 @@ pub(crate) fn decode_symbols(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut symbols = budget.allocate_items(&reader, context, InterfaceValidationField::Identity, count)?;
+    let mut symbols = crate::decode::allocate_items(&reader, context, InterfaceValidationField::Identity, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
@@ -260,7 +245,6 @@ pub(crate) fn decode_symbols(
             kind,
             container,
             &symbols,
-            budget,
             record_context,
         )?;
 
@@ -285,7 +269,6 @@ pub(crate) fn decode_symbols(
 
 pub(crate) fn decode_relationships(
     section: ValidatedInterfaceSection<'_>,
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<SymbolRelationship>, InterfaceValidationError> {
     let context = section_context(section);
 
@@ -293,7 +276,8 @@ pub(crate) fn decode_relationships(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut relationships = budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
+    let mut relationships =
+        crate::decode::allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
@@ -338,7 +322,6 @@ pub(crate) fn decode_relationships(
 pub(crate) fn decode_re_exports(
     section: ValidatedInterfaceSection<'_>,
     strings: &[Arc<str>],
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<InterfaceReExport>, InterfaceValidationError> {
     let context = section_context(section);
 
@@ -346,7 +329,7 @@ pub(crate) fn decode_re_exports(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut re_exports = budget.allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
+    let mut re_exports = crate::decode::allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
@@ -371,10 +354,10 @@ pub(crate) fn decode_re_exports(
                     record_context,
                     InterfaceValidationField::Dependency,
                 )?),
-                key: super::reference::decode_external_key(&mut reader, strings, budget, record_context)?,
+                key: super::reference::decode_external_key(&mut reader, strings, record_context)?,
             },
             3 => {
-                let key = super::reference::decode_compiler_known_key(&mut reader, strings, budget, record_context)?;
+                let key = super::reference::decode_compiler_known_key(&mut reader, strings, record_context)?;
 
                 let reference = crate::CompilerKnownSymbolReference::try_new(key)
                     .map_err(|error| malformed(record_context, error.into()))?;

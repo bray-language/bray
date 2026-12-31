@@ -6,8 +6,8 @@ use bray_native_artifact::{
     NativeUnitSummary,
 };
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
-    PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
+    PackageInterfaceIdentity, encode_package_interface,
 };
 use bray_runtime_interface::PlatformServiceRole;
 use bray_standard_library::{
@@ -118,7 +118,7 @@ fn source_authority_selects_native_provider_units_and_flags() {
     let index = NativeArtifactIndex::try_new(native_target, NativeContentDigest::new([7; 32]), units, [])
         .expect("fixture native artifact index must be valid");
 
-    let native_index = index.encode().expect("fixture artifact must encode");
+    let native_index = index.encode();
 
     let package = PackageIdentity::try_new("example.nativefixture").expect("fixture package identity must be valid");
 
@@ -166,7 +166,6 @@ fn source_authority_selects_native_provider_units_and_flags() {
         &native_index,
         &units,
         &[],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture implementation must take its native units");
 

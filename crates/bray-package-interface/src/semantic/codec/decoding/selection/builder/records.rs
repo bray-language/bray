@@ -316,7 +316,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             .expect("selections that reach this record load its table");
 
         let runtime = tables.runtimes.decode(index, &mut self.context, |reader, context| {
-            surface::decode_runtime_record(reader, context.limits(), context)
+            surface::decode_runtime_record(reader, context)
         })?;
 
         if runtime.owner != self.owner {

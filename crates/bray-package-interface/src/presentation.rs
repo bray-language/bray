@@ -9,7 +9,7 @@ use bray_diagnostics::{
 };
 
 use crate::{
-    CURRENT_FORMAT_REVISION, InterfaceCompressionFailure, InterfaceDependency, InterfaceIntegerTarget, InterfaceLimit,
+    CURRENT_FORMAT_REVISION, InterfaceCompressionFailure, InterfaceDependency, InterfaceIntegerTarget,
     InterfaceMalformedCause, InterfaceProductKind, InterfaceSectionTag, InterfaceSemanticRecordKind,
     InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     PackageInterfaceIdentity,
@@ -64,7 +64,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::PayloadContentHashMismatch { .. } => DiagnosticKind::InterfaceHashMismatch,
         InterfaceValidationError::SectionContentHashMismatch { .. }
         | InterfaceValidationError::PayloadChecksumMismatch { .. } => DiagnosticKind::InterfaceSectionChecksumMismatch,
-        InterfaceValidationError::ResourceLimitExceeded { .. } => DiagnosticKind::InterfaceResourceLimitExceeded,
+        InterfaceValidationError::SemanticValueTooDeep { .. } => DiagnosticKind::InterfaceResourceLimitExceeded,
     }
 }
 
@@ -241,10 +241,10 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
                 actual: actual.as_deref().map(diagnostic_dependency).map(Box::new),
             }
         }
-        InterfaceValidationError::ResourceLimitExceeded { limit, actual, maximum } => {
+        InterfaceValidationError::SemanticValueTooDeep { depth, maximum } => {
             DiagnosticInterfaceValidationFailure::ResourceLimitExceeded {
-                limit: diagnostic_limit(*limit),
-                actual: *actual,
+                limit: DiagnosticInterfaceLimit::SemanticTypeDepth,
+                actual: *depth,
                 maximum: *maximum,
             }
         }
@@ -565,22 +565,6 @@ const fn diagnostic_compression_failure(cause: InterfaceCompressionFailure) -> D
         InterfaceCompressionFailure::DecodedLengthMismatch { expected, actual } => {
             DiagnosticInterfaceCompressionFailure::DecodedLengthMismatch { expected, actual }
         }
-    }
-}
-
-const fn diagnostic_limit(limit: InterfaceLimit) -> DiagnosticInterfaceLimit {
-    match limit {
-        InterfaceLimit::FileSize => DiagnosticInterfaceLimit::FileSize,
-        InterfaceLimit::ImplementationFileSize => DiagnosticInterfaceLimit::ImplementationFileSize,
-        InterfaceLimit::SectionCount => DiagnosticInterfaceLimit::SectionCount,
-        InterfaceLimit::ImplementationEntryCount => DiagnosticInterfaceLimit::ImplementationEntryCount,
-        InterfaceLimit::RecordCount => DiagnosticInterfaceLimit::RecordCount,
-        InterfaceLimit::StringLength => DiagnosticInterfaceLimit::StringLength,
-        InterfaceLimit::BlobLength => DiagnosticInterfaceLimit::BlobLength,
-        InterfaceLimit::DecodedAllocation => DiagnosticInterfaceLimit::DecodedAllocation,
-        InterfaceLimit::SemanticTypeDepth => DiagnosticInterfaceLimit::SemanticTypeDepth,
-        InterfaceLimit::TemplateGraphSize => DiagnosticInterfaceLimit::TemplateGraphSize,
-        InterfaceLimit::ExternalReferenceCount => DiagnosticInterfaceLimit::ExternalReferenceCount,
     }
 }
 

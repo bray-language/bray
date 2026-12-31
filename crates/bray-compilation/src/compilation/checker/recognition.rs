@@ -527,13 +527,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let interface =
             bray_package_interface::encode_package_interface(bundle).expect("standard-library interface must encode");
 
-        crate::DependencyInterfaceInput::new(
-            package,
-            product,
-            "std.brayi",
-            interface.shared_bytes(),
-            bray_package_interface::InterfaceValidationPolicy::new(revision),
-        )
+        crate::DependencyInterfaceInput::new(package, product, "std.brayi", interface.shared_bytes(), revision)
     }
 
     #[test]

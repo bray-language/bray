@@ -2,8 +2,8 @@ use bray_symbols::InterfaceSymbolId;
 use bray_target::{BuildTarget, NativeTarget, TargetCpu};
 
 use crate::{
-    InterfaceExecutableTemplate, InterfaceValidationError, InterfaceValidationLimits,
-    PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
+    InterfaceExecutableTemplate, InterfaceValidationError, PackageImplementationArtifactBuildError,
+    PackageImplementationConfiguration,
 };
 
 use super::super::encoding::{EncodedImplementationPayload, encode_artifact, encode_payloads};
@@ -22,7 +22,6 @@ fn truncated_headers_identify_the_exact_field() {
         [fixture.body],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("implementation artifact must validate: {error:?}"));
 
@@ -42,7 +41,6 @@ fn truncated_headers_identify_the_exact_field() {
     for (length, expected_field) in cases {
         let error = PackageImplementationArtifact::try_from_bytes(
             artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed")[..length].to_vec(),
-            InterfaceValidationLimits::default(),
         )
         .expect_err("truncated implementation header must be rejected");
 
@@ -69,7 +67,6 @@ fn artifacts_reject_duplicate_constant_body_owners() {
         [fixture.body.clone(), fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     );
 
     assert_eq!(
@@ -102,7 +99,6 @@ fn artifacts_reject_platform_services_on_nested_executable_templates() {
         [],
         [root, nested],
         [],
-        InterfaceValidationLimits::default(),
     );
 
     assert_eq!(
@@ -129,7 +125,7 @@ fn artifacts_reject_incomplete_executable_template_families() {
     let bytes = encode_artifact(&identity, &[], std::slice::from_ref(&root), &[], None, &[], &[])
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
-    let result = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default());
+    let result = PackageImplementationArtifact::try_from_bytes(bytes);
 
     assert_eq!(
         result,
@@ -156,7 +152,6 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         [],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("identity artifact must validate: {error:?}"));
 
@@ -206,7 +201,6 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         [],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("selected runtime identity must round trip: {error:?}"));
 
@@ -267,7 +261,6 @@ fn implementations_run_on_newer_cpus_but_not_on_older_ones() {
         [],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("an implementation for a selectable CPU must round trip");
 
@@ -316,7 +309,7 @@ fn executable_template_family_failures_name_the_directory_entry() {
     ]);
 
     assert_eq!(
-        PackageImplementationArtifact::try_from_bytes(nested, InterfaceValidationLimits::default()).map(|_| ()),
+        PackageImplementationArtifact::try_from_bytes(nested).map(|_| ()),
         Err(InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::ImplementationEntry { index: 2, raw_kind: 2 },
             cause: crate::InterfaceMalformedCause::Unsupported {
@@ -332,8 +325,7 @@ fn executable_template_families_larger_than_one_discriminator_byte_load() {
     let family = (0..257).map(|identity| template(identity, 257, 1)).collect::<Vec<_>>();
 
     assert_eq!(
-        PackageImplementationArtifact::try_from_bytes(encoded_templates(&family), InterfaceValidationLimits::default())
-            .map(|_| ()),
+        PackageImplementationArtifact::try_from_bytes(encoded_templates(&family)).map(|_| ()),
         Ok(())
     );
 }
@@ -377,7 +369,6 @@ fn header_and_identity_revisions_must_agree() {
         [fixture.body],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("test artifact must build: {error:?}"));
 
@@ -396,7 +387,7 @@ fn header_and_identity_revisions_must_agree() {
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
     assert_eq!(
-        PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default()).map(|_| ()),
+        PackageImplementationArtifact::try_from_bytes(bytes).map(|_| ()),
         Err(InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::ImplementationEntry { index: 0, raw_kind: 0 },
             cause: crate::InterfaceMalformedCause::ValueMismatch {
@@ -419,7 +410,7 @@ fn the_directory_must_end_where_the_file_ends() {
 
         bytes[40..48].copy_from_slice(&length.to_le_bytes());
 
-        PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default()).map(|_| ())
+        PackageImplementationArtifact::try_from_bytes(bytes).map(|_| ())
     };
 
     let short = directory_length - super::super::model::DIRECTORY_ENTRY_LENGTH as u64;

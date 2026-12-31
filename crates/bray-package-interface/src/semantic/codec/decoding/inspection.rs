@@ -2,32 +2,27 @@ use crate::inspection::{InterfaceInspectionRecord, InterfaceInspectionRecordKind
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::{
     InterfaceSectionTag, InterfaceSemantics, InterfaceSourceProvenance, InterfaceValidationError,
-    InterfaceValidationLimits, ValidatedInterfaceSection,
+    ValidatedInterfaceSection,
 };
 
-use super::{bundle, contract, declaration, directory, surface, template, value};
+use super::{contract, declaration, directory, surface, template, value};
 
 pub(crate) fn decode_inspection_records(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    bundle::validate_decode_allocation(&[section], limits)?;
-
-    let mut context = SemanticDecodeContext::new(limits);
+    let mut context = SemanticDecodeContext::new();
     let mut decoded = InterfaceSemantics::new();
 
     match section.tag() {
-        InterfaceSectionTag::SemanticRecordDirectory => inspect_semantic_directory(section, limits, &mut context),
+        InterfaceSectionTag::SemanticRecordDirectory => inspect_semantic_directory(section, &mut context),
         InterfaceSectionTag::SemanticTypes => inspect_types(section, &mut context),
         InterfaceSectionTag::Constants => inspect_constants(section, &mut context, &mut decoded),
         InterfaceSectionTag::Contracts => inspect_contracts(section, &mut context, &mut decoded),
         InterfaceSectionTag::DeclarationSemantics => inspect_declarations(section, &mut context, &mut decoded),
         InterfaceSectionTag::DeclarationTemplates => inspect_templates(section, &mut context, &mut decoded),
         InterfaceSectionTag::Implementations => inspect_implementations(section, &mut context, &mut decoded),
-        InterfaceSectionTag::TargetDependencies => {
-            inspect_target_dependencies(section, limits, &mut context, &mut decoded)
-        }
-        InterfaceSectionTag::SourceProvenance => inspect_provenance(section, limits, &mut context, &mut decoded),
+        InterfaceSectionTag::TargetDependencies => inspect_target_dependencies(section, &mut context, &mut decoded),
+        InterfaceSectionTag::SourceProvenance => inspect_provenance(section, &mut context, &mut decoded),
         InterfaceSectionTag::Strings
         | InterfaceSectionTag::PackageMetadata
         | InterfaceSectionTag::Dependencies
@@ -43,23 +38,19 @@ pub(crate) fn decode_inspection_records(
 
 pub(crate) fn decode_source_provenance(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
 ) -> Result<Vec<InterfaceSourceProvenance>, InterfaceValidationError> {
-    bundle::validate_decode_allocation(&[section], limits)?;
-
     let mut decoded = InterfaceSemantics::new();
 
-    surface::decode_provenance(section, limits, &mut SemanticDecodeContext::new(limits), &mut decoded)?;
+    surface::decode_provenance(section, &mut SemanticDecodeContext::new(), &mut decoded)?;
 
     Ok(decoded.provenance)
 }
 
 fn inspect_semantic_directory(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    let directory = directory::decode_semantic_directory(section, limits, context)?;
+    let directory = directory::decode_semantic_directory(section, context)?;
 
     Ok(vec![record(
         InterfaceInspectionRecordKind::SymbolSemantics,
@@ -186,11 +177,10 @@ fn inspect_implementations(
 
 fn inspect_target_dependencies(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    surface::decode_target_dependencies(section, limits, context, decoded)?;
+    surface::decode_target_dependencies(section, context, decoded)?;
 
     Ok(vec![
         record(
@@ -207,11 +197,10 @@ fn inspect_target_dependencies(
 
 fn inspect_provenance(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    surface::decode_provenance(section, limits, context, decoded)?;
+    surface::decode_provenance(section, context, decoded)?;
 
     Ok(vec![record(
         InterfaceInspectionRecordKind::SourceProvenance,

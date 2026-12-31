@@ -1030,8 +1030,8 @@ trusted predicate witnessed();
         };
 
         use bray_package_interface::{
-            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationPolicy,
-            PackageInterfaceIdentity, encode_package_interface,
+            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
+            encode_package_interface,
         };
 
         use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductKind};
@@ -1099,7 +1099,7 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
             product,
             "trust.brayi",
             encoded.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         crate::test_support::compilation_with_dependencies(source, [dependency])

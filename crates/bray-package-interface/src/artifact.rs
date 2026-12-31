@@ -347,7 +347,7 @@ mod tests {
     use super::{EncodedArtifactSection, assemble_sections};
     use crate::encode_package_interface;
     use crate::test_support::package_interface_export_bundle;
-    use crate::{InterfaceSectionTag, InterfaceValidationPolicy, ValidatedPackageInterface};
+    use crate::{InterfaceSectionTag, ValidatedPackageInterface};
 
     #[test]
     fn completed_artifacts_retain_identity_and_length() {
@@ -380,11 +380,8 @@ mod tests {
 
         assert!(artifact.byte_len() > 4096);
 
-        let interface = ValidatedPackageInterface::try_new(
-            artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(bundle.language_revision()),
-        )
-        .unwrap_or_else(|error| panic!("section must validate: {error:?}"));
+        let interface = ValidatedPackageInterface::try_new(artifact.shared_bytes(), bundle.language_revision())
+            .unwrap_or_else(|error| panic!("section must validate: {error:?}"));
 
         let section = interface
             .section(InterfaceSectionTag::Strings)

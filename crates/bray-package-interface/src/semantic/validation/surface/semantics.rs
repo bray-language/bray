@@ -5,12 +5,11 @@ use crate::semantic::codec::broken_declaration_rule;
 use crate::semantic::validation::lookup::declaration_subject;
 use crate::validation::is_strictly_sorted;
 use crate::{
-    InterfaceIds, InterfaceLimit, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference,
-    InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
+    InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
+    PackageInterfaceSurface,
 };
 
 use super::super::declaration::validate_predicate_definition;
-use super::super::saturating_u64;
 use super::context::semantic_record_error;
 use super::reference::{local_symbol, validate_symbol, validate_symbol_kind};
 
@@ -20,7 +19,6 @@ impl InterfaceSemantics {
         surface: &PackageInterfaceSurface,
         symbol_count: usize,
         dependency_count: usize,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         self.validate_surface_ordering()?;
         self.validate_trait_member_projections(surface)?;
@@ -30,7 +28,7 @@ impl InterfaceSemantics {
         self.validate_type_representations(surface, symbol_count, dependency_count)?;
         self.validate_implementations(symbol_count, dependency_count)?;
 
-        self.validate_environment(symbol_count, dependency_count, limits)
+        self.validate_environment(symbol_count, dependency_count)
     }
 
     fn validate_trait_member_projections(
@@ -379,7 +377,6 @@ impl InterfaceSemantics {
         &self,
         symbol_count: usize,
         dependency_count: usize,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         for (index, target) in self.target_dependencies.iter().enumerate() {
             let validation = self.validate_references(target, symbol_count, dependency_count);
@@ -393,12 +390,10 @@ impl InterfaceSemantics {
                 .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::Abi, index))?;
         }
 
-        self.validate_runtime_requirements(symbol_count, dependency_count, limits)?;
+        self.validate_runtime_requirements(symbol_count, dependency_count)?;
 
         for provenance in &*self.provenance {
             validate_symbol(&provenance.symbol, symbol_count, dependency_count)?;
-
-            limits.check(InterfaceLimit::StringLength, saturating_u64(provenance.document.as_str().len()))?;
 
             if provenance.line == 0 {
                 return Err(broken_declaration_rule(
@@ -415,13 +410,10 @@ impl InterfaceSemantics {
         &self,
         symbol_count: usize,
         dependency_count: usize,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         for (index, runtime) in self.runtime_requirements.iter().enumerate() {
             let validation = (|| {
                 validate_symbol(runtime.owner(), symbol_count, dependency_count)?;
-
-                limits.check(InterfaceLimit::RecordCount, saturating_u64(runtime.frames().len()))?;
 
                 let subject = declaration_subject(runtime.owner());
 
@@ -437,17 +429,6 @@ impl InterfaceSemantics {
                     (false, false) => return Err(broken_declaration_rule(Rule::FramesWithoutFrameAbi, subject)),
                     (true, true) => return Err(broken_declaration_rule(Rule::FrameAbiWithoutFrames, subject)),
                     _ => {}
-                }
-
-                for value in [
-                    runtime.requirements().target().as_str(),
-                    runtime.requirements().panic_abi().as_str(),
-                ] {
-                    limits.check(InterfaceLimit::StringLength, saturating_u64(value.len()))?;
-                }
-
-                if let Some(identity) = runtime.requirements().runtime() {
-                    limits.check(InterfaceLimit::StringLength, saturating_u64(identity.as_str().len()))?;
                 }
 
                 Ok(())

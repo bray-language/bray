@@ -3,11 +3,9 @@ use std::sync::Arc;
 
 use bray_symbols::PackageIdentity;
 
-use crate::decode::DecodeBudget;
 use crate::{
-    InterfaceContentHash, InterfaceDependency, InterfaceLimit, InterfaceMalformedCause, InterfaceProductIdentity,
-    InterfaceProductKind, InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError,
-    InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceContentHash, InterfaceDependency, InterfaceMalformedCause, InterfaceProductIdentity, InterfaceProductKind,
+    InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
 use bray_base::{WireEncoder, WireReader};
 
@@ -29,17 +27,14 @@ pub(super) fn write_arguments(encoder: &mut WireEncoder, arguments: &[Implementa
 
 pub(super) fn read_arguments(
     reader: &mut WireReader<'_>,
-    budget: &mut DecodeBudget,
 ) -> Result<Vec<ImplementationSpecializationArgument>, InterfaceValidationError> {
     let count = reader
         .read_number()
         .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
-
     let count = host_size(InterfaceValidationField::RecordCount, count)?;
 
-    let mut arguments = budget.allocate_items_with_minimum(
+    let mut arguments = crate::decode::allocate_items_with_minimum(
         reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Argument,
@@ -79,15 +74,11 @@ pub(super) fn write_dependency(encoder: &mut WireEncoder, dependency: &Interface
     encoder.write_bytes(dependency.content_hash().as_bytes());
 }
 
-pub(super) fn read_dependency(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-) -> Result<InterfaceDependency, InterfaceValidationError> {
-    let package = read_package_identity(reader, limits)?;
+pub(super) fn read_dependency(reader: &mut WireReader<'_>) -> Result<InterfaceDependency, InterfaceValidationError> {
+    let package = read_package_identity(reader)?;
 
-    let product =
-        InterfaceProductIdentity::try_new(read_string(reader, limits, InterfaceValidationField::ProductName)?)
-            .expect("the string reader rejects an empty string");
+    let product = InterfaceProductIdentity::try_new(read_string(reader, InterfaceValidationField::ProductName)?)
+        .expect("the string reader rejects an empty string");
 
     let content_hash = InterfaceContentHash::from_bytes(
         reader
@@ -105,12 +96,9 @@ pub(super) fn write_string(encoder: &mut WireEncoder, value: &str) {
 
 pub(super) fn read_string(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     field: InterfaceValidationField,
 ) -> Result<Arc<str>, InterfaceValidationError> {
     let length = reader.read_number().map_err(wire_error(field))?;
-
-    limits.check(InterfaceLimit::StringLength, u64::from(length))?;
 
     let length = host_size(field, length)?;
 
@@ -189,13 +177,10 @@ pub(super) fn check_strictly_increasing<T: Ord>(
     })
 }
 
-pub(super) fn read_package_identity(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-) -> Result<PackageIdentity, InterfaceValidationError> {
+pub(super) fn read_package_identity(reader: &mut WireReader<'_>) -> Result<PackageIdentity, InterfaceValidationError> {
     let field = InterfaceValidationField::PackageName;
 
-    PackageIdentity::try_new(read_string(reader, limits, field)?).ok_or(InterfaceValidationError::Malformed {
+    PackageIdentity::try_new(read_string(reader, field)?).ok_or(InterfaceValidationError::Malformed {
         context: InterfaceValidationContext::Artifact,
         cause: InterfaceMalformedCause::InvalidValue { field },
     })

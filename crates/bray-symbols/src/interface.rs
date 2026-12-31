@@ -6,7 +6,7 @@ macro_rules! define_interface_ids {
             pub struct $name(u32);
 
             impl $name {
-                /// Number of distinct values in this compact interface identity domain.
+                /// The number of IDs of this kind in one package: every value of 32 bits.
                 pub const CAPACITY: u64 = 4_294_967_296;
 
                 /// Creates an ID from its compact numeric representation.

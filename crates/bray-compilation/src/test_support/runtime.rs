@@ -1,7 +1,7 @@
 use hashbrown::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use bray_package_interface::{InterfaceLanguageRevision, InterfaceValidationPolicy};
+use bray_package_interface::InterfaceLanguageRevision;
 use bray_symbols::PackageIdentity;
 
 use super::{package_version, source_input};
@@ -233,7 +233,7 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
     let interface = bray_package_interface::encode_package_interface(bundle)
         .unwrap_or_else(|error| panic!("runtime standard-library interface must encode: {error:?}"));
 
-    let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+    let policy = InterfaceLanguageRevision::new(0);
 
     let validated = bray_package_interface::ValidatedPackageInterface::try_new(interface.bytes(), policy)
         .unwrap_or_else(|error| panic!("runtime standard-library interface must validate: {error:?}"));
@@ -246,7 +246,6 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
         [],
         bundle.executable_templates().iter().cloned(),
         [],
-        bray_package_interface::InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("runtime standard-library implementation must encode: {error:?}"));
 

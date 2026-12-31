@@ -1,4 +1,3 @@
-use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::semantic::codec::decoding::{bundle, contract, declaration, surface, template, value};
 use crate::semantic::model::InterfaceSemanticRecordKind;
 use crate::{InterfaceSectionTag, InterfaceValidationError, ValidatedInterfaceSection};
@@ -17,20 +16,19 @@ impl<'bytes> SelectedTables<'bytes> {
     pub(super) fn read(
         sections: &'bytes [ValidatedInterfaceSection<'bytes>],
         kind: InterfaceSemanticRecordKind,
-        context: &mut SemanticDecodeContext,
     ) -> Result<Self, InterfaceValidationError> {
         let types = bundle::required_section(sections, InterfaceSectionTag::SemanticTypes)?;
         let constants = bundle::required_section(sections, InterfaceSectionTag::Constants)?;
         let contracts = bundle::required_section(sections, InterfaceSectionTag::Contracts)?;
 
-        let types = value::decode_type_tables(types, context)?;
-        let constants = value::decode_constant_tables(constants, context)?;
-        let contracts = contract::decode_contract_tables(contracts, context)?;
+        let types = value::decode_type_tables(types)?;
+        let constants = value::decode_constant_tables(constants)?;
+        let contracts = contract::decode_contract_tables(contracts)?;
 
         let implementations = if kind == InterfaceSemanticRecordKind::Implementation {
             let section = bundle::required_section(sections, InterfaceSectionTag::Implementations)?;
 
-            Some(surface::decode_implementation_tables(section, context)?)
+            Some(surface::decode_implementation_tables(section)?)
         } else {
             None
         };
@@ -44,7 +42,7 @@ impl<'bytes> SelectedTables<'bytes> {
         ) {
             let section = bundle::required_section(sections, InterfaceSectionTag::TargetDependencies)?;
 
-            Some(surface::decode_target_tables(section, context)?)
+            Some(surface::decode_target_tables(section)?)
         } else {
             None
         };
@@ -63,7 +61,7 @@ impl<'bytes> SelectedTables<'bytes> {
         ) {
             let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
 
-            Some(declaration::decode_declaration_tables(section, context)?)
+            Some(declaration::decode_declaration_tables(section)?)
         } else {
             None
         };
@@ -74,7 +72,7 @@ impl<'bytes> SelectedTables<'bytes> {
         ) {
             let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationTemplates)?;
 
-            Some(template::decode_template_table(section, context)?)
+            Some(template::decode_template_table(section)?)
         } else {
             None
         };

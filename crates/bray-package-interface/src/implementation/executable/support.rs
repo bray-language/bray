@@ -1,6 +1,6 @@
 use crate::{
-    ExecutableTemplateField, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+    ExecutableTemplateField, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField,
 };
 use bray_base::{WireDecodeError, WireEncoder, WireReader};
 
@@ -49,12 +49,9 @@ pub(super) fn write_count(encoder: &mut WireEncoder, count: usize) {
 
 pub(super) fn read_count(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     field: impl Into<InterfaceValidationField>,
 ) -> Result<usize, InterfaceValidationError> {
     let count = read_number(reader, field)?;
-
-    limits.check(InterfaceLimit::TemplateGraphSize, u64::from(count))?;
 
     Ok(slot_index(count))
 }
@@ -159,14 +156,11 @@ impl ExecutableTemplateReferences {
         }
     }
 
-    pub(super) fn read(
-        reader: &mut WireReader<'_>,
-        limits: InterfaceValidationLimits,
-    ) -> Result<Self, InterfaceValidationError> {
+    pub(super) fn read(reader: &mut WireReader<'_>) -> Result<Self, InterfaceValidationError> {
         let mut references = Self::default();
 
         for (table, field) in references.tables.iter_mut().zip(TemplateTable::ALL.map(TemplateTable::field)) {
-            let count = read_count(reader, limits, field)?;
+            let count = read_count(reader, field)?;
 
             for _ in 0..count {
                 table.push(read_number(reader, field)?);
@@ -211,10 +205,9 @@ pub(crate) fn selected_index(selected: &[u32], record: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_count, read_optional};
+    use super::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_optional};
     use crate::{
-        ExecutableTemplateField, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationLimits,
+        ExecutableTemplateField, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
     };
     use bray_base::{WireEncoder, WireReader};
 
@@ -251,25 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn executable_template_counts_obey_graph_limits_before_allocation() {
-        let mut encoder = WireEncoder::new();
-
-        encoder.write_number(2);
-
-        let mut reader = WireReader::new(encoder.bytes());
-        let limits = InterfaceValidationLimits::default().with_template_graph_size(1);
-
-        assert_eq!(
-            read_count(&mut reader, limits, ExecutableTemplateField::BlockCount),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::TemplateGraphSize,
-                actual: 2,
-                maximum: 1,
-            })
-        );
-    }
-
-    #[test]
     fn template_references_round_trip_and_reject_unordered_slots() {
         let mut references = ExecutableTemplateReferences::default();
 
@@ -281,9 +255,8 @@ mod tests {
         references.write(&mut encoder);
 
         let mut reader = WireReader::new(encoder.bytes());
-        let limits = InterfaceValidationLimits::default();
 
-        assert_eq!(ExecutableTemplateReferences::read(&mut reader, limits), Ok(references.clone()));
+        assert_eq!(ExecutableTemplateReferences::read(&mut reader), Ok(references.clone()));
 
         // Each table is canonical, so a repeated slot is an ordering violation.
         references.tables[TemplateTable::Type.index()] = vec![4, 4];
@@ -295,7 +268,7 @@ mod tests {
         let mut reader = WireReader::new(encoder.bytes());
 
         assert_eq!(
-            ExecutableTemplateReferences::read(&mut reader, limits),
+            ExecutableTemplateReferences::read(&mut reader),
             Err(InterfaceValidationError::Malformed {
                 context: InterfaceValidationContext::ExecutableTemplate,
                 cause: InterfaceMalformedCause::OrderingViolation {

@@ -2,8 +2,7 @@ use bray_native_artifact::NativeContentDigest;
 use bray_symbols::InterfaceSymbolId;
 
 use crate::{
-    InterfaceConstantCallableBody, InterfaceLanguageRevision, InterfaceValidationPolicy, ValidatedPackageInterface,
-    encode_package_interface,
+    InterfaceConstantCallableBody, InterfaceLanguageRevision, ValidatedPackageInterface, encode_package_interface,
 };
 
 pub(super) struct ArtifactFixture {
@@ -18,11 +17,8 @@ pub(super) fn artifact_fixture() -> ArtifactFixture {
     let encoded =
         encode_package_interface(&bundle).unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
 
-    let interface = ValidatedPackageInterface::try_new(
-        encoded.bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"));
+    let interface = ValidatedPackageInterface::try_new(encoded.bytes(), InterfaceLanguageRevision::new(0))
+        .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"));
 
     let body = crate::test_support::constant_callable_body(&bundle);
 
