@@ -4,7 +4,7 @@ using core.atomic;
 using core.memory;
 using internal std.sync.mutex;
 
-/// Protects a value, so that only one thread uses it at a time. Other threads wait, and get it in no fixed order.
+/// Protects a value, so that only one thread uses it at a time. Other threads wait, and get it in no specified order.
 struct Mutex<T>
     requires(trusted std.sync.mutex.valid(&self.instance))
 {

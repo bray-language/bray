@@ -1,6 +1,5 @@
 trusted module std.sync.mutex;
 
-using core.atomic;
 using std.sync;
 
 /// A field of this type carries the predicates below, which are about the value around it.
