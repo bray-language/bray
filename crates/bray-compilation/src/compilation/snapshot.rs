@@ -205,18 +205,23 @@ fn edited_sources(
         .filter_map(|source| {
             let index = source.source_id().to_index()?;
 
-            if previous.sources.get(source.source_id())? == source {
+            let previous_source = previous.sources.get(source.source_id())?;
+
+            if previous_source == source {
                 return None;
             }
 
             let previous_syntax = previous.source_unit_syntax.get(index)?.get()?;
+
+            source.continue_regions(previous_source);
+
             let syntax = ParsedSource::new(source, profile);
 
             // A syntax error has a place in the text, so nothing with one is kept.
             let mut broken = BTreeSet::new();
 
             broken_regions(source, syntax.result(), &mut broken);
-            broken_regions(previous.sources.get(source.source_id())?, previous_syntax.result(), &mut broken);
+            broken_regions(previous_source, previous_syntax.result(), &mut broken);
 
             let kept_surface =
                 previous.surface_syntax[index]
@@ -240,11 +245,9 @@ fn edited_sources(
 
                 let bodies = previous.body_syntax[index].get().into_iter().flatten();
 
-                (1..)
-                    .step_by(2)
-                    .zip(bodies)
+                bodies
                     .filter(|(region, body)| body.get().is_some() && !broken.contains(region))
-                    .map(|(region, _)| CompilationFactKey::BodySyntax(source.source_id(), region))
+                    .map(|(region, _)| CompilationFactKey::BodySyntax(source.source_id(), *region))
                     .chain([CompilationFactKey::SurfaceSyntax(source.source_id())])
                     .collect()
             } else {
@@ -270,10 +273,10 @@ fn broken_regions(source: &SourceSnapshot, syntax: &SourceUnitSyntaxResult, brok
             continue;
         };
 
-        let regions = source.layout().touched_regions(span.resolve(source).range());
+        let mut regions = source.layout().touched_regions(span.resolve(source).range()).peekable();
 
         // An error that starts at the end of a body also touches the closing brace, which belongs to the surface.
-        if regions.start().is_multiple_of(2) {
+        if regions.peek().is_none_or(|region| region.is_multiple_of(2)) {
             broken.insert(0);
         }
 
@@ -298,7 +301,7 @@ fn replace_edited_syntax(updated: &mut super::state::CompilationState, edited: V
     }
 }
 
-/// Keeps the bodies that the update recorded. A source with the same surface has the same number of bodies.
+/// Keeps the bodies that the update recorded. A source with the same surface has the same bodies.
 fn reuse_bodies(
     previous: &super::state::CompilationState,
     updated: &mut super::state::CompilationState,
@@ -313,13 +316,16 @@ fn reuse_bodies(
 
         let is_kept = |region| reusable.contains(&CompilationFactKey::BodySyntax(source, region));
 
-        if (1..).step_by(2).zip(bodies).any(|(region, _)| is_kept(region)) {
+        if bodies.keys().any(|region| is_kept(*region)) {
             *updated = std::sync::OnceLock::from(
-                (1..)
-                    .step_by(2)
-                    .zip(bodies)
-                    .map(|(region, body)| body.updated(&CompilationFactKey::BodySyntax(source, region), reusable))
-                    .collect::<Box<[_]>>(),
+                bodies
+                    .iter()
+                    .map(|(region, body)| {
+                        let key = CompilationFactKey::BodySyntax(source, *region);
+
+                        (*region, body.updated(&key, reusable))
+                    })
+                    .collect::<std::collections::BTreeMap<_, _>>(),
             );
         }
     }

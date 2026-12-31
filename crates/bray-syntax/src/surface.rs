@@ -1,9 +1,9 @@
 use std::slice;
 
-use bray_source::TextSize;
+use bray_source::{SourceRegions, TextSize};
 
 use crate::green::{GreenElement, GreenNode, checked_add, hidden_token};
-use crate::layout::is_body;
+use crate::layout::{holds_declarations, is_body};
 use crate::node::GreenSyntaxNode;
 use crate::token::GreenToken;
 use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind};
@@ -51,26 +51,30 @@ impl SourceUnitSyntax {
         has_same_contents(Contents::of_unit(self), Contents::of_unit(other))
     }
 
-    /// Returns the regions of the bodies that differ from the ones in `other`, which has the same surface.
+    /// Returns the regions of the bodies that differ from the ones in `other`, which this unit continues and which has the
+    /// same surface.
     ///
     /// All text of a body counts, so whatever a reader takes from an unchanged body is the same in both.
     pub fn changed_bodies(&self, other: &Self) -> impl Iterator<Item = u32> {
         let (left, right) = (Bodies::of(self), Bodies::of(other));
 
-        assert_eq!(
-            left.0.len(),
-            right.0.len(),
-            "source units with the same surface have the same bodies"
+        assert!(
+            self.regions().bodies().eq(other.regions().bodies()) && left.0.len() == right.0.len(),
+            "a source unit keeps its bodies as long as it keeps its surface"
         );
 
         left.0
             .into_iter()
             .zip(right.0)
-            .zip((1..).step_by(2))
+            .zip(self.regions().bodies())
             .filter(|((left, right), _)| !has_same_contents(Contents::of_body(*left), Contents::of_body(*right)))
             .map(|(_, region)| region)
             .collect::<Vec<_>>()
             .into_iter()
+    }
+
+    fn regions(&self) -> &SourceRegions {
+        self.source().layout().regions()
     }
 }
 
@@ -228,6 +232,8 @@ impl<'syntax> Contents<'syntax> {
 
     fn token(&mut self, token: &'syntax GreenToken) -> Content<'syntax> {
         let is_hidden = token.kind() == SyntaxKind::HiddenBodyToken;
+
+        // No message quotes the trivia between whole declarations.
         let trivia_counts = !is_hidden && (self.is_exact || !holds_declarations(self.pending[self.shared_depth - 1].0));
 
         let content = Content::Token {
@@ -267,17 +273,4 @@ impl<'syntax> Iterator for Contents<'syntax> {
             }
         }
     }
-}
-
-/// Returns whether a node holds whole declarations, with trivia between them that no message quotes.
-const fn holds_declarations(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::SourceUnit
-            | SyntaxKind::ModuleBody
-            | SyntaxKind::StructBody
-            | SyntaxKind::UnionBody
-            | SyntaxKind::TraitBody
-            | SyntaxKind::ImplementationBody
-    )
 }
