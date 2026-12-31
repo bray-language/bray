@@ -266,6 +266,26 @@ func add(pos list: &mut std.collection.List<&Item>, pos item: &Item)
 
 After the call, `list` depends on `item`.
 
+A call can't store a shared borrow in storage that has a place only for mutable borrows. This holds even for a borrow that
+was already inside an input, because safe code can't make a mutable borrow from a shared one. The call can still store
+what it reads through the shared borrow. The rule doesn't apply when the borrowed value holds a mutable borrow, a raw
+pointer, atomic storage or guarded storage, because the call could get a mutable borrow through them.
+
+```bray
+struct Sink
+{
+    out: &mut Buffer;
+
+    mut func write(pos value: &Text)
+    {
+        ...
+    }
+}
+```
+
+After `sink.write(&text)`, `sink` doesn't depend on `text`, unless a `Buffer` has a place for a shared borrow. A type
+parameter counts as a type that has one, unless a condition such as `self_contained<T>()` rules it out.
+
 A call can't store a borrow in storage that the same borrow reaches.
 
 ```bray

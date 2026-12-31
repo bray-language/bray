@@ -343,6 +343,11 @@ pub struct BorrowRules<'body> {
     /// Whether code that gets only a shared borrow of a value of a type can change the value, because it has atomic or
     /// guarded storage, in it or behind a borrow in it.
     pub changes_shared: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type has a place for a shared borrow, in it or behind a mutable borrow in it.
+    pub takes_shared: &'body dyn Fn(TypeId) -> bool,
+    /// Whether code that gets only a shared borrow of a value of a type could get a mutable borrow through it, because the
+    /// type shows a mutable borrow, a raw pointer, or atomic or guarded storage.
+    pub gives_mutable: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type leads to atomic or guarded storage behind a shared borrow, in a body where an
     /// `isolated(...)` condition has to be proven.
     pub shares_open_storage: &'body dyn Fn(TypeId) -> bool,
@@ -490,6 +495,8 @@ impl BorrowRules<'static> {
         hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
+        takes_shared: &|_| false,
+        gives_mutable: &|_| false,
         shares_open_storage: &|_| false,
         leads_to_changes: &|_| false,
         changes_borrowed: &|_| false,

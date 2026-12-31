@@ -1,12 +1,12 @@
 use bray_ir::{MirOperand, MirOperationId};
-use bray_symbols::{TypeData, TypeId};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::super::dense::DenseSet;
 use super::super::writes::WriteSet;
 use super::analysis::LoanAnalysis;
 use super::declared::{BorrowRules, ClosedStorage, DeclaredIsolation, InputBorrows, StoredBorrows};
 use super::held::Held;
-use super::model::LoanId;
+use super::model::{LoanId, LoanOrigin};
 use super::places::Loans;
 use super::state::LoanState;
 
@@ -375,6 +375,19 @@ impl LoanAnalysis<'_> {
     }
 }
 
+impl Loans<'_> {
+    /// Returns whether no code can put a borrow with one loan where another one leads to, because only mutable borrows fit
+    /// there and nothing can make one from it.
+    fn is_too_weak(&self, loan: LoanId, target: LoanId) -> bool {
+        let source = self.loan(loan);
+
+        source.kind() == BorrowKind::Shared
+            && matches!(source.origin(), LoanOrigin::Borrow(_) | LoanOrigin::Lent(_))
+            && !(self.rules.takes_shared)(self.loan(target).place().ty())
+            && !(self.rules.gives_mutable)(source.place().ty())
+    }
+}
+
 impl HandedOver {
     /// Returns whether the callee stores nothing in what a loan borrows that was already inside another value that it is
     /// lent.
@@ -457,7 +470,9 @@ impl LoanState {
                     let mut takes_in = DenseSet::empty(loans.len());
 
                     for (written, around) in &written {
-                        if !same_borrow(*written, around) {
+                        if !same_borrow(*written, around)
+                            && (into.behind_address.is_some() || !loans.is_too_weak(loan, *written))
+                        {
                             takes_in.insert(*written);
                             takes_in.union_with(around);
                         }
