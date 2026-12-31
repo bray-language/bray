@@ -1,11 +1,14 @@
 use std::sync::Arc;
 
+use bray_compiler_known::NumericRepresentationKind;
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::LocalBindingSymbolId;
+use hashbrown::HashMap;
 
 use crate::{
     BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
-    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId, BoundStructuredExpressionKind, BoundUnitId,
-    BoundUnitKey, BoundUnitView,
+    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator, BoundPattern, BoundPatternId,
+    BoundStructuredExpressionKind, BoundUnitId, BoundUnitKey, BoundUnitView,
 };
 
 /// Immutable bound nodes for one checked semantic unit.
@@ -14,6 +17,8 @@ pub struct BoundTree {
     unit: BoundUnitId,
     expressions: Arc<[BoundExpression]>,
     expression_parents: Arc<[Option<BoundExpressionId>]>,
+    /// The kind of number that each expression gives when it consists of number literals.
+    literal_numbers: Arc<[Option<NumericRepresentationKind>]>,
     patterns: Arc<[BoundPattern]>,
     blocks: Arc<[BoundBlock]>,
     callable_bodies: Arc<[BoundCallableBody]>,
@@ -30,11 +35,13 @@ impl BoundTree {
         callable_bodies: Vec<BoundCallableBody>,
     ) -> Self {
         let expression_parents = expression_parents(unit, &expressions);
+        let literal_numbers = literal_numbers(&expressions, &blocks);
 
         let mut tree = Self {
             unit,
             expressions: expressions.into(),
             expression_parents: expression_parents.into(),
+            literal_numbers: literal_numbers.into(),
             patterns: patterns.into(),
             blocks: blocks.into(),
             callable_bodies: callable_bodies.into(),
@@ -66,6 +73,12 @@ impl BoundTree {
         self.entry(id.unit(), id.to_index(), &self.expression_parents)
             .copied()
             .flatten()
+    }
+
+    /// Returns the kind of number that an expression gives when it consists of number literals, such as `1 + 2` or
+    /// `if ready { yield 1; } else { yield 2; }`. The context of such an expression decides its type.
+    pub fn literal_number(&self, id: BoundExpressionId) -> Option<NumericRepresentationKind> {
+        self.entry(id.unit(), id.to_index(), &self.literal_numbers).copied().flatten()
     }
 
     /// Returns the pattern identified within this tree, when present.
@@ -199,6 +212,97 @@ fn expression_parents(unit: BoundUnitId, expressions: &[BoundExpression]) -> Vec
     }
 
     parents
+}
+
+/// Returns what [`BoundTree::literal_number`] says about each expression. Every expression comes after its parts, so one
+/// pass is enough however deep a chain such as `1 + 2 + 3` gets.
+fn literal_numbers(expressions: &[BoundExpression], blocks: &[BoundBlock]) -> Vec<Option<NumericRepresentationKind>> {
+    let mut numbers = Vec::with_capacity(expressions.len());
+
+    // What the `yield` and `break` expressions so far give the block or loop with an anchor.
+    let mut transferred = HashMap::<SyntaxAnchor, Option<NumericRepresentationKind>>::new();
+
+    for expression in expressions {
+        let number = |id: &BoundExpressionId| {
+            let index = id.to_index().expect("a committed expression has an index");
+
+            *numbers.get(index).expect("an expression comes after its parts")
+        };
+
+        let number = match expression {
+            BoundExpression::Literal(literal) => literal.kind().numeric_kind(),
+            BoundExpression::Unary(unary)
+                if matches!(
+                    unary.operator(),
+                    BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
+                ) =>
+            {
+                unary.operands().first().and_then(number)
+            }
+            BoundExpression::Binary(binary)
+                if !binary.operator().is_logical() && !binary.operator().is_comparison() =>
+            {
+                // A real and an imaginary part form a complex number.
+                combined_number(binary.operands().iter().map(number), Some(NumericRepresentationKind::Complex))
+            }
+            BoundExpression::ControlTransfer(transfer) => {
+                if let (
+                    BoundControlTransferKind::Yield | BoundControlTransferKind::Break,
+                    Some(target),
+                    Some(operand),
+                ) = (transfer.kind(), transfer.target(), transfer.operand())
+                {
+                    let given = number(&operand);
+
+                    transferred
+                        .entry(target)
+                        .and_modify(|known| *known = known.filter(|known| given == Some(*known)))
+                        .or_insert(given);
+                }
+
+                None
+            }
+            BoundExpression::Structured(boundary)
+                if boundary.kind() == BoundStructuredExpressionKind::TrustBoundary =>
+            {
+                combined_number(boundary.operands().iter().map(number), None)
+            }
+            expression if expression.takes_transferred_values() => {
+                let targets = expression
+                    .child_blocks()
+                    .map(|block| {
+                        let index = block.to_index().expect("a committed block has an index");
+
+                        blocks[index].origin()
+                    })
+                    .chain([expression.origin()])
+                    .filter_map(|origin| transferred.get(&origin.source_anchor()).copied());
+
+                combined_number(targets, None)
+            }
+            _ => None,
+        };
+
+        numbers.push(number);
+    }
+
+    numbers
+}
+
+/// Returns the kind of number that several values have in common, or `mixed` when each is a number of another kind.
+fn combined_number(
+    mut numbers: impl Iterator<Item = Option<NumericRepresentationKind>>,
+    mixed: Option<NumericRepresentationKind>,
+) -> Option<NumericRepresentationKind> {
+    let first = numbers.next()??;
+
+    numbers.try_fold(first, |known, other| {
+        if other? == known {
+            Some(known)
+        } else {
+            mixed
+        }
+    })
 }
 
 fn unit_entries<T, I>(

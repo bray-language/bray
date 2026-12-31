@@ -228,7 +228,7 @@ impl ZonedDateTimeFormat = ZonedDateTime(std.format.Format<Destination>)
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
         let name: string = self.time_zone.name();
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_local(self.local_time);
         text.append_offset(self.utc_offset);

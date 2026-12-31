@@ -190,8 +190,7 @@ pub(crate) fn borrow_note<C: CheckerRequestContext + ?Sized>(
 
 fn is_assigned<C: CheckerRequestContext + ?Sized>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool {
     request
-        .view()
-        .expressions_in(request.outermost_node())
+        .expressions()
         .any(|(_, expression)| {
             matches!(expression, BoundExpression::Assignment(assignment) if assignment.operands().last() == Some(&value))
         })

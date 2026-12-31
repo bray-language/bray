@@ -9,6 +9,20 @@ use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
 use super::super::super::lowerer::Lowerer;
 
+/// Which of its two blocks control can get to after a condition.
+#[derive(Clone, Copy, Default)]
+pub(super) struct ConditionOutcome {
+    pub(super) matched: bool,
+    pub(super) unmatched: bool,
+}
+
+impl ConditionOutcome {
+    /// Whether the condition ends at all.
+    pub(super) const fn is_decided(self) -> bool {
+        self.matched || self.unmatched
+    }
+}
+
 impl Lowerer<'_> {
     /// Lowers one entry of a clause. What comes after it runs only where the entry holds.
     ///
@@ -44,7 +58,7 @@ impl Lowerer<'_> {
                 .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?,
         ];
 
-        let decided = self.lower_condition(id, current, holds, fails)?;
+        let decided = self.lower_condition(id, current, holds, fails)?.is_decided();
 
         self.finish_unreachable_blocks(&[fails], &source)?;
 
@@ -72,7 +86,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         matched: MirBlockId,
         unmatched: MirBlockId,
-    ) -> Result<bool, LoweringError> {
+    ) -> Result<ConditionOutcome, LoweringError> {
         let expression = self
             .input
             .unit()
@@ -97,7 +111,12 @@ impl Lowerer<'_> {
                 panic!("checked logical negation {id:?} has one operand");
             };
 
-            return self.lower_condition(*operand, current, unmatched, matched);
+            let negated = self.lower_condition(*operand, current, unmatched, matched)?;
+
+            return Ok(ConditionOutcome {
+                matched: negated.unmatched,
+                unmatched: negated.matched,
+            });
         }
 
         if let BoundExpression::Binary(binary) = expression
@@ -115,25 +134,32 @@ impl Lowerer<'_> {
                 .builder
                 .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let (left_matched, left_unmatched) = if binary.operator() == BoundOperator::LogicalAnd {
-                (next, unmatched)
+            let is_conjunction = binary.operator() == BoundOperator::LogicalAnd;
+
+            let left = if is_conjunction {
+                self.lower_condition(left, current, next, unmatched)?
             } else {
-                (matched, next)
+                self.lower_condition(left, current, matched, next)?
             };
 
-            if !self.lower_condition(left, current, left_matched, left_unmatched)? {
-                self.finish_unreachable_blocks(&[next], &source)?;
+            let needs_right = if is_conjunction {
+                left.matched
+            } else {
+                left.unmatched
+            };
 
-                return Ok(false);
-            }
-
-            if self.builder.is_reachable(current, next) {
-                self.lower_condition(right, next, matched, unmatched)?;
+            let right = if needs_right {
+                self.lower_condition(right, next, matched, unmatched)?
             } else {
                 self.finish_unreachable_blocks(&[next], &source)?;
-            }
 
-            return Ok(self.builder.is_reachable(current, matched) || self.builder.is_reachable(current, unmatched));
+                ConditionOutcome::default()
+            };
+
+            return Ok(ConditionOutcome {
+                matched: right.matched || (!is_conjunction && left.matched),
+                unmatched: right.unmatched || (is_conjunction && left.unmatched),
+            });
         }
 
         if let BoundExpression::Structured(test) = expression
@@ -151,14 +177,16 @@ impl Lowerer<'_> {
         let condition = self.lower_expression(id, current)?;
 
         let Some(current) = condition.block else {
-            return Ok(false);
+            return Ok(ConditionOutcome::default());
         };
 
         let Some(value) = condition.value else {
             panic!("lowering contract violation: MissingOperationResult {value:?}", value = id);
         };
 
-        let terminator = match self.known_condition(&value) {
+        let known = self.known_condition(&value);
+
+        let terminator = match known {
             Some(true) => MirTerminatorKind::Goto(MirEdge::new(matched, [])),
             Some(false) => MirTerminatorKind::Goto(MirEdge::new(unmatched, [])),
             None => MirTerminatorKind::Branch {
@@ -170,13 +198,16 @@ impl Lowerer<'_> {
 
         self.builder.set_terminator(current, condition.source, terminator);
 
-        Ok(true)
+        Ok(ConditionOutcome {
+            matched: known != Some(false),
+            unmatched: known != Some(true),
+        })
     }
 
     /// Lowers a condition together with the scope of its bindings.
     ///
     /// The scope is over in `unmatched`. It stays active for what `matched` leads to, so the caller ends the returned
-    /// scope there. The result also says whether control gets to one of the two blocks.
+    /// scope there.
     pub(super) fn lower_scoped_condition(
         &mut self,
         id: BoundExpressionId,
@@ -184,31 +215,27 @@ impl Lowerer<'_> {
         matched: MirBlockId,
         unmatched: MirBlockId,
         source: &bray_ir::MirSourceAnchor,
-    ) -> Result<(Option<BoundBlockId>, bool), LoweringError> {
+    ) -> Result<(Option<BoundBlockId>, ConditionOutcome), LoweringError> {
         let scope = self.begin_condition_scope(id);
 
         let Some(scope) = scope.filter(|scope| self.scope_has_cleanup((*scope).into())) else {
-            let decided = self.lower_condition(id, current, matched, unmatched)?;
+            let outcome = self.lower_condition(id, current, matched, unmatched)?;
 
             if let Some(scope) = scope {
                 self.end_scopes(unmatched, &[scope.into()]);
             }
 
-            return Ok((scope, decided));
+            return Ok((scope, outcome));
         };
 
         let mut failures = Vec::new();
 
-        self.lower_conjuncts(id, current, matched, &mut failures)?;
+        let outcome = self.lower_conjuncts(id, current, matched, &mut failures)?;
 
-        let decided = std::iter::once(&matched)
-            .chain(&failures)
-            .any(|block| self.builder.is_reachable(current, *block));
-
-        if !decided {
+        if !outcome.is_decided() {
             self.finish_unreachable_blocks(&failures, source)?;
 
-            return Ok((Some(scope), false));
+            return Ok((Some(scope), outcome));
         }
 
         // Each failure ends the scope on its own, because only there it's known what the values of the scope are. The
@@ -217,7 +244,7 @@ impl Lowerer<'_> {
             self.finish_exit_to_block(failure, source, self.active_scopes.len() - 1, unmatched, None, id.into())?;
         }
 
-        Ok((Some(scope), true))
+        Ok((Some(scope), outcome))
     }
 
     /// Lowers the parts that `&&` joins in a condition. Each part leads to a block of its own when it doesn't hold.
@@ -227,7 +254,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         matched: MirBlockId,
         failures: &mut Vec<MirBlockId>,
-    ) -> Result<(), LoweringError> {
+    ) -> Result<ConditionOutcome, LoweringError> {
         let expression = self
             .input
             .unit()
@@ -256,22 +283,27 @@ impl Lowerer<'_> {
                     .builder
                     .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-                self.lower_conjuncts(left, current, next, failures)?;
+                let left = self.lower_conjuncts(left, current, next, failures)?;
 
-                if self.builder.is_reachable(current, next) {
-                    self.lower_conjuncts(right, next, matched, failures)
-                } else {
-                    self.finish_unreachable_blocks(&[next], &source)
+                if !left.matched {
+                    self.finish_unreachable_blocks(&[next], &source)?;
+
+                    return Ok(left);
                 }
+
+                let right = self.lower_conjuncts(right, next, matched, failures)?;
+
+                Ok(ConditionOutcome {
+                    matched: right.matched,
+                    unmatched: left.unmatched || right.unmatched,
+                })
             }
             _ => {
                 let failure = self.builder.push_block(source, MirBlockKind::Ordinary)?;
 
                 failures.push(failure);
 
-                self.lower_condition(id, current, matched, failure)?;
-
-                Ok(())
+                self.lower_condition(id, current, matched, failure)
             }
         }
     }
@@ -303,7 +335,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         matched: MirBlockId,
         unmatched: MirBlockId,
-    ) -> Result<bool, LoweringError> {
+    ) -> Result<ConditionOutcome, LoweringError> {
         let ([subject_id], [pattern]) = (test.operands(), test.patterns()) else {
             panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
@@ -312,7 +344,7 @@ impl Lowerer<'_> {
         let subject = self.materialize_match_subject(*subject_id, subject)?;
 
         let Some(current) = subject.block else {
-            return Ok(false);
+            return Ok(ConditionOutcome::default());
         };
 
         let Some(value) = subject.value else {
@@ -324,7 +356,10 @@ impl Lowerer<'_> {
 
         self.lower_pattern_branch(*pattern, value, current, matched, unmatched)?;
 
-        Ok(true)
+        Ok(ConditionOutcome {
+            matched: self.builder.is_reachable(current, matched),
+            unmatched: self.builder.is_reachable(current, unmatched),
+        })
     }
 
     pub(super) fn finish_unreachable_blocks(
@@ -356,7 +391,9 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        if !self.lower_scoped_pattern_condition(id, expression, current, matched, unmatched)? {
+        let outcome = self.lower_scoped_pattern_condition(id, expression, current, matched, unmatched)?;
+
+        if !outcome.is_decided() {
             self.finish_unreachable_blocks(&[matched, unmatched], &source)?;
 
             return Ok(LoweredExpression::terminated(source));
@@ -385,7 +422,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         matched: MirBlockId,
         unmatched: MirBlockId,
-    ) -> Result<bool, LoweringError> {
+    ) -> Result<ConditionOutcome, LoweringError> {
         let source = self.source(test.origin());
 
         let [scope] = test.blocks() else {
@@ -404,10 +441,10 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let completes = self.lower_pattern_condition(id, test, current, holds, fails)?;
+        let outcome = self.lower_pattern_condition(id, test, current, holds, fails)?;
 
         for (block, target) in [(holds, matched), (fails, unmatched)] {
-            if completes {
+            if outcome.is_decided() {
                 self.finish_exit_to_block(block, &source, depth, target, None, id.into())?;
             } else {
                 self.finish_unreachable_blocks(&[block], &source)?;
@@ -416,7 +453,7 @@ impl Lowerer<'_> {
 
         self.active_scopes.pop();
 
-        Ok(completes)
+        Ok(outcome)
     }
 
     pub(super) fn known_condition(&self, operand: &MirOperand) -> Option<bool> {

@@ -257,6 +257,8 @@ where
             .map(|expected| expected.ty)
     }
 
+    /// Returns the types that the expressions have so far. A receiver has the type that its own check gave it before this
+    /// check comes to it, so that the calls of a chain such as `a.b().c().d()` don't wait for each other.
     pub(crate) fn preview(&mut self) -> CheckedExpressionTypes {
         let views = box_views(self.request, &self.variables, &mut self.inference);
 
@@ -265,9 +267,12 @@ where
                 .inference
                 .result(variable)
                 .or_else(|| {
-                    let own = self.inference.shown_own_type(expression)?;
+                    let ty = self
+                        .inference
+                        .shown_own_type(expression)
+                        .or_else(|| self.request.known_types()?.receiver(expression))?;
 
-                    Some(ExpressionTypeResult::new(own, ExpressionTypeStatus::Valid))
+                    Some(ExpressionTypeResult::new(ty, ExpressionTypeStatus::Valid))
                 })
                 .unwrap_or_else(|| ExpressionTypeResult::new(self.types.error, ExpressionTypeStatus::Recovered));
 
@@ -359,7 +364,7 @@ where
             if open_calls.is_empty() {
                 self.apply_own_argument_types();
             } else {
-                let calls = calls_without_open_call(self.request, self.request.outermost_node(), &open_calls);
+                let calls = calls_without_open_call(self.request, &open_calls);
 
                 self.calls.make_final(calls);
             }
@@ -387,9 +392,7 @@ where
         }
 
         if !open_calls.is_empty() {
-            let root = self.request.outermost_node();
-
-            let contents = innermost_open_call_contents(self.request, root, &open_calls, &defaults);
+            let contents = innermost_open_call_contents(self.request, &open_calls, &defaults);
 
             if !contents.is_empty() {
                 defaults = contents;
@@ -577,7 +580,7 @@ where
     let mut non_value_expressions = BTreeSet::new();
     let mut blocks = BTreeSet::new();
 
-    for node in request.view().nodes(request.outermost_node()) {
+    for node in request.nodes() {
         match node {
             AnyBoundNodeId::Expression(id) => {
                 expressions.insert(id);
@@ -640,6 +643,12 @@ fn initialize_expression_variables<C>(
         };
 
         variables.push(expression, variable);
+
+        if let Some(ty) = request.finished_receiver(expression) {
+            inference.add_evidence(variable, ty, expression);
+
+            continue;
+        }
 
         if names_function(bound) {
             inference.mark_function_name(variable);
