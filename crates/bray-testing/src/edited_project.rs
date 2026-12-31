@@ -84,6 +84,8 @@ public func <name>(pos value: i32<parameter>) -> i32 <clauses>
                 "",
                 "public const OTHER: i32 = 4;",
                 "public const OTHER: i32 = LIMIT;",
+                "const IS_OPEN: bool = true;",
+                "const IS_OPEN: bool = false;",
             ],
         },
         Slot {
@@ -378,7 +380,7 @@ func labels(pos square: &app.shapes.Square) -> i32
                 "@target(false)\n",
                 "@test\n",
                 "@target(true)\n",
-                "@target(absent)\n",
+                "@target(IS_OPEN)\n",
             ],
         },
         Slot {

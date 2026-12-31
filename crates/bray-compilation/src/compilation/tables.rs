@@ -197,6 +197,11 @@ impl Compilation {
                 .drop_readers(survivors, ChangedTables::Discovery(changes.as_ref()));
         }
 
+        // A condition of a module reads the first tables, and the product consists of the modules whose conditions hold.
+        self.unique_state().module_contribution_gates = previous
+            .module_contribution_gates
+            .updated(&survivors.retained, |key| CompilationFactKey::ModuleContributionGate(*key));
+
         // A condition of a module can change without a declaration.
         if let Some(before) = previous.product_source_graph.get()
             && !survivors.retained.contains(&CompilationFactKey::ProductSourceGraph)

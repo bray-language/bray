@@ -181,11 +181,6 @@ fn reuse_tables(previous: &CompilationState, updated: &mut CompilationState, reu
     reuse!(discovery_symbol_graph, CompilationFactKey::DiscoverySymbolGraph);
 
     reuse!(symbol_graph, CompilationFactKey::SymbolGraph);
-
-    // The conditions of the modules decide what the tables hold.
-    updated.module_contribution_gates = previous
-        .module_contribution_gates
-        .updated(reusable, |key| CompilationFactKey::ModuleContributionGate(*key));
 }
 
 /// Calls a macro with each cell that a snapshot takes over last, by its field and the key of its fact.
@@ -638,6 +633,39 @@ func after(pos value: i32) -> i32
 
                 assert!(different.is_empty(), "after {edits:#?}\n{}", different.join("\n"));
             }
+        }
+    }
+
+    #[test]
+    fn a_module_condition_follows_the_constant_that_it_reads() {
+        let sources = |version, constant: &str| {
+            vec![
+                source(0, version, &format!("module app;\n\n{constant}\n")),
+                source(1, 0, "@target(IS_OPEN)\nmodule app;\n\nfunc run() { missing(); }\n"),
+            ]
+        };
+
+        let mut snapshot = Compilation::load_sources(package_identity(), sources(0, ""));
+
+        for (version, constant) in (1..).zip([
+            "const IS_OPEN: bool = true;",
+            "const IS_OPEN: bool = false;",
+            "",
+        ]) {
+            snapshot.check_diagnostics();
+            snapshot = snapshot.updated_sources(sources(version, constant));
+
+            let fresh = Compilation::load_sources(package_identity(), sources(version, constant));
+
+            let kinds = |compilation: &Compilation| {
+                compilation
+                    .check_diagnostics()
+                    .iter()
+                    .map(|diagnostic| diagnostic.kind())
+                    .collect::<Vec<_>>()
+            };
+
+            assert_eq!(kinds(&snapshot), kinds(&fresh), "{constant}");
         }
     }
 

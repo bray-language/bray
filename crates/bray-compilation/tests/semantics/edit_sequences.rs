@@ -53,6 +53,8 @@ fn assert_same_diagnostics(updated: &Compilation, fresh: &Compilation, project: 
 /// Describes each diagnostic with its places in the text and in the list of declarations. The stable positions and the
 /// declarations of an updated snapshot have other numbers than those of a fresh load.
 fn diagnostics_with_text_places(compilation: &Compilation) -> Vec<String> {
+    let product = compilation.product_source_graph().expect("the source graph must build");
+
     compilation
         .check_diagnostics()
         .iter()
@@ -93,7 +95,7 @@ fn diagnostics_with_text_places(compilation: &Compilation) -> Vec<String> {
             );
 
             (0..)
-                .zip(compilation.declaration_table().declarations())
+                .zip(product.declarations().declarations())
                 .fold(text, |text, (place, declaration)| {
                     text.replace(
                         &format!("declaration: {} }}", declaration.id().raw()),
