@@ -227,8 +227,10 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) forwarded_reports: super::forwarding::ForwardedReports,
     pub(super) resident_report: Option<super::forwarding::ResidentReport>,
     pub(super) returned_results: super::forwarding::ReturnedResults,
+    pub(super) placed_values: super::forwarding::PlacedValues,
     /// The storage that the next call writes its result into instead of a temporary.
     pub(super) call_result: Option<PointerValue<'context>>,
+    pub(super) passed_arguments: Vec<PointerValue<'context>>,
     pub(super) local_call_outcome: Option<PointerValue<'context>>,
     pub(super) local_outcome_aliases: BTreeSet<MirStorageId>,
     pub(super) unobservable_shields: BTreeSet<bray_ir::MirOperationId>,
@@ -319,8 +321,45 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .is_some_and(|result| self.storages.get(&storage) == Some(&result))
     }
 
+    /// Returns the storage where the unit can create a value that it only returns or stores.
+    pub(super) fn value_destination(&self, value: MirValueId) -> Option<PointerValue<'context>> {
+        self.returned_value_storage(value).or_else(|| self.placed_value_storage(value))
+    }
+
+    fn placed_value_storage(&self, value: MirValueId) -> Option<PointerValue<'context>> {
+        // A returned storage that only passes a result along can share its place with a result of another block.
+        self.placed_values
+            .storage(value)
+            .filter(|storage| !self.returned_results.passes_along(*storage))
+            .and_then(|storage| self.plain_storage(storage))
+    }
+
+    /// Returns the storages that a call can take as arguments, because the unit doesn't use them again.
+    pub(super) fn passed_storages(&self, call: &bray_ir::MirCall) -> Vec<PointerValue<'context>> {
+        call.arguments()
+            .iter()
+            .filter_map(|argument| self.placed_values.passed_storage(argument))
+            .filter_map(|storage| self.plain_storage(storage))
+            .collect()
+    }
+
+    /// Returns the address of a storage, unless it holds a report. A report moves between slots in ways of its own.
+    fn plain_storage(&self, storage: MirStorageId) -> Option<PointerValue<'context>> {
+        let ty = self
+            .unit
+            .storage(storage)
+            .expect("a placed value rests in a storage of its unit")
+            .ty();
+
+        let is_report = self
+            .type_mapping(ty)
+            .is_some_and(|mapping| mapping.behavior() == Some(bray_codegen::CodegenTypeBehavior::PanicReport));
+
+        self.storages.get(&storage).copied().filter(|_| !is_report)
+    }
+
     /// Returns the storage of the result when this value rests there.
-    pub(super) fn returned_value_storage(&self, value: MirValueId) -> Option<PointerValue<'context>> {
+    fn returned_value_storage(&self, value: MirValueId) -> Option<PointerValue<'context>> {
         let ty = self.unit.value(value).expect("a returned value has its checked type").ty();
 
         self.returned_results
@@ -428,6 +467,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let blocks = create_blocks(context, function, unit, Some(&reachable_blocks));
         let checked_call_operations = checked_call_operations(unit);
         let forwarded_reports = super::forwarding::forwarded_reports(unit, is_report, resident_report.as_ref());
+        let placed_values = super::forwarding::placed_values(unit);
 
         // Units without an incoming outcome run every call through one local outcome.
         let local_outcome_aliases = if signature.has_panic_report_context() {
@@ -458,8 +498,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             checked_call_operations,
             forwarded_reports,
             resident_report,
-            returned_results: super::forwarding::returned_results(unit),
+            returned_results: super::forwarding::returned_results(unit, &placed_values),
+            placed_values,
             call_result: None,
+            passed_arguments: Vec::new(),
             local_call_outcome: None,
             local_outcome_aliases,
             unobservable_shields,
@@ -553,7 +595,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             forwarded_reports: super::forwarding::ForwardedReports::default(),
             resident_report: None,
             returned_results: super::forwarding::ReturnedResults::default(),
+            placed_values: super::forwarding::PlacedValues::default(),
             call_result: None,
+            passed_arguments: Vec::new(),
             local_call_outcome: None,
             local_outcome_aliases: BTreeSet::new(),
             unobservable_shields: BTreeSet::new(),
@@ -583,9 +627,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(crate) fn translate(mut self) -> Result<(), CodegenFailure> {
-        self.create_block_parameters()?;
         self.create_storages()?;
         self.bind_parameters()?;
+        self.create_block_parameters()?;
         self.translate_frame_dispatch()?;
 
         for (id, block) in self.unit.blocks_with_ids() {

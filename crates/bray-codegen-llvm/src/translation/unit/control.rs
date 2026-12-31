@@ -1,6 +1,7 @@
 use super::super::panic::build_failure_branch;
 use super::core::UnitTranslator;
 use super::merge::{SharedExit, is_aggregate};
+use super::packed::PlacePointer;
 use super::support::{int_value, integer_constant, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirTerminatorKind, MirValueOrigin};
@@ -525,11 +526,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .and_then(pointer_value)
                     .expect("checked MIR control translation requires an established mapping or value");
 
-                let source_type = self.operand_type(value);
-                let value = self.operand(value)?;
-                let value = self.convert(value, source_type, *pointee)?;
+                if !self.store_absent_operand(PlacePointer::aligned(destination), value, *pointee)? {
+                    let source_type = self.operand_type(value);
+                    let value = self.operand(value)?;
+                    let value = self.convert(value, source_type, *pointee)?;
 
-                self.store_value(destination, value, *pointee)?;
+                    self.store_value(destination, value, *pointee)?;
+                }
+
                 self.return_without_value()?;
             }
         }

@@ -322,7 +322,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let semantic = self.unit.value(*parameter).expect("block parameter has its checked type").ty();
 
                 if self.types.is_address_value(semantic)? {
-                    let storage = match self.returned_value_storage(*parameter) {
+                    let storage = match self.value_destination(*parameter) {
                         Some(storage) => storage,
                         None => {
                             let mapped = self.types.map(semantic)?;

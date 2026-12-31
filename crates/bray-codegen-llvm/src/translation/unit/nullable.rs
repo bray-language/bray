@@ -1,8 +1,9 @@
 use bray_codegen::{CodegenBitPattern, CodegenFailure, CodegenTypeKind};
-use bray_symbols::TypeId;
+use bray_ir::{MirImmediateValue, MirOperand};
+use bray_symbols::{ConstantValueKind, TypeId};
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
-use inkwell::values::{BasicValueEnum, IntValue};
+use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use crate::optimization::optimizes_for_speed;
 
@@ -170,35 +171,91 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(value.into())
     }
 
-    /// Builds an absent nullable value. Every byte that doesn't say so is zero.
+    /// Builds an absent nullable value. A value with parts leaves the bytes of its element unwritten.
     pub(super) fn construct_nullable_absent(&mut self, ty: TypeId) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let zeroed = self.zeroed_value(ty, "nullable.absent")?;
+        if self.types.is_address_value(ty)? {
+            let storage = self.unwritten_value(ty, "nullable.absent")?;
 
-        let CodegenTypeKind::Nullable { absent, .. } = *self.nullable_kind(ty) else {
-            return Ok(zeroed);
-        };
+            self.store_nullable_absent(storage, ty)?;
+
+            return Ok(storage.into());
+        }
+
+        let mapped = self.types.map(ty)?;
+        let zero = mapped.const_zero();
 
         // The null pointer is zero as well.
-        if absent.value() == 0 {
-            return Ok(zeroed);
-        }
-
-        let BasicTypeEnum::IntType(scalar) = self.pattern_type(absent) else {
-            panic!("a pointer has no other unused bit pattern than null");
+        let CodegenTypeKind::Nullable { absent, .. } = *self.nullable_kind(ty) else {
+            return Ok(zero);
         };
 
-        let state = scalar.const_int(absent.value(), false);
-
-        if self.types.map(ty)? == scalar.into() {
-            return Ok(state.into());
+        if absent.value() == 0 {
+            return Ok(zero);
         }
 
-        let storage = self.value_storage(zeroed, ty)?;
-        let destination = self.representation_offset_pointer(storage, absent.offset_bytes())?;
+        if let BasicTypeEnum::IntType(scalar) = mapped
+            && self.pattern_type(absent) == mapped
+        {
+            return Ok(scalar.const_int(absent.value(), false).into());
+        }
 
-        llvm(self.builder.build_store(destination, state))?;
+        let storage = self.value_storage(zero, ty)?;
+
+        self.store_nullable_absent(storage, ty)?;
 
         self.place_value(storage, ty, "nullable.absent")
+    }
+
+    /// Writes an absent value to the storage of a nullable value with parts. Nothing reads the element of such a value.
+    fn store_nullable_absent(&mut self, destination: PointerValue<'context>, ty: TypeId) -> Result<(), CodegenFailure> {
+        if let CodegenTypeKind::Nullable { absent, .. } = *self.nullable_kind(ty) {
+            let state = match self.pattern_type(absent) {
+                BasicTypeEnum::IntType(scalar) => scalar.const_int(absent.value(), false).into(),
+                pointer => pointer.const_zero(),
+            };
+
+            let destination = self.representation_offset_pointer(destination, absent.offset_bytes())?;
+
+            llvm(self.builder.build_store(destination, state))?;
+
+            return Ok(());
+        }
+
+        let fields = self.aggregate_fields(ty);
+        let absent = self.types.map(fields[0].ty())?.const_zero();
+
+        self.store_aggregate_field(destination, &fields, 0, absent)
+    }
+
+    /// Stores an operand that is an absent value with parts, without a copy of all its bytes. Returns whether it did.
+    pub(super) fn store_absent_operand(
+        &mut self,
+        destination: PlacePointer<'context>,
+        operand: &MirOperand,
+        ty: TypeId,
+    ) -> Result<bool, CodegenFailure> {
+        let stores = !destination.packed
+            && self.operand_type(operand) == ty
+            && self.is_nullable_absent(operand)
+            && self.types.is_address_value(ty)?;
+
+        if stores {
+            self.store_nullable_absent(destination.pointer, ty)?;
+        }
+
+        Ok(stores)
+    }
+
+    fn is_nullable_absent(&self, operand: &MirOperand) -> bool {
+        let mappings = self.request.mappings();
+
+        let constant = match operand {
+            MirOperand::Immediate { value, .. } => return *value == MirImmediateValue::NullableAbsent,
+            MirOperand::Constant { value, ty } => mappings.constant_with_representation(*value, *ty),
+            _ => None,
+        };
+
+        constant.is_some_and(|constant| matches!(constant.data().kind(), ConstantValueKind::NullableAbsent))
     }
 
     /// Compares two nullable values, whose elements are only comparable when both are present.
