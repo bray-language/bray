@@ -305,6 +305,37 @@ fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
 }
 
 #[test]
+fn a_function_type_that_differs_only_in_its_clauses_is_explained() {
+    for (clauses, expected) in [
+        ("writes(value)", "writes()"),
+        ("requires(value.count > 5)", ""),
+        ("", "ensures(value.count > 5)"),
+    ] {
+        for (declaration, value) in [
+            (
+                format!("func change(pos value: &mut Holder) {clauses} {{}}"),
+                "change".to_owned(),
+            ),
+            (String::new(), format!("lambda(pos value: &mut Holder) {clauses} {{}}")),
+        ] {
+            let compilation = compilation(&format!(
+                "{DECLARATIONS}{declaration} func check() {{ let own: func(pos value: &mut Holder) {expected} = {value}; }}"
+            ));
+
+            let mismatch = compilation
+                .check_diagnostics()
+                .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+                .next()
+                .unwrap_or_else(|| panic!("{value} breaks {expected}: {:#?}", compilation.check_diagnostics()));
+
+            let notes = mismatch.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+            assert_eq!(notes, [DiagnosticNoteKind::KeepCallableTypeClauses], "{value}, {expected}");
+        }
+    }
+}
+
+#[test]
 fn a_question_mark_inside_a_box_or_a_borrow_does_not_make_the_whole_type_nullable() {
     for (ty, suggestion) in [
         ("box usize?", "(box usize)?"),

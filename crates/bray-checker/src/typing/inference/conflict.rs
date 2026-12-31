@@ -16,7 +16,7 @@ use crate::diagnostic::{block_span, borrow_note, expression_snippet, expression_
 use crate::representation::{representation_type, type_representation};
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, built_in_conversion_plan_for_context,
-    callable_contract_conversion_is_valid, conversion_hides_end, declaration_path,
+    callable_contract_conversion_is_valid, callable_contract_note, declaration_path,
 };
 
 use super::check::diagnostic_type;
@@ -138,11 +138,8 @@ where
             .with_arg(DiagnosticArg::expected_type(diagnostic_type(request, conflict.expected)?))
             .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
 
-        // The two types can read the same, because a message doesn't show the promises of a callable type.
-        if callable_contract_conversion_is_valid(request.context(), conflict.value.ty, conflict.expected)? {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ConvertCallableContract));
-        } else if conversion_hides_end(request.context(), conflict.value.ty, conflict.expected) {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
+        if let Some(note) = callable_contract_note(request.context(), conflict.value.ty, conflict.expected)? {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
         } else if is_text(request, conflict.expected) && request.context().is_template(conflict.value.ty)? {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::MakeStringOfTemplate));
         } else if let TypeSite::Expression(value) = conflict.value.site

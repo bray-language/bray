@@ -116,8 +116,8 @@ pub use typing::selection::{
     IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate, OperationCandidateState,
     OperationSelectionRequest, ReceiverCapability, SelectionFailure, built_in_conversion_plan,
     built_in_conversion_plan_for_context, built_in_operator_supported, callable_contract_conversion_is_valid,
-    compiler_known_operation_role, composite_conversion_children, construction_input_expectations,
-    conversion_hides_end, integer_input_limits, integer_operator_requirements, is_built_in_conversion,
+    callable_contract_note, compiler_known_operation_role, composite_conversion_children,
+    construction_input_expectations, integer_input_limits, integer_operator_requirements, is_built_in_conversion,
 };
 pub(crate) use unit::CheckerUnitRoot;
 pub use unit::CheckerUnitView;
