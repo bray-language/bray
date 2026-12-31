@@ -30,3 +30,21 @@ internal func slice_end(pos end: usize?, length: usize) -> usize
         case none { yield length; }
     };
 }
+
+/// Passes up to `count` elements of an iterator one by one. Returns how many it passed, and stops at the first `none`.
+/// `Iterator.advance` does this for an iterator that has no implementation of it.
+internal func advance_each<I>(pos cursor: &mut I, pos count: usize) -> usize
+    with(I: Iterator, disposable<I(Iterator).Element>())
+{
+    for passed in 0..count
+    {
+        let item: I(Iterator).Element? = cursor(Iterator).next();
+
+        if item.is_absent()
+        {
+            return passed;
+        }
+    }
+
+    return count;
+}

@@ -53,23 +53,7 @@ impl IterationLowerer<'_> {
         let (next, available) = self.range_position(block, cursor)?;
 
         let [_, end] = self.range_bounds(cursor, next.ty());
-
-        let representation = self
-            .symbols
-            .type_representation(self.values, next.ty())
-            .and_then(|representation| representation.integer_representation())
-            .expect("the bounds of a range are integers");
-
-        let width = match representation {
-            IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits) => bits,
-            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => pointer_width,
-        };
-
-        // Each bound, their difference and the maximum of `usize` fit one bit wider than the wider type, signed.
-        let wide = self.values.intern_type(TypeData::ExactInteger {
-            bits: NonZeroU16::new(width.max(pointer_width) + 1).expect("a wide integer has bits"),
-            signed: true,
-        })?;
+        let wide = self.wide_integer(next.ty())?;
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
@@ -96,20 +80,7 @@ impl IterationLowerer<'_> {
         self.builder
             .set_terminator(empty, source.clone(), MirTerminatorKind::Goto(MirEdge::new(join, [none_left])));
 
-        let start = self.push_typed_value_operation(counted, source.clone(), truncate(MirOperand::Copy(next)), wide)?;
-        let end = self.push_typed_value_operation(counted, source.clone(), truncate(MirOperand::Copy(end)), wide)?;
-
-        let count = self.push_typed_value_operation(
-            counted,
-            source.clone(),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Subtract,
-                left: end,
-                right: start,
-            },
-            wide,
-        )?;
-
+        let [_, count] = self.wide_range(counted, [next, end], wide)?;
         let maximum = crate::operand::integer_constant(self.values, wide, u64::MAX >> (64 - pointer_width))?;
 
         let is_counted = self.push_typed_value_operation(
@@ -146,6 +117,92 @@ impl IterationLowerer<'_> {
             .set_terminator(fits, source, MirTerminatorKind::Goto(MirEdge::new(join, [present])));
 
         Ok((join, MirOperand::Value(output)))
+    }
+
+    /// Passes up to `count` items of a range. Returns how many it passed.
+    pub(super) fn range_advance(
+        &mut self,
+        block: MirBlockId,
+        cursor: &MirPlace,
+        count: MirOperand,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let source = self.source.clone();
+        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
+
+        let (next, available) = self.range_position(block, cursor)?;
+
+        let [_, end] = self.range_bounds(cursor, next.ty());
+        let wide = self.wide_integer(next.ty())?;
+
+        let passing = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
+        let passed = self.builder.push_block_parameter(join, source.clone(), integer)?;
+
+        let zero = crate::operand::integer_constant(self.values, integer, 0)?;
+
+        self.builder.set_terminator(
+            block,
+            source.clone(),
+            MirTerminatorKind::Branch {
+                condition: available,
+                then_edge: MirEdge::new(passing, []),
+                else_edge: MirEdge::new(join, [zero]),
+            },
+        );
+
+        let [start, left] = self.wide_range(passing, [next.clone(), end], wide)?;
+        let count = self.push_typed_value_operation(passing, source.clone(), truncate(count), wide)?;
+        let (passing, count) = self.smaller(passing, [count, left], wide)?;
+
+        let position = self.binary(passing, MirBinaryOperator::Add, [start, count.clone()], wide)?;
+        let position = self.push_typed_value_operation(passing, source.clone(), truncate(position), next.ty())?;
+
+        self.move_to(passing, &next, position)?;
+
+        let count = self.push_typed_value_operation(passing, source.clone(), truncate(count), integer)?;
+
+        self.builder
+            .set_terminator(passing, source, MirTerminatorKind::Goto(MirEdge::new(join, [count])));
+
+        Ok((join, MirOperand::Value(passed)))
+    }
+
+    /// Returns an integer type that has each bound of a range, their difference and each value of `usize`.
+    fn wide_integer(&self, bound: TypeId) -> Result<TypeId, LoweringError> {
+        let pointer_width = self.builder.target().machine().pointer_width_bits().get();
+
+        let representation = self
+            .symbols
+            .type_representation(self.values, bound)
+            .and_then(|representation| representation.integer_representation())
+            .expect("the bounds of a range are integers");
+
+        let width = match representation {
+            IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits) => bits,
+            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => pointer_width,
+        };
+
+        Ok(self.values.intern_type(TypeData::ExactInteger {
+            bits: NonZeroU16::new(width.max(pointer_width) + 1).expect("a wide integer has bits"),
+            signed: true,
+        })?)
+    }
+
+    /// Returns the start of a range and how far its end is from there, as wide integers.
+    fn wide_range(
+        &mut self,
+        block: MirBlockId,
+        bounds: [MirPlace; 2],
+        wide: TypeId,
+    ) -> Result<[MirOperand; 2], LoweringError> {
+        let [start, end] = bounds.map(|bound| {
+            self.push_typed_value_operation(block, self.source.clone(), truncate(MirOperand::Copy(bound)), wide)
+        });
+
+        let start = start?;
+        let distance = self.binary(block, MirBinaryOperator::Subtract, [end?, start.clone()], wide)?;
+
+        Ok([start, distance])
     }
 
     /// Returns the places of the start and the end of a range.

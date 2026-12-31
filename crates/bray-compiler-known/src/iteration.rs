@@ -16,5 +16,7 @@ define_catalog_enum! {
         IteratorElement => "IteratorElement",
         /// The `Iterator.next` callable.
         IteratorNext => "IteratorNext",
+        /// The `Iterator.advance` callable.
+        IteratorAdvance => "IteratorAdvance",
     }
 }

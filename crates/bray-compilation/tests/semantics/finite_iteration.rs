@@ -105,6 +105,78 @@ fn a_finite_cursor_is_compared_after_its_last_change() {
 }
 
 #[test]
+fn a_finite_cursor_passes_elements_only_towards_its_end() {
+    for (advance, valid) in [
+        ("return 0;", true),
+        ("if count == 0 || self.left == 0 { return 0; } self.left -= 1; return 1;", true),
+        (
+            "let passed: usize = if count < self.left { yield count; } else { yield self.left; };
+             self.left -= passed; return passed;",
+            true,
+        ),
+        ("if count > self.left { return 0; } self.left -= count; return count;", true),
+        ("let passed: usize = count; if passed > self.left { return 0; } self.left -= passed; return passed;", true),
+        ("let before: usize = self.left; if count == 0 || count > before { return 0; } self.left = before - count; return count;", true),
+        ("return count;", false),
+        ("self.left = 7; return 0;", false),
+        ("self.left += 1; return 1;", false),
+    ] {
+        let source = countdown(
+            "self.left -= 1; return true;",
+            "impl CountdownFinite = Countdown(FiniteIterator) {}",
+        )
+        .replace(
+            "mut func next()",
+            &format!("mut func advance(count: usize) -> usize with(disposable<Element>()) executes(total) {{ {advance} }}
+
+            mut func next()"),
+        )
+        .replace("u32", "usize");
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            advance,
+        );
+    }
+}
+
+#[test]
+fn passing_elements_brings_a_loop_closer_to_its_end() {
+    for (condition, valid) in [
+        ("cursor.advance(count = 2) == 2", true),
+        ("cursor.advance(count = 2) < 2", false),
+    ] {
+        let source = countdown(
+            "self.left -= 1; return true;",
+            &format!(
+                "impl CountdownFinite = Countdown(FiniteIterator) {{}}
+
+                func drain(pos cursor: &mut Countdown) executes(total) {{ while {condition} {{}} }}"
+            ),
+        )
+        .replace(
+            "mut func next()",
+            "mut func advance(count: usize) -> usize with(disposable<Element>()) executes(total)
+            {
+                if count == 0 || self.left == 0 { return 0; }
+
+                self.left -= 1;
+
+                return 1;
+            }
+
+            mut func next()",
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_eq!(diagnostics.has_errors(), !valid, "{condition}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn a_cursor_ends_when_its_index_approaches_its_count() {
     for (step, valid) in [
         (

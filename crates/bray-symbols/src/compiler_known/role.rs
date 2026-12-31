@@ -38,6 +38,7 @@ pub struct CompilerKnownIterationProtocol {
     iterator_trait: TraitSymbolId,
     iterator_element: TraitTypeMemberSymbolId,
     iterator_next: TraitCallableMemberSymbolId,
+    iterator_advance: TraitCallableMemberSymbolId,
 }
 
 /// Exact compiler-known declarations defining the `Result` union representation.
@@ -219,7 +220,12 @@ impl CompilerKnownIterationProtocol {
         self.iterator_next
     }
 
-    pub(super) fn symbols(self) -> [AnySymbolId; 7] {
+    /// Returns the `Iterator.advance` callable.
+    pub const fn iterator_advance(self) -> TraitCallableMemberSymbolId {
+        self.iterator_advance
+    }
+
+    pub(super) fn symbols(self) -> [AnySymbolId; 8] {
         [
             self.iterable_trait.into(),
             self.iterable_element.into(),
@@ -228,6 +234,7 @@ impl CompilerKnownIterationProtocol {
             self.iterator_trait.into(),
             self.iterator_element.into(),
             self.iterator_next.into(),
+            self.iterator_advance.into(),
         ]
     }
 }
@@ -469,6 +476,7 @@ fn build_iteration_protocol(declarations: &CatalogSymbols) -> Option<CompilerKno
         iterator_trait: role!(IteratorTrait),
         iterator_element: role!(IteratorElement),
         iterator_next: role!(IteratorNext),
+        iterator_advance: role!(IteratorAdvance),
     })
 }
 

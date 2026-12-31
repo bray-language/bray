@@ -98,6 +98,13 @@ scope Ambient at ambient {
         surface { mut func next() -> T? borrows() {} }
     }
 
+    declaration RangeIteratorAdvance {
+        owner RangeIteratorImplementation;
+        implementation RangeAdvance;
+
+        surface { mut func advance(count: usize) -> usize with(disposable<Element>()) {} }
+    }
+
     declaration RangeFiniteIteratorImplementation {
         surface { impl RangeFiniteIterator = Range<T>(FiniteIterator) with(T: RangeElement) {} }
     }

@@ -2,8 +2,8 @@ use bray_checker::CheckerRequestContext;
 use bray_compiler_known::{ImplementationHook, RecognizedStandardLibraryDeclarationKey};
 use bray_ir::MirStandardLibraryHelper;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId, GenericOwnerId,
-    GenericSubstitutionData, PackageIdentity,
+    CallableDefinitionId, CallableInstanceData, ConstraintReference, ExactSymbolId, FunctionSymbolId, GenericArgument,
+    GenericOwnerId, GenericSubstitutionData, ImplementationInstanceId, PackageIdentity, SatisfiedConstraint,
 };
 
 use super::super::super::{CodegenPreparationError, Compilation};
@@ -35,12 +35,15 @@ impl Compilation {
     }
 
     /// Returns the function that runs when a body calls `callable`. A body that waits for a task in place needs no call.
-    /// Every other call of a task operation runs the function of the standard library that waits for the task.
+    /// Every other call of a task operation runs the function of the standard library that waits for the task. An
+    /// iterator that says nothing about passing elements runs the function that passes them one by one. `implementation`
+    /// is the one that takes the body from its trait.
     pub(in crate::compilation::product) fn called_function(
         &self,
         callable: CallableInstanceData,
+        implementation: Option<ImplementationInstanceId>,
         cancellation: &CancellationToken,
-    ) -> Result<CallableInstanceData, CodegenPreparationError> {
+    ) -> Result<(CallableInstanceData, Option<ImplementationInstanceId>), CodegenPreparationError> {
         let hook = self
             .checker_context(cancellation)?
             .implementation_hook(callable.definition().symbol())
@@ -49,7 +52,8 @@ impl Compilation {
         let key = match hook.map(|hook| hook.hook()) {
             Some(ImplementationHook::TaskJoin) => "StandardTaskJoin",
             Some(ImplementationHook::TaskCancel) => "StandardTaskCancel",
-            _ => return Ok(callable),
+            Some(ImplementationHook::IteratorAdvance) => "StandardAdvanceEach",
+            _ => return Ok((callable, implementation)),
         };
 
         let values = self.semantic_value_store()?;
@@ -64,23 +68,37 @@ impl Compilation {
         }
         .map_err(binding_query_error)?;
 
-        let completion = values
-            .generic_substitution_data(callable.substitution())
-            .bindings()
-            .iter()
-            .map(|binding| binding.argument())
-            .collect::<Vec<_>>();
-
         let owner = GenericOwnerId::try_new(definition.symbol()).expect("a function can have generic parameters");
 
-        let substitution = GenericSubstitutionData::try_new(owner, parameters, completion)
-            .expect("the function takes the completion type of the task");
+        let (arguments, choices) = match implementation {
+            Some(implementation) => {
+                let trait_self = self.trait_self(None, implementation, cancellation)?;
+                let trait_self = values.generic_substitution_data(trait_self);
+                let (_, iterator) = trait_self.contextual_self().expect("the implementation of a trait has a `Self`");
+
+                // The first constraint of the function says that its cursor is an iterator.
+                let choice = trait_self
+                    .choice(&ConstraintReference::of_trait_self(trait_self.owner()))
+                    .map(|choice| SatisfiedConstraint::new(ConstraintReference::new(owner, 0), choice.clone()));
+
+                (vec![GenericArgument::Type(iterator)], choice)
+            }
+            None => {
+                let completion = values.generic_substitution_data(callable.substitution());
+
+                (completion.bindings().iter().map(|binding| binding.argument()).collect(), None)
+            }
+        };
+
+        let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
+            .expect("the function takes the completion type of the task or the type of the iterator")
+            .with_choices(choices);
 
         let substitution = values
             .intern_generic_substitution(substitution)
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        Ok(CallableInstanceData::new(definition, substitution))
+        Ok((CallableInstanceData::new(definition, substitution), None))
     }
 
     /// Returns the functions of this library that the generated code of any product can call.

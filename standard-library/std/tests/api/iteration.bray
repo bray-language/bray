@@ -1,0 +1,269 @@
+module bray.standard_library_tests.iteration;
+
+using core.atomic;
+using std.collection;
+using std.iteration;
+
+/// The events of a run, as the digits of a number. The last event is the last digit.
+struct Events
+{
+    digits: core.atomic.Atomic<u64>;
+
+    func add(pos event: u64)
+    {
+        let before: u64 = core.atomic.load<u64, 1>(&self.digits);
+
+        _ = core.atomic.fetch_add<u64, 3>(&self.digits, before * 9 + event);
+    }
+
+    func read() -> u64
+    {
+        return core.atomic.load<u64, 1>(&self.digits);
+    }
+}
+
+/// An element that says when it ends.
+struct Ended
+{
+    events: &Events;
+
+    destruct()
+    {
+        self.events.add(2);
+    }
+}
+
+/// Gives a number of elements and says when it is asked for one. It has no `advance` of its own.
+struct Source
+{
+    events: &Events;
+    mut left: usize;
+}
+
+impl Source(Iterator)
+{
+    type Element = Ended;
+
+    mut func next() -> Ended?
+        borrows(self.events)
+    {
+        self.events.add(1);
+
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        return Ended
+        {
+            events = self.events
+        };
+    }
+}
+
+/// Gives numbers without an end, each with how many elements it passed in one step before.
+struct Passing
+{
+    mut next_value: usize;
+    mut passed: usize;
+}
+
+impl Passing(Iterator)
+{
+    type Element = (usize, usize);
+
+    mut func next() -> (usize, usize)?
+    {
+        self.next_value += 1;
+
+        return (self.next_value - 1, self.passed);
+    }
+
+    mut func advance(count: usize) -> usize
+        with(disposable<Element>())
+    {
+        self.next_value += count;
+        self.passed += count;
+
+        return count;
+    }
+}
+
+func no_events() -> Events
+{
+    return
+    {
+        digits = core.atomic.initialize<u64>(0)
+    };
+}
+
+@test
+func an_iterator_passes_elements_one_by_one_by_default()
+{
+    let events: Events = no_events();
+
+    let mut source = Source
+    {
+        events = &events,
+        left = 3
+    };
+
+    assert(source.advance(count = 0) == 0);
+    assert(events.read() == 0);
+
+    assert(source.advance(count = 2) == 2);
+    assert(events.read() == 1212, "each element ends before the next one comes");
+
+    assert(source.advance(count = 5) == 1);
+    assert(events.read() == 1212121, "the iterator is asked once more at its end");
+}
+
+@test
+func skipping_uses_the_way_in_which_an_iterator_passes_elements()
+{
+    let mut skipped = Passing
+    {
+        next_value = 10,
+        passed = 0
+    }
+    .skip(count = 5);
+
+    assert(skipped.next() == (15, 5));
+    assert(skipped.next() == (16, 5));
+
+    let mut cursor = Passing
+    {
+        next_value = 10,
+        passed = 0
+    };
+
+    assert(cursor.nth(index = 3) == (13, 3));
+}
+
+@test
+func slices_pass_elements_up_to_their_end()
+{
+    let values: [i32; 5] = [1, 2, 3, 4, 5];
+    let mut cursor = (&values).iterate();
+
+    assert(cursor.advance(count = 2) == 2);
+    assert(cursor.next() == &3);
+    assert(cursor.advance(count = usize.MAX) == 2);
+    assert(cursor.next().is_absent());
+    assert(cursor.advance(count = 1) == 0);
+
+    let empty = std.collection.List<i32>();
+
+    assert((&empty).iterate().advance(count = 3) == 0);
+}
+
+@test
+func a_mutable_cursor_changes_the_elements_after_the_passed_ones()
+{
+    let mut values = std.collection.List<i32>.from([1, 2, 3, 4]);
+
+    for value in (&mut values).iterate().skip(count = 2)
+    {
+        value.* += 10;
+    }
+
+    assert(values == std.collection.List<i32>.from([1, 2, 13, 14]));
+}
+
+@test
+func a_consuming_cursor_ends_the_elements_that_it_passes()
+{
+    let events: Events = no_events();
+
+    let mut cursor = [
+        Ended
+        {
+            events = &events
+        },
+        Ended
+        {
+            events = &events
+        },
+        Ended
+        {
+            events = &events
+        },
+    ].iterate();
+
+    assert(cursor.advance(count = 2) == 2);
+    assert(events.read() == 22);
+
+    if let ?last = cursor.next()
+    {
+        assert(last.events.read() == 22);
+    }
+
+    assert(events.read() == 222);
+    assert(cursor.advance(count = 2) == 0);
+}
+
+@test
+func ranges_pass_numbers_up_to_their_end()
+{
+    let mut bytes = i8.MIN..i8.MAX;
+
+    assert(bytes.advance(count = 200) == 200);
+    assert(bytes.next() == 72);
+    assert(bytes.advance(count = 200) == 54);
+    assert(bytes.next().is_absent());
+
+    let mut wide = i128.MIN..i128.MAX;
+
+    assert(wide.advance(count = usize.MAX) == usize.MAX);
+    assert(wide.next() == i128.MIN + usize.MAX as i128);
+
+    let mut long = u64.MIN..u64.MAX;
+
+    assert(long.advance(count = 7) == 7);
+    assert(long.advance(count = usize.MAX) == usize.MAX - 7);
+    assert(long.next().is_absent());
+
+    let mut empty = 5..3;
+
+    assert(empty.advance(count = 1) == 0);
+    assert(empty == (5..3), "an empty range stays as it is");
+}
+
+@test
+func adapters_pass_elements_of_their_source()
+{
+    let values: [usize; 6] = [0, 1, 2, 3, 4, 5];
+
+    let mut taken = (&values).iterate().take(count = 4);
+
+    assert(taken.advance(count = 3) == 3);
+    assert(taken.next() == &3);
+    assert(taken.advance(count = 1) == 0);
+    assert(taken.next().is_absent());
+
+    let mut skipped = (&values).iterate().skip(count = 2);
+
+    assert(skipped.advance(count = 1) == 1);
+    assert(skipped.next() == &3);
+    assert(skipped.advance(count = 5) == 2);
+
+    let mut beyond = (&values).iterate().skip(count = 7);
+
+    assert(beyond.advance(count = 1) == 0);
+
+    let mut counted = (&values).iterate().enumerate();
+
+    assert(counted.advance(count = 2) == 2);
+
+    match counted.next()
+    {
+        case ?(index, value)
+        {
+            assert(index == 2);
+            assert(value.* == 2);
+        }
+        case none { panic("the source has more elements"); }
+    }
+}

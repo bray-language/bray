@@ -52,6 +52,13 @@ scope Ambient at ambient {
         surface { const mut func next() -> (&T)? borrows(self) executes(confined, total) {} }
     }
 
+    declaration SequenceSharedCursorIteratorAdvance {
+        owner SequenceSharedCursorIteratorImplementation;
+        implementation SequenceAdvance;
+
+        surface { mut func advance(count: usize) -> usize with(disposable<Element>()) executes(confined, total) {} }
+    }
+
     declaration SequenceSharedCursorFiniteImplementation {
         surface { impl SequenceSharedCursorFinite = SequenceSharedCursor<T>(FiniteIterator) {} }
     }
@@ -94,6 +101,13 @@ scope Ambient at ambient {
         implementation SequenceNext;
 
         surface { const mut func next() -> (&mut T)? borrows(&mut self) executes(confined, total) {} }
+    }
+
+    declaration SequenceMutableCursorIteratorAdvance {
+        owner SequenceMutableCursorIteratorImplementation;
+        implementation SequenceAdvance;
+
+        surface { mut func advance(count: usize) -> usize with(disposable<Element>()) executes(confined, total) {} }
     }
 
     declaration SequenceMutableCursorFiniteImplementation {

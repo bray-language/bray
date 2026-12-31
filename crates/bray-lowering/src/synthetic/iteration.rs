@@ -28,16 +28,21 @@ pub(crate) struct IterationStep {
 }
 
 impl IterationLowerer<'_> {
-    /// Lowers a built-in operation that makes a cursor from `input`, or that advances or counts the cursor that `input`
-    /// borrows. Returns where the operation ends and its result.
+    /// Lowers a built-in operation that makes a cursor from its first input, or that advances or counts the cursor that
+    /// this input borrows. Returns where the operation ends and its result.
     pub(super) fn cursor_operation(
         &mut self,
         block: MirBlockId,
-        input: MirPlace,
+        inputs: Vec<MirPlace>,
         hook: ImplementationHook,
         result: TypeId,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let values = self.values;
+
+        let mut inputs = inputs.into_iter();
+        let input = inputs.next().expect("a cursor operation has a receiver");
+
+        let mut count = || MirOperand::Copy(inputs.next().expect("passing elements needs their number"));
 
         let cursor = || {
             let TypeData::Borrow { target, .. } = *values.type_data(input.ty()) else {
@@ -53,6 +58,7 @@ impl IterationLowerer<'_> {
             }
             ImplementationHook::IteratorIterate => Ok((block, MirOperand::Move(input))),
             ImplementationHook::RangeNext => self.range_next(block, &cursor(), result),
+            ImplementationHook::RangeAdvance => self.range_advance(block, &cursor(), count()),
             ImplementationHook::RangeRemaining => self.range_remaining(block, &cursor(), result),
             ImplementationHook::UnknownRemaining => {
                 Ok((block, Self::immediate_operand(result, MirImmediateValue::NullableAbsent)))
@@ -73,6 +79,7 @@ impl IterationLowerer<'_> {
             }
             ImplementationHook::SequenceIterate => Ok((block, self.sequence_cursor(block, input, result)?)),
             ImplementationHook::SequenceNext => self.sequence_next(block, &cursor(), result),
+            ImplementationHook::SequenceAdvance => self.sequence_advance(block, &cursor(), count()),
             ImplementationHook::SequenceRemaining => Ok((block, self.sequence_remaining(block, &cursor(), result)?)),
             ImplementationHook::ArrayMoveIterate => self.array_cursor(block, &input, result),
             ImplementationHook::ArrayMoveNext => self.array_next(block, &cursor(), result),
@@ -297,31 +304,86 @@ impl IterationLowerer<'_> {
 
     /// Adds one to the position of a cursor.
     pub(super) fn advance(&mut self, block: MirBlockId, index: &MirPlace) -> Result<(), LoweringError> {
-        let source = self.source.clone();
+        let one = crate::operand::integer_constant(self.values, index.ty(), 1)?;
 
-        let next = self.push_typed_value_operation(
+        self.move_by(block, index, one)
+    }
+
+    /// Adds a number to the position of a cursor. The sum fits its type.
+    pub(super) fn move_by(
+        &mut self,
+        block: MirBlockId,
+        index: &MirPlace,
+        count: MirOperand,
+    ) -> Result<(), LoweringError> {
+        let next = self.binary(
             block,
-            source.clone(),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Add,
-                left: MirOperand::Copy(index.clone()),
-                right: crate::operand::integer_constant(self.values, index.ty(), 1)?,
-            },
+            MirBinaryOperator::Add,
+            [MirOperand::Copy(index.clone()), count],
             index.ty(),
         )?;
 
+        self.move_to(block, index, next)
+    }
+
+    /// Changes the position of a cursor.
+    pub(super) fn move_to(
+        &mut self,
+        block: MirBlockId,
+        index: &MirPlace,
+        value: MirOperand,
+    ) -> Result<(), LoweringError> {
         self.builder.push_operation(
             block,
-            source,
+            self.source.clone(),
             MirOperationKind::Store {
                 kind: MirStoreKind::Assign,
                 destination: index.clone(),
-                value: next,
+                value,
             },
             None,
         )?;
 
         Ok(())
+    }
+
+    pub(super) fn binary(
+        &mut self,
+        block: MirBlockId,
+        operator: MirBinaryOperator,
+        [left, right]: [MirOperand; 2],
+        ty: TypeId,
+    ) -> Result<MirOperand, LoweringError> {
+        self.push_typed_value_operation(
+            block,
+            self.source.clone(),
+            MirOperationKind::Binary { operator, left, right },
+            ty,
+        )
+    }
+
+    /// Ends a block by choosing the smaller one of two numbers of type `ty`. Returns the block that goes on with it.
+    pub(super) fn smaller(
+        &mut self,
+        block: MirBlockId,
+        numbers: [MirOperand; 2],
+        ty: TypeId,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+        let condition = self.binary(block, MirBinaryOperator::LessThan, numbers.clone(), boolean)?;
+
+        let next = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary)?;
+        let chosen = self.builder.push_block_parameter(next, self.source.clone(), ty)?;
+
+        let [then_edge, else_edge] = numbers.map(|number| MirEdge::new(next, [number]));
+
+        self.builder.set_terminator(
+            block,
+            self.source.clone(),
+            MirTerminatorKind::Branch { condition, then_edge, else_edge },
+        );
+
+        Ok((next, MirOperand::Value(chosen)))
     }
 
     pub(super) fn representation_type(&self, role: RepresentationRole) -> Result<TypeId, LoweringError> {
@@ -363,10 +425,6 @@ pub fn lower_iteration_callable(
     target: &bray_ir::MirTargetContract,
 ) -> Result<bray_ir::MirUnit, crate::SyntheticLoweringError> {
     let lower = || -> Result<bray_ir::MirUnit, LoweringError> {
-        let [parameter] = parameters else {
-            panic!("an iteration operation has its receiver as its only input");
-        };
-
         let source = bray_ir::MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
         let mut builder = bray_ir::MirUnitBuilder::for_compiler_provided_callable(
@@ -378,9 +436,13 @@ pub fn lower_iteration_callable(
 
         let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
 
-        let storage = builder.push_storage(source.clone(), bray_ir::MirStorageKind::Parameter(0), *parameter)?;
+        let mut inputs = Vec::new();
 
-        let input = MirPlace::new(storage, [], *parameter);
+        for (position, ty) in (0..).zip(parameters) {
+            let storage = builder.push_storage(source.clone(), bray_ir::MirStorageKind::Parameter(position), *ty)?;
+
+            inputs.push(MirPlace::new(storage, [], *ty));
+        }
 
         let mut lowering = IterationLowerer {
             values,
@@ -389,7 +451,7 @@ pub fn lower_iteration_callable(
             source: source.clone(),
         };
 
-        let (completed, value) = lowering.cursor_operation(entry, input, hook, result)?;
+        let (completed, value) = lowering.cursor_operation(entry, inputs, hook, result)?;
 
         builder.set_terminator(completed, source, MirTerminatorKind::Return { value: Some(value) });
 

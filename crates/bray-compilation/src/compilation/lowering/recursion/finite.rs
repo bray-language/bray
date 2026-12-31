@@ -116,8 +116,8 @@ impl Compilation {
 
         let mut keys = Vec::new();
 
-        for member in [protocol.iterator_next()] {
-            // A built-in function ends by its own definition, so only a declared one has a body here.
+        for member in [protocol.iterator_next(), protocol.iterator_advance()] {
+            // A built-in function ends by its own definition, and the default of `advance` only calls `next`.
             let key = match selected_callable(&binding_context, fulfillments.callables, member)? {
                 Some(function) => self.declared_unit_key(function.into(), BoundUnitKind::CallableBody)?,
                 None => None,
@@ -338,7 +338,7 @@ impl Compilation {
                 _ => None,
             };
 
-            if member != Some(protocol.iterator_next()) {
+            if !member.is_some_and(|member| [protocol.iterator_next(), protocol.iterator_advance()].contains(&member)) {
                 continue;
             }
 

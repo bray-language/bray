@@ -864,6 +864,7 @@ mod tests {
             "StandardRotateRight",
             "StandardUnixThreadEntry",
             "StandardWindowsThreadEntry",
+            "StandardAdvanceEach",
             "StandardAttachedThreadEntry",
             "StandardNativeThreadStart",
             "StandardNativeThreadPanicReporting",

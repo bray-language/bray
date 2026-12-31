@@ -117,6 +117,10 @@ Adapters retain their source cursor, callable, and borrowed dependencies. They a
 count, `skip` consumes at most its count before yielding the remainder, and `enumerate` preserves order with zero-based
 `usize` indexes. Adapters remain exhausted after their sources are exhausted.
 
+`skip` and `nth` pass the elements that they leave out with the
+[`advance`](types/implementations.md#iteration-traits) of their source. Over a range and over the borrowed elements of an
+array, a slice or a list, that takes constant time.
+
 Selection, search, and predicate operations such as `first`, `nth`, `find`, `any`, and `all` consume a cursor without
 allocation and stop when their result is known. Operations requiring complete traversal require a contract establishing
 finiteness. The basic iterator contract alone does not promise random access, repeated traversal, or a finite sequence.

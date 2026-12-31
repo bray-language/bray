@@ -55,6 +55,32 @@ impl TakeIterator = Take<I, E>(Iterator)
             }
         }
     }
+
+    mut func advance(count: usize) -> usize
+        with(disposable<Element>())
+    {
+        let wanted: usize = if count < self.remaining
+        {
+            yield count;
+        }
+        else
+        {
+            yield self.remaining;
+        };
+
+        let passed: usize = self.source(Iterator).advance(count = wanted);
+
+        if passed < wanted
+        {
+            self.remaining = 0;
+        }
+        else
+        {
+            self.remaining -= passed;
+        }
+
+        return passed;
+    }
 }
 
 impl TakeFinite = Take<I, E>(FiniteIterator)
@@ -71,23 +97,36 @@ impl SkipIterator = Skip<I, E>(Iterator)
             borrows(self)
         }
     {
-        if self.remaining > 0
-        {
-            let count: usize = self.remaining;
+        let count: usize = self.remaining;
 
+        if count > 0
+        {
             self.remaining = 0;
 
-            for _ in 0..count
+            if self.source(Iterator).advance(count = count) < count
             {
-                let skipped: E? = self.source(Iterator).next();
-
-                _ = skipped?;
+                return none;
             }
         }
 
         let item: E? = self.source(Iterator).next();
 
         return item;
+    }
+
+    mut func advance(count: usize) -> usize
+        with(disposable<Element>())
+    {
+        let skipped: usize = self.remaining;
+
+        self.remaining = 0;
+
+        if self.source(Iterator).advance(count = skipped) < skipped
+        {
+            return 0;
+        }
+
+        return self.source(Iterator).advance(count = count);
     }
 }
 
@@ -116,6 +155,16 @@ impl EnumerateIterator = Enumerate<I, E>(Iterator)
         result = pair;
 
         return result;
+    }
+
+    mut func advance(count: usize) -> usize
+        with(disposable<Element>())
+    {
+        let passed: usize = self.source(Iterator).advance(count = count);
+
+        self.index += passed;
+
+        return passed;
     }
 }
 

@@ -124,19 +124,7 @@ impl Compilation {
             return Ok(None);
         }
 
-        let mut walk = TypeWalk::new(self.semantic_value_store()?, inputs);
-        let mut needed = Vec::new();
-
-        while let Some(ty) = walk.next_type() {
-            // A type that satisfies the condition in several ways doesn't need the parts of any one of them.
-            if let [parts] = search.needed_types(TypeCondition::Transferable, ty)?.as_slice() {
-                walk.add_parts(parts.iter().copied());
-            }
-
-            needed.push(ty);
-        }
-
-        Ok(Some(needed))
+        search.needed_by(TypeCondition::Transferable, inputs).map(Some)
     }
 
     /// Returns whether a type satisfies a condition for some choice of the generic parameters that it names.
@@ -402,7 +390,7 @@ impl<'compilation> ConditionSearch<'compilation> {
         while let Some(ty) = walk.next_type() {
             self.cancellation.check()?;
 
-            let ways = if self.states(self.premises.iter().copied(), condition, ty)? {
+            let ways = if self.premises.contains(&(condition, ty)) {
                 holds_alone(true)
             } else {
                 self.needed_types(condition, ty)?
@@ -438,6 +426,36 @@ impl<'compilation> ConditionSearch<'compilation> {
         }
     }
 
+    /// Returns every type that must satisfy a condition for some types to do so.
+    fn needed_by(&self, condition: TypeCondition, types: Vec<TypeId>) -> Result<Vec<TypeId>, FactQueryError> {
+        let mut walk = TypeWalk::new(self.compilation.semantic_value_store()?, types);
+        let mut needed = Vec::new();
+
+        while let Some(ty) = walk.next_type() {
+            // A type that satisfies the condition in several ways doesn't need the parts of any one of them.
+            if let [parts] = self.needed_types(condition, ty)?.as_slice() {
+                walk.add_parts(parts.iter().copied());
+            }
+
+            needed.push(ty);
+        }
+
+        Ok(needed)
+    }
+
+    /// Whether some stated conditions can only hold when one of them holds for `ty` too.
+    fn follows_from(
+        &self,
+        stated: impl IntoIterator<Item = (TypeCondition, TypeId)>,
+        condition: TypeCondition,
+        ty: TypeId,
+    ) -> Result<bool, FactQueryError> {
+        let types = stated.into_iter().filter(|(stated, _)| *stated == condition).map(|(_, ty)| ty).collect();
+        let needed = Self::for_some_arguments(self.compilation, self.cancellation).needed_by(condition, types)?;
+
+        Ok(needed.contains(&ty))
+    }
+
     /// Returns the ways in which `ty` can satisfy a condition.
     fn needed_types(&self, condition: TypeCondition, ty: TypeId) -> Result<NeededTypes, FactQueryError> {
         let values = self.compilation.semantic_value_store()?;
@@ -457,7 +475,9 @@ impl<'compilation> ConditionSearch<'compilation> {
             // Only what the enclosing declarations state is known of an open type.
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(self.open_types_satisfy)),
+            | TypeData::TypeValuedMemberProjection { .. } => {
+                Ok(holds_alone(self.open_types_satisfy || self.follows_from(self.premises.iter().copied(), condition, ty)?))
+            }
             // Every integer and every atomic type has a name.
             _ if condition.is_about_representation() => Ok(holds_alone(false)),
             TypeData::Callable(_) => Ok(holds_alone(true)),
@@ -769,22 +789,6 @@ impl<'compilation> ConditionSearch<'compilation> {
             .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
-        self.states(stated_conditions(constraints.value().constraints()), condition, subject)
-    }
-
-    /// Whether some stated conditions say that a condition holds for a type. A borrow is transferable exactly when what it
-    /// borrows is, so both say the same.
-    fn states(
-        &self,
-        stated: impl IntoIterator<Item = (TypeCondition, TypeId)>,
-        condition: TypeCondition,
-        ty: TypeId,
-    ) -> Result<bool, FactQueryError> {
-        let values = self.compilation.semantic_value_store()?;
-
-        Ok(stated.into_iter().any(|(stated, subject)| {
-            stated == condition
-                && (subject == ty || condition == TypeCondition::Transferable && values.unborrowed_type(subject) == ty)
-        }))
+        self.follows_from(stated_conditions(constraints.value().constraints()), condition, subject)
     }
 }

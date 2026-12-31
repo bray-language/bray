@@ -143,7 +143,7 @@ impl CatalogTokenSpelling {
 }
 
 #[cfg(any(test, feature = "generation"))]
-const SOURCES: [CatalogSource; 27] = [
+const SOURCES: [CatalogSource; 28] = [
     CatalogSource::new(
         CatalogSourceId::new(0),
         CatalogKind::CompilerKnown,
@@ -305,6 +305,12 @@ const SOURCES: [CatalogSource; 27] = [
         CatalogKind::RecognizedStandardLibrary,
         "catalog/recognized/bytes.braydef",
         include_str!("../../catalog/recognized/bytes.braydef"),
+    ),
+    CatalogSource::new(
+        CatalogSourceId::new(27),
+        CatalogKind::RecognizedStandardLibrary,
+        "catalog/recognized/iteration.braydef",
+        include_str!("../../catalog/recognized/iteration.braydef"),
     ),
 ];
 

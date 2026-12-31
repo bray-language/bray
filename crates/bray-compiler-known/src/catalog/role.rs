@@ -462,6 +462,7 @@ mod tests {
             (CompilerKnownIterationRole::IteratorTrait, "Iterator"),
             (CompilerKnownIterationRole::IteratorElement, "IteratorElement"),
             (CompilerKnownIterationRole::IteratorNext, "IteratorNext"),
+            (CompilerKnownIterationRole::IteratorAdvance, "IteratorAdvance"),
         ];
 
         assert_eq!(roles.iterations().len(), expected.len());

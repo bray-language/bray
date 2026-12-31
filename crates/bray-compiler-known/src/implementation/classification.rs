@@ -77,7 +77,9 @@ impl ImplementationHook {
             self,
             Self::RangeSharedIterate
                 | Self::IteratorIterate
+                | Self::IteratorAdvance
                 | Self::RangeNext
+                | Self::RangeAdvance
                 | Self::RangeRemaining
                 | Self::UnknownRemaining
                 | Self::GeneratorSharedIterate
@@ -94,6 +96,7 @@ impl ImplementationHook {
             self,
             Self::SequenceIterate
                 | Self::SequenceNext
+                | Self::SequenceAdvance
                 | Self::SequenceRemaining
                 | Self::ArrayMoveIterate
                 | Self::ArrayMoveNext
@@ -354,7 +357,9 @@ mod tests {
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::IteratorIterate,
+            ImplementationHook::IteratorAdvance,
             ImplementationHook::RangeNext,
+            ImplementationHook::RangeAdvance,
             ImplementationHook::RangeRemaining,
             ImplementationHook::UnknownRemaining,
             ImplementationHook::GeneratorSharedIterate,
@@ -363,6 +368,7 @@ mod tests {
             ImplementationHook::GeneratorMoveNext,
             ImplementationHook::SequenceIterate,
             ImplementationHook::SequenceNext,
+            ImplementationHook::SequenceAdvance,
             ImplementationHook::SequenceRemaining,
             ImplementationHook::ArrayMoveIterate,
             ImplementationHook::ArrayMoveNext,

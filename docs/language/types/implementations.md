@@ -614,12 +614,65 @@ trait Iterator
 
     mut func next() -> Element?
         borrows(&mut self);
+
+    mut func advance(count: usize) -> usize
+        with(disposable<Element>())
+        ensures(result <= count)
+    {
+        // Calls `next` up to `count` times.
+    }
 }
 ```
 
 `Element` is the type produced by each successful step. `next` advances the cursor, returning an element or `none` on
 natural exhaustion. Once a cursor returns `none`, every later call to `next` on that cursor must return `none`. The
 cursor can mutate its own state while advancing.
+
+`advance` passes up to `count` elements without returning them, and returns how many it passed. A result below `count`
+means that the cursor has reached its end. Afterwards the cursor must be as if `next` had been called for each of those
+elements, and once more when the end was reached. The default does exactly that. It calls `next` until it has passed
+`count` elements or `next` returns `none`, and ends each element before it calls `next` again. A count of zero calls
+nothing.
+
+A cursor that can find a later element without the ones before it implements `advance` itself, and then the elements that
+it passes are never made:
+
+```bray
+struct Countdown
+{
+    internal mut left: usize;
+}
+
+impl Countdown(Iterator)
+{
+    type Element = usize;
+
+    mut func next() -> usize?
+    {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        return self.left;
+    }
+
+    mut func advance(count: usize) -> usize
+        with(disposable<Element>())
+    {
+        let passed: usize = if count < self.left { yield count; } else { yield self.left; };
+
+        self.left -= passed;
+
+        return passed;
+    }
+}
+```
+
+The cursors over [ranges](../expressions/range-expressions.md#values-and-iteration) and over
+[borrowed arrays and slices](type-forms.md) pass any number of elements in constant time.
 
 An element can borrow the cursor, as the `borrows(&mut self)` clause states. It is then valid until the cursor is used again,
 and the cursor has to outlive it. A cursor can therefore lend mutable access to one element after another, without
@@ -881,8 +934,10 @@ implementation returns `none`. A number must be exact.
 
 An implementation of `FiniteIterator` is valid only when the same type implements `Iterator`, and when
 [termination verification](../contracts-and-trust/execution-guarantees.md#total-execution) finds a measure that
-decreases on every call to `next` that returns an element. The measure can be built from the cursor's own fields. It
-can also be the value of `remaining()`, when `remaining()` returns a value before each such call. A cursor whose
+decreases on every call to `next` that returns an element. When the type implements `advance` itself, the same measure
+must decrease on every call to `advance` that returns more than zero. No other call to either may increase it. The measure
+can be built from the cursor's own fields. It can also be the value of `remaining()`, when `remaining()` returns a value
+before each call that must decrease it. A cursor whose
 progress is hard to see in its fields can state its measure by implementing `remaining()`. Range cursors, and cursors
 over arrays and slices, implement the trait in the standard library like any other cursor, with no special case.
 
