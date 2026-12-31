@@ -17,9 +17,11 @@ use bray_symbols::{
     ConstantTermData, ConstantValueId, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery, StructSymbolId,
     TypeData, TypeId, UnionPayloadFieldTypeQuery,
 };
+use hashbrown::HashMap;
+use hashbrown::hash_map::Entry;
 
 use super::super::check::{PatternChecker, available_dependency, effective_pattern_kind};
-use super::space::{Alternative, Case, CaseSpace, MissingCase, Space, covering_patterns, missing_cases};
+use super::space::{Alternative, Case, CaseSpace, Covered, MissingCase, Space};
 use crate::constant::constant_values_equal;
 use crate::diagnostic::{diagnostic_type, expression_span, pattern_span};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider};
@@ -27,8 +29,11 @@ use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvid
 /// Collects what the patterns of one match accept.
 #[derive(Default)]
 struct ArmSpaces {
-    /// The constants of the patterns. Equal values share the first of their identities.
+    /// The constants of the patterns that can equal one with another identity. Equal values share the first of their
+    /// identities.
     constants: Vec<ConstantValueId>,
+    /// All cases of each type that a pattern looks at.
+    cases: HashMap<TypeId, Arc<[Case]>>,
     /// Whether a pattern has a value that the checker couldn't find out.
     has_unknown: bool,
 }
@@ -66,7 +71,7 @@ where
         let subject = self.expression_type(expression.subject());
 
         let mut spaces = ArmSpaces::default();
-        let mut covered = Vec::new();
+        let mut covered = Covered::default();
         let mut unreachable = Vec::new();
         let mut recovered = subject.is_recovered || expression.is_recovered();
 
@@ -76,7 +81,7 @@ where
             let space = self.pattern_space(arm.pattern(), &mut spaces)?;
             let guard = self.guard_truth(arm.guard())?;
 
-            let covering = covering_patterns(&covered, &space);
+            let covering = covered.covering(&space);
             let is_unreachable = guard == GuardTruth::False || covering.is_some();
 
             if is_unreachable {
@@ -97,7 +102,7 @@ where
             }
 
             if guard == GuardTruth::True && !is_unreachable {
-                covered.push(Alternative { pattern: arm.pattern(), space });
+                covered.add(arm.pattern(), &space);
             }
 
             recovered |= self.patterns.get(&arm.pattern()).is_none_or(|pattern| pattern.is_recovered());
@@ -105,7 +110,7 @@ where
             recovered |= spaces.has_unknown && guard != GuardTruth::False;
         }
 
-        let exhaustive = covering_patterns(&covered, &Space::Every).is_some();
+        let exhaustive = covered.covering(&Space::Every).is_some();
 
         if !exhaustive && !recovered && !matches!(self.matched_type(subject.ty), TypeData::Error) {
             let span = expression_span(self.request, expression_id);
@@ -196,11 +201,13 @@ where
             parts.push((projection, self.pattern_space(*child, spaces)?));
         }
 
-        Ok(Space::Case(CaseSpace {
-            case,
-            cases: self.cases(checked.input_type())?,
-            parts,
-        }))
+        let cases = match spaces.cases.entry(checked.input_type()) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(self.cases(checked.input_type())?),
+        };
+
+        // The list is shared, so this copies only a reference.
+        Ok(Space::Case(CaseSpace { case, cases: cases.clone(), parts }))
     }
 
     fn alternatives_space(
@@ -209,11 +216,12 @@ where
         spaces: &mut ArmSpaces,
     ) -> Result<Space, CheckerQueryError<C::UpstreamError>> {
         let mut alternatives = Vec::with_capacity(patterns.len());
+        let mut covered = Covered::default();
 
         for pattern in patterns.iter().copied() {
             let space = self.pattern_space(pattern, spaces)?;
 
-            if let Some(covering) = covering_patterns(&alternatives, &space) {
+            if let Some(covering) = covered.covering(&space) {
                 self.report_unreachable(
                     pattern,
                     DiagnosticKind::CheckingUnreachablePatternAlternative,
@@ -221,6 +229,7 @@ where
                     Some(&covering),
                 )?;
             } else {
+                covered.add(pattern, &space);
                 alternatives.push(Alternative { pattern, space });
             }
         }
@@ -273,12 +282,12 @@ where
 
     fn missing_cases(
         &self,
-        covered: &[Alternative],
+        covered: &Covered,
         subject: TypeId,
     ) -> Result<(Vec<DiagnosticPatternMissingCase>, u64), CheckerQueryError<C::UpstreamError>> {
         const MAX_REPORTED_CASES: usize = 8;
 
-        let mut missing = self.describe_missing(&missing_cases(covered, &self.cases(subject)?));
+        let mut missing = self.describe_missing(&covered.missing_cases(&self.cases(subject)?));
 
         if missing.is_empty() {
             missing.push(DiagnosticPatternMissingCase::RemainingValues);
@@ -358,8 +367,13 @@ where
     fn constant_case(&self, value: ConstantValueId, spaces: &mut ArmSpaces) -> Case {
         let values = self.request.semantic_values();
 
-        if let ConstantValueKind::Boolean(value) = values.constant_value_data(value).kind() {
-            return Case::Boolean(*value);
+        match values.constant_value_data(value).kind() {
+            ConstantValueKind::Boolean(value) => return Case::Boolean(*value),
+            // Two of these values are only equal when they have the same identity.
+            ConstantValueKind::Character(_) | ConstantValueKind::Integer(_) | ConstantValueKind::String(_) => {
+                return Case::Constant(value);
+            }
+            _ => {}
         }
 
         let equal = spaces

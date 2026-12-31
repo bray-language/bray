@@ -1,7 +1,7 @@
 use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::{BorrowKind, TypeId};
 
-use super::super::dense::{DenseRows, DenseSet};
+use super::super::dense::{DenseRows, DenseSet, SharedSet};
 use super::held::{Held, HeldValue};
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::PartsLeadOn;
@@ -17,12 +17,12 @@ pub struct LoanState {
     pub(super) own: DenseRows<LoanId>,
     pub(super) inside: DenseRows<LoanId>,
     /// The loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
-    pub(super) stored_outside: DenseSet<LoanId>,
+    pub(super) stored_outside: SharedSet<LoanId>,
     /// The borrows that got where the callers of the body can't see them, when an analysis asks for them.
     pub(super) unseen: Option<UnseenStores>,
     /// The loans of which one value may hold several borrows: those that other code may have split into borrows of
     /// several parts, and those that the body put into more than one place of a value.
-    pub(super) split: DenseSet<LoanId>,
+    pub(super) split: SharedSet<LoanId>,
 }
 
 /// The borrows that got into storage outside the body where its callers can't see them.
@@ -47,9 +47,9 @@ impl LoanState {
         Self {
             own: DenseRows::empty(rows, loans.len()),
             inside: DenseRows::empty(inside, loans.len()),
-            stored_outside: DenseSet::empty(loans.len()),
+            stored_outside: SharedSet::empty(loans.len()),
             unseen: None,
-            split: DenseSet::empty(loans.len()),
+            split: SharedSet::empty(loans.len()),
         }
     }
 
@@ -121,12 +121,11 @@ impl LoanState {
     }
 
     /// Returns the same state before anything was stored outside.
-    pub(super) fn with_nothing_outside(&self) -> Self {
-        let mut state = self.clone();
-
-        state.stored_outside.clear();
-
-        state
+    pub(super) fn with_nothing_outside(&self, loans: &Loans<'_>) -> Self {
+        Self {
+            stored_outside: SharedSet::empty(loans.len()),
+            ..self.clone()
+        }
     }
 
     /// Returns the same state before any borrow was stored where the callers of the body can't see it.
@@ -229,12 +228,12 @@ impl LoanState {
     }
 
     /// Returns the loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
-    pub(in crate::flow) const fn stored_outside(&self) -> &DenseSet<LoanId> {
+    pub(in crate::flow) const fn stored_outside(&self) -> &SharedSet<LoanId> {
         &self.stored_outside
     }
 
     /// Returns the loans of which one value may hold several borrows.
-    pub(in crate::flow) const fn split(&self) -> &DenseSet<LoanId> {
+    pub(in crate::flow) const fn split(&self) -> &SharedSet<LoanId> {
         &self.split
     }
 
@@ -440,7 +439,7 @@ impl LoanState {
 
         for (position, storage, from) in loans.isolations() {
             let reached = from.map_or_else(
-                || self.stored_outside.clone(),
+                || self.stored_outside.to_dense(),
                 |from| {
                     let held = self.storage(loans, from);
                     let mut reached = self.reached_through(loans, &held);
@@ -642,8 +641,7 @@ impl LoanState {
             self.note_kept_out(loans, &written.own, loan);
 
             if loans.is_outside(loan) {
-                self.stored_outside
-                    .union_with(&loans.taken_in(&written.own, target.takes_named()));
+                self.stored_outside.extend(&loans.taken_in(&written.own, target.takes_named()));
             }
 
             self.hold_in_borrowed(loans, loan, written);

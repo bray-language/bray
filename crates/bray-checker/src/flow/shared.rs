@@ -5,7 +5,7 @@ use std::rc::Rc;
 ///
 /// What an analysis knows at one point of a body mostly equals what it knows at the point before. So a copy for each
 /// block costs little, however long the body is, and comparing two of them skips what they share.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub(super) struct SharedList<T> {
     parts: Rc<[Rc<[T]>]>,
     /// How many items each part has, except for the last one, which may have fewer.
@@ -85,10 +85,12 @@ impl<T: Clone> SharedList<T> {
                 continue;
             }
 
-            if includes(incoming, part) {
-                Rc::make_mut(&mut self.parts)[index] = Rc::clone(incoming);
+            let parts = Rc::make_mut(&mut self.parts);
+
+            if includes(incoming, &parts[index]) {
+                parts[index] = Rc::clone(incoming);
             } else {
-                join(self.part_mut(index), incoming);
+                join(Rc::make_mut(&mut parts[index]), incoming);
             }
 
             changed = true;
@@ -105,6 +107,14 @@ impl<T: Clone> SharedList<T> {
         (index / self.part_length, index % self.part_length)
     }
 }
+
+impl<T: PartialEq> PartialEq for SharedList<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.parts == other.parts && self.part_length == other.part_length
+    }
+}
+
+impl<T: Eq> Eq for SharedList<T> {}
 
 impl<T: Clone> Index<usize> for SharedList<T> {
     type Output = T;

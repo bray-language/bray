@@ -4,7 +4,7 @@ use bray_ir::{MirBlockId, MirProjection, MirProjectionKind, MirStorageId, MirUni
 
 use super::effects::{for_each_effect, index_storage, indexes, may_overlap, steps, takes};
 use super::sources::{IndexSource, index_sources};
-use crate::flow::dense::{DenseIndex, DenseSet};
+use crate::flow::dense::{DenseIndex, SharedSet};
 use crate::flow::paths::{MovePathId, MovePaths, PathStep};
 
 /// Identifies one place that a body takes a value out of.
@@ -37,11 +37,11 @@ pub(in crate::flow) struct Losses {
 /// The places that may be without a value at one point of a body.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::flow) struct LossState {
-    maybe_lost: DenseSet<LossId>,
+    maybe_lost: SharedSet<LossId>,
     /// The lost places with an index whose source may have another value than when the place lost its own.
-    maybe_elsewhere: DenseSet<LossId>,
+    maybe_elsewhere: SharedSet<LossId>,
     /// The indexes, by the path of their storage, whose source may have another value than when they were copied.
-    maybe_outdated: DenseSet<MovePathId>,
+    maybe_outdated: SharedSet<MovePathId>,
 }
 
 impl Losses {
@@ -113,9 +113,9 @@ impl Losses {
 impl LossState {
     pub(in crate::flow) fn unreached(losses: &Losses, paths: &MovePaths) -> Self {
         Self {
-            maybe_lost: DenseSet::empty(losses.places.len()),
-            maybe_elsewhere: DenseSet::empty(losses.places.len()),
-            maybe_outdated: DenseSet::empty(if losses.sources.is_empty() {
+            maybe_lost: SharedSet::empty(losses.places.len()),
+            maybe_elsewhere: SharedSet::empty(losses.places.len()),
+            maybe_outdated: SharedSet::empty(if losses.sources.is_empty() {
                 0
             } else {
                 paths.len()

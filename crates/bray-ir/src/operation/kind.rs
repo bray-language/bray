@@ -9,8 +9,8 @@ use super::intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperatio
 use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
 use super::task::MirAsyncOperation;
 use crate::{
-    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableSelection, MirCleanupPhase, MirNullableQuery,
-    MirOperand, MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
+    MirAnonymousCallableReference, MirCall, MirCallableSelection, MirCleanupPhase, MirNullableQuery, MirOperand,
+    MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
 };
 
 /// The checked semantic role of one store operation.
@@ -297,17 +297,31 @@ impl MirOperationKind {
     /// Returns the operand that an operation which runs a callable gives for an input of the callable, where a receiver
     /// comes first: an argument of a call, or an operand of an operation that replaces a call.
     pub fn callable_input(&self, position: u32) -> Option<&MirOperand> {
-        match self {
-            Self::Call(call) | Self::Async(MirAsyncOperation::CreateFrame { call, .. }) => call
-                .arguments()
-                .iter()
-                .find(|argument| call.input_position(argument) == position)
-                .map(MirCallArgument::value),
-            Self::Memory(memory) if memory.contract().is_some() => memory
-                .operands()
-                .get(usize::try_from(position).expect("an input position fits")),
+        self.callable_inputs()
+            .find(|(candidate, _)| *candidate == position)
+            .map(|(_, operand)| operand)
+    }
+
+    /// Returns all operands that an operation which runs a callable gives for the inputs of the callable, with the
+    /// positions of the inputs.
+    pub fn callable_inputs(&self) -> impl Iterator<Item = (u32, &MirOperand)> {
+        let call = match self {
+            Self::Call(call) | Self::Async(MirAsyncOperation::CreateFrame { call, .. }) => Some(call),
             _ => None,
-        }
+        };
+
+        let replaced = match self {
+            Self::Memory(memory) if memory.contract().is_some() => memory.operands(),
+            _ => &[],
+        };
+
+        call.into_iter()
+            .flat_map(|call| {
+                call.arguments()
+                    .iter()
+                    .map(|argument| (call.input_position(argument), argument.value()))
+            })
+            .chain((0..).zip(replaced))
     }
 
     /// Returns the input retained by the caller until a task admission succeeds.

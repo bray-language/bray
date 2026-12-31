@@ -30,7 +30,12 @@ impl BodyFacts {
             handoffs: unit.receiver_handoffs(),
         };
 
-        let order = reverse_postorder(unit, &edges);
+        let successors = unit
+            .blocks_with_ids()
+            .map(|(block, _)| edges.successors(unit, block))
+            .collect::<Vec<_>>();
+
+        let order = loops_before_exits(unit.entry(), &successors);
         let mut positions = vec![None; unit.blocks().len()].into_boxed_slice();
 
         let mut predecessors = vec![Vec::new(); unit.blocks().len()];
@@ -41,15 +46,15 @@ impl BodyFacts {
         for (position, block) in order.iter().enumerate() {
             positions[block_index(*block)] = Some(position);
 
-            edges.successors(unit, *block).into_iter().for_each(|successor| {
-                let incoming: &mut Vec<_> = &mut predecessors[block_index(successor)];
+            for successor in &successors[block_index(*block)] {
+                let incoming: &mut Vec<_> = &mut predecessors[block_index(*successor)];
 
-                entries[block_index(successor)] += 1;
+                entries[block_index(*successor)] += 1;
 
                 if incoming.last() != Some(block) {
                     incoming.push(*block);
                 }
-            });
+            }
         }
 
         let dominators = immediate_dominators(&order, &positions, &predecessors);
@@ -325,15 +330,38 @@ fn broadcasts(unit: &MirUnit) -> HashMap<BodyLocation, MirBlockId> {
     broadcasts
 }
 
-fn reverse_postorder(unit: &MirUnit, edges: &ImplicitEdges) -> Box<[MirBlockId]> {
-    let mut visited = vec![false; unit.blocks().len()];
-    let mut postorder = Vec::with_capacity(unit.blocks().len());
-    let mut stack = vec![(unit.entry(), edges.successors(unit, unit.entry()), 0)];
+/// Returns the reachable blocks in a reverse postorder that puts the blocks of a loop before what follows the loop.
+///
+/// An analysis that always continues with its earliest pending block then settles each loop before it goes on. With an
+/// exit before the loop's own blocks, each pass over the loop would repeat the work for everything after it.
+fn loops_before_exits(entry: MirBlockId, successors: &[Vec<MirBlockId>]) -> Box<[MirBlockId]> {
+    let order = reverse_postorder(entry, successors);
+    let loops = LoopNest::new(&order, successors);
 
-    visited[block_index(unit.entry())] = true;
+    if loops.is_empty() {
+        return order;
+    }
 
-    while let Some((block, next, position)) = stack.last_mut() {
-        let Some(successor) = next.get(*position).copied() else {
+    let mut ordered = successors.to_vec();
+
+    for block in &order {
+        // A reverse postorder has what the walk enters first at the end.
+        ordered[block_index(*block)]
+            .sort_by_cached_key(|successor| std::cmp::Reverse(loops.left_by(*block, *successor)));
+    }
+
+    reverse_postorder(entry, &ordered)
+}
+
+fn reverse_postorder(entry: MirBlockId, successors: &[Vec<MirBlockId>]) -> Box<[MirBlockId]> {
+    let mut visited = vec![false; successors.len()];
+    let mut postorder = Vec::with_capacity(successors.len());
+    let mut stack = vec![(entry, 0)];
+
+    visited[block_index(entry)] = true;
+
+    while let Some((block, position)) = stack.last_mut() {
+        let Some(successor) = successors[block_index(*block)].get(*position).copied() else {
             postorder.push(*block);
             stack.pop();
 
@@ -343,13 +371,110 @@ fn reverse_postorder(unit: &MirUnit, edges: &ImplicitEdges) -> Box<[MirBlockId]>
         *position += 1;
 
         if !std::mem::replace(&mut visited[block_index(successor)], true) {
-            stack.push((successor, edges.successors(unit, successor), 0));
+            stack.push((successor, 0));
         }
     }
 
     postorder.reverse();
 
     postorder.into_boxed_slice()
+}
+
+/// The loops of a body, each named by the block where it starts.
+struct LoopNest {
+    /// The innermost loop around each block. For the start of a loop, this is the next loop around that one.
+    around: Vec<Option<MirBlockId>>,
+    /// Whether a loop starts in each block.
+    starts: Vec<bool>,
+}
+
+impl LoopNest {
+    fn new(order: &[MirBlockId], successors: &[Vec<MirBlockId>]) -> Self {
+        let mut positions = vec![usize::MAX; successors.len()];
+
+        for (position, block) in order.iter().enumerate() {
+            positions[block_index(*block)] = position;
+        }
+
+        let mut predecessors = vec![Vec::new(); successors.len()];
+        let mut starts = vec![false; successors.len()];
+
+        for block in order {
+            for successor in &successors[block_index(*block)] {
+                predecessors[block_index(*successor)].push(*block);
+                starts[block_index(*successor)] |= positions[block_index(*successor)] <= positions[block_index(*block)];
+            }
+        }
+
+        let mut nest = Self { around: vec![None; successors.len()], starts };
+
+        // An inner loop starts after the loops around it, so each loop finds the loops inside it complete.
+        for start in order
+            .iter()
+            .rev()
+            .filter(|block| nest.starts[block_index(**block)])
+            .copied()
+            .collect::<Vec<_>>()
+        {
+            let first = positions[block_index(start)];
+
+            let mut pending = predecessors[block_index(start)]
+                .iter()
+                .copied()
+                .filter(|block| positions[block_index(*block)] >= first)
+                .collect::<Vec<_>>();
+
+            while let Some(block) = pending.pop() {
+                let outermost = nest.outermost(block);
+
+                if outermost == start {
+                    continue;
+                }
+
+                nest.around[block_index(outermost)] = Some(start);
+
+                pending.extend(
+                    predecessors[block_index(outermost)]
+                        .iter()
+                        .copied()
+                        .filter(|block| positions[block_index(*block)] > first),
+                );
+            }
+        }
+
+        nest
+    }
+
+    fn is_empty(&self) -> bool {
+        !self.starts.contains(&true)
+    }
+
+    /// Returns the start of the outermost known loop around a block, or the block when no loop is around it.
+    fn outermost(&self, mut block: MirBlockId) -> MirBlockId {
+        while let Some(around) = self.around[block_index(block)] {
+            block = around;
+        }
+
+        block
+    }
+
+    /// Returns the innermost loop that a block belongs to.
+    fn innermost(&self, block: MirBlockId) -> Option<MirBlockId> {
+        if self.starts[block_index(block)] {
+            Some(block)
+        } else {
+            self.around[block_index(block)]
+        }
+    }
+
+    /// Returns how many loops control leaves on the way from a block to its successor.
+    fn left_by(&self, block: MirBlockId, successor: MirBlockId) -> usize {
+        let loops = |block| std::iter::successors(self.innermost(block), |start| self.around[block_index(*start)]);
+
+        loops(block)
+            .take_while(|left| !loops(successor).any(|entered| entered == *left))
+            .count()
+    }
 }
 
 #[cfg(test)]
@@ -416,5 +541,26 @@ mod tests {
         assert_eq!(facts.immediate_dominator(unreachable), None);
 
         assert!(!facts.dominates(entry, unreachable));
+    }
+
+    #[test]
+    fn the_blocks_of_a_loop_come_before_what_follows_it() {
+        let mut body = Body::new();
+        let condition = body.storage(MirStorageKind::Parameter(0));
+
+        let [outer, inner, looped, next, done, exit] = [(); 6].map(|()| body.block());
+
+        body.end(outer, branch(&condition, MirEdge::new(inner, []), MirEdge::new(exit, [])));
+        body.end(inner, branch(&condition, MirEdge::new(looped, []), MirEdge::new(next, [])));
+        body.end(looped, branch(&condition, MirEdge::new(inner, []), MirEdge::new(exit, [])));
+
+        // Another loop directly after the inner one.
+        body.end(next, branch(&condition, MirEdge::new(done, []), MirEdge::new(outer, [])));
+        body.end(done, goto(next));
+        body.end(exit, RETURN);
+
+        let unit = body.finish(outer);
+
+        assert_eq!(BodyFacts::new(&unit).order(), [outer, inner, looped, next, done, exit]);
     }
 }

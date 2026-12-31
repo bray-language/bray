@@ -79,9 +79,7 @@ impl Lowerer<'_> {
     }
 
     pub(in crate::lowering) fn requires_outgoing_admission(&self, ty: TypeId) -> bool {
-        self.input
-            .cleanup_type(ty)
-            .is_none_or(|shape| shape.cleanup() != bray_bound_tree::AsyncStorageCleanupRequirement::None)
+        self.input.needs_outgoing_capacity(ty, false)
     }
 
     /// Returns the owner that `admit_outgoing_owner` admits for a value of `ty`, if it admits one.
@@ -201,6 +199,11 @@ impl Lowerer<'_> {
 
         for access in parameters {
             let place = self.place_for_access(access, false)?;
+
+            if !self.input.needs_outgoing_capacity(place.ty(), true) {
+                continue;
+            }
+
             let owner = bray_ir::MirOutgoingOwner::Contents(place.ty());
 
             block = self.admit_outgoing_after(block, source, owner.clone(), &admitted)?;
@@ -237,7 +240,7 @@ impl Lowerer<'_> {
 
         let ty = self.builder.operand_type(&value);
 
-        if !self.requires_outgoing_admission(ty) {
+        if !self.input.needs_outgoing_capacity(ty, true) {
             return Ok(Some(value));
         }
 
@@ -263,7 +266,8 @@ impl Lowerer<'_> {
         result_type: TypeId,
     ) -> Result<(MirBlockId, bray_ir::MirOperand), LoweringError> {
         let result = self
-            .requires_outgoing_admission(result_type)
+            .input
+            .needs_outgoing_capacity(result_type, true)
             .then_some(bray_ir::MirOutgoingOwner::Contents(result_type));
 
         if let Some(owner) = &result {
@@ -272,7 +276,7 @@ impl Lowerer<'_> {
 
         for argument in call.arguments() {
             if let bray_ir::MirOperand::Move(place) = argument.value()
-                && self.requires_outgoing_admission(place.ty())
+                && self.input.needs_outgoing_capacity(place.ty(), true)
             {
                 let value = bray_ir::MirOperand::Copy(Self::retained_place(place));
 

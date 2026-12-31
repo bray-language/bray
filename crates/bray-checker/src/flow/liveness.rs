@@ -5,7 +5,7 @@ use bray_ir::{
 use bray_symbols::TypeId;
 
 use super::dataflow::BackwardAnalysis;
-use super::dense::{DenseIndex, DenseSet};
+use super::dense::{DenseIndex, SharedSet};
 use super::loans::{Holder, Loans, is_behind_reference};
 
 /// A storage or value slot of one body.
@@ -25,15 +25,15 @@ impl DenseIndex for Slot {
 /// Which storage and values a body may still read after one point.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LivenessState {
-    storages: DenseSet<Slot>,
-    values: DenseSet<Slot>,
+    storages: SharedSet<Slot>,
+    values: SharedSet<Slot>,
 }
 
 impl LivenessState {
     fn empty(unit: &MirUnit) -> Self {
         Self {
-            storages: DenseSet::empty(unit.storages().len()),
-            values: DenseSet::empty(unit.values().len()),
+            storages: SharedSet::empty(unit.storages().len()),
+            values: SharedSet::empty(unit.values().len()),
         }
     }
 

@@ -11,7 +11,7 @@ use bray_symbols::TypeId;
 
 use super::accesses::BodyOwnership;
 use super::dataflow::{BackwardAnalysis, body_block, body_operation, solve_backward};
-use super::dense::{DenseIndex, DenseSet};
+use super::dense::{DenseIndex, SharedSet};
 use super::loans::is_behind_reference;
 
 /// A store into a variable whose value is replaced or dropped before anything reads it.
@@ -154,7 +154,7 @@ struct ReadAnalysis<'body> {
 impl ReadAnalysis<'_> {
     /// Applies effects in reverse evaluation order, so each one sees the state after it.
     fn apply_effects(
-        state: &mut DenseSet<Slot>,
+        state: &mut SharedSet<Slot>,
         visit: impl FnOnce(&mut dyn FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)),
     ) {
         let mut effects = Vec::new();
@@ -183,10 +183,10 @@ impl ReadAnalysis<'_> {
 }
 
 impl BackwardAnalysis for ReadAnalysis<'_> {
-    type State = DenseSet<Slot>;
+    type State = SharedSet<Slot>;
 
     fn unreached(&self) -> Self::State {
-        DenseSet::empty(self.unit.storages().len())
+        SharedSet::empty(self.unit.storages().len())
     }
 
     fn exit(&self) -> Self::State {

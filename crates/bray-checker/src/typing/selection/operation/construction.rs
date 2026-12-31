@@ -5,6 +5,7 @@ use bray_bound_tree::{
     SelectedConstructionInput,
 };
 use bray_symbols::{CallablePosition, TypeId};
+use hashbrown::HashMap;
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -49,6 +50,14 @@ where
         );
     }
 
+    // The first of several fields with one name stands for it.
+    let indexes = surfaces
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(index, surface)| (surface.name(), index))
+        .collect::<HashMap<_, _>>();
+
     let mut supplied = vec![false; surfaces.len()];
     let mut values = Vec::with_capacity(surfaces.len());
     let mut positional_index = 0;
@@ -62,7 +71,7 @@ where
             Some(name) => {
                 saw_named = true;
 
-                let Some(index) = surfaces.iter().position(|surface| surface.name() == name) else {
+                let Some(index) = indexes.get(name).copied() else {
                     return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::UnknownName {
                         provided: bray_diagnostics::DiagnosticName::of(name),
                         accepted: surfaces
@@ -181,8 +190,16 @@ pub fn construction_input_expectations(
     expression: BoundExpressionId,
     candidate: &OperationCandidate,
 ) -> Vec<(BoundExpressionId, TypeId)> {
-    let mut positional = candidate
-        .construction_inputs()
+    let inputs = candidate.construction_inputs();
+
+    // The first of several fields with one name stands for it.
+    let named = inputs
+        .iter()
+        .rev()
+        .map(|surface| (surface.name(), surface))
+        .collect::<HashMap<_, _>>();
+
+    let mut positional = inputs
         .iter()
         .filter(|surface| surface.position() == CallablePosition::PositionalOrNamed);
 
@@ -190,7 +207,7 @@ pub fn construction_input_expectations(
         .into_iter()
         .filter_map(|input| {
             let surface = match input.name {
-                Some(name) => candidate.construction_inputs().iter().find(|surface| surface.name() == name),
+                Some(name) => named.get(name).copied(),
                 None => positional.next(),
             }?;
 

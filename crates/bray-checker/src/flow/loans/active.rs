@@ -17,7 +17,7 @@ impl LoanState {
             self.add_all_in_row(loans, row, into);
         }
 
-        into.union_with(&self.stored_outside);
+        self.stored_outside.iter().for_each(|loan| into.insert(loan));
     }
 
     /// Returns the loans that are active while the body still uses what `is_live` accepts.

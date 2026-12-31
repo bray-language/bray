@@ -333,7 +333,7 @@ fn a_change_to_an_element_gives_one_error_in_and_outside_of_loops() {
         ),
         (
             "let mut j: usize = 0; while j < 4 { if flag { close(&owners[j]); } look_at(&owners[j]); j = j + 1; }",
-            "}",
+            "look_at(&owners[j])",
         ),
     ];
 

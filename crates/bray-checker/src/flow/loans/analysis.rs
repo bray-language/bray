@@ -261,11 +261,11 @@ impl<'body> LoanAnalysis<'body> {
         id: MirOperationId,
         operation: &MirOperation,
     ) -> DenseSet<LoanId> {
-        let mut state = state.with_nothing_outside();
+        let mut state = state.with_nothing_outside(self.loans);
 
         self.apply_operation(&mut state, id, operation);
 
-        state.stored_outside().clone()
+        state.stored_outside().to_dense()
     }
 
     /// Returns the borrows that an operation stores in storage that they reach themselves, or where the callers of the
@@ -717,7 +717,7 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
             operation => self.combined(state, operation),
         };
 
-        state.split.union_with(&incoming.repeated(self.loans));
+        state.split.extend(&incoming.repeated(self.loans));
 
         if let Some(place) = operation.kind().ended_place() {
             self.end_value(state, id, place);
