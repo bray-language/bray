@@ -5,6 +5,7 @@ using core.atomic;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.readiness;
 
 // The watcher looks once per millisecond how the active workers get on, and lets more workers take movable tasks while
 // one is ready and that helps. It doesn't try that when a worker starts this many turns between two looks. Scheduling
@@ -61,11 +62,11 @@ trusted internal func park_worker(pos owner: &Reference, front: bool, seen: Seen
 
     if front
     {
-        park(&value.workers, seen = seen.front, spins = SPINS, milliseconds = milliseconds);
+        park(&value.workers, seen = seen.front, spins = value.spins, serves = true, milliseconds = milliseconds);
     }
     else
     {
-        park(&value.spares, seen = seen.spare, spins = 0, milliseconds = u32.MAX);
+        park(&value.spares, seen = seen.spare, spins = 0, serves = false, milliseconds = u32.MAX);
     }
 }
 
@@ -73,7 +74,7 @@ trusted internal func park_watcher(pos owner: &Reference, seen: u32, millisecond
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    park(&(trusted domain(owner)).watcher, seen = seen, spins = 0, milliseconds = milliseconds);
+    park(&(trusted domain(owner)).watcher, seen = seen, spins = 0, serves = false, milliseconds = milliseconds);
 }
 
 // Takes the next task of a worker. Without one, the worker isn't active anymore, and the second result says whether it
@@ -199,7 +200,9 @@ trusted internal func resume_work(pos owner: &Reference, thread: u64)
     }
 }
 
-// An active worker blocks. If it was the only one, another one has to look for its tasks.
+// An active worker blocks. If it was the only one, another one has to look for its tasks. A worker that already looks
+// for changes stays asleep if there is nothing to do. A later task or deadline wakes it. A socket doesn't, so it wakes
+// up to watch the sockets once the program has any.
 trusted internal func suspend_work(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -219,13 +222,16 @@ trusted internal func suspend_work(pos owner: &Reference)
 
         state.active -= 1;
 
-        yield if state.active == 0
+        let covered = state.active != 0 || state.front != 0 && !bray.runtime.bootstrap.readiness.is_open() &&
+            first_ready(state, thread = 0, lanes = 1) == 0;
+
+        yield if covered
         {
-            yield movable_audience(&state.*);
+            yield Audience.Nobody;
         }
         else
         {
-            yield Audience.Nobody;
+            yield movable_audience(&state.*);
         };
     };
 

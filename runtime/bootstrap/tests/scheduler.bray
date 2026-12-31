@@ -676,6 +676,51 @@ trusted func a_blocked_worker_leaves_its_tasks_to_another_one()
 }
 
 @test
+trusted func a_worker_that_blocks_wakes_the_idle_one_only_for_a_ready_task()
+{
+    let owner = scheduler();
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted worked_task(&owner, 12, false) == 0);
+
+    let idle = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).front == idle.front);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.resume_work(&owner, thread = 11);
+    trusted start(&owner, 2, 0);
+
+    let busy = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).front != busy.front);
+}
+
+// Without an idle worker, one that sleeps until the pool needs it has to take over.
+@test
+trusted func a_worker_that_blocks_wakes_another_one_when_none_looks_for_changes()
+{
+    let owner = scheduler();
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+
+    let seen = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).spare != seen.spare);
+}
+
+@test
+func an_idle_thread_looks_for_changes_only_beside_another_processor()
+{
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.idle_spins(processors = 1) == 0);
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.idle_spins(processors = 2) != 0);
+}
+
+@test
 trusted func the_watcher_of_an_idle_program_sleeps_until_a_worker_gets_a_task()
 {
     let owner = scheduler_on(processors = 2);

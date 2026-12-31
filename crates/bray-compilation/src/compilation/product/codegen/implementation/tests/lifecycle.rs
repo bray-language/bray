@@ -1,5 +1,6 @@
 use super::support::artifacts::{
-    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind_with_options,
+    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
+    generated_artifacts_of_kind_with_options,
 };
 use super::support::compilation::{
     codegen_compilation, memory_library_identity, memory_library_request, source_request_with_runtime,
@@ -391,6 +392,42 @@ fn ordinary_async_finalizers_emit_admitted_frame_composition() {
     );
 
     assert!(!generated_artifacts(&backend, &plan).is_empty());
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn an_async_function_shields_only_cleanup_that_can_wait_or_observe_cancellation() {
+    let shields = |cleanup: &str| {
+        let (backend, plan) = runtime_native_plan(&format!(
+            r#"
+            module app;
+
+            async func work() {{}}
+
+            struct Owner
+            {{
+                tag: u64;
+                {cleanup}
+            }}
+
+            async func main()
+            {{
+                let owner = Owner {{ tag = 1 }};
+                await work();
+            }}
+            "#
+        ));
+
+        let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
+
+        artifacts
+            .iter()
+            .map(|bytes| std::str::from_utf8(bytes).expect("fixture text must be valid UTF-8"))
+            .any(|ir| ir.contains("call void @bray_runtime_cleanup_shield_enter"))
+    };
+
+    assert!(!shields("destruct() {}"));
+    assert!(shields("async finalize() { await work(); }"));
 }
 
 #[test]

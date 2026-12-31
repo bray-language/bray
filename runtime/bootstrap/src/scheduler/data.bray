@@ -168,6 +168,8 @@ internal struct Domain
 {
     references: core.atomic.Atomic<usize>;
     capabilities: u32;
+    // How often an idle thread looks for a change before it sleeps.
+    spins: usize;
     // The main thread joins a shared execution after its formation.
     main: core.atomic.Atomic<u64>;
     state: std.sync.SpinLock<State>;

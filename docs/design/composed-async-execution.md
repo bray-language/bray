@@ -85,12 +85,15 @@ try more workers at all while the turns are so short that scheduling takes most 
 tasks from the same queue.
 
 A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
-takes longer than most short waits. Only one idle worker does that. The others sleep until the watcher wants them or the
-first one leaves, and the watcher sleeps while no worker is active. An idle pool therefore uses no processor time. A
-change wakes only the threads that can act on it. A movable task wakes a worker only if none is active. A task that is
-bound to the thread which made it ready wakes nobody, because that thread takes the task as soon as its current one
-pauses. A worker takes its next task in the same scheduler step that ends its current turn. The end of a task wakes
-other threads only if one of them waits for that task or for a free slot.
+takes longer than most short waits. With one processor it sleeps at once, because no other thread can change anything
+while it looks. Only one idle worker looks. The others sleep until the watcher wants them or the first one leaves, and
+the watcher sleeps while no worker is active. An idle pool therefore uses no processor time.
+
+A change wakes only the threads that can act on it. A movable task wakes a worker only if none is active. The last
+active worker that blocks wakes the idle one only for a ready task or for sockets that need a thread to watch them. A
+task that is bound to the thread which made it ready wakes nobody, because that thread takes the task as soon as its
+current one pauses. A worker takes its next task in the same scheduler step that ends its current turn. The end of a
+task wakes other threads only if one of them waits for that task or for a free slot.
 
 A failed start for a blocked worker rolls back and leaves the pool open, because the blocked worker continues when its
 operation ends. A failed start for the first demand closes worker admission, because movable tasks would have no thread.

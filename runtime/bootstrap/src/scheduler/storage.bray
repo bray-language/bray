@@ -23,6 +23,7 @@ internal func create(pos capabilities: u32, main: u64, processors: usize) -> Ref
     {
         references = core.atomic.initialize<usize>(1),
         capabilities = capabilities,
+        spins = idle_spins(processors = processors),
         main = core.atomic.initialize<u64>(main),
         state = std.sync.SpinLock<State>(
             {
