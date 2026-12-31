@@ -289,7 +289,7 @@ fn used_as_index<'term>(terms: impl Iterator<Item = &'term ExecutionCondition>) 
 
         match term.kind() {
             ExecutionConditionKind::Element(_, index)
-            | ExecutionConditionKind::Offset(_, index)
+            | ExecutionConditionKind::Offset { count: index, .. }
             | ExecutionConditionKind::Updated { index, .. } => indices.extend([index]),
             ExecutionConditionKind::Every { start, end, .. } => indices.extend([start, end]),
             ExecutionConditionKind::Slice { start, end, .. } => {

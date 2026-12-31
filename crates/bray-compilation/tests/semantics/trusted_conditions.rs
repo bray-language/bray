@@ -516,6 +516,40 @@ trusted func release_twice<T>(pos pointer: DataPointer<T>)
     );
 }
 
+#[test]
+fn moving_a_pointer_by_bytes_is_not_moving_it_by_elements() {
+    assert_unproven(
+        r#"
+trusted func by_elements(pos pointer: DataPointer<u16>)
+    requires(
+        trusted core.memory.valid_write<u16>(pointer = pointer, count = 2),
+        trusted core.memory.aligned_for<u16>(pointer = pointer),
+    )
+    uses(raw_memory, unchecked_init)
+{
+    let moved = core.memory.offset<u16>(pointer, elements = 1);
+
+    trusted core.memory.write<u16>(moved, 1);
+}
+
+trusted func by_bytes(pos pointer: DataPointer<u16>)
+    requires(
+        trusted core.memory.valid_write<u16>(pointer = pointer, count = 2),
+        trusted core.memory.aligned_for<u16>(pointer = pointer),
+    )
+    uses(raw_memory, unchecked_init, layout_reinterpret)
+{
+    let bytes = trusted core.memory.reinterpret<u8, u16>(pointer);
+    let moved = core.memory.offset<u8>(bytes, elements = 1);
+    let back = trusted core.memory.reinterpret<u16, u8>(moved);
+
+    trusted core.memory.write<u16>(back, 2);
+}
+"#,
+        &[("core.memory.write<u16>(back, 2)", &[])],
+    );
+}
+
 /// A value that carries evidence, and code that asks for the evidence of one value.
 const CARRIERS: &str = r#"
 struct Permit { id: u8; seal: Marker; }

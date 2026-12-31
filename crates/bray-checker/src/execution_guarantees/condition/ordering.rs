@@ -79,10 +79,19 @@ impl ExecutionConditionKind {
                 .then_with(|| kind.cmp(other_kind)),
             (C::JoinPath(a), C::JoinPath(b)) => a.cmp(b),
             (C::ValueAlias(left, right), C::ValueAlias(other_left, other_right))
-            | (C::Element(left, right), C::Element(other_left, other_right))
-            | (C::Offset(left, right), C::Offset(other_left, other_right)) => {
+            | (C::Element(left, right), C::Element(other_left, other_right)) => {
                 child(left, other_left).then_with(|| child(right, other_right))
             }
+            (
+                C::Offset { pointer, count, element },
+                C::Offset {
+                    pointer: other_pointer,
+                    count: other_count,
+                    element: other_element,
+                },
+            ) => child(pointer, other_pointer)
+                .then_with(|| child(count, other_count))
+                .then_with(|| element.cmp(other_element)),
             (
                 C::Updated { sequence, index, element },
                 C::Updated {
@@ -177,7 +186,7 @@ impl ExecutionConditionKind {
                 | C::Slice { .. }
                 | C::Updated { .. }
                 | C::Repeated(_)
-                | C::Offset(..)
+                | C::Offset { .. }
                 | C::Every { .. }
                 | C::Position(_)
                 | C::Entry { .. },
