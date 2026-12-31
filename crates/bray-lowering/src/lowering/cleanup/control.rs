@@ -6,6 +6,7 @@ use bray_ir::{
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
 
+use super::ordinary::Completion;
 use crate::lowering::LoweringError;
 use crate::lowering::inputs::InputExit;
 use crate::lowering::lowerer::Lowerer;
@@ -21,8 +22,7 @@ enum CleanupEntry {
     Ordinary {
         coverage: ParameterScopeCleanup,
         exit: AnyBoundNodeId,
-        /// Whether the exit completes the callable with its result.
-        returning: bool,
+        completion: Completion,
     },
     Panic(MirOperand),
     Cancellation(MirOperand),
@@ -118,7 +118,7 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Ordinary {
                 coverage: ParameterScopeCleanup::Whole,
                 exit,
-                returning: false,
+                completion: Completion::Continues,
             },
             CleanupDestination::Goto(continuation),
             None,
@@ -143,10 +143,34 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Ordinary {
                 coverage: ParameterScopeCleanup::Whole,
                 exit,
-                returning: false,
+                completion: Completion::Continues,
             },
             CleanupDestination::Goto(target),
             value,
+        )
+    }
+
+    /// Leaves for a block that a propagated error completes, which is a failing exit.
+    pub(in crate::lowering) fn finish_error_propagation_to_block(
+        &mut self,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        scope_depth: usize,
+        target: MirBlockId,
+        error: (MirOperand, TypeId),
+        exit: AnyBoundNodeId,
+    ) -> Result<(), LoweringError> {
+        self.finish_cleanup(
+            current,
+            source,
+            scope_depth,
+            CleanupEntry::Ordinary {
+                coverage: ParameterScopeCleanup::Whole,
+                exit,
+                completion: Completion::PropagatesError,
+            },
+            CleanupDestination::Goto(target),
+            Some(error),
         )
     }
 
@@ -178,7 +202,7 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Ordinary {
                 coverage: ParameterScopeCleanup::Whole,
                 exit,
-                returning: true,
+                completion: Completion::Returns,
             },
             destination,
             value,
@@ -211,7 +235,7 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Ordinary {
                 coverage: ParameterScopeCleanup::Locals,
                 exit,
-                returning: true,
+                completion: Completion::Returns,
             },
             CleanupDestination::Goto(continuation),
             value,
@@ -261,7 +285,7 @@ impl<'unit> Lowerer<'unit> {
                 CleanupEntry::Ordinary {
                     coverage: ParameterScopeCleanup::Locals,
                     exit,
-                    returning: false,
+                    completion: Completion::Continues,
                 },
                 CleanupDestination::Goto(continuation),
                 None,
@@ -486,7 +510,7 @@ impl<'unit> Lowerer<'unit> {
                 &scopes,
                 None,
             ),
-            CleanupEntry::Ordinary { coverage, exit, returning } => self.finish_ordinary_cleanup(
+            CleanupEntry::Ordinary { coverage, exit, completion } => self.finish_ordinary_cleanup(
                 current,
                 source,
                 destination,
@@ -494,7 +518,7 @@ impl<'unit> Lowerer<'unit> {
                 exit,
                 scope_depth,
                 coverage,
-                returning,
+                completion,
             ),
         }
     }
