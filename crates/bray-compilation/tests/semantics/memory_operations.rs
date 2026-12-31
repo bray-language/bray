@@ -683,7 +683,7 @@ fn arrays_are_operands_of_vector_registers() {
 
     let source = "trusted module app;\n\
         using core.target;\n\
-        @copy @layout(transparent) struct Pack<const N: usize> { internal elements: [u8; N]; }\n\
+        @parts(Copyable) @layout(transparent) struct Pack<const N: usize> { internal elements: [u8; N]; }\n\
         trusted func main(pos pack: Pack<16>) -> Pack<16>\n\
             uses(intrinsic, raw_memory, device_memory, unchecked_alias, unchecked_init)\n\
         {\n\

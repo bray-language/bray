@@ -6,7 +6,7 @@ using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Record
 {

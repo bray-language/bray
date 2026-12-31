@@ -236,7 +236,7 @@ fn independent_tuple_carriers_remain_whole_after_destructuring() {
             {{
                 marker: Marker;
             }}
-            @copy struct Stamp
+            @parts(Copyable) struct Stamp
             {{
                 epoch: u32;
             }}

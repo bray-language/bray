@@ -3,7 +3,7 @@ module std.string;
 using internal std.runtime.text;
 
 /// Says that bytes aren't valid UTF-8, and where.
-@copy
+@parts(Copyable)
 struct Utf8Error
 {
     internal invalid_from: usize;

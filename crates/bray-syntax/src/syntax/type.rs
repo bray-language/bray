@@ -1,4 +1,4 @@
-use super::directive::{CopyDirectiveSyntax, LayoutDirectiveSyntax};
+use super::directive::{LayoutDirectiveSyntax, PartsDirectiveSyntax};
 use super::field::StructFieldDeclarationSyntax;
 use super::member::{
     DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax, ScopeEnterMemberDeclarationSyntax,
@@ -35,12 +35,12 @@ define_source_syntax_node! {
                 kind: SyntaxKind::LayoutDirective;
             },
             {
-                /// Returns `@copy` directives in source order.
-                copy_directives;
-                /// Appends a `@copy` directive.
-                push_copy_directive;
-                ty: CopyDirectiveSyntax;
-                kind: SyntaxKind::CopyDirective;
+                /// Returns `@parts(...)` directives in source order.
+                parts_directives;
+                /// Appends a `@parts(...)` directive.
+                push_parts_directive;
+                ty: PartsDirectiveSyntax;
+                kind: SyntaxKind::PartsDirective;
             }
         ],
     }
@@ -50,33 +50,35 @@ define_source_syntax_node! {
 mod tests {
     use bray_source::{SourceSnapshot, TextSize};
 
-    use crate::test_support::{SPACE, directive_argument, keyword, snapshot as test_snapshot, source_token, token};
+    use crate::test_support::{
+        SPACE, directive_argument, keyword, snapshot as test_snapshot, source_token, token, trait_application,
+    };
     use crate::{
-        CopyDirectiveSyntax, DirectiveArgumentListSyntax, LayoutDirectiveSyntax, StructBodySyntax,
+        DirectiveArgumentListSyntax, LayoutDirectiveSyntax, PartsDirectiveSyntax, StructBodySyntax,
         StructDeclarationSyntax, SyntaxKind, SyntaxText, TypeDirectivesSyntax, TypeModifiersSyntax, UnionBodySyntax,
         UnionDeclarationSyntax,
     };
 
     #[test]
     fn struct_declarations_store_directives_modifiers_name_and_body() {
-        let snapshot = test_snapshot("syntax-type-declaration-test", "@copy public struct Point {}");
+        let snapshot = test_snapshot("syntax-type-declaration-test", "@parts(Copyable) public struct Point {}");
 
         let mut builder = StructDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_type_directives(copy_type_directives(snapshot.clone()));
-        builder.push_type_modifiers(public_type_modifiers(snapshot.clone(), 6));
-        builder.push_struct_keyword(keyword(SyntaxKind::StructKeyword, 13, 19, true));
+        builder.push_type_modifiers(public_type_modifiers(snapshot.clone(), 17));
+        builder.push_struct_keyword(keyword(SyntaxKind::StructKeyword, 24, 30, true));
 
         builder.push_identifier_token(
-            source_token(&snapshot, SyntaxKind::IdentifierToken, 20, 25).with_trailing_trivia([SPACE]),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 31, 36).with_trailing_trivia([SPACE]),
         );
 
-        builder.push_struct_body(struct_body(snapshot, 26));
+        builder.push_struct_body(struct_body(snapshot, 37));
 
         let declaration = builder.build();
 
-        assert_eq!(declaration.full_text(), "@copy public struct Point {}");
-        assert_eq!(declaration.type_directives().copy_directives().count(), 1);
+        assert_eq!(declaration.full_text(), "@parts(Copyable) public struct Point {}");
+        assert_eq!(declaration.type_directives().parts_directives().count(), 1);
 
         assert_eq!(
             declaration.type_modifiers().visibility_token().map(|token| token.kind()),
@@ -122,7 +124,7 @@ mod tests {
     fn copy_type_directives(snapshot: SourceSnapshot) -> TypeDirectivesSyntax {
         let mut builder = TypeDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_copy_directive(copy_directive(snapshot));
+        builder.push_parts_directive(parts_directive(snapshot));
 
         builder.build()
     }
@@ -135,13 +137,15 @@ mod tests {
         builder.build()
     }
 
-    fn copy_directive(snapshot: SourceSnapshot) -> CopyDirectiveSyntax {
-        let mut builder = CopyDirectiveSyntax::builder(snapshot.clone(), TextSize::ZERO);
+    fn parts_directive(snapshot: SourceSnapshot) -> PartsDirectiveSyntax {
+        let mut builder = PartsDirectiveSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
 
-        builder
-            .push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 5).with_trailing_trivia([SPACE]));
+        builder.push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 6));
+        builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 6, 7));
+        builder.push_trait_application(trait_application(snapshot, 7, 15));
+        builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, 15, 16, true));
 
         builder.build()
     }

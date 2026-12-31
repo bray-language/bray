@@ -20,7 +20,7 @@ internal struct Reference
     pointer: core.memory.SharedPointer<Domain>;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Failure
 {

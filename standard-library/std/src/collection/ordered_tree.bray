@@ -41,7 +41,7 @@ internal func ordered_tree_require_nodes(pos count: usize)
 /// The links of one node. Its items fill the slots from `first` to `length` of its part of the item storage.
 ///
 /// The links take a large part of the memory of a tree, so each has the smallest type that is large enough.
-@copy
+@parts(Copyable)
 internal struct OrderedTreeNode
 {
     // A free node keeps the next free node here.
@@ -58,7 +58,7 @@ internal struct OrderedTreeNode
 }
 
 /// Where an item is, as its node and its position in the node.
-@copy
+@parts(Copyable)
 internal struct OrderedTreePlace
 {
     node: usize;
@@ -66,7 +66,7 @@ internal struct OrderedTreePlace
 }
 
 /// The place of a key, or the place in a leaf where it belongs.
-@copy
+@parts(Copyable)
 internal struct OrderedTreeSearch
 {
     is_found: bool;

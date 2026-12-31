@@ -8,7 +8,7 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.thread.destruction;
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct ThreadRegistration
 {

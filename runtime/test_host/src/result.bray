@@ -34,7 +34,7 @@ internal struct Stream
 }
 
 /// The first bound of the protocol that a result exceeds.
-@copy
+@parts(Copyable)
 internal struct Limit
 {
     part: u8;

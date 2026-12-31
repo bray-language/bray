@@ -469,8 +469,8 @@ A product move transfers finalization obligations carried by the product or its 
 
 ## Product copying
 
-A product value is copyable only when the product type has an accepted `@copy` contract and every field satisfies the
-required copy contract for that concrete type.
+A product value is copyable only when the product type has an accepted `@parts(Copyable)` contract and every field
+satisfies the required copy contract for that concrete type.
 
 Copying a product copies every field according to its field type's copy contract.
 
@@ -478,7 +478,7 @@ Copying a product produces a separate value with its own ownership story.
 
 Copying a product preserves the abstract value according to the product's copy contract.
 
-Copy behavior is explicit through the product type's `@copy` contract.
+Copy behavior is explicit through the product type's `@parts(Copyable)` contract.
 
 ## Product destruction
 

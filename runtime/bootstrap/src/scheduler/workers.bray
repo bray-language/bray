@@ -23,7 +23,7 @@ const LONGEST_PAUSE: u32 = 1024;
 internal const QUIET_LOOKS: u32 = 16;
 
 // The idle threads whose changes a worker without a task has seen.
-@copy
+@parts(Copyable)
 internal struct SeenChanges
 {
     front: u32;
@@ -31,7 +31,7 @@ internal struct SeenChanges
 }
 
 // What the watcher has to do next.
-@copy
+@parts(Copyable)
 internal struct Watch
 {
     // How many workers the pool needs that aren't blocked.

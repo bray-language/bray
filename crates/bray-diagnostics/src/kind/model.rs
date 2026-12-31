@@ -206,6 +206,8 @@ define_diagnostic_categories! {
     SyntaxNestingLimitExceeded,
     /// A language-defined directive appears before a syntax form that does not accept it.
     SyntaxInvalidDirectiveTarget,
+    /// A directive has a name that the language doesn't define.
+    SyntaxUnknownDirective,
     /// A declaration name is repeated in the same declaration domain.
     DeclarationDuplicateName,
     /// Split declarations of one module disagree on effective visibility.
@@ -428,6 +430,10 @@ define_diagnostic_categories! {
     CheckingRefinementOfRefinement,
     /// An implementation names the contract of the types that can be copied. The language decides which types meet it.
     CheckingCopyContractImplemented,
+    /// A `@parts(...)` directive names a trait that doesn't say how a type gets it from its parts.
+    CheckingTraitNotFromParts,
+    /// A `@parts(...)` directive names one trait twice.
+    CheckingRepeatedPartsTrait,
     /// A borrow of a packed field or payload component that isn't aligned for its type.
     CheckingMisalignedPackedBorrow,
     /// A default value changes an earlier by-value argument, or borrows it in a way that lets it change.
@@ -1012,6 +1018,7 @@ impl DiagnosticKind {
             Self::SyntaxUnexpectedEof => 3003,
             Self::SyntaxNestingLimitExceeded => 3006,
             Self::SyntaxInvalidDirectiveTarget => 3007,
+            Self::SyntaxUnknownDirective => 3008,
             Self::DeclarationDuplicateName => 4001,
             Self::DeclarationConflictingModuleVisibility => 4002,
             Self::DeclarationConflictingModuleTrust => 4003,
@@ -1122,6 +1129,8 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => 7172,
             Self::CheckingRefinementOfRefinement => 7220,
             Self::CheckingCopyContractImplemented => 7193,
+            Self::CheckingTraitNotFromParts => 7321,
+            Self::CheckingRepeatedPartsTrait => 7322,
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
             Self::CheckingUnnamedStaticInResult => 7300,
@@ -1470,6 +1479,7 @@ impl DiagnosticKind {
             Self::SyntaxUnexpectedEof => "syntax_unexpected_eof",
             Self::SyntaxNestingLimitExceeded => "syntax_nesting_limit_exceeded",
             Self::SyntaxInvalidDirectiveTarget => "syntax_invalid_directive_target",
+            Self::SyntaxUnknownDirective => "syntax_unknown_directive",
             Self::DeclarationDuplicateName => "declaration_duplicate_name",
             Self::DeclarationConflictingModuleVisibility => DECLARATION_VISIBILITY_KEY,
             Self::DeclarationConflictingModuleTrust => "declaration_conflicting_module_trust",
@@ -1582,6 +1592,8 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => "checking_refinement_implemented",
             Self::CheckingRefinementOfRefinement => "checking_refinement_of_refinement",
             Self::CheckingCopyContractImplemented => "checking_copy_contract_implemented",
+            Self::CheckingTraitNotFromParts => "checking_trait_not_from_parts",
+            Self::CheckingRepeatedPartsTrait => "checking_repeated_parts_trait",
             Self::CheckingMisalignedPackedBorrow => "checking_misaligned_packed_borrow",
             Self::CheckingDefaultChangesArgument => "checking_default_changes_argument",
             Self::CheckingBorrowsEntryMutableThroughShared => "checking_borrows_entry_mutable_through_shared",

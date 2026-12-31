@@ -30,7 +30,7 @@ internal func add_count(pos current: usize, additional: usize) -> usize
     };
 }
 
-@copy
+@parts(Copyable)
 internal union Progress
 {
     Idle;

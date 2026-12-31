@@ -7,7 +7,7 @@ trusted module app;
 
 struct Marker {}
 
-@copy
+@parts(Copyable)
 struct Stamp
 {
     id: u32;

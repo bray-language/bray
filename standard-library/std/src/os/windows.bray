@@ -2,7 +2,7 @@
 trusted module std.os.windows;
 
 /// The value by which the system knows an open object. It doesn't close the object.
-@copy
+@parts(Copyable)
 @layout(transparent)
 struct Handle
 {

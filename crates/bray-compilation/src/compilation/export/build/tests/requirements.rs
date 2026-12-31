@@ -812,7 +812,7 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
         r#"
         module api;
 
-        @copy
+        @parts(Copyable)
         struct Value
         {
             value: i32;

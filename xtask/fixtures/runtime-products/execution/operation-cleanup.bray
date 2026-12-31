@@ -120,7 +120,7 @@ impl MutationConversion = MutationSource(ConvertTo<MutationTarget>)
     }
 }
 
-@copy
+@parts(Copyable)
 struct Doomed {}
 
 impl DoomedConversion = Doomed(ConvertTo<Target>)

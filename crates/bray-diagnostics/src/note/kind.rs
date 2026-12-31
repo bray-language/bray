@@ -452,7 +452,13 @@ define_diagnostic_categories! {
     /// Refine the trait that the named refinement refines, and restate its contracts too.
     RefineTraitItself,
     /// A type gets a copy contract from a directive on its declaration.
-    DeclareCopyDirective,
+    DeclareCopyableParts,
+    /// Write an implementation of a trait that a type can't get from its parts.
+    ImplementTraitNotFromParts,
+    /// Name a trait only once in a `@parts(...)` directive.
+    NamePartsTraitOnce,
+    /// The directives that a struct or union takes.
+    UseTypeDirective,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -716,7 +722,10 @@ impl DiagnosticNoteKind {
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",
             Self::RefineTraitItself => "refine_trait_itself",
-            Self::DeclareCopyDirective => "declare_copy_directive",
+            Self::DeclareCopyableParts => "declare_copyable_parts",
+            Self::ImplementTraitNotFromParts => "implement_trait_not_from_parts",
+            Self::NamePartsTraitOnce => "name_parts_trait_once",
+            Self::UseTypeDirective => "use_type_directive",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",

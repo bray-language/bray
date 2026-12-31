@@ -5,7 +5,7 @@ using std.collection;
 using std.memory;
 using std.task;
 
-@copy
+@parts(Copyable)
 internal union WaiterKind
 {
     Sender;

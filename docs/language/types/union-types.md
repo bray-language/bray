@@ -375,8 +375,8 @@ Moving a union transfers finalization obligations carried by the union or its ac
 
 ## Union copying
 
-A union value is copyable only when the union type has an accepted `@copy` contract and every possible active payload
-satisfies the required copy contract for that concrete type.
+A union value is copyable only when the union type has an accepted `@parts(Copyable)` contract and every possible active
+payload satisfies the required copy contract for that concrete type.
 
 Copying a union copies the active tag.
 
@@ -386,7 +386,7 @@ Inactive payloads have no initialized values to copy.
 
 Copying a union produces a separate value with its own ownership story.
 
-Copy behavior is explicit through the union type's `@copy` contract.
+Copy behavior is explicit through the union type's `@parts(Copyable)` contract.
 
 ## Union destruction
 

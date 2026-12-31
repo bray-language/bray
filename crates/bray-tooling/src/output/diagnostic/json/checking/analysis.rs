@@ -220,16 +220,7 @@ pub(in crate::output::diagnostic::json) fn union_tag_problem_json(
 pub(in crate::output::diagnostic::json) fn copy_contract_problem_json(
     problem: bray_diagnostics::DiagnosticCopyContractProblem,
 ) -> DiagnosticProblemJson {
-    use bray_diagnostics::DiagnosticCopyContractProblem as Problem;
-
-    let context = match problem {
-        Problem::UnexpectedArguments { actual } => vec![problem_count_u64("actual", actual)],
-        Problem::LifecycleBehavior | Problem::ConditionalMembersRequireGenericType | Problem::NonCopyableMember => {
-            Vec::new()
-        }
-    };
-
-    DiagnosticProblemJson { reason: problem.category(), context }
+    DiagnosticProblemJson { reason: problem.category(), context: Vec::new() }
 }
 
 pub(in crate::output::diagnostic::json) fn propagation_problem_json(

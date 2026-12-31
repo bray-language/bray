@@ -323,7 +323,7 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            @copy
+            @parts(Copyable)
             @layout(transparent)
             struct SharedPointer<T>
                 requires(trusted core.memory.shared_access<T>(pointer = self.address))

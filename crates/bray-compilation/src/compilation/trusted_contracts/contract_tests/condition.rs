@@ -438,7 +438,7 @@ fn unknown_observations_do_not_merge_unrelated_value_authority() {
     let compilation = compilation(
         r#"
         trusted module app;
-        @copy struct Owner
+        @parts(Copyable) struct Owner
         {
             epoch: u64;
         }

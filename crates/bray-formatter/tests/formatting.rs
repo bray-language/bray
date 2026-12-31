@@ -327,7 +327,7 @@ fn formats_nested_borrow_capabilities_and_logical_conjunction() {
 fn formats_representative_declarations_and_expressions() {
     let source = concat!(
         "module app;using std.io;",
-        "@copy public struct Point{x:r64;y:r64;}",
+        "@parts(Copyable) public struct Point{x:r64;y:r64;}",
         "union Shape{Circle(center:Point,radius:r64);Empty;}",
         "trait Display{func show(pos value:Point)->r64;}",
         "impl Point(Display){func show(pos value:Point)->r64{",
@@ -346,7 +346,7 @@ fn formats_representative_declarations_and_expressions() {
             "\n",
             "using std.io;\n",
             "\n",
-            "@copy\n",
+            "@parts(Copyable)\n",
             "public struct Point\n",
             "{\n",
             "    x: r64;\n",

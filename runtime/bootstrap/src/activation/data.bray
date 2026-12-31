@@ -6,7 +6,7 @@ using internal bray.runtime.bootstrap;
 
 // All pointers in this record refer to immutable compiler or native-provider data.
 // Their producer retains that provider until the admitted frame is released.
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct Descriptor
 {
@@ -34,7 +34,7 @@ internal struct Progress
 }
 
 // Why one step of a run ended. A report never leaves the frames with it, so it stays small.
-@copy
+@parts(Copyable)
 internal struct Step
 {
     outcome: u32;

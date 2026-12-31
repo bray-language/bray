@@ -84,7 +84,7 @@ Default product and union layout preserves Bray semantics but makes no public ph
 using std.ffi.c;
 using std.memory;
 
-@copy
+@parts(Copyable)
 @layout(stable, align = 16)
 struct Vector
 {
@@ -94,7 +94,7 @@ struct Vector
     w: r32;
 }
 
-@copy
+@parts(Copyable)
 @layout(stable, pack = 1)
 struct WireHeader
 {
@@ -102,7 +102,7 @@ struct WireHeader
     length: u32;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativePoint
 {
@@ -122,14 +122,14 @@ struct NativePacket
     payload: [u8; ..];
 }
 
-@copy
+@parts(Copyable)
 @layout(transparent)
 struct FileDescriptor
 {
     internal value: i32;
 }
 
-@copy
+@parts(Copyable)
 @layout(stable, tag = u8)
 union Packet
 {
@@ -140,7 +140,7 @@ union Packet
     Bytes(pos value: bytes<16>);
 }
 
-@copy
+@parts(Copyable)
 @layout(c, tag = u32)
 union NativeStatus
 {
@@ -187,7 +187,7 @@ trusted module native_math
 {
     using std.ffi.c;
 
-    @copy
+    @parts(Copyable)
     @layout(c)
     struct Point
     {

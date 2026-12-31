@@ -4,7 +4,7 @@ using std.bytes;
 using internal std.bytes;
 
 /// Goes through the parts of a text between the separators.
-@copy
+@parts(Copyable)
 struct TextSplit
 {
     internal mut parts: std.bytes.Split;
@@ -39,7 +39,7 @@ impl TextSplitReadIterable = &TextSplit(Iterable)
 }
 
 /// Goes through the lines of a text, without their ends.
-@copy
+@parts(Copyable)
 struct TextLines
 {
     internal mut lines: std.bytes.Lines;

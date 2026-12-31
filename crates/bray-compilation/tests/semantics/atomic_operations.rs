@@ -60,7 +60,7 @@ fn plain_storage_representations_support_non_fetch_atomic_operations() {
         r#"module app;
 
 using core.atomic;
-@copy
+@parts(Copyable)
 @layout(stable)
 struct Pair
 {
@@ -165,12 +165,12 @@ const ATOMIC_TYPES: &str = r#"module app;
 
 using core.atomic;
 
-@layout(transparent) @copy struct Counter { value: u32; }
-@layout(transparent) @copy struct Temperature { degrees: r32; }
-@layout(transparent) @copy struct Same<T> { value: T; }
-@layout(stable) @copy struct Pair { low: u16; high: u16; }
-@layout(stable) @copy struct Padded { first: u8; second: u32; }
-@layout(stable) @copy struct Triple { first: u8; second: u8; third: u8; }
+@layout(transparent) @parts(Copyable) struct Counter { value: u32; }
+@layout(transparent) @parts(Copyable) struct Temperature { degrees: r32; }
+@layout(transparent) @parts(Copyable) struct Same<T> { value: T; }
+@layout(stable) @parts(Copyable) struct Pair { low: u16; high: u16; }
+@layout(stable) @parts(Copyable) struct Padded { first: u8; second: u32; }
+@layout(stable) @parts(Copyable) struct Triple { first: u8; second: u8; third: u8; }
 
 func kept<T>(pos value: &T) with(atomic<T>()) {}
 func counted<T>(pos value: &T) with(integer<T>()) {}

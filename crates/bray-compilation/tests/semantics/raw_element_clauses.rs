@@ -13,7 +13,7 @@ const DECLARATIONS: &str = "
 
     struct Item { mut count: i64; mut size: i64; }
     struct Window { mut address: DataPointer<Item>; mut other: i64; }
-    @copy struct Pair { mut first: DataPointer<Item>; mut second: DataPointer<Item>; }
+    @parts(Copyable) struct Pair { mut first: DataPointer<Item>; mut second: DataPointer<Item>; }
 
     func set(pos item: &mut Item) writes(item) { item.count = 1; }
 ";

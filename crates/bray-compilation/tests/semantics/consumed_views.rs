@@ -31,7 +31,7 @@ const JOBS: &str = r#"
         consume func press(pos times: usize = self.number()) -> usize;
     }
 
-    @copy struct Seal { number: usize; }
+    @parts(Copyable) struct Seal { number: usize; }
 
     impl SealStamp = Seal(Stamp)
     {

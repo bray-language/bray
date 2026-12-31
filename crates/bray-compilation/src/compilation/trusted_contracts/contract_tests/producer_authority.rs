@@ -236,7 +236,7 @@ fn a_vacuous_entry_obligation_does_not_make_the_owner_a_witness() {
     let compilation = compilation(
         r#"
         trusted module app;
-        @copy struct Owner
+        @parts(Copyable) struct Owner
         {
             epoch: u64;
         }

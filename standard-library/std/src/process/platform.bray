@@ -7,7 +7,7 @@ using std.io;
 using std.memory;
 using std.path;
 
-@copy
+@parts(Copyable)
 internal struct PlatformEnvironmentEntry
 {
     key: &[u8];
@@ -16,7 +16,7 @@ internal struct PlatformEnvironmentEntry
 
 internal static EMPTY_NATIVE_TEXT: [u8; 0] = b"";
 
-@copy
+@parts(Copyable)
 @layout(c)
 internal struct PlatformExitStatus
 {

@@ -2,7 +2,7 @@ module api;
 
 using std.simd;
 
-@copy
+@parts(Copyable)
 struct Samples
 {
     values: std.simd.Simd<i32, 16>;

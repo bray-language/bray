@@ -176,11 +176,6 @@ impl DiagnosticUnionTagProblem {
 pub enum DiagnosticCopyContractProblem {
     /// The type declares lifecycle behavior that precludes implicit copying.
     LifecycleBehavior,
-    /// The zero-argument copy directive received arguments.
-    UnexpectedArguments {
-        /// Number of supplied arguments.
-        actual: u64,
-    },
     /// Conditional member copyability requires a generic containing type.
     ConditionalMembersRequireGenericType,
     /// One or more stored members do not provide a copy contract.
@@ -192,7 +187,6 @@ impl DiagnosticCopyContractProblem {
     pub const fn category(self) -> &'static str {
         match self {
             Self::LifecycleBehavior => "lifecycle_behavior",
-            Self::UnexpectedArguments { .. } => "unexpected_arguments",
             Self::ConditionalMembersRequireGenericType => "conditional_members_require_generic_type",
             Self::NonCopyableMember => "non_copyable_member",
         }

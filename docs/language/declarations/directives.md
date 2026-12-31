@@ -50,7 +50,7 @@ Language-defined directives include:
 - `@symbol(...)`,
 - `@abi(...)`,
 - `@layout(...)`,
-- `@copy`,
+- `@parts(...)`,
 - `@thread_local`,
 - `@tag(...)`.
 
@@ -59,12 +59,35 @@ Module directives are defined in [Modules and packages](../modules-and-packages.
 Callable ABI, linking, symbols, extern-related directives, target directives, and layout directives are defined in
 [Targets, layout, ABI, and raw memory](../targets-layout-abi-and-raw-memory.md).
 
-Copy directives are defined in [Copy contracts](../types/copy-contracts.md).
+The `@parts(...)` directive is defined [below](#traits-from-the-parts-of-a-type).
 
 The thread-local storage directive is defined in [Static storage declarations](static-storage-declarations.md).
 
 Repeated directives, conflicting directives, invalid directive targets, invalid directive arguments, and unsupported
 directive combinations are rejected.
+
+## Traits from the parts of a type
+
+The `@parts(...)` directive stands above a `struct` or a `union` and names one or more traits. The type gets each of
+them from its parts. The parts of a struct are its fields. The parts of a union are the payload fields of its variants.
+
+```bray
+@parts(Copyable)
+struct Point
+{
+    x: r64;
+    y: r64;
+}
+```
+
+A trait in the directive is written like the trait of an implementation. It has to define how a type gets it from its
+parts. `Copyable` does, in [Copy contracts](../types/copy-contracts.md).
+
+These are rejected:
+
+- a directive that names no trait,
+- a trait that doesn't define how a type gets it from its parts,
+- a trait that the directive names more than once.
 
 ## Navigation
 

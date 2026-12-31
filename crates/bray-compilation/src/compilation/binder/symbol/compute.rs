@@ -577,8 +577,8 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 {
                     Some((
                         bray_diagnostics::DiagnosticKind::CheckingCopyContractImplemented,
-                        bray_diagnostics::DiagnosticLabelKind::CopyContractImplemented,
-                        bray_diagnostics::DiagnosticNoteKind::DeclareCopyDirective,
+                        bray_diagnostics::DiagnosticLabelKind::CopyContractFromParts,
+                        bray_diagnostics::DiagnosticNoteKind::DeclareCopyableParts,
                     ))
                 } else {
                     None

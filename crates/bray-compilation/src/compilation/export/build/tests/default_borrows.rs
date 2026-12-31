@@ -80,7 +80,7 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
     let provider_source = r#"
         module api;
 
-        @copy
+        @parts(Copyable)
         struct Holder
         {
             value: &bool;
@@ -130,7 +130,7 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
             value: bool;
         }
 
-        @copy
+        @parts(Copyable)
         struct Wrapper
         {
             flag: &Flag;

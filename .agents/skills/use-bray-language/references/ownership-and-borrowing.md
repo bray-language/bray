@@ -22,7 +22,7 @@ A destination, parameter, pattern, receiver, or iteration mode selects the owner
 ```bray
 module ownership_example;
 
-@copy
+@parts(Copyable)
 struct Coordinate
 {
     x: i32;

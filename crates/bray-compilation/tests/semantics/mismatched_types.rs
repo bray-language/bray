@@ -426,7 +426,7 @@ fn a_missing_borrow_or_target_is_shown_in_the_help() {
     let declarations = r#"
         module app;
 
-        @copy struct Point { x: usize; }
+        @parts(Copyable) struct Point { x: usize; }
         struct Holder { mut point: Point; }
 
         func made() -> Holder { return Holder { point = Point { x = 1 } }; }

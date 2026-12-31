@@ -9,7 +9,7 @@ using std.numeric;
 using internal std.platform;
 
 /// Why the system gave no random bytes.
-@copy
+@parts(Copyable)
 union EntropyError
 {
     /// The system has no source of random bytes.

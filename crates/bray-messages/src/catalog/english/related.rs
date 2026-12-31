@@ -49,7 +49,7 @@ const CONFLICTING_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Te
 const REPRESENTATION_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "member participating in this representation",
 )];
-const NON_COPYABLE_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text("member without a copy contract")];
+const NON_COPYABLE_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this part can't be copied")];
 const REPRESENTATION_CYCLE_LOCATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "inline representation cycle continues here",
 )];
@@ -70,6 +70,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::ConflictingDeclaration => CONFLICTING_DECLARATION,
         DiagnosticRelatedLocationKind::RequirementOrigin => REQUIREMENT_ORIGIN,
         DiagnosticRelatedLocationKind::FirstValue => FIRST_VALUE,
+        DiagnosticRelatedLocationKind::FirstTraitName => &[MessageTemplatePart::Text("first named here")],
         DiagnosticRelatedLocationKind::BorrowOrigin => BORROW_ORIGIN,
         DiagnosticRelatedLocationKind::DependencyStorageOrigin => DEPENDENCY_STORAGE_ORIGIN,
         DiagnosticRelatedLocationKind::LentInput => LENT_INPUT,

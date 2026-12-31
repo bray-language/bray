@@ -2997,7 +2997,7 @@ fn copied_handle_fields_do_not_retain_returned_view_loans() {
             pointer: DataPointer<u32>;
         }
 
-        @copy
+        @parts(Copyable)
         struct Link
         {
             pointer: DataPointer<u32>;

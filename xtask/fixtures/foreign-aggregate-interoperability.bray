@@ -4,7 +4,7 @@ trusted module interoperability;
 using std.ffi;
 using std.ffi.c;
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeByteTriple
 {
@@ -13,7 +13,7 @@ struct NativeByteTriple
     third: u8;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeSmallRecord
 {
@@ -22,7 +22,7 @@ struct NativeSmallRecord
     signed_value: i32;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeFloatPair
 {
@@ -30,7 +30,7 @@ struct NativeFloatPair
     second: r32;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeMixedRecord
 {
@@ -38,7 +38,7 @@ struct NativeMixedRecord
     real: r64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeReversedRecord
 {
@@ -46,7 +46,7 @@ struct NativeReversedRecord
     integer: i32;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeDoublePair
 {
@@ -54,7 +54,7 @@ struct NativeDoublePair
     second: r64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeLargeRecord
 {
@@ -63,7 +63,7 @@ struct NativeLargeRecord
     third: u64;
 }
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeNestedRecord
 {

@@ -177,7 +177,7 @@ const WAIT_FAILED: u32 = 4294967295;
 const WAIT_OBJECT_0: u32 = 0;
 
 // Native `FILETIME` has size 8, alignment 4, and integer ABI classification.
-@copy
+@parts(Copyable)
 @layout(c)
 struct FileTime
 {
@@ -187,7 +187,7 @@ struct FileTime
 
 // Native `LARGE_INTEGER` has size 8, alignment 8, and integer ABI classification.
 // Active variant contract: the native API contract identifies the initialized payload.
-@copy
+@parts(Copyable)
 @layout(c, tag = none)
 union LargeInteger
 {
@@ -196,7 +196,7 @@ union LargeInteger
 }
 
 // Native `__typeof__(((LARGE_INTEGER *)0)->u)` has size 8, alignment 4, and integer ABI classification.
-@copy
+@parts(Copyable)
 @layout(c)
 struct LargeIntegerParts
 {

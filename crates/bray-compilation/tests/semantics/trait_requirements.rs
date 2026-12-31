@@ -206,7 +206,7 @@ fn a_wrong_member_type_names_the_types_of_the_implementation() {
             func count() -> i32;
         }
 
-        @copy
+        @parts(Copyable)
         struct Vector { x: i32; }
     "#;
 

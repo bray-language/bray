@@ -7,7 +7,7 @@ using internal std.runtime.text;
 /// A part of a text, viewed in place. It always holds whole characters.
 ///
 /// Call `to_string` to keep the part longer than the text that it is in.
-@copy
+@parts(Copyable)
 struct TextSlice
 {
     internal bytes: &[u8];

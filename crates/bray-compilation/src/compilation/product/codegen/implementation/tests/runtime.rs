@@ -745,7 +745,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
                 trusted record_cleanup();
             }
         }
-        @copy
+        @parts(Copyable)
         @layout(c)
         struct Aggregate
         {

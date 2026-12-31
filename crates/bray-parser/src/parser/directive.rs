@@ -1,8 +1,10 @@
+use bray_diagnostics::{DiagnosticNote, DiagnosticNoteKind};
 use bray_syntax::{
-    AbiDirectiveSyntax, AccessExpressionSyntax, CopyDirectiveSyntax, DirectiveArgumentListSyntax,
-    DirectiveArgumentListSyntaxBuilder, DirectiveArgumentSyntax, EntrypointDirectiveSyntax, ExpressionSyntax,
-    LayoutDirectiveSyntax, LinkDirectiveSyntax, PrimaryExpressionSyntax, SymbolDirectiveSyntax, SyntaxKind,
+    AbiDirectiveSyntax, AccessExpressionSyntax, DirectiveArgumentListSyntax, DirectiveArgumentListSyntaxBuilder,
+    DirectiveArgumentSyntax, EntrypointDirectiveSyntax, ExpressionSyntax, LayoutDirectiveSyntax, LinkDirectiveSyntax,
+    PartsDirectiveSyntax, PartsDirectiveSyntaxBuilder, PrimaryExpressionSyntax, SymbolDirectiveSyntax, SyntaxKind,
     SyntaxToken, TagDirectiveSyntax, TargetDirectiveSyntax, TestDirectiveSyntax, ThreadLocalDirectiveSyntax,
+    TraitApplicationSyntax,
 };
 
 use super::expression::EXPRESSION_START_KINDS;
@@ -18,20 +20,29 @@ pub(super) enum DirectiveScanKind {
 }
 
 impl Parser {
+    /// Skips a directive that the syntax form after it doesn't take. A note of kind `accepted`, when there is one, names
+    /// the directives that it takes.
     pub(super) fn recover_unsupported_directive(
         &mut self,
         builder: &mut impl RecoverySyntaxSink,
         stop_kinds: &[SyntaxKind],
+        accepted: Option<DiagnosticNoteKind>,
     ) {
         let marker = self.peek();
         let name = self.lookahead(1);
 
-        if name.kind() == SyntaxKind::IdentifierToken
-            && let Some(kind) = SyntaxKind::directive_from_name(name.text())
-        {
+        if name.kind() == SyntaxKind::IdentifierToken {
             let source = self.syntax_source();
 
-            self.record_syntax_diagnostic(crate::diagnostic::invalid_directive_target(&source, marker, name, kind));
+            let diagnostic = match SyntaxKind::directive_from_name(name.text()) {
+                Some(kind) => crate::diagnostic::invalid_directive_target(&source, marker, name, kind),
+                None => crate::diagnostic::unknown_directive(&source, marker, name),
+            };
+
+            self.record_syntax_diagnostic(match accepted {
+                Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
+                None => diagnostic,
+            });
         }
 
         self.recover_current_and_until(builder, stop_kinds);
@@ -73,12 +84,52 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_copy_directive(&mut self) -> CopyDirectiveSyntax {
+    pub(super) fn parse_parts_directive(&mut self, trait_recovery_kinds: &[SyntaxKind]) -> PartsDirectiveSyntax {
         let start = self.peek().full_range().start();
-        let mut builder = CopyDirectiveSyntax::builder(self.syntax_source(), start);
+        let terminators = directive_argument_list_terminators(trait_recovery_kinds);
+
+        let recovery_kinds =
+            separated_list_recovery_kinds(&[SyntaxKind::IdentifierToken], SyntaxKind::CommaToken, &terminators);
+
+        let spec = SeparatedListSpec {
+            separator_kind: SyntaxKind::CommaToken,
+            terminators: &terminators,
+            recovery_kinds: &recovery_kinds,
+            allow_trailing_separator: true,
+        };
+
+        let mut builder = PartsDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
+
+        let open_paren_token = self.expect(SyntaxKind::OpenParenToken);
+
+        if open_paren_token.is_missing() {
+            // The error for the missing parenthesis is enough for a directive without a list.
+            let end = open_paren_token.start();
+
+            builder.push_open_paren_token(open_paren_token);
+            builder.push_close_paren_token(SyntaxToken::missing(SyntaxKind::CloseParenToken, end));
+
+            return builder.build();
+        }
+
+        builder.push_open_paren_token(open_paren_token);
+
+        // The directive names at least one trait, so the first item is parsed also where the list ends at once.
+        let mut is_first = true;
+
+        self.parse_separated_list_until(
+            &mut builder,
+            spec,
+            |parser| {
+                !std::mem::take(&mut is_first) && (parser.at_any(&terminators) || parser.at(SyntaxKind::EndOfFileToken))
+            },
+            Parser::parse_trait_application,
+        );
+
+        builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
 
         builder.build()
     }
@@ -331,6 +382,16 @@ impl SeparatedListSyntaxSink<DirectiveArgumentSyntax> for DirectiveArgumentListS
 
     fn push_separator(&mut self, separator: SyntaxToken) {
         DirectiveArgumentListSyntaxBuilder::push_separator_token(self, separator);
+    }
+}
+
+impl SeparatedListSyntaxSink<TraitApplicationSyntax> for PartsDirectiveSyntaxBuilder {
+    fn push_item(&mut self, item: TraitApplicationSyntax) {
+        PartsDirectiveSyntaxBuilder::push_trait_application(self, item);
+    }
+
+    fn push_separator(&mut self, separator: SyntaxToken) {
+        PartsDirectiveSyntaxBuilder::push_separator_token(self, separator);
     }
 }
 

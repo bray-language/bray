@@ -13,7 +13,7 @@ using std.testing;
 
 __TARGET_HANDLE_AUDIT__
 
-@copy
+@parts(Copyable)
 @layout(c)
 struct NativeRecord
 {
@@ -101,7 +101,7 @@ extern trusted func native_resource_live_count() -> u64
 extern trusted func native_resource_release_calls() -> u64
     uses(foreign_call);
 
-@copy
+@parts(Copyable)
 union NativeResourceError
 {
     Invalid;

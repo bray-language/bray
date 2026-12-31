@@ -553,6 +553,9 @@ impl DiagnosticKind {
             Self::SyntaxInvalidDirectiveTarget => {
                 Self::quality_source(&[DiagnosticArgName::DirectiveKind], primary_components!(&[]))
             }
+            Self::SyntaxUnknownDirective => {
+                Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
+            }
             Self::DeclarationDuplicateName => Self::quality_source(
                 &[DeclarationName],
                 related_components!(&[DeclarationName], DiagnosticRelatedLocationKind::FirstDeclaration),
@@ -1103,8 +1106,20 @@ impl DiagnosticKind {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::RefineTraitItself]))
             }
             Self::CheckingCopyContractImplemented => {
-                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyDirective]))
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyableParts]))
             }
+            Self::CheckingTraitNotFromParts => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], [DiagnosticNoteKind::ImplementTraitNotFromParts]),
+            ),
+            Self::CheckingRepeatedPartsTrait => Self::quality_source(
+                &[ReferencedName],
+                related_note_components!(
+                    &[ReferencedName],
+                    DiagnosticRelatedLocationKind::FirstTraitName,
+                    [DiagnosticNoteKind::NamePartsTraitOnce]
+                ),
+            ),
             Self::CheckingMisalignedPackedBorrow => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),

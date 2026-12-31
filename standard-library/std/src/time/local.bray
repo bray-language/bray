@@ -6,7 +6,7 @@ using std.numeric;
 using std.string;
 
 /// A time of the day without a date. A minute always has 60 seconds here, so there are no leap seconds.
-@copy
+@parts(Copyable)
 struct TimeOfDay
 {
     internal hour_of_day: u8;
@@ -152,7 +152,7 @@ internal func time_from_seconds(pos seconds: i64, nanosecond: u32) -> TimeOfDay
 }
 
 /// A date and a time of the day as a clock shows them. It is no moment, because it doesn't say where the clock is.
-@copy
+@parts(Copyable)
 struct LocalDateTime
 {
     internal calendar_date: Date;

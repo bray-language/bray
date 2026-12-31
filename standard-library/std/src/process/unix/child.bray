@@ -9,7 +9,7 @@ using internal std.os.unix;
 using std.path;
 using internal std.platform;
 
-@copy
+@parts(Copyable)
 internal struct ChildDescriptors
 {
     parent: i32;

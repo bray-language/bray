@@ -160,7 +160,7 @@ fn a_missing_conversion_names_both_types_and_the_way_to_convert() {
     ] {
         let compilation = compilation(&format!(
             "module app;
-            @copy struct Port {{ value: u16; }}
+            @parts(Copyable) struct Port {{ value: u16; }}
             func changed(pos value: {source}) -> {target} {{ return value as {target}; }}"
         ));
 
@@ -525,7 +525,7 @@ fn a_construction_makes_only_the_type_that_it_names() {
 fn a_method_is_called_directly_on_a_union_variant() {
     let errors = source_errors(concat!(
         "module app;\n",
-        "@copy\n",
+        "@parts(Copyable)\n",
         "union Switch\n",
         "{\n",
         "    On;\n",

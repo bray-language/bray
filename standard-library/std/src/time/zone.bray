@@ -15,7 +15,7 @@ const TIME_ZONE_DATABASE_VERSION: string = "2026c";
 internal const ZONE_TEXT_CAPACITY: usize = 64;
 
 /// Why a time zone can't be loaded.
-@copy
+@parts(Copyable)
 union TimeZoneError
 {
     /// The time zone database has no zone with this name.
@@ -66,7 +66,7 @@ impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
 ///
 /// A loaded zone stays in memory until the program ends, so a program holds at most one copy of each zone and a value
 /// of this type can be copied freely.
-@copy
+@parts(Copyable)
 struct TimeZone
     requires(trusted Self.loaded(value = &self))
 {
@@ -148,7 +148,7 @@ impl TimeZoneFormat = TimeZone(std.format.Format<Destination>)
 }
 
 /// A moment together with what clocks in a time zone show then.
-@copy
+@parts(Copyable)
 struct ZonedDateTime
 {
     internal moment: Timestamp;
@@ -257,7 +257,7 @@ impl ZonedDateTimeFormat = ZonedDateTime(std.format.Format<Destination>)
 }
 
 /// The moments when clocks in a time zone show a date and time.
-@copy
+@parts(Copyable)
 union LocalTimeResolution
 {
     Unique(pos value: ZonedDateTime);

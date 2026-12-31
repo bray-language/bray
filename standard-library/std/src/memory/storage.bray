@@ -145,7 +145,7 @@ struct InPlace<T>
 }
 
 /// A borrow of memory that a raw pointer names. It lives no longer than the owner of that memory.
-@copy
+@parts(Copyable)
 struct AnchoredView<T, Owner>
 {
     internal owner: &Owner;
