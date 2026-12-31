@@ -11,6 +11,7 @@ use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 
 use super::boolean::access_whole_bytes;
 use super::choice::add_without_jumps;
+use super::detour::{limit_detours, release_detours};
 use super::elements::remove_statements;
 use super::failure::share_failures;
 use super::outcome::{keep_statements, settle_outcomes};
@@ -85,7 +86,14 @@ fn optimize_for_speed<'context>(
         HashSet::new()
     };
 
+    let is_shared =
+        |function: FunctionValue<'context>| function.count_basic_blocks() > 0 && !local.contains_key(&function);
+
+    let is_short = |function| is_shared(function) && instructions(function).nth(SHORT_FUNCTION).is_none();
+
+    limit_detours(context, module, is_shared);
     machine.run_passes(module, INLINING)?;
+    release_detours(module, is_short);
     settle_outcomes(context, module, request.target(), request.mappings())?;
     access_whole_bytes(module)?;
     add_without_jumps(module)?;
@@ -98,7 +106,7 @@ fn optimize_for_speed<'context>(
     // LLVM removes the copy of another unit's function when it has inlined all calls of it.
     let called = module
         .get_functions()
-        .filter(|function| !local.contains_key(function) && instructions(*function).nth(SHORT_FUNCTION).is_none())
+        .filter(|function| is_short(*function))
         .flat_map(instructions)
         .filter_map(|instruction| CallSiteValue::try_from(instruction).ok()?.get_called_fn_value())
         .collect::<HashSet<_>>();

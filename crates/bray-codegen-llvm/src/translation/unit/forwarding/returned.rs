@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirBlock, MirBlockId, MirOperand, MirOperationKind, MirStorage, MirStorageId, MirStorageKind, MirStoreKind,
-    MirTerminatorKind, MirUnit, MirValueId,
+    ConversionTarget, MirBlock, MirBlockId, MirOperand, MirOperationKind, MirStorage, MirStorageId, MirStorageKind,
+    MirStoreKind, MirTerminatorKind, MirUnit, MirValueId,
 };
 
 use super::placed::PlacedValues;
@@ -43,8 +44,9 @@ pub(super) fn value_uses(unit: &MirUnit) -> BTreeMap<MirValueId, usize> {
 ///
 /// A returned value leaves its block with the terminator, and a block has at most one of them. A returned storage is
 /// filled and returned in one block, with the returned value of that block. Two of them therefore never need the
-/// storage for different results. Another storage that the unit returns can rest there for its whole life, when no block
-/// that it can be live in creates a different result. The caller does not read the storage when the unit fails.
+/// storage for different results. Another storage that the unit returns, also as the element of a nullable value, can
+/// rest there for its whole life, when no block that it can be live in creates a different result. The caller does not
+/// read the storage when the unit fails.
 #[derive(Default)]
 pub(in crate::translation::unit) struct ReturnedResults {
     values: BTreeSet<MirValueId>,
@@ -87,18 +89,21 @@ pub(in crate::translation::unit) fn returned_results(unit: &MirUnit, placed: &Pl
 
     let mut returned = ReturnedResults::default();
     let mut results = BTreeMap::new();
-    let mut kept = BTreeSet::new();
+    let mut kept = BTreeMap::<_, BTreeSet<_>>::new();
     let mut blocks = BTreeSet::new();
     let mut filling = BTreeMap::new();
 
     for (id, block, result) in returns(unit) {
         let (result, storages) = stored_result(unit, block, result, only_returned);
 
-        let own = own_storage(unit, result);
+        let present = present_value(unit, block, result).filter(|(value, _)| uses.get(value) == Some(&1));
+        let own = own_storage(unit, present.map_or(result, |(_, element)| element));
 
-        kept.extend(own);
+        if let Some(own) = own {
+            kept.entry(own).or_default().extend(present.map(|(value, _)| value));
+        }
 
-        if !storages.is_empty() {
+        if !storages.is_empty() || present.is_some() {
             filling.insert(id, own.filter(|storage| is_last_use(unit, block, *storage, result)));
         }
 
@@ -106,6 +111,38 @@ pub(in crate::translation::unit) fn returned_results(unit: &MirUnit, placed: &Pl
         results.insert(id, result);
     }
 
+    add_values(unit, &uses, &results, &mut returned, &mut blocks, |operation| {
+        matches!(operation, MirOperationKind::Call(_))
+    });
+
+    filling.extend(blocks.iter().map(|block| (*block, None)));
+
+    let (resident, occupied) = resident_storages(unit, placed, kept.keys().copied(), &filling);
+
+    for storage in &resident {
+        returned.values.extend(&kept[storage]);
+    }
+
+    returned.resident = resident;
+
+    // A local that stays in the result storage saves more than a value that is built there at the end.
+    blocks.extend(occupied);
+    add_values(unit, &uses, &results, &mut returned, &mut blocks, creates_in_place);
+
+    returned
+}
+
+/// Adds the returned values that `creates` selects, at most one in each block that `blocks` doesn't have yet.
+///
+/// `results` has the result of each block that returns.
+fn add_values(
+    unit: &MirUnit,
+    uses: &BTreeMap<MirValueId, usize>,
+    results: &BTreeMap<MirBlockId, &MirOperand>,
+    returned: &mut ReturnedResults,
+    blocks: &mut BTreeSet<MirBlockId>,
+    creates: fn(&MirOperationKind) -> bool,
+) {
     // Edges carry a value to a parameter that is known to be returned, so the search starts at the returns.
     loop {
         let before = blocks.len();
@@ -115,10 +152,10 @@ pub(in crate::translation::unit) fn returned_results(unit: &MirUnit, placed: &Pl
                 continue;
             }
 
-            let value = candidates(unit, block).find(|value| {
+            let value = created_values(unit, block, creates).find(|value| {
                 let returning = match results.get(&id) {
                     Some(result) => usize::from(**result == MirOperand::Value(*value)),
-                    None => carrying_uses(unit, block, *value, &returned),
+                    None => carrying_uses(unit, block, *value, returned),
                 };
 
                 returning > 0 && uses.get(value) == Some(&returning)
@@ -134,22 +171,36 @@ pub(in crate::translation::unit) fn returned_results(unit: &MirUnit, placed: &Pl
             break;
         }
     }
-
-    filling.extend(blocks.into_iter().map(|block| (block, None)));
-    returned.resident = resident_storages(unit, placed, kept, &filling);
-
-    returned
 }
 
-/// Selects the returned storages that can rest in the result storage for their whole life.
+/// Whether an operation can create its result in a storage that the unit chooses.
+pub(super) fn creates_in_place(operation: &MirOperationKind) -> bool {
+    match operation {
+        MirOperationKind::Call(_) | MirOperationKind::Aggregate(_) | MirOperationKind::Construct(_) => true,
+        MirOperationKind::Convert { conversion, .. } => matches!(
+            conversion.target(),
+            ConversionTarget::NullablePresent | ConversionTarget::Composite(_)
+        ),
+        MirOperationKind::Memory(memory) => matches!(
+            memory.kind(),
+            CheckedMemoryOperationKind::Read { .. }
+                | CheckedMemoryOperationKind::RawBufferPop { .. }
+                | CheckedMemoryOperationKind::UninitMove { .. }
+        ),
+        _ => false,
+    }
+}
+
+/// Selects the returned storages that can rest in the result storage for their whole life, and the blocks where they
+/// can be live.
 ///
 /// `filling` has the blocks that create a result there, with the storage that the result comes from.
 fn resident_storages(
     unit: &MirUnit,
     placed: &PlacedValues,
-    returned: BTreeSet<MirStorageId>,
+    returned: impl Iterator<Item = MirStorageId>,
     filling: &BTreeMap<MirBlockId, Option<MirStorageId>>,
-) -> BTreeSet<MirStorageId> {
+) -> (BTreeSet<MirStorageId>, BTreeSet<MirBlockId>) {
     let mut resident = BTreeSet::new();
     let mut occupied = BTreeSet::new();
 
@@ -166,11 +217,11 @@ fn resident_storages(
         }
     }
 
-    resident
+    (resident, occupied)
 }
 
 /// Returns the storage of the unit's own that an operand takes as a whole.
-fn own_storage(unit: &MirUnit, operand: &MirOperand) -> Option<MirStorageId> {
+pub(super) fn own_storage(unit: &MirUnit, operand: &MirOperand) -> Option<MirStorageId> {
     let (MirOperand::Move(place) | MirOperand::Copy(place)) = operand else {
         return None;
     };
@@ -183,15 +234,44 @@ fn own_storage(unit: &MirUnit, operand: &MirOperand) -> Option<MirStorageId> {
     .then(|| place.storage())
 }
 
-/// Whether the operations of a block don't name a storage again after one of them stores the result from it.
+/// Returns the nullable value that a result is, with its element, if the block wraps it.
+fn present_value<'unit>(
+    unit: &'unit MirUnit,
+    block: &MirBlock,
+    result: &MirOperand,
+) -> Option<(MirValueId, &'unit MirOperand)> {
+    let MirOperand::Value(value) = result else {
+        return None;
+    };
+
+    let creator = block
+        .operations()
+        .iter()
+        .map(|operation| unit.operation(*operation).expect("MIR block retains its operations"))
+        .find(|operation| operation.result() == Some(*value))?;
+
+    match creator.kind() {
+        MirOperationKind::Convert { operand, conversion }
+            if matches!(conversion.target(), ConversionTarget::NullablePresent) =>
+        {
+            Some((*value, operand))
+        }
+        _ => None,
+    }
+}
+
+/// Whether the operations of a block don't name a storage again after one of them takes the result from it.
 fn is_last_use(unit: &MirUnit, block: &MirBlock, storage: MirStorageId, result: &MirOperand) -> bool {
     block
         .operations()
         .iter()
         .rev()
-        .map(|operation| unit.operation(*operation).expect("MIR block retains its operations").kind())
-        .find(|operation| names_storage(operation, storage))
-        .is_some_and(|operation| matches!(operation, MirOperationKind::Store { value, .. } if value == result))
+        .map(|operation| unit.operation(*operation).expect("MIR block retains its operations"))
+        .find(|operation| names_storage(operation.kind(), storage))
+        .is_some_and(|operation| match operation.kind() {
+            MirOperationKind::Store { value, .. } => value == result,
+            _ => operation.result().map(MirOperand::Value).as_ref() == Some(result),
+        })
 }
 
 pub(super) fn names_storage(operation: &MirOperationKind, storage: MirStorageId) -> bool {
@@ -210,7 +290,7 @@ fn holding_blocks(unit: &MirUnit, placed: &PlacedValues, storage: MirStorageId) 
         bray_ir::for_each_terminator_storage(block.terminator().kind(), |other| named |= other == storage);
 
         named
-            || candidates(unit, block).any(|value| placed.storage(value) == Some(storage))
+            || created_values(unit, block, creates_in_place).any(|value| placed.storage(value) == Some(storage))
             || block.operations().iter().any(|operation| {
                 let operation = unit.operation(*operation).expect("MIR block retains its operations");
 
@@ -315,14 +395,16 @@ fn stored_result<'unit>(
     (result, storages)
 }
 
-/// Returns the values of a block whose storage the unit can choose.
-fn candidates<'unit>(unit: &'unit MirUnit, block: &'unit MirBlock) -> impl Iterator<Item = MirValueId> + 'unit {
-    let results = block.operations().iter().filter_map(|operation| {
+/// Returns the parameters of a block and the results of the operations that `creates` selects.
+fn created_values<'unit>(
+    unit: &'unit MirUnit,
+    block: &'unit MirBlock,
+    creates: fn(&MirOperationKind) -> bool,
+) -> impl Iterator<Item = MirValueId> + 'unit {
+    let results = block.operations().iter().filter_map(move |operation| {
         let operation = unit.operation(*operation).expect("MIR block retains its operations");
 
-        matches!(operation.kind(), MirOperationKind::Call(_))
-            .then(|| operation.result())
-            .flatten()
+        creates(operation.kind()).then(|| operation.result()).flatten()
     });
 
     block.parameters().iter().copied().chain(results)
@@ -465,6 +547,48 @@ mod tests {
 
         assert!(returned.contains_value(early_result));
         assert!(returned.contains_storage(local.storage()));
+    }
+
+    #[test]
+    fn a_local_that_a_unit_returns_as_present_rests_in_the_result_storage() {
+        let mut fixture = fixture();
+
+        let block = fixture.block();
+        let result = fixture.call(block, []);
+        let local = fixture.local();
+
+        fixture.store(block, &local, MirOperand::Value(result));
+
+        let present = fixture.present(block, MirOperand::Move(local.clone()));
+
+        fixture.returning(block, MirOperand::Value(present));
+
+        let returned = returned(&fixture.finish());
+
+        assert!(returned.contains_storage(local.storage()));
+        assert!(returned.contains_value(present));
+    }
+
+    #[test]
+    fn a_local_that_gets_a_new_value_after_a_unit_wraps_it_keeps_its_own_storage() {
+        let mut fixture = fixture();
+
+        let block = fixture.block();
+        let local = fixture.local();
+
+        let first = fixture.call(block, []);
+
+        fixture.store(block, &local, MirOperand::Value(first));
+
+        let present = fixture.present(block, MirOperand::Move(local.clone()));
+        let second = fixture.call(block, []);
+
+        fixture.store(block, &local, MirOperand::Value(second));
+        fixture.returning(block, MirOperand::Value(present));
+
+        let returned = returned(&fixture.finish());
+
+        assert!(!returned.contains_storage(local.storage()));
     }
 
     #[test]
