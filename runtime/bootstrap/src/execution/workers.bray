@@ -68,7 +68,7 @@ internal func report_contention()
 
     if selected.status == 0 && trusted has_execution(&selected) && (trusted context(&selected)).worker_attached
     {
-        trusted bray.runtime.bootstrap.scheduler.report_contention(
+        trusted bray.runtime.bootstrap.scheduler.report_wait(
             trusted scheduler_reference(trusted bound_execution(&selected))
         );
     }
@@ -142,6 +142,7 @@ trusted internal func enter_blocking(pos value: &Context, pos execution: &Refere
     {
         _ = trusted bray.runtime.bootstrap.worker.request(service, operation = bray.runtime.bootstrap.worker.BLOCK);
 
+        trusted bray.runtime.bootstrap.scheduler.report_wait(trusted scheduler_reference(execution));
         trusted bray.runtime.bootstrap.scheduler.suspend_work(trusted scheduler_reference(execution));
 
         // The task that this thread runs, or that waits on it, can't continue elsewhere.

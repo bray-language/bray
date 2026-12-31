@@ -69,17 +69,20 @@ operation. When every formed worker is blocked and another movable task exists, 
 whose only task blocks therefore needs one worker. A thread without a worker attachment has no movable tasks to hand
 over, so its announcements change nothing.
 
-Tasks that take short turns and wait for each other run fastest on one thread, and tasks that compute run fastest on
-all processors. The pool can't know in advance which kind it has, so it starts with one active worker and measures. As
-soon as a movable task exists beside another task that a worker can run, a watcher thread looks at short intervals how
-many turns the active workers started. If a movable task is ready and the turns are long, more workers take tasks, one
-for each ready task. There are never more active workers than processors that the process may use, and blocked workers
-don't count. With one such processor there is no watcher, and the pool works as described above. The same rule holds on
-every target.
+Tasks that wait for each other or for the same lock run fastest on one thread, and independent tasks run fastest on all
+processors. The pool can't know in advance which kind it has, so it starts with one active worker and measures. As soon
+as a movable task exists beside another task that a worker can run, a watcher thread looks at short intervals how many
+turns the active workers started. If a movable task is ready, more workers take tasks, one for each ready task. There
+are never more active workers than processors that the process may use, and blocked workers don't count. With one such
+processor there is no watcher, and the pool works as described above. The same rule holds on every target.
 
 Several workers can also slow each other down, because their tasks need the same lock. A thread that finds a lock taken
-announces that like a blocking operation. When this happens too often, all active workers but one stop, and the pool
-waits before it tries more of them again. The wait gets longer each time that more workers don't help.
+announces that like a blocking operation. If the workers often wait, the watcher compares how many turns they start
+together with how many one worker started before. If that isn't clearly more, all active workers but one stop, and the
+pool waits before it tries more of them again. The wait gets longer each time that more workers don't help. The number of
+turns alone doesn't decide, because tasks can do more or less in each turn when they run side by side. The pool doesn't
+try more workers at all while the turns are so short that scheduling takes most of the time, because all workers take
+tasks from the same queue.
 
 A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
 takes longer than most short waits. Only one idle worker does that. The others sleep until the watcher wants them or the

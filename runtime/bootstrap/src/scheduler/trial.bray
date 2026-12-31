@@ -1,0 +1,164 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.scheduler;
+
+using std.order;
+
+// This many turns are enough to compare how much several workers get done with what one does.
+const ENOUGH_TURNS: u64 = 64;
+
+// Workers that wait this often during a look slow each other down, unless they still finish more turns.
+const OFTEN: u64 = 32;
+
+const FIRST_PAUSE: u32 = 16;
+
+const LONGEST_PAUSE: u32 = 256;
+
+// The turns that started during some looks of the watcher, and how often a worker waited meanwhile.
+internal struct Progress
+{
+    mut turns: u64;
+    mut waits: u64;
+    mut looks: u64;
+}
+
+// Finds out whether several workers finish more turns than one. Independent tasks gain from every processor, but tasks
+// that wait for each other or for the same lock can take longer on several threads.
+internal struct Trial
+{
+    // Several workers may take movable tasks at the moment.
+    mut runs: bool;
+    // Workers still come or go, so the next look doesn't count.
+    mut settles: bool;
+    mut alone: Progress;
+    mut together: Progress;
+    // For how many looks only one worker takes movable tasks, and how many it was after the last trial that didn't help
+    // enough.
+    mut pause: u32;
+    mut last_pause: u32;
+}
+
+const NO_PROGRESS: Progress =
+{
+    turns = 0,
+    waits = 0,
+    looks = 0
+};
+
+internal const NO_TRIAL: Trial =
+{
+    runs = false,
+    settles = false,
+    alone = NO_PROGRESS,
+    together = NO_PROGRESS,
+    pause = 0,
+    last_pause = 0
+};
+
+// Judges the turns since the last look. True means that more workers may take movable tasks.
+internal func judge(pos trial: &mut Trial, turns: u64, waits: u64, processors: usize) -> bool
+{
+    let counts = !trial.settles;
+
+    trial.settles = false;
+
+    if !trial.runs
+    {
+        if counts
+        {
+            count_alone(trial, turns);
+        }
+
+        if trial.pause == 0
+        {
+            return true;
+        }
+
+        trial.pause -= 1;
+
+        return false;
+    }
+
+    if counts
+    {
+        trial.together.turns += turns;
+        trial.together.waits += waits;
+        trial.together.looks += 1;
+    }
+
+    // Both numbers stand for the same number of looks, so they compare the speeds.
+    let together = trial.together.turns * trial.alone.looks;
+
+    let alone = trial.alone.turns * trial.together.looks;
+
+    // Workers that hardly get on need no more time to show it.
+    if std.order.maximum<u64>(together, alone) < ENOUGH_TURNS * trial.alone.looks
+    {
+        return true;
+    }
+
+    let waits_often = trial.together.waits >= OFTEN * trial.together.looks;
+
+    trial.together = NO_PROGRESS;
+
+    // The number of turns says little about tasks that do more or less in each turn when they run side by side. So only
+    // workers that often wait have to show that they help.
+    if !waits_often
+    {
+        return true;
+    }
+
+    // The workers can't be so much faster than one, so the tasks have changed. One worker shows what it does now.
+    if together > alone * 2 * processors as u64
+    {
+        stop(trial, 1);
+
+        return false;
+    }
+
+    // Less than a quarter more isn't worth the processors.
+    if together < alone + alone / 4
+    {
+        let pause = std.order.clamp<u32>(trial.last_pause * 2, minimum = FIRST_PAUSE, maximum = LONGEST_PAUSE);
+
+        trial.last_pause = pause;
+        stop(trial, pause);
+
+        return false;
+    }
+
+    trial.last_pause /= 2;
+
+    return true;
+}
+
+// Starts a trial, unless one runs already.
+internal func begin(pos trial: &mut Trial)
+{
+    if !trial.runs
+    {
+        trial.runs = true;
+        trial.settles = true;
+        trial.together = NO_PROGRESS;
+    }
+}
+
+func stop(pos trial: &mut Trial, pos pause: u32)
+{
+    trial.runs = false;
+    trial.settles = true;
+    trial.alone = NO_PROGRESS;
+    trial.pause = pause;
+}
+
+// Long turns need several looks for a useful number. Once there are enough, only newer turns count, because the tasks
+// can change.
+func count_alone(pos trial: &mut Trial, pos turns: u64)
+{
+    if trial.alone.turns >= ENOUGH_TURNS
+    {
+        trial.alone = NO_PROGRESS;
+    }
+
+    trial.alone.turns += turns;
+    trial.alone.looks += 1;
+}

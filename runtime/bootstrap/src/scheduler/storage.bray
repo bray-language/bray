@@ -41,13 +41,11 @@ internal func create(pos capabilities: u32, main: u64, processors: usize) -> Ref
                 processors = processors,
                 active = 0,
                 grants = 0,
-                crowded = false,
                 front = 0,
                 turns = 0,
                 watched_turns = 0,
-                watched_contention = 0,
-                pause = 0,
-                last_pause = 0,
+                watched_waits = 0,
+                trial = NO_TRIAL,
                 has_watcher = false,
                 quiet_looks = QUIET_LOOKS
             }
@@ -56,7 +54,7 @@ internal func create(pos capabilities: u32, main: u64, processors: usize) -> Ref
         spares = idle(),
         watcher = idle(),
         others = idle(),
-        contention = core.atomic.initialize<u64>(0)
+        waits = core.atomic.initialize<u64>(0)
     };
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
