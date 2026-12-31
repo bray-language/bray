@@ -39,11 +39,23 @@ ended.
 
 After exit completes, the original body result or control-flow outcome continues.
 
-If `exit` returns an error while a `return`, `break`, `continue`, propagation, panic, or cancellation outcome is
-pending, the pending outcome continues and the exit error is
-[reported](../async-and-concurrency/cancellation.md#cleanup-reports). The error does not replace the pending transfer.
-When the body completes normally or yields its value, an exit error contributes to the `with` expression's failure
-contract.
+When the body completes normally or yields its value, an error that `exit` returns contributes to the `with`
+expression's failure contract.
+
+If `exit` can return an error, the body can't leave the `with` expression in any other way on a [successful
+exit](finalization.md). That includes `return`, `break`, `continue`, and the propagation of `none`. The body has to yield
+its value, and the code after the expression can leave with it. An `exit` can't return an error when it promises
+`ensures(result matches Ok(_))`.
+
+On a failing exit, the original outcome continues, and an error that `exit` returns is
+[reported](../async-and-concurrency/cancellation.md#cleanup-reports) at once.
+
+```bray
+let size: Result<usize, std.io.IoError> = with mut file = try std.fs.File.open(&path)
+{
+    yield (try file.read_all()).length();
+};
+```
 
 If `enter` does not complete successfully, the pattern is not matched, the `with` body is not evaluated, and `exit` does
 not run.

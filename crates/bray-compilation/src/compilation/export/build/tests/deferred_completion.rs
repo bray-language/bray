@@ -46,13 +46,18 @@ const API: &str = r#"
         }
     }
 
+    func refuse(pos state: &State) -> Result<unit, StateIncident>
+    {
+        return Error(StateIncident { state = state });
+    }
+
     async func retain_state_in_report(pos state: &State, pos cell: &Cell) -> Result<&Cell, bool>
     {
         let reporter = ReportOnExit { state = state };
 
         _ = with loan = reporter
         {
-            return Ok(cell);
+            try refuse(loan);
         };
 
         return Ok(cell);

@@ -59,9 +59,9 @@ struct Capture
         if self.verify_totals
         {
             // The cancelled scope's exit error is the last but one error, and it ends right after its report.
-            assert(core.atomic.load<usize, 1>(&ERRORS) == 19, "a reported error did not end at once");
+            assert(core.atomic.load<usize, 1>(&ERRORS) == 16, "a reported error did not end at once");
 
-            assert(core.atomic.load<usize, 1>(&CAPTURES) == 19, "a reported error lost its inactive capture");
+            assert(core.atomic.load<usize, 1>(&CAPTURES) == 16, "a reported error lost its inactive capture");
             trusted observe_cleanup();
         }
     }
@@ -287,51 +287,93 @@ async func normal(pos asynchronous: bool, pos fail_entry: bool, pos fail_exit: b
     }
 }
 
-trusted async func transfer_sync(pos mode: usize) -> Result<i32, Failure>
-    uses(foreign_call)
-    requires(same_thread_execution())
+struct QuietScope
 {
-    let mut iteration: usize = 0;
-    let mut value: i32 = 41;
-
-    while iteration < 1
+    enter() -> bool
     {
-        iteration += 1;
+        _ = core.atomic.fetch_add<usize, 0>(&ENTRIES, value = 1);
 
-        let scope = Scope
-        {
-            entry = await prepared_entry(false, true, false)
-        };
-
-        _ = with capability = scope
-        {
-            let local = BodyLocal
-            {
-                previous_exits = core.atomic.load<usize, 1>(&EXITS)
-            };
-
-            core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
-
-            if mode == 0
-            {
-                return Ok(73);
-            }
-
-            if mode == 1
-            {
-                value = 29;
-
-                break;
-            }
-
-            continue;
-        };
+        return true;
     }
 
-    return Ok(value);
+    exit(pos entered: bool)
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&EXITS, value = 1);
+    }
 }
 
-trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
+struct AsyncQuietScope
+{
+    async enter() -> bool
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&ENTRIES, value = 1);
+
+        return true;
+    }
+
+    async exit(pos entered: bool)
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&EXITS, value = 1);
+    }
+}
+
+trusted async func return_error_sync() -> Result<i32, Failure>
+    uses(foreign_call)
+    requires(same_thread_execution())
+{
+    let scope = Scope
+    {
+        entry = await prepared_entry(false, true, false)
+    };
+
+    let failure = await prepared_failure(marker = 739);
+
+    _ = with capability = scope
+    {
+        let local = BodyLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
+        core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
+
+        return Error(failure);
+    };
+
+    panic("a return continued past the with expression");
+}
+
+trusted async func return_error_async() -> Result<i32, Failure>
+    uses(foreign_call)
+    requires(same_thread_execution())
+{
+    let scope = AsyncScope
+    {
+        entry = await prepared_entry(false, true, false)
+    };
+
+    let failure = await prepared_failure(marker = 739);
+
+    _ = with capability = scope
+    {
+        let local = BodyLocal
+        {
+            previous_exits = core.atomic.load<usize, 1>(&EXITS)
+        };
+
+        core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
+
+        return Error(failure);
+    };
+
+    panic("a return continued past the with expression");
+}
+
+trusted async func leave_loop_sync(pos stop: bool) -> i32
     uses(foreign_call)
     requires(same_thread_execution())
 {
@@ -342,12 +384,7 @@ trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
     {
         iteration += 1;
 
-        let scope = AsyncScope
-        {
-            entry = await prepared_entry(false, true, false)
-        };
-
-        _ = with capability = scope
+        with entered = QuietScope {}
         {
             let local = BodyLocal
             {
@@ -356,12 +393,7 @@ trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
 
             core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
 
-            if mode == 0
-            {
-                return Ok(73);
-            }
-
-            if mode == 1
+            if stop
             {
                 value = 29;
 
@@ -372,7 +404,41 @@ trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
         };
     }
 
-    return Ok(value);
+    return value;
+}
+
+trusted async func leave_loop_async(pos stop: bool) -> i32
+    uses(foreign_call)
+    requires(same_thread_execution())
+{
+    let mut iteration: usize = 0;
+    let mut value: i32 = 41;
+
+    while iteration < 1
+    {
+        iteration += 1;
+
+        with entered = AsyncQuietScope {}
+        {
+            let local = BodyLocal
+            {
+                previous_exits = core.atomic.load<usize, 1>(&EXITS)
+            };
+
+            core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
+
+            if stop
+            {
+                value = 29;
+
+                break;
+            }
+
+            continue;
+        };
+    }
+
+    return value;
 }
 
 async func normal_unit()
@@ -469,17 +535,12 @@ async func replace_task_result(pos panics: bool)
     }
 }
 
-async func nullable() -> Result<unit, Failure>?
+async func nullable() -> unit?
     requires(same_thread_execution())
 {
-    let scope = AsyncScope
-    {
-        entry = await prepared_entry(false, true, false)
-    };
-
     let absent: i32? = none;
 
-    _ = with capability = scope
+    with entered = AsyncQuietScope {}
     {
         let waiting = WaitingLocal
         {
@@ -661,19 +722,40 @@ trusted async func main()
 
             _ = catch
             {
-                let outcome = if asynchronous
+                let value = if mode == 0
                 {
-                    yield await transfer_async(mode);
+                    let outcome = if asynchronous
+                    {
+                        yield await return_error_async();
+                    }
+                    else
+                    {
+                        yield await return_error_sync();
+                    };
+
+                    yield match consume outcome
+                    {
+                        case Ok(_) { panic("a failing return lost its error"); }
+                        case Error(error)
+                        {
+                            yield if error.marker == 739
+                            {
+                                yield 73;
+                            }
+                            else
+                            {
+                                yield 0;
+                            };
+                        }
+                    };
+                }
+                else if asynchronous
+                {
+                    yield await leave_loop_async(mode == 1);
                 }
                 else
                 {
-                    yield await transfer_sync(mode);
-                };
-
-                let value = match consume outcome
-                {
-                    case Ok(value) { yield value; }
-                    case Error(error) { panic("exit error replaced the pending return"); }
+                    yield await leave_loop_sync(mode == 1);
                 };
 
                 let attempts = trusted restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
@@ -693,7 +775,7 @@ trusted async func main()
                     yield 41;
                 };
 
-                assert(value == expected, "exit error replaced the pending transfer");
+                assert(value == expected, "a pending transfer was replaced");
                 checked = true;
                 panic("");
 
@@ -713,7 +795,7 @@ trusted async func main()
             match consume await nullable()
             {
                 case none {}
-                case ?unexpected { panic("nullable propagation was replaced by the exit error"); }
+                case ?unexpected { panic("nullable propagation gave a value"); }
             }
 
             nullable_checked = true;
@@ -784,8 +866,8 @@ trusted async func main()
     assert(core.atomic.load<usize, 1>(&EXITS) == 17);
 
     // Every error ends once with its finalizer, whether code receives it or it is reported.
-    assert(core.atomic.load<usize, 1>(&ERRORS) == 20);
+    assert(core.atomic.load<usize, 1>(&ERRORS) == 17);
 
-    assert(core.atomic.load<usize, 1>(&CAPTURES) == 20);
-    assert(core.atomic.load<usize, 1>(&FINALIZERS) == 20, "an error was not finalized exactly once");
+    assert(core.atomic.load<usize, 1>(&CAPTURES) == 17);
+    assert(core.atomic.load<usize, 1>(&FINALIZERS) == 17, "an error was not finalized exactly once");
 }

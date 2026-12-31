@@ -318,6 +318,8 @@ define_diagnostic_categories! {
     WriteFullPath,
     /// Call the method that lets the value end without an error.
     CallFinishingMethod,
+    /// Yield the value from the body of a `with` expression, and leave after the expression.
+    YieldFromScopedBody,
     /// Generic code can ask for a type whose values can end anywhere.
     RequireDisposableType,
     /// Supply or expose a trusted condition at its callable boundary.
@@ -669,6 +671,7 @@ impl DiagnosticNoteKind {
             Self::SimilarName => "similar_name",
             Self::WriteFullPath => "write_full_path",
             Self::CallFinishingMethod => "call_finishing_method",
+            Self::YieldFromScopedBody => "yield_from_scoped_body",
             Self::RequireDisposableType => "require_disposable_type",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::StateEndOfRequirement => "state_end_of_requirement",

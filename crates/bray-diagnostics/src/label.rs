@@ -321,6 +321,8 @@ define_diagnostic_categories! {
     DestructorOwnershipOperation,
     /// The ownership end requiring unresolved finalization.
     UnresolvedFinalization,
+    /// Label for a successful exit that loses an error.
+    ScopedExitErrorLost,
     /// Label for an operation that conflicts with a live borrow.
     ConflictingBorrowOperation,
     /// Label for an operation without mutation authority.
@@ -498,6 +500,7 @@ impl DiagnosticLabelKind {
             Self::IncompleteLifecycleStorage => "incomplete_lifecycle_storage",
             Self::DestructorOwnershipOperation => "destructor_ownership_operation",
             Self::UnresolvedFinalization => "unresolved_finalization",
+            Self::ScopedExitErrorLost => "scoped_exit_error_lost",
             Self::ConflictingBorrowOperation => "conflicting_borrow_operation",
             Self::MissingMutationAuthority => "missing_mutation_authority",
             Self::MissingStorageOwnership => "missing_storage_ownership",

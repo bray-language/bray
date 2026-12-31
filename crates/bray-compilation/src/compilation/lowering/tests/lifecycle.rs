@@ -568,7 +568,7 @@ fn fallible_scoped_phases_separate_the_capability_and_body_result_types() {
 
 #[test]
 fn fallible_scoped_exit_preserves_pending_control_outcomes() {
-    for body in ["return Ok(lease);", "panic(\"pending panic\");"] {
+    for body in ["return Error(7);", "panic(\"pending panic\");"] {
         let compilation = compilation(&format!(
             r#"
             module app;
@@ -3471,7 +3471,10 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
 #[test]
 fn reported_scoped_exit_errors_end_with_their_caller_continuation() {
     for execution in ["", "async "] {
-        for body in ["return Ok(unit);", r#"panic("");"#] {
+        for body in [
+            "return Error(Failure { child = pending() });",
+            r#"panic("");"#,
+        ] {
             let compilation = compilation(&format!(
                 r#"
                 module app;
@@ -3628,15 +3631,14 @@ fn an_exit_can_take_the_resource_after_everything_that_borrows_it_ended() {
     for body in [
         "try with file = File {} {}; return Ok(1);",
         "let count: i32 = try with file = File {} { yield 1 as i32; }; return Ok(count);",
-        "try with file = File {} { return Ok(1); }; return Ok(2);",
-        "loop { try with file = File {} { break; }; } return Ok(1);",
+        "try with file = File {} { return Error(false); }; return Ok(2);",
         "try with mut file = File {} { try with user = User<&mut File> { inner = &mut file } {}; }; return Ok(1);",
         "try with mut file = File {} {
-            try with user = User<&mut File> { inner = &mut file } { return Ok(1); };
+            try with user = User<&mut File> { inner = &mut file } { return Error(false); };
         }; return Ok(2);",
         "try with mut file = File {} { let watcher: Watcher = { file = &mut file }; }; return Ok(1);",
         "try with mut file = File {} {
-            try with user = User<Watcher> { inner = { file = &mut file } } { return Ok(1); };
+            try with user = User<Watcher> { inner = { file = &mut file } } { return Error(false); };
         }; return Ok(2);",
     ] {
         let source = format!(

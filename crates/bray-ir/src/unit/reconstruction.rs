@@ -325,6 +325,17 @@ fn keep_marks(
                 .expect("a reconstruction keeps the storage that counts the yields of an iteration"),
             array: *array,
         },
+        MirRequiredProof::NoLostExitError { binding, capability, returned } => MirRequiredProof::NoLostExitError {
+            binding: *binding,
+            capability: *capability,
+            returned: returned.map(|(storage, error)| {
+                let storage = mappings
+                    .storage(storage)
+                    .expect("a reconstruction keeps the storage of a returned value");
+
+                (storage, error)
+            }),
+        },
         proof @ (MirRequiredProof::NoElseBody | MirRequiredProof::NoResult | MirRequiredProof::NoBreak { .. }) => {
             proof.clone()
         }

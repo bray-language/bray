@@ -159,8 +159,8 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 }
 
 /// Creates the errors for what a body has to prove at the end of some blocks and doesn't: that a conditional or a loop
-/// that gives a value needs no else body, that the end of a body that has to return a result is never reached, and that
-/// an array generator fills its array. `result` is the body's result type.
+/// that gives a value needs no else body, that the end of a body that has to return a result is never reached, that an array
+/// generator fills its array, and that no successful exit from the body of a `with` expression loses an error. `result` is the body's result type.
 pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     missing: &[MissingProof],
@@ -227,6 +227,20 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
                 iteration_problem(request, *array, true)?,
                 DiagnosticNoteKind::ArrayGeneratorMustNotBreak,
             ),
+            MirRequiredProof::NoLostExitError { binding, capability, .. } => {
+                Diagnostic::new(DiagnosticKind::CheckingScopedExitErrorLost, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                        request.context(),
+                        *capability,
+                    )?))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ScopedExitErrorLost, span))
+                    .with_related_location(DiagnosticRelatedLocation::new(
+                        DiagnosticRelatedLocationKind::ScopedBinding,
+                        request.source(*binding).span(),
+                    ))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::YieldFromScopedBody))
+            }
         };
 
         diagnostics.add(diagnostic);
