@@ -94,8 +94,8 @@ pub use target::{
     TargetValidityRequest, TargetValidityRequirement,
 };
 pub use typing::expression::{
-    ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
-    active_constraint_evidence, call_result, check_generic_arguments, constrains_implementing_type, constraint_follows,
+    ExpressionCheckInput, KnownTypes, NestedCallableEvidence, TypeOrder, TypeSource, active_constraint_evidence,
+    call_result, check_generic_arguments, constrains_implementing_type, constraint_follows,
     constraint_follows_in_declaration, constraint_follows_in_unit, declared_constraint_outcome,
     generic_constraint_outcome, lacked_operator_trait_diagnostic,
 };

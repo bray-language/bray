@@ -96,23 +96,13 @@ pub(super) fn behind_trust(view: BoundUnitView<'_>, mut expression: BoundExpress
 pub(super) fn directly_given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
     let bound = view.expression(expression).expect("a checked expression is committed");
 
-    let has_given_value = match bound {
-        BoundExpression::Block(_) | BoundExpression::Match(_) | BoundExpression::For(_) => true,
-        BoundExpression::Structured(structured) => match structured.kind() {
-            BoundStructuredExpressionKind::TrustBoundary => return structured.operands().to_vec(),
-            BoundStructuredExpressionKind::Conditional
-            | BoundStructuredExpressionKind::While
-            | BoundStructuredExpressionKind::Loop => true,
-            _ => false,
-        },
-        _ => false,
-    };
-
-    if !has_given_value {
-        return Vec::new();
+    match bound {
+        BoundExpression::Structured(boundary) if boundary.kind() == BoundStructuredExpressionKind::TrustBoundary => {
+            boundary.operands().to_vec()
+        }
+        _ if bound.takes_transferred_values() => transferred_values(view, expression),
+        _ => Vec::new(),
     }
-
-    transferred_values(view, expression)
 }
 
 /// Returns the expressions that give a tuple or an array its elements, in the order of the elements. A repeated array

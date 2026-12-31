@@ -349,7 +349,8 @@ where
 {
     let view = request.view();
 
-    view.expressions_in(request.outermost_node())
+    request
+        .expressions()
         .filter(|(operation, _)| is_literal_operation(request, *operation))
         .flat_map(|(operation, expression)| {
             expression

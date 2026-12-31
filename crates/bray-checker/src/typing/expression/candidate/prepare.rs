@@ -52,9 +52,21 @@ pub(in crate::typing::expression) struct PreparedExpressions {
 
 impl PreparedExpressions {
     /// Selects what belongs to some of the expressions, which have to be in ascending order.
-    pub(in crate::typing::expression) fn select(&self, expressions: &[BoundExpressionId]) -> SelectedExpressions<'_> {
+    /// Takes what a check of some expressions decides. A finished receiver is decided already.
+    pub(in crate::typing::expression) fn select<C>(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        expressions: &[BoundExpressionId],
+    ) -> SelectedExpressions<'_>
+    where
+        C: CheckerRequestContext + ?Sized,
+    {
+        let is_open = |expression: BoundExpressionId| request.finished_receiver(expression).is_none();
+
         SelectedExpressions {
-            calls: items_of(&self.calls, expressions, |call| call.expression).collect(),
+            calls: items_of(&self.calls, expressions, |call| call.expression)
+                .filter(|call| is_open(call.expression))
+                .collect(),
             built_in_operators: items_of(&self.built_in_operators, expressions, |operation| operation.expression())
                 .copied()
                 .collect(),
@@ -62,7 +74,7 @@ impl PreparedExpressions {
             deferred: expressions
                 .iter()
                 .copied()
-                .filter(|expression| self.deferred.contains(expression))
+                .filter(|expression| self.deferred.contains(expression) && is_open(*expression))
                 .collect(),
         }
     }
