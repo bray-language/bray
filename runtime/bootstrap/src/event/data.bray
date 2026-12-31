@@ -47,7 +47,7 @@ internal const func empty_table() -> Table
 
 // A signal closes the event and wakes every waiter. Later waits end at once until a reset opens the event again.
 //
-// Different threads use different events, so no two entries share a cache line.
+// Different threads use different events, so their entries must not share a cache line of 64 bytes.
 @layout(stable, align = 64)
 internal struct Entry
 {

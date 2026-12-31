@@ -17,7 +17,7 @@ trusted internal func table() -> &Table
     return &(trusted &bray.runtime.bootstrap.host.synchronization_pointer().*).events;
 }
 
-// Borrows the entry at an address that this runtime took from an entry. Entries stay until the process ends.
+// Borrows the entry at an address that this runtime took from an entry. Entries stay until the host shuts down.
 trusted internal func entry_at(pos address: usize) -> &Entry
     borrows()
     executes(total)
