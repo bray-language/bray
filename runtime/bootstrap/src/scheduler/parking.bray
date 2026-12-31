@@ -204,3 +204,13 @@ internal func waits_if(pos changed: bool) -> Audience
         yield Audience.Nobody;
     };
 }
+
+// The threads of an audience and the waits.
+internal func with_waits(pos audience: Audience) -> Audience
+{
+    return match audience
+    {
+        case Nobody | Front | Waits { yield Audience.Waits; }
+        case Workers | Everyone { yield Audience.Everyone; }
+    };
+}

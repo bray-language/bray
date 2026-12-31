@@ -299,6 +299,44 @@ trusted func the_end_of_a_task_takes_the_one_that_waits_for_it()
     assert(trusted taken_task(&owner) == 0);
 }
 
+// The thread of the waiting task sleeps among the further workers, which the waits don't include.
+@test
+trusted func the_end_of_a_watched_task_wakes_the_thread_of_the_one_that_waits_for_it()
+{
+    let owner = scheduler();
+
+    let waiting = trusted admit_to(
+        &owner,
+        1,
+        {
+            affinity = 1,
+            lanes = 0,
+            origin = OTHER_THREAD
+        }
+    );
+
+    let ending = trusted admit(&owner, 2);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.watch_registration(
+        &owner,
+        registration = ending,
+        waiter = 0
+    );
+
+    assert(trusted wake(&owner, ending) == 1);
+    assert(trusted taken_task(&owner) == 2);
+
+    let (handover, _) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.finish_registration(
+        &owner,
+        registration = ending,
+        waiter = waiting,
+        follower = FOLLOWER,
+        takes = true
+    );
+
+    assert(handover.audience matches bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Audience.Everyone);
+}
+
 @test
 trusted func a_task_belongs_to_the_one_that_receives_the_result_of_its_starter()
 {
