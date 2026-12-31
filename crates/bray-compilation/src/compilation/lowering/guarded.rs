@@ -199,7 +199,7 @@ impl Compilation {
             let inherited = limiting_domains(&contract)
                 .map(|domain| EntryLimit {
                     entry: Arc::clone(&domain.entry),
-                    clauses: declared.narrowed_by(&domain.clauses),
+                    clauses: declared.limited_by(&domain.clauses),
                     group: None,
                     source: source_span(key.source()),
                 })

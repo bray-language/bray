@@ -194,6 +194,22 @@ impl<I: SemanticIds> AccessPath<I> {
         self.covers_root(other) && AccessPathStep::may_lead_to(&self.steps, &other.steps)
     }
 
+    /// Returns the entries of two lists that an entry of the other list covers, where a missing list names everything.
+    pub fn within_both(limit: Option<&[Self]>, entries: &[Self], covers: fn(&Self, &Self) -> bool) -> Vec<Self> {
+        let is_within = |entry: &&Self, limit: &[Self]| limit.iter().any(|allowed| covers(allowed, entry));
+        let limit_within = limit.unwrap_or_default().iter().filter(|entry| is_within(entry, entries));
+        let entries_within = entries.iter().filter(|entry| limit.is_none_or(|limit| is_within(entry, limit)));
+        let mut kept = Vec::new();
+
+        for entry in limit_within.chain(entries_within) {
+            if !kept.contains(entry) {
+                kept.push(entry.clone());
+            }
+        }
+
+        kept
+    }
+
     fn covers_root(&self, other: &Self) -> bool {
         let is_same = self.root == other.root
             || self.root == AccessPathRoot::EveryStatic && matches!(other.root, AccessPathRoot::Static(..));
@@ -326,29 +342,31 @@ impl<I: SemanticIds> AccessClauses<I> {
         &self.isolated
     }
 
-    /// Returns the clauses that allow only what these and `other` both allow. They require what these require and promise
-    /// what either promises. The promises of `other` that these don't have come first.
+    /// Returns the clauses that a call follows when it follows these and `other`. They require what these require and
+    /// promise what either promises. The promises of `other` that these don't have come first.
+    ///
+    /// Entries for elements that may be the same ones stay, because the call can use such an element.
     pub fn narrowed_by(&self, other: &Self) -> Self {
-        let both = |left: &Option<Arc<[AccessPath<I>]>>, right: &Option<Arc<[AccessPath<I>]>>| {
-            let (Some(left), Some(right)) = (left, right) else {
-                return left.clone().or_else(|| right.clone());
-            };
+        self.combined_with(other, AccessPath::may_cover)
+    }
 
-            let within =
-                |path: &&AccessPath<I>, others: &[AccessPath<I>]| others.iter().any(|other| other.may_cover(path));
+    /// Returns the clauses for a body that has to stay within these and within `other`, like `narrowed_by`. An entry stays
+    /// only when the other clauses allow all that it names.
+    pub fn limited_by(&self, other: &Self) -> Self {
+        self.combined_with(other, AccessPath::covers)
+    }
 
-            Some(
-                left.iter()
-                    .filter(|path| within(path, right))
-                    .chain(right.iter().filter(|path| within(path, left) && !left.contains(path)))
-                    .cloned()
-                    .collect(),
+    fn combined_with(&self, other: &Self, covers: fn(&AccessPath<I>, &AccessPath<I>) -> bool) -> Self {
+        let both = |left: Option<&[AccessPath<I>]>, right: Option<&[AccessPath<I>]>| {
+            right.map_or_else(
+                || left.map(Arc::from),
+                |right| Some(AccessPath::within_both(left, right, covers).into()),
             )
         };
 
         Self {
-            borrows: both(&self.borrows, &other.borrows),
-            writes: both(&self.writes, &other.writes),
+            borrows: both(self.borrows(), other.borrows()),
+            writes: both(self.writes(), other.writes()),
             required: Arc::clone(&self.required),
             isolated: other
                 .isolated

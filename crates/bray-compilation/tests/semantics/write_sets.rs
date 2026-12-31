@@ -1966,6 +1966,101 @@ fn a_body_passes_on_the_elements_that_its_clause_names() {
 }
 
 #[test]
+fn an_implementation_changes_only_the_elements_that_its_trait_names() {
+    for (contract, own, body, expected) in [
+        ("items[0]", "items[1]", "items[1].count = 1", &["items[1].count = 1"][..]),
+        ("items[0]", "items[0].count", "items[0].count = 1", &[]),
+        ("items[0..2]", "items[1]", "items[1].count = 1", &[]),
+        ("items[0..2]", "items[2]", "items[2].count = 1", &["items[2].count = 1"]),
+        (
+            "items[0..2]",
+            "items[index]",
+            "items[index].count = 1",
+            &["items[index].count = 1"],
+        ),
+        ("items[1]", "items[0..2]", "items[0].count = 1", &["items[0].count = 1"]),
+        ("items[index]", "items[index].count", "items[index].count = 1", &[]),
+        ("items[index]", "items[1]", "items[1].count = 1", &["items[1].count = 1"]),
+    ] {
+        assert_exceeded(
+            &format!(
+                r#"{ELEMENTS}
+                struct Changer {{ mut count: i64; }}
+
+                trait Change
+                {{
+                    mut func change(pos items: &mut [Item; 4], pos index: usize)
+                        requires(index < 4)
+                        writes(self, {contract});
+                }}
+
+                impl ChangerChange = Changer(Change)
+                {{
+                    mut func change(pos items: &mut [Item; 4], pos index: usize) writes(self, {own}) {{ {body}; }}
+                }}
+            "#
+            ),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn a_group_changes_only_the_elements_that_the_outer_clause_names() {
+    for (outer, inner, body, expected) in [
+        ("items[0]", "items[1]", "items[1].count = 1", &["items[1].count = 1"][..]),
+        ("items[0]", "items[1]", "items[0].count = 1", &["items[0].count = 1"]),
+        ("items[0..2]", "items[1]", "items[1].count = 1", &[]),
+        ("items[1]", "items[0..2]", "items[1].count = 1", &[]),
+        ("items", "items[index]", "items[index].count = 1", &[]),
+    ] {
+        assert_exceeded(
+            &format!(
+                r#"{ELEMENTS}
+                func change(pos items: &mut [Item; 4], pos index: usize, now: bool)
+                    requires(index < 4)
+                    writes({outer})
+                    when(now) {{ writes({inner}) }}
+                {{
+                    if now {{ {body}; }}
+                }}
+            "#
+            ),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn a_call_can_change_an_element_that_two_groups_name_with_different_indexes() {
+    assert_eq!(
+        unproven_calls(
+            &format!(
+                r#"{DECLARATIONS}{ELEMENTS}
+                func high(pos value: i64) requires(value > 5) {{}}
+
+                func change(pos items: &mut [Item; 4], pos left: usize, pos right: usize, a: bool, b: bool)
+                    requires(left < 4, right < 4)
+                    when(a) {{ writes(items[left]) }}
+                    when(b) {{ writes(items[right]) }}
+                {{
+                    if left == right {{ items[left].count = 1; }}
+                }}
+
+                func caller(pos items: &mut [Item; 4]) requires(items[1].count > 5)
+                {{
+                    change(items, 1, 1, a = true, b = true);
+                    high(items[1].count);
+                }}
+            "#
+            ),
+            &[],
+        ),
+        ["high(items[1].count)"]
+    );
+}
+
+#[test]
 fn a_call_that_changes_an_element_leaves_the_others_as_they_are() {
     assert_eq!(
         unproven_calls(

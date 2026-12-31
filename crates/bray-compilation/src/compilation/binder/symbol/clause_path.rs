@@ -150,7 +150,7 @@ pub(super) fn resolve_access_clauses(
                 }
             }
 
-            limit = Some(within_both(limit.as_deref(), &resolved));
+            limit = Some(AccessPath::within_both(limit.as_deref(), &resolved, AccessPath::covers));
         }
 
         Ok(limit.map(Arc::from))
@@ -210,23 +210,6 @@ pub(super) fn resolve_group_clauses(
     diagnostics.add_range(reported);
 
     Ok(clauses)
-}
-
-/// Returns the entries that name what lies within the storage that both lists name, where a missing list names
-/// everything.
-fn within_both(limit: Option<&[AccessPath]>, entries: &[AccessPath]) -> Vec<AccessPath> {
-    let within = |entry: &&AccessPath, limit: &[AccessPath]| limit.iter().any(|allowed| allowed.may_cover(entry));
-    let limit_within = limit.unwrap_or_default().iter().filter(|entry| within(entry, entries));
-    let entries_within = entries.iter().filter(|entry| limit.is_none_or(|limit| within(entry, limit)));
-    let mut kept = Vec::new();
-
-    for entry in limit_within.chain(entries_within) {
-        if !kept.contains(entry) {
-            kept.push(entry.clone());
-        }
-    }
-
-    kept
 }
 
 /// The borrows on the way from the root of an entry to what it names.

@@ -305,7 +305,7 @@ impl Compilation {
                         .value()
                         .clauses()
                         .borrows()
-                        .is_none_or(|borrows| borrows.iter().any(|own| entry.may_cover(own)))
+                        .is_none_or(|borrows| borrows.iter().any(|own| entry.covers(own)))
                 })
             });
 
