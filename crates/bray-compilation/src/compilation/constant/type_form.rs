@@ -314,7 +314,10 @@ fn constant_pairs(
             Ordering::Equal,
         ),
         (Array(left), Array(right)) => (
-            left.iter().zip(right.iter()).map(|(left, right)| (0, *left, *right)).collect(),
+            left.iter(values)
+                .zip(right.iter(values))
+                .map(|(left, right)| (0, left, right))
+                .collect(),
             left.len().cmp(&right.len()),
         ),
         _ => return None,

@@ -357,6 +357,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     pub(super) fn nullable_absence_node(&mut self, ty: TypeId) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let term = self.nullable_absence_term(ty)?;
 
-        Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
+        Ok(self.push_node(CheckedTemplateOperation::Constant { term }, ty))
     }
 }

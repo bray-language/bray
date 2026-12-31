@@ -1,14 +1,15 @@
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{
     CodegenCleanupRequirement, CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticInstanceKey,
     CodegenStaticRelocation, CodegenStaticStorageMapping, CodegenTarget, CodegenTerminatorMapping, CodegenUnit,
-    demanded_callable_instances_for_mir,
+    child_constants, demanded_callable_instances_for_mir,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirStorageKind, MirUnit, MirUnitKey};
 use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract};
-use bray_symbols::{CallableExecution, StaticReferenceSelection, TypeData, TypeId};
+use bray_symbols::{CallableExecution, ConstantValueId, ConstantValueKind, StaticReferenceSelection, TypeData, TypeId};
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
@@ -24,7 +25,7 @@ pub(in crate::compilation::product) struct ConcreteStaticRealization {
     pub(super) key: CodegenStaticInstanceKey,
     symbol: BinarySymbolName,
     pub(super) initializer: ConcreteCodegenInstance,
-    initial_value: bray_symbols::ConstantValueId,
+    initial_value: ConstantValueId,
     relocations: Vec<CodegenStaticRelocation>,
     pub(super) outgoing_calls: Vec<(ConcreteCodegenInstance, CallableExecution)>,
     pub(super) finalize: Option<ConcreteCodegenInstance>,
@@ -516,85 +517,83 @@ impl Compilation {
     fn codegen_static_initial_value(
         &self,
         owner: &ConcreteCodegenInstance,
-        root: bray_symbols::ConstantValueId,
+        root: ConstantValueId,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<StaticInitializerReferences, CodegenPreparationError> {
+        let mut references = CollectedReferences::default();
+
+        self.collect_static_references(owner, (root, true), target, cancellation, &mut references)?;
+
+        Ok((references.relocations.into_values().collect(), references.outgoing_calls))
+    }
+
+    /// Collects what a value in the initial value of a static refers to, and what ends it when it owns cleanup.
+    fn collect_static_references(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        (value, owns_cleanup): (ConstantValueId, bool),
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+        references: &mut CollectedReferences,
+    ) -> Result<(), CodegenPreparationError> {
+        if references.without_calls.contains(&(value, owns_cleanup)) {
+            return Ok(());
+        }
+
         let values = self.semantic_value_store()?;
+        let data = values.constant_value_data(value);
+        let earlier_calls = references.outgoing_calls.len();
 
-        let mut pending = vec![(root, true)];
-        let mut outgoing_calls = Vec::new();
-        let mut requirements = BTreeMap::new();
-        let mut relocations = BTreeMap::new();
+        // A part of a long array has the type of a slice and owns nothing itself.
+        if owns_cleanup && !matches!(values.type_data(data.ty()), TypeData::Slice(_)) {
+            let local = match references.requirements.entry(data.ty()) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(self.owner_outgoing_calls(data.ty(), cancellation)?),
+            };
 
-        while let Some((value, owns_cleanup)) = pending.pop() {
-            let data = values.constant_value_data(value);
+            // Each owned constant child retains its local allowance independently.
+            references.outgoing_calls.extend(local.iter().cloned());
+        }
 
-            if owns_cleanup {
-                let local = match requirements.entry(data.ty()) {
-                    std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        entry.insert(self.owner_outgoing_calls(data.ty(), cancellation)?)
-                    }
-                };
+        // Protected storage retains representation and relocations, but its
+        // initialized contents do not acquire an implicit enclosing lifecycle.
+        let owns_children = owns_cleanup
+            && !matches!(
+                values.type_data(data.ty()),
+                TypeData::Named { definition, .. }
+                    if super::super::super::foreign::compiler_known_representation(self, *definition)
+                        == Some(RepresentationRole::Uninit)
+            );
 
-                // Each owned constant child retains its local allowance independently.
-                outgoing_calls.extend(local.iter().cloned());
+        if let ConstantValueKind::StaticAddress(reference) = data.kind() {
+            if let Entry::Vacant(entry) = references.relocations.entry(value) {
+                let realization = self.concrete_codegen_static(owner, reference, target, cancellation)?;
+
+                entry.insert(CodegenStaticRelocation::new(value, realization.key, realization.symbol));
             }
-
-            // Protected storage retains representation and relocations, but its
-            // initialized contents do not acquire an implicit enclosing lifecycle.
-            let owns_children = owns_cleanup
-                && !matches!(
-                    values.type_data(data.ty()),
-                    TypeData::Named { definition, .. }
-                        if super::super::super::foreign::compiler_known_representation(self, *definition)
-                            == Some(RepresentationRole::Uninit)
-                );
-
-            match data.kind() {
-                bray_symbols::ConstantValueKind::Borrowed(_) | bray_symbols::ConstantValueKind::Place { .. } => {
-                    panic!("constant observation reached materialized static output")
-                }
-                bray_symbols::ConstantValueKind::StaticAddress(reference) => {
-                    if relocations.contains_key(&value) {
-                        continue;
-                    }
-
-                    let realization = self.concrete_codegen_static(owner, reference, target, cancellation)?;
-
-                    let relocation = CodegenStaticRelocation::new(value, realization.key, realization.symbol);
-
-                    if relocations.insert(value, relocation).is_some() {
-                        panic!("product ConflictingStaticRelocation construction failed: value={:?}", value);
-                    }
-                }
-                bray_symbols::ConstantValueKind::NullablePresent(child) => {
-                    pending.push((*child, owns_children));
-                }
-                bray_symbols::ConstantValueKind::Tuple(children) | bray_symbols::ConstantValueKind::Array(children) => {
-                    pending.extend(children.iter().map(|child| (*child, owns_children)));
-                }
-                bray_symbols::ConstantValueKind::Product(fields) => {
-                    pending.extend(fields.iter().map(|field| (field.1, owns_children)));
-                }
-                bray_symbols::ConstantValueKind::Union { fields, .. } => {
-                    pending.extend(fields.iter().map(|field| (field.1, owns_children)));
-                }
-                bray_symbols::ConstantValueKind::Error
-                | bray_symbols::ConstantValueKind::Boolean(_)
-                | bray_symbols::ConstantValueKind::Character(_)
-                | bray_symbols::ConstantValueKind::Integer(_)
-                | bray_symbols::ConstantValueKind::Real(_)
-                | bray_symbols::ConstantValueKind::Complex { .. }
-                | bray_symbols::ConstantValueKind::String(_)
-                | bray_symbols::ConstantValueKind::Callable(_)
-                | bray_symbols::ConstantValueKind::Unit
-                | bray_symbols::ConstantValueKind::NullableAbsent
-                | bray_symbols::ConstantValueKind::NullPointer => {}
+        } else {
+            for child in child_constants(data.kind()) {
+                self.collect_static_references(owner, (child, owns_children), target, cancellation, references)?;
             }
         }
 
-        Ok((relocations.into_values().collect(), outgoing_calls))
+        // The same value can be in an array many times, which only matters when each of them has something to call.
+        if references.outgoing_calls.len() == earlier_calls {
+            references.without_calls.insert((value, owns_cleanup));
+        }
+
+        Ok(())
     }
+}
+
+/// What the values in the initial value of a static need, so far.
+#[derive(Default)]
+struct CollectedReferences {
+    relocations: BTreeMap<ConstantValueId, CodegenStaticRelocation>,
+    outgoing_calls: Vec<(ConcreteCodegenInstance, CallableExecution)>,
+    /// The calls that end a value of a type, without the calls for its parts.
+    requirements: BTreeMap<TypeId, Vec<(ConcreteCodegenInstance, CallableExecution)>>,
+    /// The values that need no call, with whether they own cleanup.
+    without_calls: BTreeSet<(ConstantValueId, bool)>,
 }

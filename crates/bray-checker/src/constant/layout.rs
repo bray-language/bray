@@ -9,8 +9,7 @@ use bray_symbols::{
 use bray_symbols::{TargetInput, TargetInputs};
 use bray_target::TargetValueLayout;
 
-use super::limits::EvaluationBudget;
-use super::{ConstantEvaluationLimits, ConstantEvaluationUsage, EvaluatedConstantCall};
+use super::{ConstantEvaluationUsage, EvaluatedConstantCall};
 use crate::{CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext};
 
 /// The selected physical type layout and optional trailing field offset and stride.
@@ -23,38 +22,25 @@ pub fn evaluate_constant_layout_intrinsic<C>(
     hook: ImplementationHook,
     arguments: &[ConstantValueId],
     result_type: TypeId,
-    limits: ConstantEvaluationLimits,
     layout: impl FnOnce(TypeId) -> CheckerQueryResult<DiagnosticResult<Option<ConstantMemoryLayout>>, C::UpstreamError>,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
     C::UpstreamError: From<SemanticValueStoreError>,
 {
-    let evaluated = evaluate_layout(context, callable, hook, arguments, result_type, layout);
+    match evaluate_layout(context, callable, hook, arguments, result_type, layout) {
+        Ok(evaluated) => {
+            let diagnostics = evaluated.diagnostics().clone();
 
-    let evaluated = match evaluated {
-        Ok(evaluated) => evaluated,
-        Err(error) => return CheckerOutcome::from_query_error(error),
-    };
+            let value = evaluated
+                .value()
+                .clone()
+                .map(|(value, targets)| EvaluatedConstantCall::new(value, ConstantEvaluationUsage::new(0, targets)));
 
-    let mut diagnostics = evaluated.diagnostics().clone();
-
-    let Some((value, usage)) = evaluated.value().clone() else {
-        return CheckerOutcome::complete(None, diagnostics);
-    };
-
-    let mut budget = EvaluationBudget::from_limits(limits);
-
-    if let Err(problem) = budget.try_charge_usage(&usage) {
-        match problem.render(context, None, || Ok(result_type)) {
-            Ok(diagnostic) => diagnostics.add(diagnostic),
-            Err(error) => return CheckerOutcome::from_query_error(error),
+            CheckerOutcome::complete(value, diagnostics)
         }
-
-        return CheckerOutcome::complete(None, diagnostics);
+        Err(error) => CheckerOutcome::from_query_error(error),
     }
-
-    CheckerOutcome::complete(Some(EvaluatedConstantCall::new(value, budget.usage(limits))), diagnostics)
 }
 
 fn evaluate_layout<C>(
@@ -64,7 +50,7 @@ fn evaluate_layout<C>(
     arguments: &[ConstantValueId],
     result_type: TypeId,
     resolve: impl FnOnce(TypeId) -> CheckerQueryResult<DiagnosticResult<Option<ConstantMemoryLayout>>, C::UpstreamError>,
-) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, ConstantEvaluationUsage)>>, C::UpstreamError>
+) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, TargetInputs)>>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
     C::UpstreamError: From<SemanticValueStoreError>,
@@ -128,10 +114,7 @@ where
             TargetInputs::new([TargetInput::Layout(ty)])
         };
 
-        return Ok(DiagnosticResult::new(
-            Some((value, ConstantEvaluationUsage::new(0, 0, 0).with_targets(targets))),
-            diagnostics,
-        ));
+        return Ok(DiagnosticResult::new(Some((value, targets)), diagnostics));
     }
 
     let [count] = arguments else {
@@ -164,12 +147,6 @@ where
         Ok(prefix + count_value * stride)
     };
 
-    let elements = if result.is_ok() {
-        3
-    } else {
-        1
-    };
-
     let value = allocation_value(context, result_type, count.ty(), result, layout.alignment().get())?;
 
     // The size limit follows the pointer width, and the alignment limit the largest allocation alignment.
@@ -187,10 +164,7 @@ where
         .chain([TargetInput::Layout(ty)]),
     );
 
-    Ok(DiagnosticResult::new(
-        Some((value, ConstantEvaluationUsage::new(0, elements, 0).with_targets(targets))),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(Some((value, targets)), diagnostics))
 }
 
 /// Returns the answer of a layout query when it is the same on every target.

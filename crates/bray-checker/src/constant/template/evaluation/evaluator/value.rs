@@ -90,6 +90,14 @@ where
         Ok(self.intern_value(ty, ConstantValueKind::StaticAddress(selection)))
     }
 
+    pub(in crate::constant::template::evaluation) fn array_kind(
+        &self,
+        elements: impl IntoIterator<Item = ConstantValueId>,
+    ) -> ConstantValueKind {
+        ConstantValueKind::array(self.context.semantic_values(), elements)
+            .expect("the elements of an array belong to the store of the evaluation")
+    }
+
     pub(super) fn evaluate_fields<F>(
         &mut self,
         fields: &[(AnySymbolId, CheckedTemplateNodeId)],
@@ -104,7 +112,7 @@ where
         }
 
         self.budget
-            .try_charge_elements(values.len())
+            .try_charge_steps(values.len())
             .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         Ok(values)
@@ -424,12 +432,12 @@ where
                 ))
             }
             (ConstantValueKind::Array(elements), bray_symbols::TypeData::Array { element, .. }) => {
-                Some(ConstantValueKind::array(
-                    elements
-                        .iter()
-                        .map(|value| self.evaluate_conversion(*value, *element))
-                        .collect::<Result<Vec<_>, _>>()?,
-                ))
+                let elements = elements
+                    .iter(self.context.semantic_values())
+                    .map(|value| self.evaluate_conversion(value, *element))
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                Some(self.array_kind(elements))
             }
             (ConstantValueKind::NullableAbsent, bray_symbols::TypeData::Nullable(_)) => {
                 Some(ConstantValueKind::NullableAbsent)

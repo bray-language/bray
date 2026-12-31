@@ -726,7 +726,7 @@ fn a_constant_that_needs_ever_larger_types_is_reported() {
 
     let kinds = source_errors(source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
 
-    assert_eq!(kinds, [DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded]);
+    assert_eq!(kinds, [DiagnosticKind::CheckingConstantCallDepthLimitExceeded]);
 }
 
 #[test]

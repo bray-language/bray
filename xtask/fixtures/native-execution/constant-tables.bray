@@ -1,0 +1,136 @@
+module constant_tables;
+
+@parts(Copyable)
+struct Entry
+{
+    mut index: usize;
+    mut pair: [u16; 2];
+}
+
+const SIZE: usize = 5000;
+
+const ROWS: usize = 40;
+
+const TABLE: [u32; SIZE] = filled();
+
+const ENTRIES: [Entry; ROWS] = entries();
+
+const GRID: [[u8; ROWS]; ROWS] = grid();
+
+const FRACTIONS: [r64; ROWS] = [-0.0; ROWS];
+
+static ZEROS: [u64; 4000000] = [0; 4000000];
+
+static ONES: [u64; 100000] = [1; 100000];
+
+const func filled() -> [u32; SIZE]
+{
+    let mut table: [u32; SIZE] = [3; SIZE];
+
+    for index in 0..SIZE
+    {
+        if index % 3 != 0
+        {
+            table[index] = mixed(table[index]) ^ mixed(index.truncate_to<u32>());
+        }
+    }
+
+    return table;
+}
+
+const func mixed(pos value: u32) -> u32
+{
+    return (value ^ (value >> 7)) ^ (value << 3);
+}
+
+const func entries() -> [Entry; ROWS]
+{
+    let mut rows: [Entry; ROWS] = [
+        {
+            index = 0,
+            pair = [0, 0]
+        }; ROWS
+    ];
+
+    for index in 0..ROWS
+    {
+        rows[index].index = index;
+        rows[index].pair[index % 2] = 9;
+    }
+
+    return rows;
+}
+
+const func grid() -> [[u8; ROWS]; ROWS]
+{
+    let mut cells: [[u8; ROWS]; ROWS] = [[0; ROWS]; ROWS];
+
+    for index in 0..ROWS
+    {
+        cells[index][ROWS - 1 - index] = 1;
+    }
+
+    return cells;
+}
+
+func main() -> i32
+{
+    let table = filled();
+
+    for index in 0..SIZE
+    {
+        if TABLE[index] != table[index]
+        {
+            return 1;
+        }
+    }
+
+    let expected = entries();
+
+    for index in 0..ROWS
+    {
+        let entry = &ENTRIES[index];
+
+        if entry.index != index || entry.pair != expected[index].pair
+        {
+            return 2;
+        }
+
+        for column in 0..ROWS
+        {
+            if (GRID[index][column] == 1) != (index + column == ROWS - 1)
+            {
+                return 3;
+            }
+        }
+
+        if 1.0 / FRACTIONS[index] > 0.0
+        {
+            return 4;
+        }
+    }
+
+    let mut sum: u64 = 0;
+
+    for value in &ZEROS[..]
+    {
+        sum += value.*;
+    }
+
+    if sum != 0
+    {
+        return 5;
+    }
+
+    for value in &ONES[..]
+    {
+        sum += value.*;
+    }
+
+    if sum != 100000
+    {
+        return 6;
+    }
+
+    return 0;
+}

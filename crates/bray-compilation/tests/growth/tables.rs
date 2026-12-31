@@ -36,3 +36,30 @@ fn fields_of_one_struct() {
         )
     });
 }
+
+#[test]
+fn entries_that_a_constant_function_computes() {
+    assert_grows_with_the_program(4000, |size| {
+        format!(
+            "module app;
+
+const SIZE: usize = {size};
+
+const func mixed(pos value: usize) -> usize {{ return value ^ (value >> 3); }}
+
+const func filled() -> [usize; SIZE]
+{{
+    let mut table: [usize; SIZE] = [0; SIZE];
+
+    for index in 0..SIZE {{ table[index] = mixed(index); }}
+
+    return table;
+}}
+
+static TABLE: [usize; SIZE] = filled();
+
+func main() {{}}
+"
+        )
+    });
+}

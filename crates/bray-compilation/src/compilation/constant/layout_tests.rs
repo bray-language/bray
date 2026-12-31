@@ -93,32 +93,6 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
     }
 }
 
-#[test]
-fn constant_layout_results_charge_their_materialized_aggregate_elements() {
-    let compilation = production_standard_library_compilation(
-        SelectedTarget::baseline(),
-        r#"
-module app;
-using std.memory;
-
-const SUCCESS: Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError> =
-    std.memory.layout_of<u64>(count = 1);
-const FAILURE: Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError> =
-    std.memory.layout_of<u64>(count = 18446744073709551615);
-const SIZE: usize = std.memory.size_of<u64>();
-"#,
-    );
-
-    for (name, elements) in [("SUCCESS", 3), ("FAILURE", 1), ("SIZE", 0)] {
-        let evaluated = compilation
-            .constant_instance(named_constant_key(&compilation, name))
-            .expect("layout evaluation completes");
-
-        assert!(evaluated.diagnostics().is_empty(), "{name}: {:?}", evaluated.diagnostics());
-        assert_eq!(evaluated.value().usage().aggregate_elements(), elements, "{name}");
-    }
-}
-
 fn named_constant_key(compilation: &crate::Compilation, name: &str) -> bray_symbols::ConstantInstanceKey {
     let symbols = compilation.symbol_graph().expect("layout symbols");
     let values = compilation.semantic_value_store().expect("layout values");

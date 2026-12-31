@@ -304,23 +304,62 @@ fn a_constant_with_code_works_wherever_a_constant_is_needed() {
 }
 
 #[test]
-fn checking_reports_a_static_whose_value_cannot_be_computed() {
-    let declarations = "const func slow() -> i32
+fn a_constant_function_fills_a_large_table() {
+    assert_errors(
+        "
+        const LENGTH: usize = 3000;
+
+        const func filled() -> [usize; LENGTH]
         {
-            let mut value: i32 = 0;
-            let end: i32 = 1000000000;
+            let mut table: [usize; LENGTH] = [0; LENGTH];
 
-            for index in 0..end { value = index; }
+            for index in 0..LENGTH { table[index] = index; }
 
-            return value;
+            return table;
         }
 
-        static VALUE: i32 = slow();";
+        const TABLE: [usize; LENGTH] = filled();
 
-    let kinds = source_errors(&format!("{DECLARATIONS}{declarations}"))
+        func build() -> [u8; TABLE[2999] - TABLE[2990]] { return [0; 9]; }
+
+        static BUFFER: [u8; 1000000000] = [0; 1000000000];
+        ",
+        &[],
+    );
+}
+
+#[test]
+fn an_integer_literal_may_have_any_number_of_digits() {
+    let zeros = "0".repeat(10_000);
+
+    assert_errors(&format!("const VALUE: u32 = 0x{zeros}7;"), &[]);
+}
+
+#[test]
+fn checking_reports_a_static_whose_value_cannot_be_computed() {
+    let declarations = "const func down(pos count: u32) -> u32
+        {
+            if count == 0 { return 0; }
+
+            return down(count - 1);
+        }
+
+        static VALUE: u32 = down(COUNT);";
+
+    let source = |count: u32| format!("{DECLARATIONS}{declarations}").replace("COUNT", &count.to_string());
+
+    // The first call and 1,023 calls inside it are as many as may nest.
+    assert_eq!(source_errors(&source(1_023)), []);
+
+    let kinds = source_errors(&source(1_024))
         .into_iter()
         .map(|(kind, _)| kind)
         .collect::<Vec<_>>();
 
-    assert_eq!(kinds, [DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded]);
+    assert_eq!(kinds, [DiagnosticKind::CheckingConstantCallDepthLimitExceeded]);
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source(1_024)).check_diagnostics(),
+        DiagnosticKind::CheckingConstantCallDepthLimitExceeded,
+    );
 }

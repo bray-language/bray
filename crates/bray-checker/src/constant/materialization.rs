@@ -88,14 +88,15 @@ pub(super) fn nonmaterializable_value_tree<C: CheckerRequestContext + ?Sized>(
     visited: &mut BTreeSet<ConstantValueId>,
     diagnostics: &mut DiagnosticBag,
 ) -> CheckerQueryResult<Option<TypeId>, C::UpstreamError> {
-    let mut pending = vec![root];
+    // A part of a long array has the type of a slice, but belongs to the storage of the array.
+    let mut pending = vec![(root, false)];
 
-    while let Some(value) = pending.pop() {
+    while let Some((value, is_part)) = pending.pop() {
         if !visited.insert(value) {
             continue;
         }
 
-        if let Some(ty) = nonmaterializable_value(context, value, diagnostics)? {
+        if !is_part && let Some(ty) = nonmaterializable_value(context, value, diagnostics)? {
             return Ok(Some(ty));
         }
 
@@ -103,15 +104,16 @@ pub(super) fn nonmaterializable_value_tree<C: CheckerRequestContext + ?Sized>(
 
         match data.kind() {
             ConstantValueKind::Borrowed(_) | ConstantValueKind::Place { .. } => return Ok(Some(data.ty())),
-            ConstantValueKind::NullablePresent(value) => pending.push(*value),
-            ConstantValueKind::Tuple(values) | ConstantValueKind::Array(values) => {
-                pending.extend(values.iter().copied());
+            ConstantValueKind::NullablePresent(value) => pending.push((*value, false)),
+            ConstantValueKind::Tuple(values) => pending.extend(values.iter().map(|value| (*value, false))),
+            ConstantValueKind::Array(elements) => {
+                pending.extend(elements.parts().iter().map(|part| (*part, !elements.has_single_part())));
             }
             ConstantValueKind::Product(fields) => {
-                pending.extend(fields.iter().map(|field| field.1));
+                pending.extend(fields.iter().map(|field| (field.1, false)));
             }
             ConstantValueKind::Union { fields, .. } => {
-                pending.extend(fields.iter().map(|field| field.1));
+                pending.extend(fields.iter().map(|field| (field.1, false)));
             }
             ConstantValueKind::Error
             | ConstantValueKind::Boolean(_)

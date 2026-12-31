@@ -1209,21 +1209,19 @@ impl DiagnosticKind {
             Self::CheckingConstantLiteralNotRepresentable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
-            Self::CheckingConstantEvaluationStepLimitExceeded
-            | Self::CheckingConstantAggregateLimitExceeded
-            | Self::CheckingConstantExpansionLimitExceeded
-            | Self::CheckingConstantLiteralSizeLimitExceeded => Self::quality_source(
+            Self::CheckingConstantEvaluationStepLimitExceeded => Self::quality_source(
                 &[ActualCount, MaximumCount],
-                note_components!(
-                    &[ActualCount, MaximumCount],
-                    DiagnosticNoteKind::ConstantEvaluationMustFitLimits
-                ),
+                note_components!(&[ActualCount, MaximumCount], DiagnosticNoteKind::ReduceConstantEvaluationWork),
+            ),
+            Self::CheckingConstantCallDepthLimitExceeded => Self::quality_source(
+                &[ActualCount, MaximumCount],
+                note_components!(&[ActualCount, MaximumCount], DiagnosticNoteKind::ReplaceConstantRecursion),
             ),
             Self::CheckingConstantIntegerSizeLimitExceeded => Self::quality_source(
                 &[ConstantOperation, ActualCount, MaximumCount],
                 note_components!(
                     &[ConstantOperation, ActualCount, MaximumCount],
-                    DiagnosticNoteKind::ConstantEvaluationMustFitLimits
+                    DiagnosticNoteKind::ReduceConstantEvaluationWork
                 ),
             ),
             Self::CheckingConstantDivisionByZero => {

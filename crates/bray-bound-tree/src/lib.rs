@@ -95,11 +95,10 @@ pub use storage::{
 };
 pub(crate) use storage::{StorageAccessPlanRole, StorageAlternativeId};
 pub use template::{
-    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateDispatch,
-    CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput,
-    CheckedTemplateInputId, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateLoopBody,
-    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
-    CheckedTemplateTemporary, CheckedTemplateTemporaryId,
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateDispatch, CheckedTemplateExecution,
+    CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput, CheckedTemplateInputId,
+    CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateLoopBody, CheckedTemplateNode, CheckedTemplateNodeId,
+    CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary, CheckedTemplateTemporaryId,
 };
 pub use tree::{
     BoundNodes, BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalk, BoundWalkEvent,

@@ -42,8 +42,7 @@ impl Compilation {
         call_depth: u32,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
-        let target = self.requested_target().profile().clone();
-        let unlimited = ConstantInstanceQueryKey::new(instance, target);
+        let unlimited = ConstantInstanceQueryKey::new(instance);
 
         // Without generic arguments there are only so many constants, and one that needs itself again is a cycle. Such a
         // constant has the full depth, so that every use shares its value.
@@ -254,8 +253,10 @@ pub(super) fn target_constant(definition: AnyConstantDefinitionId, value: Consta
 
     EvaluatedConstantCall::new(
         value,
-        bray_checker::ConstantEvaluationUsage::default()
-            .with_targets(bray_symbols::TargetInputs::new([bray_symbols::TargetInput::Property(property)])),
+        bray_checker::ConstantEvaluationUsage::new(
+            0,
+            bray_symbols::TargetInputs::new([bray_symbols::TargetInput::Property(property)]),
+        ),
     )
 }
 
@@ -271,10 +272,8 @@ mod tests {
         GenericSubstitutionData, GenericTypeParameterSymbolId, IntegerConstant, IntegerSign, NamedTypeSymbolId,
         SymbolId, SymbolOrigin, TypeData, UnionSymbolId,
     };
-    use bray_target::{TargetIdentity, TargetProfile};
     use bray_testing::assert_goal_state_diagnostic_kind;
 
-    use crate::SelectedTarget;
     use crate::fact::{ConstantCallQueryKey, ConstantInstanceQueryKey, FactCellTestEvent};
     use crate::test_support::{FactTestGate, compilation};
     use bray_checker::{ConstantCallRequest, ConstantEvaluationLimits};
@@ -453,7 +452,7 @@ mod tests {
         assert!(!instance_is_published(&compilation, unrelated));
 
         let gate = FactTestGate::holding(FactCellTestEvent::Computing);
-        let cache_key = instance_semantic_key(&compilation, second);
+        let cache_key = ConstantInstanceQueryKey::new(second);
 
         compilation
             .state
@@ -509,14 +508,11 @@ mod tests {
 
         let invocation = request.target().clone();
 
-        let target = compilation.requested_target().profile().clone();
-
         let shallow = ConstantCallQueryKey::new(
             invocation.clone(),
             None,
             Arc::from(request.arguments()),
             ty,
-            target.clone(),
             ConstantEvaluationLimits::default().with_call_depth(1),
         );
 
@@ -525,7 +521,6 @@ mod tests {
             None,
             Arc::from(request.arguments()),
             ty,
-            target,
             ConstantEvaluationLimits::default().with_call_depth(8),
         );
 
@@ -1189,7 +1184,7 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             compilation
                 .state
                 .constant_instances
-                .cell(instance_semantic_key(&compilation, instance))
+                .cell(ConstantInstanceQueryKey::new(instance))
                 .set_test_observer(gate.observer())
                 .unwrap_or_else(|error| panic!("constant instance observer must attach: {error:?}"));
         }
@@ -1231,51 +1226,6 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         assert_eq!(integer_value(&compilation, first.value().value()), 3);
         assert_eq!(integer_value(&compilation, second.value().value()), 7);
         assert!(!Arc::ptr_eq(&first, &second));
-    }
-
-    #[test]
-    fn constant_instance_semantic_keys_include_the_complete_target_profile() {
-        let compilation = compilation(concat!("module app;\n", "const value: i32 = 1;\n",));
-        let definitions = source_constant_definitions(&compilation);
-
-        let [definition] = definitions.as_slice() else {
-            panic!("test source must produce one constant definition");
-        };
-
-        let instance = instance_key(&compilation, *definition);
-        let baseline = SelectedTarget::baseline();
-
-        let alternate_identity = TargetIdentity::try_new("alternate-test-target")
-            .unwrap_or_else(|| panic!("alternate target identity must be valid"));
-
-        let alternate = TargetProfile::try_new(
-            alternate_identity,
-            baseline.profile().machine().clone(),
-            baseline.profile().properties().clone(),
-        )
-        .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
-
-        assert_ne!(
-            ConstantInstanceQueryKey::new(instance, baseline.profile().clone()),
-            ConstantInstanceQueryKey::new(instance, alternate)
-        );
-    }
-
-    #[test]
-    fn a_repeated_array_over_the_limit_is_not_built() {
-        // The length is the first one over the limit.
-        let compilation = compilation(
-            r#"
-            module app;
-
-            const VALUES: [i32; 1000001] = [7; 1000001];
-        "#,
-        );
-
-        assert_goal_state_diagnostic_kind(
-            compilation.check_diagnostics(),
-            DiagnosticKind::CheckingConstantAggregateLimitExceeded,
-        );
     }
 
     #[test]
@@ -1346,8 +1296,8 @@ const RESULT: Holder<i32> = Holder<i32>.make();
 
             assert_eq!(elements.len(), usize::from(count));
 
-            for element in elements.iter() {
-                assert_eq!(integer_value(&compilation, *element), 7);
+            for element in elements.iter(values) {
+                assert_eq!(integer_value(&compilation, element), 7);
             }
         }
     }
@@ -1374,18 +1324,11 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         ConstantInstanceKey::new(definition, substitution, None)
     }
 
-    fn instance_semantic_key(
-        compilation: &crate::Compilation,
-        instance: ConstantInstanceKey,
-    ) -> ConstantInstanceQueryKey {
-        ConstantInstanceQueryKey::new(instance, compilation.requested_target().profile().clone())
-    }
-
     fn instance_is_published(compilation: &crate::Compilation, instance: ConstantInstanceKey) -> bool {
         compilation
             .state
             .constant_instances
-            .is_published(&instance_semantic_key(compilation, instance))
+            .is_published(&ConstantInstanceQueryKey::new(instance))
             .unwrap_or_else(|error| panic!("constant cache must be readable: {error:?}"))
     }
 

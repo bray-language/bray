@@ -537,7 +537,7 @@ mod tests {
             Value::NullableAbsent,
             Value::NullablePresent(value),
             Value::Tuple([value].into()),
-            Value::Array([value].into()),
+            Value::Array(bray_symbols::ConstantElements::short([value])),
             Value::Product([(symbol(6), value)].into()),
             Value::Union {
                 variant: symbol(7),
@@ -740,6 +740,8 @@ mod tests {
             (vec![4, 0, 2, 0, 1], Defect::IntegerLeadingZero),
             // A real number whose length matches no format.
             (vec![5, 3, 0, 0, 0], Defect::RealConstantWidth),
+            // An array of two elements that only holds one.
+            (vec![14, 2, 0, 1, 5], Defect::ArrayPartCount),
         ] {
             assert_eq!(
                 decode_words::<Value>(&words),

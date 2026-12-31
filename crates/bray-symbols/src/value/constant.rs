@@ -10,8 +10,8 @@ use crate::{
 };
 
 use super::{
-    CallableInstanceId, ConstantCallable, ConstantCode, ConstantTermId, ConstantValueId, IntegerConstant,
-    RealConstantBits, TargetSizedIntegerType, TypeId,
+    CallableInstanceId, ConstantCallable, ConstantCode, ConstantElements, ConstantTermId, ConstantValueId,
+    IntegerConstant, RealConstantBits, TargetSizedIntegerType, TypeId,
 };
 
 /// The closed payload of one typed constant-evaluation value.
@@ -64,7 +64,7 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     Tuple(Arc<[I::ConstantValue]>),
     /// An ordered array value.
     #[semantic(tag = 14)]
-    Array(Arc<[I::ConstantValue]>),
+    Array(ConstantElements<I>),
     /// Ordered fields of a product value.
     #[expect(
         clippy::type_complexity,
@@ -156,11 +156,6 @@ impl ConstantValueKind {
     /// Creates an ordered tuple constant payload.
     pub fn tuple(values: impl IntoIterator<Item = ConstantValueId>) -> Self {
         Self::Tuple(shared_slice(values))
-    }
-
-    /// Creates an ordered array constant payload.
-    pub fn array(values: impl IntoIterator<Item = ConstantValueId>) -> Self {
-        Self::Array(shared_slice(values))
     }
 
     /// Creates an ordered product constant payload.
