@@ -5,9 +5,9 @@ mod declared;
 mod generic_inference;
 mod literal;
 mod nested;
+mod order;
 mod pattern_reference;
 mod template;
-mod variable;
 
 pub(crate) use built_in_operator::is_boolean_result_operator;
 pub use candidate::{
@@ -19,7 +19,7 @@ pub use check::ExpressionCheckInput;
 pub(crate) use check::check_expression_semantics;
 pub(crate) use literal::check_literal_values;
 pub use nested::NestedCallableEvidence;
+pub use order::{KnownTypes, TypeOrder, TypeSource};
 pub(crate) use pattern_reference::pattern_binding_reference;
 pub(crate) use template::{TemplateResolution, resolve_type_template};
 pub use template::{call_result, check_generic_arguments};
-pub use variable::{VariableOrder, VariableSource, VariableTypes};

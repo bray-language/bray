@@ -1,5 +1,5 @@
-//! Small foundational filesystem, cancellation, collection, text, and binary encoding helpers shared
-//! across Bray compiler crates.
+//! Small foundational filesystem, cancellation, collection, thread, text, and binary encoding helpers
+//! shared across Bray compiler crates.
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +14,7 @@ mod json;
 mod path;
 mod persistent;
 mod slice;
+mod stack;
 #[cfg(test)]
 mod test_support;
 mod text;
@@ -33,5 +34,6 @@ pub use json::{JsonDecodeFailure, JsonDecodeFailureKind};
 pub use path::is_canonical_relative_path;
 pub use persistent::{Difference, Entry, Iter, PersistentMap, PersistentSet};
 pub use slice::{shared_slice, sorted_unique_shared_slice};
+pub use stack::{has_large_stack, spawn_on_large_stack, with_large_stack};
 pub use text::{NonEmptySharedStr, shared_str};
 pub use wire::{WireDecodeError, WireEncoder, WireReader};

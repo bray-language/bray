@@ -44,6 +44,15 @@ pub enum BoundWalkEvent {
 pub struct BoundWalk<'unit> {
     view: BoundUnitView<'unit>,
     pending: Vec<BoundWalkEvent>,
+    /// Where the steps of the children of the last node start in the pending steps.
+    children: usize,
+}
+
+impl BoundWalk<'_> {
+    /// Leaves out everything below the node that the last step entered.
+    pub fn skip_children(&mut self) {
+        self.pending.truncate(self.children);
+    }
 }
 
 impl Iterator for BoundWalk<'_> {
@@ -54,6 +63,8 @@ impl Iterator for BoundWalk<'_> {
 
         if let BoundWalkEvent::Enter(node) = event {
             self.pending.push(BoundWalkEvent::Exit(node));
+
+            self.children = self.pending.len();
 
             push_children(self.view, node, &mut self.pending, BoundWalkEvent::Enter);
         }
@@ -88,6 +99,7 @@ impl<'unit> BoundUnitView<'unit> {
         BoundWalk {
             view: self,
             pending: pending(BoundWalkEvent::Enter(root.into())),
+            children: 0,
         }
     }
 }
@@ -198,6 +210,25 @@ mod tests {
         nodes.next();
         nodes.skip_children();
         assert_eq!(nodes.next(), None);
+    }
+
+    #[test]
+    fn a_walk_leaves_a_node_whose_children_it_skips() {
+        let (unit, root, block, _) = unit_with_two_expressions();
+
+        let mut walk = unit.view().walk(root);
+
+        assert_eq!(walk.by_ref().nth(1), Some(BoundWalkEvent::Enter(block.into())));
+
+        walk.skip_children();
+
+        assert_eq!(
+            walk.collect::<Vec<_>>(),
+            [
+                BoundWalkEvent::Exit(block.into()),
+                BoundWalkEvent::Exit(root.into())
+            ]
+        );
     }
 
     #[test]

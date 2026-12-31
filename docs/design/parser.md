@@ -55,7 +55,8 @@ type, and pattern parsing, including speculative paths. Exhaustion follows ordin
 relying on the host stack.
 
 A chain such as `a + b + c` also makes the tree deeper, although the parser reads it in a loop. A second limit bounds how
-deep a tree goes, so later phases can follow it recursively. They run on threads whose stack has room for that depth.
+deep a tree goes, so later phases can follow it recursively. The compiler, the formatter and the language server
+do that on threads whose stack has room for that depth.
 
 A `<` in an expression can begin type arguments or be a comparison. The parser reads ahead to decide, and it remembers
 the decision for each one. It decides the last one in a statement first, so reading ahead never has to decide again.

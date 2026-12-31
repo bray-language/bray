@@ -10,7 +10,7 @@ use crate::{
     CandidateSelection, CheckerOutcome, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, ConstantForm,
     ConstantTermInput, ExpressionCheckInput, ExpressionTypeInput, IterationSourceSelectionRequest,
     NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput, PatternSubjectType, TargetValidity,
-    TargetValidityRequest, VariableSource,
+    TargetValidityRequest, TypeSource,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
@@ -191,7 +191,7 @@ where
         request: CheckerUnitView<'_, C>,
         input: &ExpressionCheckInput,
         types: &CheckedExpressionTypes,
-        source: &VariableSource,
+        source: &TypeSource,
         selected: Vec<PatternSubjectType>,
     ) -> CheckerQueryResult<CheckedPatterns, C::UpstreamError> {
         input.check_variables(request, types, source, selected)
