@@ -8,6 +8,7 @@ mod isolations;
 mod model;
 mod parts;
 mod places;
+mod raw;
 mod replaced;
 mod results;
 mod rows;

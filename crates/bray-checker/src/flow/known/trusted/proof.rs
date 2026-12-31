@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
 use bray_bound_tree::BoundOperator;
-use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId, SemanticValueStoreError};
+use bray_symbols::{
+    GenericArgument, GenericSubstitutionId, PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId,
+};
 
 use super::flow::EvidenceFlow;
 use super::model::{Assumptions, ByType, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
@@ -265,7 +267,8 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Whether evidence about values from a pointer on shows a condition about some of them. The condition may speak
-    /// of the pointer a number of elements later, as `p[i]` and `p[a..b]` reach.
+    /// of the pointer a number of elements later, as `p[i]` and `p[a..b]` reach. An offset in values of another type says
+    /// nothing about these.
     fn covers(&self, facts: &mut Facts, evidence: &[ExecutionCondition], condition: &ExecutionCondition) -> bool {
         let Some(wanted) = self.reached(condition) else {
             return false;
@@ -278,7 +281,11 @@ impl TrustedConditions<'_, '_> {
         }
 
         let offset = match wanted.pointer.kind() {
-            ExecutionConditionKind::Offset(base, index) => Some((base, index)),
+            ExecutionConditionKind::Offset { pointer, count, element }
+                if self.speaks_of(wanted.substitution, *element) =>
+            {
+                Some((pointer, count))
+            }
             _ => None,
         };
 
@@ -305,6 +312,13 @@ impl TrustedConditions<'_, '_> {
 
             fits && holds(part.clone())
         })
+    }
+
+    /// Whether a type is what the type argument of a condition about raw memory says that the memory holds.
+    fn speaks_of(&self, condition: GenericSubstitutionId, element: TypeId) -> bool {
+        let bindings = self.premises.constants.generic_substitution_data(condition).bindings();
+
+        matches!(bindings, [binding] if binding.argument() == GenericArgument::Type(element))
     }
 
     /// Whether two substitutions give the same type arguments, even to different predicates.
@@ -338,7 +352,7 @@ impl Reached<'_> {
     /// Returns the pointer that the condition counts its values from, before any offset.
     pub(super) fn base(&self) -> &ExecutionCondition {
         match self.pointer.kind() {
-            ExecutionConditionKind::Offset(base, _) => base,
+            ExecutionConditionKind::Offset { pointer, .. } => pointer,
             _ => self.pointer,
         }
     }

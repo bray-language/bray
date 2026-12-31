@@ -117,11 +117,19 @@ impl<'a, 'body> Isolations<'a, 'body> {
     /// Returns the term that names the target of a reference. A raw pointer keeps its own term, because no term names what
     /// it leads to.
     pub(super) fn target_name(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
-        let ty = self.type_of(operand);
-        let terms = self.place_terms(ty);
+        self.target_term(location, operand, self.place_terms(self.type_of(operand)))
+    }
+
+    /// Returns the term of what a reference leads to, or of any other value itself.
+    pub(super) fn target_term(
+        &self,
+        location: BodyLocation,
+        operand: &MirOperand,
+        terms: &BodyTerms<'body>,
+    ) -> ExecutionCondition {
         let term = terms.observed_at(location, operand);
 
-        if self.loans().is_raw_pointer(ty) {
+        if self.loans().is_raw_pointer(self.type_of(operand)) {
             term
         } else {
             // The term of a reference stands for its target.
@@ -132,11 +140,11 @@ impl<'a, 'body> Isolations<'a, 'body> {
     /// Returns the way to the target of an operand from the storage of the body where it starts, when `name` is the term
     /// that names the target.
     pub(super) fn named_storage(&self, operand: &MirOperand, name: &ExecutionCondition) -> Option<NamedStorage> {
-        let mut way = WayBack::default();
-
-        if self.loans().is_raw_pointer(self.type_of(operand)) {
-            way.leave_reference(false);
-        }
+        let way = if self.loans().is_raw_pointer(self.type_of(operand)) {
+            WayBack::to_address()
+        } else {
+            WayBack::default()
+        };
 
         self.way_from(name, way)
     }
@@ -362,6 +370,15 @@ impl WayBack {
     /// The way to a place and to everything that it leads to.
     pub(super) fn to_everything() -> Self {
         Self { reaches_further: true, ..Self::default() }
+    }
+
+    /// The way to what a raw pointer addresses.
+    pub(super) fn to_address() -> Self {
+        let mut way = Self::default();
+
+        way.leave_reference(false);
+
+        way
     }
 
     /// The way to a place that holds a value of a type.

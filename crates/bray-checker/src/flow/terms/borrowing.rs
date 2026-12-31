@@ -245,12 +245,12 @@ impl<'body> TermAnalysis<'body> {
             CheckedMemoryOperationKind::Read { .. } => {
                 return self.place(state, &self.addressed(state, &memory.operands()[0])?);
             }
-            CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, .. } => {
+            CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee } => {
                 let [pointer, count] = memory.operands() else {
                     panic!("an offset takes a pointer and a count: {memory:?}");
                 };
 
-                return Some(self.operand(state, pointer).offset(self.operand(state, count)));
+                return Some(self.operand(state, pointer).offset(self.operand(state, count), *pointee));
             }
             _ => return None,
         };

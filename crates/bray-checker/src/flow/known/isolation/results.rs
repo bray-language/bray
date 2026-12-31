@@ -1,5 +1,5 @@
 use bray_ir::MirOperand;
-use bray_symbols::{TypeData, TypeId};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::storage::{Isolations, WayBack};
 use crate::ExecutionCondition;
@@ -25,6 +25,14 @@ impl BodyPremises<'_> {
 
         let unnamed = held
             .filter(|loan| match loans.keeps_loan(*loan, ty) {
+                None if let Some((borrowed, borrow, memory)) = loans.raw_borrow(*loan) => {
+                    let at = BodyLocation::Operation(borrow);
+                    let mut facts = self.at(known, at);
+
+                    !isolations.keeps_raw_place(loans, borrowed.kind(), at, &memory.operands()[1], &mut |goal| {
+                        self.prove(&mut facts, goal)
+                    })
+                }
                 None | Some(Inclusion::Everything) => false,
                 Some(Inclusion::Nothing) => true,
                 Some(Inclusion::SomeElements) => {
@@ -73,6 +81,20 @@ impl Isolations<'_, '_> {
         place.extend(&way);
 
         self.lies_in_any(&place, loans.kept_elements(place.storage, borrowed.kind()), proves)
+    }
+
+    /// Whether what the body borrows through a raw pointer lies in the elements that its declaration lets a result keep.
+    /// Trusted code vouches for a pointer when no term names where it comes from.
+    fn keeps_raw_place(
+        &self,
+        loans: &Loans<'_>,
+        kind: BorrowKind,
+        at: BodyLocation,
+        pointer: &MirOperand,
+        proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
+    ) -> bool {
+        self.raw_place(at, pointer, &[], proves)
+            .is_none_or(|place| self.lies_in_any(&place, loans.kept_elements(place.storage, kind), proves))
     }
 
     /// Whether a result that is a borrow leads to the elements that the body's declaration lets it keep.

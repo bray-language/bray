@@ -1,3 +1,5 @@
+use bray_symbols::TypeId;
+
 use super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 
@@ -312,8 +314,8 @@ impl ExecutionCondition {
         Self::new(K::Updated { sequence, index, element })
     }
 
-    /// Returns the raw pointer `count` elements after this one.
-    pub(crate) fn offset(self, count: Self) -> Self {
+    /// Returns the raw pointer `count` values of the type `element` after this one.
+    pub(crate) fn offset(self, count: Self, element: TypeId) -> Self {
         if self.is_unknown() || count.is_unknown() {
             return Self::unknown();
         }
@@ -324,7 +326,7 @@ impl ExecutionCondition {
             return self;
         }
 
-        Self::new(K::Offset(self, count))
+        Self::new(K::Offset { pointer: self, count, element })
     }
 }
 

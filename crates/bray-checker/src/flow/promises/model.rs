@@ -208,6 +208,9 @@ pub(in crate::flow) enum PlaceStart {
     Value(MirOperand),
     /// The storage of an input or a static, when every reference on the way leads where it led when the body started.
     Storage(MirStorageId),
+    /// What code reaches in raw memory through a pointer, or through the pointers in a value that a call gets. Trusted
+    /// code says where a pointer leads that no term names.
+    Memory(MirOperand),
 }
 
 /// Blocks that control can go around in, with where each leads inside the cycle.

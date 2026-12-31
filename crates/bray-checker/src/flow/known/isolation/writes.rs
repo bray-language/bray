@@ -1,38 +1,29 @@
-use bray_bound_tree::StorageProjection;
-use bray_ir::{MirOperand, MirProjection, MirProjectionKind, MirStorageKind};
+use std::slice::Iter;
+
+use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind as Kind, StorageProjection};
+use bray_ir::{MirOperand, MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind};
 use bray_symbols::{AccessPathStep, TypeData, TypeId};
 use num_bigint::BigInt;
 
 use super::storage::{Isolations, NamedStorage, SOME_ELEMENTS, WayBack};
-use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{original, overlay, part_of};
-use crate::flow::apart::Selected;
+use crate::flow::apart::{Selected, selects_elements};
 use crate::flow::dataflow::BodyLocation;
-use crate::flow::known::promises::integer;
+use crate::flow::known::{compare, integer};
 use crate::flow::loans::{ElementBound, PlacedStep, is_behind_reference};
 use crate::flow::parts::component;
 use crate::flow::promises::{ChangedPlace, PlaceStart};
 use crate::flow::writes::WriteSet;
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl Isolations<'_, '_> {
     /// Whether a change of a place stays in the body's own storage and in the parts of the inputs and the statics that its
     /// declaration lets it change.
     ///
     /// Terms don't tell a reference from its target. So the place that holds a reference and what the reference leads to
-    /// each have their own way, and the declaration has to allow both when both can change.
+    /// each have their own way, and the declaration has to allow both when both can change. Returns nothing when no term
+    /// names the place.
     pub(in crate::flow::known) fn stays_in_written_parts(
-        &self,
-        permitted: &WriteSet,
-        location: BodyLocation,
-        changed: &ChangedPlace,
-        proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
-    ) -> bool {
-        self.finds_in_written_parts(permitted, location, changed, proves)
-            .unwrap_or(false)
-    }
-
-    /// Answers `stays_in_written_parts`, or nothing when no term names the place.
-    fn finds_in_written_parts(
         &self,
         permitted: &WriteSet,
         location: BodyLocation,
@@ -44,6 +35,14 @@ impl Isolations<'_, '_> {
 
         let given_value = match &changed.from {
             PlaceStart::Value(given) => given,
+            PlaceStart::Memory(pointer) => {
+                let place = self.raw_place(changed.at, pointer, &path, proves)?;
+
+                // What a static leads to belongs to the storage outside the program as a whole.
+                self.input_position(place.storage)?;
+
+                return Some(self.is_written(permitted, &place, proves));
+            }
             PlaceStart::Storage(storage) => {
                 let mut writes = |path: &[ChangedStep]| {
                     let mut place = WayBack::default().from(*storage);
@@ -82,7 +81,7 @@ impl Isolations<'_, '_> {
 
         let (way, within) = path.split_at(reference.map_or(0, |reference| reference + 1));
 
-        if way.iter().any(|step| step.is_raw) || loans.is_raw_pointer(given) && (leads_on || !way.is_empty()) {
+        if loans.is_raw_pointer(given) && (leads_on || !way.is_empty()) {
             return None;
         }
 
@@ -194,37 +193,165 @@ impl Isolations<'_, '_> {
         let mut steps = place.steps.iter();
         let mut elements = place.selected.iter();
 
-        if !part.iter().all(|projection| steps.next() == Some(&step(projection.kind()))) {
-            return Some(false);
-        }
-
-        for named in selected {
-            let step_there = steps.next();
-
-            let around = match named {
-                PlacedStep::Part(projection) => {
-                    if step_there == Some(&step(projection.kind())) {
-                        continue;
-                    }
-
-                    return Some(false);
-                }
-                PlacedStep::Element { index, .. } => Selected::One(self.bound(None, index)?),
-                PlacedStep::Range { start, end, .. } => self.range(None, start.as_ref(), end.as_ref())?,
-            };
-
-            if step_there != Some(&SOME_ELEMENTS) {
+        let mut has_elements = |steps: &mut Iter<'_, AccessPathStep>, around: &Selected| {
+            if steps.next() != Some(&SOME_ELEMENTS) {
                 return Some(false);
             }
 
             let there = elements.next().expect("each step to elements says what it selects").as_ref();
 
-            if !there?.lies_in(&around)?.iter().all(&mut *proves) {
-                return Some(false);
+            Some(there?.lies_in(around)?.iter().all(&mut *proves))
+        };
+
+        let mut named = named_steps(part, selected).peekable();
+
+        while let Some(step_there) = named.next() {
+            let is_within = match step_there {
+                Ok(projection) if steps.next() != Some(&step(projection.kind())) => Some(false),
+                // The target of a raw pointer is the first element that it addresses.
+                Ok(projection)
+                    if self.is_raw(projection) && !self.selects_beside(projection, named.peek().map(selection)) =>
+                {
+                    has_elements(&mut steps, &self.position(0)?)
+                }
+                Ok(_) => continue,
+                Err(PlacedStep::Element { index, .. }) => {
+                    has_elements(&mut steps, &Selected::One(self.bound(None, index)?))
+                }
+                Err(PlacedStep::Range { start, end, .. }) => {
+                    has_elements(&mut steps, &self.range(None, start.as_ref(), end.as_ref())?)
+                }
+                Err(PlacedStep::Part(_)) => unreachable!("a part is a projection"),
+            };
+
+            if is_within != Some(true) {
+                return is_within;
             }
         }
 
         Some(true)
+    }
+
+    /// Whether the way to a place goes on from a raw pointer among the elements that it addresses, and not in its target.
+    fn selects_beside(&self, target: &MirProjection, next: Option<(bool, TypeId)>) -> bool {
+        next.is_some_and(|(is_selection, ty)| {
+            is_selection
+                && (ty == target.result_type()
+                    || *self.premises.constants.type_data(ty) == TypeData::Slice(target.result_type()))
+        })
+    }
+
+    /// Returns the place that a memory operation reaches through a raw pointer, with the way from there, when a term names
+    /// where the pointer comes from. The step to the memory comes with the elements that the operation reaches.
+    pub(super) fn raw_place(
+        &self,
+        at: BodyLocation,
+        pointer: &MirOperand,
+        within: &[ChangedStep],
+        proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
+    ) -> Option<NamedStorage> {
+        let BodyLocation::Operation(operation) = at else {
+            panic!("only an operation reaches raw memory: {at:?}");
+        };
+
+        // The terms of storage don't name what a copied value contains.
+        let name = self.target_term(at, pointer, self.premises.terms);
+        let ty = self.type_of(pointer);
+        let position = |operand| self.premises.terms.operand_at(at, operand);
+
+        let MirOperationKind::Memory(memory) = self.premises.operation(operation).kind() else {
+            return self.called_place(name, ty, within);
+        };
+
+        let base = self.pointer_base(name, ty)?;
+
+        let selected = base.start.and_then(|start| match (memory.kind(), memory.operands()) {
+            (Kind::BorrowFrom { .. } | Kind::Write { .. } | Kind::VolatileWrite { .. }, _) => {
+                Some(Selected::One(start))
+            }
+            // The pointer addresses the first element of the range already.
+            (Kind::BorrowRangeFrom { .. }, [_, _, first, end]) => {
+                let is_first = compare(BoundOperator::Equal, start, position(first));
+
+                proves(&is_first).then(|| Selected::Range {
+                    start: Some(position(first)),
+                    end: Some(position(end)),
+                })
+            }
+            (Kind::Copy { .. }, [_, _, count]) => Some(Selected::Range {
+                start: Some(start.clone()),
+                end: Some(start.plus(position(count))),
+            }),
+            _ => None,
+        });
+
+        self.addressed_place(&base.name, selected, within)
+    }
+
+    /// Returns the place behind a raw pointer with this name, by the elements it lies in and the way from there.
+    fn addressed_place(
+        &self,
+        pointer: &ExecutionCondition,
+        selected: Option<Selected>,
+        within: &[ChangedStep],
+    ) -> Option<NamedStorage> {
+        let mut place = self.way_from(pointer, WayBack::to_address())?;
+
+        place.select(selected);
+        place.extend(within);
+
+        Some(place)
+    }
+
+    /// Returns the place that a call changes in what a value that it gets leads to. The value has the name, and `way` has the
+    /// steps from there.
+    fn called_place(&self, name: ExecutionCondition, ty: TypeId, way: &[ChangedStep]) -> Option<NamedStorage> {
+        let follow = |way: &[ChangedStep]| way.iter().try_fold(name.clone(), |whole, step| step.of(&whole));
+
+        let Some(raw) = way.iter().rposition(|step| step.is_raw) else {
+            // The call can change everything that the place leads to.
+            let place = self.pointer_base(follow(way)?, ty)?.name;
+
+            return self.way_from(&place, WayBack::default());
+        };
+
+        let [
+            ChangedStep { kind: StepKind::Elements(selected), .. },
+            within @ ..,
+        ] = &way[raw + 1..]
+        else {
+            panic!("the way from a raw pointer leads to its elements: {way:?}");
+        };
+
+        let pointer = way[..raw].last().map_or(ty, |step| step.ty);
+        let base = self.pointer_base(follow(&way[..raw])?, pointer)?;
+        let around = base.start.map(|start| Selected::Range { start: Some(start), end: None });
+
+        self.addressed_place(&base.name, around.and_then(|around| around.within(selected.clone())), within)
+    }
+
+    /// Returns the pointer that a pointer of a type was moved from, when `name` is its term.
+    fn pointer_base(&self, mut name: ExecutionCondition, ty: TypeId) -> Option<PointerBase> {
+        let Some(Selected::One(mut start)) = self.position(0) else {
+            return None;
+        };
+
+        let mut is_counted = true;
+
+        while let ExecutionConditionKind::Offset { pointer, count, element } = name.kind() {
+            is_counted &= self.target_type(ty) == Some(*element);
+            start = count.clone().plus(start);
+            name = pointer.clone();
+        }
+
+        let base = match name.kind() {
+            ExecutionConditionKind::Projection(part, whole) => self.part_type(*part, whole),
+            _ => self.premises.groups.types().type_of(&name),
+        };
+
+        is_counted &= base == Some(ty) && !start.contains_unknown();
+
+        Some(PointerBase { name, start: is_counted.then_some(start) })
     }
 
     fn range(
@@ -302,21 +429,39 @@ impl Isolations<'_, '_> {
             }
         };
 
-        let selected = selected.iter().map(|step| match step {
-            PlacedStep::Part(projection) => projected(projection),
-            PlacedStep::Element { index, element, .. } => ChangedStep {
-                kind: StepKind::Elements(self.bound(Some(at), index).map(Selected::One)),
-                is_raw: false,
-                ty: *element,
-            },
-            PlacedStep::Range { start, end, elements } => ChangedStep {
-                kind: StepKind::Elements(self.range(Some(at), start.as_ref(), end.as_ref())),
-                is_raw: false,
-                ty: *elements,
-            },
-        });
+        let mut steps = Vec::with_capacity(way.len() + selected.len());
+        let mut named = named_steps(way, selected).peekable();
 
-        way.iter().map(projected).chain(selected).collect()
+        while let Some(step) = named.next() {
+            steps.push(match step {
+                Ok(projection) => projected(projection),
+                Err(PlacedStep::Element { index, element, .. }) => ChangedStep {
+                    kind: StepKind::Elements(self.bound(Some(at), index).map(Selected::One)),
+                    is_raw: false,
+                    ty: *element,
+                },
+                Err(PlacedStep::Range { start, end, elements }) => ChangedStep {
+                    kind: StepKind::Elements(self.range(Some(at), start.as_ref(), end.as_ref())),
+                    is_raw: false,
+                    ty: *elements,
+                },
+                Err(PlacedStep::Part(_)) => unreachable!("a part is a projection"),
+            });
+
+            // The target of a raw pointer is the first element that it addresses.
+            if let Ok(projection) = step
+                && self.is_raw(projection)
+                && !self.selects_beside(projection, named.peek().map(selection))
+            {
+                steps.push(ChangedStep {
+                    kind: StepKind::Elements(self.position(0)),
+                    is_raw: false,
+                    ty: projection.result_type(),
+                });
+            }
+        }
+
+        steps
     }
 
     /// Whether the terms of storage tell which borrows in a value the body has replaced, given the term of what the value
@@ -374,6 +519,7 @@ impl NamedStorage {
 }
 
 /// A step to a place that the body changes.
+#[derive(Debug)]
 pub(super) struct ChangedStep {
     kind: StepKind,
     /// Whether the step starts from a raw pointer.
@@ -382,6 +528,7 @@ pub(super) struct ChangedStep {
     ty: TypeId,
 }
 
+#[derive(Debug)]
 enum StepKind {
     Dereference,
     Part(StorageProjection),
@@ -393,12 +540,34 @@ impl ChangedStep {
     fn of(&self, whole: &ExecutionCondition) -> Option<ExecutionCondition> {
         Some(match &self.kind {
             // The term of a reference stands for its target.
-            StepKind::Dereference => whole.clone(),
+            StepKind::Dereference if !self.is_raw => whole.clone(),
             StepKind::Part(part) => part_of(whole, *part),
             StepKind::Elements(Some(Selected::One(index))) => whole.clone().element(index.clone()),
             StepKind::Elements(Some(Selected::Range { start, end })) => whole.clone().slice(start.clone(), end.clone()),
-            StepKind::Elements(None) => return None,
+            StepKind::Dereference | StepKind::Elements(None) => return None,
         })
+    }
+}
+
+/// Returns the steps of a way and of what a declaration selects from there, with each part as a projection.
+fn named_steps<'part>(
+    way: &'part [MirProjection],
+    selected: &'part [PlacedStep],
+) -> impl Iterator<Item = Result<&'part MirProjection, &'part PlacedStep>> {
+    let selected = selected.iter().map(|step| match step {
+        PlacedStep::Part(projection) => Ok(projection),
+        step => Err(step),
+    });
+
+    way.iter().map(Ok).chain(selected)
+}
+
+/// Returns whether a step selects elements, with the type of what it leads to.
+fn selection(step: &Result<&MirProjection, &PlacedStep>) -> (bool, TypeId) {
+    match step {
+        Ok(projection) => (selects_elements(projection.kind()), projection.result_type()),
+        Err(PlacedStep::Element { element: ty, .. } | PlacedStep::Range { elements: ty, .. }) => (true, *ty),
+        Err(PlacedStep::Part(_)) => unreachable!("a part is a projection"),
     }
 }
 
@@ -417,4 +586,11 @@ fn named_step(part: StorageProjection) -> AccessPathStep {
         StorageProjection::OwnedTarget => AccessPathStep::Target,
         _ => SOME_ELEMENTS,
     }
+}
+
+/// A raw pointer that the body got from somewhere.
+struct PointerBase {
+    name: ExecutionCondition,
+    /// How many elements after it the pointer that was made from it addresses, when terms can count them.
+    start: Option<ExecutionCondition>,
 }

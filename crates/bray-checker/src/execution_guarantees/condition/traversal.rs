@@ -64,7 +64,7 @@ impl ExecutionCondition {
 
                 sequence.slice(start, end)
             }
-            K::Offset(pointer, count) => map(pointer).offset(map(count)),
+            K::Offset { pointer, count, element } => map(pointer).offset(map(count), *element),
             K::Every { position, start, end, condition } => {
                 Self::every_position(*position, map(start), map(end), map(condition))
             }
@@ -172,7 +172,7 @@ impl super::ExecutionConditionKind {
         let mut third = None;
 
         let (first, second, operands, fields) = match self {
-            K::ValueAlias(left, right) | K::Element(left, right) | K::Offset(left, right) => {
+            K::ValueAlias(left, right) | K::Element(left, right) | K::Offset { pointer: left, count: right, .. } => {
                 (Some(left), Some(right), &[][..], &[][..])
             }
             K::Updated { sequence, index, element } => {

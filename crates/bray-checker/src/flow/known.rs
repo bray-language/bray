@@ -27,6 +27,7 @@ mod sizes;
 mod storages;
 mod stored;
 mod trusted;
+mod written_memory;
 
 pub use calls::named_facts;
 

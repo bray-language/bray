@@ -161,8 +161,12 @@ pub enum ExecutionConditionKind {
     },
     /// Elements that are all this value, such as those of a repeated array.
     Repeated(ExecutionCondition),
-    /// The raw pointer a number of elements after another one.
-    Offset(ExecutionCondition, ExecutionCondition),
+    /// The raw pointer a number of values of a type after another one, which may address values of another type.
+    Offset {
+        pointer: ExecutionCondition,
+        count: ExecutionCondition,
+        element: bray_symbols::TypeId,
+    },
     /// The condition holds for every integer from `start` up to, but not including, `end`.
     Every {
         position: ConditionPosition,
@@ -448,7 +452,7 @@ impl ExecutionCondition {
         match self.kind() {
             ExecutionConditionKind::ValueAlias(left, right)
             | ExecutionConditionKind::Element(left, right)
-            | ExecutionConditionKind::Offset(left, right) => {
+            | ExecutionConditionKind::Offset { pointer: left, count: right, .. } => {
                 left.contains_trusted_in(seen, true) || right.contains_trusted_in(seen, pending)
             }
             ExecutionConditionKind::Updated { sequence, index, element } => {
@@ -520,7 +524,7 @@ impl ExecutionCondition {
         match self.kind() {
             ExecutionConditionKind::ValueAlias(left, right)
             | ExecutionConditionKind::Element(left, right)
-            | ExecutionConditionKind::Offset(left, right) => {
+            | ExecutionConditionKind::Offset { pointer: left, count: right, .. } => {
                 left.contains_unknown_in(seen, true) || right.contains_unknown_in(seen, pending)
             }
             ExecutionConditionKind::Operation(_, operands) => operands.contains_unknown(),

@@ -121,6 +121,7 @@ mod pattern_names;
 mod postconditions;
 mod proof_constants;
 mod range_bounds;
+mod raw_element_clauses;
 mod raw_memory_refinements;
 mod raw_moves;
 mod raw_places;
