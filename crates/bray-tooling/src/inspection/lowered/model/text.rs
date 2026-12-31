@@ -96,6 +96,7 @@ pub(super) fn storage_kind(kind: &MirStorageKind) -> &'static str {
         MirStorageKind::Local => "local",
         MirStorageKind::Temporary => "temporary",
         MirStorageKind::FrameCompletion => "frame_completion",
+        MirStorageKind::CleanupReport => "cleanup_report",
         MirStorageKind::Return => "return",
         MirStorageKind::InactiveFrame => "inactive_frame",
         MirStorageKind::CurrentFrame => "current_frame",

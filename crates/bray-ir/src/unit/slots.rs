@@ -8,7 +8,7 @@ use bray_symbols::TypeId;
 use super::reconstruction::reconstruct_with_slots;
 use crate::{
     MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirStorageId,
-    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueOrigin,
+    MirStoreKind, MirTerminatorKind, MirUnit, MirValueOrigin,
 };
 
 /// Lets temporaries share one storage when a value moves from one to the other and they never hold values at the same
@@ -91,7 +91,7 @@ fn joinable_temporaries(unit: &MirUnit) -> BTreeMap<MirStorageId, TypeId> {
         .collect::<BTreeSet<_>>();
 
     unit.storages_with_ids()
-        .filter(|(id, data)| matches!(data.kind(), MirStorageKind::Temporary) && !addressed.contains(id))
+        .filter(|(id, data)| data.kind().is_temporary() && !addressed.contains(id))
         .map(|(id, data)| (id, data.ty()))
         .collect()
 }

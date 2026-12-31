@@ -1,0 +1,139 @@
+module async_waiting_reports;
+
+using core.atomic;
+using std.task;
+using std.testing;
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Waiting
+{
+    message: string;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+
+        await std.task.yield_now();
+
+        panic(self.message);
+    }
+}
+
+// Its finalizer panics while the report of its owner waits, and then waits with its own report.
+struct Nested
+{
+    message: string;
+
+    async finalize()
+    {
+        let inner: Waiting =
+        {
+            message = "inner finalizer"
+        };
+
+        await std.task.yield_now();
+
+        panic(self.message);
+    }
+}
+
+// A caller runs this function in its own frame.
+async func fail(pos message: string)
+{
+    let kept: Waiting =
+    {
+        message = "value of the call"
+    };
+
+    await std.task.yield_now();
+
+    panic(message);
+}
+
+static READY: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+async func wait_until_cancelled()
+{
+    let first: Waiting =
+    {
+        message = "first cancelled"
+    };
+
+    let second: Nested =
+    {
+        message = "second cancelled"
+    };
+
+    core.atomic.store<usize, 2>(&READY, 1);
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func main()
+{
+    // The report of each expression waits in this frame, one after the other.
+    let direct = catch
+    {
+        let held: Waiting =
+        {
+            message = "held"
+        };
+
+        panic("direct");
+    };
+
+    let repeated = catch
+    {
+        let held: Waiting =
+        {
+            message = "held"
+        };
+
+        panic("repeated");
+    };
+
+    let called = catch
+    {
+        let held: Nested =
+        {
+            message = "held"
+        };
+
+        await fail("called");
+
+        yield unit;
+    };
+
+    std.testing.assert_error<never, PanicReport>(direct);
+    std.testing.assert_error<never, PanicReport>(repeated);
+    std.testing.assert_error<unit, PanicReport>(called);
+
+    let task = wait_until_cancelled().start();
+
+    while core.atomic.load<usize, 1>(&READY) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_panicked<unit>(await task.cancel());
+
+    assert(core.atomic.load<usize, 1>(&FINALIZED) == 6, "a finalizer did not run once");
+
+    let first: Nested =
+    {
+        message = "first finalizer"
+    };
+
+    let second: Nested =
+    {
+        message = "second finalizer"
+    };
+
+    await fail("body");
+}

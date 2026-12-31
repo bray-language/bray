@@ -1,0 +1,11 @@
+{
+    "exit": 1,
+    "stderr": [
+        "body...",
+        "value of the call...",
+        "second finalizer...",
+        "inner finalizer...",
+        "first finalizer...",
+        "inner finalizer..."
+    ]
+}

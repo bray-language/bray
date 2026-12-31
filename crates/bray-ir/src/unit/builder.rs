@@ -310,6 +310,11 @@ impl MirUnitBuilder {
         Self::empty(key, unit, MirSourceOrigin::GeneratedHelper(reference), target, kind)
     }
 
+    /// Returns the execution representation of the unit.
+    pub const fn kind(&self) -> &MirUnitKind {
+        &self.kind
+    }
+
     /// Attaches the hidden descriptor for this unit's protected async frame.
     pub fn set_frame_descriptor(&mut self, descriptor: MirFrameDescriptor) {
         assert!(self.frame_descriptor.is_none(), "MIR unit already has a frame descriptor");
@@ -563,25 +568,6 @@ impl MirUnitBuilder {
         }
 
         false
-    }
-
-    /// Redirects established storage roots into caller-owned places without changing operations.
-    pub fn substitute_places(&mut self, replacements: &std::collections::BTreeMap<MirStorageId, crate::MirPlace>) {
-        for operation in &mut self.operations {
-            let mut kind = operation.kind().clone();
-
-            kind.substitute_places(replacements);
-            *operation = MirOperation::new(operation.source().clone(), kind, operation.result());
-        }
-
-        for block in &mut self.blocks {
-            if let Some(terminal) = &mut block.terminator {
-                let mut kind = terminal.kind().clone();
-
-                kind.substitute_places(replacements);
-                *terminal = MirTerminator::new(terminal.source().clone(), kind);
-            }
-        }
     }
 
     /// Sets the cleanup of the receiver that this body hands to its owner, if any.

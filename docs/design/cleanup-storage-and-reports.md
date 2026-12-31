@@ -127,6 +127,12 @@ destinations let allocation-failure reports exist without another allocation or 
 ownership distinguishes retained immutable bytes from owned backing with its release provider. Mutable or short-lived
 borrowed messages are snapshotted according to the language's panic contract.
 
+While an async function runs, a report that its cleanup carries is an ordinary local value. The frame would need space
+for a whole report that few runs ever have, so a function that suspends with one moves it into a record, and the frame
+keeps only the number of the record. A report that the program holds as a value stays where it is. Suspension needs no
+allocation. Each failed cleanup call has a record of its own, and any other panic of the body uses the one that the
+frame claimed when it was created. The frame gets that record back when it continues.
+
 Suppression moves primary payloads into admitted records and splices existing chains. Records do not recursively contain
 whole reports. Iterative reporting and destruction keep incident count from becoming native recursion depth. Collection
 locks protect ownership transfer only, and callbacks consume detached sequences outside the lock. Reentrant reporting

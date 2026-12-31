@@ -15,6 +15,7 @@ use crate::{
 pub struct MirFrameStorages {
     kept: BTreeSet<MirStorageId>,
     cleared: BTreeSet<MirStorageId>,
+    parked: BTreeMap<MirStorageId, BTreeSet<MirBlockId>>,
 }
 
 impl MirFrameStorages {
@@ -51,6 +52,14 @@ impl MirFrameStorages {
 
             found.kept.insert(storage);
 
+            if matches!(data.kind(), MirStorageKind::CleanupReport)
+                && !uses.awaited
+                && !runs.lends_beyond(uses)
+                && let Some(entries) = runs.resumes_that_read(unit, storage, uses, &mut walk)
+            {
+                found.parked.insert(storage, entries);
+            }
+
             // The constructor writes parameters, and the body reads an awaited result only after the call wrote it.
             let written_elsewhere = matches!(data.kind(), MirStorageKind::Parameter(_)) || uses.awaited;
 
@@ -65,6 +74,12 @@ impl MirFrameStorages {
     /// Returns the storages that need a place in the frame.
     pub const fn kept(&self) -> &BTreeSet<MirStorageId> {
         &self.kept
+    }
+
+    /// Returns the kept storages in which a cleanup carries its report, when the report waits in a record while the frame is suspended, each with the entries of
+    /// the states in which the body can still read it.
+    pub const fn parked(&self) -> &BTreeMap<MirStorageId, BTreeSet<MirBlockId>> {
+        &self.parked
     }
 
     /// Returns whether the body can read this kept storage before it writes it for the first time.
@@ -219,18 +234,49 @@ impl FrameRuns {
         )
     }
 
+    /// Returns the entries of states from which this run or a later one can use what a storage holds at the entry.
+    /// Returns nothing when a broadcast can use them, because a broadcast leaves the frame as it is.
+    fn resumes_that_read(
+        &self,
+        unit: &MirUnit,
+        storage: MirStorageId,
+        uses: &StorageUses,
+        walk: &mut Walk,
+    ) -> Option<BTreeSet<MirBlockId>> {
+        let states = unit.frame_descriptor()?.states();
+
+        walk.reaches(
+            &uses.reads,
+            |_| false,
+            |block, pending| self.push_unwritten_arrivals(storage, uses, block, pending),
+        );
+
+        if states.iter().any(|state| walk.visited(index(state.retention().broadcast()))) {
+            return None;
+        }
+
+        // A run can also leave the contents alone for the runs after it.
+        walk.reaches(
+            &uses.reads,
+            |_| false,
+            |block, pending| self.push_unwritten_before(storage, uses, block, pending),
+        );
+
+        Some(
+            states
+                .iter()
+                .map(MirFrameState::entry)
+                .filter(|entry| walk.visited(index(*entry)))
+                .collect(),
+        )
+    }
+
     /// Returns whether the body can use the contents of a storage that nothing wrote since the frame exists.
     fn reads_unwritten(&self, storage: MirStorageId, uses: &StorageUses, walk: &mut Walk) -> bool {
         walk.reaches(
             &uses.reads,
             |block| self.first_entries[block],
-            |block, pending| {
-                self.push_unwritten_arrivals(storage, uses, block, pending);
-
-                let preceding = self.preceding[block].iter().copied();
-
-                pending.extend(preceding.filter(|from| !uses.is_written_in(*from)));
-            },
+            |block, pending| self.push_unwritten_before(storage, uses, block, pending),
         )
     }
 
@@ -238,6 +284,16 @@ impl FrameRuns {
     /// later, also through a pointer that the body no longer names.
     fn lends_beyond(&self, uses: &StorageUses) -> bool {
         uses.borrows.iter().any(|block| self.before_end[*block])
+    }
+
+    /// Adds the blocks that lead to a block in the same run or at the end of an earlier one, unless they write the
+    /// storage.
+    fn push_unwritten_before(&self, storage: MirStorageId, uses: &StorageUses, block: usize, pending: &mut Vec<usize>) {
+        self.push_unwritten_arrivals(storage, uses, block, pending);
+
+        let preceding = self.preceding[block].iter().copied();
+
+        pending.extend(preceding.filter(|from| !uses.is_written_in(*from)));
     }
 
     fn push_unwritten_arrivals(
@@ -271,6 +327,11 @@ impl Walk {
             round: 0,
             pending: Vec::new(),
         }
+    }
+
+    /// Returns whether the last search came to a block.
+    fn visited(&self, block: usize) -> bool {
+        self.visited[block] == self.round
     }
 
     /// Returns whether a block that `is_target` accepts is one of `starts` or follows from them through `expand`.
@@ -379,7 +440,7 @@ fn slot(storage: MirStorageId) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use bray_mir_construction::MirConstructionCapability;
     use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
@@ -799,6 +860,51 @@ mod tests {
 
         assert_eq!(storages.kept().iter().collect::<Vec<_>>(), [&completion.storage()]);
         assert!(!storages.starts_cleared(completion.storage()));
+    }
+
+    #[test]
+    fn the_report_of_a_cleanup_waits_in_a_record_where_the_body_can_still_read_it() {
+        let mut frame = Frame::new();
+
+        let [crossing, lent, broadcast] = std::array::from_fn(|_| frame.slot(MirStorageKind::CleanupReport));
+
+        let held = frame.slot(MirStorageKind::Temporary);
+
+        for storage in [&crossing, &lent, &broadcast, &held] {
+            frame.write(frame.before, storage);
+            frame.read(frame.after, storage);
+        }
+
+        frame.borrow(frame.before, &lent);
+        frame.read(frame.broadcasts[1], &broadcast);
+
+        let after = frame.after;
+        let storages = frame.storages();
+
+        assert_eq!(storages.kept().len(), 4);
+
+        assert_eq!(
+            storages.parked(),
+            &BTreeMap::from([(crossing.storage(), BTreeSet::from([after]))])
+        );
+    }
+
+    #[test]
+    fn a_report_that_a_run_leaves_alone_waits_for_the_run_after_it() {
+        let mut frame = Frame::new();
+        let report = frame.slot(MirStorageKind::CleanupReport);
+        let completed = frame.complete();
+
+        frame.write(frame.before, &report);
+        frame.read(completed, &report);
+
+        let after = frame.after;
+        let storages = frame.storages();
+
+        assert_eq!(
+            storages.parked(),
+            &BTreeMap::from([(report.storage(), BTreeSet::from([after, completed]))])
+        );
     }
 
     #[test]

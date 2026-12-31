@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_ir::{
-    MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirStoreKind,
-    MirTerminatorKind, MirUnit,
+    MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStoreKind, MirTerminatorKind,
+    MirUnit,
 };
 
 /// Returns whether the caller receives the report of a panicked call without any other work.
@@ -151,7 +151,7 @@ fn is_whole_temporary(unit: &MirUnit, place: &MirPlace) -> bool {
     place.projections().is_empty()
         && unit
             .storage(place.storage())
-            .is_some_and(|storage| matches!(storage.kind(), MirStorageKind::Temporary))
+            .is_some_and(|storage| storage.kind().is_temporary())
 }
 
 #[cfg(test)]

@@ -29,21 +29,7 @@ trusted internal func take(
     )
     uses(intrinsic, raw_memory, unchecked_init)
 {
-    let acquire = trusted lambda(
-        pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
-    ) -> bray.runtime.bootstrap.activation.run.Cursor
-        requires(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
-        executes(pure, total)
-    {
-        return
-        {
-            root = pointer,
-            pointer = pointer
-        };
-    };
-
-    let mut cursor = trusted acquire(pointer);
+    let mut cursor = trusted bray.runtime.bootstrap.activation.execution.select(pointer);
     let header = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
 
     if header.child != 0 || header.incoming.kind < 1 || header.incoming.kind > 3

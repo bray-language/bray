@@ -19,6 +19,10 @@ pub enum MirStorageKind {
     Local,
     /// Compiler-created temporary storage.
     Temporary,
+    /// The report that a cleanup of a protected frame carries. At most one report in these storages can be a panic of
+    /// the body itself, because the body doesn't run while a failure waits. Reports that the program holds as values
+    /// lie in other storages.
+    CleanupReport,
     /// Completed result retained in a protected frame until transfer or cleanup.
     FrameCompletion,
     /// Storage for the unit's returned value.
@@ -38,6 +42,11 @@ pub enum MirStorageKind {
 }
 
 impl MirStorageKind {
+    /// Returns whether the compiler created this storage and only the unit itself names it.
+    pub const fn is_temporary(&self) -> bool {
+        matches!(self, Self::Temporary | Self::CleanupReport)
+    }
+
     /// Returns the reference to a static.
     pub const fn static_reference(&self) -> Option<&StaticReferenceSelection> {
         match self {

@@ -1,12 +1,21 @@
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{CodegenFailure, CodegenInstance};
-use bray_ir::{MirFrameStorages, MirStorageId};
+use bray_ir::{MirBlockId, MirFrameStorages, MirStorageId};
 use inkwell::types::StructType;
 
 use super::support::{FRAME_COMPLETION_FIELD, frame_prefix};
 use crate::mapping::LlvmTypeMappings;
+
+/// A report that waits in a record while its frame is suspended. The frame keeps only the number of the record.
+pub(crate) struct ParkedReport {
+    pub(crate) storage: MirStorageId,
+    /// The field for the number of the record, which is zero for an empty report.
+    pub(crate) field: u32,
+    /// The entries of the states in which the body can still read the report.
+    pub(crate) readers: BTreeSet<MirBlockId>,
+}
 
 /// The type of one protected frame and the fields that hold storages of its body.
 ///
@@ -16,6 +25,7 @@ use crate::mapping::LlvmTypeMappings;
 pub(crate) struct FrameLayout<'context> {
     context_type: StructType<'context>,
     fields: BTreeMap<MirStorageId, u32>,
+    parked: Vec<ParkedReport>,
     first_cleared: u32,
 }
 
@@ -34,10 +44,17 @@ impl<'context> FrameLayout<'context> {
             .expect("protected-frame translation requires an established mapping or value");
 
         let storages = MirFrameStorages::find(mir);
+
+        let record = crate::native::pointer_integer_type(context, types.target());
         let mut kept = Vec::with_capacity(storages.kept().len());
 
         for id in storages.kept() {
-            let ty = types.map(mir.storage(*id).expect("a frame keeps storages of its body").ty())?;
+            let ty = if storages.parked().contains_key(id) {
+                record.into()
+            } else {
+                types.map(mir.storage(*id).expect("a frame keeps storages of its body").ty())?
+            };
+
             let alignment = types.target_data().get_abi_alignment(&ty);
 
             kept.push((storages.starts_cleared(*id), Reverse(alignment), *id, ty));
@@ -48,6 +65,7 @@ impl<'context> FrameLayout<'context> {
 
         let mut members = Vec::with_capacity(kept.len() + 5);
         let mut fields = BTreeMap::new();
+        let mut parked = Vec::with_capacity(storages.parked().len());
 
         let completion = types.map(descriptor.result_type())?;
 
@@ -57,7 +75,15 @@ impl<'context> FrameLayout<'context> {
         let first_cleared = field_index(members.len() + uncleared)?;
 
         for (_, _, id, ty) in kept {
-            fields.insert(id, field_index(members.len())?);
+            let field = field_index(members.len())?;
+
+            match storages.parked().get(&id) {
+                Some(readers) => parked.push(ParkedReport { storage: id, field, readers: readers.clone() }),
+                None => {
+                    fields.insert(id, field);
+                }
+            }
+
             members.push(ty);
         }
 
@@ -65,7 +91,7 @@ impl<'context> FrameLayout<'context> {
 
         context_type.set_body(&members, false);
 
-        Ok(Self { context_type, fields, first_cleared })
+        Ok(Self { context_type, fields, parked, first_cleared })
     }
 
     /// Returns the type of the whole frame.
@@ -76,6 +102,11 @@ impl<'context> FrameLayout<'context> {
     /// Returns the field of a storage, or nothing when each run of the body has its own.
     pub(crate) fn field(&self, storage: MirStorageId) -> Option<u32> {
         self.fields.get(&storage).copied()
+    }
+
+    /// Returns the reports that the body can still read when a run starts at `entry`.
+    pub(crate) fn parked_for(&self, entry: MirBlockId) -> impl Iterator<Item = &ParkedReport> {
+        self.parked.iter().filter(move |report| report.readers.contains(&entry))
     }
 
     /// Returns the parts of a new frame that start as zero, as fields: from the first one up to the second one, or up to
