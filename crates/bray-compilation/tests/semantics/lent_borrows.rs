@@ -548,7 +548,7 @@ fn a_clause_entry_names_targets_tuple_elements_elements_and_ranges() {
         "func lend(pos shelf: &Shelf, pos index: usize) -> &Item borrows(&shelf.items[index]) { return &shelf.items[index]; }",
         "func lend(pos shelf: &Shelf) -> &Item borrows(&shelf.items[0]) { return &shelf.items[0]; }",
         "func lend(pos shelf: &Shelf) -> &[Item] borrows(&shelf.items[0..2]) { return &shelf.items[0..2]; }",
-        "func lend(pos shelf: &Shelf) -> &[Item] borrows(&shelf.items[shelf.count..]) { return &shelf.items[2..]; }",
+        "func lend(pos shelf: &Shelf) -> &[Item] borrows(&shelf.items[shelf.count..]) { return &shelf.items[shelf.count..]; }",
         "func lend(pos rack: &Rack) -> &Item borrows(&rack.shelf.items[0]) { return &rack.shelf.items[0]; }",
         "func lend(pos rack: &Rack) -> &Item borrows(&rack.shelf.*.items[0]) { return &rack.shelf.items[0]; }",
     ] {
@@ -648,8 +648,8 @@ fn a_result_that_borrows_through_a_shared_borrow_field_leaves_the_holder_free() 
 #[test]
 fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the_rest_alone() {
     for (clause, valid) in [
-        ("borrows(&buffer.pointer.address[0..buffer.count])", true),
-        ("borrows(&buffer.pointer.address.*)", true),
+        ("borrows(&mut buffer.pointer.address[0..buffer.count])", true),
+        ("borrows(&mut buffer.pointer.address.*)", true),
         ("", false),
     ] {
         let source = format!(

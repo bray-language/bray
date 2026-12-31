@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirStorageId};
-use bray_symbols::{AccessPath, AccessPathStep, CallFacts, StaticSymbolId, TypeId};
+use bray_symbols::{AccessPath, AccessPathStep, BorrowKind, CallFacts, StaticSymbolId, TypeId};
 
 use crate::flow::writes::WriteSet;
 
@@ -374,6 +374,11 @@ pub struct BorrowRules<'body> {
     pub call_parts: &'body [(MirOperationId, Box<[PlacedPart]>)],
     /// The parts of its inputs that the body's declaration names.
     pub body_parts: &'body [PlacedPart],
+    /// The elements in statics that the body's declaration names. Its entries for whole parts aren't among them.
+    pub body_statics: &'body [PlacedStatic],
+    /// The parts of the statics in `body_statics` that the calls of the body can change, as the declarations of their
+    /// callees say.
+    pub changed_statics: &'body [(MirOperationId, Box<[PlacedStatic]>)],
     /// The parts of statics that the results of operations can lead to, as the declarations of the callables and the
     /// bodies of the default values that they run say.
     pub call_statics: &'body [(MirOperationId, Box<[StaticPart]>)],
@@ -472,6 +477,8 @@ impl BorrowRules<'static> {
         body: None,
         call_parts: &[],
         body_parts: &[],
+        body_statics: &[],
+        changed_statics: &[],
         call_statics: &[],
         outside: &BTreeMap::new(),
     };
@@ -480,7 +487,18 @@ impl BorrowRules<'static> {
 /// A part of an input whose path is a way into the input's target, with the types in the body.
 pub type PlacedPart = InputPart<PlacedPath>;
 
-/// The way to a part of an input.
+/// A part of a static that a declaration names.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlacedStatic {
+    /// The storage of the body for the static.
+    pub storage: MirStorageId,
+    /// The way from that storage.
+    pub path: PlacedPath,
+    /// The kind of borrow of the part that a result can keep. Without one, the part is what a call can change.
+    pub borrow: Option<BorrowKind>,
+}
+
+/// The way to a part of an input or of a static.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PlacedPath {
     /// The projections to the part, or to the elements that hold it.

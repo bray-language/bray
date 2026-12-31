@@ -11,12 +11,12 @@ use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::promises::integer;
 use crate::flow::loans::{ElementBound, PlacedStep, is_behind_reference};
 use crate::flow::parts::component;
-use crate::flow::promises::ChangedPlace;
+use crate::flow::promises::{ChangedPlace, PlaceStart};
 use crate::flow::writes::WriteSet;
 
 impl Isolations<'_, '_> {
-    /// Whether a change of a place stays in the body's own storage and in the parts of the inputs that its declaration lets
-    /// it change.
+    /// Whether a change of a place stays in the body's own storage and in the parts of the inputs and the statics that its
+    /// declaration lets it change.
     ///
     /// Terms don't tell a reference from its target. So the place that holds a reference and what the reference leads to
     /// each have their own way, and the declaration has to allow both when both can change.
@@ -40,8 +40,29 @@ impl Isolations<'_, '_> {
         proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
     ) -> Option<bool> {
         let loans = self.loans();
-        let given = self.type_of(&changed.given);
-        let path = self.path_of(changed);
+        let path = self.path_of(changed.at, &changed.path, &changed.selected);
+
+        let given_value = match &changed.from {
+            PlaceStart::Value(given) => given,
+            PlaceStart::Storage(storage) => {
+                let mut writes = |path: &[ChangedStep]| {
+                    let mut place = WayBack::default().from(*storage);
+
+                    place.extend(path);
+
+                    self.is_written(permitted, &place, proves)
+                };
+
+                // What lies in a range of elements is written when the whole range is.
+                let range = path
+                    .iter()
+                    .rposition(|step| matches!(step.kind, StepKind::Elements(Some(Selected::Range { .. }))));
+
+                return Some(range.is_some_and(|range| writes(&path[..=range])) || writes(&path));
+            }
+        };
+
+        let given = self.type_of(given_value);
 
         let ty = match path.last() {
             Some(last) => last.ty,
@@ -50,19 +71,7 @@ impl Isolations<'_, '_> {
 
         let leads_on = changed.reaches_further && loans.carries_borrows(ty);
 
-        if changed.is_way_of_input {
-            let MirOperand::Copy(input) = &changed.given else {
-                panic!("the storage of an input holds {:?}", changed.given);
-            };
-
-            let mut place = WayBack::default().from(input.storage());
-
-            place.extend(&path);
-
-            return Some(self.is_written(permitted, &place, proves));
-        }
-
-        let is_local = self.lies_in_local_storage(changed);
+        let is_local = self.lies_in_local_storage(changed.at, given_value, &changed.path);
 
         if is_local && !leads_on {
             return Some(true);
@@ -77,8 +86,8 @@ impl Isolations<'_, '_> {
             return None;
         }
 
-        let mut name = self.target_name(changed.at, &changed.given);
-        let mut held = self.premises.terms.observed_at(changed.at, &changed.given);
+        let mut name = self.target_name(changed.at, given_value);
+        let mut held = self.premises.terms.observed_at(changed.at, given_value);
 
         for step in way {
             name = step.of(&name)?;
@@ -86,7 +95,7 @@ impl Isolations<'_, '_> {
         }
 
         let mut place = if loans.is_raw_pointer(given) {
-            self.named_storage(&changed.given, &name)?
+            self.named_storage(given_value, &name)?
         } else {
             self.way_from(
                 &name,
@@ -143,25 +152,37 @@ impl Isolations<'_, '_> {
         )
     }
 
-    /// Whether the body's declaration lets it change a place that an input leads to.
+    /// Whether the body's declaration lets it change a place that an input or a static leads to.
     fn is_written(
         &self,
         permitted: &WriteSet,
         place: &NamedStorage,
         proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
     ) -> bool {
-        if !self.loans().names_parts(place.storage) {
-            return self
-                .input_position(place.storage)
-                .is_some_and(|position| permitted.includes(position));
+        let loans = self.loans();
+
+        if let Some(position) = self.input_position(place.storage)
+            && !loans.names_parts(place.storage)
+        {
+            return permitted.includes(position);
         }
 
-        self.loans()
-            .written_parts(place.storage)
-            .any(|(part, selected)| self.lies_in(place, part, selected, proves).unwrap_or(false))
+        let written = loans.written_parts(place.storage).chain(loans.written_elements(place.storage));
+
+        self.lies_in_any(place, written, proves)
     }
 
-    /// Whether a place lies in a part of an input that the body's declaration names by a way to it and the steps from
+    /// Whether a place lies in one of some parts that the body's declaration names.
+    pub(super) fn lies_in_any<'part>(
+        &self,
+        place: &NamedStorage,
+        mut parts: impl Iterator<Item = (&'part [MirProjection], &'part [PlacedStep])>,
+        proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
+    ) -> bool {
+        parts.any(|(part, selected)| self.lies_in(place, part, selected, proves).unwrap_or(false))
+    }
+
+    /// Whether a place lies in a part of an input or a static that the body's declaration names by a way to it and the steps from
     /// there. Returns nothing when no term names an index of the declaration.
     fn lies_in(
         &self,
@@ -257,9 +278,10 @@ impl Isolations<'_, '_> {
             .filter(|value| !value.contains_unknown())
     }
 
-    /// Returns the steps to a changed place from what the value leads to.
-    fn path_of(&self, changed: &ChangedPlace) -> Vec<ChangedStep> {
-        let position = |operand: &MirOperand| self.premises.terms.operand_at(changed.at, operand);
+    /// Returns the steps of a way and of what a declaration selects from there, with the values that the indices have at a
+    /// location. The indices of the declaration belong to the call there.
+    pub(super) fn path_of(&self, at: BodyLocation, way: &[MirProjection], selected: &[PlacedStep]) -> Vec<ChangedStep> {
+        let position = |operand: &MirOperand| self.premises.terms.operand_at(at, operand);
 
         let projected = |projection: &MirProjection| {
             let kind = match projection.kind() {
@@ -280,21 +302,21 @@ impl Isolations<'_, '_> {
             }
         };
 
-        let selected = <[PlacedStep]>::iter(&changed.selected).map(|step| match step {
+        let selected = selected.iter().map(|step| match step {
             PlacedStep::Part(projection) => projected(projection),
             PlacedStep::Element { index, element, .. } => ChangedStep {
-                kind: StepKind::Elements(self.bound(Some(changed.at), index).map(Selected::One)),
+                kind: StepKind::Elements(self.bound(Some(at), index).map(Selected::One)),
                 is_raw: false,
                 ty: *element,
             },
             PlacedStep::Range { start, end, elements } => ChangedStep {
-                kind: StepKind::Elements(self.range(Some(changed.at), start.as_ref(), end.as_ref())),
+                kind: StepKind::Elements(self.range(Some(at), start.as_ref(), end.as_ref())),
                 is_raw: false,
                 ty: *elements,
             },
         });
 
-        changed.path.iter().map(projected).chain(selected).collect()
+        way.iter().map(projected).chain(selected).collect()
     }
 
     /// Whether the terms of storage tell which borrows in a value the body has replaced, given the term of what the value
@@ -314,12 +336,12 @@ impl Isolations<'_, '_> {
     }
 
     /// Whether a changed place lies in storage that the body makes itself, without a reference on the way.
-    fn lies_in_local_storage(&self, changed: &ChangedPlace) -> bool {
-        if is_behind_reference(&changed.path) {
+    fn lies_in_local_storage(&self, at: BodyLocation, given: &MirOperand, path: &[MirProjection]) -> bool {
+        if is_behind_reference(path) {
             return false;
         }
 
-        let reached = self.names.reached_at(changed.at, &changed.given);
+        let reached = self.names.reached_at(at, given);
 
         !reached.is_empty()
             && reached.iter().all(|place| {
@@ -337,7 +359,7 @@ impl Isolations<'_, '_> {
 
 impl NamedStorage {
     /// Goes on to a part of the place.
-    fn extend(&mut self, path: &[ChangedStep]) {
+    pub(super) fn extend(&mut self, path: &[ChangedStep]) {
         for step in path {
             match &step.kind {
                 StepKind::Dereference => self.steps.push(AccessPathStep::Target),
@@ -352,7 +374,7 @@ impl NamedStorage {
 }
 
 /// A step to a place that the body changes.
-struct ChangedStep {
+pub(super) struct ChangedStep {
     kind: StepKind,
     /// Whether the step starts from a raw pointer.
     is_raw: bool,

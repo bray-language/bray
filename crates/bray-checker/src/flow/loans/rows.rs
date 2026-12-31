@@ -1,7 +1,7 @@
 use bray_bound_tree::ConstructionInputId;
 use bray_ir::{
-    ConversionTarget, MirAggregateKind, MirConstruction, MirFieldReference, MirOperand, MirOperationKind,
-    MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirValueId,
+    ConversionTarget, MirAggregateKind, MirConstruction, MirFieldReference, MirOperand, MirOperationId,
+    MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit, MirValueId,
 };
 use bray_symbols::{ConstantValueKind, SemanticValueStore, StructFieldSymbolId, TypeData, TypeId};
 use hashbrown::HashMap;
@@ -75,11 +75,19 @@ pub(super) fn array_position(
     u32::try_from(position).ok()
 }
 
-/// Visits every place that a body names, with what happens to it.
-pub(super) fn for_each_place(unit: &MirUnit, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {
-    for operation in unit.operations() {
-        operation.kind().for_each_place_effect(&mut visit);
+/// Visits every place that a body names, with what happens to it and the operation that does it, unless that is a
+/// terminator.
+pub(super) fn for_each_place(
+    unit: &MirUnit,
+    mut visit: impl FnMut(Option<MirOperationId>, MirStorageId, &[MirProjection], MirPlaceEffect),
+) {
+    for (id, operation) in unit.operations_with_ids() {
+        operation
+            .kind()
+            .for_each_place_effect(|storage, projections, effect| visit(Some(id), storage, projections, effect));
     }
+
+    let mut visit = |storage, projections: &[MirProjection], effect| visit(None, storage, projections, effect);
 
     for block in unit.blocks() {
         let terminator = block.terminator().kind();
@@ -370,7 +378,7 @@ fn named_parts(
         }
     };
 
-    for_each_place(unit, |_, projections, _| add(projections));
+    for_each_place(unit, |_, _, projections, _| add(projections));
     rules.body_parts.iter().for_each(|part| add(&part.path.way));
 
     for (ty, named) in &mut parts {

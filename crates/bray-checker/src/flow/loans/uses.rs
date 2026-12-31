@@ -44,18 +44,30 @@ pub(super) fn ending_borrows(unit: &MirUnit, borrows: HashMap<MirValueId, LoanId
         }
     };
 
-    for operation in unit.operations() {
-        if !matches!(operation.kind(), MirOperationKind::Call(call) if call.is_cleanup()) {
-            operation.kind().for_each_operand(&mut keep);
+    for_each_operand(unit, |operation, operand| {
+        if !matches!(operation, Some(MirOperationKind::Call(call)) if call.is_cleanup()) {
+            keep(operand);
         }
+    });
+
+    ending
+}
+
+/// Visits the operands of a body, with the operation that has each, unless that is a terminator.
+pub(super) fn for_each_operand(unit: &MirUnit, mut visit: impl FnMut(Option<&MirOperationKind>, &MirOperand)) {
+    for operation in unit.operations() {
+        let kind = operation.kind();
+
+        kind.for_each_operand(|operand| visit(Some(kind), operand));
     }
 
     for block in unit.blocks() {
         let terminator = block.terminator().kind();
 
-        terminator.for_each_input(&mut keep);
-        terminator.for_each_successor_edge(|successor| successor.arguments().iter().for_each(&mut keep));
-    }
+        terminator.for_each_input(|operand| visit(None, operand));
 
-    ending
+        terminator.for_each_successor_edge(|successor| {
+            successor.arguments().iter().for_each(|operand| visit(None, operand));
+        });
+    }
 }

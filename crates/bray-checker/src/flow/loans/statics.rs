@@ -12,9 +12,9 @@ use bray_symbols::{
 };
 
 use super::super::dense::DenseIndex;
-use super::super::writes::names_static;
+use super::super::writes::{Inclusion, names_static};
 use super::analysis::LoanAnalysis;
-use super::declared::{BorrowRules, StaticPart};
+use super::declared::{BorrowRules, DeclaredInputs, StaticPart};
 use super::handed::Given;
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::places::{Loans, is_shared_reference};
@@ -124,20 +124,33 @@ impl Loans<'_> {
             return false;
         };
 
-        if !self.can_change(loan, result) {
-            return false;
-        }
+        self.can_change(loan, result) && self.included_static(declared, loan, reference) == Inclusion::Nothing
+    }
 
+    /// Returns whether the entries of the body's `borrows(...)` clause name what a loan borrows in a static.
+    pub(super) fn keeps_static(&self, loan: LoanId) -> Inclusion {
+        match (self.rules.body, self.static_of(loan)) {
+            (Some(declared), Some(reference)) => self.included_static(declared, loan, reference),
+            _ => Inclusion::Everything,
+        }
+    }
+
+    fn included_static(
+        &self,
+        declared: &DeclaredInputs,
+        loan: LoanId,
+        reference: &StaticReferenceSelection,
+    ) -> Inclusion {
         let borrow = self.loan(loan);
         let part = borrow.place().projections();
 
-        !declared.outside.iter().any(|entry| {
+        Inclusion::of(declared.outside.iter().filter(|entry| {
             names_static(entry, reference, part)
                 // The value of a part stands for the borrows in it, not for a borrow of it.
                 && (entry.borrow().is_some()
                     || borrow.origin() == LoanOrigin::Static
                     || is_behind_reference(part))
-        })
+        }))
     }
 
     /// Returns the entry of a `borrows(...)` clause that names what a loan leads to: storage outside the program, or a
