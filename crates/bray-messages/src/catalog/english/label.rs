@@ -481,6 +481,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "this type can only exist on the main thread",
         )]),
         DiagnosticLabelKind::ElementWithoutProgress
+        | DiagnosticLabelKind::EndMovedAway
         | DiagnosticLabelKind::InexactRemainingCount
         | DiagnosticLabelKind::FiniteIteratorWithoutIterator
         | DiagnosticLabelKind::IterableCursorNotIterator
@@ -582,7 +583,10 @@ const fn lexical_template(kind: DiagnosticLabelKind) -> MessageTemplate {
 const fn iteration_template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
         DiagnosticLabelKind::ElementWithoutProgress => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this returns an element without getting closer to the end",
+            "this gives an element without getting closer to the end",
+        )]),
+        DiagnosticLabelKind::EndMovedAway => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this can move the end further away without giving an element",
         )]),
         DiagnosticLabelKind::InexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this return doesn't fit the number that `remaining` returned before",

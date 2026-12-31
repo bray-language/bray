@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::strongly_connected_components;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCleanupReport, MirOperand, MirOperationId, MirOperationKind, MirPlace,
+    MirAsyncOperation, MirBlockId, MirCleanupReport, MirOperand, MirOperationId, MirOperationKind, MirPlace,
     MirProjection, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId, possible_routes,
 };
 use bray_symbols::BorrowKind;
@@ -183,11 +183,15 @@ pub(in crate::flow) fn cycles_among(edges: &Cycle) -> Vec<Cycle> {
         .collect()
 }
 
-/// Returns the cursor that a call of its `next` takes an element from, with the operation that lends the cursor to the call.
+/// Returns the cursor that a call takes elements from, with the operation that lends the cursor to the call.
 pub(in crate::flow) fn stepped_cursor<'unit>(
     unit: &'unit MirUnit,
-    call: &MirCall,
+    step: MirOperationId,
 ) -> Option<(MirOperationId, &'unit MirPlace)> {
+    let MirOperationKind::Call(call) = unit.operation(step).expect("a step belongs to its body").kind() else {
+        panic!("a cursor gives its elements through a call");
+    };
+
     let receiver = match call.arguments().first()?.value() {
         MirOperand::Value(receiver) => *receiver,
         MirOperand::Move(place) if place.projections().is_empty() => only_value(unit, place.storage())?,

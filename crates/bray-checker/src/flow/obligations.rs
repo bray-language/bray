@@ -19,7 +19,7 @@ use super::dataflow::BodyLocation;
 use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, Decisions, ImpliedFacts, KnownFacts};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, CursorMeasures, CursorReturn, Decisions, ImpliedFacts, KnownFacts};
 use super::loans::{DeclaredIsolation, LoanId, Loans};
 use super::needs::{
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changes_raw_memory,
@@ -27,7 +27,7 @@ use super::needs::{
 };
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{
-    CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction, endless_call,
+    CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction,
 };
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
@@ -602,18 +602,14 @@ impl<'body> Obligations<'body> {
         self.premises.input_changes(self.known()?, calls)
     }
 
-    /// Returns a return of an element that may repeat forever, when nothing about the cursor that the body advances gets
-    /// smaller on every such return. `sizes` has the sizes of the cursor's own parts, and `remaining` says how many
-    /// elements it returns at most.
-    pub fn endless_element(
+    /// Returns how the measures of the cursor that the body moves compare to what they were before, at each return.
+    /// `remaining` says how many elements the cursor still gives at most.
+    pub fn cursor_returns(
         &self,
-        sizes: &[InputSize],
+        measures: &CursorMeasures,
         remaining: Option<&RemainingFunction>,
-    ) -> Result<Option<CallSizes>, SemanticValueStoreError> {
-        let returned = self.premises.element_sizes(self.known()?, sizes, remaining);
-        let sizes = returned.first().map_or(0, CallSizes::callee_sizes);
-
-        Ok(endless_call(&returned, &[sizes]).cloned())
+    ) -> Result<Vec<CursorReturn>, SemanticValueStoreError> {
+        Ok(self.premises.cursor_returns(self.known()?, measures, remaining))
     }
 
     /// Returns a return of a cursor's `next` that doesn't follow the number of elements that `remaining` returned before.

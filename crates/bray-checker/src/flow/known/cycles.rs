@@ -471,11 +471,9 @@ impl Measure {
             Self::Distance { from, to } => {
                 Distances::of(from, to, turn).changes(BoundOperator::LessEqual, &turn.results)
             }
-            Self::Amount(value) => vec![vec![compare(
-                BoundOperator::LessEqual,
-                at(value, &turn.next),
-                value.clone(),
-            )]],
+            Self::Amount(value) => {
+                amount_changes(BoundOperator::LessEqual, &at(value, &turn.next), value, &turn.results)
+            }
             Self::Whole(value) => {
                 let next = at(value, &turn.next);
 
@@ -498,11 +496,9 @@ impl Measure {
 
                 alternatives
             }
-            Self::Amount(value) => vec![vec![compare(
-                BoundOperator::Less,
-                at(value, &turn.next),
-                value.clone(),
-            )]],
+            Self::Amount(value) => {
+                amount_changes(BoundOperator::Less, &at(value, &turn.next), value, &turn.results)
+            }
             Self::Whole(value) => is_part(&at(value, &turn.next), value).then(Vec::new).into_iter().collect(),
             Self::Elements(taken) => taken.iter().map(|taken| vec![taken.clone()]).collect(),
         }
@@ -563,6 +559,20 @@ impl Distances {
 
         compare(operator, distance(1), distance(0))
     }
+}
+
+/// Returns what shows that an amount compares to an earlier one in some way. Each alternative is enough. By how much it
+/// changed only shows in what the new one was calculated from.
+pub(super) fn amount_changes(
+    operator: BoundOperator,
+    next: &ExecutionCondition,
+    start: &ExecutionCondition,
+    results: &CalculatedFrom,
+) -> Vec<Vec<ExecutionCondition>> {
+    vec![
+        vec![compare(operator, next.clone(), start.clone())],
+        vec![compare(operator, results.follow(next), results.follow(start))],
+    ]
 }
 
 /// What the names that a body calculates were calculated from.

@@ -71,6 +71,40 @@ fn a_finite_cursor_gets_closer_to_its_end_before_every_element() {
 }
 
 #[test]
+fn a_finite_cursor_stays_near_its_end_when_it_gives_no_element() {
+    // `while let ?first = cursor.next() { _ = cursor.next(); }` would never end when the second call moves the end away.
+    for (at_end, valid) in [("return none;", true), ("self.left = 11; return none;", false)] {
+        let source = countdown("self.left -= 1; return true;", "impl CountdownFinite = Countdown(FiniteIterator) {}")
+            .replace("return none;", at_end);
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            at_end,
+        );
+    }
+}
+
+#[test]
+fn a_finite_cursor_is_compared_after_its_last_change() {
+    for (last, valid) in [("", true), ("self.left += 5;", false)] {
+        let step = format!(
+            "let element: bool? = if self.left == 1 {{ yield none; }} else {{ self.left -= 1; yield true; }};
+             {last}
+             return element;"
+        );
+
+        let source = countdown(&step, "impl CountdownFinite = Countdown(FiniteIterator) {}");
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            &step,
+        );
+    }
+}
+
+#[test]
 fn a_cursor_ends_when_its_index_approaches_its_count() {
     for (step, valid) in [
         (

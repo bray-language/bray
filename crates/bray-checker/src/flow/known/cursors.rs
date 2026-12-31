@@ -1,12 +1,15 @@
 //! Whether a cursor gets closer to its end.
 
+use std::collections::BTreeSet;
+
 use bray_bound_tree::{BoundOperator, StorageProjection};
+use bray_compiler_known::IntegerRepresentation;
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
     MirBlock, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
-    MirProjectionKind, MirStorageKind, MirTerminatorKind,
+    MirProjectionKind, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{BorrowKind, SizeChange, TypeData, TypeId};
+use bray_symbols::{BorrowKind, SemanticValueStore, SizeChange, TypeData, TypeId};
 use num_bigint::BigInt;
 
 use super::find::{BodyPremises, KnownFacts};
@@ -19,14 +22,38 @@ use crate::flow::apart::{Overlap, overlap_by_shape};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::parts::component;
 use crate::flow::promises::stepped_cursor;
-use crate::flow::recursion::{CallSizes, InputSize, RemainingFunction};
+use crate::flow::recursion::{CallSizes, InputSize, RemainingFunction, endless_call, input_sizes};
 use crate::flow::terms::{absent, changes};
 
-/// A cursor that ends. In the blocks that it was looked for in, only its own `next` changes it.
+/// A cursor that ends. In the blocks that it was looked for in, only its own functions change it.
 pub(super) struct HeldCursor<'body> {
-    place: &'body MirPlace,
-    /// The calls of its `next`, each with the operation that lends the cursor to the call.
+    storage: MirStorageId,
+    projections: &'body [MirProjection],
+    /// The calls that take elements from it, each with the operation that lends the cursor to the call.
     steps: Vec<(MirOperationId, MirOperationId)>,
+}
+
+/// What can show that a cursor gets closer to its end, for all the functions that move it.
+pub struct CursorMeasures {
+    /// The sizes of the cursor's own parts.
+    sizes: Vec<InputSize>,
+    /// The parts of the cursor that are cursors that end.
+    inner: Vec<Box<[MirProjection]>>,
+}
+
+/// A return of a function that moves a cursor.
+pub struct CursorReturn {
+    /// How the measures of the cursor compare to those when the function started. The last one is of the return itself.
+    sizes: CallSizes,
+    gives_elements: bool,
+}
+
+/// A return that lets a cursor give elements forever.
+pub struct EndlessReturn {
+    /// The source of the return, in a body that has source.
+    pub source: Option<SyntaxAnchor>,
+    /// Whether the function gives elements there. Otherwise it only moves the end of the cursor away.
+    pub gives_elements: bool,
 }
 
 /// What `remaining` returns for a cursor.
@@ -38,68 +65,98 @@ pub(in crate::flow) struct RemainingCount {
 }
 
 impl BodyPremises<'_> {
-    /// Returns how what is left of a cursor compares to what was left when the body started, at each return of an
-    /// element. Each return counts as a call from the body to itself.
-    pub(in crate::flow) fn element_sizes(
+    /// Returns how the measures of a cursor compare to what they were when the body started, at each return. Each return
+    /// counts as a call from the body to itself.
+    pub(in crate::flow) fn cursor_returns(
         &self,
         known: &KnownFacts,
-        sizes: &[InputSize],
+        measures: &CursorMeasures,
         remaining: Option<&RemainingFunction>,
-    ) -> Vec<CallSizes> {
+    ) -> Vec<CursorReturn> {
+        let sizes = &measures.sizes;
         let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+        let blocks = self.facts.order();
 
         // Only the cursors inside of the receiver are still there in the next call.
-        let held = self
-            .held_cursors(self.facts.order())
-            .into_iter()
-            .filter(|cursor| self.is_in_receiver(cursor.place))
+        let receiver = receiver_storage(self.unit);
+
+        let held = measures
+            .inner
+            .iter()
+            .map(|inner| {
+                let cursor = self.cursor_at(receiver?, inner, blocks);
+
+                (!self.is_changed_otherwise(&cursor, blocks)).then_some(cursor)
+            })
             .collect::<Vec<_>>();
+
+        // A body that never uses its receiver leaves the cursors in it alone.
+        let unheld = receiver.map_or(SizeChange::NotLarger, |_| SizeChange::Unknown);
 
         let mut found = Vec::new();
 
         for (location, value, ty) in self.returned_values() {
-            let mut facts = self.at(known, location);
             let value = self.terms.observed_at(location, value);
+            let gives_nothing = self.gives_nothing(value.clone(), ty);
 
-            if !value.contains_unknown() {
-                self.add(&mut facts, &(self.is_absent_value(value, ty), false));
+            // A value that isn't known can give elements every time.
+            let cases = if value.contains_unknown() { &[true][..] } else { &[true, false] };
+
+            for gives_elements in cases.iter().copied() {
+                let mut facts = self.at(known, location);
+
+                if !value.contains_unknown() {
+                    self.add(&mut facts, &(gives_nothing.clone(), !gives_elements));
+                }
+
+                // The body doesn't return such a value here, or never gets here.
+                if facts.contradict(&self.groups) {
+                    continue;
+                }
+
+                let returned = self.terms.at(location, |terms| {
+                    self.inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>()
+                });
+
+                let results = self.results_at(known, location);
+
+                let passed = PassedInputs {
+                    start: &inputs,
+                    next: &returned,
+                    inside: false,
+                    results: &results,
+                };
+
+                let mut compared = CallSizes::unknown(0, 0, source(self.unit, location));
+
+                compared.changes = self.changes(&mut facts, sizes, sizes, passed);
+
+                for cursor in &held {
+                    compared.add_own_size(match cursor {
+                        Some(cursor) => self.elements_left(&mut facts, cursor),
+                        None => unheld,
+                    });
+                }
+
+                compared.add_own_size(self.remaining_change(
+                    facts,
+                    remaining,
+                    [&inputs[0], &returned[0]],
+                    gives_elements,
+                ));
+
+                // A cursor may say again and again that it has no more elements.
+                compared.add_own_size(if gives_elements { SizeChange::Unknown } else { SizeChange::Smaller });
+
+                found.push(CursorReturn { sizes: compared, gives_elements });
             }
-
-            // The body returns `none` here, or never gets here.
-            if facts.contradict(&self.groups) {
-                continue;
-            }
-
-            let returned = self.terms.at(location, |terms| {
-                self.inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>()
-            });
-
-            let results = self.results_at(known, location);
-
-            let passed = PassedInputs {
-                start: &inputs,
-                next: &returned,
-                inside: false,
-                results: &results,
-            };
-
-            let mut compared = CallSizes::unknown(0, 0, source(self.unit, location));
-
-            compared.changes = self.changes(&mut facts, sizes, sizes, passed);
-
-            for cursor in &held {
-                compared.add_own_size(self.elements_left(&mut facts, cursor));
-            }
-
-            compared.add_own_size(self.remaining_change(facts, remaining, &inputs[0], &returned[0]));
-            found.push(compared);
         }
 
         found
     }
 
     /// Returns each value that the body returns, with its type and where the body returns it. A place that several blocks
-    /// store to counts at the end of each of them, where more is known about it.
+    /// store to counts at the end of each of them, where more is known about it, unless something changes afterwards.
     fn returned_values(&self) -> Vec<(BodyLocation, &MirOperand, TypeId)> {
         let mut found = Vec::new();
 
@@ -115,7 +172,7 @@ impl BodyPremises<'_> {
             let ty = self.unit.operand_type(value).expect("a returned value belongs to its body");
 
             let ways = match value {
-                MirOperand::Copy(place) | MirOperand::Move(place) if !self.stores_to(block, place) => {
+                MirOperand::Copy(_) | MirOperand::Move(_) if !self.changes_places(block) => {
                     self.facts.predecessors(id)
                 }
                 _ => &[],
@@ -131,48 +188,60 @@ impl BodyPremises<'_> {
         found
     }
 
-    /// Whether an operation of a block may change the storage of a place.
-    fn stores_to(&self, block: &MirBlock, place: &MirPlace) -> bool {
-        let mut is_changed = false;
+    /// Whether an operation of a block may change something.
+    fn changes_places(&self, block: &MirBlock) -> bool {
+        block.operations().iter().any(|id| {
+            let operation = self.operation(*id).kind();
+            let mut is_changed = matches!(operation, MirOperationKind::Call(_));
 
-        for id in block.operations() {
-            self.operation(*id)
-                .kind()
-                .for_each_place_effect(&mut |storage, _: &[MirProjection], effect| {
-                    is_changed |= storage == place.storage() && changes(effect);
-                });
-        }
+            operation.for_each_place_effect(&mut |_, _: &[MirProjection], effect| is_changed |= changes(effect));
 
-        is_changed
+            is_changed
+        })
     }
 
     /// Returns the cursors that some blocks take elements from, that end, and that nothing in the blocks but their own
-    /// `next` changes.
+    /// functions changes.
     pub(super) fn held_cursors(&self, blocks: &[MirBlockId]) -> Vec<HeldCursor<'_>> {
         let mut held = Vec::<HeldCursor<'_>>::new();
 
         for step in self.operations_of(blocks).filter(|id| self.finite_steps.contains(id)) {
-            let MirOperationKind::Call(call) = self.operation(step).kind() else {
-                panic!("a cursor gives an element through a call of its `next`");
-            };
-
-            let Some((lent, place)) = stepped_cursor(self.unit, call) else {
+            let Some((_, place)) = stepped_cursor(self.unit, step) else {
                 continue;
             };
 
-            if !self.is_one_place(place) {
-                continue;
-            }
+            let is_held = held
+                .iter()
+                .any(|cursor| cursor.storage == place.storage() && cursor.projections == place.projections());
 
-            match held.iter_mut().find(|cursor| cursor.place == place) {
-                Some(cursor) => cursor.steps.push((lent, step)),
-                None => held.push(HeldCursor { place, steps: vec![(lent, step)] }),
+            if !is_held && is_one_place(place, self.constants) {
+                held.push(self.cursor_at(place.storage(), place.projections(), blocks));
             }
         }
 
         held.retain(|cursor| !self.is_changed_otherwise(cursor, blocks));
 
         held
+    }
+
+    /// Returns the cursor at a place, with the calls in some blocks that take elements from it.
+    fn cursor_at<'body>(
+        &self,
+        storage: MirStorageId,
+        projections: &'body [MirProjection],
+        blocks: &[MirBlockId],
+    ) -> HeldCursor<'body> {
+        let steps = self
+            .operations_of(blocks)
+            .filter(|id| self.finite_steps.contains(id))
+            .filter_map(|step| {
+                let (lent, place) = stepped_cursor(self.unit, step)?;
+
+                (place.storage() == storage && place.projections() == projections).then_some((lent, step))
+            })
+            .collect();
+
+        HeldCursor { storage, projections, steps }
     }
 
     fn operations_of(&self, blocks: &[MirBlockId]) -> impl Iterator<Item = MirOperationId> {
@@ -182,46 +251,14 @@ impl BodyPremises<'_> {
             .copied()
     }
 
-    /// Whether a place stays the same one until its storage changes. An element at a run-time index can be another one
-    /// each time, and so can what a reference inside of a value leads to. The storage itself can hold a mutable
-    /// reference, because nothing else leads to the same place while it's in use.
-    fn is_one_place(&self, place: &MirPlace) -> bool {
-        let parts = match place.projections() {
-            [first, parts @ ..] if *first.kind() == MirProjectionKind::Dereference => {
-                let holder = self.constants.type_data(first.source_type());
-
-                if !matches!(holder, TypeData::Borrow { kind: BorrowKind::Mutable, .. }) {
-                    return false;
-                }
-
-                parts
-            }
-            parts => parts,
-        };
-
-        parts.iter().all(|part| component(part.kind()).is_some())
-    }
-
-    fn is_in_receiver(&self, place: &MirPlace) -> bool {
-        let storage = self.unit.storage(place.storage()).expect("a place has a storage of its body");
-
-        matches!(
-            storage.kind(),
-            MirStorageKind::Parameter(0) | MirStorageKind::BorrowedParameter(0)
-        ) && place
-            .projections()
-            .first()
-            .is_some_and(|first| *first.kind() == MirProjectionKind::Dereference)
-    }
-
-    /// Whether something in some blocks other than the calls of its `next` may change a cursor.
+    /// Whether something in some blocks other than the calls that take its elements may change a cursor.
     fn is_changed_otherwise(&self, cursor: &HeldCursor<'_>, blocks: &[MirBlockId]) -> bool {
         let mut is_changed = false;
 
         let mut visit = |storage, projections: &[MirProjection], effect| {
-            is_changed |= storage == cursor.place.storage()
+            is_changed |= storage == cursor.storage
                 && (changes(effect) || matches!(effect, MirPlaceEffect::Borrow(BorrowKind::Mutable)))
-                && overlap_by_shape(cursor.place.projections(), projections) != Overlap::Apart;
+                && overlap_by_shape(cursor.projections, projections) != Overlap::Apart;
         };
 
         for id in self.operations_of(blocks) {
@@ -250,32 +287,50 @@ impl BodyPremises<'_> {
         }
     }
 
-    /// Returns, for each call of a cursor's `next`, the condition that the call returned an element.
+    /// Returns, for each call that takes elements from a cursor, the condition that it took one.
     pub(super) fn elements_taken(&self, cursor: &HeldCursor<'_>) -> Vec<ExecutionCondition> {
         cursor
             .steps
             .iter()
             .map(|(_, step)| {
-                let result = self.operation(*step).result().expect("`next` has a result");
+                let result = self
+                    .operation(*step)
+                    .result()
+                    .expect("a call that takes elements has a result");
+
                 let ty = self.unit.value(result).expect("a result belongs to its body").ty();
 
-                self.is_present_value(self.terms.value(result), ty)
+                negated(self.gives_nothing(self.terms.value(result), ty))
             })
             .collect()
     }
 
-    /// Returns how the result of `remaining` compares to the one when the body started. It has to be a value there. Every
-    /// return of an element needs that, so it also counts as one here.
+    /// Returns the condition that a function which moves a cursor gives no element. `next` says so with `none`, and
+    /// `advance` with a count of zero.
+    fn gives_nothing(&self, returned: ExecutionCondition, ty: TypeId) -> ExecutionCondition {
+        if matches!(self.constants.type_data(ty), TypeData::Nullable(_)) {
+            self.is_absent_value(returned, ty)
+        } else {
+            compare(BoundOperator::Equal, returned, integer(ty, BigInt::ZERO))
+        }
+    }
+
+    /// Returns how the result of `remaining` compares to the one when the body started. It has to be a value before every
+    /// return of an element, so an unknown number counts as one that has no elements after it.
     fn remaining_change(
         &self,
         mut facts: Facts,
         remaining: Option<&RemainingFunction>,
-        start: &ExecutionCondition,
-        next: &ExecutionCondition,
+        cursors: [&ExecutionCondition; 2],
+        gives_elements: bool,
     ) -> SizeChange {
-        let Some([start, next]) = remaining.and_then(|remaining| self.remaining_of(remaining, [start, next])) else {
+        let Some([start, next]) = remaining.and_then(|remaining| self.remaining_of(remaining, cursors)) else {
             return SizeChange::Unknown;
         };
+
+        if !gives_elements {
+            self.add(&mut facts, &(next.is_known.clone(), true));
+        }
 
         if !self.prove(&mut facts, &start.is_known) {
             return SizeChange::Unknown;
@@ -381,6 +436,118 @@ impl BodyPremises<'_> {
 
     /// Returns the condition that a nullable value isn't `none`.
     fn is_present_value(&self, value: ExecutionCondition, ty: TypeId) -> ExecutionCondition {
-        ExecutionCondition::operation(BoundOperator::LogicalNot, vec![self.is_absent_value(value, ty)])
+        negated(self.is_absent_value(value, ty))
     }
+}
+
+impl CursorMeasures {
+    /// Collects the measures of a cursor from the functions that move it, each with its calls that take elements from
+    /// another cursor that ends.
+    pub fn new<'a>(
+        functions: impl IntoIterator<Item = (&'a MirUnit, &'a BTreeSet<MirOperationId>)>,
+        constants: &SemanticValueStore,
+        representation: &dyn Fn(TypeId) -> Option<IntegerRepresentation>,
+    ) -> Self {
+        let mut sizes = Vec::new();
+        let mut inner = Vec::new();
+
+        for (unit, steps) in functions {
+            for size in input_sizes(unit, constants, representation) {
+                if size.is_of_input(0) && !sizes.contains(&size) {
+                    sizes.push(size);
+                }
+            }
+
+            for (_, place) in steps.iter().filter_map(|step| stepped_cursor(unit, *step)) {
+                let projections = Box::from(place.projections());
+
+                if Some(place.storage()) == receiver_storage(unit)
+                    && place
+                        .projections()
+                        .first()
+                        .is_some_and(|first| *first.kind() == MirProjectionKind::Dereference)
+                    && is_one_place(place, constants)
+                    && !inner.contains(&projections)
+                {
+                    inner.push(projections);
+                }
+            }
+        }
+
+        Self { sizes, inner }
+    }
+}
+
+/// Returns a return that lets a cursor give elements forever, when no measure of the cursor gets smaller on every return
+/// of an element and larger on no return.
+pub fn endless_return(returns: &[CursorReturn]) -> Option<EndlessReturn> {
+    let sizes = [returns.first()?.sizes.callee_sizes()];
+
+    let calls = |is_included: &dyn Fn(usize, &CursorReturn) -> bool| {
+        returns
+            .iter()
+            .enumerate()
+            .filter(|(position, returned)| is_included(*position, returned))
+            .map(|(_, returned)| returned.sizes.clone())
+            .collect::<Vec<_>>()
+    };
+
+    endless_call(&calls(&|_, _| true), &sizes)?;
+
+    if let Some(call) = endless_call(&calls(&|_, returned| returned.gives_elements), &sizes) {
+        return Some(EndlessReturn { source: call.source(), gives_elements: true });
+    }
+
+    // Without the returns of nothing the cursor ends, so one of them makes a measure larger.
+    let mut others = returns
+        .iter()
+        .enumerate()
+        .filter(|(_, returned)| !returned.gives_elements);
+
+    let growing = others.clone().find(|(other, _)| {
+        endless_call(
+            &calls(&|position, returned| returned.gives_elements || position == *other),
+            &sizes,
+        )
+        .is_some()
+    });
+
+    growing
+        .or_else(|| others.next())
+        .map(|(_, returned)| EndlessReturn { source: returned.sizes.source(), gives_elements: false })
+}
+
+fn receiver_storage(unit: &MirUnit) -> Option<MirStorageId> {
+    unit.storages_with_ids()
+        .find(|(_, storage)| {
+            matches!(
+                storage.kind(),
+                MirStorageKind::Parameter(0) | MirStorageKind::BorrowedParameter(0)
+            )
+        })
+        .map(|(id, _)| id)
+}
+
+/// Whether a place stays the same one until its storage changes. An element at a run-time index can be another one each
+/// time, and so can what a reference inside of a value leads to. The storage itself can hold a mutable reference, because
+/// nothing else leads to the same place while it's in use.
+fn is_one_place(place: &MirPlace, constants: &SemanticValueStore) -> bool {
+    let parts = match place.projections() {
+        [first, parts @ ..] if *first.kind() == MirProjectionKind::Dereference => {
+            let holder = constants.type_data(first.source_type());
+
+            if !matches!(holder, TypeData::Borrow { kind: BorrowKind::Mutable, .. }) {
+                return false;
+            }
+
+            parts
+        }
+        parts => parts,
+    };
+
+    parts.iter().all(|part| component(part.kind()).is_some())
+}
+
+fn negated(condition: ExecutionCondition) -> ExecutionCondition {
+    ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition])
 }
