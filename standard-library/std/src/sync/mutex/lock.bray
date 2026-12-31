@@ -3,14 +3,13 @@ trusted module std.sync;
 using core.atomic;
 using core.memory;
 using internal std.sync.mutex;
-using internal std.sync.tickets;
 
-/// Protects a value, so that only one thread uses it at a time. Other threads wait in the order in which they came.
+/// Protects a value, so that only one thread uses it at a time. Other threads wait, and get it in no specified order.
 struct Mutex<T>
     requires(trusted std.sync.mutex.valid(&self.instance))
 {
     instance: std.sync.mutex.Marker;
-    tickets: core.atomic.Atomic<u32>;
+    taken: core.atomic.Atomic<u32>;
     interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
@@ -21,7 +20,7 @@ struct Mutex<T>
         return
         {
             instance = std.sync.mutex.Marker {},
-            tickets = core.atomic.initialize<u32>(0),
+            taken = core.atomic.initialize<u32>(0),
             interrupted = core.atomic.initialize<u32>(0),
             value = core.memory.guarded<T>(value),
         };
@@ -57,46 +56,7 @@ struct Mutex<T>
     internal trusted func acquire() -> MutexGuard<T>
         ensures(trusted std.sync.mutex.acquired(&result.acquisition), !result.changing)
     {
-        let mut observed = core.atomic.load<u32, 1>(&self.tickets);
-
-        let ticket: u32 = loop
-        {
-            let next = observed & std.sync.tickets.MASK;
-            let serving = observed >> std.sync.tickets.SHIFT;
-
-            if next + std.sync.tickets.CAPACITY - serving & std.sync.tickets.MASK == std.sync.tickets.MASK
-            {
-                internal wait_for_change(&self.tickets, expected = observed);
-
-                observed = core.atomic.load<u32, 1>(&self.tickets);
-
-                continue;
-            }
-
-            let desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK;
-
-            let (current, admitted) = core.atomic.compare_exchange<u32, 3, 1>(
-                &self.tickets,
-                expected = observed,
-                desired = desired,
-            );
-
-            if admitted
-            {
-                break next;
-            }
-
-            observed = current;
-        };
-
-        observed = core.atomic.load<u32, 1>(&self.tickets);
-
-        while observed >> std.sync.tickets.SHIFT != ticket
-        {
-            internal wait_for_change(&self.tickets, expected = observed);
-
-            observed = core.atomic.load<u32, 1>(&self.tickets);
-        }
+        internal acquire_blocking_word_lock(&self.taken);
 
         let guard: MutexGuard<T> =
         {
@@ -121,20 +81,7 @@ struct Mutex<T>
             result matches none | ?{ changing = false, .. },
         )
     {
-        let observed = core.atomic.load<u32, 1>(&self.tickets);
-        let serving = observed >> std.sync.tickets.SHIFT;
-        let next = observed & std.sync.tickets.MASK;
-
-        if next != serving
-        {
-            return none;
-        }
-
-        let (_, acquired) = core.atomic.compare_exchange<u32, 3, 1>(
-            &self.tickets,
-            expected = observed,
-            desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK,
-        );
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.taken, expected = 0, desired = 1);
 
         if !acquired
         {

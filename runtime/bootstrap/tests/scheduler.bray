@@ -493,27 +493,12 @@ trusted func a_second_worker_takes_movable_tasks_only_when_the_watcher_permits_i
 }
 
 @test
-trusted func workers_that_wait_for_each_other_stop_except_for_one()
+trusted func workers_that_do_not_help_stop_except_for_one()
 {
-    let owner = scheduler_on(processors = 2);
+    let owner = scheduler_after_a_useless_trial();
 
-    for task in 1 as u64..5
-    {
-        trusted start(&owner, task, 0);
-    }
-
-    assert(trusted worked_task(&owner, 11, false) == 1);
-    assert(trusted wanted_workers(&owner, true) == 2);
-    assert(trusted worked_task(&owner, 12, false) == 2);
-
-    for _ in 0..1000
-    {
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.report_contention(&owner);
-    }
-
-    assert(trusted wanted_workers(&owner, true) == 2);
     assert(trusted worked_task(&owner, 12, true) == 0);
-    assert(trusted worked_task(&owner, 11, true) == 3);
+    assert(trusted worked_task(&owner, 11, true) != 0);
 
     // No worker joins again during the pause.
     assert(trusted wanted_workers(&owner, true) == 1);
@@ -522,27 +507,11 @@ trusted func workers_that_wait_for_each_other_stop_except_for_one()
 @test
 trusted func a_worker_that_stops_still_runs_the_tasks_bound_to_it()
 {
-    let owner = scheduler_on(processors = 2);
-
-    for task in 1 as u64..4
-    {
-        trusted start(&owner, task, 0);
-    }
-
-    assert(trusted worked_task(&owner, 11, false) == 1);
-    assert(trusted wanted_workers(&owner, true) == 2);
-    assert(trusted worked_task(&owner, 12, false) == 2);
-
-    for _ in 0..1000
-    {
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.report_contention(&owner);
-    }
-
-    assert(trusted wanted_workers(&owner, true) == 2);
+    let owner = scheduler_after_a_useless_trial();
 
     _ = trusted start_in(
         &owner,
-        4,
+        1000,
         0,
         {
             placement = 2,
@@ -550,8 +519,146 @@ trusted func a_worker_that_stops_still_runs_the_tasks_bound_to_it()
         }
     );
 
-    assert(trusted worked_task(&owner, 12, true) == 4);
+    assert(trusted worked_task(&owner, 12, true) == 1000);
     assert(trusted worked_task(&owner, 12, true) == 0);
+}
+
+@test
+func workers_that_get_more_done_stay()
+{
+    let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
+
+    assert(judged(&mut trial, 40));
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
+
+    // The workers only arrive during the first look, so its few turns don't matter.
+    assert(judged(&mut trial, 1));
+
+    for _ in 0..100
+    {
+        assert(judged(&mut trial, 70));
+    }
+}
+
+@test
+func the_pause_grows_while_trials_do_not_help()
+{
+    let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
+
+    for expected in [16 as u32, 32, 64, 128, 256, 256]
+    {
+        assert(pause_after_a_useless_trial(&mut trial) == expected);
+    }
+}
+
+@test
+func a_trial_that_helps_makes_the_next_pause_shorter()
+{
+    let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
+
+    for _ in 0..3
+    {
+        _ = pause_after_a_useless_trial(&mut trial);
+    }
+
+    // One worker does 100 turns before the next trial.
+    while !judged(&mut trial, 100) {}
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
+    assert(judged(&mut trial, 200));
+    assert(judged(&mut trial, 200));
+    assert(judged(&mut trial, 200));
+
+    assert(!judged(&mut trial, 100));
+
+    assert(trial.pause == 32);
+}
+
+@test
+func tasks_that_change_during_a_trial_are_measured_again()
+{
+    let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
+
+    assert(judged(&mut trial, 1));
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
+    assert(judged(&mut trial, 1));
+
+    // Two processors can't make the tasks a hundred times faster.
+    assert(!judged(&mut trial, 100));
+
+    assert(!judged(&mut trial, 100));
+
+    // One worker does the new work just as fast.
+    assert(judged(&mut trial, 100));
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
+    assert(judged(&mut trial, 100));
+    assert(!judged(&mut trial, 100));
+    assert(trial.pause == 16);
+}
+
+@test
+func workers_that_rarely_wait_stay_whatever_their_number_of_turns_is()
+{
+    let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
+
+    assert(judged(&mut trial, 100));
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
+
+    for turns in [100 as u64, 100, 10, 1000, 100]
+    {
+        assert(
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.judge(
+                &mut trial,
+                turns = turns,
+                waits = 10,
+                processors = 2
+            )
+        );
+    }
+}
+
+@test
+func long_turns_are_counted_over_several_looks()
+{
+    let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
+
+    // One turn takes four looks.
+    for look in 0..16
+    {
+        assert(
+            judged(
+                &mut trial,
+                if look % 4 == 0
+                {
+                    yield 1;
+                }
+                else
+                {
+                    yield 0;
+                }
+            )
+        );
+    }
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
+
+    for look in 0..1000
+    {
+        assert(
+            judged(
+                &mut trial,
+                if look % 2 == 0
+                {
+                    yield 1;
+                }
+                else
+                {
+                    yield 0;
+                }
+            )
+        );
+    }
 }
 
 @test
@@ -905,6 +1012,67 @@ trusted func started_unwatched(
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
     return trusted start_in(owner, task, 0, MIGRATABLE);
+}
+
+// Two workers often waited and did fewer turns than one of them did before, so the second one has to stop.
+trusted func scheduler_after_a_useless_trial() -> bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = &result))
+{
+    let owner = scheduler_on(processors = 2);
+
+    for task in 1 as u64..200
+    {
+        trusted start(&owner, task, 0);
+    }
+
+    assert(trusted worked_task(&owner, 11, false) != 0);
+    trusted take_turns(&owner, 80);
+    assert(trusted wanted_workers(&owner, true) == 2);
+    assert(trusted worked_task(&owner, 12, false) != 0);
+    assert(trusted wanted_workers(&owner, true) == 2);
+    trusted take_turns(&owner, 70);
+
+    for _ in 0..100
+    {
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.report_wait(&owner);
+    }
+
+    assert(trusted wanted_workers(&owner, true) == 2);
+
+    return owner;
+}
+
+trusted func take_turns(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference, pos count: u32)
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    for _ in 0..count
+    {
+        assert(trusted worked_task(owner, 11, true) != 0);
+    }
+}
+
+// Judges one look of workers that often wait.
+func judged(pos trial: &mut bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Trial, pos turns: u64) -> bool
+{
+    return bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.judge(
+        trial,
+        turns = turns,
+        waits = 100,
+        processors = 2
+    );
+}
+
+// How many looks pass until the next trial can start. One worker and several do the same number of turns.
+func pause_after_a_useless_trial(pos trial: &mut bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Trial) -> u32
+{
+    while !judged(trial, 100) {}
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(trial);
+    assert(judged(trial, 100));
+    assert(!judged(trial, 100));
+
+    return trial.pause;
 }
 
 // The next task of a worker, or zero.
