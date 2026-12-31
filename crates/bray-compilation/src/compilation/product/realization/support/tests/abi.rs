@@ -47,7 +47,7 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
 
     assert!(matches!(
         classified.parameters(),
-        [CodegenParameterMapping::Indirect { kind: CodegenIndirectParameterKind::ByValue, .. }]
+        [CodegenParameterMapping::Indirect { kind: CodegenIndirectParameterKind::Reference, .. }]
     ));
 
     assert!(matches!(classified.result(), CodegenResultMapping::Indirect { .. }));

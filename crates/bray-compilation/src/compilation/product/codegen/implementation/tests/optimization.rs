@@ -69,7 +69,6 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
             .collect::<Vec<_>>();
 
         assert!(!epilogues.is_empty(), "{indirect}");
-        assert!(indirect.contains("call.result"), "{indirect}");
 
         for epilogue in epilogues {
             assert_eq!(epilogue.contains("@llvm.memset"), !abi.is_empty(), "{epilogue}");
@@ -234,6 +233,77 @@ fn small_union_results_do_not_initialize_the_inactive_large_payload() {
         assert!(!ir.contains("@llvm.memcpy"), "{ir}");
         assert!(!ir.contains("alloca"), "{ir}");
     }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn an_absent_large_value_writes_only_its_marker() {
+    let source = r"
+        module app;
+        func missing() -> [u8; 4096]? {
+            return none;
+        }
+    ";
+
+    let ir = library_ir(source, bray_codegen::OptimizationLevel::Full);
+
+    assert!(!ir.contains("@llvm.memset"), "{ir}");
+    assert!(!ir.contains("@llvm.memcpy"), "{ir}");
+    assert!(!ir.contains("alloca"), "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn a_returned_local_is_built_in_the_storage_of_the_result() {
+    let source = r"
+        module app;
+        func filled(pos value: u64) -> [u64; 64] {
+            let mut cells: [u64; 64] = [value; 64];
+            let mut index: usize = 0;
+
+            while index < 64 {
+                if cells[index] > 9 { cells[index] = index as u64; }
+
+                index += 1;
+            }
+
+            return cells;
+        }
+    ";
+
+    let ir = library_ir(source, bray_codegen::OptimizationLevel::None);
+
+    let returning = ir
+        .split("\n\n")
+        .find(|block| block.contains("ret void"))
+        .expect("the function returns");
+
+    assert!(!returning.contains("@llvm.memcpy"), "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn a_large_result_is_passed_on_to_the_next_call_without_a_copy() {
+    let source = r"
+        module app;
+        struct Board { mut cells: [u64; 64]; }
+
+        func step(pos board: Board) -> Board {
+            let mut next: Board = board;
+
+            next.cells[0] = 1;
+
+            return next;
+        }
+
+        func steps(pos board: Board) -> Board {
+            return step(step(step(board)));
+        }
+    ";
+
+    let ir = library_ir(source, bray_codegen::OptimizationLevel::None);
+
+    assert!(!ir.contains("call.argument"), "{ir}");
 }
 
 #[test]

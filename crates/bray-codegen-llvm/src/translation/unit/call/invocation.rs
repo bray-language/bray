@@ -1,5 +1,5 @@
 use super::super::core::UnitTranslator;
-use super::super::support::llvm;
+use super::super::support::{llvm, pointer_value};
 use crate::translation::clear_storage;
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenParameterMapping, CodegenResultMapping};
 use inkwell::values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue};
@@ -171,6 +171,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .take()
             .filter(|_| signature.abi() == bray_symbols::CallableAbi::Bray);
 
+        let mut passed = std::mem::take(&mut self.passed_arguments);
+
+        if signature.abi() != bray_symbols::CallableAbi::Bray {
+            passed.clear();
+        }
+
         let result_storage = match signature.result() {
             CodegenResultMapping::Indirect { pointee, alignment, .. } => {
                 let storage = match call_result {
@@ -204,6 +210,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     } else {
                         arguments.push(self.abi_register_value(*argument, *ty)?.into());
                     }
+                }
+                CodegenParameterMapping::Indirect { .. }
+                    if pointer_value(*argument).is_some_and(|argument| passed.contains(&argument)) =>
+                {
+                    arguments.push((*argument).into());
                 }
                 CodegenParameterMapping::Indirect { pointee, alignment, .. } => {
                     let storage = self.aligned_alloca(*pointee, alignment.get(), "call.argument")?;

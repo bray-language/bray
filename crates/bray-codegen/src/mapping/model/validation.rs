@@ -33,16 +33,6 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
     let runtime_abi = mir.target().runtime_abi();
     let boundary_panic = boundary_panic_propagation_is_demanded(mir);
 
-    let asynchronous_root = mir.operations().iter().any(|operation| {
-        matches!(
-            operation.kind(),
-            MirOperationKind::Host(MirHostOperation::ExecuteRoot {
-                execution: bray_runtime_interface::RootExecution::Asynchronous { .. },
-                ..
-            })
-        )
-    });
-
     let owns_collection = mir
         .operations()
         .iter()
@@ -73,16 +63,10 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
                 .map(|_| Some(MirRuntimeReference::new(RuntimeAbiRole::FrameClaim, runtime_abi))),
         )
         .chain(
-            [
-                RuntimeAbiRole::OutgoingAdmission,
-                RuntimeAbiRole::OutgoingDischarge,
-                // A rejected root frame still broadcasts and resolves its inactive cleanup.
-                RuntimeAbiRole::InactiveFrameBroadcast,
-                RuntimeAbiRole::InactiveFrameResolution,
-            ]
-            .into_iter()
-            .filter(|_| asynchronous_root)
-            .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
+            mir.operations()
+                .iter()
+                .flat_map(|operation| root_runtime_roles(operation.kind()))
+                .map(|role| Some(MirRuntimeReference::new(*role, runtime_abi))),
         )
         .chain(
             [
@@ -95,6 +79,29 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
         )
         .flatten()
         .collect()
+}
+
+/// Returns the roles that code generation adds to the execution of a source entry.
+fn root_runtime_roles(operation: &MirOperationKind) -> &'static [RuntimeAbiRole] {
+    let MirOperationKind::Host(MirHostOperation::ExecuteRoot { execution, runtime, .. }) = operation else {
+        return &[];
+    };
+
+    match (execution, runtime.role()) {
+        (bray_runtime_interface::RootExecution::Asynchronous { .. }, _) => &[
+            RuntimeAbiRole::OutgoingAdmission,
+            RuntimeAbiRole::OutgoingDischarge,
+            // A rejected root frame still broadcasts and resolves its inactive cleanup.
+            RuntimeAbiRole::InactiveFrameBroadcast,
+            RuntimeAbiRole::InactiveFrameResolution,
+        ],
+        // The host makes the report of an entry failure that nothing has reported, and names who consumes it.
+        (_, RuntimeAbiRole::SynchronousRootExecution | RuntimeAbiRole::UnattachedRootExecution) => {
+            &[RuntimeAbiRole::ReportConsumer]
+        }
+        // An entry that can't fail runs without the runtime.
+        _ => &[],
+    }
 }
 
 fn boundary_panic_propagation_is_demanded(mir: &bray_ir::MirUnit) -> bool {

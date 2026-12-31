@@ -143,11 +143,11 @@ pub(super) fn is_aggregate(kind: &CodegenTypeKind) -> bool {
 }
 
 pub(super) fn indirect_parameter_kind(abi: CallableAbi, target: &CodegenTarget) -> CodegenIndirectParameterKind {
-    if arm64::applies(abi, target) || windows_x64_abi(abi, target) {
-        return CodegenIndirectParameterKind::Reference;
+    if sysv::applies(abi, target) {
+        CodegenIndirectParameterKind::ByValue
+    } else {
+        CodegenIndirectParameterKind::Reference
     }
-
-    CodegenIndirectParameterKind::ByValue
 }
 
 fn integer_width(kind: &CodegenTypeKind) -> Option<NonZeroU16> {
