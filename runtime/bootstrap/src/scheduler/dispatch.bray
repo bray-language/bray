@@ -176,17 +176,22 @@ trusted internal func release_registration(
 
         let following = take_next(state, follower = follower, takes = takes);
 
-        let audience = if awaited != 0 && state.selective
-        {
-            yield Audience.Waits;
-        }
-        else if ready && following != index
+        let woken = if ready && following != index
         {
             yield ready_audience(lane, follower, movable = movable_audience(&state.*));
         }
         else
         {
             yield Audience.Nobody;
+        };
+
+        let audience = if awaited != 0 && state.selective
+        {
+            yield with_waits(woken);
+        }
+        else
+        {
+            yield woken;
         };
 
         let handover: Handover =
