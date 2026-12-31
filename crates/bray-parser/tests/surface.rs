@@ -128,12 +128,12 @@ fn contract_edits_change_the_content_of_the_surface() {
 #[test]
 fn a_constant_in_a_signature_belongs_to_the_surface() {
     let [before, after] = [3, 4].map(|step| {
-        let text = format!("module app; struct Items {{ all: [u8; {{ const STEP: usize = {step}; yield STEP; }}]; }}");
-
-        parse(&text).surface()
+        format!("module app; struct Items {{ all: [u8; {{ const STEP: usize = {step}; yield STEP; }}]; }}")
     });
 
-    assert!(!before.has_same_content(&after));
+    let before = parse(&before);
+
+    assert!(!continue_source(&before, &after).changed_regions(&before).keeps_surface());
 }
 
 #[test]
@@ -179,6 +179,21 @@ fn a_removed_declaration_moves_no_other() {
 }
 
 #[test]
+fn a_new_or_removed_declaration_changes_what_is_around_it() {
+    let source = parse(SOURCE);
+    let edited = continue_source(&source, &SOURCE.replace("func length(self)", "func area(self) {}\n    func length(self)"));
+
+    let (_, start, end, _) = nodes(&source)
+        .into_iter()
+        .find(|(kind, ..)| *kind == SyntaxKind::StructDeclaration)
+        .map(|(kind, full, _, recovered)| (kind, full.start().region(), full.end().region(), recovered))
+        .expect("the source has a struct");
+
+    assert!(!edited.changed_regions(&source).keeps_surface_between(start, end));
+    assert!(!source.changed_regions(&edited).keeps_surface_between(start, end));
+}
+
+#[test]
 fn a_changed_signature_moves_no_other_declaration() {
     let edited = SOURCE.replace("scale(factor: i32, by: i32 = 2)", "scale(factor: i32)");
 
@@ -217,10 +232,18 @@ fn assert_nodes_stay(before: &str, after: &str, changed: &[&str]) {
     let source = parse(before);
     let edited = continue_source(&source, after);
     let after_edit = nodes_of_declarations(&edited);
+    let regions = edited.changed_regions(&source);
 
     for (declaration, nodes) in nodes_of_declarations(&source) {
         if !changed.iter().any(|changed| declaration.starts_with(changed)) {
             assert_eq!(Some(&nodes), after_edit.get(&declaration), "{declaration} in\n{after}");
+
+            for region in nodes.iter().map(|(_, full, _)| full.start().region()) {
+                assert!(
+                    regions.keeps_surface_between(region, region) && regions.keeps_body(region),
+                    "{declaration} in\n{after}"
+                );
+            }
         }
     }
 }
@@ -267,18 +290,21 @@ fn assert_same_surface(before: &str, after: &str, expected: bool) {
 
     assert_ne!(edited, SOURCE, "the source contains {before}");
 
-    assert_eq!(parse(SOURCE).surface().has_same_content(&parse(&edited).surface()), expected);
+    let source = parse(SOURCE);
+
+    assert_eq!(continue_source(&source, &edited).changed_regions(&source).keeps_surface(), expected);
 }
 
 /// Returns the places of the changed bodies among all bodies of [`SOURCE`].
 fn changed_bodies(edited: &str) -> Vec<usize> {
     let source = parse(SOURCE);
     let edited = continue_source(&source, edited);
-    let bodies = source.source().layout().regions().bodies().collect::<Vec<_>>();
+    let changed = edited.changed_regions(&source);
+    let bodies = source.source().layout().regions().bodies().enumerate();
 
-    edited
-        .changed_bodies(&source)
-        .map(|region| bodies.iter().position(|body| *body == region).expect("the source has the body"))
+    bodies
+        .filter(|(_, region)| !changed.keeps_body(*region))
+        .map(|(place, _)| place)
         .collect()
 }
 

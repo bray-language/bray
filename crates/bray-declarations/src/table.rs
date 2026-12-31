@@ -6,6 +6,7 @@ use bray_source::{SourceId, StablePosition};
 
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::ModulePath;
+use crate::piece::{ChangedPieces, PieceReader, TablePiece, TablePieceKind};
 use crate::record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord};
 use crate::surface::SyntaxAnchor;
 
@@ -19,6 +20,7 @@ pub struct DeclarationTable {
     module_parts: Box<[ModulePartRecord]>,
     module_index: BTreeMap<ModulePath, ContainerId>,
     using_index: Box<[Box<[DeclarationId]>]>,
+    reader: PieceReader,
 }
 
 impl Hash for DeclarationTable {
@@ -60,7 +62,91 @@ impl DeclarationTable {
             module_parts,
             module_index,
             using_index,
+            reader: PieceReader::default(),
         }
+    }
+
+    /// Returns the table with every access to one of its pieces announced to `reader`.
+    #[must_use]
+    pub fn observed(mut self, reader: PieceReader) -> Self {
+        self.reader = reader;
+
+        for container in &mut self.containers {
+            container.observe(reader);
+        }
+
+        for part in &mut self.module_parts {
+            part.observe(reader);
+        }
+
+        self
+    }
+
+    /// Adds the pieces that differ from `previous`, the table that this one continues, to `changes`.
+    pub fn compare(&self, previous: &Self, changes: &mut ChangedPieces) {
+        let source_of = |declaration: &DeclarationRecord| declaration.syntax_anchor().source_id().raw();
+
+        changes.compare(
+            &previous.declarations,
+            &self.declarations,
+            DeclarationRecord::id,
+            |left, right| left == right,
+            |changes, declaration| {
+                changes.insert(TablePiece::new(TablePieceKind::Declaration, declaration.id().raw()));
+                changes.insert(TablePiece::new(TablePieceKind::SourceDeclarations, source_of(declaration)));
+                changes.insert(TablePiece::new(TablePieceKind::Declarations, 0));
+            },
+        );
+
+        changes.compare(
+            &previous.containers,
+            &self.containers,
+            ContainerRecord::id,
+            |left, right| left == right,
+            |changes, container| {
+                let id = container.id();
+                let has_same_head = previous
+                    .find_container(id)
+                    .zip(self.find_container(id))
+                    .is_some_and(|(left, right)| left.has_same_head(right));
+
+                if !has_same_head {
+                    changes.insert(TablePiece::new(TablePieceKind::Container, id.raw()));
+
+                    if let Some(path) = container.module_path() {
+                        changes.insert(TablePiece::of_key(TablePieceKind::ModuleContainer, path));
+                    }
+                }
+
+                changes.insert(TablePiece::new(TablePieceKind::ContainerMembers, id.raw()));
+                changes.insert(TablePiece::new(TablePieceKind::Containers, 0));
+            },
+        );
+
+        changes.compare(
+            &previous.module_parts,
+            &self.module_parts,
+            ModulePartRecord::id,
+            |left, right| left == right,
+            |changes, part| {
+                let id = part.id();
+                let has_same_head = previous
+                    .find_module_part(id)
+                    .zip(self.find_module_part(id))
+                    .is_some_and(|(left, right)| left.has_same_head(right));
+
+                if !has_same_head {
+                    changes.insert(TablePiece::new(TablePieceKind::ModulePart, id.raw()));
+                }
+
+                if previous.find_usings(id) != self.find_usings(id) {
+                    changes.insert(TablePiece::new(TablePieceKind::ModulePartUsings, id.raw()));
+                }
+
+                changes.insert(TablePiece::new(TablePieceKind::ModulePartMembers, id.raw()));
+                changes.insert(TablePiece::new(TablePieceKind::ModuleParts, 0));
+            },
+        );
     }
 
     /// Numbers declarations in source order. A declaration that `previous` has too keeps its number.
@@ -104,11 +190,16 @@ impl DeclarationTable {
 
     /// Returns all declaration records in stable ID order.
     pub fn declarations(&self) -> &[DeclarationRecord] {
+        self.reader.read(|| TablePiece::new(TablePieceKind::Declarations, 0));
+
         &self.declarations
     }
 
     /// Returns the declaration records of one source unit in stable ID order.
     pub fn source_declarations(&self, source: SourceId) -> &[DeclarationRecord] {
+        self.reader
+            .read(|| TablePiece::new(TablePieceKind::SourceDeclarations, source.raw()));
+
         // The merge adds one source unit after the other in source ID order.
         let start = self
             .declarations
@@ -122,21 +213,34 @@ impl DeclarationTable {
 
     /// Returns all container records in stable ID order.
     pub fn containers(&self) -> &[ContainerRecord] {
+        self.reader.read(|| TablePiece::new(TablePieceKind::Containers, 0));
+
         &self.containers
     }
 
     /// Returns all module-part records in stable ID order.
     pub fn module_parts(&self) -> &[ModulePartRecord] {
+        self.reader.read(|| TablePiece::new(TablePieceKind::ModuleParts, 0));
+
         &self.module_parts
     }
 
     /// Returns a declaration record by ID.
     pub fn declaration(&self, id: DeclarationId) -> Option<&DeclarationRecord> {
+        self.reader
+            .read(|| TablePiece::new(TablePieceKind::Declaration, id.raw()));
+
         self.declarations.get(self.numbers.position(id.raw())?)
     }
 
     /// Returns a container record by ID.
     pub fn container(&self, id: ContainerId) -> Option<&ContainerRecord> {
+        self.reader.read(|| TablePiece::new(TablePieceKind::Container, id.raw()));
+
+        self.find_container(id)
+    }
+
+    fn find_container(&self, id: ContainerId) -> Option<&ContainerRecord> {
         // The declarations that introduce the containers have the same order.
         let position = self.containers.binary_search_by_key(&id, ContainerRecord::id).ok()?;
 
@@ -145,6 +249,12 @@ impl DeclarationTable {
 
     /// Returns a module-part record by ID.
     pub fn module_part(&self, id: ModulePartId) -> Option<&ModulePartRecord> {
+        self.reader.read(|| TablePiece::new(TablePieceKind::ModulePart, id.raw()));
+
+        self.find_module_part(id)
+    }
+
+    fn find_module_part(&self, id: ModulePartId) -> Option<&ModulePartRecord> {
         self.module_parts.get(self.module_part_position(id)?)
     }
 
@@ -152,6 +262,13 @@ impl DeclarationTable {
     ///
     /// Unresolved declaration references remain visible for caller validation.
     pub fn using_declarations(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
+        self.reader
+            .read(|| TablePiece::new(TablePieceKind::ModulePartUsings, part.raw()));
+
+        self.find_usings(part)
+    }
+
+    fn find_usings(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
         self.using_index.get(self.module_part_position(part)?).map(AsRef::as_ref)
     }
 
@@ -161,13 +278,16 @@ impl DeclarationTable {
 
     /// Returns module containers in stable container ID order.
     pub fn module_containers(&self) -> impl Iterator<Item = &ContainerRecord> {
-        self.containers
+        self.containers()
             .iter()
             .filter(|container| container.kind() == ContainerKind::Module)
     }
 
     /// Returns the module container ID for a syntactic module path.
     pub fn module_container_id(&self, path: &ModulePath) -> Option<ContainerId> {
+        self.reader
+            .read(|| TablePiece::of_key(TablePieceKind::ModuleContainer, path));
+
         self.module_index.get(path).copied()
     }
 

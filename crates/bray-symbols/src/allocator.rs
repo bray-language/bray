@@ -75,6 +75,11 @@ impl SourceSymbolIds {
         })
     }
 
+    /// Returns whether a symbol belongs to the source package or could belong to it.
+    pub(crate) const fn contains(&self, symbol: SymbolId) -> bool {
+        symbol.raw() >= self.first.raw() && symbol.raw() < SymbolId::FIRST_IMPORTED.raw()
+    }
+
     /// Returns the ID of the package. No declaration has the number zero.
     pub(crate) const fn package(&self) -> SymbolId {
         self.first

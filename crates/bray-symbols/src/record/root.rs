@@ -1,5 +1,6 @@
-use bray_declarations::{DeclarationId, ModulePartId};
+use bray_declarations::{DeclarationId, ModulePartId, ObservedPart, PieceReader};
 
+use crate::collection::members_piece;
 use crate::relationship::ModuleRelationships;
 use crate::{
     CompilerKnownEnvironmentSymbolId, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId, PackageIdentity,
@@ -175,7 +176,7 @@ pub struct ModuleSymbol {
     declarations: Box<[DeclarationId]>,
     module_parts: Box<[ModulePartId]>,
     is_recovered: bool,
-    relationships: ModuleRelationships,
+    relationships: ObservedPart<ModuleRelationships>,
 }
 
 impl ModuleSymbol {
@@ -190,14 +191,32 @@ impl ModuleSymbol {
             declarations: input.declarations,
             module_parts: input.module_parts,
             is_recovered: input.is_recovered,
-            relationships: ModuleRelationships::default(),
+            relationships: ObservedPart::new(
+                ModuleRelationships::default(),
+                members_piece(input.id.symbol_id()),
+            ),
         }
     }
 
     pub(crate) fn with_relationships(mut self, relationships: ModuleRelationships) -> Self {
-        self.relationships = relationships;
+        self.relationships = ObservedPart::new(relationships, members_piece(self.id.symbol_id()));
 
         self
+    }
+
+    pub(crate) const fn observe(&mut self, reader: PieceReader) {
+        self.relationships.observe(reader);
+    }
+
+    /// Returns whether two records are the same apart from the members of the module.
+    pub(crate) fn has_same_head(&self, other: &Self) -> bool {
+        let head = |module: &Self| (module.id, module.owner, module.origin, module.visibility, module.is_recovered);
+
+        head(self) == head(other)
+            && self.key == other.key
+            && self.path == other.path
+            && self.declarations == other.declarations
+            && self.module_parts == other.module_parts
     }
 
     /// Returns this module's exact compilation-local ID.
@@ -247,72 +266,72 @@ impl ModuleSymbol {
 
     /// Returns constants declared by this module in canonical source order.
     pub fn constants(&self) -> &[crate::ConstantSymbolId] {
-        &self.relationships.constants
+        &self.relationships.read().constants
     }
 
     /// Returns static storage declarations in canonical source order.
     pub fn statics(&self) -> &[crate::StaticSymbolId] {
-        &self.relationships.statics
+        &self.relationships.read().statics
     }
 
     /// Returns compiler-known trusted capabilities declared by this module.
     pub fn trusted_capabilities(&self) -> &[crate::TrustedCapabilitySymbolId] {
-        &self.relationships.trusted_capabilities
+        &self.relationships.read().trusted_capabilities
     }
 
     /// Returns functions declared by this module in canonical source order.
     pub fn functions(&self) -> &[crate::FunctionSymbolId] {
-        &self.relationships.functions
+        &self.relationships.read().functions
     }
 
     /// Returns predicates declared by this module in canonical source order.
     pub fn predicates(&self) -> &[crate::PredicateSymbolId] {
-        &self.relationships.predicates
+        &self.relationships.read().predicates
     }
 
     /// Returns callable contracts declared by this module in canonical source order.
     pub fn callable_contracts(&self) -> &[crate::CallableContractSymbolId] {
-        &self.relationships.callable_contracts
+        &self.relationships.read().callable_contracts
     }
 
     /// Returns callable overload families in canonical source order.
     pub fn callable_overloads(&self) -> &[crate::CallableOverloadSymbolId] {
-        &self.relationships.callable_overloads
+        &self.relationships.read().callable_overloads
     }
 
     /// Returns implementation overload families in canonical source order.
     pub fn implementation_overloads(&self) -> &[crate::ImplementationOverloadSymbolId] {
-        &self.relationships.implementation_overloads
+        &self.relationships.read().implementation_overloads
     }
 
     /// Returns structs declared by this module in canonical source order.
     pub fn structures(&self) -> &[crate::StructSymbolId] {
-        &self.relationships.structures
+        &self.relationships.read().structures
     }
 
     /// Returns unions declared by this module in canonical source order.
     pub fn unions(&self) -> &[crate::UnionSymbolId] {
-        &self.relationships.unions
+        &self.relationships.read().unions
     }
 
     /// Returns traits declared by this module in canonical source order.
     pub fn traits(&self) -> &[crate::TraitSymbolId] {
-        &self.relationships.traits
+        &self.relationships.read().traits
     }
 
     /// Returns inherent implementations in canonical source order.
     pub fn inherent_implementations(&self) -> &[crate::InherentImplementationSymbolId] {
-        &self.relationships.inherent_implementations
+        &self.relationships.read().inherent_implementations
     }
 
     /// Returns unnamed trait implementations in canonical source order.
     pub fn unnamed_trait_implementations(&self) -> &[crate::UnnamedTraitImplementationSymbolId] {
-        &self.relationships.unnamed_trait_implementations
+        &self.relationships.read().unnamed_trait_implementations
     }
 
     /// Returns named trait implementations in canonical source order.
     pub fn named_trait_implementations(&self) -> &[crate::NamedTraitImplementationSymbolId] {
-        &self.relationships.named_trait_implementations
+        &self.relationships.read().named_trait_implementations
     }
 }
 

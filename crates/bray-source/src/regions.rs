@@ -69,12 +69,22 @@ impl SourceRegions {
     }
 
     /// Returns the numbers of the regions in source order.
-    pub(crate) fn numbers(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn numbers(&self) -> impl Iterator<Item = u32> + '_ {
         self.0
             .regions
             .iter()
             .zip(self.0.slots.iter())
             .map(|(region, slot)| slot * 2 + u32::from(region.key.is_body))
+    }
+
+    /// Returns the number of tokens up to the end of each region in source order.
+    pub fn token_ends(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.regions.iter().map(|region| region.token_end)
+    }
+
+    /// Returns whether a region is a body.
+    pub const fn is_body(region: u32) -> bool {
+        is_body(region)
     }
 
     /// Returns which tokens belong to a region.

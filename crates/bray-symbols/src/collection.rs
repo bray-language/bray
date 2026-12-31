@@ -1,4 +1,4 @@
-use bray_declarations::DeclarationId;
+use bray_declarations::{DeclarationId, PieceReader, TablePiece, TablePieceKind};
 
 use crate::allocator::{SourceSymbolIds, SymbolRole};
 use crate::{AnySymbolId, SymbolId, SymbolKind};
@@ -71,16 +71,40 @@ impl<T: Default> SymbolTable<T> {
 
 /// Where the record of each symbol is, in the list of records for its kind.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct RecordPositions(SymbolTable<Option<(AnySymbolId, u32)>>);
+pub(crate) struct RecordPositions {
+    records: SymbolTable<Option<(AnySymbolId, u32)>>,
+    /// Learns which symbols of a source package are read. All others stay the same for every version of the package.
+    reader: PieceReader,
+}
 
 impl RecordPositions {
-    pub(crate) const fn new(positions: SymbolPositions) -> Self {
-        Self(SymbolTable::new(positions))
+    pub(crate) fn new(positions: SymbolPositions) -> Self {
+        Self { records: SymbolTable::new(positions), reader: PieceReader::default() }
+    }
+
+    pub(crate) const fn observe(&mut self, reader: PieceReader) {
+        self.reader = reader;
+    }
+
+    /// Announces an access to the piece that `piece` names, if it belongs to a symbol of the source package.
+    #[inline]
+    pub(crate) fn read(&self, symbol: SymbolId, piece: impl FnOnce(SymbolId) -> TablePiece) {
+        if let SymbolPositions::Source(ids) = self.records.positions()
+            && ids.contains(symbol)
+        {
+            self.reader.read(|| piece(symbol));
+        }
+    }
+
+    /// Announces an access to a piece that belongs to no single symbol.
+    #[inline]
+    pub(crate) fn read_piece(&self, piece: impl FnOnce() -> TablePiece) {
+        self.reader.read(piece);
     }
 
     /// Returns the IDs of the symbols in a source package.
     pub(crate) const fn source_ids(&self) -> &SourceSymbolIds {
-        match self.0.positions() {
+        match self.records.positions() {
             SymbolPositions::Source(ids) => ids,
             SymbolPositions::Following(_) => panic!("only a source package has declarations"),
         }
@@ -89,7 +113,10 @@ impl RecordPositions {
     /// Returns the symbol that a declaration of a source package makes. The symbol of a module is not one of them.
     pub(crate) fn symbol_for_declaration(&self, declaration: DeclarationId) -> Option<AnySymbolId> {
         let id = self.source_ids().of_declaration(declaration, SymbolRole::Declared);
-        let (symbol, _) = (*self.0.get(id)?)?;
+
+        self.read(id, symbol_piece);
+
+        let (symbol, _) = (*self.records.get(id)?)?;
 
         (symbol.kind() != SymbolKind::Module).then_some(symbol)
     }
@@ -99,7 +126,7 @@ impl RecordPositions {
         for (position, record) in (0..).zip(&records) {
             let id = id(record).into();
 
-            *self.0.entry(id.symbol_id()) = Some((id, position));
+            *self.records.entry(id.symbol_id()) = Some((id, position));
         }
 
         records.into_boxed_slice()
@@ -109,11 +136,23 @@ impl RecordPositions {
     pub(crate) fn get<'records, R>(&self, records: &'records [R], id: impl Into<AnySymbolId>) -> Option<&'records R> {
         let id = id.into();
 
-        match self.0.get(id.symbol_id())? {
+        self.read(id.symbol_id(), symbol_piece);
+
+        match self.records.get(id.symbol_id())? {
             Some((symbol, position)) if *symbol == id => records.get(usize::try_from(*position).ok()?),
             _ => None,
         }
     }
+}
+
+/// Names the record of a symbol.
+pub(crate) const fn symbol_piece(symbol: SymbolId) -> TablePiece {
+    TablePiece::new(TablePieceKind::Symbol, symbol.raw())
+}
+
+/// Names what a symbol contains.
+pub(crate) const fn members_piece(symbol: SymbolId) -> TablePiece {
+    TablePiece::new(TablePieceKind::SymbolMembers, symbol.raw())
 }
 
 #[cfg(test)]
