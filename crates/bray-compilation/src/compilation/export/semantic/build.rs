@@ -81,8 +81,6 @@ pub(in crate::compilation::export) fn build_semantics(
 
     let mut constant_callable_bodies = constant_callable_bodies(compilation, &binder, selected, &mut export)?;
 
-    constant_callable_bodies.extend(super::code::lambda_bodies(compilation, graph, selected, &mut export)?);
-
     let (executable_templates, runtime_requirements) = executable_templates(compilation, graph, selected, &mut export)?;
 
     let native_boundaries = native_boundaries(compilation, selected, &export)?;
@@ -95,7 +93,7 @@ pub(in crate::compilation::export) fn build_semantics(
         &mut export,
     )?;
 
-    constant_callable_bodies.extend(super::code::waiting_code_bodies(compilation, &mut export)?);
+    constant_callable_bodies.extend(super::code::nested_code_bodies(compilation, graph, selected, &mut export)?);
 
     let provenance = cleanup_provenance(compilation, selected, &export)?;
 

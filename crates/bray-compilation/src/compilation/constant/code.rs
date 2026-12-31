@@ -12,7 +12,7 @@ use crate::compilation::binder::{CompilationBindingContext, binding_query_error}
 use crate::fact::{CancellationToken, FactQueryError, ImportedConstantCodeAddress};
 
 impl Compilation {
-    /// Returns a lambda expression or a constant expression as code inside the declaration around it, so with the generic
+    /// Returns a lambda expression, a constant expression or a predicate constraint as code inside the declaration around it, so with the generic
     /// parameters of the declaration as their own arguments.
     pub(in crate::compilation) fn constant_code(
         &self,
@@ -31,10 +31,16 @@ impl Compilation {
         let ty = if unit.kind() == BoundUnitKind::AnonymousCallable {
             self.anonymous_callable_type(unit, cancellation)?
         } else {
+            let result = if unit.kind() == BoundUnitKind::Constraint {
+                self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?
+            } else {
+                self.initializer_type(unit, cancellation)?
+            };
+
             values
                 .intern_type(TypeData::Callable(CallableTypeData::new(
                     [],
-                    self.initializer_type(unit, cancellation)?,
+                    result,
                     CallableConstness::Constant,
                     CallableTrust::Safe,
                     CallableAbi::Bray,

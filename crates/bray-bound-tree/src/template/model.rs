@@ -50,7 +50,7 @@ impl CheckedTemplateKind {
 
     /// Returns whether constant evaluation runs the code of this template, rather than only observing values with it.
     pub const fn runs_code(self) -> bool {
-        self.is_body() || matches!(self, Self::ConstantDefinition)
+        self.is_body() || matches!(self, Self::ConstantDefinition | Self::GenericConstraint)
     }
 
     /// Returns whether this template computes the value of a constant or of a static.

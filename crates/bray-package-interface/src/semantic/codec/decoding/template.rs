@@ -495,13 +495,13 @@ mod tests {
         let predicate = semantics
             .declaration_templates()
             .iter()
-            .position(|template| template.kind() == CheckedTemplateKind::GenericConstraint)
-            .expect("the fixture has a generic constraint");
+            .position(|template| template.kind() == CheckedTemplateKind::PredicateDefinition)
+            .expect("the fixture has a predicate definition");
 
         let mut declarations = semantics.declaration_templates().to_vec();
 
         let invalid = InterfaceCheckedTemplate::from_checked_parts(
-            CheckedTemplateKind::GenericConstraint,
+            CheckedTemplateKind::PredicateDefinition,
             [],
             [InterfaceCheckedTemplateNode::new(
                 InterfaceCheckedTemplateOperation::Memory { cells: 0 },
