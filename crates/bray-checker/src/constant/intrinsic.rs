@@ -594,8 +594,8 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, kind))?
         }
-        // The other policies that branch aren't `const` functions.
-        (hook, _) if hook.branches() => return Ok(None),
+        // A checked conversion isn't a `const` function.
+        (ImplementationHook::IntegerCheckedConvert, _) => return Ok(None),
         (hook, []) if hook.is_numeric_support_query() => {
             let supported = bray_symbols::NumericDomain::for_instance(
                 values,
@@ -608,12 +608,15 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(supported)))?
         }
-        (hook, arguments) if hook.is_integer_bit_operation() => {
+        (hook, arguments) if hook.is_integer_arithmetic() || hook.is_integer_bit_operation() => {
+            // Every operand has the type of the receiver. A checked policy returns a nullable of it.
+            let ty = values.constant_value_data(values.observed_constant_value(arguments[0])).ty();
+
             let representation = context
                 .available_compiler_known_symbols()
-                .type_representation(values, result_type)
+                .type_representation(values, ty)
                 .and_then(|representation| representation.integer_representation())
-                .expect("a checked bit operation satisfies its integer type constraint");
+                .expect("a checked integer method satisfies its integer type constraint");
 
             let operands = arguments
                 .iter()
@@ -621,7 +624,7 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                     let argument = values.constant_value_data(values.observed_constant_value(*argument));
 
                     let ConstantValueKind::Integer(operand) = argument.kind() else {
-                        panic!("a checked bit operation has integer inputs");
+                        panic!("a checked integer method has integer inputs");
                     };
 
                     // The value store shares constants, so the operand can't be borrowed past this argument.
@@ -629,12 +632,24 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
                 })
                 .collect::<Vec<_>>();
 
-            let value = super::machine::fold_machine_integer_bits(
-                hook,
-                &operands,
-                representation,
-                budget.pointer_width_bits(context),
-            );
+            let target_width = budget.pointer_width_bits(context);
+
+            let value = if let [left, right] = operands.as_slice()
+                && hook.is_integer_arithmetic()
+            {
+                let value =
+                    super::machine::fold_machine_integer_policy(hook, left, right, representation, target_width);
+
+                match (value, values.type_data(result_type)) {
+                    (Some(value), TypeData::Nullable(ty)) => ConstantValueKind::NullablePresent(
+                        values.intern_constant_value(ConstantValueData::new(*ty, value))?,
+                    ),
+                    (Some(value), _) => value,
+                    (None, _) => ConstantValueKind::NullableAbsent,
+                }
+            } else {
+                super::machine::fold_machine_integer_bits(hook, &operands, representation, target_width)
+            };
 
             values.intern_constant_value(ConstantValueData::new(result_type, value))?
         }

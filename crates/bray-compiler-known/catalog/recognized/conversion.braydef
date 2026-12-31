@@ -246,7 +246,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerWrappingAdd;
 
         surface {
-            extern func wrapping_add(pos rhs: Self) -> Self
+            extern const func wrapping_add(pos rhs: Self) -> Self
                 executes(pure, total);
         }
     }
@@ -257,7 +257,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerWrappingSubtract;
 
         surface {
-            extern func wrapping_subtract(pos rhs: Self) -> Self
+            extern const func wrapping_subtract(pos rhs: Self) -> Self
                 executes(pure, total);
         }
     }
@@ -268,7 +268,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerWrappingMultiply;
 
         surface {
-            extern func wrapping_multiply(pos rhs: Self) -> Self
+            extern const func wrapping_multiply(pos rhs: Self) -> Self
                 executes(pure, total);
         }
     }
@@ -279,7 +279,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerSaturatingAdd;
 
         surface {
-            extern func saturating_add(pos rhs: Self) -> Self
+            extern const func saturating_add(pos rhs: Self) -> Self
                 executes(pure, total);
         }
     }
@@ -290,7 +290,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerSaturatingSubtract;
 
         surface {
-            extern func saturating_subtract(pos rhs: Self) -> Self
+            extern const func saturating_subtract(pos rhs: Self) -> Self
                 executes(pure, total);
         }
     }
@@ -301,7 +301,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerSaturatingMultiply;
 
         surface {
-            extern func saturating_multiply(pos rhs: Self) -> Self
+            extern const func saturating_multiply(pos rhs: Self) -> Self
                 executes(pure, total);
         }
     }
@@ -312,7 +312,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedAdd;
 
         surface {
-            extern func checked_add(pos rhs: Self) -> Self?
+            extern const func checked_add(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }
@@ -323,7 +323,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedSubtract;
 
         surface {
-            extern func checked_subtract(pos rhs: Self) -> Self?
+            extern const func checked_subtract(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }
@@ -334,7 +334,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedMultiply;
 
         surface {
-            extern func checked_multiply(pos rhs: Self) -> Self?
+            extern const func checked_multiply(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }
@@ -345,7 +345,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedDivide;
 
         surface {
-            extern func checked_divide(pos rhs: Self) -> Self?
+            extern const func checked_divide(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }
@@ -356,7 +356,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedRemainder;
 
         surface {
-            extern func checked_remainder(pos rhs: Self) -> Self?
+            extern const func checked_remainder(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }
@@ -367,7 +367,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedShiftLeft;
 
         surface {
-            extern func checked_shift_left(pos rhs: Self) -> Self?
+            extern const func checked_shift_left(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }
@@ -378,7 +378,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerCheckedShiftRight;
 
         surface {
-            extern func checked_shift_right(pos rhs: Self) -> Self?
+            extern const func checked_shift_right(pos rhs: Self) -> Self?
                 executes(pure, total);
         }
     }

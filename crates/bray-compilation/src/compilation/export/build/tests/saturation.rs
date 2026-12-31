@@ -186,3 +186,42 @@ fn numeric_policies_reject_types_that_they_have_no_result_for() {
         }
     }
 }
+
+#[test]
+fn a_constant_function_uses_the_integer_policies() {
+    let source = "
+        module app;
+
+        const func hash_of(pos text: &[u8]) -> u32
+        {
+            let mut hash: u32 = 2166136261;
+
+            for byte in text.*
+            {
+                hash = (hash ^ byte.* as u32).wrapping_multiply(16777619);
+            }
+
+            return hash;
+        }
+
+        const BYTES: [u8; 3] = [97, 98, 99];
+        const LOWEST: i8 = i8.MIN;
+
+        const HASHES: bool = hash_of(&BYTES[..]) == 440920331;
+        const SATURATES: bool = LOWEST.saturating_subtract(1) == LOWEST;
+        const FITS: bool = LOWEST.checked_add(1) == -127;
+        const OVERFLOWS: bool = LOWEST.checked_divide(-1) matches none;
+    ";
+
+    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+
+    bray_testing::assert_error_free(compilation.check_diagnostics(), true, source);
+
+    for name in ["HASHES", "SATURATES", "FITS", "OVERFLOWS"] {
+        assert_eq!(
+            source_constant_value(&compilation, name).kind(),
+            &ConstantValueKind::Boolean(true),
+            "{name}"
+        );
+    }
+}

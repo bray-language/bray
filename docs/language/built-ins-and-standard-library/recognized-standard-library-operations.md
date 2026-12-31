@@ -108,7 +108,7 @@ declaration.
 
 These operations give integer arithmetic a result where the operators have an [asserted
 requirement](../expressions/unary-and-binary-expressions.md#integer-arithmetic). Each is a method of an integer type
-`T`, takes a second operand of the same type, and is `pure` and `total`.
+`T`, takes a second operand of the same type, and is `const`, `pure` and `total`.
 
 - `left.wrapping_add(right)`, `left.wrapping_subtract(right)`, and `left.wrapping_multiply(right)` return the exact
   result reduced modulo two to the power of the bit width of `T`, read in the two's complement range of `T`.

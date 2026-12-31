@@ -129,55 +129,55 @@ trait Integer
         executes(pure, total);
 
     /// Returns the exact result of `self + rhs` reduced to the bit width of the type.
-    extern func wrapping_add(pos rhs: Self) -> Self
+    extern const func wrapping_add(pos rhs: Self) -> Self
         executes(pure, total);
 
     /// Returns the exact result of `self - rhs` reduced to the bit width of the type.
-    extern func wrapping_subtract(pos rhs: Self) -> Self
+    extern const func wrapping_subtract(pos rhs: Self) -> Self
         executes(pure, total);
 
     /// Returns the exact result of `self * rhs` reduced to the bit width of the type.
-    extern func wrapping_multiply(pos rhs: Self) -> Self
+    extern const func wrapping_multiply(pos rhs: Self) -> Self
         executes(pure, total);
 
     /// Returns the exact result of `self + rhs`, or the nearest minimum or maximum of the type when it doesn't fit.
-    extern func saturating_add(pos rhs: Self) -> Self
+    extern const func saturating_add(pos rhs: Self) -> Self
         executes(pure, total);
 
     /// Returns the exact result of `self - rhs`, or the nearest minimum or maximum of the type when it doesn't fit.
-    extern func saturating_subtract(pos rhs: Self) -> Self
+    extern const func saturating_subtract(pos rhs: Self) -> Self
         executes(pure, total);
 
     /// Returns the exact result of `self * rhs`, or the nearest minimum or maximum of the type when it doesn't fit.
-    extern func saturating_multiply(pos rhs: Self) -> Self
+    extern const func saturating_multiply(pos rhs: Self) -> Self
         executes(pure, total);
 
     /// Returns the result of `self + rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_add(pos rhs: Self) -> Self?
+    extern const func checked_add(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the result of `self - rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_subtract(pos rhs: Self) -> Self?
+    extern const func checked_subtract(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the result of `self * rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_multiply(pos rhs: Self) -> Self?
+    extern const func checked_multiply(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the result of `self / rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_divide(pos rhs: Self) -> Self?
+    extern const func checked_divide(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the result of `self % rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_remainder(pos rhs: Self) -> Self?
+    extern const func checked_remainder(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the result of `self << rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_shift_left(pos rhs: Self) -> Self?
+    extern const func checked_shift_left(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the result of `self >> rhs`, or none when the operator's requirement doesn't hold.
-    extern func checked_shift_right(pos rhs: Self) -> Self?
+    extern const func checked_shift_right(pos rhs: Self) -> Self?
         executes(pure, total);
 
     /// Returns the number of one bits.
