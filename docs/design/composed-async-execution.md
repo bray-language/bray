@@ -132,7 +132,9 @@ process, because the owner in the standard library does that once its task conti
 the system can then give the number of the process to another one.
 
 The service that drives the queue becomes part of a program only when the program can wait for a socket or, outside
-Windows, for a child process. The scheduler reaches it through an address that the first of them publishes.
+Windows, for a child process. The scheduler reaches it through an address that is published when a task waits for one of
+them for the first time. A program that only makes blocking calls therefore needs nothing of what the queue asks of the
+operating system.
 
 ## Host roots and reentry
 

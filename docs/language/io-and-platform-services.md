@@ -19,7 +19,7 @@ The portable public service modules specified by this chapter are:
 | `std.fs`      | Files, directories, metadata, traversal, and filesystem mutation               |
 | `std.process` | Process context, child-process control, and typed Bray child-process protocols |
 | `std.time`    | Durations, monotonic instants, wall-clock values, deadlines, and timers        |
-| `std.net`     | Network addresses                                                              |
+| `std.net`     | Network addresses and TCP connections                                          |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
 Other public `std` modules remain outside this chapter. `std.atomic`, `std.run`, and `std.task` belong to
@@ -514,6 +514,80 @@ IPv4 address prints as `::ffff:192.0.2.1`, and `to_ipv4` returns the IPv4 addres
 
 Addresses are ordered by version, then by number, port and scope. `from_bytes` and `to_bytes` use the order in which a
 network sends the bytes.
+
+## TCP connections
+
+A `TcpListener` accepts the connections of clients at an address. A `TcpStream` is one connection, and it implements the
+reader and writer traits of `std.io`. What one end writes, the other end reads in the same order.
+
+```bray
+using std.io;
+using std.net;
+using std.time;
+
+func answer(pos listener: &std.net.TcpListener) -> Result<unit, std.io.IoError>
+{
+    let (accepted, _) = try listener.accept();
+
+    return with mut stream = accepted
+    {
+        stream.set_time_limit(std.time.Duration(30));
+
+        let mut message: [u8; 4] = [0; 4];
+
+        try stream.read_exact(&mut message[..]);
+        try stream.write_all(&message[..]);
+    };
+}
+
+func ask(pos server: std.net.Address) -> Result<[u8; 4], std.io.IoError>
+{
+    return with mut stream = try std.net.TcpStream.connect(server)
+    {
+        let mut reply: [u8; 4] = [0; 4];
+
+        try stream.write_all(&b"ping"[..]);
+        try stream.read_exact(&mut reply[..]);
+
+        yield reply;
+    };
+}
+```
+
+A listener that is bound to the port 0 gets a free port, which `address()` returns. A listener at
+`std.net.Address.any(port = 80)` serves all networks of the machine and takes clients of both versions of the Internet
+Protocol, as far as the machine supports them. The address of a client that uses IPv4 is always an `Ipv4Address`.
+
+A write returns when the system has taken the bytes, which can be before the other end has them. Small messages are sent
+at once. `set_send_at_once(false)` lets the system collect them for a moment, which needs fewer packets.
+
+`close_writing` tells the other end that no more bytes come, and reading goes on. A read returns zero after the other
+end has done that. `split` lends one half for reading and one for writing, so two tasks can use both directions at the
+same time.
+
+A stream or listener closes at the end of its value. `close` and `with` do the same and also return an error. A write to
+a connection that the other end has ended returns an error and has no other effect on the process.
+
+### Waiting for a connection
+
+Every call that can wait has a blocking form and an async one, such as `read` and `read_async`. The blocking form
+[announces](async-and-concurrency/standard-library-concurrency.md) that it blocks. The async form suspends only its own
+task. Both can be used on the same stream or listener.
+
+`set_time_limit` limits how long one call waits. The call then returns the error `TimedOut`, and the connection stays
+usable. A call without a limit waits as long as it takes. An async call can also be cancelled, for example by
+`std.concurrent.within`:
+
+| Cancelled call              | Effect                                                                       |
+|-----------------------------|------------------------------------------------------------------------------|
+| `accept_async`              | The next call accepts the client.                                            |
+| `connect_async`             | The attempt is given up.                                                     |
+| `read_async`                | No byte is lost. The next read returns it.                                   |
+| `read_exact_async`          | The bytes that it has already read are lost to later reads.                  |
+| `write_async`               | The system has taken no byte.                                                |
+| `write_all_async`           | An unknown part was sent, so the program should close the connection.         |
+
+A time limit has the same effects as a cancellation.
 
 ## Entropy and random generation
 

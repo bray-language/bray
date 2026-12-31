@@ -1,0 +1,268 @@
+module std.net;
+
+using std.io;
+using internal std.net.system;
+using std.time;
+
+/// A TCP connection. What one end writes, the other end reads in the same order. It closes at the end.
+///
+/// A read returns 0 when the other end has finished sending.
+struct TcpStream
+{
+    internal socket: std.net.system.Socket;
+    internal other_address: Address;
+    internal mut time_limit: std.time.Duration?;
+
+    /// Connects to an address.
+    construct connect(pos address: Address) -> Result<Self, std.io.IoError>
+    {
+        let socket: std.net.system.Socket = try std.net.system.Socket.connect(&address);
+        let peer: Address = try finish_connection(&socket);
+
+        return Ok(connected(socket, peer = peer));
+    }
+
+    /// Does the same as `connect` in async code. The attempt is given up when the call is cancelled.
+    static async func connect_async(pos address: Address) -> Result<Self, std.io.IoError>
+    {
+        let socket: std.net.system.Socket = try std.net.system.Socket.connect(&address);
+        let peer: Address = try await finish_connection_async(&socket);
+
+        return Ok(connected(socket, peer = peer));
+    }
+
+    /// Returns the address of this end.
+    func address() -> Result<Address, std.io.IoError>
+    {
+        return self.socket.address();
+    }
+
+    /// Returns the address of the other end.
+    func peer_address() -> Address
+    {
+        return self.other_address;
+    }
+
+    /// Reads up to `destination.length()` bytes and returns how many it read. Zero means that the other end has
+    /// finished sending.
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return receive(&self.socket, destination, limit = self.time_limit);
+    }
+
+    /// Does the same as `read` in async code. No byte gets lost when the call is cancelled.
+    mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return await receive_async(&self.socket, destination, limit = self.time_limit);
+    }
+
+    /// Hands bytes to the system, which sends them. Returns how many it took, which can be fewer than given.
+    /// `write_all` writes all of them.
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return send(&self.socket, source, limit = self.time_limit);
+    }
+
+    /// Does the same as `write` in async code.
+    mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return await send_async(&self.socket, source, limit = self.time_limit);
+    }
+
+    /// Does nothing, because a stream has no buffer of its own.
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+
+    /// Does nothing, because a stream has no buffer of its own.
+    mut async func flush_async() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+
+    /// Lends one half for reading and one for writing, so that two tasks can use the connection at the same time.
+    mut func split() -> (TcpReader, TcpWriter)
+    {
+        return (
+            {
+                stream = &self,
+            },
+            {
+                stream = &self,
+            }
+        );
+    }
+
+    /// Tells the other end that no more bytes come. Reading goes on.
+    mut func close_writing() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close_sending();
+    }
+
+    /// Does the same as `close_writing` in async code.
+    mut async func close_writing_async() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close_sending();
+    }
+
+    /// Limits how long one call waits to read or to write. It then returns the error `TimedOut`. Without a limit, a
+    /// call waits as long as it takes.
+    mut func set_time_limit(pos limit: std.time.Duration?)
+    {
+        self.time_limit = limit;
+    }
+
+    /// Sends small messages at once, as every stream does at the start, or collects them for a moment. That needs fewer
+    /// packets and takes longer.
+    mut func set_send_at_once(pos enabled: bool) -> Result<unit, std.io.IoError>
+    {
+        return self.socket.set_send_at_once(enabled);
+    }
+
+    /// Gives the stream to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the stream at the end of a `with` expression, which gets the error when that fails.
+    exit(pos stream: Self) -> Result<unit, std.io.IoError>
+    {
+        return stream.close();
+    }
+
+    /// Closes both directions and returns an error when that fails.
+    consume func close() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close();
+    }
+
+    /// Does the same as `close` in async code.
+    consume async func close_async() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close();
+    }
+}
+
+internal func connected(pos socket: std.net.system.Socket, peer: Address) -> TcpStream
+{
+    // This only fails for a connection that has already broken off. Its first use tells that.
+    _ = socket.set_send_at_once(true);
+
+    return
+    {
+        socket = socket,
+        other_address = peer,
+        time_limit = none,
+    };
+}
+
+/// The half of a `TcpStream` for reading.
+struct TcpReader
+{
+    internal stream: &TcpStream;
+}
+
+/// The half of a `TcpStream` for writing.
+struct TcpWriter
+{
+    internal stream: &TcpStream;
+
+    /// Tells the other end that no more bytes come.
+    mut func close_writing() -> Result<unit, std.io.IoError>
+    {
+        return self.stream.socket.close_sending();
+    }
+
+    /// Does the same as `close_writing` in async code.
+    mut async func close_writing_async() -> Result<unit, std.io.IoError>
+    {
+        return self.stream.socket.close_sending();
+    }
+}
+
+impl TcpStreamReader = TcpStream(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return receive(&self.socket, destination, limit = self.time_limit);
+    }
+}
+
+impl TcpStreamAsyncReader = TcpStream(std.io.AsyncReader)
+{
+    mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return await receive_async(&self.socket, destination, limit = self.time_limit);
+    }
+}
+
+impl TcpStreamWriter = TcpStream(std.io.Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return send(&self.socket, source, limit = self.time_limit);
+    }
+
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+}
+
+impl TcpStreamAsyncWriter = TcpStream(std.io.AsyncWriter)
+{
+    mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return await send_async(&self.socket, source, limit = self.time_limit);
+    }
+
+    mut async func flush_async() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+}
+
+impl TcpHalfReader = TcpReader(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return receive(&self.stream.socket, destination, limit = self.stream.time_limit);
+    }
+}
+
+impl TcpHalfAsyncReader = TcpReader(std.io.AsyncReader)
+{
+    mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return await receive_async(&self.stream.socket, destination, limit = self.stream.time_limit);
+    }
+}
+
+impl TcpHalfWriter = TcpWriter(std.io.Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return send(&self.stream.socket, source, limit = self.stream.time_limit);
+    }
+
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+}
+
+impl TcpHalfAsyncWriter = TcpWriter(std.io.AsyncWriter)
+{
+    mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return await send_async(&self.stream.socket, source, limit = self.stream.time_limit);
+    }
+
+    mut async func flush_async() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+}

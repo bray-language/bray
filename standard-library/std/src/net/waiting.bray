@@ -1,0 +1,190 @@
+module std.net;
+
+using std.io;
+using internal std.net.system;
+using internal std.task;
+using std.time;
+
+// Every function here tries first and waits only when the system has nothing to do yet. An async one counts the
+// signals of the socket before it tries, so that none gets lost in between.
+
+internal func accept_connection(
+    pos socket: &std.net.system.Socket,
+    limit: std.time.Duration?
+) -> Result<(std.net.system.Socket, Address), std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+
+    loop
+    {
+        if let ?accepted = socket.try_accept()
+        {
+            return accepted;
+        }
+
+        try socket.wait(Receiving, wait = &mut wait);
+    }
+}
+
+internal async func accept_connection_async(
+    pos socket: &std.net.system.Socket,
+    limit: std.time.Duration?
+) -> Result<(std.net.system.Socket, Address), std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let event: usize = try socket.event(Receiving);
+
+    loop
+    {
+        let seen: usize = internal std.task.count_signals(event);
+
+        if let ?accepted = socket.try_accept()
+        {
+            return accepted;
+        }
+
+        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+    }
+}
+
+/// Waits until the socket is connected and returns the address of the other end.
+internal func finish_connection(pos socket: &std.net.system.Socket) -> Result<Address, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(none);
+
+    loop
+    {
+        if let ?peer = socket.try_finish_connecting()
+        {
+            return peer;
+        }
+
+        try socket.wait(Sending, wait = &mut wait);
+    }
+}
+
+internal async func finish_connection_async(pos socket: &std.net.system.Socket) -> Result<Address, std.io.IoError>
+{
+    let event: usize = try socket.event(Sending);
+
+    loop
+    {
+        let seen: usize = internal std.task.count_signals(event);
+
+        if let ?peer = socket.try_finish_connecting()
+        {
+            return peer;
+        }
+
+        await internal std.task.wait_for_socket(event, seen = seen);
+    }
+}
+
+internal func receive(
+    pos socket: &std.net.system.Socket,
+    pos destination: &mut [u8],
+    limit: std.time.Duration?
+) -> Result<usize, std.io.IoError>
+{
+    // Nothing would tell this from the end of the connection, and the system could wait for data first.
+    if destination.is_empty()
+    {
+        return Ok(0);
+    }
+
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+
+    loop
+    {
+        if let ?received = socket.try_receive(&mut destination.*)
+        {
+            return received;
+        }
+
+        try socket.wait(Receiving, wait = &mut wait);
+    }
+}
+
+internal async func receive_async(
+    pos socket: &std.net.system.Socket,
+    pos destination: &mut [u8],
+    limit: std.time.Duration?
+) -> Result<usize, std.io.IoError>
+{
+    if destination.is_empty()
+    {
+        return Ok(0);
+    }
+
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let event: usize = try socket.event(Receiving);
+
+    loop
+    {
+        let seen: usize = internal std.task.count_signals(event);
+
+        if let ?received = socket.try_receive(&mut destination.*)
+        {
+            return received;
+        }
+
+        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+    }
+}
+
+internal func send(
+    pos socket: &std.net.system.Socket,
+    pos source: &[u8],
+    limit: std.time.Duration?
+) -> Result<usize, std.io.IoError>
+{
+    if source.is_empty()
+    {
+        return Ok(0);
+    }
+
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+
+    loop
+    {
+        if let ?sent = socket.try_send(source)
+        {
+            return sent;
+        }
+
+        try socket.wait(Sending, wait = &mut wait);
+    }
+}
+
+internal async func send_async(
+    pos socket: &std.net.system.Socket,
+    pos source: &[u8],
+    limit: std.time.Duration?
+) -> Result<usize, std.io.IoError>
+{
+    if source.is_empty()
+    {
+        return Ok(0);
+    }
+
+    // The system nearly always takes bytes at once. Only a refused send needs the signals of the socket.
+    if let ?sent = socket.try_send(source)
+    {
+        return sent;
+    }
+
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let event: usize = try socket.event(Sending);
+
+    loop
+    {
+        let seen: usize = internal std.task.count_signals(event);
+
+        if let ?sent = socket.try_send(source)
+        {
+            return sent;
+        }
+
+        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+    }
+}

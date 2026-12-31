@@ -247,6 +247,33 @@ trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usi
     return trusted std.os.darwin.write(descriptor, source = source, length = length);
 }
 
+/// Sends bytes on a socket. A closed connection gives an error and doesn't end the program, after a call
+/// of `prevent_pipe_signal`.
+trusted func send(pos descriptor: i32, pos source: DataPointer<u8>, length: usize) -> isize
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length),
+    )
+    ensures(result < 0 || result.truncate_to<usize>() <= length)
+    uses(foreign_call)
+{
+    return trusted std.os.darwin.send_socket(descriptor, source = source, length = length, flags = 0);
+}
+
+trusted func prevent_pipe_signal(pos descriptor: i32) -> i32
+    uses(foreign_call)
+{
+    let enabled: [i32; 1] = [1];
+
+    return trusted std.os.darwin.set_socket_option(
+        descriptor,
+        level = std.os.darwin.SOL_SOCKET,
+        option = std.os.darwin.SO_NOSIGPIPE,
+        value = std.memory.address_of<i32>(&enabled[0]),
+        length = 4,
+    );
+}
+
 trusted func set_non_blocking(pos descriptor: i32) -> i32
     uses(foreign_call)
 {

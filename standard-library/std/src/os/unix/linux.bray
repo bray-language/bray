@@ -244,6 +244,31 @@ trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usi
     return trusted std.os.linux.write(descriptor, source = source, length = length);
 }
 
+/// Sends bytes on a socket. A closed connection gives an error and doesn't end the program.
+trusted func send(pos descriptor: i32, pos source: DataPointer<u8>, length: usize) -> isize
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length),
+    )
+    ensures(result < 0 || result.truncate_to<usize>() <= length)
+    uses(foreign_call)
+{
+    return trusted std.os.linux.send_socket(
+        descriptor,
+        source = source,
+        length = length,
+        flags = std.os.linux.MSG_NOSIGNAL
+    );
+}
+
+/// `send` needs this on other systems.
+trusted func prevent_pipe_signal(pos descriptor: i32) -> i32
+{
+    _ = descriptor;
+
+    return 0;
+}
+
 trusted func set_non_blocking(pos descriptor: i32) -> i32
     uses(foreign_call)
 {

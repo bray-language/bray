@@ -213,6 +213,19 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
     return checked_clock_status(status);
 }
 
+/// Returns how long a wait for a duration takes. One for a negative duration ends at once.
+internal func waiting_nanoseconds(pos duration: Duration) -> u64
+{
+    if duration.seconds() < 0
+    {
+        return 0;
+    }
+
+    return duration.seconds().truncate_to<u64>().saturating_multiply(NANOSECONDS_PER_SECOND as u64).saturating_add(
+        duration.nanoseconds() as u64
+    );
+}
+
 /// Suspends the task for a duration. A negative duration ends at once, because its end has passed.
 trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockError>
 {
@@ -221,11 +234,7 @@ trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockErro
         return Ok(unit);
     }
 
-    let interval: u64 = duration.seconds().truncate_to<u64>().saturating_multiply(
-        NANOSECONDS_PER_SECOND as u64
-    ).saturating_add(duration.nanoseconds() as u64);
-
-    let deadline: u64 = (try monotonic_nanoseconds()).saturating_add(interval);
+    let deadline: u64 = (try monotonic_nanoseconds()).saturating_add(waiting_nanoseconds(duration));
 
     if !(await internal std.task.wait_until(deadline))
     {

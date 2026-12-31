@@ -139,22 +139,24 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
                 // Synchronous code can end a value with an async finalizer. It then waits in an execution of its own, where
-                // the finalizer can sleep. A program that waits for a time itself needs the clock as well. No other
-                // program pays for that.
+                // the finalizer can sleep. A program that waits for a time itself needs the clock as well, and so do the
+                // time limits of sockets. No other program pays for that.
                 if !source.contains("async finalize()") && name != "repeated-waits" {
-                    super::smoke::audit_link_symbols(
-                        &symbols,
-                        &[],
-                        &[
-                            bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
-                            bray_runtime_abi::symbols::TASK_EVENT_DEADLINE_REGISTRATION_SYMBOL,
-                            bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
-                        ],
-                    )
-                    .map_err(CommandError::EntrySmoke)?;
+                    let clock = bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol();
+
+                    let mut forbidden = vec![
+                        bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
+                        bray_runtime_abi::symbols::TASK_EVENT_DEADLINE_REGISTRATION_SYMBOL,
+                    ];
+
+                    if name != "blocking-sockets" {
+                        forbidden.push(clock);
+                    }
+
+                    super::smoke::audit_link_symbols(&symbols, &[], &forbidden).map_err(CommandError::EntrySmoke)?;
                 }
 
-                // None of these programs waits for a socket or a child process. On Windows, the last of these calls also
+                // No task of these programs waits for a socket or a child process. On Windows, the last of these calls also
                 // keeps a program from starting before Windows 11.
                 super::smoke::audit_link_symbols(
                     &symbols,

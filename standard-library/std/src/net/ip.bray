@@ -285,8 +285,6 @@ struct Ipv6Address
     }
 
     /// Returns the IPv4 address in an address such as `::ffff:192.0.2.1`, or `none` for every other address.
-    ///
-    /// A socket for both versions sees its IPv4 partners in this form.
     func to_ipv4() -> Ipv4Address?
     {
         if self.bits >> 32 != 0xffff

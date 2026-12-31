@@ -82,7 +82,11 @@ trusted internal func unwatch(pos registration: usize) -> bool
 {
     if let ?(handle, kind, watched) = take_record(registration)
     {
-        unwatch_handle(core.atomic.load<usize, 1>(&(place()).queue), handle = handle, kind = kind);
+        if let ?operations = service()
+        {
+            operations.unwatch_service(handle, kind = kind);
+        }
+
         close_source(handle, kind = kind);
 
         trusted end_events(watched);

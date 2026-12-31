@@ -173,6 +173,11 @@ internal func platform_error_kind(pos category: u32) -> IoErrorKind
         case 7 { return Exhausted; }
         case 8 { return BrokenStream; }
         case 9 { return TimedOut; }
+        case 11 { return ConnectionRefused; }
+        case 12 { return ConnectionReset; }
+        case 13 { return AddressInUse; }
+        case 14 { return AddressNotAvailable; }
+        case 15 { return Unreachable; }
         case _ { return Other; }
     }
 }
