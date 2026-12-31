@@ -96,6 +96,9 @@ $env:PATH = "$PWD\target\toolchains\llvm\active\bin;$env:PATH"
 
 If you use a separately managed LLVM installation, add its `bin` folder instead.
 
+To install the compiler, use [`cargo xtask install`](xtask.md#install-bray-from-the-checkout), which puts the DLL beside
+it. `cargo install` copies only the executables.
+
 ## Rust toolchain
 
 `rust-toolchain.toml` pins the Rust release, so that local builds and CI use the same compiler. The platform providers
