@@ -32,8 +32,12 @@ const DECLARATIONS: &str = r#"
 
 /// Returns the help of each error in `declarations`, which all are about names that aren't found.
 fn help(declarations: &str) -> Vec<String> {
-    let source = format!("{DECLARATIONS}{declarations}\n    }}");
-    let compilation = compilation(&source);
+    help_in(&format!("{DECLARATIONS}{declarations}\n    }}"))
+}
+
+/// Returns the help of each error in `source`, which all are about names that aren't found.
+fn help_in(source: &str) -> Vec<String> {
+    let compilation = compilation(source);
     let mut help = Vec::new();
 
     for error in compilation.check_diagnostics().errors() {
@@ -100,6 +104,33 @@ fn the_error_shows_the_full_path_of_a_name_in_an_available_module() {
             "{declarations}"
         );
     }
+}
+
+#[test]
+fn the_error_shows_the_full_path_of_a_name_that_a_using_names_itself() {
+    let source = r"
+        module app.shapes
+        {
+            func surface(pos radius: i32) -> i32 { return radius; }
+            func volume(pos radius: i32) -> i32 { return radius; }
+        }
+
+        module app
+        {
+            using app.shapes.surface;
+
+            func test() -> i32 { return surface(1); }
+
+            func other() -> i32 { return volume(app.shapes.surface(1)); }
+        }
+    ";
+
+    assert_eq!(
+        help_in(source),
+        [
+            "Write 'app.shapes.surface'. Names of another module keep their full path, also after its `using` declaration."
+        ]
+    );
 }
 
 #[test]
