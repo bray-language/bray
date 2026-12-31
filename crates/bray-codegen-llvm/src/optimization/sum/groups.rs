@@ -13,7 +13,7 @@ use inkwell::values::{AnyValue, BasicValue, BasicValueEnum, InstructionOpcode, I
 use super::super::arm::{Branch, branch, int_operand, operand};
 use super::super::choice::{Predecessors, incoming, replace_terminator};
 use super::super::elements::Elements;
-use super::recognition::{Sum, SumLoop, passed_value};
+use super::recognition::{Sum, SumLoop, marks_inlined_code, passed_value};
 use crate::translation::llvm;
 
 /// How many rounds run without checks before a proof that none of their sums overflowed. A power of two.
@@ -340,7 +340,10 @@ impl<'loops, 'context> Copy<'loops, 'context> {
         instruction: InstructionValue<'context>,
         bounds: &mut Vec<IntValue<'context>>,
     ) -> Result<(), CodegenFailure> {
-        if self.sums.starts_a_round(instruction) || Elements::stated_by(instruction).is_some() {
+        if self.sums.starts_a_round(instruction)
+            || Elements::stated_by(instruction).is_some()
+            || marks_inlined_code(instruction)
+        {
             return Ok(());
         }
 
@@ -599,6 +602,22 @@ mod tests {
             !instructions.iter().any(|instruction| instruction.contains(" or i64 ")),
             "{instructions:#?}"
         );
+    }
+
+    #[test]
+    fn a_marker_of_an_inlined_function_does_not_stop_groups() {
+        let read = "%value = load i64, ptr %address";
+
+        let marked = LOOP.replace(
+            read,
+            &format!("call void @llvm.experimental.noalias.scope.decl(metadata !0)\n{read}"),
+        );
+
+        let source = format!("{marked}\n!0 = !{{!1}}\n!1 = distinct !{{!1, !2}}\n!2 = distinct !{{!2}}");
+
+        let instructions = rewritten(&source, add_in_groups);
+
+        assert!(is_in_groups(&instructions), "{instructions:#?}");
     }
 
     #[test]
