@@ -20,5 +20,7 @@ pub use projection::projected_storage_type;
 pub(crate) use projection::{constant_projection, constant_storage_projection, reference_path};
 pub(crate) use protocol::selected_storage_protocol_call;
 
-pub use copyability::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context, type_is_copyable_with};
+pub use copyability::{
+    closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context, type_is_copyable_with, type_may_be_copyable,
+};
 pub(crate) use copyability::{copyable_types, uncopyable_part};

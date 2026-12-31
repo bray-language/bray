@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::{
     CheckedConstantTerms, closed_type_is_copyable, resolve_trait_application_template,
-    resolve_type_expression_template, type_is_copyable_in_context,
+    resolve_type_expression_template, type_is_copyable_in_context, type_may_be_copyable,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -584,9 +584,9 @@ impl Compilation {
         Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
-    /// Whether no choice of the open parameters of a trait constraint satisfies it, because it unifies with the head of
-    /// no participating implementation. A constraint of a parameter itself isn't decided, because each package can
-    /// implement the trait for types of its own.
+    /// Whether no choice of the open parameters of a trait constraint satisfies it. Either it unifies with the head of no
+    /// participating implementation, or its type can't have the copy contract that it requires. A constraint of a
+    /// parameter itself isn't decided, because each package can implement the trait for types of its own.
     pub(in crate::compilation) fn is_never_implemented(
         &self,
         subject: TypeId,
@@ -600,13 +600,18 @@ impl Compilation {
         if matches!(
             values.type_data(subject),
             TypeData::TypeParameter(_) | TypeData::TypeValuedMemberProjection { .. }
-        ) || self.is_copyable_trait(definition)?
-            || self.is_conversion_trait(definition)
+        ) || self.is_conversion_trait(definition)
         {
             return Ok(false);
         }
 
         let binding_context = self.binding_context(cancellation)?;
+
+        if self.is_copyable_trait(definition)? {
+            let context = CompilationCheckerContext::new(binding_context);
+
+            return Ok(!type_may_be_copyable(&context, subject)?);
+        }
 
         // The implementations of a refinement are those of the trait that it refines.
         let refined =
