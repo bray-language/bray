@@ -252,6 +252,16 @@ publish this layout. Normal Bray Tack commands only consume it and never compile
 The selected artifacts must match the requested target and runtime contracts. Missing or incompatible inputs fail the
 command.
 
+### License of the programs you build
+
+Every program contains code of the standard library and the runtime. The
+[Bray runtime exception](../../RUNTIME-EXCEPTION.md) lets you distribute your programs under terms of your choice,
+without their source. If you change the standard library or the runtime and distribute a program with your version, you
+must provide the source of that version, but not of your own code.
+
+The exception doesn't cover third-party code in the standard library. It keeps its own licenses, which can require you to
+include a notice.
+
 ### Unofficial standard libraries and runtimes
 
 The code of the standard library and the runtime becomes part of every program. A released compiler therefore accepts
