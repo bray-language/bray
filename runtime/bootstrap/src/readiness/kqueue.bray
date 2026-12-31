@@ -69,12 +69,7 @@ trusted internal func close_source(pos handle: usize, kind: u32)
     _ = (handle, kind);
 }
 
-trusted internal func watch_handle(
-    pos queue: usize,
-    handle: usize,
-    kind: u32,
-    registration: usize
-) -> Result<unit, u32>
+trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, registration: usize) -> Result<unit, u32>
 {
     if kind == PROCESS
     {

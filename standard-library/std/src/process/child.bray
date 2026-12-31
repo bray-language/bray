@@ -385,19 +385,21 @@ struct ChildProcess
         return terminate_child(&self, mode = 0);
     }
 
-    /// Blocks the thread until the process has ended, and returns how it ended. Closes the pipes that nobody took first.
+    /// Blocks the thread until the process has ended, and returns how it ended. First closes the pipes that
+    /// nobody took.
     mut func wait() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || Self.complete(value = &self))
     {
         return wait_for_child(&mut self);
     }
 
-    /// Suspends the task until the process has ended, and returns how it ended. Closes the pipes that nobody took first.
-    /// Cancelling the task ends the wait at once and leaves the process with this owner.
+    /// Suspends the task until the process has ended, and returns how it ended. First closes the pipes that
+    /// nobody took. Cancelling the task ends the wait at once. The process keeps running and stays with this owner,
+    /// which can wait again or end it.
     mut async func wait_async() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || Self.complete(value = &self))
     {
-        try suspend_until_child_ends(&mut self);
+        try await suspend_until_child_ends(&mut self);
 
         return wait_for_child(&mut self);
     }
@@ -705,7 +707,7 @@ trusted internal async func suspend_until_child_ends(pos process: &mut ChildProc
 
     let handle: u64 = try open_child_handle(&process.child, kind = Waiting);
 
-    match consume watch_child_end(handle)
+    match consume trusted watch_child_end(handle)
     {
         case Ok(?end) { internal std.task.wait_for_task_event(child_end_event(&end)); }
         // It has ended already.

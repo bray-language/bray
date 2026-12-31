@@ -75,7 +75,8 @@ trusted internal func watch(pos source: usize, kind: u32) -> Result<Watched, u32
     return Ok(watched);
 }
 
-// A socket has to be open still, and nobody may have reaped a process. Returns false when nothing has this registration.
+// A socket has to be open still, and nobody may have reaped a process. Returns false when nothing has this
+// registration.
 trusted internal func unwatch(pos registration: usize) -> bool
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {

@@ -45,7 +45,7 @@ trusted internal func open_queue() -> Result<(usize, usize), u32>
     let opened = (queue.truncate_to<usize>(), interrupt.truncate_to<usize>());
 
     // No record has the registration zero.
-    if let Error(code) = watch_handle(opened.0, handle = opened.1, registration = 0)
+    if let Error(code) = watch_handle(opened.0, handle = opened.1, kind = SOCKET, registration = 0)
     {
         close_queue(opened.0, interrupt = opened.1);
 
@@ -98,12 +98,7 @@ trusted internal func close_source(pos handle: usize, kind: u32)
 }
 
 // The queue treats the descriptor of a process like a socket.
-trusted internal func watch_handle(
-    pos queue: usize,
-    handle: usize,
-    kind: u32,
-    registration: usize
-) -> Result<unit, u32>
+trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, registration: usize) -> Result<unit, u32>
     uses(foreign_call)
 {
     _ = kind;

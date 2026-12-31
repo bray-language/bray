@@ -27,6 +27,7 @@ internal struct SocketReadiness
 trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness, u32>
 {
     let mut names: [usize; 3] = [0; 3];
+
     let code: u32 = start_task_readiness(
         handle,
         kind = SOCKET_READINESS,

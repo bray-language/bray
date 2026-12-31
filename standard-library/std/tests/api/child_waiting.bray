@@ -73,29 +73,30 @@ async func a_child_can_be_ended_after_a_cancelled_wait()
 @test(serial)
 async func many_tasks_wait_for_their_children()
 {
-    let mut inputs = std.collection.List<std.process.ChildInput>();
-    let mut waiters = std.collection.List<Task<std.process.ExitStatus>>();
+    let mut lives = std.collection.List<Task<unit>>();
 
-    for _ in 0..80
+    for index in 0..80 as i64
     {
-        let (child, input) = waiting_child();
-
-        waiters.push(required_wait(child).start());
-        inputs.push(input);
+        // The last child ends first, so no wait depends on the order.
+        lives.push(live_and_end(milliseconds = 200 - index).start());
     }
 
-    await pause(20);
-
-    // The last child ends first, so no wait depends on the order.
-    while let ?input = inputs.pop()
+    while let ?life = lives.pop()
     {
-        end_input(input);
+        try await life.join();
     }
+}
 
-    while let ?waiter = waiters.pop()
-    {
-        assert((try await waiter.join()) matches Code(0));
-    }
+async func live_and_end(milliseconds: i64)
+{
+    let (child, input) = waiting_child();
+    let waiter: Task<std.process.ExitStatus> = required_wait(child).start();
+
+    await pause(milliseconds);
+
+    end_input(input);
+
+    assert((try await waiter.join()) matches Code(0));
 }
 
 @test(serial)
@@ -106,7 +107,12 @@ async func a_reaped_child_has_nothing_to_wait_for()
     end_input(input);
 
     _ = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(await child.wait_async());
+
+    assert(child.is_complete());
+
     _ = std.testing.assert_error<std.process.ExitStatus, std.process.ChildError>(await child.wait_async());
+
+    assert(child.is_complete());
 }
 
 async func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitStatus
@@ -146,9 +152,7 @@ func reading_program() -> std.path.Path
         case none { yield "/bin/cat"; }
     };
 
-    return std.testing.assert_present<std.path.Path>(
-        std.path.Path.from_native(std.path.NativeText.from_string(&path))
-    );
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_native(std.path.NativeText.from_string(&path)));
 }
 
 func end_input(pos mut input: std.process.ChildInput)

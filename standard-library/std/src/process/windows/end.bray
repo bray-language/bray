@@ -11,16 +11,17 @@ using internal std.task;
 /// Signals an event when a child has ended.
 internal struct ChildEnd
 {
-    wait: DataPointer<u8>;
-    event: std.task.TaskEvent;
+    // The address, because the owner can move to another thread.
+    wait: usize;
+    ended: std.task.TaskEvent;
 
     trusted destruct()
         uses(foreign_call, intrinsic)
     {
-        // The event ends afterwards, so this also waits for a call that is about to signal it. An invalid handle asks for
-        // that.
+        // The event ends afterwards, so this also waits for a call that is about to signal it. An invalid handle asks
+        // for that.
         let ended: i32 = trusted std.os.windows.unregister_wait_ex(
-            self.wait,
+            trusted core.target.from_exposed_address<u8>(address = self.wait),
             completion = trusted core.target.from_exposed_address<u8>(address = usize.MAX),
         );
 
@@ -28,8 +29,8 @@ internal struct ChildEnd
     }
 }
 
-/// Never returns `none`, because the system also signals a child that has ended already. A thread of the system waits for
-/// many handles at once.
+/// Never returns `none`, because the system also signals a child that has ended already. One thread of the system waits
+/// for up to 63 handles.
 trusted internal func watch_child_end(pos child: u64) -> Result<ChildEnd?, std.platform.PlatformStatus>
     requires(trusted child_handle_live(handle = child))
     uses(foreign_call, intrinsic)
@@ -53,8 +54,8 @@ trusted internal func watch_child_end(pos child: u64) -> Result<ChildEnd?, std.p
 
     return Ok(
         {
-            wait = wait,
-            event = event,
+            wait = trusted core.target.expose_address<u8>(wait),
+            ended = event,
         }
     );
 }
@@ -71,5 +72,5 @@ trusted internal func signal_child_end(pos context: DataPointer<u8>, pos timed_o
 
 internal func child_end_event(pos end: &ChildEnd) -> usize
 {
-    return end.event.value;
+    return end.ended.value;
 }

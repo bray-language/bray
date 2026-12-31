@@ -64,7 +64,7 @@ trusted internal func add_prepared(
         let row = &mut trusted std.memory.initialized_slice_mut<Record>(&mut buffer)[position - 1];
 
         host.empty_record = row.next;
-        host.watched_sockets += 1;
+        host.watched_sources += 1;
 
         row.generation += 1;
         row.live = true;
@@ -108,7 +108,7 @@ trusted internal func add_prepared(
             }
         );
 
-        host.watched_sockets += 1;
+        host.watched_sources += 1;
 
         return Ok(bray.runtime.bootstrap.event.event_name(buffer.initialized, 1));
     }
@@ -139,7 +139,7 @@ trusted internal func take_record(pos registration: usize) -> (usize, u32, Watch
             let row = &mut rows[position - 1];
 
             row.live = false;
-            host.watched_sockets -= 1;
+            host.watched_sources -= 1;
 
             // Once its generations are used up the record stays empty, so a registration never returns.
             if row.generation != u32.MAX

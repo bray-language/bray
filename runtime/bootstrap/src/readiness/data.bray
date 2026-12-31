@@ -7,8 +7,9 @@ using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
 
-// The system tells one place of the process which sockets are ready. Whoever looks there claims it first, so nobody
-// takes a notice that is meant for the thread that waits.
+// The system tells one place of the process which sockets are ready and which child processes have ended. The comments
+// call both sockets where the difference does not matter. Whoever looks there claims the place first, so nobody takes a
+// notice that is meant for the thread that waits.
 internal struct Place
 {
     // The address of the `Service` once a socket is watched.
@@ -77,8 +78,8 @@ internal const SOCKET: u32 = 0;
 
 internal const PROCESS: u32 = 1;
 
-// A socket or a process that the place watches. Its registration holds the number of the record and its generation, like the name of
-// an event, so a late notice reaches no later one.
+// A socket or a process that the place watches. Its registration holds the number of the record and its generation,
+// like the name of an event, so a late notice reaches no later one.
 internal struct Record
 {
     mut generation: u32;
