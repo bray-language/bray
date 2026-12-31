@@ -1,9 +1,10 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     BlockExpressionSyntax, BlockExpressionSyntaxBuilder, BlockItemSyntax, BlockItemSyntaxBuilder, ExpressionSyntax,
     LocalBindingDeclarationSyntax, SequencedExpressionSyntax, SyntaxKind, SyntaxToken,
 };
 
-use super::expression::EXPRESSION_START_KINDS;
+use super::expression::{EXPRESSION_START_KINDS, only_continues_expression};
 use super::state::Parser;
 
 const LOCAL_BINDING_PATTERN_BOUNDARY_KINDS: [SyntaxKind; 5] = [
@@ -117,11 +118,26 @@ impl Parser {
     }
 
     fn parse_expression_block_item(&mut self, builder: &mut BlockItemSyntaxBuilder) {
-        let mut at_expression_boundary = Parser::at_block_item_end_or_following_declaration;
+        // A block at the start of an item ends at its closing brace, so the item stops at the first token after it.
+        let leading_block = self
+            .at_block_shaped_expression_start()
+            .then(|| self.peek().full_range().start());
+
+        let mut at_expression_boundary = |parser: &mut Parser| {
+            leading_block.is_some_and(|start| parser.peek().full_range().start() != start)
+                || parser.at_block_item_end_or_following_declaration()
+        };
+
         let expression = self.parse_expression_until(&mut at_expression_boundary);
 
         if expression.is_block_shaped() && !self.at(SyntaxKind::SemicolonToken) {
             builder.push_block_shaped_expression(expression);
+
+            if only_continues_expression(self.peek().kind()) {
+                self.parse_with_syntax_note(DiagnosticNoteKind::ParenthesizeLeadingBlock, |parser| {
+                    parser.recover_unknown_block_item(builder);
+                });
+            }
 
             return;
         }
@@ -188,9 +204,9 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
     use bray_source::TextRange;
-    use bray_syntax::{SyntaxKind, SyntaxText};
+    use bray_syntax::{BlockExpressionSyntax, SyntaxKind, SyntaxText};
     use bray_testing::test_source_store as source_store;
 
     use crate::test_support::{diagnostic_kinds, marker_offset, source};
@@ -443,55 +459,134 @@ mod tests {
     }
 
     #[test]
-    fn parser_requires_semicolons_after_postfixes_on_block_shaped_primaries() {
-        let expressions = [
-            "if true {}.member",
-            "if true {}[0]",
-            "if true {}[0..1]",
-            "if true {}()",
-            "if true {}?",
-            "if true {} as i32",
-            "if true {}(Display).format",
+    fn a_leading_block_ends_at_its_closing_brace() {
+        let blocks = [
+            "{ first(); }",
+            "if ready {} else {}",
+            "match value { case _ {} }",
+            "while ready { next(); }",
+            "for item in items { next(); }",
+            "loop { break; }",
+            "with guard = resource { next(); }",
         ];
 
-        for expression_text in expressions {
-            let source_text = format!("{{ {expression_text} let next = 1; }}");
-            let sources = source_store([source_text.as_str()]);
-            let snapshot = source(&sources, 0);
-            let insertion = marker_offset(&source_text, "let");
-            let mut parser = Parser::new(snapshot);
+        let following = [
+            "(word, position) = read();",
+            "[value][0];",
+            "-value;",
+            "&value;",
+            "{}",
+            "Some(value);",
+        ];
 
-            let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        for block_text in blocks {
+            for following_text in following {
+                let source_text = format!("{{ {block_text} {following_text} }}");
 
-            let diagnostics = parser.finish();
+                let (block, diagnostics) = parse_block(&source_text);
+
+                let items = block.block_items().collect::<Vec<_>>();
+
+                assert_eq!(diagnostics, [], "{source_text}");
+                assert_eq!(block.full_text(), source_text);
+
+                let [leading, following] = items.as_slice() else {
+                    panic!("expected two block items: {source_text}");
+                };
+
+                assert_eq!(leading.full_text().trim(), block_text);
+                assert_eq!(following.full_text().trim(), following_text);
+
+                assert!(
+                    leading
+                        .block_shaped_expression()
+                        .is_some_and(|leading| leading.is_block_shaped())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_body_ends_a_leading_block_before_a_tuple_or_an_array() {
+        for source_text in [
+            "{ if ready {} (word, position) = read(); }",
+            "{ while ready {} [first, second] = read(); }",
+            "{ for item in items {} (word, position) = read(); }",
+        ] {
+            let (block, diagnostics) = parse_block(source_text);
+
+            assert_eq!(diagnostics, [], "{source_text}");
+            assert_eq!(block.block_items().count(), 2, "{source_text}");
+        }
+    }
+
+    #[test]
+    fn a_leading_block_in_parentheses_continues() {
+        for expression_text in [
+            "(if ready { yield first; } else { yield second; })()",
+            "(match value { case _ { yield 1; } }).member",
+            "({ yield 1; }) + 2",
+        ] {
+            let source_text = format!("{{ {expression_text}; }}");
+
+            let (block, diagnostics) = parse_block(&source_text);
+
+            assert_eq!(diagnostics, [], "{source_text}");
+            assert_eq!(block.block_items().count(), 1, "{source_text}");
+        }
+    }
+
+    #[test]
+    fn an_operation_on_a_leading_block_asks_for_parentheses() {
+        for operation in [
+            ".member",
+            "?",
+            ".*",
+            " as i32",
+            " + 1",
+            " == 1",
+            " && ready",
+            " .. 5",
+            " = 1",
+            " += 1",
+            " matches 1",
+        ] {
+            let source_text = format!("{{ if ready {{ go(); }}{operation}; let next = 1; }}");
+
+            let (block, diagnostics) = parse_block(&source_text);
+
             let items = block.block_items().collect::<Vec<_>>();
 
-            let [expression_item, following_item] = items.as_slice() else {
-                panic!("expected expression and following local binding: {items:?}");
-            };
-
-            let Some(sequence) = expression_item.sequenced_expression() else {
-                panic!("postfix expression must require a semicolon: {expression_item:?}");
-            };
-
-            let Some(expression) = sequence.expression() else {
-                panic!("sequenced block item must retain its expression");
-            };
-
-            assert!(!expression.is_block_shaped(), "{expression_text}");
-            assert!(sequence.semicolon_token().is_missing(), "{expression_text}");
-
-            assert_eq!(sequence.semicolon_token().range(), TextRange::empty(insertion));
-
-            assert!(following_item.local_binding_declaration().is_some());
+            assert_eq!(diagnostics, [DiagnosticKind::SyntaxUnexpectedToken], "{source_text}");
             assert_eq!(block.full_text(), source_text);
 
-            assert_eq!(
-                diagnostic_kinds(&diagnostics),
-                [DiagnosticKind::SyntaxExpectedToken],
-                "{expression_text}"
+            let [leading, following] = items.as_slice() else {
+                panic!("expected the leading block and the declaration after it: {source_text}");
+            };
+
+            assert!(leading.block_shaped_expression().is_some(), "{source_text}");
+            assert!(following.local_binding_declaration().is_some(), "{source_text}");
+        }
+    }
+
+    fn parse_block(source_text: &str) -> (BlockExpressionSyntax, Vec<DiagnosticKind>) {
+        let sources = source_store([source_text]);
+        let mut parser = Parser::new(source(&sources, 0));
+
+        let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+        let diagnostics = parser.finish();
+
+        for diagnostic in diagnostics.iter() {
+            assert!(
+                diagnostic
+                    .notes()
+                    .iter()
+                    .any(|note| note.kind() == DiagnosticNoteKind::ParenthesizeLeadingBlock),
+                "{source_text}"
             );
         }
+
+        (block, diagnostic_kinds(&diagnostics))
     }
 
     #[test]

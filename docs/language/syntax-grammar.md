@@ -732,7 +732,9 @@ discard-statement =
 Block expressions can be empty.
 
 A block-shaped expression is self-delimiting and can appear directly as a block item without a trailing `;`. It may
-instead use a trailing `;`, in which case it is a sequenced expression.
+instead use a trailing `;`, in which case it is a sequenced expression. A block item that starts with a block-shaped
+expression ends at that expression's closing brace or at the `;` directly after it. A sequenced expression that goes on
+after a leading block puts the block in parentheses.
 
 Other expression block items are sequenced expressions and always end with `;`. A block expression does not use a final
 unterminated expression as its result. Value production is handled by `yield`.
@@ -754,6 +756,9 @@ A generator iteration block item is valid only in a generator-iteration context 
 [loop](expressions/loop-expressions.md) expressions define branch, pattern, and iteration behavior.
 
 Control-flow expressions use header syntax followed by block bodies.
+
+A `{` after an expression in a header starts the body, unless it starts a `struct-construction-body` whose `}` comes
+before a token that continues the header or opens the body. An empty `{}` before `(` or `[` is the body.
 
 ```ebnf
 conditional-expression =

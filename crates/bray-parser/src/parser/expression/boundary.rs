@@ -11,6 +11,15 @@ use super::grammar::{
 use super::operator::at_infix_operator;
 use super::postfix::postfix_operation_start;
 
+const BLOCK_SHAPED_KEYWORDS: [SyntaxKind; 6] = [
+    SyntaxKind::IfKeyword,
+    SyntaxKind::MatchKeyword,
+    SyntaxKind::WhileKeyword,
+    SyntaxKind::ForKeyword,
+    SyntaxKind::LoopKeyword,
+    SyntaxKind::WithKeyword,
+];
+
 impl Parser {
     /// Returns the token after the generic argument list that the `<` at the cursor starts, if it starts one.
     ///
@@ -107,6 +116,16 @@ impl Parser {
         self.at(SyntaxKind::OpenBraceToken) && self.lookahead(1).kind() == SyntaxKind::EachKeyword
     }
 
+    /// Whether the next expression is a block, a conditional, a `match`, a loop or a `with`.
+    pub(in crate::parser) fn at_block_shaped_expression_start(&mut self) -> bool {
+        if self.at(SyntaxKind::OpenBraceToken) {
+            return !self.should_parse_general_generator_expression()
+                && !self.should_parse_expected_type_struct_construction();
+        }
+
+        self.at_any(&BLOCK_SHAPED_KEYWORDS)
+    }
+
     pub(in crate::parser::expression) fn at_named_argument_start(&mut self) -> bool {
         self.at(SyntaxKind::IdentifierToken) && self.lookahead(1).kind() == SyntaxKind::EqualsToken
     }
@@ -183,7 +202,14 @@ impl Parser {
             return self.at(SyntaxKind::EndOfFileToken);
         }
 
+        let is_empty = self.lookahead(1).kind() == SyntaxKind::CloseBraceToken;
+
         !self.construction_body_follower().is_some_and(|follower| {
+            // Nothing calls or indexes a new struct, so `{}` is the block and the next statement follows it.
+            if is_empty && matches!(follower, SyntaxKind::OpenParenToken | SyntaxKind::OpenBracketToken) {
+                return false;
+            }
+
             at_infix_operator(follower)
                 || postfix_operation_start(follower).is_some()
                 || matches!(
