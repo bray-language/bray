@@ -40,6 +40,8 @@ macro_rules! define_id {
 
 define_id! {
     /// Stable identity for one discovered syntax declaration.
+    ///
+    /// The IDs of a table increase in source order, with gaps for later versions of the table.
     pub struct DeclarationId;
 }
 
@@ -51,6 +53,30 @@ define_id! {
 define_id! {
     /// Stable identity for one syntax contribution to a partial module.
     pub struct ModulePartId;
+}
+
+impl DeclarationId {
+    /// The IDs of a table are below two to this power, unless it has more declarations.
+    ///
+    /// The IDs of symbols follow from the IDs of their declarations and share 32 bits with the other symbols.
+    pub const BITS: u32 = 28;
+}
+
+impl ContainerId {
+    /// The container of the modules. No declaration introduces it, and none has its number.
+    pub(crate) const ROOT: Self = Self(0);
+
+    /// Returns the ID of the container that a declaration introduces.
+    pub(crate) const fn of(declaration: DeclarationId) -> Self {
+        Self(declaration.raw())
+    }
+}
+
+impl ModulePartId {
+    /// Returns the ID of the part that a module declaration introduces.
+    pub(crate) const fn of(declaration: DeclarationId) -> Self {
+        Self(declaration.raw())
+    }
 }
 
 #[cfg(test)]

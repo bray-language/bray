@@ -432,7 +432,7 @@ mod tests {
 
         let parsed = bray_parser::parse_source_unit(source);
         let discovered = bray_declarations::discover_source_unit_declarations(parsed.source_unit());
-        let declarations = bray_declarations::merge_declaration_chunks([&discovered]);
+        let declarations = bray_declarations::merge_declaration_chunks([&discovered], None);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             declarations.diagnostics(),

@@ -432,8 +432,8 @@ mod tests {
 
         let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
-        let forward = merge_declaration_chunks([&first, &second]);
-        let reverse = merge_declaration_chunks([&second, &first]);
+        let forward = merge_declaration_chunks([&first, &second], None);
+        let reverse = merge_declaration_chunks([&second, &first], None);
 
         assert_eq!(forward, reverse);
 
@@ -486,8 +486,8 @@ mod tests {
 
         let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
-        let forward = merge_declaration_chunks([&first, &second]);
-        let reverse = merge_declaration_chunks([&second, &first]);
+        let forward = merge_declaration_chunks([&first, &second], None);
+        let reverse = merge_declaration_chunks([&second, &first], None);
 
         assert_eq!(forward, reverse);
 
@@ -591,7 +591,7 @@ mod tests {
 
         let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
+        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true, None);
 
         assert_goal_state_diagnostics(result.diagnostics());
 
@@ -657,7 +657,7 @@ mod tests {
 
         let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
+        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true, None);
 
         assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
     }
@@ -679,7 +679,7 @@ mod tests {
 
         let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let result = merge_declaration_chunks([&chunk]);
+        let result = merge_declaration_chunks([&chunk], None);
 
         assert_goal_state_diagnostics(result.diagnostics());
 
@@ -718,7 +718,7 @@ mod tests {
 
             let sources = source_store([source_text.as_str()]);
             let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
-            let result = merge_declaration_chunks([&chunk]);
+            let result = merge_declaration_chunks([&chunk], None);
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 result.diagnostics(),
@@ -757,7 +757,7 @@ mod tests {
         )]);
 
         let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
-        let result = merge_declaration_chunks([&chunk]);
+        let result = merge_declaration_chunks([&chunk], None);
 
         assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
     }
@@ -791,7 +791,7 @@ mod tests {
 
         let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
+        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true, None);
 
         assert_goal_state_diagnostics(result.diagnostics());
 
@@ -864,7 +864,7 @@ mod tests {
         let recovered_signature =
             discover_source_unit_declarations(&parse_recovered_source_unit_for_test(source(&sources, 2)));
 
-        let result = merge_declaration_chunks([&recovered, &distinct_domains, &recovered_signature]);
+        let result = merge_declaration_chunks([&recovered, &distinct_domains, &recovered_signature], None);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -899,7 +899,7 @@ mod tests {
         assert!(ordinary_value.surface().directives().is_empty());
         assert_eq!(directed_value.surface().directives().len(), 1);
 
-        let result = merge_declaration_chunks([&ordinary, &directed_module, &directed_declaration]);
+        let result = merge_declaration_chunks([&ordinary, &directed_module, &directed_declaration], None);
 
         assert!(result.diagnostics().is_empty());
     }

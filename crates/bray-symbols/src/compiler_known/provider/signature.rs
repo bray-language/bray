@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use bray_compiler_known::{CatalogDeclarationSignature, CatalogGenericParameter, CatalogGenericParameterKind};
 
 use super::declaration::CatalogDeclaration;
-use super::implementation::next_symbol_id;
-use crate::allocator::SymbolIdAllocator;
+use crate::allocator::CompilerKnownSymbolIds;
 use crate::build::{declaration_symbol_id, receiver_owner};
 use crate::record::{DeclarationSymbolIdentity, ReceiverParameterSymbol};
 use crate::{
@@ -20,7 +19,7 @@ pub(super) struct CompilerKnownSignatureSymbols {
 
 pub(super) fn allocate_signature_symbols(
     catalog_declarations: &[CatalogDeclaration],
-    allocator: &mut SymbolIdAllocator,
+    ids: &mut CompilerKnownSymbolIds,
 ) -> CompilerKnownSignatureSymbols {
     let mut declarations = Vec::new();
     let mut receivers = Vec::new();
@@ -46,7 +45,7 @@ pub(super) fn allocate_signature_symbols(
         let mut other_children = Vec::new();
 
         for SignatureChild { kind, ordinal, name } in signature_children(signature, &declared_names) {
-            let symbol = declaration_symbol_id(next_symbol_id(allocator), kind.symbol_kind())
+            let symbol = declaration_symbol_id(ids.next(), kind.symbol_kind())
                 .expect("the kind of a parameter has symbols of its own");
 
             // Each child key owns the shared immutable identity of its declaration owner.
@@ -82,7 +81,7 @@ pub(super) fn allocate_signature_symbols(
         }
 
         let receiver = receiver_owner(*owner, signature.is_static()).map(|callable| {
-            let id = ReceiverParameterSymbolId::from_symbol_id(next_symbol_id(allocator));
+            let id = ReceiverParameterSymbolId::from_symbol_id(ids.next());
 
             // The receiver key independently owns the same immutable declaration identity.
             let key = SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(owner_key.clone()));

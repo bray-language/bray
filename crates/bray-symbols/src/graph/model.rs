@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_declarations::{DeclarationId, ModulePartId, SyntaxAnchor};
+use bray_declarations::{
+    ChangedPieces, DeclarationId, ModulePartId, PieceReader, SyntaxAnchor, TablePiece, TablePieceKind,
+};
 use bray_syntax::SyntaxTree;
 
-use crate::collection::RecordPositions;
+use crate::allocator::SourceSymbolIds;
+use crate::collection::{RecordPositions, members_piece, symbol_piece};
 use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::{
     CallableParameterDefaultProviderSymbol, CompilerKnownEnvironmentSymbol, ModuleSymbol, PackageSymbol,
@@ -15,8 +18,8 @@ use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbolId, CompilerKnownEnvironmentSymbolId,
     CompilerKnownSymbolProvider, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleOwnerId, ModulePathKey,
     ModuleSymbolId, PackageIdentity, PackageSymbolId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId,
-    SymbolGraphBuildError, SymbolKeyData, SymbolProvider, SymbolRecordId, SymbolRootId, SymbolRootKey,
-    UnionPayloadDefaultProviderSymbolId,
+    SymbolGraphBuildError, SymbolId, SymbolKeyData, SymbolKind, SymbolProvider, SymbolRecordId, SymbolRootId,
+    SymbolRootKey, UnionPayloadDefaultProviderSymbolId,
 };
 
 /// The deterministic roots of an immutable compilation-wide symbol graph.
@@ -72,13 +75,55 @@ macro_rules! map_callable_symbol {
     };
 }
 
+/// Names all symbols of a kind.
+const fn kind_piece(kind: SymbolKind) -> TablePiece {
+    TablePiece::new(TablePieceKind::SymbolsOfKind, kind as u32)
+}
+
+fn module_path_piece(owner: ModuleOwnerId, path: &ModulePathKey) -> TablePiece {
+    TablePiece::of_key(TablePieceKind::ModulePath, (owner, path))
+}
+
+fn member_name_piece(owner: SymbolId, name: &str) -> TablePiece {
+    TablePiece::of_key(TablePieceKind::MemberName, (owner, name))
+}
+
+fn compare_symbols<R: PartialEq, I: Copy + Into<AnySymbolId> + Ord>(
+    changes: &mut ChangedPieces,
+    kind: SymbolKind,
+    previous: &[R],
+    current: &[R],
+    id: impl Fn(&R) -> I,
+) {
+    changes.compare(previous, current, &id, R::eq, |changes, record| {
+        changes.insert(symbol_piece(id(record).into().symbol_id()));
+        changes.insert(kind_piece(kind));
+    });
+}
+
+/// Returns the keys whose values differ, with both values.
+fn differences<'map, K: Copy + Ord, V: PartialEq>(
+    previous: &'map BTreeMap<K, V>,
+    current: &'map BTreeMap<K, V>,
+) -> impl Iterator<Item = (K, Option<&'map V>, Option<&'map V>)> {
+    let removed = previous
+        .iter()
+        .filter(|(key, _)| !current.contains_key(key))
+        .map(|(key, value)| (*key, Some(value), None));
+
+    current
+        .iter()
+        .map(|(key, value)| (*key, previous.get(key), Some(value)))
+        .filter(|(_, left, right)| left != right)
+        .chain(removed)
+}
+
 macro_rules! define_symbol_graph {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
         /// An immutable deterministic identity graph for compilation-wide surface symbols.
         #[derive(Clone, Debug, Eq, PartialEq)]
         pub struct SymbolGraph {
             pub(super) roots: SymbolGraphRoots,
-            pub(super) next_symbol_index: usize,
             pub(super) compiler_known: Arc<CompilerKnownSymbolProvider>,
             pub(super) positions: RecordPositions,
             pub(super) packages: Box<[PackageSymbol]>,
@@ -87,8 +132,6 @@ macro_rules! define_symbol_graph {
                 BTreeMap<ModuleOwnerId, BTreeMap<ModulePathKey, ModuleSymbolId>>,
             pub(super) module_part_index: BTreeMap<ModulePartId, ModuleSymbolId>,
             pub(super) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
-            /// The symbol of each declaration, at the position of the declaration ID.
-            pub(super) declaration_index: Vec<Option<AnySymbolId>>,
             pub(super) completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
             pub(super) callable_parameter_default_providers: Box<[CallableParameterDefaultProviderSymbol]>,
             pub(super) struct_field_default_providers: Box<[StructFieldDefaultProviderSymbol]>,
@@ -116,35 +159,136 @@ macro_rules! define_symbol_graph {
                     declarations,
                     |_| syntax,
                     compiler_known,
+                    None,
                 )
             }
 
             /// Constructs one source symbol graph from a canonical compiler-known provider.
             ///
             /// `syntax` returns the tree that resolves the declarations of a source. It must describe the same source
-            /// snapshot as `declarations`.
+            /// snapshot as `declarations`. A symbol that `previous` has too keeps its ID, when `declarations` continues
+            /// the declarations of `previous`.
             pub fn build_source_with_provider<'syntax>(
                 package_identity: PackageIdentity,
                 declarations: &bray_declarations::DeclarationTable,
                 syntax: impl Fn(bray_source::SourceId) -> &'syntax SyntaxTree,
                 compiler_known: Arc<CompilerKnownSymbolProvider>,
+                previous: Option<&Self>,
             ) -> Result<Self, SymbolGraphBuildError> {
                 crate::build::build_source_symbol_graph(
                     package_identity,
                     declarations,
                     syntax,
                     compiler_known,
+                    previous,
                 )
+            }
+
+            /// Returns the graph with every access to a piece of the source package announced to `reader`.
+            #[must_use]
+            pub fn observed(mut self, reader: PieceReader) -> Self {
+                self.positions.observe(reader);
+
+                for module in &mut self.modules {
+                    module.observe(reader);
+                }
+
+                self
+            }
+
+            fn read_symbols_of_kind(&self, kind: SymbolKind) {
+                self.positions.read_piece(|| kind_piece(kind));
+            }
+
+            /// Adds the pieces that differ from `previous`, the graph that this one continues, to `changes`.
+            pub fn compare(&self, previous: &Self, changes: &mut ChangedPieces) {
+                changes.compare(
+                    &previous.modules,
+                    &self.modules,
+                    ModuleSymbol::id,
+                    ModuleSymbol::has_same_head,
+                    |changes, module| {
+                        changes.insert(symbol_piece(module.id().symbol_id()));
+                        changes.insert(kind_piece(SymbolKind::Module));
+                        changes.insert(module_path_piece(module.owner(), module.path()));
+
+                        for part in module.module_parts() {
+                            changes.insert(TablePiece::new(TablePieceKind::ModulePart, part.raw()));
+                        }
+                    },
+                );
+
+                compare_symbols(changes, SymbolKind::Package, &previous.packages, &self.packages, PackageSymbol::id);
+
+                compare_symbols(
+                    changes,
+                    SymbolKind::ReceiverParameter,
+                    &previous.receiver_parameters,
+                    &self.receiver_parameters,
+                    ReceiverParameterSymbol::id,
+                );
+
+                compare_symbols(
+                    changes,
+                    SymbolKind::CallableParameterDefaultProvider,
+                    &previous.callable_parameter_default_providers,
+                    &self.callable_parameter_default_providers,
+                    CallableParameterDefaultProviderSymbol::id,
+                );
+
+                compare_symbols(
+                    changes,
+                    SymbolKind::StructFieldDefaultProvider,
+                    &previous.struct_field_default_providers,
+                    &self.struct_field_default_providers,
+                    StructFieldDefaultProviderSymbol::id,
+                );
+
+                compare_symbols(
+                    changes,
+                    SymbolKind::UnionPayloadDefaultProvider,
+                    &previous.union_payload_default_providers,
+                    &self.union_payload_default_providers,
+                    UnionPayloadDefaultProviderSymbol::id,
+                );
+
+                $(
+                    compare_symbols(
+                        changes,
+                        SymbolKind::$variant,
+                        &previous.$plural,
+                        &self.$plural,
+                        crate::$record::id,
+                    );
+                )+
+
+                for (owner, left, right) in differences(&previous.member_indexes, &self.member_indexes) {
+                    changes.insert(members_piece(owner.symbol_id()));
+
+                    let entry_of = |index: Option<&MemberLookupIndex<AnySymbolId>>, id| {
+                        index.and_then(|index| index.entry(id)).cloned()
+                    };
+
+                    for entry in [left, right].into_iter().flatten().flat_map(MemberLookupIndex::members) {
+                        if entry_of(left, entry.id()) != entry_of(right, entry.id()) {
+                            changes.insert(member_name_piece(owner.symbol_id(), entry.name().as_str()));
+                            changes.insert(symbol_piece(entry.id().symbol_id()));
+                        }
+                    }
+                }
+
+                for (owner, ..) in differences(&previous.completion_children, &self.completion_children) {
+                    changes.insert(members_piece(owner.symbol_id()));
+                }
+            }
+
+            pub(crate) const fn source_ids(&self) -> &SourceSymbolIds {
+                self.positions.source_ids()
             }
 
             /// Returns the forest roots.
             pub const fn roots(&self) -> &SymbolGraphRoots {
                 &self.roots
-            }
-
-            /// Returns the first compact symbol index not occupied by this graph.
-            pub const fn next_symbol_index(&self) -> usize {
-                self.next_symbol_index
             }
 
             /// Returns the single compiler-known environment record.
@@ -166,6 +310,8 @@ macro_rules! define_symbol_graph {
 
             /// Returns package records in stable identity order.
             pub fn packages(&self) -> &[PackageSymbol] {
+                self.read_symbols_of_kind(SymbolKind::Package);
+
                 &self.packages
             }
 
@@ -176,6 +322,8 @@ macro_rules! define_symbol_graph {
 
             /// Returns module records in stable identity order.
             pub fn modules(&self) -> &[ModuleSymbol] {
+                self.read_symbols_of_kind(SymbolKind::Module);
+
                 &self.modules
             }
 
@@ -190,11 +338,16 @@ macro_rules! define_symbol_graph {
                 owner: ModuleOwnerId,
                 path: &ModulePathKey,
             ) -> Option<&ModuleSymbol> {
+                self.positions.read_piece(|| module_path_piece(owner, path));
+
                 self.module(*self.module_index.get(&owner)?.get(path)?)
             }
 
             /// Returns the logical module containing one source module contribution.
             pub fn module_for_part(&self, part: ModulePartId) -> Option<&ModuleSymbol> {
+                self.positions
+                    .read_piece(|| TablePiece::new(TablePieceKind::ModulePart, part.raw()));
+
                 self.module(*self.module_part_index.get(&part)?)
             }
 
@@ -214,6 +367,9 @@ macro_rules! define_symbol_graph {
                 name: &str,
                 is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
             ) -> MemberLookupResult<AnySymbolId> {
+                self.positions
+                    .read(owner.symbol_id(), |owner| member_name_piece(owner, name));
+
                 match self.member_indexes.get(&owner) {
                     Some(index) => index.lookup_with_access(name, is_accessible),
                     None => self.compiler_known.lookup_member_with_access(
@@ -226,6 +382,8 @@ macro_rules! define_symbol_graph {
 
             /// Returns the ordinary members of one source or compiler-known owner in enumeration order.
             pub fn members(&self, owner: AnySymbolId) -> &[crate::MemberEntry<AnySymbolId>] {
+                self.positions.read(owner.symbol_id(), members_piece);
+
                 match self.member_indexes.get(&owner) {
                     Some(index) => index.members(),
                     None => self.compiler_known.members(owner),
@@ -266,7 +424,7 @@ macro_rules! define_symbol_graph {
 
             /// Returns the semantic identity introduced by a declaration when it creates one.
             pub fn symbol_for_declaration(&self, declaration: DeclarationId) -> Option<AnySymbolId> {
-                self.declaration_index.get(declaration.to_index()?).copied().flatten()
+                self.positions.symbol_for_declaration(declaration)
             }
 
             /// Returns the source syntax anchor that introduced one exact symbol.
@@ -421,6 +579,8 @@ macro_rules! define_symbol_graph {
 
             /// Returns one symbol's directly owned declaration-surface children in stable order.
             pub fn declaration_children(&self, symbol: AnySymbolId) -> &[AnySymbolId] {
+                self.positions.read(symbol.symbol_id(), members_piece);
+
                 self.completion_children
                     .get(&symbol)
                     .map(Box::as_ref)
@@ -456,6 +616,8 @@ macro_rules! define_symbol_graph {
 
             /// Returns synthesized receiver parameters in stable ID order.
             pub fn receiver_parameters(&self) -> &[ReceiverParameterSymbol] {
+                self.read_symbols_of_kind(SymbolKind::ReceiverParameter);
+
                 &self.receiver_parameters
             }
 
@@ -471,6 +633,8 @@ macro_rules! define_symbol_graph {
             pub fn callable_parameter_default_providers(
                 &self,
             ) -> &[CallableParameterDefaultProviderSymbol] {
+                self.read_symbols_of_kind(SymbolKind::CallableParameterDefaultProvider);
+
                 &self.callable_parameter_default_providers
             }
 
@@ -484,6 +648,8 @@ macro_rules! define_symbol_graph {
 
             /// Returns synthesized struct-field default providers in stable ID order.
             pub fn struct_field_default_providers(&self) -> &[StructFieldDefaultProviderSymbol] {
+                self.read_symbols_of_kind(SymbolKind::StructFieldDefaultProvider);
+
                 &self.struct_field_default_providers
             }
 
@@ -499,6 +665,8 @@ macro_rules! define_symbol_graph {
             pub fn union_payload_default_providers(
                 &self,
             ) -> &[UnionPayloadDefaultProviderSymbol] {
+                self.read_symbols_of_kind(SymbolKind::UnionPayloadDefaultProvider);
+
                 &self.union_payload_default_providers
             }
 
@@ -513,6 +681,8 @@ macro_rules! define_symbol_graph {
             $(
                 #[doc = concat!("Returns all `", stringify!($variant), "` records in stable identity order.")]
                 pub fn $plural(&self) -> &[crate::$record] {
+                    self.read_symbols_of_kind(SymbolKind::$variant);
+
                     &self.$plural
                 }
 

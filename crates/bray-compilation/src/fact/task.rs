@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{
     CompilationFactKey, CompilationInputKey, FactCycle, FactNumber, FactQueryError, FactTaskPhase, LocalStateFailure,
-    TaskLocalOperation,
+    Read, TaskLocalOperation,
 };
 
 /// How many of the last dependencies a new one is compared with before the list stores it.
@@ -77,7 +77,8 @@ struct FactTaskState {
 /// What an evaluation asked for.
 #[derive(Debug, Default)]
 pub(crate) struct RecordedDependencies {
-    pub(crate) facts: Vec<FactNumber>,
+    pub(crate) facts: DependencyList<FactNumber>,
+    pub(crate) reads: DependencyList<Read>,
     /// The inputs that have no bit.
     pub(crate) inputs: BTreeSet<CompilationInputKey>,
     /// The bits of the fixed inputs.
@@ -96,7 +97,10 @@ impl RecordedDependencies {
     }
 
     pub(crate) fn of_fact(fact: FactNumber) -> Self {
-        Self { facts: vec![fact], ..Self::default() }
+        Self {
+            facts: DependencyList(vec![fact]),
+            ..Self::default()
+        }
     }
 
     pub(crate) fn frozen_facts(&self) -> impl Iterator<Item = &'static CompilationFactKey> {
@@ -107,21 +111,16 @@ impl RecordedDependencies {
             .filter(move |fact| fact.frozen_bit().is_some_and(|bit| bits & bit != 0))
     }
 
-    fn record_fact(&mut self, fact: FactNumber) {
-        // An evaluation asks for some facts again and again. Mostly it has just asked for them.
-        if self.facts.iter().rev().take(RECENT_DEPENDENCIES).any(|recent| *recent == fact) {
-            return;
-        }
+    fn record_read(&mut self, read: Read) {
+        // What depends on a whole table needs none of its pieces.
+        let tables = match read {
+            Read::Product(_) => CompilationFactKey::PRODUCT_TABLES,
+            Read::Discovery(_) => CompilationFactKey::DISCOVERY_TABLES,
+            Read::Syntax { .. } => 0,
+        };
 
-        self.reserve_facts(1);
-        self.facts.push(fact);
-    }
-
-    /// Makes room for more facts. The list only grows when it is full of different facts.
-    fn reserve_facts(&mut self, additional: usize) {
-        if self.facts.capacity() - self.facts.len() < additional {
-            remove_duplicates(&mut self.facts);
-            self.facts.reserve(self.facts.len().max(8).max(additional));
+        if self.frozen_facts & tables == 0 {
+            self.reads.record(read);
         }
     }
 
@@ -137,16 +136,65 @@ impl RecordedDependencies {
 
     /// Adds what another thread or a failed evaluation asked for.
     fn add(&mut self, other: Self) {
-        if self.facts.is_empty() {
-            self.facts = other.facts;
-        } else {
-            self.reserve_facts(other.facts.len());
-            self.facts.extend(other.facts);
-        }
-
+        self.facts.add(other.facts);
+        self.reads.add(other.reads);
         self.inputs.extend(other.inputs);
         self.fixed_inputs |= other.fixed_inputs;
         self.frozen_facts |= other.frozen_facts;
+    }
+}
+
+/// Dependencies of one kind. An evaluation asks for some of them again and again.
+#[derive(Debug)]
+pub(crate) struct DependencyList<T>(Vec<T>);
+
+impl<T: Copy + Ord> DependencyList<T> {
+    fn record(&mut self, dependency: T) {
+        // Mostly it has just asked for them.
+        if self
+            .0
+            .iter()
+            .rev()
+            .take(RECENT_DEPENDENCIES)
+            .any(|recent| *recent == dependency)
+        {
+            return;
+        }
+
+        self.reserve(1);
+        self.0.push(dependency);
+    }
+
+    fn add(&mut self, other: Self) {
+        if self.0.is_empty() {
+            *self = other;
+        } else {
+            self.reserve(other.0.len());
+            self.0.extend(other.0);
+        }
+    }
+
+    /// Makes room for more. The list only grows when it is full of different dependencies.
+    fn reserve(&mut self, additional: usize) {
+        if self.0.capacity() - self.0.len() < additional {
+            remove_duplicates(&mut self.0);
+            self.0.reserve(self.0.len().max(8).max(additional));
+        }
+    }
+
+    fn finish(&mut self) {
+        remove_duplicates(&mut self.0);
+        self.0.shrink_to_fit();
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = T> + '_ {
+        self.0.iter().copied()
+    }
+}
+
+impl<T> Default for DependencyList<T> {
+    fn default() -> Self {
+        Self(Vec::new())
     }
 }
 
@@ -191,8 +239,8 @@ impl FactTaskContext {
 
         let mut dependencies = std::mem::take(&mut state.dependencies);
 
-        remove_duplicates(&mut dependencies.facts);
-        dependencies.facts.shrink_to_fit();
+        dependencies.facts.finish();
+        dependencies.reads.finish();
 
         dependencies
     }
@@ -311,7 +359,7 @@ pub(crate) fn record_completed_request(
         if let Some((_, recorded)) = active.current_in(runtime)
             && let Some(fact) = fact()
         {
-            recorded.record_fact(fact);
+            recorded.facts.record(fact);
         }
 
         Ok(())
@@ -340,6 +388,19 @@ pub(crate) fn record_input(
 
         Ok(())
     })
+}
+
+/// Records that the current evaluation reads a part of the package.
+pub(crate) fn record_read(read: Read) {
+    let recorded = local_evaluations(TaskLocalOperation::Current, |active| {
+        if let Some((_, recorded)) = active.current() {
+            recorded.record_read(read);
+        }
+
+        Ok(())
+    });
+
+    recorded.unwrap_or_else(|error| panic!("recording a read must succeed: {error:?}"));
 }
 
 pub(crate) fn record_frozen_fact(runtime: RuntimeIdentity, bit: u8) -> Result<(), FactQueryError> {
@@ -473,9 +534,9 @@ fn task_cycle<'context>(
     Some((FactCycle::new(facts), first))
 }
 
-fn remove_duplicates(facts: &mut Vec<FactNumber>) {
-    facts.sort_unstable();
-    facts.dedup();
+fn remove_duplicates<T: Ord>(dependencies: &mut Vec<T>) {
+    dependencies.sort_unstable();
+    dependencies.dedup();
 }
 
 struct LocalTaskGuard<'a> {

@@ -8,7 +8,7 @@ use crate::fact::{BatchCompletionError, FactQueryError};
 use super::presentation::{native_product_failure_kind, native_product_preparation_diagnostic};
 
 /// Exact native link-input contract failure found during product planning.
-#[derive(Debug, Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub enum NativeLinkInputPlanningError {
     /// A source or platform native-link requirement could not form a linker input.
     InvalidRequirement {
@@ -20,7 +20,7 @@ pub enum NativeLinkInputPlanningError {
 }
 
 /// A failure to derive complete native product plans.
-#[derive(Debug, Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub enum NativeProductPlanningError {
     /// The compilation has no selected code generation backend.
     CodegenUnavailable,

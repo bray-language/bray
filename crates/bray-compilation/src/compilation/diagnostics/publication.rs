@@ -20,7 +20,7 @@ use crate::fact::{
     OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
 };
 
-#[derive(Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct SemanticDiagnosticPublication {
     diagnostics: DiagnosticBag,
     callable_contracts: BTreeMap<CallableSymbolId, Arc<DiagnosticResult<CallableContractSet>>>,

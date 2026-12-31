@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::collection::SymbolPositions;
 use crate::relationship::RelationshipIndex;
 use crate::{
     AnySymbolId, CallablePosition, ExternalDeclarationIdentity, ExternalSymbolKeyData, ImportedSemanticAddress,
@@ -121,7 +122,7 @@ fn assign_symbol_ids(
 
 /// Indexes the relationships of all interfaces, which each surface has already validated and ordered.
 fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], local_index: &LocalSymbolIndex) -> RelationshipIndex {
-    let mut index = RelationshipIndex::new(SymbolId::FIRST_IMPORTED);
+    let mut index = RelationshipIndex::new(SymbolPositions::Following(SymbolId::FIRST_IMPORTED));
 
     for input in inputs {
         for relationship in input.relationships() {

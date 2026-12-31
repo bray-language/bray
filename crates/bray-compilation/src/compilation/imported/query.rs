@@ -812,12 +812,16 @@ pub(super) mod tests {
             panic!("exact declaration-template query must publish one template");
         };
 
-        let source_symbol_end = compilation
+        let source_symbols = compilation
             .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph query must complete: {error:?}"))
-            .next_symbol_index();
+            .unwrap_or_else(|error| panic!("symbol graph query must complete: {error:?}"));
 
-        assert!(template.owner().symbol_id().to_index() >= Some(source_symbol_end));
+        assert!(
+            source_symbols
+                .symbols()
+                .all(|symbol| symbol.symbol_id() < template.owner().symbol_id())
+        );
+
         assert_eq!(template.kind(), CheckedTemplateKind::CallableContract);
 
         assert_eq!(template.template().kind(), CheckedTemplateKind::CallableContract);

@@ -177,6 +177,19 @@ impl<T> FactCell<T> {
         self.reused(key).unwrap_or_default()
     }
 
+    /// Describes the results of two snapshots for one fact if both have computed it and the results differ.
+    #[cfg(test)]
+    pub(crate) fn compare(&self, other: &Self, key: &CompilationFactKey, different: &mut Vec<String>)
+    where
+        T: std::fmt::Debug + PartialEq,
+    {
+        if let (Some(left), Some(right)) = (self.get(), other.get())
+            && left != right
+        {
+            different.push(format!("{key:?}\n  {left:?}\n  {right:?}"));
+        }
+    }
+
     pub(super) fn reused(&self, key: &CompilationFactKey) -> Option<Self> {
         // Reused cells share one immutable publication allocation across snapshots.
         self.is_ready_for(key).then(|| self.clone())
@@ -340,7 +353,7 @@ impl<T> FactCell<T> {
             }
 
             cancellation.check()?;
-            runtime.record_completed_request(publication.fact)?;
+            runtime.record_completed_request(&key, publication.fact)?;
             record_cache_outcome(&mut query_request, true);
 
             return Ok(&publication.value);
@@ -373,7 +386,7 @@ impl<T> FactCell<T> {
 
                     let publication = self.published(&key).expect("ready fact must have a published value");
 
-                    runtime.record_completed_request(publication.fact)?;
+                    runtime.record_completed_request(&key, publication.fact)?;
 
                     return Ok(&publication.value);
                 }
@@ -526,7 +539,7 @@ impl<T> FactCell<T> {
                     }
 
                     cancellation.check()?;
-                    runtime.record_completed_request(published.fact)?;
+                    runtime.record_completed_request(&published.key, published.fact)?;
 
                     return Ok(&published.value);
                 }
@@ -903,7 +916,7 @@ mod tests {
 
             let parent_request = scope.spawn(move || {
                 parent
-                    .get_or_compute(runtime, CompilationFactKey::DeclarationTable, cancellation, move || {
+                    .get_or_compute(runtime, CompilationFactKey::ProductSemantics, cancellation, move || {
                         running.send(()).expect("running query notification");
                         request.recv().expect("external dependency request");
 
@@ -1095,7 +1108,7 @@ mod tests {
         let cancellation = CancellationToken::new();
         let parent = FactCell::new();
         let child = FactCell::new();
-        let parent_key = CompilationFactKey::DeclarationTable;
+        let parent_key = CompilationFactKey::ProductSemantics;
         let child_key = CompilationFactKey::SyntaxTree;
         let cycle_key = CompilationFactKey::ProductSourceGraph;
 
@@ -1223,7 +1236,7 @@ mod tests {
 
             let second_handle = scope.spawn(|| {
                 second
-                    .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+                    .get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || {
                         barrier.wait();
 
                         Ok(2_u32)
@@ -1268,7 +1281,7 @@ mod tests {
                 second
                     .get_or_compute_with_cycle_key(
                         &runtime,
-                        CompilationFactKey::DeclarationTable,
+                        CompilationFactKey::ProductSemantics,
                         cycle_key.clone(),
                         &cancellation,
                         || {
@@ -1318,7 +1331,7 @@ mod tests {
 
         let (outer, inner) = (FactCell::new(), FactCell::new());
 
-        let (outer_key, inner_key) = (CompilationFactKey::SyntaxTree, CompilationFactKey::DeclarationTable);
+        let (outer_key, inner_key) = (CompilationFactKey::SyntaxTree, CompilationFactKey::ProductSemantics);
 
         let result = outer.get_or_compute(&runtime, outer_key.clone(), &cancellation, || {
             inner
@@ -1344,7 +1357,7 @@ mod tests {
         let (outer_key, read_key) = (CompilationFactKey::SyntaxTree, CompilationFactKey::CheckDiagnostics);
 
         let result = outer.get_or_compute(&runtime, outer_key.clone(), &cancellation, || {
-            let result = failed.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+            let result = failed.get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || {
                 read.get_or_compute(&runtime, read_key.clone(), &cancellation, || Ok(1_u32))?;
 
                 Err(FactQueryError::Cancelled)
@@ -1375,7 +1388,7 @@ mod tests {
                 second
                     .get_or_compute_with_cycle_key(
                         &runtime,
-                        CompilationFactKey::DeclarationTable,
+                        CompilationFactKey::ProductSemantics,
                         cycle_key.clone(),
                         &cancellation,
                         || Ok(2_u32),
@@ -1402,7 +1415,7 @@ mod tests {
         let first = cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(1_u32));
 
         let mismatched = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            cell.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || Ok(2_u32))
+            cell.get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || Ok(2_u32))
         }));
 
         assert_eq!(first, Ok(&1));
@@ -1422,7 +1435,7 @@ mod tests {
 
         let parent_key = CompilationFactKey::CheckDiagnostics;
         let syntax_key = CompilationFactKey::SyntaxTree;
-        let declaration_key = CompilationFactKey::DeclarationTable;
+        let declaration_key = CompilationFactKey::ProductSemantics;
 
         let primed = syntax.get_or_compute(&runtime, syntax_key.clone(), &cancellation, || Ok(1_u32));
 
@@ -1455,7 +1468,7 @@ mod tests {
         let child = FactCell::new();
 
         let parent_key = CompilationFactKey::CheckDiagnostics;
-        let child_key = CompilationFactKey::DeclarationTable;
+        let child_key = CompilationFactKey::ProductSemantics;
 
         let result = parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || {
             let context = runtime
@@ -1554,7 +1567,7 @@ mod tests {
         let child = FactCell::new();
 
         let parent_key = CompilationFactKey::CheckDiagnostics;
-        let child_key = CompilationFactKey::DeclarationTable;
+        let child_key = CompilationFactKey::ProductSemantics;
 
         let start_child_dependency = Barrier::new(2);
 
@@ -1655,7 +1668,7 @@ mod tests {
 
             let keys = [
                 CompilationFactKey::SyntaxTree,
-                CompilationFactKey::DeclarationTable,
+                CompilationFactKey::ProductSemantics,
             ];
 
             let inner_keys = [
@@ -1698,7 +1711,7 @@ mod tests {
 
         let parent_key = CompilationFactKey::CheckDiagnostics;
         let abandoned_key = CompilationFactKey::SyntaxTree;
-        let committed_key = CompilationFactKey::DeclarationTable;
+        let committed_key = CompilationFactKey::ProductSemantics;
 
         let abandoned = parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || {
             abandoned_dependency.get_or_compute(&runtime, abandoned_key, &cancellation, || Ok(1_u32))?;
@@ -1731,7 +1744,7 @@ mod tests {
         let dependency = FactCell::<u32>::new();
 
         let parent_key = CompilationFactKey::CheckDiagnostics;
-        let dependency_key = CompilationFactKey::DeclarationTable;
+        let dependency_key = CompilationFactKey::ProductSemantics;
 
         let result = parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || {
             assert_eq!(
@@ -1761,7 +1774,7 @@ mod tests {
         let child = FactCell::new();
 
         let parent_key = CompilationFactKey::CheckDiagnostics;
-        let child_key = CompilationFactKey::DeclarationTable;
+        let child_key = CompilationFactKey::ProductSemantics;
 
         let weak_parent = Arc::downgrade(&parent);
         let published_key = Arc::new(parent_key.clone());
@@ -1809,7 +1822,7 @@ mod tests {
 
         let keys = [
             CompilationFactKey::SyntaxTree,
-            CompilationFactKey::DeclarationTable,
+            CompilationFactKey::ProductSemantics,
         ];
 
         let started = Barrier::new(2);
@@ -1860,7 +1873,7 @@ mod tests {
         std::thread::scope(|scope| {
             let outer_request = scope.spawn(|| {
                 outer
-                    .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+                    .get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || {
                         runtime.map_indexed(2, |index| {
                             items_started.wait();
 
@@ -1887,7 +1900,7 @@ mod tests {
                     inner_started.send(()).expect("inner demand start notification");
 
                     outer
-                        .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || Ok(0_u32))
+                        .get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || Ok(0_u32))
                         .map(|value| value + 1)
                 })
                 .copied();
@@ -2294,7 +2307,7 @@ mod tests {
 
         let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
 
-        let first = match cell.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+        let first = match cell.get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || {
             computations.fetch_add(1, Ordering::SeqCst);
 
             Ok(DiagnosticResult::new(11_u32, DiagnosticBag::single(diagnostic.clone())))
@@ -2303,7 +2316,7 @@ mod tests {
             Err(error) => panic!("diagnostic fact should publish: {error:?}"),
         };
 
-        let second = match cell.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+        let second = match cell.get_or_compute(&runtime, CompilationFactKey::ProductSemantics, &cancellation, || {
             computations.fetch_add(1, Ordering::SeqCst);
 
             Ok(DiagnosticResult::without_diagnostics(99_u32))

@@ -27,12 +27,12 @@ pub(crate) fn fixture() -> Fixture {
     let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
     let chunk = discover_source_unit_declarations(parsed.source_unit());
     let syntax = SyntaxTree::compilation_unit([parsed.source_unit().clone()]);
-    let merged = merge_declaration_chunks([&chunk]);
+    let merged = merge_declaration_chunks([&chunk], None);
 
     let foreign_parsed = bray_parser::parse_source_unit(test_source_at(&sources, 1));
     let foreign_chunk = discover_source_unit_declarations(foreign_parsed.source_unit());
     let foreign_syntax = SyntaxTree::compilation_unit([foreign_parsed.source_unit().clone()]);
-    let foreign_merged = merge_declaration_chunks([&foreign_chunk]);
+    let foreign_merged = merge_declaration_chunks([&foreign_chunk], None);
 
     let Some(package) = PackageIdentity::try_new("test.package") else {
         panic!("test package identity must be valid");

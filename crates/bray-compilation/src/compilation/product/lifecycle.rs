@@ -421,6 +421,9 @@ impl Compilation {
     }
 
     fn cached_lifecycle_needs(&self, ty: TypeId) -> Result<Option<CodegenLifecycleNeeds>, FactQueryError> {
+        // What another evaluation has found comes from declarations that this one has not read.
+        self.depend_on_all_symbols()?;
+
         let needs = self
             .state
             .codegen_lifecycle_needs

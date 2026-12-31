@@ -8,6 +8,8 @@ use hashbrown::HashMap;
 
 use super::identity::content::StructuralSemanticValue;
 use super::selection::ConcreteCodegenCallee;
+use crate::compilation::Compilation;
+use crate::fact::FactQueryError;
 
 /// What code generation has selected so far. Reachability, inlining and the mappings ask about the same calls, many calls
 /// ask about the same implementations, and many bodies name the same types and declarations.
@@ -26,6 +28,16 @@ pub(super) struct CallSelection {
     pub(super) owner: CodegenInstanceKey,
     pub(super) callable: MirCallableSelection,
     pub(super) default_provider: Option<DefaultValueProvider>,
+}
+
+impl Compilation {
+    /// Returns what code generation has selected so far. The caller depends on every declaration, because what another
+    /// evaluation has selected comes from declarations that the caller has not read.
+    pub(in crate::compilation) fn codegen_selections(&self) -> Result<&KeptSelections, FactQueryError> {
+        self.depend_on_all_symbols()?;
+
+        Ok(&self.state.codegen_selections)
+    }
 }
 
 impl KeptSelections {

@@ -84,6 +84,25 @@ where
     }
 
     #[cfg(test)]
+    pub(crate) fn compare(
+        &self,
+        other: &Self,
+        semantic_key: impl Fn(&K) -> CompilationFactKey,
+        different: &mut Vec<String>,
+    ) where
+        V: std::fmt::Debug + PartialEq,
+    {
+        let cells = self.cells.lock().expect("no test panics while it holds the cells");
+        let other = other.cells.lock().expect("no test panics while it holds the cells");
+
+        for (key, cell) in cells.iter() {
+            if let Some(other) = other.get(key) {
+                cell.compare(other, &semantic_key(key), different);
+            }
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) fn keys(&self) -> Vec<K>
     where
         K: Clone,

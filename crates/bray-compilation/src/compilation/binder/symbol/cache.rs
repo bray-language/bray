@@ -23,7 +23,7 @@ use bray_symbols::{
 use super::super::binding_query_error;
 use super::super::context::CompilationBindingContext;
 use super::binding::{CompilationSymbolQueryEvaluator, binder_error};
-use crate::fact::{CompilationFactKey, FactQueryError, SymbolQueryCache};
+use crate::fact::{CompilationFactKey, FactQueryError, SymbolFact, SymbolQueryCache};
 
 macro_rules! define_compilation_symbol_semantics {
     ($($field:ident: $contract:ty),+ $(,)?) => {
@@ -34,11 +34,16 @@ macro_rules! define_compilation_symbol_semantics {
         }
 
         impl CompilationSymbolSemantics {
-            pub(in crate::compilation) fn new() -> Self {
+            pub(in crate::compilation) fn new(fact: SymbolFact) -> Self {
                 Self {
-                    $($field: SymbolQueryCache::new(),)+
+                    $($field: SymbolQueryCache::new(fact),)+
                     source_implementation_hooks: OnceLock::new(),
                 }
+            }
+
+            #[cfg(test)]
+            pub(in crate::compilation) fn compare(&self, other: &Self, different: &mut Vec<String>) {
+                $(self.$field.compare(&other.$field, different);)+
             }
 
             pub(in crate::compilation) fn updated(

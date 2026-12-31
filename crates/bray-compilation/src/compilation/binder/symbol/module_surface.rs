@@ -123,7 +123,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
     }
 
     fn bind_active_module(&mut self, module: ModuleSymbolId) -> BindingQueryResult<DiagnosticResult<ModuleSurface>> {
-        let declarations = self.module_member_declaration_ids(module)?;
+        let declarations = self.link_declaration_ids(module)?;
         let mut diagnostics = DiagnosticBag::new();
 
         let (usings, internal_paths) = self.bind_usings(module, &declarations, &mut diagnostics)?;
@@ -359,7 +359,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         Ok(surface_member_lookup(surface.value(), name, access))
     }
 
-    fn module_member_declaration_ids(
+    fn link_declaration_ids(
         &self,
         module: ModuleSymbolId,
     ) -> BindingQueryResult<Vec<bray_declarations::DeclarationId>> {
@@ -374,15 +374,13 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         let mut declarations = Vec::new();
 
         for part in module.module_parts() {
-            let part = self
+            let links = self
                 .context
                 .declarations()
-                .module_part(*part)
+                .link_declarations(*part)
                 .ok_or(BindingQueryError::Binding(BindingError::ModulePartRecordUnavailable(*part)))?;
 
-            for declaration in part.declarations() {
-                declarations.push(*declaration);
-            }
+            declarations.extend_from_slice(links);
         }
 
         Ok(declarations)
