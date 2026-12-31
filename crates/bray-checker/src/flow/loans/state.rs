@@ -4,6 +4,7 @@ use bray_symbols::{BorrowKind, TypeId};
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
 use super::model::{Loan, LoanId, LoanOrigin};
+use super::parts::PartsLeadOn;
 use super::places::Loans;
 use super::rows::{Part, PlaceRows};
 
@@ -364,7 +365,9 @@ impl LoanState {
                 loans.narrow_to_reference(place.storage(), place.projections(), held);
             }
 
-            if loans.parts_lead_on {
+            loans.take_from_borrowed(loan, held);
+
+            if loans.parts_lead_on == PartsLeadOn::Everywhere {
                 loans.narrow_to_part(place.storage(), place.projections(), held);
             }
 
@@ -478,13 +481,15 @@ impl LoanState {
             let around = self.borrowed(loans, loan);
 
             // Behind a reference lies what the reference leads to, not the reference itself.
+            let leads_back = !loans.is_taken_from(loan);
+
             if !loans.loan(loan).is_behind_reference() {
                 reached.union_with(&around.own);
             }
 
             reached.union_with(&around.inside);
 
-            for loan in around.own.iter().chain(around.inside.iter()) {
+            for loan in around.own.iter().filter(|_| leads_back).chain(around.inside.iter()) {
                 if !seen.contains(loan) {
                     seen.insert(loan);
                     pending.push(loan);

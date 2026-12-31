@@ -1,5 +1,5 @@
 use bray_ir::{MirFieldReference, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
+use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
@@ -79,12 +79,7 @@ impl Loans<'_> {
                 continue;
             }
 
-            let row = self.rows.storage(*storage).expect("an input that brings borrows has a row");
-            let mut parts = Vec::new();
-
-            self.rows.add_smallest_parts(row, &mut Vec::new(), &mut Vec::new(), &mut parts);
-
-            for (rows, path, ty) in parts {
+            for (rows, path, ty) in self.smallest_parts(*storage) {
                 let mut loan = whole.clone();
 
                 loan.place = MirPlace::new(*storage, path, ty);
@@ -105,6 +100,16 @@ impl Loans<'_> {
         separated.separate = separate.into_boxed_slice();
 
         separated
+    }
+
+    /// Returns the rows, path and type of each part of an input that the body names, and of the rest of its parts.
+    pub(super) fn smallest_parts(&self, input: MirStorageId) -> Vec<(PlaceRows, Box<[MirProjection]>, TypeId)> {
+        let row = self.rows.storage(input).expect("an input that brings borrows has a row");
+        let mut parts = Vec::new();
+
+        self.rows.add_smallest_parts(row, &mut Vec::new(), &mut Vec::new(), &mut parts);
+
+        parts
     }
 
     /// Adds a loan for each reference behind a borrow in the inputs whose borrows the callers of the body may not see,

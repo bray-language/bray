@@ -77,6 +77,9 @@ pub struct DeclaredInputs {
     /// The parts of lent inputs that the clauses name, for the inputs that a clause names only parts of. Each part is
     /// the steps of a clause entry after its root.
     pub parts: Box<[InputPart<Arc<[AccessPathStep]>>]>,
+    /// The parts of inputs in which the result can keep stored borrows, for the inputs that the `borrows(...)` clause names
+    /// only parts of.
+    pub stored_parts: Box<[StoredPart<Arc<[AccessPathStep]>>]>,
     /// The entries of the `borrows(...)` clause for storage that no input leads to: those with a static as their root, and
     /// `external`.
     pub outside: Box<[AccessPath]>,
@@ -170,6 +173,28 @@ pub struct InputPart<Path> {
     pub shared: bool,
     /// Whether a call can change the part.
     pub written: bool,
+}
+
+/// A part of an input whose stored borrows the result of a call can keep.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StoredPart<Path> {
+    /// The position of the input.
+    pub position: u32,
+    /// The way from the input to the part.
+    pub path: Path,
+    /// The kind of borrow of the part itself that the result can keep too. Without one it keeps only the borrows that the
+    /// part holds.
+    pub borrow: Option<BorrowKind>,
+}
+
+/// A part of an input whose stored borrows a result can keep, in a body.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlacedStoredPart {
+    /// The part, as the way to it from what the input's borrow leads to. The way ends at the first raw pointer.
+    pub part: StoredPart<PlacedPath>,
+    /// The way to what the declaration names behind that pointer. Trusted code vouches that the result leads there, when
+    /// nothing tells which part of the input it comes from.
+    pub memory: Option<PlacedPath>,
 }
 
 impl DeclaredInputs {
@@ -374,6 +399,12 @@ pub struct BorrowRules<'body> {
     pub call_parts: &'body [(MirOperationId, Box<[PlacedPart]>)],
     /// The parts of its inputs that the body's declaration names.
     pub body_parts: &'body [PlacedPart],
+    /// The parts of inputs whose stored borrows the results of operations can keep, for each operation that runs a
+    /// callable whose declaration names only parts of an input.
+    pub call_stored: &'body [(MirOperationId, Box<[PlacedStoredPart]>)],
+    /// The parts of the body's inputs whose stored borrows its result can keep, for the inputs that the body's declaration
+    /// names only parts of.
+    pub body_stored: &'body [PlacedStoredPart],
     /// The elements in statics that the body's declaration names. Its entries for whole parts aren't among them.
     pub body_statics: &'body [PlacedStatic],
     /// The parts of the statics in `body_statics` that the calls of the body can change, as the declarations of their
@@ -428,15 +459,18 @@ impl<'body> BorrowRules<'body> {
     /// may not name such a part, and a proof has to know that it changed.
     pub(in crate::flow) fn named_projections(&self) -> impl Iterator<Item = &'body MirProjection> {
         let calls = self.call_parts.iter().flat_map(|(_, parts)| parts);
+        let parts = self.body_parts.iter().chain(calls).map(|part| &part.path);
 
-        self.body_parts.iter().chain(calls).flat_map(|part| {
-            let selected = part.path.selected.iter().filter_map(|step| match step {
-                PlacedStep::Part(projection) => Some(projection),
-                PlacedStep::Element { .. } | PlacedStep::Range { .. } => None,
-            });
+        parts
+            .chain(self.body_stored.iter().map(|stored| &stored.part.path))
+            .flat_map(|path| {
+                let selected = path.selected.iter().filter_map(|step| match step {
+                    PlacedStep::Part(projection) => Some(projection),
+                    PlacedStep::Element { .. } | PlacedStep::Range { .. } => None,
+                });
 
-            part.path.way.iter().chain(selected)
-        })
+                path.way.iter().chain(selected)
+            })
     }
 }
 
@@ -477,6 +511,8 @@ impl BorrowRules<'static> {
         body: None,
         call_parts: &[],
         body_parts: &[],
+        call_stored: &[],
+        body_stored: &[],
         body_statics: &[],
         changed_statics: &[],
         call_statics: &[],

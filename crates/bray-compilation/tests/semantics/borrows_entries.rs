@@ -405,6 +405,65 @@ fn a_result_borrows_only_the_elements_that_an_entry_names() {
 }
 
 #[test]
+fn an_entry_can_name_a_part_behind_a_stored_borrow_that_holds_borrows() {
+    const DECLARATIONS: &str = "
+        struct Two { mut a: &Inner; mut b: &Inner; }
+        struct Rows { mut rows: &mut [Two; 3]; }
+        struct Single { mut two: &mut Two; }
+        struct Keeper { mut two: &mut Two; mut inner: &Inner; }
+
+        func row(pos rows: &mut Rows) -> &mut Two borrows(&mut rows.rows[0]) { return &mut rows.rows[0]; }
+    ";
+
+    let rows = "pos rows: &mut Rows";
+    let single = "pos single: &mut Single";
+    let kept = "pos single: &mut Single, pos keeper: &mut Keeper";
+
+    for (inputs, result, entries, body) in [
+        (rows, "&mut Two", "&mut rows.rows[0]", "return &mut rows.rows[0];"),
+        (
+            rows,
+            "&mut Two",
+            "&mut rows.rows[0]",
+            "let two = row(rows); two.a = two.b; return two;",
+        ),
+        ("pos rows: Rows", "&mut Two", "&mut rows.rows[0]", "return &mut rows.rows[0];"),
+        (single, "&mut Two", "&mut single.two.*", "return &mut single.two.*;"),
+        (single, "&Two", "&single.two.*", "return &single.two.*;"),
+        (single, "&mut &Inner", "&mut single.two.a", "return &mut single.two.a;"),
+        (
+            kept,
+            "&mut Two",
+            "&mut single.two.*",
+            "keeper.inner = single.two.a; return &mut single.two.*;",
+        ),
+    ] {
+        assert_accepted(&format!(
+            "{DECLARATIONS} func body({inputs}) -> {result} borrows({entries}) {{ {body} }}"
+        ));
+    }
+
+    let kept_in_result = DiagnosticKind::CheckingUndeclaredResultBorrow;
+    let stored = DiagnosticKind::CheckingStoredLentBorrow;
+
+    for (inputs, result, entries, body, error) in [
+        (single, "&mut Two", "&single.two.*", "return &mut single.two.*;", kept_in_result),
+        (single, "&mut Single", "&mut single.two.*", "return single;", kept_in_result),
+        (
+            kept,
+            "&mut Two",
+            "&mut single.two.*",
+            "keeper.two = &mut single.two.*; return &mut single.two.*;",
+            stored,
+        ),
+    ] {
+        let source = format!("{DECLARATIONS} func body({inputs}) -> {result} borrows({entries}) {{ {body} }}");
+
+        assert_goal_state_diagnostic_kind(checked(&source).check_diagnostics(), error);
+    }
+}
+
+#[test]
 fn a_result_borrows_only_the_element_of_a_static_that_an_entry_names() {
     let source = |result: &str| {
         format!(

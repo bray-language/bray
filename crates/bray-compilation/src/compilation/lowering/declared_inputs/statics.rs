@@ -418,7 +418,7 @@ impl Compilation {
         input: &dyn Fn(u32) -> Option<TypeId>,
         cancellation: &CancellationToken,
     ) -> Result<PlacedPath, FactQueryError> {
-        let PlacedPath { way, selected } = self.static_projections(ty, entry.steps(), first, input, cancellation)?;
+        let PlacedPath { way, selected } = self.way_from(ty, entry.steps(), first, input, cancellation)?;
 
         // The path of an input starts behind its borrow.
         let through = match self.semantic_value_store()?.type_data(ty) {

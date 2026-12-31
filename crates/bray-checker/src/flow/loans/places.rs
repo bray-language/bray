@@ -15,11 +15,12 @@ use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::ends::EmptyEnds;
 use super::model::{Loan, LoanId, LoanOrigin};
-use super::parts::{CallPart, Parts};
+use super::parts::{CallPart, Parts, PartsLeadOn};
 use super::raw::raw_borrows;
 use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 use super::statics::{CallStatic, add_call_statics, add_outside};
+use super::stored::{KeptPart, TakenBorrows, kept_by_calls};
 use super::uses::ending_borrows;
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
@@ -40,9 +41,9 @@ pub struct Loans<'body> {
     pub(super) loans: Box<[Loan]>,
     /// The loans that the body can't name, because they were inside its inputs or inside a static.
     pub(super) came_in: DenseSet<LoanId>,
-    /// The borrows of pointers that borrows of raw places hold, with the operation that borrows each raw place. A borrow of a raw place depends on the root of its
-    /// pointer, and the trusted declaration that returns or stores it vouches that its target lives as long as the
-    /// declaration says.
+    /// The borrows of pointers that borrows of raw places hold, with the operation that borrows each raw place. A borrow
+    /// of a raw place depends on the root of its pointer, and the trusted declaration that returns or stores it vouches
+    /// that its target lives as long as the declaration says.
     pub(super) raw_borrows: HashMap<LoanId, MirOperationId>,
     /// The borrows that go only into the calls that end what they borrow. Nothing can keep a raw pointer from such a
     /// borrow of an element, because the element is gone after the call.
@@ -52,13 +53,20 @@ pub struct Loans<'body> {
     pub(super) created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
     pub(super) parts: Parts,
-    /// Whether the loan of a part of an input also stands for what the references in the part lead to.
-    pub(super) parts_lead_on: bool,
+    /// When the loan of a part of an input also stands for what the references in the part lead to.
+    pub(super) parts_lead_on: PartsLeadOn,
     /// The loans of what the body copies from parts of an input that its declaration doesn't name.
     pub(super) unnamed: Box<[LoanId]>,
     /// The loans that the body makes of places in inputs that lie where they lay when the body started, when those loans
     /// stand for what they were made from.
     pub(super) follows_borrows: Option<DenseSet<LoanId>>,
+    /// The parts of inputs whose stored borrows the body's result can keep, for the inputs where it can't keep all.
+    pub(super) kept_stored: Box<[KeptPart]>,
+    /// The places whose borrows the results of calls can keep, by the call and the position of its input, when the
+    /// declaration of the call names only parts of the input.
+    pub(super) kept_by_calls: HashMap<(MirOperationId, u32), Vec<MirPlace>>,
+    /// The borrows that the body takes from those inputs, in an analysis that tells which of them a result holds.
+    pub(super) taken: Option<TakenBorrows>,
     /// The inputs whose own storage gets another reference in the body, so that a place in it says nothing about the parts
     /// of what the caller gave.
     pub(super) reassigned: Box<[MirStorageId]>,
@@ -299,9 +307,12 @@ impl<'body> Loans<'body> {
             leaves_out_pointers: false,
             created,
             parts,
-            parts_lead_on: false,
+            parts_lead_on: PartsLeadOn::BehindReferences,
             unnamed: Box::default(),
             follows_borrows: None,
+            kept_stored: KeptPart::all(unit, values, &rules),
+            kept_by_calls: kept_by_calls(unit, values, &rules, &borrows),
+            taken: None,
             reassigned: Box::default(),
             call_statics,
             inputs: inputs.into_boxed_slice(),
@@ -462,9 +473,13 @@ impl<'body> Loans<'body> {
             loans.insert(part);
         }
 
-        // A part behind a reference that the input holds stands for what that reference reaches too.
-        let leads_on =
-            self.parts_lead_on || reference_depth(projections) > 1 && self.parts.behind(storage, projections).is_some();
+        let leads_on = match self.parts_lead_on {
+            PartsLeadOn::Nowhere => false,
+            PartsLeadOn::BehindReferences => {
+                reference_depth(projections) > 1 && self.parts.behind(storage, projections).is_some()
+            }
+            PartsLeadOn::Everywhere => true,
+        };
 
         if let Some(contents) = contents
             && leads_on

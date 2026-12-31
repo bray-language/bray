@@ -84,50 +84,62 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<TypeId, Vec<StorageProjection>>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let known = self.available_compiler_known_symbols();
         let mut borrows = TypeContents::borrows();
         let mut found = BTreeMap::new();
 
         for ty in types.map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
-            let (definition, substitution) = match values.type_data(ty) {
-                TypeData::Named { definition, substitution } => (definition, substitution),
-                TypeData::Tuple(elements) => {
-                    let mut parts = Vec::new();
-
-                    for (position, element) in (0..).zip(elements.iter()) {
-                        if self.may_contain(*element, &mut borrows)? {
-                            parts.push(StorageProjection::TupleElement(SymbolOrdinal::new(position)));
-                        }
-                    }
-
-                    found.insert(ty, parts);
-
-                    continue;
-                }
-                _ => continue,
-            };
-
-            if known.type_representation(values, ty).is_some()
-                || self.basic_content_of(*definition, *substitution)?.is_some()
-            {
-                continue;
+            if let Some(parts) = self.borrowing_parts_of(ty, &mut borrows, cancellation)? {
+                found.insert(ty, parts);
             }
-
-            let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? else {
-                continue;
-            };
-
-            let mut parts = Vec::new();
-
-            for field in fields.iter() {
-                if self.may_contain(field.ty, &mut borrows)? {
-                    parts.push(field.selector);
-                }
-            }
-
-            found.insert(ty, parts);
         }
 
         Ok(found)
+    }
+
+    /// Returns the parts of a type that can hold a borrow, when it is a tuple or a struct whose structure is known.
+    /// `borrows` searches for borrows.
+    pub(super) fn borrowing_parts_of(
+        &self,
+        ty: TypeId,
+        borrows: &mut TypeContents,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<StorageProjection>>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut parts = Vec::new();
+
+        let (definition, substitution) = match values.type_data(ty) {
+            TypeData::Named { definition, substitution } => (*definition, *substitution),
+            TypeData::Tuple(elements) => {
+                for (position, element) in (0..).zip(elements.iter()) {
+                    if self.may_contain(*element, borrows)? {
+                        parts.push(StorageProjection::TupleElement(SymbolOrdinal::new(position)));
+                    }
+                }
+
+                return Ok(Some(parts));
+            }
+            _ => return Ok(None),
+        };
+
+        if self
+            .available_compiler_known_symbols()
+            .type_representation(values, ty)
+            .is_some()
+            || self.basic_content_of(definition, substitution)?.is_some()
+        {
+            return Ok(None);
+        }
+
+        let Some(fields) = self.type_fields(definition, substitution, cancellation)? else {
+            return Ok(None);
+        };
+
+        for field in fields.iter() {
+            if self.may_contain(field.ty, borrows)? {
+                parts.push(field.selector);
+            }
+        }
+
+        Ok(Some(parts))
     }
 }

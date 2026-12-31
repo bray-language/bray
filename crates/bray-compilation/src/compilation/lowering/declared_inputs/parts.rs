@@ -1,30 +1,53 @@
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::{DeclaredInputs, ElementBound, InputPart, PlacedPart, PlacedPath, PlacedStep};
+use bray_bound_tree::{BoundUnitKey, StorageProjection};
+use bray_checker::flow::{
+    DeclaredInputs, ElementBound, InputPart, PlacedPart, PlacedPath, PlacedStep, PlacedStoredPart, StoredPart,
+};
 use bray_ir::{
     MirFieldReference, MirOperation, MirOperationId, MirOperationKind, MirProjection, MirProjectionKind,
     MirStorageKind, MirUnit,
 };
 use bray_symbols::{
-    AccessPathBound, AccessPathStep, SemanticValueStore, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId,
+    AccessPathBound, AccessPathStep, SemanticValueStore, StructFieldTypeQuery, SymbolOrdinal, SymbolQueryRequest,
+    TypeData, TypeId,
 };
 
+use super::super::borrows::TypeContents;
 use super::callable::{Callee, CalleeInputs, input_position};
 use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// The parts of inputs that the declarations of a body's calls name, for each call whose declaration names any, and those
-/// that the body's own declaration names.
-type BodyParts = (Vec<(MirOperationId, Box<[PlacedPart]>)>, Box<[PlacedPart]>);
+/// The parts of inputs that declarations name in a body.
+#[derive(Default)]
+pub(in crate::compilation::lowering) struct BodyParts {
+    /// Those that the declarations of the callables that operations run name, for each operation in order whose declaration
+    /// names any.
+    pub(in crate::compilation::lowering) calls: Vec<(MirOperationId, Box<[PlacedPart]>)>,
+    /// Those that the body's own declaration names.
+    pub(in crate::compilation::lowering) body: Box<[PlacedPart]>,
+    /// Those whose stored borrows the results of the operations can keep.
+    pub(in crate::compilation::lowering) call_stored: Vec<(MirOperationId, Box<[PlacedStoredPart]>)>,
+    /// Those whose stored borrows the body's result can keep.
+    pub(in crate::compilation::lowering) body_stored: Box<[PlacedStoredPart]>,
+}
+
+impl BodyParts {
+    /// Returns the ways to all of the parts.
+    pub(in crate::compilation::lowering) fn paths(&self) -> impl Iterator<Item = &PlacedPath> {
+        let parts = self.calls.iter().flat_map(|(_, parts)| parts).chain(&self.body);
+        let stored = self.call_stored.iter().flat_map(|(_, parts)| parts).chain(&self.body_stored);
+
+        parts.map(|part| &part.path).chain(stored.map(|stored| &stored.part.path))
+    }
+}
 
 impl Compilation {
-    /// Returns the parts of inputs that the declarations of the callables that operations run name, for each such
-    /// operation in order, and those that the body's declaration names. Each part comes as the projections behind the input's borrow, with
-    /// their types in the body.
+    /// Returns the parts of inputs that the declarations of the body and of the callables that its operations run name. Each
+    /// part comes as the projections behind the input's borrow, with their types in the body.
     pub(in crate::compilation::lowering) fn placed_parts(
         &self,
         mir: &MirUnit,
@@ -34,43 +57,56 @@ impl Compilation {
         declared: &CalleeInputs,
         cancellation: &CancellationToken,
     ) -> Result<BodyParts, FactQueryError> {
-        let mut calls = Vec::new();
+        let mut placed = BodyParts::default();
 
         for (id, operation) in mir.operations_with_ids() {
             let Some(declared) = callee(operation.kind()).map(|callee| &declared[&callee]) else {
                 continue;
             };
 
-            if !declared.parts.is_empty() {
-                let input = |position| Some(given_type(mir, operation, position));
+            let input = |position| Some(given_type(mir, operation, position));
 
-                calls.push((
-                    id,
-                    self.part_projections(&declared.parts, declared.first_parameter, input, cancellation)?,
-                ));
+            if !declared.parts.is_empty() {
+                let parts = self.part_projections(&declared.parts, declared.first_parameter, input, cancellation)?;
+
+                placed.calls.push((id, parts));
+            }
+
+            let stored = self.stored_projections(declared, &input, cancellation)?;
+
+            if !stored.is_empty() {
+                placed.call_stored.push((id, stored));
             }
         }
 
-        let body = match own {
-            Some(own) if !own.parts.is_empty() => {
-                let types = self.input_types(key, cancellation)?;
-
-                // A body has storage only for the inputs that it uses. A part of another input is never kept or written, but
-                // its value can still select an element.
-                let input = |position| {
-                    used_input(mir, position)
-                        .or_else(|| types.get(usize::try_from(position).expect("a position fits")).copied())
-                };
-
-                self.part_projections(&own.parts, own.first_parameter, input, cancellation)?
-                    .into_iter()
-                    .filter(|part| used_input(mir, part.position).is_some())
-                    .collect()
-            }
-            _ => Box::default(),
+        let Some(own) = own.filter(|own| !own.parts.is_empty() || !own.stored_parts.is_empty()) else {
+            return Ok(placed);
         };
 
-        Ok((calls, body))
+        let types = self.input_types(key, cancellation)?;
+
+        // A body has storage only for the inputs that it uses. A part of another input is never kept or written, but its
+        // value can still select an element.
+        let input = |position| {
+            used_input(mir, position)
+                .or_else(|| types.get(usize::try_from(position).expect("a position fits")).copied())
+        };
+
+        let is_used = |position| used_input(mir, position).is_some();
+
+        placed.body = self
+            .part_projections(&own.parts, own.first_parameter, input, cancellation)?
+            .into_iter()
+            .filter(|part| is_used(part.position))
+            .collect();
+
+        placed.body_stored = self
+            .stored_projections(own, &input, cancellation)?
+            .into_iter()
+            .filter(|stored| is_used(stored.part.position))
+            .collect();
+
+        Ok(placed)
     }
 
     /// Returns the way to each part of an input with the types in the body, where `input` gives the type of each input that
@@ -110,9 +146,142 @@ impl Compilation {
         Ok(projected.into())
     }
 
-    /// Returns the way that some steps from a static of a type lead to storage, where `first` and `input` tell about the
-    /// inputs of the callable that names the static as for `part_projections`.
-    pub(super) fn static_projections(
+    /// Returns the way to each part of an input in which a result can keep stored borrows, for the inputs that the
+    /// declaration names only parts of. `input` gives the types as for [`Self::part_projections`].
+    ///
+    /// A way ends at the first raw pointer. Trusted code vouches for what the pointer addresses.
+    fn stored_projections(
+        &self,
+        declared: &DeclaredInputs,
+        input: &dyn Fn(u32) -> Option<TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<Box<[PlacedStoredPart]>, FactQueryError> {
+        if declared.stored_parts.is_empty() {
+            return Ok(Box::default());
+        }
+
+        let mut placed = Vec::with_capacity(declared.stored_parts.len());
+
+        for part in &declared.stored_parts {
+            let Some(ty) = input(part.position) else {
+                continue;
+            };
+
+            let path = self.way_from(ty, &part.path, declared.first_parameter, input, cancellation)?;
+
+            let (path, memory) = self.before_raw_memory(path)?;
+
+            let part = StoredPart { position: part.position, path, borrow: part.borrow };
+
+            placed.push(PlacedStoredPart { part, memory });
+        }
+
+        self.add_whole_values(&mut placed, cancellation)?;
+
+        let whole = placed
+            .iter()
+            .map(|stored| &stored.part)
+            .filter(|part| part.path.way.is_empty() && part.path.selected.is_empty())
+            .map(|part| part.position)
+            .collect::<Vec<_>>();
+
+        placed.retain(|stored| !whole.contains(&stored.part.position));
+
+        Ok(placed.into())
+    }
+
+    /// Adds each value whose borrows all lie in the parts, because the parts hold as much as the value.
+    fn add_whole_values(
+        &self,
+        parts: &mut Vec<PlacedStoredPart>,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let mut borrows = TypeContents::borrows();
+        let mut next = 0;
+
+        while let Some(StoredPart { position, path, .. }) = parts.get(next).map(|stored| stored.part.clone()) {
+            next += 1;
+
+            let (Some((last, around)), []) = (path.way.split_last(), &*path.selected) else {
+                continue;
+            };
+
+            let mut siblings = Vec::new();
+            let mut is_named = false;
+            let mut leads_to_memory = false;
+
+            for PlacedStoredPart { part, memory } in parts.iter() {
+                if part.position != position || !part.path.selected.is_empty() {
+                    continue;
+                }
+
+                is_named |= *part.path.way == *around;
+
+                if let Some((last, way)) = part.path.way.split_last()
+                    && way == around
+                {
+                    siblings.extend(value_part(last));
+                    leads_to_memory |= memory.is_some();
+                }
+            }
+
+            // The parts themselves tell what the result can keep behind a raw pointer.
+            if is_named || leads_to_memory || value_part(last).is_none() {
+                continue;
+            }
+
+            let Some(all) = self.borrowing_parts_of(last.source_type(), &mut borrows, cancellation)? else {
+                continue;
+            };
+
+            if all.iter().all(|part| siblings.contains(part)) {
+                parts.push(PlacedStoredPart {
+                    part: StoredPart {
+                        position,
+                        path: PlacedPath { way: around.into(), selected: Box::default() },
+                        borrow: None,
+                    },
+                    memory: None,
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Returns a way up to the first raw pointer on it, and the whole way when there is one.
+    fn before_raw_memory(&self, path: PlacedPath) -> Result<(PlacedPath, Option<PlacedPath>), FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let is_raw = |projection: &MirProjection| {
+            *projection.kind() == MirProjectionKind::Dereference
+                && raw_pointer_target(self, values, projection.source_type()).is_some()
+        };
+
+        let before = if let Some(end) = path.way.iter().position(is_raw) {
+            PlacedPath {
+                way: path.way[..end].into(),
+                selected: Box::default(),
+            }
+        } else if let Some(end) = path
+            .selected
+            .iter()
+            .position(|step| matches!(step, PlacedStep::Part(projection) if is_raw(projection)))
+        {
+            PlacedPath {
+                way: path.way.clone(),
+                selected: path.selected[..end].into(),
+            }
+        } else {
+            return Ok((path, None));
+        };
+
+        Ok((before, Some(path)))
+    }
+
+    /// Returns the way that some steps from an input or a static of a type lead to storage, where `first` and `input` tell
+    /// about the inputs of the callable that names it as for [`Self::part_projections`].
+    pub(super) fn way_from(
         &self,
         ty: TypeId,
         steps: &[AccessPathStep],
@@ -130,6 +299,15 @@ impl Compilation {
         };
 
         walk.path(ty, steps)
+    }
+}
+
+/// Returns the part of a tuple or a struct that a projection selects.
+fn value_part(projection: &MirProjection) -> Option<StorageProjection> {
+    match *projection.kind() {
+        MirProjectionKind::Field(MirFieldReference::Struct(field)) => Some(StorageProjection::ProductField(field)),
+        MirProjectionKind::TupleField(position) => Some(StorageProjection::TupleElement(SymbolOrdinal::new(position))),
+        _ => None,
     }
 }
 

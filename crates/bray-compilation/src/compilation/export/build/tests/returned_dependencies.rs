@@ -3706,9 +3706,20 @@ fn results_without_a_place_keep_only_borrows_within_values_of_unknown_types() {
 #[test]
 fn entries_through_stored_shared_borrows_name_the_stored_borrow() {
     for (clause, body, expected) in [
-        ("borrows(cursor.record.*)", "return &cursor.record.*.number;", None),
-        ("borrows(cursor.record.number)", "return &cursor.record.*.number;", None),
+        ("borrows(&cursor.record.*)", "return &cursor.record.*.number;", None),
+        ("borrows(&cursor.record.number)", "return &cursor.record.*.number;", None),
         ("borrows(cursor.record)", "return &cursor.record.*.number;", None),
+        // The value of these entries is behind the stored borrow and holds no borrow itself.
+        (
+            "borrows(cursor.record.*)",
+            "return &cursor.record.*.number;",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredResultBorrow),
+        ),
+        (
+            "borrows(cursor.record.number)",
+            "return &cursor.record.*.number;",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredResultBorrow),
+        ),
         (
             "borrows(cursor.record.*)",
             "return &cursor.count;",
