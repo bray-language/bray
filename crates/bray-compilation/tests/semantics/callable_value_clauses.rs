@@ -298,3 +298,19 @@ fn assert_conversion(source: &str, valid: bool) {
         assert_rejected(source, DiagnosticKind::CheckingIncompatibleExpressionType);
     }
 }
+
+#[test]
+fn the_errors_in_the_callable_types_of_a_signature_come_in_source_order() {
+    let errors = crate::support::fixtures::source_errors(
+        "module app;
+        func f(pos call: func(pos value: First)) -> func(pos value: Second) { return call; }",
+    );
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::BindingUnresolvedName, "First".to_owned()),
+            (DiagnosticKind::BindingUnresolvedName, "Second".to_owned()),
+        ]
+    );
+}
