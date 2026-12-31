@@ -28,7 +28,7 @@ pub enum AccessPathRoot<I: SemanticIds = SymbolIds> {
 /// A step of an access path in a `borrows(...)` or `writes(...)` entry, after its root.
 ///
 /// A field step selects on the target of a borrow, as in an expression.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum AccessPathStep<I: SemanticIds = SymbolIds> {
     /// A field of a struct.
     #[semantic(tag = 1)]
@@ -39,12 +39,83 @@ pub enum AccessPathStep<I: SemanticIds = SymbolIds> {
     /// `.*`, the target of a borrow, a box or a raw pointer.
     #[semantic(tag = 3)]
     Target,
-    /// `[i]`, one element of an array, a slice or a raw pointer. The step doesn't keep which one.
+    /// `[i]`, one element of an array, a slice or a raw pointer.
     #[semantic(tag = 4)]
-    Element,
-    /// `[a..b]`, a range of elements of an array, a slice or a raw pointer. The step doesn't keep which one.
+    Element(AccessPathBound<I>),
+    /// `[a..b]`, a range of elements of an array, a slice or a raw pointer. A bound that the source leaves out reaches to
+    /// that side of the elements.
     #[semantic(tag = 5)]
-    Range,
+    Range(Option<AccessPathBound<I>>, Option<AccessPathBound<I>>),
+}
+
+/// An index or a bound of a range in an access path. It has the value from the entry of a call.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum AccessPathBound<I: SemanticIds = SymbolIds> {
+    /// An integer literal.
+    #[semantic(tag = 1)]
+    Literal(u64),
+    /// The value that a path from an input names.
+    #[semantic(tag = 2)]
+    Path(Arc<AccessPath<I>>),
+}
+
+impl<I: SemanticIds> AccessPathStep<I> {
+    /// Whether this step selects everything that another one selects. An index or a bound that isn't a literal has the
+    /// same value only where the same path names it.
+    fn covers(&self, other: &Self) -> bool {
+        // A range starts at zero and ends with the elements unless it says something else.
+        let starts_before =
+            |start: &Option<AccessPathBound<I>>, other: Option<&AccessPathBound<I>>| match (start, other) {
+                (None, _) => true,
+                (Some(AccessPathBound::Literal(0)), None) => true,
+                (Some(_), None) => false,
+                (Some(start), Some(other)) => start.is_at_most(other),
+            };
+
+        match (self, other) {
+            (Self::Range(start, end), Self::Element(index)) => {
+                let is_before_end = match (index, end) {
+                    (_, None) => true,
+                    (AccessPathBound::Literal(index), Some(AccessPathBound::Literal(end))) => index < end,
+                    _ => false,
+                };
+
+                starts_before(start, Some(index)) && is_before_end
+            }
+            (Self::Range(start, end), Self::Range(other_start, other_end)) => {
+                let ends_after = match (end, other_end) {
+                    (None, _) => true,
+                    (Some(_), None) => false,
+                    (Some(end), Some(other)) => other.is_at_most(end),
+                };
+
+                starts_before(start, other_start.as_ref()) && ends_after
+            }
+            (step, other) => step == other,
+        }
+    }
+
+    /// Whether this step may select something that another one selects, for some values of the indexes and the bounds.
+    fn may_cover(&self, other: &Self) -> bool {
+        let selects_elements = |step: &Self| matches!(step, Self::Element(_) | Self::Range(..));
+
+        self == other || selects_elements(self) && selects_elements(other)
+    }
+
+    /// Whether what `other` names from the same storage may lie within what `steps` name.
+    pub fn may_lead_to(steps: &[Self], other: &[Self]) -> bool {
+        steps.len() <= other.len() && steps.iter().zip(other).all(|(step, other)| step.may_cover(other))
+    }
+}
+
+impl<I: SemanticIds> AccessPathBound<I> {
+    /// Whether the value is known not to be larger than another one.
+    fn is_at_most(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Literal(value), Self::Literal(other)) => value <= other,
+            (bound, other) => bound == other,
+        }
+    }
 }
 
 /// An entry of a `borrows(...)` or `writes(...)` clause: a root and the steps after it.
@@ -93,13 +164,57 @@ impl<I: SemanticIds> AccessPath<I> {
         &self.steps
     }
 
-    /// Whether what another entry names lies within what this one names. An element or a range covers every element or
-    /// range of the same storage, because the steps don't keep which one they select.
+    /// Returns the paths of the indexes and the bounds of the steps, without those inside them.
+    pub fn bounds(&self) -> impl Iterator<Item = &Self> {
+        self.steps
+            .iter()
+            .flat_map(|step| match step {
+                AccessPathStep::Element(index) => [Some(index), None],
+                AccessPathStep::Range(start, end) => [start.as_ref(), end.as_ref()],
+                AccessPathStep::Field(_) | AccessPathStep::TupleElement(_) | AccessPathStep::Target => [None, None],
+            })
+            .flatten()
+            .filter_map(|bound| match bound {
+                AccessPathBound::Path(path) => Some(&**path),
+                AccessPathBound::Literal(_) => None,
+            })
+    }
+
+    /// Whether what another entry of the same callable names lies within what this one names, whatever values the inputs
+    /// have.
     pub fn covers(&self, other: &Self) -> bool {
-        let covers_root = self.root == other.root
+        self.covers_root(other)
+            && self.steps.len() <= other.steps.len()
+            && self.steps.iter().zip(&*other.steps).all(|(step, other)| step.covers(other))
+    }
+
+    /// Whether what another entry of the same callable names may lie within what this one names, for some values of the
+    /// inputs.
+    pub fn may_cover(&self, other: &Self) -> bool {
+        self.covers_root(other) && AccessPathStep::may_lead_to(&self.steps, &other.steps)
+    }
+
+    /// Returns the entries of two lists that an entry of the other list covers, where a missing list names everything.
+    pub fn within_both(limit: Option<&[Self]>, entries: &[Self], covers: fn(&Self, &Self) -> bool) -> Vec<Self> {
+        let is_within = |entry: &&Self, limit: &[Self]| limit.iter().any(|allowed| covers(allowed, entry));
+        let limit_within = limit.unwrap_or_default().iter().filter(|entry| is_within(entry, entries));
+        let entries_within = entries.iter().filter(|entry| limit.is_none_or(|limit| is_within(entry, limit)));
+        let mut kept = Vec::new();
+
+        for entry in limit_within.chain(entries_within) {
+            if !kept.contains(entry) {
+                kept.push(entry.clone());
+            }
+        }
+
+        kept
+    }
+
+    fn covers_root(&self, other: &Self) -> bool {
+        let is_same = self.root == other.root
             || self.root == AccessPathRoot::EveryStatic && matches!(other.root, AccessPathRoot::Static(..));
 
-        covers_root && Self::covers_kind(self.borrow, other.borrow) && other.steps.starts_with(&self.steps)
+        is_same && Self::covers_kind(self.borrow, other.borrow)
     }
 
     /// Whether an entry of the kind `kind` covers one of the kind `other` within its path. A borrow covers the borrows
@@ -227,29 +342,31 @@ impl<I: SemanticIds> AccessClauses<I> {
         &self.isolated
     }
 
-    /// Returns the clauses that allow only what these and `other` both allow. They require what these require and promise
-    /// what either promises. The promises of `other` that these don't have come first.
+    /// Returns the clauses that a call follows when it follows these and `other`. They require what these require and
+    /// promise what either promises. The promises of `other` that these don't have come first.
+    ///
+    /// Entries for elements that may be the same ones stay, because the call can use such an element.
     pub fn narrowed_by(&self, other: &Self) -> Self {
-        let both = |left: &Option<Arc<[AccessPath<I>]>>, right: &Option<Arc<[AccessPath<I>]>>| {
-            let (Some(left), Some(right)) = (left, right) else {
-                return left.clone().or_else(|| right.clone());
-            };
+        self.combined_with(other, AccessPath::may_cover)
+    }
 
-            let within =
-                |path: &&AccessPath<I>, others: &[AccessPath<I>]| others.iter().any(|other| other.covers(path));
+    /// Returns the clauses for a body that has to stay within these and within `other`, like `narrowed_by`. An entry stays
+    /// only when the other clauses allow all that it names.
+    pub fn limited_by(&self, other: &Self) -> Self {
+        self.combined_with(other, AccessPath::covers)
+    }
 
-            Some(
-                left.iter()
-                    .filter(|path| within(path, right))
-                    .chain(right.iter().filter(|path| within(path, left) && !left.contains(path)))
-                    .cloned()
-                    .collect(),
+    fn combined_with(&self, other: &Self, covers: fn(&AccessPath<I>, &AccessPath<I>) -> bool) -> Self {
+        let both = |left: Option<&[AccessPath<I>]>, right: Option<&[AccessPath<I>]>| {
+            right.map_or_else(
+                || left.map(Arc::from),
+                |right| Some(AccessPath::within_both(left, right, covers).into()),
             )
         };
 
         Self {
-            borrows: both(&self.borrows, &other.borrows),
-            writes: both(&self.writes, &other.writes),
+            borrows: both(self.borrows(), other.borrows()),
+            writes: both(self.writes(), other.writes()),
             required: Arc::clone(&self.required),
             isolated: other
                 .isolated

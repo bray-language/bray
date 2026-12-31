@@ -5,11 +5,14 @@ use std::collections::BTreeSet;
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
 use bray_symbols::{AccessPathStep, BorrowKind, TypeData, TypeId};
+use num_bigint::BigInt;
 
 use crate::execution_guarantees::parts::overlay;
+use crate::flow::apart::Selected;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::escapes::EntryPaths;
 use crate::flow::known::find::BodyPremises;
+use crate::flow::known::promises::integer;
 use crate::flow::loans::{LoanId, LoanOrigin, Loans};
 use crate::flow::parts::typed_component;
 use crate::flow::terms::{BodyTerms, BodyValueName};
@@ -18,8 +21,11 @@ use crate::{ExecutionCondition, ExecutionConditionKind as K};
 /// A place that an input of a call names, by the storage of the body that the way to it starts from.
 pub(super) struct NamedStorage {
     pub(super) storage: MirStorageId,
-    /// The steps from the storage to the place. A part that no clause can name counts as an element.
+    /// The steps from the storage to the place. One that selects elements says in `selected` which ones, and is always a
+    /// range without bounds here. A part that no clause can name counts as elements.
     pub(super) steps: Vec<AccessPathStep>,
+    /// What each step that selects elements selects, when terms can name it.
+    pub(super) selected: Vec<Option<Selected>>,
     /// How many of the steps lead through the last reference or raw pointer. The steps after them stay in the storage there
     /// and in what it owns through boxes.
     pub(super) behind: usize,
@@ -34,7 +40,24 @@ impl NamedStorage {
     pub(super) const fn is_behind(&self) -> bool {
         self.behind > 0
     }
+
+    /// Goes on to some elements of the place.
+    pub(super) fn select(&mut self, selected: Option<Selected>) {
+        if self.steps.last() == Some(&SOME_ELEMENTS)
+            && let Some(slice) = self.selected.last_mut()
+            && let Some(range @ Selected::Range { .. }) = slice
+        {
+            // An element of a slice is an element of the whole sequence.
+            *slice = range.within(selected);
+        } else {
+            self.steps.push(SOME_ELEMENTS);
+            self.selected.push(selected);
+        }
+    }
 }
+
+/// The step to elements that `NamedStorage::selected` tells.
+pub(super) const SOME_ELEMENTS: AccessPathStep = AccessPathStep::Range(None, None);
 
 /// Decides whether storage is isolated from what a value reaches.
 ///
@@ -146,10 +169,10 @@ impl<'a, 'body> Isolations<'a, 'body> {
 
                     whole
                 }
-                K::Element(whole, _) => {
-                    let part = StorageProjection::AnyElement;
+                K::Element(whole, index) => {
+                    self.leave_reference_in(self.part_type(StorageProjection::AnyElement, whole), &mut way);
 
-                    self.step_back(part, self.part_type(part, whole), &mut way);
+                    way.leave_elements(Some(Selected::One(index.clone())));
 
                     if way.leads_on() && has_replaced_parts(whole) {
                         return None;
@@ -158,8 +181,8 @@ impl<'a, 'body> Isolations<'a, 'body> {
                     whole
                 }
                 // A slice is where the elements themselves lie, also when they are references.
-                K::Slice { sequence: whole, .. } => {
-                    way.steps.push(AccessPathStep::Element);
+                K::Slice { sequence: whole, start, end } => {
+                    way.leave_slice(&Selected::Range { start: start.clone(), end: end.clone() });
 
                     if way.leads_on() && has_replaced_parts(whole) {
                         return None;
@@ -168,6 +191,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
                     whole
                 }
                 K::Constructed(whole, _) => whole,
+                K::Updated { sequence, .. } if !way.leads_on() => sequence,
                 K::BodyValue(BodyValueName::Entry(path), _) => {
                     let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), *path);
 
@@ -217,13 +241,21 @@ impl<'a, 'body> Isolations<'a, 'body> {
             StorageProjection::TupleElement(position) => way.steps.push(AccessPathStep::TupleElement(position)),
             StorageProjection::AddressTarget => way.leave_reference(false),
             StorageProjection::OwnedTarget => way.leave_box(),
-            _ => way.steps.push(AccessPathStep::Element),
+            StorageProjection::ElementFromStart(position) => way.leave_elements(self.position(position.raw().into())),
+            _ => way.leave_elements(None),
         }
 
         // The elements that a raw pointer addresses lie behind it too.
         if part.is_raw_place() && part != StorageProjection::AddressTarget {
             way.leave_reference(false);
         }
+    }
+
+    /// Returns the selection of the element at a position.
+    pub(super) fn position(&self, position: u64) -> Option<Selected> {
+        let (_, length) = self.premises.length?;
+
+        Some(Selected::One(integer(length.ty, BigInt::from(position))))
     }
 
     /// Returns the type of a part of what a term stands for, when the body shows it.
@@ -289,7 +321,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
 }
 
 fn has_replaced_parts(value: &ExecutionCondition) -> bool {
-    !overlay(value).1.is_empty()
+    !overlay(value).1.is_empty() || matches!(value.kind(), K::Updated { .. })
 }
 
 /// Whether a part is one of many in a sequence, so that another name can stand for the same one.
@@ -311,6 +343,8 @@ const fn is_element(part: StorageProjection) -> bool {
 pub(super) struct WayBack {
     /// The steps so far, from the last one to the first one.
     steps: Vec<AccessPathStep>,
+    /// What the steps to elements select, in the same order.
+    selected: Vec<Option<Selected>>,
     /// How many of them come after the last reference or raw pointer on the way.
     within: Option<usize>,
     /// Whether one of those leads into a box.
@@ -350,18 +384,36 @@ impl WayBack {
         self.steps.push(AccessPathStep::Target);
     }
 
+    fn leave_elements(&mut self, selected: Option<Selected>) {
+        self.steps.push(SOME_ELEMENTS);
+        self.selected.push(selected);
+    }
+
+    /// Leaves a slice for the sequence that it comes from.
+    fn leave_slice(&mut self, slice: &Selected) {
+        if self.steps.last() == Some(&SOME_ELEMENTS) {
+            let selected = self.selected.last_mut().expect("each step to elements says what it selects");
+
+            *selected = slice.within(selected.take());
+        } else {
+            self.leave_elements(Some(slice.clone()));
+        }
+    }
+
     fn leave_box(&mut self) {
         self.is_owned |= self.within.is_none();
         self.steps.push(AccessPathStep::Target);
     }
 
-    fn from(mut self, storage: MirStorageId) -> NamedStorage {
+    pub(super) fn from(mut self, storage: MirStorageId) -> NamedStorage {
         self.steps.reverse();
+        self.selected.reverse();
 
         NamedStorage {
             storage,
             behind: self.within.map_or(0, |within| self.steps.len() - within),
             steps: self.steps,
+            selected: self.selected,
             is_owned: self.is_owned,
             is_shared: self.is_shared,
         }

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use bray_symbols::{
-    AccessPathRoot, CallableContractClauseKind, CallablePhaseBehaviors, CheckedConstraintKind,
+    AccessPath, AccessPathRoot, CallableContractClauseKind, CallablePhaseBehaviors, CheckedConstraintKind,
     PredicateSemanticSummary, SemanticIds, StaticSymbolId, SymbolKind,
 };
 
@@ -285,7 +285,8 @@ impl InterfaceSemantics {
                 AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) | AccessPathRoot::EveryStatic => false,
             };
 
-            if !is_valid {
+            // The inputs of a callable that the default value calls select elements, so no index says which one.
+            if !is_valid || entry.bounds().next().is_some() {
                 return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, None));
             }
         }
@@ -516,12 +517,23 @@ pub(super) fn validate_clause_roots(
             }
         };
 
-        if !is_valid {
+        if !is_valid || !entry.bounds().all(|bound| starts_from_input(bound, has_receiver, parameters)) {
             return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, subject));
         }
     }
 
     Ok(())
+}
+
+/// Whether the path of an index or a bound, and those of its own indexes, start from an input of the callable.
+fn starts_from_input(path: &AccessPath<InterfaceIds>, has_receiver: bool, parameters: usize) -> bool {
+    let is_input = match path.root() {
+        AccessPathRoot::Receiver => has_receiver,
+        AccessPathRoot::Parameter(ordinal) => ordinal.to_index().is_some_and(|ordinal| ordinal < parameters),
+        AccessPathRoot::Static(..) | AccessPathRoot::EveryStatic | AccessPathRoot::External => false,
+    };
+
+    is_input && path.borrow().is_none() && path.bounds().all(|bound| starts_from_input(bound, has_receiver, parameters))
 }
 
 /// Returns whether the arguments that an entry gives to a static are arguments for that static.

@@ -55,8 +55,8 @@ pub use constant::{
     evaluate_constant_definition_template, evaluate_constant_expression_template, evaluate_constant_intrinsic,
     evaluate_constant_layout_intrinsic, evaluate_constant_term, evaluate_generic_constraint_template,
     evaluate_static_initializer_template, fold_machine_integer_binary, fold_machine_integer_truncate,
-    fold_machine_integer_unary, resolve_callable_signature_template, resolve_generic_argument_templates,
-    resolve_trait_application_template, resolve_type_expression_template,
+    fold_machine_integer_unary, normalize_integer_literal, resolve_callable_signature_template,
+    resolve_generic_argument_templates, resolve_trait_application_template, resolve_type_expression_template,
 };
 pub use context::{
     CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,

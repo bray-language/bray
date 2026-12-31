@@ -83,8 +83,8 @@ pub struct ClauseName {
 /// An index or a bound of a range in an entry.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ClauseBound {
-    /// An integer literal.
-    Literal,
+    /// An integer literal, as the source writes it.
+    Literal(String),
     /// A path from an input whose value is the index.
     Path(ClausePath),
 }
@@ -578,7 +578,7 @@ fn clause_bound(
 
     primary
         .primary_token()
-        .is_some_and(|token| {
+        .filter(|token| {
             matches!(
                 token.kind(),
                 SyntaxKind::DecimalIntegerLiteralToken
@@ -586,7 +586,7 @@ fn clause_bound(
                     | SyntaxKind::HexadecimalIntegerLiteralToken
             )
         })
-        .then_some(ClauseBound::Literal)
+        .map(|token| ClauseBound::Literal(token.text().to_owned()))
         .ok_or(Unbound::NoForm)
 }
 

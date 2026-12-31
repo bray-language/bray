@@ -22,7 +22,7 @@ use crate::execution_guarantees::{
 use crate::flow::accesses::{for_each_planned_place, locations, source};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::promises::{
-    Breach, BrokenPromise, EndingGuard, Excuse, MissingElement, PromisedEffect, selects, selects_element,
+    Breach, BrokenPromise, ChangedPlace, EndingGuard, Excuse, MissingElement, PromisedEffect, selects, selects_element,
 };
 use crate::flow::terms::{TermsAt, calculates_exactly};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -239,10 +239,19 @@ impl<'body> BodyPremises<'body> {
                 Excuse::InWrittenParts(changed) => {
                     let places = origins.places.get_or_init(|| Isolations::new(self, None));
 
-                    if changed
-                        .iter()
-                        .all(|place| places.stays_in_written_parts(permitted, location, place))
-                        && stays_in_memory(location)
+                    let stays = |place: &ChangedPlace| {
+                        // The indices on the way to the place have the values from there.
+                        self.at_with_entry(known, place.at, &open.entry).is_none_or(|mut facts| {
+                            places.stays_in_written_parts(permitted, location, place, &mut |condition| {
+                                self.prove(&mut facts, condition)
+                            })
+                        })
+                    };
+
+                    if changed.iter().all(|change| {
+                        change.by_loans.as_ref().is_some_and(|places| places.iter().all(stays))
+                            || change.by_terms.iter().all(stays)
+                    }) && stays_in_memory(location)
                     {
                         return true;
                     }

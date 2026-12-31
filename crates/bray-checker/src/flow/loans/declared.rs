@@ -47,6 +47,8 @@ pub struct ClosedStorage {
 /// What a declaration says about its inputs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclaredInputs {
+    /// The position of the first parameter, which comes after a receiver.
+    pub first_parameter: u32,
     /// The inputs in the order of the declaration, where a receiver comes first.
     pub inputs: Box<[InputBorrows]>,
     /// For each input, what the result can depend on among the borrows already inside it.
@@ -422,7 +424,14 @@ impl<'body> BorrowRules<'body> {
     pub(in crate::flow) fn named_projections(&self) -> impl Iterator<Item = &'body MirProjection> {
         let calls = self.call_parts.iter().flat_map(|(_, parts)| parts);
 
-        self.body_parts.iter().chain(calls).flat_map(|part| &part.path)
+        self.body_parts.iter().chain(calls).flat_map(|part| {
+            let selected = part.path.selected.iter().filter_map(|step| match step {
+                PlacedStep::Part(projection) => Some(projection),
+                PlacedStep::Element { .. } | PlacedStep::Range { .. } => None,
+            });
+
+            part.path.way.iter().chain(selected)
+        })
     }
 }
 
@@ -468,5 +477,68 @@ impl BorrowRules<'static> {
     };
 }
 
-/// A part of an input whose path is the projections into the input's target, with their types in the body.
-pub type PlacedPart = InputPart<Box<[MirProjection]>>;
+/// A part of an input whose path is a way into the input's target, with the types in the body.
+pub type PlacedPart = InputPart<PlacedPath>;
+
+/// The way to a part of an input.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PlacedPath {
+    /// The projections to the part, or to the elements that hold it.
+    pub way: Box<[MirProjection]>,
+    /// The steps from the elements on, when the part lies in only some of them.
+    pub selected: Box<[PlacedStep]>,
+}
+
+impl PlacedPath {
+    /// Returns the types of what the steps lead to.
+    pub fn types(&self) -> impl Iterator<Item = TypeId> {
+        let selected = self.selected.iter().map(|step| match step {
+            PlacedStep::Element { element, .. } => *element,
+            PlacedStep::Range { elements, .. } => *elements,
+            PlacedStep::Part(projection) => projection.result_type(),
+        });
+
+        self.way.iter().map(MirProjection::result_type).chain(selected)
+    }
+}
+
+/// A step that selects some elements, or a step from there.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PlacedStep {
+    /// The element at an index of a sequence of type `sequence`.
+    Element {
+        /// The index.
+        index: ElementBound,
+        /// The type of the sequence.
+        sequence: TypeId,
+        /// The type of the element.
+        element: TypeId,
+    },
+    /// The elements between two bounds, where a missing one reaches to that side of the sequence.
+    Range {
+        /// The first element.
+        start: Option<ElementBound>,
+        /// The element after the last one.
+        end: Option<ElementBound>,
+        /// The type of a slice of the elements.
+        elements: TypeId,
+    },
+    /// A part of an element.
+    Part(MirProjection),
+}
+
+/// An index or a bound of a range that a declaration names. It has the value from the entry of a call.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ElementBound {
+    /// A literal.
+    Literal(u64),
+    /// What a part of an input holds.
+    Input {
+        /// The position of the input.
+        position: u32,
+        /// The projections into the input's target.
+        way: Box<[MirProjection]>,
+    },
+    /// A value that the check of a body has no name for.
+    Unnamed,
+}

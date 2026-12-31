@@ -254,7 +254,7 @@ impl Compilation {
         };
 
         let (call_parts, body_parts) =
-            self.placed_parts(&mir, own_inputs.as_deref(), &callee, &declared, cancellation)?;
+            self.placed_parts(&mir, key, own_inputs.as_deref(), &callee, &declared, cancellation)?;
 
         let (body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
 
@@ -265,15 +265,15 @@ impl Compilation {
             .iter()
             .flat_map(|(_, parts)| parts.iter())
             .chain(body_parts.iter())
-            .flat_map(|part| part.path.iter())
+            .flat_map(|part| part.path.types())
             .chain(
                 reached
                     .statics
                     .iter()
                     .flat_map(|(_, parts)| parts.iter())
-                    .flat_map(|part| part.place.projections()),
+                    .flat_map(|part| part.place.projections())
+                    .map(MirProjection::result_type),
             )
-            .map(MirProjection::result_type)
             .chain(isolated.iter().copied())
             .chain(viewed.values().copied());
 

@@ -220,9 +220,10 @@ impl StoreSearch<'_> {
         let input = |position: u32| types.get(usize::try_from(position).expect("a position fits")).copied();
         let mut changed = BTreeSet::new();
 
-        for part in self.compilation.part_projections(&written, input, self.cancellation)? {
+        for part in self.compilation.part_projections(&written, 0, input, self.cancellation)? {
             let ty = part
                 .path
+                .way
                 .last()
                 .map(|step| step.result_type())
                 .or_else(|| input(part.position))

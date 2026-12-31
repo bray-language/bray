@@ -375,3 +375,144 @@ fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
         assert_eq!(errors, error.into_iter().collect::<Vec<_>>(), "{declaration}");
     }
 }
+
+#[test]
+fn an_implementation_of_a_trait_of_another_package_changes_only_the_elements_that_the_trait_names() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Change { mut func change(pos items: &mut [i64; 4]) writes(self, items[0..2]); }
+        "#,
+    );
+
+    for (element, expected) in [
+        ("1", None),
+        ("2", Some(DiagnosticKind::CheckingWriteSetExceeded)),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                    module app;
+
+                    using example.package.api;
+
+                    struct Changer {{ mut count: i64; }}
+
+                    impl ChangerChange = Changer(example.package.api.Change)
+                    {{
+                        mut func change(pos items: &mut [i64; 4]) writes(self, items[{element}])
+                        {{
+                            items[{element}] = 1;
+                        }}
+                    }}
+                "#
+            ),
+        );
+
+        let errors = consumer
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, Vec::from_iter(expected), "{element}");
+    }
+}
+
+#[test]
+fn a_caller_knows_which_elements_a_function_of_another_package_changes() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            struct Item { mut count: i64; mut size: i64; }
+
+            func first(pos items: &mut [Item; 4]) writes(items[0].count) { items[0].count = 1; }
+
+            func one(pos items: &mut [Item; 4], pos index: usize) requires(index < 4) writes(items[index].count)
+            {
+                items[index].count = 1;
+            }
+
+            func some(pos items: &mut [Item], pos start: usize, pos end: usize)
+                requires(start < end, end <= items.length())
+                writes(items[start..end])
+            {
+                items[start].count = 1;
+            }
+        "#,
+    );
+
+    let errors = |writes: &str, body: &str| {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                    module app;
+
+                    using example.package.api;
+
+                    func high(pos value: i64) requires(value > 5) {{}}
+
+                    func caller(pos items: &mut [example.package.api.Item; 4], pos index: usize, pos other: usize)
+                        requires(index < 4, other < 4, index != other)
+                        requires(items[0].size > 5, items[0].count > 5, items[1].count > 5)
+                        requires(items[index].size > 5, items[index].count > 5, items[other].count > 5)
+                        {writes}
+                    {{
+                        {body}
+                    }}
+                "#
+            ),
+        );
+
+        consumer
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>()
+    };
+
+    let unproven = DiagnosticKind::CheckingRequirementNotProven;
+    let exceeded = DiagnosticKind::CheckingWriteSetExceeded;
+
+    for (writes, body, expected) in [
+        (
+            "",
+            "example.package.api.first(items); high(items[0].size); high(items[1].count);",
+            None,
+        ),
+        ("", "example.package.api.first(items); high(items[0].count);", Some(unproven)),
+        (
+            "",
+            "example.package.api.one(items, index); high(items[index].size); high(items[other].count);",
+            None,
+        ),
+        (
+            "",
+            "example.package.api.one(items, index); high(items[index].count);",
+            Some(unproven),
+        ),
+        ("writes(items[0])", "example.package.api.first(items);", None),
+        ("writes(items[1])", "example.package.api.first(items);", Some(exceeded)),
+        ("writes(items[index].count)", "example.package.api.one(items, index);", None),
+        (
+            "writes(items[index].size)",
+            "example.package.api.one(items, index);",
+            Some(exceeded),
+        ),
+        ("writes(items[other])", "example.package.api.one(items, index);", Some(exceeded)),
+        ("writes(items[1..3])", "example.package.api.some(&mut items[..], 1, 3);", None),
+        (
+            "writes(items[1..3])",
+            "example.package.api.some(&mut items[..], 1, 4);",
+            Some(exceeded),
+        ),
+    ] {
+        assert_eq!(errors(writes, body), Vec::from_iter(expected), "{writes} {body}");
+    }
+}

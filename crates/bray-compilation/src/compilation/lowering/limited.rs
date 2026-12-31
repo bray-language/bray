@@ -399,7 +399,7 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         for domain in inherited {
-            let clauses = signature.value().clauses().narrowed_by(&domain.clauses);
+            let clauses = signature.value().clauses().limited_by(&domain.clauses);
 
             // The check of the declaration's own group covers one of the trait that says the same.
             if limits

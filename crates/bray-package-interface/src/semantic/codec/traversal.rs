@@ -33,6 +33,7 @@ pub(super) fn decode_value<T: SemanticValue<Ids>>(
         limits: context.limits(),
         context,
         family: None,
+        depth: 0,
     }
     .value()
 }
@@ -144,6 +145,8 @@ struct WireValueDecoder<'a, 'bytes> {
     context: &'a mut SemanticDecodeContext,
     /// The family of the innermost value being read that names one.
     family: Option<SemanticFamily>,
+    /// How many values the value being read lies in.
+    depth: u64,
 }
 
 impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
@@ -265,11 +268,16 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     fn value<T: SemanticValue<Ids>>(&mut self) -> Result<T, InterfaceValidationError> {
         let family = self.family;
 
+        // An access path can contain another one as an index.
+        self.depth += 1;
+        self.limits.check(InterfaceLimit::SemanticTypeDepth, self.depth)?;
+
         self.family = T::FAMILY.or(family);
 
         let value = T::decode(self);
 
         self.family = family;
+        self.depth -= 1;
 
         value
     }
@@ -340,6 +348,30 @@ mod tests {
         let limits = InterfaceValidationLimits::default();
 
         decode_value(&mut WireReader::new(encoder.bytes()), &mut SemanticDecodeContext::new(limits))
+    }
+
+    #[test]
+    fn access_paths_inside_each_other_obey_the_depth_limit() {
+        use bray_symbols::{AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep};
+
+        let nested = |depth: usize| {
+            let root = AccessPathRoot::Parameter(SymbolOrdinal::new(0));
+
+            (0..depth).fold(AccessPath::<InterfaceIds>::new(root.clone(), []), |index, _| {
+                AccessPath::new(root.clone(), [AccessPathStep::Element(AccessPathBound::Path(index.into()))])
+            })
+        };
+
+        assert_eq!(decode_words(&words(&nested(10))), Ok(nested(10)));
+
+        assert_eq!(
+            decode_words::<AccessPath<InterfaceIds>>(&words(&nested(1000))),
+            Err(InterfaceValidationError::ResourceLimitExceeded {
+                limit: crate::InterfaceLimit::SemanticTypeDepth,
+                actual: 257,
+                maximum: 256,
+            })
+        );
     }
 
     /// The type family's tags, pinned for the same reason.

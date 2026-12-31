@@ -120,7 +120,9 @@ impl WriteSet {
             (
                 OutsideStorage::Listed { statics, external },
                 OutsideStorage::Listed { statics: named, external: other },
-            ) => (*external || !other) && named.iter().all(|path| statics.iter().any(|allowed| allowed.covers(path))),
+            ) => {
+                (*external || !other) && named.iter().all(|path| statics.iter().any(|allowed| allowed.may_cover(path)))
+            }
         }
     }
 
@@ -239,7 +241,7 @@ fn leads_to(steps: &[AccessPathStep], part: &[MirProjection]) -> bool {
             }
             (AccessPathStep::Target, Some(kind)) => is_target(kind),
             (
-                AccessPathStep::Element | AccessPathStep::Range,
+                AccessPathStep::Element(_) | AccessPathStep::Range(..),
                 Some(
                     MirProjectionKind::Index(_)
                     | MirProjectionKind::Slice { .. }

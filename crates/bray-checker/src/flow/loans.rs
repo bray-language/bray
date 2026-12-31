@@ -17,8 +17,9 @@ mod uses;
 
 pub use analysis::LoanAnalysis;
 pub use declared::{
-    BorrowRules, ClosedStorage, DeclaredInputs, DeclaredIsolation, DefaultBorrow, EndChanges, InputBorrows, InputPart,
-    InputPath, KeptParts, OutsideResult, PlacedPart, SharedChanges, StaticPart, StoredBorrows,
+    BorrowRules, ClosedStorage, DeclaredInputs, DeclaredIsolation, DefaultBorrow, ElementBound, EndChanges,
+    InputBorrows, InputPart, InputPath, KeptParts, OutsideResult, PlacedPart, PlacedPath, PlacedStep, SharedChanges,
+    StaticPart, StoredBorrows,
 };
 pub(super) use model::Holder;
 pub use model::{BodyLoans, Loan, LoanId, LoanOrigin};
