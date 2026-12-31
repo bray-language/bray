@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.target;
+using std.memory;
 using internal bray.runtime.bootstrap.host.product;
 
 // The watcher looks once per millisecond how the active workers get on, and lets more workers take movable tasks while
@@ -261,6 +262,35 @@ internal func claim_watcher(pos state: &mut State) -> bool
     }
 
     return claimed;
+}
+
+// Claims a watcher whatever the tasks are, because a thread that serves the sockets can start to run a task.
+trusted internal func claim_socket_watcher(pos owner: &Reference) -> bool
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+
+    return !std.memory.replace<bool>(&mut guard.get_mut().has_watcher, true);
+}
+
+// The watcher that the caller claimed could not start.
+trusted internal func abandon_watcher(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+
+    guard.get_mut().has_watcher = false;
+}
+
+trusted internal func wake_watcher(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    wake(&(trusted domain(owner)).watcher);
 }
 
 trusted internal func needs_watcher(pos owner: &Reference) -> bool

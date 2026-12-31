@@ -6,6 +6,7 @@ using internal bray.runtime.bootstrap.host.attachment;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap.readiness;
 
 // Runs tasks until the pool ends.
 trusted internal func run(
@@ -77,8 +78,8 @@ trusted internal func run(
     }
 }
 
-// Looks once per millisecond how long the turns of the workers take, and forms the workers that the scheduler wants.
-// While no worker is active, it sleeps.
+// Looks once per millisecond how long the turns of the workers take and which sockets are ready, and forms the workers
+// that the scheduler wants. While no worker is active and another thread waits for the sockets, it sleeps.
 trusted internal func watch(
     pos scope: &Scope,
     pos attachment: bray.runtime.bootstrap.host.attachment.Owner
@@ -110,8 +111,9 @@ trusted internal func watch(
             return attachment;
         }
 
-        // While all workers run long turns, no other thread notices that a deadline has expired.
+        // While all workers run long turns, no other thread notices that a deadline has expired or a socket is ready.
         trusted bray.runtime.bootstrap.execution.poll_worker_deadlines(scope);
+        bray.runtime.bootstrap.readiness.look();
 
         let next = trusted bray.runtime.bootstrap.scheduler.watch(trusted scheduler_reference(pool), rested = rested);
 
@@ -120,11 +122,25 @@ trusted internal func watch(
         trusted bray.runtime.bootstrap.scheduler.park_watcher(
             trusted scheduler_reference(pool),
             seen = seen,
-            milliseconds = next.milliseconds
+            milliseconds = watcher_sleep(next.milliseconds)
         );
 
         rested = seen == trusted bray.runtime.bootstrap.scheduler.watcher_changes(trusted scheduler_reference(pool));
     }
+}
+
+// A watcher only sleeps longer while another thread waits for the sockets.
+internal func watcher_sleep(pos milliseconds: u32) -> u32
+{
+    return if milliseconds == u32.MAX && bray.runtime.bootstrap.readiness.is_open() &&
+        !bray.runtime.bootstrap.readiness.rest()
+    {
+        yield 1;
+    }
+    else
+    {
+        yield milliseconds;
+    };
 }
 
 // A failed start leaves the tasks for the workers that remain.

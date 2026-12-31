@@ -24,25 +24,14 @@ trusted internal func task_event_creation() -> usize
         return 0;
     }
 
-    let allocated = bray.runtime.bootstrap.event.allocate_domain();
+    return trusted bray.runtime.bootstrap.event.create((trusted domain(bound_execution(&selected))).identity);
+}
 
-    if allocated matches none
-    {
-        return 0;
-    }
-
-    let owner = trusted bray.runtime.bootstrap.event.take_optional_reference(allocated);
-
-    let identity = trusted bray.runtime.bootstrap.event.publish(
-        &owner,
-        runtime = (trusted domain(bound_execution(&selected))).identity
-    );
-
-    // The directory retains the event name. The call's independent storage
-    // owner ends here, including when directory publication rejects it.
-    trusted bray.runtime.bootstrap.event.release_event(owner);
-
-    return identity;
+@abi(c)
+trusted internal func task_event_reset(pos identity: usize) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    return trusted bray.runtime.bootstrap.event.reset(identity);
 }
 
 @abi(c)

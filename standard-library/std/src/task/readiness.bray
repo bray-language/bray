@@ -1,0 +1,51 @@
+trusted module std.task;
+
+using std.memory;
+
+/// Tells the tasks of a socket when it is ready for reading or writing. The socket doesn't block and stays open until
+/// this ends.
+internal struct SocketReadiness
+{
+    registration: usize;
+    readable: usize;
+    writable: usize;
+
+    trusted destruct()
+    {
+        let status: u32 = withdraw_task_readiness(self.registration);
+
+        assert(status == 0, "a socket could not be withdrawn");
+    }
+}
+
+/// Starts to watch a socket. The error is the code of the operating system.
+trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness, u32>
+{
+    let mut names: [usize; 3] = [0; 3];
+    let code: u32 = start_task_readiness(handle, std.memory.address_of_mut<usize>(&mut names[0]));
+
+    if code != 0
+    {
+        return Error(code);
+    }
+
+    return Ok(
+        {
+            registration = names[0],
+            readable = names[1],
+            writable = names[2],
+        }
+    );
+}
+
+/// Suspends after a try that the system refused for now, until the next one can succeed. `event` is the one for the
+/// direction of the try.
+// The reset comes before the next try. A change after it signals the event again, and that try sees every earlier one.
+trusted internal async func wait_for_socket(pos event: usize)
+{
+    wait_for_task_event(event);
+
+    let status: u32 = reset_task_event(event);
+
+    assert(status == 0, "the event of a socket could not be reset");
+}

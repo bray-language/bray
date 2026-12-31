@@ -274,6 +274,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [SignalTaskEvent, EstablishVisibility]
             }
+            TaskEventReset {
+                "Make one signaled task event usable for another signal.", "task_event_reset",
+                native: (TASK_EVENT_RESET_SYMBOL = "bray_runtime_task_event_reset", [Usize] -> U32),
+                service: Execution,
+                call_hook: (TaskEventReset),
+                compiler: Bray [Usize] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_reset"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: []
+            }
             TaskEventDestruction {
                 "Release one runtime-owned task event.", "task_event_destruction",
                 native: (TASK_EVENT_DESTRUCTION_SYMBOL = "bray_runtime_task_event_destruction", [Usize] -> U32),
@@ -303,6 +313,26 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_deadline_withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
+            }
+            TaskReadinessRegistration {
+                "Signal two task events whenever a socket becomes ready for reading or writing.", "task_readiness_registration",
+                native: (TASK_READINESS_REGISTRATION_SYMBOL = "bray_runtime_task_readiness_registration", [Usize, Pointer] -> U32),
+                service: Execution,
+                call_hook: (TaskReadinessRegistration),
+                compiler: Bray [Usize, Pointer] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_readiness_registration"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [CreateTaskEvent, SignalTaskEvent, EstablishVisibility]
+            }
+            TaskReadinessWithdrawal {
+                "Stop signaling the readiness of a socket and release its task events.", "task_readiness_withdrawal",
+                native: (TASK_READINESS_WITHDRAWAL_SYMBOL = "bray_runtime_task_readiness_withdrawal", [Usize] -> U32),
+                service: Execution,
+                call_hook: (TaskReadinessWithdrawal),
+                compiler: Bray [Usize] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_readiness_withdrawal"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [ReleaseTaskEvent]
             }
             ThreadAttachmentIdentity {
                 "Read the identity of the current exact Bray thread attachment.", "thread_attachment_identity",

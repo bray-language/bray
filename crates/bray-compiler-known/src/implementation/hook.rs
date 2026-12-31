@@ -242,12 +242,18 @@ define_catalog_enum! {
         TaskEventCreation => "TaskEventCreation",
         /// Signals one runtime-owned task event.
         TaskEventSignal => "TaskEventSignal",
+        /// Makes one signaled task event usable for another signal.
+        TaskEventReset => "TaskEventReset",
         /// Releases one runtime-owned task event.
         TaskEventDestruction => "TaskEventDestruction",
         /// Signals one runtime-owned task event when a deadline passes.
         TaskEventDeadlineRegistration => "TaskEventDeadlineRegistration",
         /// Withdraws the pending deadline of a task event.
         TaskEventDeadlineWithdrawal => "TaskEventDeadlineWithdrawal",
+        /// Signals two task events whenever a socket becomes ready.
+        TaskReadinessRegistration => "TaskReadinessRegistration",
+        /// Stops signaling the readiness of a socket.
+        TaskReadinessWithdrawal => "TaskReadinessWithdrawal",
         /// Suspends the current task until a runtime task event is signaled.
         TaskEventWait => "TaskEventWait",
         /// Cooperatively yields the current task.

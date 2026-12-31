@@ -1,0 +1,121 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using std.memory;
+using std.memory.function;
+using internal bray.runtime.bootstrap.domain;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.pool;
+
+trusted internal func place() -> &Place
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
+    executes(total)
+    uses(raw_memory, unchecked_alias)
+{
+    return &(trusted &bray.runtime.bootstrap.host.synchronization_pointer().*).readiness;
+}
+
+// Whether the process has watched a socket.
+internal func is_open() -> bool
+{
+    return core.atomic.load<usize, 1>(&(place()).drive) != 0;
+}
+
+// Sleeps in the place while `changes` is `seen`. Returns false when the thread has to sleep elsewhere.
+internal func wait(pos changes: &core.atomic.Atomic<u32>, seen: u32, milliseconds: u32) -> bool
+{
+    return drive(std.memory.address_of<core.atomic.Atomic<u32>>(changes), seen = seen, milliseconds = milliseconds);
+}
+
+// Signals the sockets that are ready, unless another thread uses the place.
+internal func look()
+{
+    _ = drive(core.memory.null<core.atomic.Atomic<u32>>(), seen = 0, milliseconds = 0);
+}
+
+trusted internal func drive(pos changes: DataPointer<core.atomic.Atomic<u32>>, seen: u32, milliseconds: u32) -> bool
+    uses(foreign_call, intrinsic, layout_reinterpret)
+{
+    let address = core.atomic.load<usize, 1>(&(place()).drive);
+
+    if address == 0
+    {
+        return false;
+    }
+
+    let callback = trusted std.memory.function.from_data<Drive>(
+        trusted core.target.from_exposed_address<u8>(address = address)
+    );
+
+    // Only the published address of a `Drive` gets here, and only from a thread of the native host.
+    let published = trusted lambda(pos callback: FunctionPointer<Drive>)
+        ensures(
+            trusted core.memory.callable_address_valid<Drive>(pointer = callback),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        )
+        executes(pure, total) {};
+
+    published(callback);
+
+    let operation = trusted std.memory.callable_from_pointer<Drive>(callback);
+
+    return trusted operation(changes, seen, milliseconds);
+}
+
+// Whether a watcher may sleep until something wakes it. It announces that before it checks for the thread that waits,
+// and that thread gives up the place before it checks for the announcement. So one of the two sees the other.
+internal func rest() -> bool
+{
+    let value = place();
+
+    core.atomic.store<u32, 4>(&value.rests, 1);
+
+    return core.atomic.load<u32, 4>(&value.use) == WAITING;
+}
+
+// Ends the wait of the thread in the place.
+internal func interrupt_wait()
+{
+    interrupt_queue(core.atomic.load<usize, 1>(&(place()).interrupt));
+}
+
+// Closes the queue once no socket is watched. The host shuts down, so no thread uses the place.
+trusted internal func retire()
+{
+    let value = place();
+
+    let records: std.memory.RawBuffer<Record>? =
+    {
+        let lease = bray.runtime.bootstrap.host.host_access();
+
+        if !lease.active
+        {
+            return;
+        }
+
+        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+        let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+        if host.watched_sockets != 0
+        {
+            return;
+        }
+
+        host.empty_record = 0;
+
+        yield std.memory.take<std.memory.RawBuffer<Record>>(&mut host.records);
+    };
+
+    _ = records;
+
+    if core.atomic.exchange<usize, 3>(&value.drive, 0) != 0
+    {
+        close_queue(
+            core.atomic.exchange<usize, 0>(&value.queue, 0),
+            interrupt = core.atomic.exchange<usize, 0>(&value.interrupt, 0)
+        );
+    }
+}

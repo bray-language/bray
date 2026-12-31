@@ -84,10 +84,16 @@ extern internal func create_task_event() -> usize;
 
 extern internal func signal_task_event(pos event: usize) -> u32;
 
+extern internal func reset_task_event(pos event: usize) -> u32;
+
 extern internal func destroy_task_event(pos event: usize) -> u32;
 
 extern internal func start_task_event_deadline(pos event: usize, deadline: u64) -> u64;
 
 extern internal func withdraw_task_event_deadline(pos deadline: u64) -> u32;
+
+extern internal func start_task_readiness(pos handle: usize, pos names: DataPointer<usize>) -> u32;
+
+extern internal func withdraw_task_readiness(pos registration: usize) -> u32;
 
 extern internal func wait_for_task_event(pos event: usize);

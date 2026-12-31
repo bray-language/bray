@@ -1,0 +1,208 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using std.memory;
+using internal std.memory;
+using internal bray.runtime.bootstrap.event;
+using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap.scheduler;
+
+@abi(c)
+trusted internal func drive_place(
+    pos changes: DataPointer<core.atomic.Atomic<u32>>,
+    pos seen: u32,
+    pos milliseconds: u32
+) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let value = place();
+    let waits = !std.memory.is_null<core.atomic.Atomic<u32>>(changes);
+
+    let use = if waits
+    {
+        yield WAITING;
+    }
+    else
+    {
+        yield LOOKING;
+    };
+
+    if !claim(&value.use, use = use)
+    {
+        return false;
+    }
+
+    let queue = core.atomic.load<usize, 1>(&value.queue);
+    let mut notices: [Notice; BATCH] = [no_notice(); BATCH];
+
+    let count = if waits
+    {
+        yield wait_announced(
+            queue,
+            changes = borrow_changes(&changes),
+            seen = seen,
+            milliseconds = milliseconds,
+            notices = &mut notices[..]
+        );
+    }
+    else
+    {
+        yield take_notices(queue, milliseconds = 0, notices = &mut notices[..]);
+    };
+
+    core.atomic.store<u32, 4>(&value.use, FREE);
+
+    deliver(&notices[..count]);
+
+    if waits && core.atomic.exchange<u32, 4>(&value.rests, 0) != 0
+    {
+        bray.runtime.bootstrap.execution.wake_watchers();
+    }
+
+    return true;
+}
+
+// A look is over in less than a microsecond, so a thread that wants to wait tries again after one. Without that it would
+// sleep elsewhere, and a watcher would have to look every millisecond in the meantime.
+trusted internal func claim(pos current: &core.atomic.Atomic<u32>, use: u32) -> bool
+    uses(intrinsic)
+{
+    for _ in 0..CLAIM_TRIES
+    {
+        let (observed, claimed) = core.atomic.compare_exchange<u32, 4, 0>(current, expected = FREE, desired = use);
+
+        if claimed
+        {
+            return true;
+        }
+
+        if use == LOOKING || observed == WAITING
+        {
+            return false;
+        }
+
+        trusted core.target.spin_loop_hint();
+    }
+
+    return false;
+}
+
+// Announces that this thread waits in the place, so the next change interrupts it. The announcement ends before
+// anything else happens, because the thread itself reports changes afterwards.
+internal func wait_announced(
+    pos queue: usize,
+    changes: &core.atomic.Atomic<u32>,
+    seen: u32,
+    milliseconds: u32,
+    notices: &mut [Notice]
+) -> usize
+{
+    if !bray.runtime.bootstrap.scheduler.announce_place(changes, seen = seen)
+    {
+        return 0;
+    }
+
+    let count = take_notices(queue, milliseconds = milliseconds, notices = notices);
+
+    bray.runtime.bootstrap.scheduler.withdraw_place(changes);
+
+    return count;
+}
+
+trusted internal func borrow_changes(
+    pos pointer: &DataPointer<core.atomic.Atomic<u32>>
+) -> &core.atomic.Atomic<u32>
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    // The caller of `wait` lends the number for the whole call.
+    let lent = trusted lambda(pos pointer: DataPointer<core.atomic.Atomic<u32>>)
+        ensures(
+            trusted core.memory.valid_read<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<core.atomic.Atomic<u32>>(pointer = pointer),
+            trusted core.memory.initialized_as<core.atomic.Atomic<u32>>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<core.atomic.Atomic<u32>>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    lent(pointer.*);
+
+    return trusted &pointer.*.*;
+}
+
+// The names of the events are looked up first, because a signal takes the same lock again.
+trusted internal func deliver(pos notices: &[Notice])
+    uses(raw_memory)
+{
+    if notices.length() == 0
+    {
+        return;
+    }
+
+    let mut events: [(usize, usize); BATCH] = [(0, 0); BATCH];
+
+    {
+        let lease = bray.runtime.bootstrap.host.host_access();
+
+        if !lease.active
+        {
+            return;
+        }
+
+        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+        let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+        if let ?mut buffer = host.records
+        {
+            let rows = trusted std.memory.initialized_slice_mut<Record>(&mut buffer);
+
+            for index in 0..notices.length()
+            {
+                let notice = notices[index];
+
+                if let ?position = record_position(&rows.*, registration = notice.registration)
+                {
+                    let record = &rows[position - 1];
+
+                    events[index] = (
+                        if notice.readable { yield record.readable; } else { yield 0; },
+                        if notice.writable { yield record.writable; } else { yield 0; }
+                    );
+                }
+            }
+        }
+    }
+
+    // Only threads of the native host drive the place.
+    let entered = trusted lambda()
+        ensures(trusted bray.runtime.bootstrap.host.product.native_host())
+        executes(pure, total) {};
+
+    entered();
+
+    for index in 0..notices.length()
+    {
+        let (readable, writable) = events[index];
+
+        // The socket can have ended in the meantime. Its names are then unknown, and the signal has no effect.
+        if readable != 0
+        {
+            _ = trusted bray.runtime.bootstrap.event.signal(readable);
+        }
+
+        if writable != 0
+        {
+            _ = trusted bray.runtime.bootstrap.event.signal(writable);
+        }
+    }
+}

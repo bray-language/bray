@@ -242,6 +242,12 @@ trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usi
     return trusted std.os.linux.write(descriptor, source = source, length = length);
 }
 
+trusted func set_non_blocking(pos descriptor: i32) -> i32
+    uses(foreign_call)
+{
+    return trusted std.os.linux.fcntl(descriptor, std.os.linux.F_SETFL, std.os.linux.O_NONBLOCK);
+}
+
 trusted func socket_pair() -> (i32, [i32; 2])
     uses(foreign_call)
 {

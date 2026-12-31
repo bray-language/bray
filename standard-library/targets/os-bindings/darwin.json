@@ -180,6 +180,12 @@
           "native": "_SC_NPROCESSORS_ONLN",
           "type": "i32",
           "value": 58
+        },
+        {
+          "name": "O_NONBLOCK",
+          "native": "O_NONBLOCK",
+          "type": "i32",
+          "value": 4
         }
       ],
       "functions": [

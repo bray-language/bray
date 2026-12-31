@@ -25,7 +25,7 @@ internal struct Domain
     state: core.memory.Guarded<Uninit<State>>;
 }
 
-// A signal closes the event for good and wakes every waiter.
+// A signal closes the event and wakes every waiter. Later waits end at once until a reset opens the event again.
 @layout(c)
 internal struct State
 {

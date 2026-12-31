@@ -1,0 +1,83 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using internal bray.runtime.bootstrap.pool;
+
+// The system tells one place of the process which sockets are ready. Whoever looks there claims it first, so nobody
+// takes a notice that is meant for the thread that waits.
+internal struct Place
+{
+    // The address of the `Drive` once a socket is watched. Programs without one don't link what it needs.
+    drive: core.atomic.Atomic<usize>;
+    // The queue of the system and what interrupts a wait for it. Both stay open until the host shuts down.
+    queue: core.atomic.Atomic<usize>;
+    interrupt: core.atomic.Atomic<usize>;
+    // `FREE`, `LOOKING` or `WAITING`.
+    use: core.atomic.Atomic<u32>;
+    // A watcher sleeps because a thread waits in the place. That thread wakes it when it leaves.
+    rests: core.atomic.Atomic<u32>;
+}
+
+internal const FREE: u32 = 0;
+
+internal const LOOKING: u32 = 1;
+
+internal const WAITING: u32 = 2;
+
+internal const func empty_place() -> Place
+{
+    return
+    {
+        drive = core.atomic.initialize<usize>(0),
+        queue = core.atomic.initialize<usize>(0),
+        interrupt = core.atomic.initialize<usize>(0),
+        use = core.atomic.initialize<u32>(FREE),
+        rests = core.atomic.initialize<u32>(0)
+    };
+}
+
+// Waits until a socket is ready, `changes` differs from `seen` or the time is over. Without `changes`, only looks which
+// sockets are ready. Returns false when another thread uses the place.
+internal callable Drive =
+    @abi(c)
+    trusted func(pos changes: DataPointer<core.atomic.Atomic<u32>>, pos seen: u32, pos milliseconds: u32) -> bool
+        requires(trusted bray.runtime.bootstrap.pool.protocol_access());
+
+// A socket that the place watches. Its registration holds the number of the record and its generation, like the name of
+// an event, so a late notice reaches no later socket.
+internal struct Record
+{
+    mut generation: u32;
+    mut live: bool;
+    mut handle: usize;
+    mut readable: usize;
+    mut writable: usize;
+    // The position of the next empty record, counted from one, or zero.
+    mut next: usize;
+}
+
+// A socket for which the system has a notice.
+@parts(Copyable)
+internal struct Notice
+{
+    registration: usize;
+    readable: bool;
+    writable: bool;
+}
+
+internal const func no_notice() -> Notice
+{
+    return
+    {
+        registration = 0,
+        readable = false,
+        writable = false
+    };
+}
+
+// How many notices a thread takes at once.
+internal const BATCH: usize = 64;
+
+// How often a thread tries to enter the place while another one looks.
+internal const CLAIM_TRIES: usize = 512;

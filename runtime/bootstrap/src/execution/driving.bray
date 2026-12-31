@@ -280,11 +280,15 @@ trusted internal func park_waiter(pos selected: &Current, pos owner: &Reference,
         selected.status == 0,
         trusted view_owned(owner = &selected.acquisition),
         trusted retained(owner = owner),
-        trusted bray.runtime.bootstrap.entry.native_entry()
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted view_owned(owner = &selected.acquisition), trusted retained(owner = owner))
 {
     let milliseconds = trusted deadline_wait(owner, maximum = 1000);
+
+    trusted prepare_socket_wait(owner);
 
     trusted bray.runtime.bootstrap.scheduler.park_reference(
         trusted scheduler_reference(owner),

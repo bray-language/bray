@@ -4,6 +4,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 using core.atomic;
 using core.target;
 using internal std.atomic;
+using internal bray.runtime.bootstrap.readiness;
 
 // How often an idle thread looks for a change before it sleeps. Together they take about as long as it takes to put a
 // thread to sleep and to wake it, so a short wait saves that time and a long one at most doubles it.
@@ -12,7 +13,12 @@ const SPINS: usize = 512;
 // The part of a number of changes that says that a thread sleeps, or is about to, until the next change.
 const SLEEPING: u32 = 1;
 
-const ONE_CHANGE: u32 = 2;
+// Says the same of the thread that waits for sockets, which sleeps elsewhere.
+const WAITS_FOR_SOCKETS: u32 = 2;
+
+const SLEEPERS: u32 = SLEEPING | WAITS_FOR_SOCKETS;
+
+const ONE_CHANGE: u32 = 4;
 
 // Which idle threads can act on a change.
 @parts(Copyable)
@@ -60,7 +66,7 @@ trusted internal func changes(pos owner: &Reference, lanes: u32) -> u32
 
 internal func seen_changes(pos threads: &Idle) -> u32
 {
-    return core.atomic.load<u32, 1>(&threads.changes) & ~SLEEPING;
+    return core.atomic.load<u32, 1>(&threads.changes) & ~SLEEPERS;
 }
 
 // Waits until the number of changes differs from `seen`, or for `milliseconds` at most.
@@ -81,7 +87,7 @@ trusted internal func park(pos threads: &Idle, seen: u32, spins: usize, millisec
 {
     for _ in 0..spins
     {
-        if core.atomic.load<u32, 0>(&threads.changes) & ~SLEEPING != seen
+        if seen_changes(threads) != seen
         {
             return;
         }
@@ -89,22 +95,60 @@ trusted internal func park(pos threads: &Idle, seen: u32, spins: usize, millisec
         trusted core.target.spin_loop_hint();
     }
 
-    // The announcement only succeeds while the number is the same. A change after it therefore finds it and wakes the
-    // thread, and the notification of an earlier change can't take it back.
-    let (observed, announced) = core.atomic.compare_exchange<u32, 0, 0>(
-        &threads.changes,
-        expected = seen,
-        desired = seen | SLEEPING
-    );
+    // A thread that looks for work also serves the sockets, unless another one does.
+    if spins != 0 && bray.runtime.bootstrap.readiness.wait(&threads.changes, seen = seen, milliseconds = milliseconds)
+    {
+        return;
+    }
 
-    if announced || observed == seen | SLEEPING
+    if let ?announced = announce_sleeper(&threads.changes, seen = seen, sleeper = SLEEPING)
     {
         internal std.atomic.platform_wait_word_for(
             &threads.changes,
-            expected = seen | SLEEPING,
+            expected = announced,
             timeout_milliseconds = milliseconds
         );
     }
+}
+
+// The announcement only succeeds while the number of changes is `seen`. A change after it therefore finds it and wakes
+// the thread, and the notification of an earlier change can't take it back. Returns what the word then holds.
+internal func announce_sleeper(pos changes: &core.atomic.Atomic<u32>, seen: u32, sleeper: u32) -> u32?
+{
+    let mut expected = seen;
+
+    loop
+    {
+        let desired = expected | sleeper;
+
+        let (observed, announced) = core.atomic.compare_exchange<u32, 0, 0>(
+            changes,
+            expected = expected,
+            desired = desired
+        );
+
+        if announced
+        {
+            return desired;
+        }
+
+        if observed & ~SLEEPERS != seen
+        {
+            return none;
+        }
+
+        expected = observed;
+    }
+}
+
+internal func announce_place(pos changes: &core.atomic.Atomic<u32>, seen: u32) -> bool
+{
+    return announce_sleeper(changes, seen = seen, sleeper = WAITS_FOR_SOCKETS) matches ?_;
+}
+
+internal func withdraw_place(pos changes: &core.atomic.Atomic<u32>)
+{
+    _ = core.atomic.fetch_and<u32, 0>(changes, ~WAITS_FOR_SOCKETS);
 }
 
 // Reports a change to the threads that can act on it. The caller has made it visible and released the lock.
@@ -138,11 +182,19 @@ internal func wake(pos threads: &Idle)
     let previous = core.atomic.fetch_add<u32, 2>(&threads.changes, ONE_CHANGE);
 
     // The first change wakes every sleeping thread, so the next ones make no system call.
-    if previous & SLEEPING != 0
+    if previous & SLEEPERS != 0
     {
-        _ = core.atomic.fetch_and<u32, 0>(&threads.changes, ~SLEEPING);
+        _ = core.atomic.fetch_and<u32, 0>(&threads.changes, ~SLEEPERS);
 
-        core.atomic.notify_all<u32>(&threads.changes);
+        if previous & SLEEPING != 0
+        {
+            core.atomic.notify_all<u32>(&threads.changes);
+        }
+
+        if previous & WAITS_FOR_SOCKETS != 0
+        {
+            bray.runtime.bootstrap.readiness.interrupt_wait();
+        }
     }
 }
 

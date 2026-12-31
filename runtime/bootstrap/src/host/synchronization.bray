@@ -6,6 +6,7 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal std.memory;
+using internal bray.runtime.bootstrap.readiness;
 
 internal struct Synchronization
 {
@@ -28,6 +29,9 @@ internal struct Synchronization
 
     // Changes when a closing product loses its last pending reservation or worker, and when its cleanup ends.
     progress: core.atomic.Atomic<u32>;
+
+    // Where the system tells which sockets are ready.
+    readiness: bray.runtime.bootstrap.readiness.Place;
 }
 
 // Protected storage prevents safe field projection from exposing the host lock.
@@ -45,7 +49,8 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.s
         cleanup_waits = core.atomic.initialize<usize>(0),
         cleanup_level = core.atomic.initialize<usize>(0),
         cleanup_retirement = core.atomic.initialize<usize>(0),
-        progress = core.atomic.initialize<u32>(0)
+        progress = core.atomic.initialize<u32>(0),
+        readiness = bray.runtime.bootstrap.readiness.empty_place()
     }
 );
 
