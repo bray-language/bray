@@ -129,6 +129,13 @@ mod tests {
     use super::{ToolchainKey, ToolchainSignatureError, ToolchainSigningKey, signature_path};
 
     #[test]
+    fn a_compiler_built_from_source_requires_no_signature() {
+        // The standard library and the runtime of a checkout have no signatures.
+        assert_eq!(ToolchainKey::required(false), None);
+        assert_eq!(ToolchainKey::required(true), None);
+    }
+
+    #[test]
     fn a_signature_accepts_only_the_signed_contents_and_its_own_key() {
         let directory = bray_testing::temporary_directory();
         let path = directory.path().join("manifest.json");
