@@ -178,18 +178,29 @@ trusted internal func retain_registration_driver(
 
 internal func place(pos state: &mut State, pos index: usize, lane: Lane)
 {
-    let row = entry(state, index);
-    let was_movable = row.lane.placement == 0;
+    let left = std.memory.replace<Lane>(&mut entry(state, index).lane, lane);
 
-    row.lane = lane;
+    discount_task(state, left);
+    count_task(state, lane);
+}
 
-    if was_movable && lane.placement != 0
+internal func count_task(pos state: &mut State, pos lane: Lane)
+{
+    match lane.placement
     {
-        state.movable -= 1;
+        case 0 { state.movable += 1; }
+        case 1 | 2 { state.bound += 1; }
+        case _ {}
     }
-    else if !was_movable && lane.placement == 0
+}
+
+internal func discount_task(pos state: &mut State, pos lane: Lane)
+{
+    match lane.placement
     {
-        state.movable += 1;
+        case 0 { state.movable -= 1; }
+        case 1 | 2 { state.bound -= 1; }
+        case _ {}
     }
 }
 

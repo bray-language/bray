@@ -20,7 +20,8 @@ trusted internal func take(
 )
     requires(
         trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
-        trusted destination(pointer = pointer, outcome = outcome)
+        trusted destination(pointer = pointer, outcome = outcome),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
         trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
@@ -50,14 +51,12 @@ trusted internal func take(
         trusted core.target.abort();
     }
 
-    let result: bray.runtime.bootstrap.ReportOutcome =
-    {
-        state = header.incoming.kind - 1,
-        payload = header.incoming.payload,
-        report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut header.incoming),
-    };
+    let incoming = std.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
+        &mut header.incoming,
+        bray.runtime.bootstrap.activation.no_outcome()
+    );
 
-    header.incoming = bray.runtime.bootstrap.activation.empty_progress();
+    let result = trusted bray.runtime.bootstrap.activation.execution.reported(incoming);
 
     let retained = trusted lambda(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
         ensures(

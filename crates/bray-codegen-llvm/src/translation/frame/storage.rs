@@ -89,31 +89,18 @@ pub(super) fn claim<'context>(
 
     // The same bundle admits frame bytes and one primary report before capture
     // transfer. Keep the claimed record with its inactive owner through dispatch.
-    let outgoing_field = crate::native::activation::HEADER_OUTGOING_FIELD;
-
-    let outgoing = builder
-        .build_struct_gep(header_type, storage, outgoing_field, "frame.outgoing")
+    let destination = builder
+        .build_struct_gep(
+            header_type,
+            storage,
+            crate::native::activation::HEADER_RECORD_FIELD,
+            "frame.report.record",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
-    let records_type = header_type
-        .get_field_type_at_index(outgoing_field)
-        .expect("activation header owns its outgoing records")
-        .into_struct_type();
-
-    for (field, value) in [record, record, record.get_type().const_int(1, false)].into_iter().enumerate() {
-        let destination = builder
-            .build_struct_gep(
-                records_type,
-                outgoing,
-                u32::try_from(field).expect("report records have three fields"),
-                "frame.outgoing.field",
-            )
-            .map_err(CodegenFailure::backend_library)?;
-
-        builder
-            .build_store(destination, value)
-            .map_err(CodegenFailure::backend_library)?;
-    }
+    builder
+        .build_store(destination, record)
+        .map_err(CodegenFailure::backend_library)?;
 
     Ok(storage)
 }

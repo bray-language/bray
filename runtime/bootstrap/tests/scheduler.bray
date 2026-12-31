@@ -616,6 +616,47 @@ trusted func the_second_movable_task_needs_a_watcher()
 }
 
 @test
+trusted func a_movable_task_beside_one_that_a_worker_must_run_needs_a_watcher()
+{
+    let owner = scheduler_on(processors = 2);
+
+    _ = trusted start_in(
+        &owner,
+        1,
+        0,
+        {
+            placement = 2,
+            thread = 11
+        }
+    );
+
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted started_unwatched(&owner, 2));
+    assert(trusted worked_task(&owner, 12, false) == 0);
+    assert(trusted wanted_workers(&owner, true) == 2);
+    assert(trusted worked_task(&owner, 12, false) == 2);
+}
+
+// The workers never run a task of the main thread.
+@test
+trusted func a_movable_task_beside_one_of_the_main_thread_needs_no_watcher()
+{
+    let owner = scheduler_on(processors = 2);
+
+    _ = trusted start_in(
+        &owner,
+        1,
+        0,
+        {
+            placement = 3,
+            thread = THREAD
+        }
+    );
+
+    assert(!trusted started_unwatched(&owner, 2));
+}
+
+@test
 trusted func admission_grows_past_the_first_storage()
 {
     let owner = scheduler();

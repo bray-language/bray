@@ -99,7 +99,7 @@ trusted internal func complete(pos owner: &mut Control, outcome: Phase)
     owner.phase = outcome;
 }
 
-trusted internal func observe(pos owner: &mut Control) -> bray.runtime.bootstrap.ReportOutcome
+trusted internal func observe(pos owner: &mut Control) -> bray.runtime.bootstrap.activation.Outcome
     requires(owner.phase matches Phase.Completed(_) | Phase.Terminal(_))
     uses(intrinsic)
 {
@@ -111,9 +111,10 @@ trusted internal func observe(pos owner: &mut Control) -> bray.runtime.bootstrap
         {
             yield
             {
-                state = bray.runtime.bootstrap.RUN_COMPLETED,
+                kind = 1,
+                state = 0,
                 payload = value,
-                report = bray.runtime.bootstrap.empty_panic_report()
+                report = bray.runtime.bootstrap.empty_records()
             };
         }
         case Phase.Terminal(outcome) { yield outcome; }

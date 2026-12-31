@@ -22,7 +22,7 @@ internal union Phase
     // The task has a value, at this address in its frame.
     Completed(pos value: usize);
     // The task has another outcome than a value.
-    Terminal(pos outcome: bray.runtime.bootstrap.ReportOutcome);
+    Terminal(pos outcome: bray.runtime.bootstrap.activation.Outcome);
     Resolved;
 }
 
@@ -40,10 +40,9 @@ internal struct Control
     mut root: usize;
     mut execution: bray.runtime.bootstrap.activation.requirements.Execution;
     mut failure: bray.runtime.bootstrap.worker.Failure;
-    mut failure_records: bray.runtime.bootstrap.ReportRecords;
 }
 
-internal func prepare(pos records: bray.runtime.bootstrap.ReportRecords) -> Control
+internal func prepare() -> Control
 {
     return
     {
@@ -64,7 +63,6 @@ internal func prepare(pos records: bray.runtime.bootstrap.ReportRecords) -> Cont
             },
             origin = 0
         },
-        failure = bray.runtime.bootstrap.worker.no_failure(),
-        failure_records = records
+        failure = bray.runtime.bootstrap.worker.no_failure()
     };
 }

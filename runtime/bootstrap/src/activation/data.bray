@@ -33,6 +33,17 @@ internal struct Progress
     mut report: bray.runtime.bootstrap.PanicReportData;
 }
 
+// How a frame ended, or how one that it waited for did. A panic keeps its report in a record of the pool, so that the
+// outcome stays small.
+@layout(c)
+internal struct Outcome
+{
+    mut kind: u32;
+    mut state: u32;
+    mut payload: usize;
+    mut report: bray.runtime.bootstrap.ReportRecords;
+}
+
 // Why one step of a run ended. A report never leaves the frames with it, so it stays small.
 @parts(Copyable)
 internal struct Step
@@ -60,11 +71,12 @@ internal struct Header
     mut retained_affinity: u32;
     mut retained_lanes: u32;
     mut broadcasted: u32;
-    // The outcome of the frame. It has a report only for a panic.
-    mut progress: Progress;
-    mut outgoing: bray.runtime.bootstrap.ReportRecords;
+    mut outcome: Outcome;
+    // The record for a panic of the frame, or zero once a panic uses it.
+    mut record: usize;
     mut destination: usize;
-    mut incoming: Progress;
+    // How the last child ended, until the frame takes it.
+    mut incoming: Outcome;
     mut disposition: u32;
 }
 
@@ -79,7 +91,7 @@ internal const TERMINAL: u32 = 3;
 internal const COMMITTED: u32 = 4;
 
 // Lifecycle resolution has suspended. Resume its checked continuation without
-// replacing the source outcome retained in progress.
+// replacing the outcome of the source.
 internal const RESOLVING: u32 = 5;
 
 internal func empty_progress() -> Progress
@@ -92,5 +104,29 @@ internal func empty_progress() -> Progress
         state = 0,
         payload = 0,
         report = bray.runtime.bootstrap.empty_panic_report()
+    };
+}
+
+internal func no_outcome() -> Outcome
+    executes(pure, total)
+{
+    return
+    {
+        kind = 0,
+        state = 0,
+        payload = 0,
+        report = bray.runtime.bootstrap.empty_records()
+    };
+}
+
+internal func cancelled() -> Outcome
+    executes(pure, total)
+{
+    return
+    {
+        kind = 2,
+        state = 0,
+        payload = 0,
+        report = bray.runtime.bootstrap.empty_records()
     };
 }

@@ -52,33 +52,7 @@ trusted internal func admit(pos execution: &bray.runtime.bootstrap.execution.Ref
     )
 {
     let mut prepared = nothing_prepared();
-    let reference = trusted admit_prepared(execution, prepared = &mut prepared);
 
-    // Another admission can have left a cell that needs no record.
-    if prepared.record.count != 0
-    {
-        _ = trusted bray.runtime.bootstrap.consume_record_values(prepared.record, reporting = 0);
-    }
-
-    return reference;
-}
-
-trusted internal func admit_prepared(
-    pos execution: &bray.runtime.bootstrap.execution.Reference,
-    prepared: &mut Prepared
-) -> Reference?
-    requires(
-        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
-        trusted retained_option(owner = &result),
-        trusted resolution_owner_option(owner = &result)
-    )
-    borrows(execution.pointer.address.*, prepared.*)
-{
     while true
     {
         let request =
@@ -97,7 +71,7 @@ trusted internal func admit_prepared(
 
             let entries = trusted arena_entries(&lease, &mut anchor);
 
-            yield match consume trusted admit_locked(entries, prepared = prepared, execution = execution)
+            yield match consume trusted admit_locked(entries, prepared = &mut prepared, execution = execution)
             {
                 case Ok(reference) { return reference; }
                 case Error(request) { yield request; }
@@ -106,7 +80,7 @@ trusted internal func admit_prepared(
 
         if !trusted prepare_growth(
             trusted bray.runtime.bootstrap.execution.scheduler_reference(execution),
-            prepared = prepared,
+            prepared = &mut prepared,
             request = request
         )
         {
@@ -138,20 +112,12 @@ internal func admit_locked(
         case Error(request) { return Error(request); }
     }
 
-    let next = entries.free;
-
-    if slot_at(entries, next).record.count == 0 && prepared.record.count == 0
-    {
-        return Error(Growth.Record);
-    }
-
-    return Ok(trusted take_cell(entries, &mut prepared.record, execution = execution));
+    return Ok(trusted take_cell(entries, execution = execution));
 }
 
-// Commits the next available cell. A cell without a record takes the given one.
+// Commits the next available cell.
 trusted internal func take_cell(
     pos entries: &mut Entries,
-    pos spare: &mut bray.runtime.bootstrap.ReportRecords,
     execution: &bray.runtime.bootstrap.execution.Reference
 ) -> Reference?
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = execution))
@@ -169,20 +135,8 @@ trusted internal func take_cell(
         trusted bray.runtime.bootstrap.execution.pin(execution)
     );
 
-    let record = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-        if slot.record.count != 0
-        {
-            yield &mut slot.record;
-        }
-        else
-        {
-            yield spare;
-        },
-        bray.runtime.bootstrap.empty_records()
-    );
-
     slot.control = internal std.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
-        std.sync.SpinLock<Control>(prepare(record))
+        std.sync.SpinLock<Control>(prepare())
     );
 
     entries.free = next;

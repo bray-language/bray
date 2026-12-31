@@ -74,7 +74,7 @@ trusted internal func settle_records(pos count: usize)
 trusted internal func reserve_records(pos count: usize) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    if count == 0
+    if count == 0 || trusted take_spare(count)
     {
         return true;
     }
@@ -291,15 +291,6 @@ trusted internal func activate_secured(pos pool: &mut ReportPool) -> ReportRecor
     bray.runtime.bootstrap.pool.spare.owe(&(trusted bray.runtime.bootstrap.pool.domain()).spare);
 
     return activate_records(pool, count = 1);
-}
-
-// Activates one record that an earlier admission already secured.
-trusted internal func activate_secured_record() -> ReportRecords
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-    return trusted activate_secured(guard.get_mut());
 }
 
 // Reserves and activates `count` records as one chain. Refused memory leaves the pool unchanged.

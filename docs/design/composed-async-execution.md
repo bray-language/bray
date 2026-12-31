@@ -71,10 +71,11 @@ over, so its announcements change nothing.
 
 Tasks that take short turns and wait for each other run fastest on one thread, and tasks that compute run fastest on
 all processors. The pool can't know in advance which kind it has, so it starts with one active worker and measures. As
-soon as two movable tasks exist at once, a watcher thread looks at short intervals how many turns the active workers
-started. If a movable task is ready and the turns are long, more workers take tasks, one for each ready task. There are
-never more active workers than processors that the process may use, and blocked workers don't count. With one such
-processor there is no watcher, and the pool works as described above. The same rule holds on every target.
+soon as a movable task exists beside another task that a worker can run, a watcher thread looks at short intervals how
+many turns the active workers started. If a movable task is ready and the turns are long, more workers take tasks, one
+for each ready task. There are never more active workers than processors that the process may use, and blocked workers
+don't count. With one such processor there is no watcher, and the pool works as described above. The same rule holds on
+every target.
 
 Several workers can also slow each other down, because their tasks need the same lock. A thread that finds a lock taken
 announces that like a blocking operation. When this happens too often, all active workers but one stop, and the pool

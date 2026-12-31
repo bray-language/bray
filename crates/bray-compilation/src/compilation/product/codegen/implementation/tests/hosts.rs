@@ -477,7 +477,7 @@ fn frame_constructors_claim_admitted_backing() {
         .join("\n");
 
     assert!(ir.contains("bray_runtime_frame_claim"));
-    assert!(ir.contains("frame.outgoing"));
+    assert!(ir.contains("frame.report.record"));
     assert!(ir.contains("bray_runtime_outgoing_admission"));
     assert!(!ir.contains("@calloc("));
     assert!(!ir.contains("@free("));

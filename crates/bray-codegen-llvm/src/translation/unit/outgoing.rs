@@ -109,10 +109,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             u64::try_from(waits).expect("the number of waits fits")
         });
 
-        // The task that ends a waiting owner has a record of its own.
-        let records = self
-            .pointer_integer_type()
-            .const_int(u64::from(capacity) + waits.unwrap_or_default(), false);
+        let records = self.pointer_integer_type().const_int(u64::from(capacity), false);
 
         let mut arguments = vec![records.into(), frames.into()];
 

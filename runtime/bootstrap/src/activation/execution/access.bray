@@ -63,7 +63,7 @@ trusted internal func read(
         broadcasted = header.broadcasted,
         destination = header.destination,
         disposition = header.disposition,
-        kind = header.progress.kind,
+        kind = header.outcome.kind,
     };
 }
 
@@ -73,11 +73,7 @@ trusted internal func access(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
 ) -> &mut bray.runtime.bootstrap.activation.Header
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-    ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
-    )
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     writes()
     uses(raw_memory, unchecked_alias)
 {
@@ -92,11 +88,7 @@ trusted internal func root(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
 ) -> &mut bray.runtime.bootstrap.activation.Header
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-    ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
-    )
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     writes()
     uses(raw_memory, unchecked_alias)
 {

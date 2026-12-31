@@ -1,0 +1,59 @@
+module async_panicking_cleanup;
+
+using std.task;
+
+struct Loud
+{
+    message: string;
+
+    destruct()
+    {
+        panic(self.message);
+    }
+}
+
+struct Waiting
+{
+    message: string;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        panic(self.message);
+    }
+}
+
+async func fail(pos message: string)
+{
+    panic(message);
+}
+
+// The frame has one record for a report. Each failure of its cleanup needs another one.
+async func main()
+{
+    let first: Loud =
+    {
+        message = "first destructor"
+    };
+
+    let second: Loud =
+    {
+        message = "second destructor"
+    };
+
+    let third: Waiting =
+    {
+        message = "first finalizer"
+    };
+
+    let fourth: Waiting =
+    {
+        message = "second finalizer"
+    };
+
+    let fifth = fail("first task").start();
+    let sixth = fail("second task").start();
+
+    panic("body");
+}

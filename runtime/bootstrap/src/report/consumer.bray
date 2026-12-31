@@ -234,8 +234,12 @@ trusted internal func consume_report(pos pointer: DataPointer<PanicReportData>, 
         trusted native_report_slot_callbacks(pointer = pointer),
     )
 {
-    let owned: PanicReportData = trusted take_report(pointer);
+    return trusted consume_report_value(trusted take_report(pointer), reporting = reporting);
+}
 
+trusted internal func consume_report_value(pos owned: PanicReportData, reporting: u32) -> u32
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted native_report_callbacks(report = &owned))
+{
     let remaining: ReportRecords =
     {
         head = owned.outgoing_head,

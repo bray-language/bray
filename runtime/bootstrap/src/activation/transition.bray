@@ -73,20 +73,14 @@ trusted internal func abandon(pos header: &mut Header) -> usize
 
     if header.phase == RUNNING
     {
-        if header.progress.kind != 3 && header.progress.kind != 4
+        if header.outcome.kind != 3 && header.outcome.kind != 4
         {
-            header.progress =
-            {
-                kind = 2,
-                state = 0,
-                payload = 0,
-                report = bray.runtime.bootstrap.empty_panic_report()
-            };
+            header.outcome = cancelled();
         }
 
         header.phase = CLEANUP;
     }
-    else if header.phase == TERMINAL && header.progress.kind == 1
+    else if header.phase == TERMINAL && header.outcome.kind == 1
     {
         header.phase = CLEANUP;
     }

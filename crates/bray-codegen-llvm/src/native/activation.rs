@@ -23,13 +23,24 @@ pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &Cod
     )
 }
 
-/// Index of the outgoing report records in [`header_type`].
-pub(crate) const HEADER_OUTGOING_FIELD: u32 = 13;
+/// Index of the record for a panic of the frame in [`header_type`].
+pub(crate) const HEADER_RECORD_FIELD: u32 = 13;
 
 /// Mirrors the runtime's `bray.runtime.bootstrap.activation.Header` field for field.
 pub(crate) fn header_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let word = super::pointer_integer_type(context, target);
     let records = context.struct_type(&[word.into(), word.into(), word.into()], false);
+    let discriminant = context.i32_type();
+
+    let outcome = context.struct_type(
+        &[
+            discriminant.into(),
+            discriminant.into(),
+            word.into(),
+            records.into(),
+        ],
+        false,
+    );
 
     context.struct_type(
         &[
@@ -45,10 +56,10 @@ pub(crate) fn header_type<'context>(context: &'context Context, target: &Codegen
             context.i32_type().into(),
             context.i32_type().into(),
             context.i32_type().into(),
-            super::frame_progress_type(context).into(),
-            records.into(),
+            outcome.into(),
             word.into(),
-            super::frame_progress_type(context).into(),
+            word.into(),
+            outcome.into(),
             context.i32_type().into(),
         ],
         false,
