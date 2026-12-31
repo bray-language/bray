@@ -111,9 +111,9 @@ async func a_suspended_sleep_leaves_its_thread_to_other_tasks() -> Result<unit, 
 
     let first: RunResult<i32> = await std.concurrent.first<i32, 3>(
         [
-            answer_after_sleep(1, delay = LONGEST),
-            answer_after_sleep(2, delay = delay),
-            answer_after_sleep(3, delay = LONGEST),
+            answer_after_sleep(1, delay = LONGEST).start(),
+            answer_after_sleep(2, delay = delay).start(),
+            answer_after_sleep(3, delay = LONGEST).start(),
         ]
     );
 
