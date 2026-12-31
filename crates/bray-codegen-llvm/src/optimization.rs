@@ -6,6 +6,7 @@ mod elements;
 mod failure;
 #[cfg(test)]
 mod fixture;
+mod lent;
 mod outcome;
 mod pipeline;
 mod product;

@@ -123,6 +123,8 @@ impl<'context> Uses<'context> {
                     offset: offset.and_then(|(offset, step)| offset.checked_add(step)),
                 });
             }
+            // A volatile access shows the address to whatever observes it.
+            InstructionOpcode::Load | InstructionOpcode::Store if user.get_volatile() != Ok(false) => return None,
             InstructionOpcode::Load => self.is_accessed = true,
             InstructionOpcode::Store if operand(user, 0) != Some(address.pointer.into()) => self.is_accessed = true,
             InstructionOpcode::Call if !keeps(user, address.pointer) => {
