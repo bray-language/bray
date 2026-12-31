@@ -20,9 +20,6 @@ pub struct NativeArtifactIndex {
 }
 
 impl NativeArtifactIndex {
-    /// Maximum encoded native metadata size accepted by this format.
-    pub const MAXIMUM_BYTES: usize = 256 * 1024 * 1024;
-
     /// Validates a published unit set without inspecting its payload files.
     ///
     /// The producer digest must commit to the toolchain/backend revision and all effective
@@ -144,14 +141,8 @@ impl NativeArtifactIndex {
     }
 
     /// Encodes the validated index in stable unit order.
-    pub fn encode(&self) -> Result<Vec<u8>, NativeIndexError> {
-        let bytes = crate::wire::encode(self);
-
-        if bytes.len() > Self::MAXIMUM_BYTES {
-            return Err(NativeIndexError::SizeLimitExceeded);
-        }
-
-        Ok(bytes)
+    pub fn encode(&self) -> Vec<u8> {
+        crate::wire::encode(self)
     }
 
     /// Decodes and authenticates index bytes for one selected target.
@@ -160,10 +151,6 @@ impl NativeArtifactIndex {
         expected_digest: NativeContentDigest,
         expected_target: NativeTarget,
     ) -> Result<Self, NativeIndexError> {
-        if bytes.len() > Self::MAXIMUM_BYTES {
-            return Err(NativeIndexError::SizeLimitExceeded);
-        }
-
         let digest = bray_base::sha256(bytes);
 
         if NativeContentDigest::new(digest) != expected_digest {
@@ -176,13 +163,9 @@ impl NativeArtifactIndex {
         Self::decode_authenticated(bytes, expected_target)
     }
 
-    /// Decodes bounded index bytes already authenticated by their enclosing package container.
+    /// Decodes index bytes already authenticated by their enclosing package container.
     /// The caller must verify the container commitment before supplying these bytes.
     pub fn decode_authenticated(bytes: &[u8], expected_target: NativeTarget) -> Result<Self, NativeIndexError> {
-        if bytes.len() > Self::MAXIMUM_BYTES {
-            return Err(NativeIndexError::SizeLimitExceeded);
-        }
-
         let index = crate::wire::decode(bytes)?;
 
         if index.target != expected_target {
@@ -192,7 +175,7 @@ impl NativeArtifactIndex {
         Ok(index)
     }
 
-    /// Authenticates a bounded index at an artifact import boundary. Each payload
+    /// Authenticates an index at an artifact import boundary. Each payload
     /// is authenticated when a consumer first demands it.
     pub fn import(
         bytes: &[u8],
@@ -397,8 +380,6 @@ impl From<WireError> for NativeIndexError {
 /// Typed native artifact import or construction failure.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum NativeIndexError {
-    /// Index exceeds its bounded wire limit.
-    SizeLimitExceeded,
     /// Index encoding is unsupported or invalid.
     Wire(WireError),
     /// Index bytes do not match the external artifact commitment.
@@ -643,7 +624,7 @@ mod tests {
         )
         .expect("fixture native artifact index must be valid");
 
-        let encoded = index.encode().expect("fixture artifact must encode");
+        let encoded = index.encode();
 
         let decoded = NativeArtifactIndex::decode_authenticated(&encoded, bray_target::NativeTarget::X86_64WindowsMsvc)
             .expect("fixture `NativeArtifactIndex::decode_authenticated` call must succeed");
@@ -706,7 +687,7 @@ mod tests {
         let index = NativeArtifactIndex::try_new(NativeTarget::X86_64LinuxGnu, digest(b"producer"), [unit.clone()], [])
             .expect("fixture native artifact index must be valid");
 
-        let bytes = index.encode().expect("fixture artifact must encode");
+        let bytes = index.encode();
 
         let decoded = NativeArtifactIndex::decode(&bytes, digest(&bytes), index.target())
             .expect("fixture `NativeArtifactIndex::decode` call must succeed");
@@ -759,7 +740,7 @@ mod tests {
 
         let index = NativeArtifactIndex::try_new(target, producer, units, []).expect("test index must validate");
 
-        let bytes = index.encode().expect("test index must encode");
+        let bytes = index.encode();
         let index_digest = digest(&bytes);
         let directory = bray_testing::temporary_directory();
 
@@ -811,7 +792,7 @@ mod tests {
     fn round_trip_duplicate_providers_cycles_roots_and_opaque_units() {
         let (index, payloads) = index();
 
-        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode();
 
         let directory = bray_testing::temporary_directory();
 
@@ -845,7 +826,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("reordered units must validate: {error:?}"));
 
-        assert_eq!(reversed.encode().ok().as_deref(), Some(bytes.as_slice()));
+        assert_eq!(reversed.encode(), bytes);
 
         let reordered = index.units().iter().map(|unit| {
             let NativeUnitSummary::Exact { definitions, references, roots } = unit.summary() else {
@@ -872,14 +853,14 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("reordered symbols must validate: {error:?}"));
 
-        assert_eq!(reordered.encode().ok().as_deref(), Some(bytes.as_slice()));
+        assert_eq!(reordered.encode(), bytes);
     }
 
     #[test]
     fn import_rejects_index_failures_and_demanded_payload_mismatch() {
         let (index, _) = index();
 
-        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode();
 
         let directory = bray_testing::temporary_directory();
 
@@ -954,7 +935,7 @@ mod tests {
     fn decoding_rejects_every_truncated_index() {
         let (index, _) = index();
 
-        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode();
 
         for length in 0..bytes.len() {
             assert!(matches!(
@@ -970,7 +951,7 @@ mod tests {
     fn import_rejects_malformed_encodings_and_cross_unit_edges() {
         let (index, _) = index();
 
-        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let bytes = index.encode();
 
         let import = |bytes: &[u8]| {
             NativeArtifactIndex::import(
@@ -1071,7 +1052,7 @@ mod tests {
     fn import_rejects_unsupported_schema_without_loading_payloads() {
         let (index, _) = index();
 
-        let mut bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let mut bytes = index.encode();
 
         bytes[crate::wire::MAGIC.len()] += 1;
 
@@ -1120,7 +1101,7 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
 
-            let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+            let bytes = index.encode();
 
             let imported =
                 NativeArtifactIndex::import(&bytes, digest(&bytes), index.target(), index.producer(), directory.path())
@@ -1179,7 +1160,7 @@ mod large_metadata_tests {
         )
         .expect("fixture native artifact index must be valid");
 
-        let bytes = index.encode().expect("fixture artifact must encode");
+        let bytes = index.encode();
 
         assert!(bytes.len() > 16 * 1024 * 1024);
 

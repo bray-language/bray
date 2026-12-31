@@ -41,14 +41,15 @@ pub fn demanded_constants<'a>(units: impl IntoIterator<Item = &'a MirUnit>) -> C
     demands
 }
 
-/// Returns constant values directly retained by one aggregate constant.
+/// Returns constant values directly retained by one aggregate constant. The parts of a long array stand for its elements.
 pub fn child_constants(kind: &ConstantValueKind) -> impl Iterator<Item = ConstantValueId> {
     let values: Vec<_> = match kind {
         ConstantValueKind::Borrowed(_) | ConstantValueKind::Place { .. } => {
             panic!("constant observation reached generated-code demands")
         }
         ConstantValueKind::NullablePresent(value) => vec![*value],
-        ConstantValueKind::Tuple(values) | ConstantValueKind::Array(values) => values.to_vec(),
+        ConstantValueKind::Tuple(values) => values.to_vec(),
+        ConstantValueKind::Array(elements) => elements.parts().to_vec(),
         ConstantValueKind::Product(fields) => fields.iter().map(|field| field.1).collect(),
         ConstantValueKind::Union { fields, .. } => fields.iter().map(|field| field.1).collect(),
         ConstantValueKind::Error

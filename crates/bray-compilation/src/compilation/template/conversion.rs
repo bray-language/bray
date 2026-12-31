@@ -142,10 +142,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
                 let absent = self.nullable_absence_term(conversion.target_type())?;
 
-                let absent = self.push_node(
-                    CheckedTemplateOperation::Constant { term: absent, usage: Default::default() },
-                    conversion.target_type(),
-                );
+                let absent =
+                    self.push_node(CheckedTemplateOperation::Constant { term: absent }, conversion.target_type());
 
                 Ok(CheckedTemplateOperation::Conditional {
                     condition,

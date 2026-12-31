@@ -3,12 +3,11 @@ use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{InterfaceCheckedTemplate, InterfaceSemantics};
-use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
+use crate::{InterfaceValidationError, ValidatedInterfaceSection};
 use bray_base::WireReader;
 
 pub(super) fn decode_template_table<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<RecordTable<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
     let format_version = read_number(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
@@ -23,7 +22,7 @@ pub(super) fn decode_template_table<'bytes>(
         ));
     }
 
-    let templates = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let templates = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(section, [templates.len()])?;
     reader.finish().map_err(map_wire_error)?;
@@ -36,17 +35,14 @@ pub(super) fn decode_templates(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    semantics.declaration_templates = decode_template_table(section, context)?.decode_all(context, decode_value)?;
+    semantics.declaration_templates = decode_template_table(section)?.decode_all(context, decode_value)?;
 
     Ok(())
 }
 
-pub(crate) fn decode_template_payload(
-    bytes: &[u8],
-    limits: InterfaceValidationLimits,
-) -> Result<InterfaceCheckedTemplate, InterfaceValidationError> {
+pub(crate) fn decode_template_payload(bytes: &[u8]) -> Result<InterfaceCheckedTemplate, InterfaceValidationError> {
     let mut reader = WireReader::new(bytes);
-    let mut context = SemanticDecodeContext::new(limits);
+    let mut context = SemanticDecodeContext::new();
     let template = decode_value(&mut reader, &mut context)?;
 
     reader.finish().map_err(map_wire_error)?;
@@ -83,15 +79,14 @@ mod tests {
         InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantValue,
         InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
         InterfacePredicateDefinition, InterfaceSectionTag, InterfaceSemantics, InterfaceType, InterfaceTypeId,
-        InterfaceValidationError, InterfaceValidationLimits,
+        InterfaceValidationError,
     };
 
     #[test]
     fn every_declaration_template_kind_round_trips() {
         let (surface, semantics) = template_fixture();
 
-        let limits = InterfaceValidationLimits::default();
-        let sections = encode_semantics(&semantics, &surface, limits);
+        let sections = encode_semantics(&semantics, &surface);
 
         let Ok(sections) = sections else {
             panic!("valid checked templates must encode");
@@ -99,7 +94,7 @@ mod tests {
 
         let owned = owned_sections(&sections);
         let views = owned_section_views(&owned);
-        let decoded = decode_semantics(&views, &surface, limits);
+        let decoded = decode_semantics(&views, &surface);
 
         assert_eq!(decoded, Ok(semantics));
     }
@@ -179,10 +174,7 @@ mod tests {
 
                 let bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-                assert_eq!(
-                    super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
-                    Ok(template)
-                );
+                assert_eq!(super::decode_template_payload(&bytes), Ok(template));
             }
         }
     }
@@ -211,10 +203,7 @@ mod tests {
 
             let bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-            assert_eq!(
-                super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
-                Ok(template),
-            );
+            assert_eq!(super::decode_template_payload(&bytes), Ok(template),);
         }
     }
 
@@ -246,7 +235,7 @@ mod tests {
             bytes[certificate_offset] = invalid;
 
             assert_eq!(
-                super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
+                super::decode_template_payload(&bytes),
                 Err(crate::semantic::codec::common::invalid_semantic_value(
                     crate::InterfaceValidationField::Template,
                     bray_diagnostics::DiagnosticSemanticValueDefect::TemplateIntegerWidth,
@@ -259,9 +248,7 @@ mod tests {
     fn integer_width_certificates_reject_boolean_inputs_and_constants() {
         let (surface, semantics) = operation_fixture();
 
-        let limits = InterfaceValidationLimits::default();
-
-        assert!(encode_semantics(&semantics, &surface, limits).is_ok());
+        assert!(encode_semantics(&semantics, &surface).is_ok());
 
         for node_index in [0, 1] {
             for bits in [1, 64] {
@@ -285,7 +272,7 @@ mod tests {
                 let malformed = with_first_template(&semantics, replacement);
 
                 assert_eq!(
-                    encode_semantics(&malformed, &surface, limits),
+                    encode_semantics(&malformed, &surface),
                     Err(template_rule(Rule::UnsignedWidthType, Some(Subject::Type(ty.raw()))))
                 );
             }
@@ -296,8 +283,7 @@ mod tests {
     fn every_checked_template_operation_round_trips() {
         let (surface, semantics) = operation_fixture();
 
-        let limits = InterfaceValidationLimits::default();
-        let sections = encode_semantics(&semantics, &surface, limits);
+        let sections = encode_semantics(&semantics, &surface);
 
         let Ok(sections) = sections else {
             panic!("valid checked-template operations must encode");
@@ -305,7 +291,7 @@ mod tests {
 
         let owned = owned_sections(&sections);
 
-        assert_eq!(decode_semantics(&owned_section_views(&owned), &surface, limits), Ok(semantics));
+        assert_eq!(decode_semantics(&owned_section_views(&owned), &surface), Ok(semantics));
 
         let (_, semantics) = operation_fixture();
 
@@ -368,10 +354,7 @@ mod tests {
 
         let bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-        assert_eq!(
-            super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
-            Ok(template)
-        );
+        assert_eq!(super::decode_template_payload(&bytes), Ok(template));
     }
 
     #[test]
@@ -395,7 +378,7 @@ mod tests {
         let forward_reference = with_first_template(&semantics, invalid);
 
         assert_eq!(
-            encode_semantics(&forward_reference, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&forward_reference, &surface),
             Err(template_rule(Rule::NodeNotPrior, None))
         );
     }
@@ -472,16 +455,13 @@ mod tests {
 
             let semantics = with_first_template(&semantics, invalid);
 
-            assert_eq!(
-                encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
-                Err(template_rule(rule, None))
-            );
+            assert_eq!(encode_semantics(&semantics, &surface), Err(template_rule(rule, None)));
         }
 
         let semantics = with_first_template(&semantics, template.clone().with_memory(Some(value)));
 
         assert_eq!(
-            encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&semantics, &surface),
             Err(template_rule(Rule::MemoryType, None))
         );
     }
@@ -518,11 +498,7 @@ mod tests {
             invalid,
         );
 
-        let result = encode_semantics(
-            &semantics.clone().with_templates(declarations),
-            &surface,
-            InterfaceValidationLimits::default(),
-        );
+        let result = encode_semantics(&semantics.clone().with_templates(declarations), &surface);
 
         let InterfaceValidationError::Malformed { cause: expected, .. } =
             crate::semantic::codec::broken_template_rule(Rule::MemoryOutsideCode, None)
@@ -565,7 +541,7 @@ mod tests {
             let semantics = with_first_template(&semantics, invalid);
 
             assert_eq!(
-                encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+                encode_semantics(&semantics, &surface),
                 Err(template_rule(Rule::ProjectedValueType, None))
             );
         }
@@ -600,7 +576,7 @@ mod tests {
         );
 
         assert_eq!(
-            encode_semantics(&missing, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&missing, &surface),
             Err(in_first_template(crate::semantic::codec::missing_slot(
                 crate::InterfaceValidationField::TemplateTemporary,
                 1,
@@ -615,7 +591,7 @@ mod tests {
             );
 
             assert_eq!(
-                encode_semantics(&uninitialized, &surface, InterfaceValidationLimits::default()),
+                encode_semantics(&uninitialized, &surface),
                 Err(template_rule(Rule::NodeNotPrior, None))
             );
         }
@@ -647,23 +623,20 @@ mod tests {
 
         let expected = with_first_template(&semantics, template);
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&expected, &surface, limits)
-            .expect("later materialization may reuse an earlier checked input");
+        let sections =
+            encode_semantics(&expected, &surface).expect("later materialization may reuse an earlier checked input");
 
         let owned = owned_sections(&sections);
         let views = owned_section_views(&owned);
 
-        assert_eq!(decode_semantics(&views, &surface, limits), Ok(expected));
+        assert_eq!(decode_semantics(&views, &surface), Ok(expected));
     }
 
     #[test]
-    fn template_decode_rejects_unknown_kinds_and_graph_limit_excess() {
+    fn template_decode_rejects_unknown_kinds() {
         let (surface, semantics) = template_fixture();
 
-        let limits = InterfaceValidationLimits::default();
-        let sections = encode_semantics(&semantics, &surface, limits);
+        let sections = encode_semantics(&semantics, &surface);
 
         let Ok(sections) = sections else {
             panic!("valid checked templates must encode");
@@ -684,7 +657,7 @@ mod tests {
         templates[kind_start] = UNKNOWN_TAG;
 
         assert_eq!(
-            decode_semantics(&owned_section_views(&owned), &surface, limits),
+            decode_semantics(&owned_section_views(&owned), &surface),
             Err(crate::InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Record {
                     section: crate::InterfaceSectionTag::DeclarationTemplates,
@@ -696,23 +669,12 @@ mod tests {
                 },
             })
         );
-
-        let constrained = limits.with_template_graph_size(1);
-
-        assert!(matches!(
-            encode_semantics(&semantics, &surface, constrained),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::TemplateGraphSize,
-                ..
-            })
-        ));
     }
 
     #[test]
     fn template_validation_rejects_invalid_owners_and_input_identities() {
         let (surface, semantics) = template_fixture();
 
-        let limits = InterfaceValidationLimits::default();
         let mut declarations = semantics.declaration_templates().to_vec();
 
         let runtime = declarations
@@ -729,7 +691,7 @@ mod tests {
         let invalid_owner = semantics.clone().with_templates(declarations);
 
         assert_eq!(
-            encode_semantics(&invalid_owner, &surface, limits),
+            encode_semantics(&invalid_owner, &surface),
             Err(template_rule(Rule::TemplateOwnerKind, declaration(&module)))
         );
 
@@ -748,7 +710,7 @@ mod tests {
         let duplicate_input = with_first_template(&semantics, replacement);
 
         assert_eq!(
-            encode_semantics(&duplicate_input, &surface, limits),
+            encode_semantics(&duplicate_input, &surface),
             Err(template_rule(Rule::InputKindDuplicate, None))
         );
 
@@ -770,7 +732,7 @@ mod tests {
         let wrong_generic_category = with_first_template(&semantics, replacement);
 
         assert_eq!(
-            encode_semantics(&wrong_generic_category, &surface, limits),
+            encode_semantics(&wrong_generic_category, &surface),
             Err(template_rule(Rule::GenericTypeInputKind, declaration(&constant_parameter)))
         );
     }
@@ -805,7 +767,7 @@ mod tests {
         let invalid = with_first_template(&semantics, replacement);
 
         assert_eq!(
-            encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&invalid, &surface),
             Err(template_rule(Rule::CallTargetKind, declaration(&constant)))
         );
     }
@@ -847,7 +809,7 @@ mod tests {
                 ),
             );
 
-            let result = encode_semantics(&candidate, &surface, InterfaceValidationLimits::default());
+            let result = encode_semantics(&candidate, &surface);
 
             match broken {
                 None => assert!(result.is_ok(), "shared reborrow must encode: {result:?}"),
@@ -920,10 +882,7 @@ mod tests {
         ] {
             let invalid = invalid_semantics(15, InterfaceCheckedTemplateNode::new(operation, ty));
 
-            assert_eq!(
-                encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
-                Err(template_rule(rule, None))
-            );
+            assert_eq!(encode_semantics(&invalid, &surface), Err(template_rule(rule, None)));
         }
 
         let function = symbol_reference(&surface, SymbolKind::Function);
@@ -949,7 +908,7 @@ mod tests {
         );
 
         assert_eq!(
-            encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&invalid, &surface),
             Err(template_rule(Rule::ImplementationReferenceKind, declaration(&function)))
         );
     }
@@ -958,9 +917,7 @@ mod tests {
     fn template_decode_rejects_impossible_table_counts_before_reserving() {
         let (surface, semantics) = operation_fixture();
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("valid checked templates must encode: {error:?}"));
 
         let mut owned = owned_sections(&sections);
@@ -974,7 +931,7 @@ mod tests {
         templates[1] = UNKNOWN_TAG;
         *record_count = u64::from(UNKNOWN_TAG) + 1;
 
-        let decoded = decode_semantics(&owned_section_views(&owned), &surface, limits);
+        let decoded = decode_semantics(&owned_section_views(&owned), &surface);
 
         assert!(matches!(decoded, Err(InterfaceValidationError::Truncated { .. })));
     }
@@ -1131,7 +1088,7 @@ mod tests {
         let invalid = with_first_template(&semantics, replacement);
 
         assert_eq!(
-            encode_semantics(&invalid, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&invalid, &surface),
             Err(template_rule(Rule::ResultUnbound, None)),
         );
     }
@@ -1166,10 +1123,7 @@ mod tests {
                 InterfaceTypeId::new(0),
             ),
             InterfaceCheckedTemplateNode::new(
-                InterfaceCheckedTemplateOperation::Constant {
-                    term: crate::InterfaceConstantTermId::new(0),
-                    usage: bray_bound_tree::CheckedTemplateConstantUsage::new(2, 3, 4),
-                },
+                InterfaceCheckedTemplateOperation::Constant { term: crate::InterfaceConstantTermId::new(0) },
                 InterfaceTypeId::new(0),
             ),
             InterfaceCheckedTemplateNode::new(

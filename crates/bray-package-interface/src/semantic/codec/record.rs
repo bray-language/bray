@@ -1,7 +1,7 @@
 use super::common::{SemanticDecodeContext, read_count, write_count};
 use crate::decode::wire_error;
 use crate::{
-    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext,
+    InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField,
 };
 use bray_base::{WireEncoder, WireReader};
@@ -19,15 +19,9 @@ pub(super) struct RecordTable<'bytes> {
 impl<'bytes> RecordTable<'bytes> {
     pub(super) fn read_from(
         reader: &mut WireReader<'bytes>,
-        context: &mut SemanticDecodeContext,
         section: InterfaceSectionTag,
     ) -> Result<Self, InterfaceValidationError> {
-        let count = read_count(
-            reader,
-            context.limits(),
-            InterfaceLimit::RecordCount,
-            crate::InterfaceValidationField::RecordCount,
-        )?;
+        let count = read_count(reader, crate::InterfaceValidationField::RecordCount)?;
 
         let framing = |field| wire_error(InterfaceValidationContext::Section(section), field);
 
@@ -206,23 +200,20 @@ pub(super) fn encode_record_table<T>(
 #[cfg(test)]
 mod tests {
     use super::{RecordTable, encode_record_table};
-    use crate::semantic::codec::common::SemanticDecodeContext;
-    use crate::{InterfaceValidationError, InterfaceValidationLimits};
+    use crate::InterfaceValidationError;
     use bray_base::{WireEncoder, WireReader};
 
     #[test]
-    fn record_tables_do_not_allocate() {
+    fn record_tables_find_each_record() {
         let mut encoder = WireEncoder::new();
 
         encode_record_table(&mut encoder, &(0..1_000_u32).collect::<Vec<_>>(), |encoder, value| {
             encoder.write_u32(*value);
         });
 
-        let limits = InterfaceValidationLimits::default().with_decoded_allocation(0);
         let mut reader = WireReader::new(encoder.bytes());
-        let mut context = SemanticDecodeContext::new(limits);
 
-        let table = RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes)
+        let table = RecordTable::read_from(&mut reader, crate::InterfaceSectionTag::SemanticTypes)
             .unwrap_or_else(|error| panic!("wire addressing must not allocate: {error:?}"));
 
         assert_eq!(table.record(999), Ok(&999_u32.to_le_bytes()[..]));
@@ -240,10 +231,9 @@ mod tests {
 
         for length in 0..encoder.bytes().len() {
             let mut reader = WireReader::new(&encoder.bytes()[..length]);
-            let mut context = SemanticDecodeContext::new(InterfaceValidationLimits::default());
 
             assert!(matches!(
-                RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes),
+                RecordTable::read_from(&mut reader, crate::InterfaceSectionTag::SemanticTypes),
                 Err(InterfaceValidationError::Truncated { .. })
             ));
         }
@@ -258,9 +248,8 @@ mod tests {
         });
 
         let mut reader = WireReader::new(encoder.bytes());
-        let mut context = SemanticDecodeContext::new(InterfaceValidationLimits::default());
 
-        let table = RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes)
+        let table = RecordTable::read_from(&mut reader, crate::InterfaceSectionTag::SemanticTypes)
             .unwrap_or_else(|error| panic!("record table must decode: {error:?}"));
 
         assert_eq!(table.len(), 2);
@@ -280,9 +269,8 @@ mod tests {
         encoder.write_bytes(&[0; 2]);
 
         let mut reader = WireReader::new(encoder.bytes());
-        let mut context = SemanticDecodeContext::new(InterfaceValidationLimits::default());
 
-        let table = RecordTable::read_from(&mut reader, &mut context, crate::InterfaceSectionTag::SemanticTypes)
+        let table = RecordTable::read_from(&mut reader, crate::InterfaceSectionTag::SemanticTypes)
             .unwrap_or_else(|error| panic!("record table must decode: {error:?}"));
 
         for (index, previous, actual) in [(0, 0, 3), (1, 3, 1)] {

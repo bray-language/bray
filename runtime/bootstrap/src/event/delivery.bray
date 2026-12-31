@@ -50,8 +50,37 @@ trusted internal func commit(pos owner: &Reference) -> bray.runtime.bootstrap.ta
     let delivery = trusted detach(state);
 
     state.closed = true;
+    state.signals += 1;
 
     return delivery;
+}
+
+trusted internal func open(pos owner: &Reference, seen: usize) -> usize
+    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = owner))
+    when(trusted owned_reference(owner = owner))
+    {
+        ensures(trusted owned_reference(owner = owner))
+    }
+    uses(intrinsic)
+{
+    let lease = trusted event_access(owner);
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let mut anchor = trusted event_anchor(owner, &lease);
+
+    let state = trusted event_state(&lease, &mut anchor);
+
+    if state.signals == seen
+    {
+        state.closed = false;
+    }
+
+    return state.signals;
 }
 
 trusted internal func detach(pos owner: &mut State) -> bray.runtime.bootstrap.task.Delivery

@@ -9,8 +9,8 @@ use bray_diagnostics::{
 use bray_symbols::{ConstantValueData, ConstantValueKind};
 
 use crate::constant::{
-    ConstantEvaluationLimits, ConstantLiteralError, check_byte_string_literal, check_constant_literal,
-    check_negated_integer_operand_literal, literal_diagnostic_kind,
+    ConstantLiteralError, check_byte_string_literal, check_constant_literal, check_negated_integer_operand_literal,
+    literal_diagnostic_kind,
 };
 use crate::diagnostic::{diagnostic_type, expression_span};
 use crate::representation::type_representation;
@@ -27,7 +27,6 @@ where
     assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
 
     let target_width = request.selected_target().machine().pointer_width_bits();
-    let mut remaining_bytes = ConstantEvaluationLimits::default().literal_bytes();
     let mut entries = Vec::new();
     let mut diagnostics = Vec::new();
 
@@ -57,29 +56,14 @@ where
                 );
             };
 
-            let bytes = u64::try_from(spelling.len()).unwrap_or(u64::MAX);
-
-            let checked = match remaining_bytes.checked_sub(bytes) {
-                Some(remaining) => {
-                    remaining_bytes = remaining;
-
-                    check_literal(
-                        request,
-                        *literal,
-                        spelling,
-                        result.ty(),
-                        target_width,
-                        is_negated_operand(request, expression),
-                    )
-                }
-                None => Err(ConstantLiteralError::SizeLimitExceeded {
-                    actual: ConstantEvaluationLimits::default()
-                        .literal_bytes()
-                        .saturating_sub(remaining_bytes)
-                        .saturating_add(bytes),
-                    maximum: ConstantEvaluationLimits::default().literal_bytes(),
-                }),
-            };
+            let checked = check_literal(
+                request,
+                *literal,
+                spelling,
+                result.ty(),
+                target_width,
+                is_negated_operand(request, expression),
+            );
 
             match checked {
                 Ok(kind) => kind,
@@ -105,10 +89,6 @@ where
                                 }
                             },
                         )),
-                        ConstantLiteralError::SizeLimitExceeded { actual, maximum } => produced
-                            .with_arg(DiagnosticArg::actual_count(actual))
-                            .with_arg(DiagnosticArg::maximum_count(maximum))
-                            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantEvaluationMustFitLimits)),
                     };
 
                     diagnostic = Some(produced);

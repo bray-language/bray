@@ -398,12 +398,11 @@ where
                 .map(|(value, conversion)| self.convert_value(expression, conversion, value))
                 .collect::<Result<Vec<_>, _>>()
                 .map(ConstantValueKind::tuple),
-            ConstantValueKind::Array(values) if children.len() == 1 => values
-                .iter()
-                .copied()
+            ConstantValueKind::Array(elements) if children.len() == 1 => elements
+                .iter(self.request.semantic_values())
                 .map(|value| self.convert_value(expression, &children[0], value))
                 .collect::<Result<Vec<_>, _>>()
-                .map(ConstantValueKind::array),
+                .map(|elements| self.array_kind(elements)),
             ConstantValueKind::NullableAbsent if children.len() == 1 => Ok(ConstantValueKind::NullableAbsent),
             ConstantValueKind::NullablePresent(value) if children.len() == 1 => self
                 .convert_value(expression, &children[0], *value)
@@ -458,7 +457,7 @@ where
 
         let index = self.array_count(expression, index_value)?;
 
-        let Some(value) = elements.get(index).copied() else {
+        let Some(value) = elements.get(self.request.semantic_values(), index) else {
             return Err(TermFailure::invalid_expression(expression));
         };
 
@@ -521,12 +520,12 @@ where
             })
             .transpose()?;
 
-        let values = crate::constant::array::slice_elements(elements, lower, upper)
+        let values = crate::constant::array::slice_elements(self.request.semantic_values(), elements, lower, upper)
             .ok_or_else(|| TermFailure::invalid_expression(expression))?;
 
-        self.budget.charge_elements(expression, values.len())?;
+        self.budget.charge_steps(expression, values.len())?;
 
-        Ok(self.intern_value_term(ty, ConstantValueKind::array(values.iter().copied())))
+        Ok(self.intern_value_term(ty, self.array_kind(values)))
     }
 
     pub(super) fn build_member_projection(

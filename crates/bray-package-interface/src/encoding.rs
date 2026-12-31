@@ -94,7 +94,7 @@ pub(crate) fn decode_zstd_frame(
         .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(MAXIMUM_WINDOW_LOG))
         .expect("the zstd decoder accepts the fixed window limit");
 
-    let mut decoded = Vec::with_capacity(capacity);
+    let mut decoded = crate::framing::allocate_items(context, InterfaceValidationField::DecodedLength, capacity)?;
 
     decompressor
         .decompress(&mut decoded, encoded)

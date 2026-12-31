@@ -35,8 +35,6 @@ pub enum DiagnosticEmissionFailure {
     PackageInterface(DiagnosticPackageInterfaceFailure),
     Codegen(DiagnosticEmissionCodegenFailure),
     Staging(DiagnosticEmissionStagingFailure),
-    /// The published native package index exceeds its supported size.
-    NativeIndexSizeLimitExceeded,
     NativeRead {
         path: std::path::PathBuf,
         kind: DiagnosticIoErrorKind,
@@ -426,7 +424,6 @@ impl DiagnosticEmissionFailure {
             Self::PackageInterface(_) => "package_interface",
             Self::Codegen(_) => "codegen",
             Self::Staging(_) => "staging",
-            Self::NativeIndexSizeLimitExceeded => "native_index",
             Self::NativeRead { .. } => "native_read",
             Self::LinkPlan(_) => "link_plan",
             Self::Evaluation(_) => "evaluation",
@@ -443,7 +440,6 @@ impl DiagnosticEmissionFailure {
             Self::PackageInterface(failure) => failure.as_str(),
             Self::Codegen(failure) => failure.as_str(),
             Self::Staging(failure) => failure.as_str(),
-            Self::NativeIndexSizeLimitExceeded => "size_limit_exceeded",
             Self::NativeRead { .. } => "read",
             Self::LinkPlan(failure) => failure.as_str(),
             Self::Evaluation(failure) => failure.as_str(),

@@ -5,8 +5,7 @@ use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, Sele
 use bray_diagnostics::DiagnosticKind;
 use bray_native_artifact::{NativeUnitKind, NativeUnitSummary};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationPolicy,
-    ValidatedPackageInterface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, ValidatedPackageInterface,
 };
 use bray_project::{PACKAGE_MANIFEST_FILE_NAME, WORKSPACE_MANIFEST_FILE_NAME};
 use bray_runtime_interface::RuntimeAbiVersion;
@@ -134,14 +133,11 @@ fn verify_native_indexes(
             })
             .expect("a validated manifest has a package implementation for every target");
 
-        let index = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
-            input.shared_bytes(),
-            bray_package_interface::InterfaceValidationLimits::default(),
-        )
-        .map_err(bray_package_interface::PackageNativeArtifactError::Validation)
-        .and_then(|package| package.native_artifact())
-        .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
-        .ok_or_else(|| BuildError::conformance("native-index", "the index is missing"))?;
+        let index = bray_package_interface::PackageImplementationArtifact::try_from_bytes(input.shared_bytes())
+            .map_err(bray_package_interface::PackageNativeArtifactError::Validation)
+            .and_then(|package| package.native_artifact())
+            .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
+            .ok_or_else(|| BuildError::conformance("native-index", "the index is missing"))?;
 
         if !index.units().iter().any(|unit| {
             unit.kind() == NativeUnitKind::OpaqueArchive || matches!(unit.summary(), NativeUnitSummary::Exact { .. })
@@ -177,21 +173,24 @@ fn verify_package_interfaces(
     resolver: &StandardLibraryResolver,
     manifest: &StandardLibraryBundleManifest,
 ) -> Result<(), BuildError> {
-    let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+    let language_revision = InterfaceLanguageRevision::new(0);
 
     for target in manifest.targets() {
         let artifact = resolver
             .interface(target.target(), target.runtime_abi())
             .map_err(|error| BuildError::conformance("package-interface", format!("{error:?}")))?;
 
-        verify_package_interface(artifact.shared_bytes(), policy)?;
+        verify_package_interface(artifact.shared_bytes(), language_revision)?;
     }
 
     Ok(())
 }
 
-fn verify_package_interface(bytes: std::sync::Arc<[u8]>, policy: InterfaceValidationPolicy) -> Result<(), BuildError> {
-    let validated = ValidatedPackageInterface::try_new(bytes, policy)
+fn verify_package_interface(
+    bytes: std::sync::Arc<[u8]>,
+    language_revision: InterfaceLanguageRevision,
+) -> Result<(), BuildError> {
+    let validated = ValidatedPackageInterface::try_new(bytes, language_revision)
         .map_err(|error| BuildError::conformance("package-interface", format!("{error:?}")))?;
 
     let surface = validated

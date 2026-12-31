@@ -1,53 +1,14 @@
-use crate::{
-    InterfaceLimit, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
-};
+use crate::{InterfaceSemantics, InterfaceValidationError, PackageInterfaceSurface};
 
 impl InterfaceSemantics {
-    pub(crate) fn validate(
-        &self,
-        surface: &PackageInterfaceSurface,
-        limits: InterfaceValidationLimits,
-    ) -> Result<(), InterfaceValidationError> {
-        for count in self.table_counts() {
-            limits.check(InterfaceLimit::RecordCount, saturating_u64(count))?;
-        }
-
+    pub(crate) fn validate(&self, surface: &PackageInterfaceSurface) -> Result<(), InterfaceValidationError> {
         let symbol_count = surface.symbols().symbols().len();
         let dependency_count = surface.dependencies().len();
 
-        self.validate_value_graph(symbol_count, dependency_count, limits)?;
-        self.validate_surface_semantics(surface, symbol_count, dependency_count, limits)?;
+        self.validate_value_graph(symbol_count, dependency_count)?;
+        self.validate_surface_semantics(surface, symbol_count, dependency_count)?;
 
-        self.validate_template_semantics(surface, limits)
-    }
-
-    fn table_counts(&self) -> [usize; 24] {
-        [
-            self.substitutions.len(),
-            self.trait_applications.len(),
-            self.callable_instances.len(),
-            self.implementation_instances.len(),
-            self.types.len(),
-            self.constant_values.len(),
-            self.constant_terms.len(),
-            self.constraints.len(),
-            self.callable_contracts.len(),
-            self.call_facts.len(),
-            self.type_requirements.len(),
-            self.trait_refinements.len(),
-            self.generic_needs.len(),
-            self.callable_signatures.len(),
-            self.generic_declarations.len(),
-            self.callable_parameter_defaults.len(),
-            self.predicate_definitions.len(),
-            self.type_representations.len(),
-            self.declaration_templates.len(),
-            self.implementations.len(),
-            self.conditional_overlaps.len(),
-            self.target_dependencies.len(),
-            self.abi_dependencies.len(),
-            self.runtime_requirements.len(),
-        ]
+        self.validate_template_semantics(surface)
     }
 }
 

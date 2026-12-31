@@ -1,7 +1,6 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, ValidatedPackageInterface,
-    encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, ValidatedPackageInterface, encode_package_interface,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{
@@ -301,11 +300,8 @@ fn assert_interface_round_trips(source: &str) {
     let artifact = encode_package_interface(export(&compilation))
         .unwrap_or_else(|error| panic!("interface must encode: {error:?}"));
 
-    ValidatedPackageInterface::try_new(
-        artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .unwrap_or_else(|error| panic!("interface must validate: {error:?}"));
+    ValidatedPackageInterface::try_new(artifact.shared_bytes(), InterfaceLanguageRevision::new(0))
+        .unwrap_or_else(|error| panic!("interface must validate: {error:?}"));
 }
 
 #[test]
@@ -344,11 +340,8 @@ fn public_callable_and_type_semantics_round_trip_without_source() {
     let artifact =
         encode_package_interface(bundle).unwrap_or_else(|error| panic!("public interface must encode: {error:?}"));
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .unwrap_or_else(|error| panic!("public interface must validate: {error:?}"));
+    let validated = ValidatedPackageInterface::try_new(artifact.shared_bytes(), InterfaceLanguageRevision::new(0))
+        .unwrap_or_else(|error| panic!("public interface must validate: {error:?}"));
 
     let surface = validated
         .decode_identity_surface()
@@ -450,7 +443,7 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         provider_product,
         "provider.brayi",
         artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     );
 
     let consumer_package = PackageIdentity::try_new("consumer.package")
@@ -652,7 +645,7 @@ fn imported_generic_type_members_reuse_the_receiver_substitution() {
         provider_product,
         "provider.brayi",
         artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     );
 
     let consumer_package = PackageIdentity::try_new("consumer.package")

@@ -242,7 +242,7 @@
       "name": "selected-targets",
       "production": [{ "path": "crates/bray-target/src/profile.rs", "item": "TargetProfile" }],
       "tests": [
-        "constant_instance_semantic_keys_include_the_complete_target_profile",
+        "target_changes_evaluate_the_constants_that_read_the_target_again",
         "target_changes_invalidate_target_properties_without_invalidating_syntax"
       ]
     },

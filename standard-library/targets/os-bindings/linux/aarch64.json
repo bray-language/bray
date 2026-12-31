@@ -26,6 +26,8 @@
           "spawn.h",
           "stdio.h",
           "stdlib.h",
+          "sys/epoll.h",
+          "sys/eventfd.h",
           "sys/random.h",
           "sys/socket.h",
           "sys/stat.h",
@@ -202,6 +204,18 @@
           "native": "offsetof(struct stat, st_size)",
           "type": "usize",
           "value": 48
+        },
+        {
+          "name": "EPOLL_EVENT_WORDS",
+          "native": "(sizeof(struct epoll_event) / 4)",
+          "type": "usize",
+          "value": 4
+        },
+        {
+          "name": "EPOLL_EVENT_DATA_WORD",
+          "native": "(offsetof(struct epoll_event, data) / 4)",
+          "type": "usize",
+          "value": 2
         }
       ],
       "types": [

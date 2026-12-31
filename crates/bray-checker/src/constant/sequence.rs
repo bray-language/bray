@@ -1,7 +1,7 @@
 use bray_compiler_known::{CompilerKnownDeclarationKey, ImplementationHook, RepresentationRole};
 use bray_symbols::{
-    BorrowKind, ConstantPlaceStep, ConstantValueData, ConstantValueId, ConstantValueKind, IntegerConstant,
-    SemanticValueStore, SemanticValueStoreError, StructFieldSymbolId, TypeData, TypeId,
+    BorrowKind, ConstantElements, ConstantPlaceStep, ConstantValueData, ConstantValueId, ConstantValueKind,
+    IntegerConstant, SemanticValueStore, SemanticValueStoreError, StructFieldSymbolId, TypeData, TypeId,
 };
 
 use super::memory::{self, ConstantMemory};
@@ -24,7 +24,7 @@ pub(super) fn copied_elements(
     arguments: &[ConstantValueId],
 ) -> usize {
     match (hook, arguments) {
-        (ImplementationHook::ArrayMoveIterate, [array]) => elements(values, *array).map_or(0, <[_]>::len),
+        (ImplementationHook::ArrayMoveIterate, [array]) => elements(values, *array).map_or(0, ConstantElements::len),
         _ => 0,
     }
 }
@@ -68,11 +68,9 @@ pub(super) fn cursor<C: CheckerRequestContext + ?Sized>(
             let slice = values.intern_type(TypeData::Slice(element))?;
             let borrow = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: slice })?;
 
-            // The elements are interned constants, so the slice shares them with its source.
-            let slice = values.intern_constant_value(ConstantValueData::new(
-                slice,
-                ConstantValueKind::array(elements.iter().copied()),
-            ))?;
+            // The slice shares its elements with the source.
+            let slice = values
+                .intern_constant_value(ConstantValueData::new(slice, ConstantValueKind::Array(elements.clone())))?;
 
             (
                 SHARED_CURSOR,
@@ -88,18 +86,19 @@ pub(super) fn cursor<C: CheckerRequestContext + ?Sized>(
             let array = values.intern_type(TypeData::Array { element: nullable, length })?;
 
             let present = elements
-                .iter()
+                .iter(values)
                 .map(|element| {
                     values.intern_constant_value(ConstantValueData::new(
                         nullable,
-                        ConstantValueKind::NullablePresent(*element),
+                        ConstantValueKind::NullablePresent(element),
                     ))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
 
             (
                 MOVE_CURSOR,
-                values.intern_constant_value(ConstantValueData::new(array, ConstantValueKind::array(present)))?,
+                values
+                    .intern_constant_value(ConstantValueData::new(array, ConstantValueKind::array(values, present)?))?,
             )
         }
     };
@@ -168,7 +167,7 @@ pub(super) fn next<C: CheckerRequestContext + ?Sized>(
     } else {
         usize::try_from(index)
             .ok()
-            .and_then(|index| elements(values, held)?.get(index).copied())
+            .and_then(|index| elements(values, held)?.get(values, index))
     };
 
     let Some(element) = element else {
@@ -276,7 +275,7 @@ fn cursor_field<C: CheckerRequestContext + ?Sized>(context: &C, name: &str) -> S
         .expect("a built-in cursor has its catalog fields")
 }
 
-pub(super) fn elements(values: &SemanticValueStore, sequence: ConstantValueId) -> Option<&[ConstantValueId]> {
+pub(super) fn elements(values: &SemanticValueStore, sequence: ConstantValueId) -> Option<&ConstantElements> {
     match values.constant_value_data(values.observed_constant_value(sequence)).kind() {
         ConstantValueKind::Array(elements) => Some(elements),
         _ => None,

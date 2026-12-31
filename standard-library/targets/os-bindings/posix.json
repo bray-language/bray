@@ -83,6 +83,12 @@
           "native": "SOCK_STREAM",
           "type": "i32",
           "value": 1
+        },
+        {
+          "name": "F_SETFL",
+          "native": "F_SETFL",
+          "type": "i32",
+          "value": 4
         }
       ],
       "functions": [

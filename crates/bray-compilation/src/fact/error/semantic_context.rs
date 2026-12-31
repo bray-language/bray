@@ -126,7 +126,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             ]);
 
             push_selected_implementation(fields, instance.selected_implementation());
-            super::target_diagnostic::push_target_profile(fields, key.target());
 
             "constant_instance"
         }
@@ -137,7 +136,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
                 key.selected_implementation(),
                 key.arguments(),
                 key.result_type(),
-                key.target(),
             );
 
             fields.push(identity_field("constant_evaluation_limits", &key.limits()));
@@ -151,7 +149,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
                 key.selected_implementation(),
                 key.arguments(),
                 key.result_type(),
-                key.target(),
             );
 
             "constant_call_cycle"
@@ -543,7 +540,6 @@ fn push_constant_call_context(
     selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
     arguments: &[bray_symbols::ConstantValueId],
     result_type: bray_symbols::TypeId,
-    target: &bray_target::TargetProfile,
 ) {
     fields.extend([
         identity_field("constant_invocation", invocation),
@@ -552,7 +548,6 @@ fn push_constant_call_context(
     ]);
 
     push_selected_implementation(fields, selected_implementation);
-    super::target_diagnostic::push_target_profile(fields, target);
 }
 
 fn push_selected_implementation(

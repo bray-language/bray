@@ -11,8 +11,8 @@ use crate::implementation::{
     invalid_executable_template_family,
 };
 use crate::{
-    InterfaceArtifact, InterfaceCheckedTemplate, InterfaceSemantics, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageInterfaceExportBundle, PackageInterfaceSurface, ValidatedPackageInterface,
+    InterfaceArtifact, InterfaceCheckedTemplate, InterfaceSemantics, PackageInterfaceExportBundle,
+    PackageInterfaceSurface, ValidatedPackageInterface,
 };
 
 use super::PackageImplementationArtifact;
@@ -27,20 +27,16 @@ impl PackageImplementationArtifact {
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
         let bytes = encode_artifact(&self.identity, &[], &[], &[], Some(index), units, &[])?;
 
-        Self::try_from_bytes(bytes, self.limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
+        Self::try_from_bytes(bytes).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
     }
 
     /// Encodes the implementation payloads associated with one interface export.
     pub fn try_from_export_bundle(
         interface: &InterfaceArtifact,
         bundle: &PackageInterfaceExportBundle,
-        limits: InterfaceValidationLimits,
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
-        let validated = ValidatedPackageInterface::try_new(
-            interface.shared_bytes(),
-            InterfaceValidationPolicy::new(bundle.language_revision()).with_limits(limits),
-        )
-        .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
+        let validated = ValidatedPackageInterface::try_new(interface.shared_bytes(), bundle.language_revision())
+            .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
 
         Self::try_new(
             &validated,
@@ -50,7 +46,6 @@ impl PackageImplementationArtifact {
             bundle.constant_callable_bodies().iter().cloned(),
             bundle.executable_templates().iter().cloned(),
             bundle.native_boundaries().iter().cloned(),
-            limits,
         )
     }
 
@@ -61,13 +56,9 @@ impl PackageImplementationArtifact {
         native_index: &[u8],
         native_units: &[([u8; 32], std::sync::Arc<[u8]>)],
         native_bindings: &[InterfaceNativeBinding],
-        limits: InterfaceValidationLimits,
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
-        let validated = ValidatedPackageInterface::try_new(
-            interface.shared_bytes(),
-            InterfaceValidationPolicy::new(bundle.language_revision()).with_limits(limits),
-        )
-        .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
+        let validated = ValidatedPackageInterface::try_new(interface.shared_bytes(), bundle.language_revision())
+            .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
 
         Self::try_new_internal(
             &validated,
@@ -80,15 +71,10 @@ impl PackageImplementationArtifact {
             Some(native_index),
             native_units,
             native_bindings,
-            limits,
         )
     }
 
     /// Validates and encodes implementation payloads for one exact package interface.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "implementation artifacts join their semantic interface and distinct checked payload families under validation limits"
-    )]
     pub fn try_new(
         interface: &ValidatedPackageInterface,
         surface: &PackageInterfaceSurface,
@@ -97,7 +83,6 @@ impl PackageImplementationArtifact {
         constant_callable_bodies: impl IntoIterator<Item = InterfaceConstantCallableBody>,
         executable_templates: impl IntoIterator<Item = InterfaceExecutableTemplate>,
         native_boundaries: impl IntoIterator<Item = InterfaceNativeBoundary>,
-        limits: InterfaceValidationLimits,
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
         Self::try_new_internal(
             interface,
@@ -110,7 +95,6 @@ impl PackageImplementationArtifact {
             None,
             &[],
             &[],
-            limits,
         )
     }
 
@@ -129,7 +113,6 @@ impl PackageImplementationArtifact {
         native_index: Option<&[u8]>,
         native_units: &[([u8; 32], std::sync::Arc<[u8]>)],
         native_bindings: &[InterfaceNativeBinding],
-        limits: InterfaceValidationLimits,
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
         let mut bodies = constant_callable_bodies.into_iter().collect::<Vec<_>>();
 
@@ -146,7 +129,7 @@ impl PackageImplementationArtifact {
                 .map_err(|cause| PackageImplementationArtifactBuildError::InvalidCallableOwner(body.owner(), cause))?;
 
             semantics
-                .validate_checked_template(surface, body.template(), limits)
+                .validate_checked_template(surface, body.template())
                 .map_err(PackageImplementationArtifactBuildError::InvalidBody)?;
         }
 
@@ -217,7 +200,7 @@ impl PackageImplementationArtifact {
             native_bindings,
         )?;
 
-        Self::try_from_bytes(bytes, limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
+        Self::try_from_bytes(bytes).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
     }
 }
 

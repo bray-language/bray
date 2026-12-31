@@ -1,7 +1,4 @@
-use crate::{
-    InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
-    InterfaceValidationField, InterfaceValidationLimits,
-};
+use crate::{InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
 use bray_base::{WireDecodeError, WireReader};
 
 pub(crate) fn read_optional_number(
@@ -59,108 +56,36 @@ pub(crate) const fn map_wire_error(
     }
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct DecodeBudget {
-    limits: InterfaceValidationLimits,
-    allocated: u64,
-    external_references: u64,
+/// Allocates room for items that each take at least one byte of the rest of the input. A count that is larger than that
+/// is rejected before it can ask for memory, so what a file makes the reader allocate stays in proportion to its length.
+pub(crate) fn allocate_items<T>(
+    reader: &WireReader<'_>,
+    context: InterfaceValidationContext,
+    field: InterfaceValidationField,
+    count: usize,
+) -> Result<Vec<T>, InterfaceValidationError> {
+    allocate_items_with_minimum(reader, context, field, count, 1)
 }
 
-impl DecodeBudget {
-    pub(crate) const fn new(limits: InterfaceValidationLimits) -> Self {
-        Self { limits, allocated: 0, external_references: 0 }
+/// Allocates room for items that each take at least `minimum_item_wire_bytes` of the rest of the input.
+pub(crate) fn allocate_items_with_minimum<T>(
+    reader: &WireReader<'_>,
+    context: InterfaceValidationContext,
+    field: InterfaceValidationField,
+    count: usize,
+    minimum_item_wire_bytes: usize,
+) -> Result<Vec<T>, InterfaceValidationError> {
+    let expected_length = count.saturating_mul(minimum_item_wire_bytes);
+
+    if expected_length > reader.remaining() {
+        return Err(InterfaceValidationError::Truncated {
+            context,
+            field,
+            offset: reader.position() as u64,
+            expected_length: expected_length as u64,
+            actual_length: reader.remaining() as u64,
+        });
     }
 
-    pub(crate) const fn limits(&self) -> InterfaceValidationLimits {
-        self.limits
-    }
-
-    pub(crate) fn include(&mut self, other: &Self) -> Result<(), InterfaceValidationError> {
-        assert_eq!(
-            self.limits, other.limits,
-            "shared semantic addressing must use the input's limits"
-        );
-
-        let allocated = self.allocated.saturating_add(other.allocated);
-
-        let external_references = self.external_references.saturating_add(other.external_references);
-
-        self.limits.check(InterfaceLimit::DecodedAllocation, allocated)?;
-
-        self.limits.check(InterfaceLimit::ExternalReferenceCount, external_references)?;
-
-        self.allocated = allocated;
-        self.external_references = external_references;
-
-        Ok(())
-    }
-
-    pub(crate) fn allocate_items<T>(
-        &mut self,
-        reader: &WireReader<'_>,
-        context: InterfaceValidationContext,
-        field: InterfaceValidationField,
-        count: usize,
-    ) -> Result<Vec<T>, InterfaceValidationError> {
-        self.allocate_items_with_minimum(reader, context, field, count, 1)
-    }
-
-    pub(crate) fn allocate_items_with_minimum<T>(
-        &mut self,
-        reader: &WireReader<'_>,
-        context: InterfaceValidationContext,
-        field: InterfaceValidationField,
-        count: usize,
-        minimum_item_wire_bytes: usize,
-    ) -> Result<Vec<T>, InterfaceValidationError> {
-        let expected_length = count.saturating_mul(minimum_item_wire_bytes);
-
-        if expected_length > reader.remaining() {
-            return Err(InterfaceValidationError::Truncated {
-                context,
-                field,
-                offset: reader.position() as u64,
-                expected_length: expected_length as u64,
-                actual_length: reader.remaining() as u64,
-            });
-        }
-
-        self.allocate_derived_items(context, field, count)
-    }
-
-    pub(crate) fn allocate_derived_items<T>(
-        &mut self,
-        context: InterfaceValidationContext,
-        field: InterfaceValidationField,
-        count: usize,
-    ) -> Result<Vec<T>, InterfaceValidationError> {
-        self.charge_items::<T>(count)?;
-
-        crate::framing::allocate_items(context, field, count)
-    }
-
-    pub(crate) fn charge_items<T>(&mut self, count: usize) -> Result<(), InterfaceValidationError> {
-        self.charge(count.saturating_mul(std::mem::size_of::<T>()))
-    }
-
-    pub(crate) fn charge(&mut self, bytes: usize) -> Result<(), InterfaceValidationError> {
-        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
-
-        let allocated = self.allocated.saturating_add(bytes);
-
-        self.limits.check(InterfaceLimit::DecodedAllocation, allocated)?;
-
-        self.allocated = allocated;
-
-        Ok(())
-    }
-
-    pub(crate) fn charge_external_reference(&mut self, component_count: usize) -> Result<(), InterfaceValidationError> {
-        let count = u64::try_from(component_count).unwrap_or(u64::MAX);
-
-        self.external_references = self.external_references.saturating_add(count);
-
-        self.limits
-            .check(InterfaceLimit::ExternalReferenceCount, self.external_references)
-    }
+    crate::framing::allocate_items(context, field, count)
 }

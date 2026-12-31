@@ -14,7 +14,6 @@ use bray_symbols::{
     ImportedInterfaceId, ImportedSemanticAddress, InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolOrdinal,
     SymbolQueryKind, TraitSymbolId, TypeId,
 };
-use bray_target::TargetProfile;
 
 use super::codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
 use super::generic_use::GenericUse;
@@ -213,7 +212,6 @@ impl SymbolQueryKey {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ConstantInstanceQueryKey {
     instance: ConstantInstanceKey,
-    target: TargetProfile,
     limits: bray_checker::ConstantEvaluationLimits,
 }
 
@@ -225,7 +223,6 @@ pub(crate) struct ConstantCallQueryKey {
     arguments: Arc<[ConstantValueId]>,
     memory: Option<ConstantValueId>,
     result_type: TypeId,
-    target: TargetProfile,
     limits: bray_checker::ConstantEvaluationLimits,
     observation: bool,
     checked_caller: bool,
@@ -260,7 +257,6 @@ pub(crate) struct ConstantCallDependencyKey {
     arguments: Arc<[ConstantValueId]>,
     memory: Option<ConstantValueId>,
     result_type: TypeId,
-    target: TargetProfile,
     observation: bool,
 }
 
@@ -270,7 +266,6 @@ impl ConstantCallQueryKey {
         selected_implementation: Option<ImplementationInstanceId>,
         arguments: impl Into<Arc<[ConstantValueId]>>,
         result_type: TypeId,
-        target: TargetProfile,
         limits: bray_checker::ConstantEvaluationLimits,
     ) -> Self {
         Self {
@@ -279,7 +274,6 @@ impl ConstantCallQueryKey {
             arguments: arguments.into(),
             memory: None,
             result_type,
-            target,
             limits,
             observation: false,
             checked_caller: false,
@@ -322,10 +316,6 @@ impl ConstantCallQueryKey {
         self.result_type
     }
 
-    pub(crate) const fn target(&self) -> &TargetProfile {
-        &self.target
-    }
-
     pub(crate) const fn limits(&self) -> bray_checker::ConstantEvaluationLimits {
         self.limits
     }
@@ -348,17 +338,14 @@ impl ConstantCallQueryKey {
             arguments: Arc::clone(&self.arguments),
             memory: self.memory,
             result_type: self.result_type,
-            // Cycle coordination owns its key independently of the cache entry.
-            target: self.target.clone(),
         }
     }
 }
 
 impl ConstantInstanceQueryKey {
-    pub(crate) fn new(instance: ConstantInstanceKey, target: TargetProfile) -> Self {
+    pub(crate) fn new(instance: ConstantInstanceKey) -> Self {
         Self {
             instance,
-            target,
             limits: bray_checker::ConstantEvaluationLimits::default(),
         }
     }
@@ -378,10 +365,6 @@ impl ConstantInstanceQueryKey {
     pub(crate) const fn limits(&self) -> bray_checker::ConstantEvaluationLimits {
         self.limits
     }
-
-    pub(crate) const fn target(&self) -> &TargetProfile {
-        &self.target
-    }
 }
 
 impl ConstantCallDependencyKey {
@@ -399,10 +382,6 @@ impl ConstantCallDependencyKey {
 
     pub(crate) const fn result_type(&self) -> TypeId {
         self.result_type
-    }
-
-    pub(crate) const fn target(&self) -> &TargetProfile {
-        &self.target
     }
 }
 

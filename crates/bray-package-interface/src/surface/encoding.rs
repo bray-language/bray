@@ -373,15 +373,15 @@ mod tests {
     use crate::{
         DependencyInterfaceId, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity,
         InterfaceProductKind, InterfaceReExport, InterfaceSectionTag, InterfaceSymbolReference,
-        InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceIdentity, PackageInterfaceSurface,
-        SymbolRelationship, SymbolRelationshipKind, ValidatedInterfaceSection,
+        InterfaceValidationError, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
+        SymbolRelationshipKind, ValidatedInterfaceSection,
     };
 
     #[test]
     fn identity_sections_round_trip_every_eager_surface_category() {
         let surface = surface(false);
         let sections = encode_surface(&surface);
-        let decoded = decode(&sections, InterfaceValidationLimits::default());
+        let decoded = decode(&sections);
 
         assert_eq!(decoded, Ok(surface.clone()));
     }
@@ -402,7 +402,7 @@ mod tests {
             section.payload[position] = UNKNOWN_TAG;
 
             assert!(matches!(
-                decode(&sections, InterfaceValidationLimits::default()),
+                decode(&sections),
                 Err(InterfaceValidationError::Malformed {
                     cause: crate::InterfaceMalformedCause::InvalidDiscriminant {
                         field: crate::InterfaceValidationField::Visibility,
@@ -423,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn malformed_export_references_and_string_limits_are_rejected() {
+    fn malformed_export_references_are_rejected() {
         let mut sections = encode_surface(&surface(false));
 
         let Some(re_exports) = sections
@@ -436,28 +436,13 @@ mod tests {
         re_exports.payload[4] = UNKNOWN_TAG;
 
         assert!(matches!(
-            decode(&sections, InterfaceValidationLimits::default()),
+            decode(&sections),
             Err(InterfaceValidationError::SurfaceBuild { cause })
                 if matches!(
                     cause.as_ref(),
                     crate::PackageInterfaceSurfaceBuildError::ExportTargetOutOfBounds(target)
                         if *target == InterfaceSymbolId::new(u32::from(UNKNOWN_TAG))
                 )
-        ));
-
-        let sections = encode_surface(&surface(false));
-
-        assert!(matches!(
-            decode(&sections, InterfaceValidationLimits::default().with_string_length(3)),
-            Err(InterfaceValidationError::ResourceLimitExceeded { limit: crate::InterfaceLimit::StringLength, .. })
-        ));
-
-        assert!(matches!(
-            decode(&sections, InterfaceValidationLimits::default().with_external_reference_count(2)),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::ExternalReferenceCount,
-                ..
-            })
         ));
     }
 
@@ -475,7 +460,7 @@ mod tests {
         relationships.payload[2] = 0;
 
         assert!(matches!(
-            decode(&sections, InterfaceValidationLimits::default()),
+            decode(&sections),
             Err(InterfaceValidationError::SurfaceBuild { cause })
                 if matches!(
                     cause.as_ref(),
@@ -722,10 +707,7 @@ mod tests {
         }
     }
 
-    fn decode(
-        sections: &[EncodedSurfaceSection],
-        limits: InterfaceValidationLimits,
-    ) -> Result<PackageInterfaceSurface, InterfaceValidationError> {
+    fn decode(sections: &[EncodedSurfaceSection]) -> Result<PackageInterfaceSurface, InterfaceValidationError> {
         let view = |tag| {
             let Some(section) = sections.iter().find(|section| section.tag == tag) else {
                 panic!("required test section must exist: {tag:?}");
@@ -734,17 +716,14 @@ mod tests {
             ValidatedInterfaceSection::for_test(section.tag, section.record_count, &section.payload)
         };
 
-        decode_sections(
-            IdentitySections {
-                strings: view(InterfaceSectionTag::Strings),
-                metadata: view(InterfaceSectionTag::PackageMetadata),
-                dependencies: view(InterfaceSectionTag::Dependencies),
-                symbols: view(InterfaceSectionTag::SymbolIdentities),
-                relationships: view(InterfaceSectionTag::Relationships),
-                re_exports: view(InterfaceSectionTag::ReExports),
-            },
-            limits,
-        )
+        decode_sections(IdentitySections {
+            strings: view(InterfaceSectionTag::Strings),
+            metadata: view(InterfaceSectionTag::PackageMetadata),
+            dependencies: view(InterfaceSectionTag::Dependencies),
+            symbols: view(InterfaceSectionTag::SymbolIdentities),
+            relationships: view(InterfaceSectionTag::Relationships),
+            re_exports: view(InterfaceSectionTag::ReExports),
+        })
     }
 
     fn section_bytes(sections: &[EncodedSurfaceSection]) -> Vec<(InterfaceSectionTag, Vec<u8>)> {

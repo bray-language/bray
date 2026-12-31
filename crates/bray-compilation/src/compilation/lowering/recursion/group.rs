@@ -265,6 +265,7 @@ impl Compilation {
             matches!(
                 diagnostic.kind(),
                 DiagnosticKind::CheckingCyclicConstantDefinition
+                    | DiagnosticKind::CheckingConstantCallDepthLimitExceeded
                     | DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded
             )
         };

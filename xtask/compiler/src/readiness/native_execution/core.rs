@@ -12,12 +12,12 @@ use super::determinism::audit_deterministic_test_product;
 use super::fixtures::{
     ASYNC_ERROR_FIXTURE, ASYNC_I32_FIXTURE, ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE, ASYNC_TASKS_FIXTURE, ASYNC_UNIT_FIXTURE,
     ATOMIC_FIXTURE, BORROW_RECEIVERS_FIXTURE, CALL_REBORROWS_FIXTURE, CONDITIONAL_ADDITIONS_FIXTURE,
-    ENTRY_RESULT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE, GUARDED_ROOT_CLEANUP_FIXTURE, HEAP_STORAGE_FIXTURE,
-    IMPLEMENTATION_REQUIREMENTS_FIXTURE, MEMORY_FIXTURE, MEMORY_LAYOUT_FIXTURE, METHOD_ARGUMENTS_FIXTURE,
-    PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, REFINED_OPERATIONS_FIXTURE, REFINED_VIEWS_FIXTURE,
-    RETURNED_PANIC_REPORT_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STANDARD_CHARACTER_SOURCE, STANDARD_MEMORY_SOURCE,
-    STANDARD_POINTER_SOURCE, STANDARD_RUN_SOURCE, STANDARD_STRING_SOURCE, STANDARD_TASK_EVENT_SOURCE,
-    STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STARTUP_FIXTURE, SUMS_IN_LOOPS_FIXTURE,
+    CONSTANT_TABLES_FIXTURE, ENTRY_RESULT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE, GUARDED_ROOT_CLEANUP_FIXTURE,
+    HEAP_STORAGE_FIXTURE, IMPLEMENTATION_REQUIREMENTS_FIXTURE, MEMORY_FIXTURE, MEMORY_LAYOUT_FIXTURE,
+    METHOD_ARGUMENTS_FIXTURE, PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, REFINED_OPERATIONS_FIXTURE,
+    REFINED_VIEWS_FIXTURE, RETURNED_PANIC_REPORT_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STANDARD_CHARACTER_SOURCE,
+    STANDARD_MEMORY_SOURCE, STANDARD_POINTER_SOURCE, STANDARD_RUN_SOURCE, STANDARD_STRING_SOURCE,
+    STANDARD_TASK_EVENT_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STARTUP_FIXTURE, SUMS_IN_LOOPS_FIXTURE,
     SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE,
     TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
 };
@@ -78,6 +78,8 @@ pub(crate) fn audit(root: &Path, target: NativeTarget) -> Result<(), String> {
     xtask::progress::run("Checking native startup", || audit_startup(native))?;
 
     xtask::progress::run("Checking half-open range execution", || audit_half_open_ranges(native))?;
+
+    xtask::progress::run("Checking constant tables", || audit_constant_tables(native))?;
 
     xtask::progress::run("Checking array and slice iteration", || audit_sequence_iteration(native))?;
 
@@ -339,6 +341,17 @@ fn audit_startup(native: NativeAuditTarget<'_>) -> Result<(), String> {
 
 fn audit_half_open_ranges(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixture(native, "bray-native-range-", RANGE_FIXTURE, 0, "half-open ranges", &[])
+}
+
+fn audit_constant_tables(native: NativeAuditTarget<'_>) -> Result<(), String> {
+    audit_repeatable_fixture(
+        native,
+        "bray-native-constant-tables-",
+        CONSTANT_TABLES_FIXTURE,
+        0,
+        "constant tables",
+        &[],
+    )
 }
 
 fn audit_sequence_iteration(native: NativeAuditTarget<'_>) -> Result<(), String> {

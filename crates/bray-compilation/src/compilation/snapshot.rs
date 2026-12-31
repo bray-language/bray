@@ -612,11 +612,13 @@ mod tests {
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{ProductKind, TypeData};
     use bray_syntax::{SourceSyntaxNode, SyntaxText};
+    use bray_target::NativeTarget;
 
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};
     use crate::test_support::{
-        encoded_semantic_dependency, package_identity, source_callable_body_key, source_function_body_key,
+        assert_boolean_constants, encoded_semantic_dependency, package_identity, source_callable_body_key,
+        source_function_body_key,
     };
     use crate::{SelectedTarget, WorkerBudget};
 
@@ -965,6 +967,34 @@ func after(pos value: i32) -> i32
         );
 
         assert_eq!(updated.selected_target().runtime_abi(), RuntimeAbiVersion::new(1, 1));
+    }
+
+    #[test]
+    fn target_changes_evaluate_the_constants_that_read_the_target_again() {
+        const NAMED: &str = r#"module app;
+
+const func system() -> string
+{
+    return target.identity.SYSTEM;
+}
+
+const LINUX: bool = system() == "linux";
+"#;
+
+        let request = |target| {
+            request(
+                [source(10, 0, NAMED)],
+                options(ProductKind::Library, SelectedTarget::for_native(target)),
+            )
+        };
+
+        let previous = Compilation::load(request(NativeTarget::X86_64LinuxGnu));
+
+        assert_boolean_constants(&previous, &[("LINUX", true)]);
+
+        let updated = previous.updated(request(NativeTarget::X86_64WindowsMsvc));
+
+        assert_boolean_constants(&updated, &[("LINUX", false)]);
     }
 
     #[test]

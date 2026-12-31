@@ -5,12 +5,9 @@ use bray_base::NonEmptySharedStr;
 use bray_codegen::{BackendArtifactKind, CodegenSpecialization, CodegenSymbolKey, CodegenUnitKey};
 use bray_emitter::{ArtifactKind, EmissionPlan, LinkStaging, LinkStagingError, ProductLinkInputs, StagedArtifact};
 use bray_linker::{LinkInputMode, LinkInputProvenance, LinkInputSource, LinkInputSpec};
-use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind, NativeUnitSummary,
-};
+use bray_native_artifact::{NativeArtifactIndex, NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitSummary};
 use bray_package_interface::{
-    InterfaceArtifact, InterfaceNativeBinding, InterfaceValidationLimits, PackageImplementationArtifact,
-    PackageInterfaceExportBundle,
+    InterfaceArtifact, InterfaceNativeBinding, PackageImplementationArtifact, PackageInterfaceExportBundle,
 };
 use bray_symbols::SymbolKeyData;
 use bray_target::{NativeTarget, ObjectFormat};
@@ -225,13 +222,7 @@ pub(super) fn package_native_implementation(
     let index = NativeArtifactIndex::try_new(target, producer, units, [])
         .expect("compiler-produced native unit set must form a valid index");
 
-    let index_bytes = match index.encode() {
-        Ok(bytes) => bytes,
-        Err(NativeIndexError::SizeLimitExceeded) => {
-            return Err(ProductEmissionErrorKind::NativeIndexSizeLimitExceeded);
-        }
-        Err(error) => panic!("compiler-produced native index must encode: {error:?}"),
-    };
+    let index_bytes = index.encode();
 
     let bindings = native_bindings(compilation, native, bundle, target, &index, &unit_digests)?;
 
@@ -241,7 +232,6 @@ pub(super) fn package_native_implementation(
         &index_bytes,
         &payloads,
         &bindings,
-        InterfaceValidationLimits::default(),
     )
     .map_err(ProductEmissionErrorKind::from)?;
 
@@ -474,8 +464,8 @@ mod tests {
         NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind, NativeUnitSummary,
     };
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
-        InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
+        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
+        PackageInterfaceIdentity, encode_package_interface,
     };
     use bray_symbols::{
         NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence, PackageIdentity, ProductIdentity, ProductKind,
@@ -786,10 +776,9 @@ mod tests {
         let implementation = PackageImplementationArtifact::try_from_export_bundle_with_native(
             &interface,
             bundle,
-            &index.encode().expect("fixture native artifact index must encode"),
+            &index.encode(),
             &payloads,
             &bindings,
-            InterfaceValidationLimits::default(),
         )
         .expect("fixture implementation must be valid");
 
@@ -801,7 +790,7 @@ mod tests {
                 product,
                 "library.brayi",
                 interface.shared_bytes(),
-                InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+                InterfaceLanguageRevision::new(0),
             )
             .with_implementation_artifact("library.brayimpl", Arc::new(implementation)),
         }

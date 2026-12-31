@@ -1,0 +1,113 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using internal bray.runtime.bootstrap.entry;
+using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.pool;
+
+// The system tells one place of the process which sockets are ready. Whoever looks there claims it first, so nobody
+// takes a notice that is meant for the thread that waits.
+internal struct Place
+{
+    // The address of the `Service` once a socket is watched.
+    service: core.atomic.Atomic<usize>;
+    // The queue of the system and what interrupts a wait for it. Both stay open until the host shuts down.
+    queue: core.atomic.Atomic<usize>;
+    interrupt: core.atomic.Atomic<usize>;
+    // `FREE`, `LOOKING` or `WAITING`.
+    use: core.atomic.Atomic<u32>;
+    // A watcher sleeps because a thread waits in the place. That thread wakes it when it leaves.
+    rests: core.atomic.Atomic<u32>;
+    // How often a thread has taken notices. Only the thread in the place changes it.
+    looks: core.atomic.Atomic<usize>;
+}
+
+internal const FREE: u32 = 0;
+
+internal const LOOKING: u32 = 1;
+
+internal const WAITING: u32 = 2;
+
+internal const func empty_place() -> Place
+{
+    return
+    {
+        service = core.atomic.initialize<usize>(0),
+        queue = core.atomic.initialize<usize>(0),
+        interrupt = core.atomic.initialize<usize>(0),
+        use = core.atomic.initialize<u32>(FREE),
+        rests = core.atomic.initialize<u32>(0),
+        looks = core.atomic.initialize<usize>(0)
+    };
+}
+
+// What a process with sockets does. Only the first socket publishes it, so programs without one don't link it.
+internal struct Service
+{
+    drive_service: Drive;
+    interrupt_service: Interrupt;
+    prepare_service: Prepare;
+    retire_service: Retire;
+}
+
+// Waits until a socket is ready, `changes` differs from `seen` or the time is over. Without `changes`, only looks which
+// sockets are ready. Returns false when another thread uses the place.
+internal callable Drive = trusted func(pos changes: (&core.atomic.Atomic<u32>)?, seen: u32, milliseconds: u32) -> bool;
+
+// Ends the wait of the thread in the place.
+internal callable Interrupt = trusted func();
+
+// Gives a group of threads its watcher before one of them can wait in the place.
+internal callable Prepare = trusted func(pos owner: &bray.runtime.bootstrap.execution.Reference)
+    requires(
+        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner));
+
+// Closes the queue once no socket is watched. The host shuts down, so no thread uses the place.
+internal callable Retire = trusted func();
+
+// A socket that the place watches. Its registration holds the number of the record and its generation, like the name of
+// an event, so a late notice reaches no later socket.
+internal struct Record
+{
+    mut generation: u32;
+    mut live: bool;
+    mut handle: usize;
+    mut readable: usize;
+    mut writable: usize;
+    // The position of the next empty record, counted from one, or zero.
+    mut next: usize;
+}
+
+// A socket for which the system has a notice.
+@parts(Copyable)
+internal struct Notice
+{
+    registration: usize;
+    readable: bool;
+    writable: bool;
+}
+
+internal const func no_notice() -> Notice
+{
+    return
+    {
+        registration = 0,
+        readable = false,
+        writable = false
+    };
+}
+
+// How many notices a thread takes at once. The system keeps the others for the next look, so this only sets how much a
+// look does.
+internal const BATCH: usize = 64;
+
+// How often a thread tries to enter the place while another one looks. After that it sleeps elsewhere and a watcher
+// looks at the sockets, so this only chooses between two correct ways to sleep.
+internal const CLAIM_TRIES: usize = 512;

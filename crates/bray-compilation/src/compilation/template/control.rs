@@ -221,10 +221,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 let condition = self.push_node(operation, boolean);
                 let term = self.nullable_absence_term(*result_type)?;
 
-                let exit = self.push_node(
-                    CheckedTemplateOperation::Constant { term, usage: Default::default() },
-                    *result_type,
-                );
+                let exit = self.push_node(CheckedTemplateOperation::Constant { term }, *result_type);
 
                 (condition, exit, CheckedTemplateOperation::NullableValue { subject })
             }
@@ -707,7 +704,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .semantic_values()
             .intern_constant_term(bray_symbols::ConstantTermData::Value(value))?;
 
-        Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
+        Ok(self.push_node(CheckedTemplateOperation::Constant { term }, ty))
     }
 
     pub(super) fn unit_node(&mut self, ty: TypeId) -> CheckedTemplateNodeId {
@@ -723,6 +720,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .intern_constant_term(bray_symbols::ConstantTermData::Value(value))
             .expect("unit completion belongs to this store");
 
-        self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty)
+        self.push_node(CheckedTemplateOperation::Constant { term }, ty)
     }
 }

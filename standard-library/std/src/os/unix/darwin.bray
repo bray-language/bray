@@ -245,6 +245,12 @@ trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usi
     return trusted std.os.darwin.write(descriptor, source = source, length = length);
 }
 
+trusted func set_non_blocking(pos descriptor: i32) -> i32
+    uses(foreign_call)
+{
+    return trusted std.os.darwin.fcntl(descriptor, std.os.darwin.F_SETFL, std.os.darwin.O_NONBLOCK);
+}
+
 trusted func socket_pair() -> (i32, [i32; 2])
     uses(foreign_call, raw_memory, unchecked_init)
 {

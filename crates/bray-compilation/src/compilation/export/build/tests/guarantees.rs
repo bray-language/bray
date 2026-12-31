@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceValidationPolicy,
-    PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
+    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, PackageInterfaceExportBundle,
+    ValidatedPackageInterface, encode_package_interface,
 };
 use bray_symbols::{PackageIdentity, PredicateDefinitionState, ProductKind};
 
@@ -903,11 +903,8 @@ fn conditional_finalizer_completion_exports_with_declared_postconditions() {
 
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .expect("fixture validated package interface must be valid");
+    let validated = ValidatedPackageInterface::try_new(artifact.bytes(), InterfaceLanguageRevision::new(0))
+        .expect("fixture validated package interface must be valid");
 
     let decoded = validated
         .decode_semantics(bundle.surface())
@@ -1142,7 +1139,7 @@ fn execution_guarantees_survive_provider_consumer_compilation() {
                 InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
                 "provider.brayi",
                 artifact.shared_bytes(),
-                InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+                InterfaceLanguageRevision::new(0),
             )],
         );
 
@@ -1417,11 +1414,8 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
 
     let artifact = encode_package_interface(original).expect("fixture package interface must encode");
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .expect("fixture validated package interface must be valid");
+    let validated = ValidatedPackageInterface::try_new(artifact.bytes(), InterfaceLanguageRevision::new(0))
+        .expect("fixture validated package interface must be valid");
 
     let decoded = validated
         .decode_semantics(original.surface())
@@ -1645,11 +1639,8 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
     let bundle = export(&provider);
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .expect("fixture validated package interface must be valid");
+    let validated = ValidatedPackageInterface::try_new(artifact.bytes(), InterfaceLanguageRevision::new(0))
+        .expect("fixture validated package interface must be valid");
 
     let decoded = validated
         .decode_semantics(bundle.surface())
@@ -1734,11 +1725,8 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     let bundle = export(&provider);
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .expect("fixture validated package interface must be valid");
+    let validated = ValidatedPackageInterface::try_new(artifact.bytes(), InterfaceLanguageRevision::new(0))
+        .expect("fixture validated package interface must be valid");
 
     assert_eq!(
         &validated
@@ -2488,11 +2476,8 @@ fn guarded_callable_types_preserve_generic_inputs_across_interfaces() {
     let original = export(&provider);
     let artifact = encode_package_interface(original).expect("guarded callable interface encodes");
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .expect("guarded callable interface validates");
+    let validated = ValidatedPackageInterface::try_new(artifact.bytes(), InterfaceLanguageRevision::new(0))
+        .expect("guarded callable interface validates");
 
     let decoded = validated
         .decode_semantics(original.surface())

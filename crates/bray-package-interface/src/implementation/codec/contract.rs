@@ -2,10 +2,9 @@ use bray_base::StableDigestHasher;
 use bray_symbols::PackageVersion;
 use std::hash::Hasher;
 
-use crate::decode::DecodeBudget;
 use crate::{
-    InterfaceContentHash, InterfaceLimit, InterfaceProductIdentity, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceIdentity,
+    InterfaceContentHash, InterfaceProductIdentity, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField, PackageInterfaceIdentity,
 };
 use bray_base::{WireEncoder, WireReader};
 
@@ -57,14 +56,11 @@ pub(in crate::implementation) fn encode_identity(identity: &PackageImplementatio
 
 pub(in crate::implementation) fn decode_identity(
     bytes: &[u8],
-    limits: InterfaceValidationLimits,
 ) -> Result<PackageImplementationIdentity, InterfaceValidationError> {
     let mut reader = WireReader::new(bytes);
-    let mut budget = DecodeBudget::new(limits);
+    let package = read_package_identity(&mut reader)?;
 
-    let package = read_package_identity(&mut reader, limits)?;
-
-    let version_text = read_string(&mut reader, limits, InterfaceValidationField::PackageVersion)?;
+    let version_text = read_string(&mut reader, InterfaceValidationField::PackageVersion)?;
 
     let version =
         PackageVersion::try_new(&version_text).ok_or_else(|| InterfaceValidationError::InvalidPackageVersion {
@@ -72,9 +68,8 @@ pub(in crate::implementation) fn decode_identity(
             text: version_text.as_ref().into(),
         })?;
 
-    let product =
-        InterfaceProductIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::ProductName)?)
-            .expect("the string reader rejects an empty string");
+    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, InterfaceValidationField::ProductName)?)
+        .expect("the string reader rejects an empty string");
 
     let kind = product_kind_from_wire(
         reader
@@ -82,7 +77,7 @@ pub(in crate::implementation) fn decode_identity(
             .map_err(wire_error(InterfaceValidationField::ProductKind))?,
     )?;
 
-    let public_surface = read_string(&mut reader, limits, InterfaceValidationField::PublicSurface)?;
+    let public_surface = read_string(&mut reader, InterfaceValidationField::PublicSurface)?;
 
     let interface = PackageInterfaceIdentity::try_new(package, version, product, kind, public_surface)
         .expect("the string reader rejects an empty public surface");
@@ -107,7 +102,7 @@ pub(in crate::implementation) fn decode_identity(
         return Err(schema_revision_mismatch(template_schema_revision));
     }
 
-    let configuration = read_configuration(&mut reader, &mut budget)?;
+    let configuration = read_configuration(&mut reader)?;
 
     let expected_runtime_requirements_identity =
         reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Hash))?;
@@ -116,11 +111,9 @@ pub(in crate::implementation) fn decode_identity(
         .read_number()
         .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    limits.check(InterfaceLimit::RecordCount, u64::from(runtime_requirements_count))?;
-
     let runtime_requirements_count = host_size(InterfaceValidationField::RecordCount, runtime_requirements_count)?;
 
-    let mut runtime_requirements = budget.allocate_items_with_minimum(
+    let mut runtime_requirements = crate::decode::allocate_items_with_minimum(
         &reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::RuntimeRequirements,
@@ -129,7 +122,7 @@ pub(in crate::implementation) fn decode_identity(
     )?;
 
     for _ in 0..runtime_requirements_count {
-        runtime_requirements.push(read_runtime_requirements(&mut reader, &mut budget)?);
+        runtime_requirements.push(read_runtime_requirements(&mut reader)?);
     }
 
     check_strictly_increasing(InterfaceValidationField::RuntimeRequirements, &runtime_requirements)?;
@@ -147,11 +140,9 @@ pub(in crate::implementation) fn decode_identity(
         .read_number()
         .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
-
     let dependency_count = host_size(InterfaceValidationField::RecordCount, dependency_count)?;
 
-    let mut dependencies = budget.allocate_items_with_minimum(
+    let mut dependencies = crate::decode::allocate_items_with_minimum(
         &reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Dependency,
@@ -160,7 +151,7 @@ pub(in crate::implementation) fn decode_identity(
     )?;
 
     for _ in 0..dependency_count {
-        dependencies.push(read_dependency(&mut reader, limits)?);
+        dependencies.push(read_dependency(&mut reader)?);
     }
 
     reader.finish().map_err(wire_error(InterfaceValidationField::Value))?;
@@ -200,21 +191,18 @@ pub(in crate::implementation) fn encode_specialization_key(
 
 pub(in crate::implementation) fn decode_specialization_key(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
 ) -> Result<PackageImplementationSpecializationKey, InterfaceValidationError> {
-    let mut budget = DecodeBudget::new(limits);
+    let declaration = ImplementationExternalSymbolIdentity::new(&read_external_key(reader)?);
 
-    let declaration = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
-
-    let substitution = read_arguments(reader, &mut budget)?;
+    let substitution = read_arguments(reader)?;
 
     let contextual_self = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Reference))? {
         0 => None,
-        1 => Some(read_witness(reader, &mut budget)?),
+        1 => Some(read_witness(reader)?),
         actual => return Err(invalid_discriminant(InterfaceValidationField::Reference, u64::from(actual))),
     };
 
-    let configuration = read_configuration(reader, &mut budget)?;
+    let configuration = read_configuration(reader)?;
 
     let template_schema_revision = super::super::ImplementationTemplateSchemaRevision::new(
         reader
@@ -230,11 +218,9 @@ pub(in crate::implementation) fn decode_specialization_key(
         .read_number()
         .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
-
     let dependency_count = host_size(InterfaceValidationField::RecordCount, dependency_count)?;
 
-    let mut dependencies = budget.allocate_items_with_minimum(
+    let mut dependencies = crate::decode::allocate_items_with_minimum(
         reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Dependency,
@@ -243,7 +229,7 @@ pub(in crate::implementation) fn decode_specialization_key(
     )?;
 
     for _ in 0..dependency_count {
-        dependencies.push(read_dependency(reader, limits)?);
+        dependencies.push(read_dependency(reader)?);
     }
 
     check_strictly_increasing(InterfaceValidationField::Dependency, &dependencies)?;
@@ -263,16 +249,10 @@ fn write_witness(encoder: &mut WireEncoder, witness: &ImplementationSpecializati
     write_arguments(encoder, witness.substitution());
 }
 
-fn read_witness(
-    reader: &mut WireReader<'_>,
-    budget: &mut DecodeBudget,
-) -> Result<ImplementationSpecializationWitness, InterfaceValidationError> {
-    let definition = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, budget)?);
+fn read_witness(reader: &mut WireReader<'_>) -> Result<ImplementationSpecializationWitness, InterfaceValidationError> {
+    let definition = ImplementationExternalSymbolIdentity::new(&read_external_key(reader)?);
 
-    Ok(ImplementationSpecializationWitness::new(
-        definition,
-        read_arguments(reader, budget)?,
-    ))
+    Ok(ImplementationSpecializationWitness::new(definition, read_arguments(reader)?))
 }
 
 pub(in crate::implementation) fn specialization_key_identity(key: &PackageImplementationSpecializationKey) -> [u8; 32] {
@@ -308,7 +288,7 @@ mod tests {
     use crate::test_support::package_interface_export_bundle;
     use crate::{
         CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
-        ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceValidationLimits,
+        ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness,
         PackageImplementationSpecializationKey,
     };
 
@@ -346,7 +326,7 @@ mod tests {
             encode_specialization_key(&key, &mut encoder);
 
             let bytes = encoder.into_bytes();
-            let decoded = decode_specialization_key(&mut WireReader::new(&bytes), InterfaceValidationLimits::default());
+            let decoded = decode_specialization_key(&mut WireReader::new(&bytes));
 
             assert_eq!(decoded, Ok(key));
         }

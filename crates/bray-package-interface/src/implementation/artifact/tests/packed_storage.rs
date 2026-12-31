@@ -1,6 +1,6 @@
 use bray_symbols::InterfaceSymbolId;
 
-use crate::{InterfaceConstantCallableBody, InterfaceValidationError, InterfaceValidationLimits};
+use crate::{InterfaceConstantCallableBody, InterfaceValidationError};
 
 use super::super::PackageImplementationArtifact;
 use super::super::encoding::encode_artifact;
@@ -107,7 +107,6 @@ fn open_file_snapshot_survives_path_replacement_and_new_input_detects_corruption
         [fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
 
@@ -171,7 +170,6 @@ fn packed_read_errors_preserve_path_and_exact_io_cause() {
         [fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
 
@@ -234,7 +232,6 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
         [fixture.body.clone()],
         [],
         [],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
 

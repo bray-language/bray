@@ -95,8 +95,6 @@ pub enum ProductEmissionErrorKind {
     PackageImplementationValidation(InterfaceValidationError),
     /// The implementation companion cannot be represented as artifact content.
     PackageImplementationContent(bray_codegen::ArtifactContentBuildError),
-    /// The native index exceeds its bounded wire format.
-    NativeIndexSizeLimitExceeded,
     /// Completed native artifact storage could not be read.
     NativeRead {
         path: std::path::PathBuf,

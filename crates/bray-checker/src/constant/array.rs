@@ -20,6 +20,12 @@ pub(crate) fn known_array_length(values: &bray_symbols::SemanticValueStore, ty: 
     }
 }
 
-pub(super) fn slice_elements<T>(elements: &[T], lower: Option<usize>, upper: Option<usize>) -> Option<&[T]> {
-    elements.get(lower.unwrap_or(0)..upper.unwrap_or(elements.len()))
+/// Returns the elements of a slice, or nothing when its bounds are outside of the array.
+pub(super) fn slice_elements<'values>(
+    values: &'values bray_symbols::SemanticValueStore,
+    elements: &'values bray_symbols::ConstantElements,
+    lower: Option<usize>,
+    upper: Option<usize>,
+) -> Option<bray_symbols::ConstantElementIter<'values>> {
+    elements.range(values, lower.unwrap_or(0)..upper.unwrap_or(elements.len()))
 }

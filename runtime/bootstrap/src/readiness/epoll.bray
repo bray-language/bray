@@ -1,0 +1,180 @@
+@target(target.identity.NAME == "x86_64-unknown-linux-gnu" || target.identity.NAME == "aarch64-unknown-linux-gnu")
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.memory;
+using std.memory;
+using internal std.memory;
+using std.os.linux;
+using internal std.platform;
+
+internal const OUT_OF_MEMORY: u32 = std.os.linux.ENOMEM.truncate_to<u32>();
+
+// An event of the system as words. The two architectures lay it out differently.
+const EVENT_WORDS: usize = std.os.linux.EPOLL_EVENT_WORDS;
+
+const DATA_WORD: usize = std.os.linux.EPOLL_EVENT_DATA_WORD;
+
+// The system tells about a change only once. A closed or broken connection makes both directions ready, so a task that
+// waits learns of it from its next try.
+const CHANGES: u32 = std.os.linux.EPOLLIN | std.os.linux.EPOLLOUT | std.os.linux.EPOLLRDHUP | std.os.linux.EPOLLET;
+
+const ENDED: u32 = std.os.linux.EPOLLERR | std.os.linux.EPOLLHUP;
+
+// Returns the queue and what interrupts a wait for it.
+trusted internal func open_queue() -> Result<(usize, usize), u32>
+    uses(foreign_call)
+{
+    let queue = trusted std.os.linux.epoll_create1(std.os.linux.EPOLL_CLOEXEC);
+
+    if queue < 0
+    {
+        return Error(error_code());
+    }
+
+    let interrupt = trusted std.os.linux.eventfd(0, flags = std.os.linux.EFD_CLOEXEC | std.os.linux.EFD_NONBLOCK);
+
+    if interrupt < 0
+    {
+        let code = error_code();
+
+        close_handle(queue.truncate_to<usize>());
+
+        return Error(code);
+    }
+
+    let opened = (queue.truncate_to<usize>(), interrupt.truncate_to<usize>());
+
+    // No record has the registration zero.
+    if let Error(code) = watch_handle(opened.0, handle = opened.1, registration = 0)
+    {
+        close_queue(opened.0, interrupt = opened.1);
+
+        return Error(code);
+    }
+
+    return Ok(opened);
+}
+
+trusted internal func close_queue(pos queue: usize, interrupt: usize)
+{
+    close_handle(interrupt);
+    close_handle(queue);
+}
+
+trusted internal func close_handle(pos handle: usize)
+    uses(foreign_call)
+{
+    _ = trusted std.os.linux.close(handle.truncate_to<i32>());
+}
+
+trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
+    uses(foreign_call)
+{
+    let mut event: [u32; EVENT_WORDS] = [0; EVENT_WORDS];
+
+    event[0] = CHANGES;
+    event[DATA_WORD] = registration.truncate_to<u32>();
+    event[DATA_WORD + 1] = (registration >> 32).truncate_to<u32>();
+
+    let status = trusted std.os.linux.epoll_ctl(
+        queue.truncate_to<i32>(),
+        operation = std.os.linux.EPOLL_CTL_ADD,
+        descriptor = handle.truncate_to<i32>(),
+        event = std.memory.address_of_mut<u32>(&mut event[0])
+    );
+
+    return if status == 0
+    {
+        yield Ok(unit);
+    }
+    else
+    {
+        yield Error(error_code());
+    };
+}
+
+trusted internal func unwatch_handle(pos queue: usize, handle: usize)
+    uses(foreign_call)
+{
+    _ = trusted std.os.linux.epoll_ctl(
+        queue.truncate_to<i32>(),
+        operation = std.os.linux.EPOLL_CTL_DEL,
+        descriptor = handle.truncate_to<i32>(),
+        event = core.memory.null<u32>()
+    );
+}
+
+// Every write is a change, so nobody has to read the number that they add up to.
+trusted internal func interrupt_queue(pos interrupt: usize)
+    uses(foreign_call)
+{
+    let one: [u8; 8] = [1, 0, 0, 0, 0, 0, 0, 0];
+
+    _ = trusted std.os.linux.write(
+        interrupt.truncate_to<i32>(),
+        source = internal std.memory.slice_pointer<u8>(&one[..], count = one.length()),
+        length = one.length()
+    );
+}
+
+// Waits for `milliseconds` at most and returns the number of notices. An interruption can lead to none.
+trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices: &mut [Notice]) -> usize
+    uses(foreign_call)
+{
+    let mut events: [u32; EVENT_WORDS * BATCH] = [0; EVENT_WORDS * BATCH];
+
+    let timeout: i32 = if milliseconds > i32.MAX.truncate_to<u32>()
+    {
+        yield -1;
+    }
+    else
+    {
+        yield milliseconds.truncate_to<i32>();
+    };
+
+    let count = trusted std.os.linux.epoll_wait(
+        queue.truncate_to<i32>(),
+        events = std.memory.address_of_mut<u32>(&mut events[0]),
+        capacity = BATCH.truncate_to<i32>(),
+        milliseconds = timeout
+    );
+
+    // An interruption by a signal counts as none.
+    let received: usize = if count < 0
+    {
+        yield 0;
+    }
+    else
+    {
+        yield count.truncate_to<usize>();
+    };
+
+    let mut taken: usize = 0;
+
+    for index in 0..received
+    {
+        let start = index * EVENT_WORDS;
+        let changes = events[start];
+        let low = events[start + DATA_WORD].truncate_to<usize>();
+        let registration = events[start + DATA_WORD + 1].truncate_to<usize>() << 32 | low;
+
+        if registration != 0
+        {
+            notices[taken] =
+            {
+                registration = registration,
+                readable = changes & (std.os.linux.EPOLLIN | std.os.linux.EPOLLRDHUP | ENDED) != 0,
+                writable = changes & (std.os.linux.EPOLLOUT | ENDED) != 0
+            };
+
+            taken += 1;
+        }
+    }
+
+    return taken;
+}
+
+func error_code() -> u32
+{
+    return (internal std.platform.linux_error_code()).truncate_to<u32>();
+}

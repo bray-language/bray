@@ -16,7 +16,6 @@ use crate::{
 
 const FORMAT: &str = "bray_native_runtime";
 const FORMAT_VERSION: u16 = 1;
-const MAXIMUM_METADATA_BYTES: usize = 64 * 1024;
 
 /// Product category used to select one non-overlapping runtime implementation surface.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -197,12 +196,8 @@ impl RuntimeArtifactMetadata {
         })
     }
 
-    /// Decodes and validates one bounded JSON metadata document.
+    /// Decodes and validates one JSON metadata document.
     pub fn decode_json(bytes: &[u8]) -> Result<Self, RuntimeArtifactMetadataDecodeError> {
-        if bytes.len() > MAXIMUM_METADATA_BYTES {
-            return Err(RuntimeArtifactMetadataDecodeError::SizeLimitExceeded);
-        }
-
         let wire: ArtifactWire = serde_json::from_slice(bytes)
             .map_err(|error| RuntimeArtifactMetadataDecodeError::Malformed((&error).into()))?;
 
@@ -210,17 +205,13 @@ impl RuntimeArtifactMetadata {
     }
 
     /// Encodes this metadata as a deterministic JSON document.
-    pub fn encode_json(&self) -> Result<Vec<u8>, RuntimeArtifactMetadataEncodeError> {
+    pub fn encode_json(&self) -> Vec<u8> {
         let mut bytes = serde_json::to_vec_pretty(&ArtifactWire::from_metadata(self))
             .expect("runtime artifact metadata serializes to JSON");
 
         bytes.push(b'\n');
 
-        if bytes.len() > MAXIMUM_METADATA_BYTES {
-            return Err(RuntimeArtifactMetadataEncodeError::SizeLimitExceeded);
-        }
-
-        Ok(bytes)
+        bytes
     }
 
     /// Returns the published runtime compatibility contract.
@@ -354,20 +345,11 @@ pub enum RuntimeArtifactMetadataBuildError {
     },
 }
 
-/// Failure to encode validated runtime artifact metadata.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RuntimeArtifactMetadataEncodeError {
-    /// The encoded document exceeds the fixed metadata resource limit.
-    SizeLimitExceeded,
-}
-
 /// A malformed or incompatible runtime artifact metadata document.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeArtifactMetadataDecodeError {
     /// A native index digest is not a lowercase SHA-256 value.
     InvalidNativeIndexDigest,
-    /// The metadata exceeds the fixed resource limit.
-    SizeLimitExceeded,
     /// The document is not valid metadata JSON.
     Malformed(bray_base::JsonDecodeFailure),
     /// The format identity or version is unsupported.
@@ -637,9 +619,9 @@ mod tests {
     use bray_target::{NativeTarget, TargetIdentity};
 
     use super::{
-        MAXIMUM_METADATA_BYTES, RuntimeArtifactComponentMetadata, RuntimeArtifactDigest, RuntimeArtifactMetadata,
-        RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError, RuntimeArtifactMetadataEncodeError,
-        RuntimeArtifactPurpose, RuntimeNativeIndexMetadata,
+        RuntimeArtifactComponentMetadata, RuntimeArtifactDigest, RuntimeArtifactMetadata,
+        RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose,
+        RuntimeNativeIndexMetadata,
     };
     use crate::{
         BinarySymbolName, PanicAbiIdentity, PlatformServiceRole, ProtectedFrameAbiVersions, RuntimeAbiRole,
@@ -661,12 +643,12 @@ mod tests {
     fn runtime_artifact_metadata_round_trips_deterministically() {
         let metadata = metadata();
 
-        let first = metadata.encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
+        let first = metadata.encode_json();
 
         let decoded = RuntimeArtifactMetadata::decode_json(&first)
             .unwrap_or_else(|error| panic!("test metadata must decode: {error:?}"));
 
-        let second = decoded.encode_json().unwrap_or_else(|_| panic!("decoded metadata must encode"));
+        let second = decoded.encode_json();
 
         assert_eq!(decoded, metadata);
         assert_eq!(second, first);
@@ -684,8 +666,7 @@ mod tests {
         );
 
         let mut document: serde_json::Value =
-            serde_json::from_slice(&metadata.encode_json().expect("fixture `encode_json` call must succeed"))
-                .expect("test metadata must parse");
+            serde_json::from_slice(&metadata.encode_json()).expect("test metadata must parse");
 
         document
             .as_object_mut()
@@ -698,15 +679,10 @@ mod tests {
     }
 
     #[test]
-    fn runtime_artifact_metadata_is_bounded_and_validated() {
-        assert_eq!(
-            RuntimeArtifactMetadata::decode_json(&vec![b' '; 64 * 1024 + 1]),
-            Err(RuntimeArtifactMetadataDecodeError::SizeLimitExceeded)
-        );
-
+    fn runtime_artifact_metadata_accepts_only_its_schema() {
         assert_schema_mismatch(RuntimeArtifactMetadata::decode_json(b"{}"));
 
-        let mut document = metadata().encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
+        let mut document = metadata().encode_json();
 
         assert_eq!(document.pop(), Some(b'\n'));
         assert_eq!(document.pop(), Some(b'}'));
@@ -714,24 +690,6 @@ mod tests {
         document.extend_from_slice(br#","unknown":true}"#);
 
         assert_schema_mismatch(RuntimeArtifactMetadata::decode_json(&document));
-
-        let encoded = metadata().encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
-
-        let fixed_length = encoded.len() - "bray.runtime.reference".len();
-        let fitting_identity = "x".repeat(MAXIMUM_METADATA_BYTES - fixed_length);
-
-        let fitting = metadata_with_identity(&fitting_identity)
-            .encode_json()
-            .unwrap_or_else(|_| panic!("limit-sized metadata must encode"));
-
-        assert_eq!(fitting.len(), MAXIMUM_METADATA_BYTES);
-
-        let oversized_identity = format!("{fitting_identity}x");
-
-        assert_eq!(
-            metadata_with_identity(&oversized_identity).encode_json(),
-            Err(RuntimeArtifactMetadataEncodeError::SizeLimitExceeded)
-        );
     }
 
     #[test]
@@ -980,7 +938,7 @@ mod tests {
         let index = NativeArtifactIndex::try_new(target, producer, [unit], [])
             .unwrap_or_else(|error| panic!("test index must be valid: {error:?}"));
 
-        let encoded = index.encode().expect("test index must encode");
+        let encoded = index.encode();
 
         let index_digest = RuntimeArtifactDigest::new(bray_base::sha256(&encoded));
 

@@ -16,8 +16,8 @@ mod signature;
 pub use artifact::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactComponentMetadata, RuntimeArtifactDigest,
     RuntimeArtifactMetadata, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
-    RuntimeArtifactMetadataEncodeError, RuntimeArtifactPlan, RuntimeArtifactPurpose, RuntimeArtifactSelection,
-    RuntimeArtifactSelectionError, RuntimeNativeIndexMetadata, RuntimeNativeUnit, RuntimePayloadError,
+    RuntimeArtifactPlan, RuntimeArtifactPurpose, RuntimeArtifactSelection, RuntimeArtifactSelectionError,
+    RuntimeNativeIndexMetadata, RuntimeNativeUnit, RuntimePayloadError,
 };
 pub use binding::{NativeEntryKind, SourceRoleBinding};
 pub use bray_runtime_model::{

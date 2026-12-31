@@ -1,8 +1,7 @@
 use super::core::{PredicateLowerer, PredicateLoweringContext};
 use bray_bound_tree::{
-    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateExecution,
-    CheckedTemplateInput, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId,
-    CheckedTemplateOperation,
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateInput, CheckedTemplateInputKind,
+    CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
@@ -34,10 +33,7 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
             )
         }),
         [CheckedTemplateNode::new(
-            CheckedTemplateOperation::Constant {
-                term: condition,
-                usage: CheckedTemplateConstantUsage::new(0, 0, 0),
-            },
+            CheckedTemplateOperation::Constant { term: condition },
             boolean,
         )],
         [],

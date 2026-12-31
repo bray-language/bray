@@ -10,6 +10,26 @@ using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
+// Creates an event and returns its name. Zero means that there is no memory.
+trusted internal func create(pos runtime: u64) -> usize
+{
+    let allocated = allocate_domain();
+
+    if allocated matches none
+    {
+        return 0;
+    }
+
+    let owner = trusted take_optional_reference(allocated);
+    let identity = trusted publish(&owner, runtime = runtime);
+
+    // The directory retains the event name. The call's independent storage
+    // owner ends here, including when directory publication rejects it.
+    trusted release_event(owner);
+
+    return identity;
+}
+
 // Directory backing is prepared outside the resident acquisition. Empty entries
 // are reused, so retained storage follows peak simultaneous names, not history.
 trusted internal func publish(pos owner: &Reference, runtime: u64) -> usize
@@ -156,7 +176,10 @@ internal func retire_directory(
     host.empty_event = 0;
 }
 
-// Finds the event with a name. The runtime zero stands for every runtime.
+// Stands for every runtime. An event of all runtimes can be used in each of them.
+internal const EVERY_RUNTIME: u64 = 0;
+
+// Finds the event with a name.
 trusted internal func lookup(pos runtime: u64, identity: usize, remove: bool) -> Reference?
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
@@ -189,7 +212,7 @@ trusted internal func lookup(pos runtime: u64, identity: usize, remove: bool) ->
         let position = number - host.retired_events;
         let generation = (identity >> 32).truncate_to<u32>();
         let row = &mut rows[position - 1];
-        let selected = runtime == 0 || row.runtime == runtime;
+        let selected = runtime == EVERY_RUNTIME || row.runtime == EVERY_RUNTIME || row.runtime == runtime;
 
         if row.owner matches none || row.generation != generation || !selected
         {
@@ -309,7 +332,7 @@ trusted internal func signal(pos identity: usize) -> u32
         return 3;
     }
 
-    let acquired = lookup(0, identity = identity, remove = false);
+    let acquired = lookup(EVERY_RUNTIME, identity = identity, remove = false);
 
     if acquired matches none
     {
@@ -324,10 +347,47 @@ trusted internal func signal(pos identity: usize) -> u32
     return 0;
 }
 
+// Opens the event again when it has had `seen` signals, and returns how many it has had. Zero stands for an unknown
+// event. A task counts the signals before it tries what the event is about. Another signal since then stays, so neither
+// this task nor another one that waits for the event misses it.
+trusted internal func reset(pos identity: usize, seen: usize) -> usize
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if identity == 0
+    {
+        return 0;
+    }
+
+    let acquired = lookup(EVERY_RUNTIME, identity = identity, remove = false);
+
+    if acquired matches none
+    {
+        return 0;
+    }
+
+    let owner = trusted take_optional_reference(acquired);
+    let signals = trusted open(&owner, seen = seen);
+
+    trusted release_event(owner);
+
+    return signals;
+}
+
 trusted internal func destruction(pos runtime: u64, identity: usize) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    if runtime == 0 || identity == 0
+    if runtime == EVERY_RUNTIME
+    {
+        return 3;
+    }
+
+    return trusted end(runtime, identity = identity);
+}
+
+trusted internal func end(pos runtime: u64, identity: usize) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if identity == 0
     {
         return 3;
     }
@@ -348,7 +408,7 @@ trusted internal func destruction(pos runtime: u64, identity: usize) -> u32
 }
 
 trusted internal func clear(pos runtime: u64)
-    requires(assert(runtime != 0), trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(assert(runtime != EVERY_RUNTIME), trusted bray.runtime.bootstrap.host.product.native_host())
 {
     let mut cursor: usize = 0;
 

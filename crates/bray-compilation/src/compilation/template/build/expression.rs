@@ -42,10 +42,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let subject_type = self.context.semantic_values().unborrowed_type(subject_type);
         let term = self.nullable_absence_term(subject_type)?;
 
-        let right = self.push_node(
-            CheckedTemplateOperation::Constant { term, usage: Default::default() },
-            subject_type,
-        );
+        let right = self.push_node(CheckedTemplateOperation::Constant { term }, subject_type);
 
         Ok(CheckedTemplateOperation::Binary {
             operation: if present {
@@ -187,7 +184,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             self.selections.expression(expression_id)
             && let Some(term) = target.constant_reference()
         {
-            return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
+            return Ok(CheckedTemplateOperation::Constant { term });
         }
 
         match expression {
@@ -277,10 +274,9 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                     Ok(CheckedTemplateOperation::Sequence { before: node, value: node })
                 }
-                BoundStructuredExpressionKind::Absence => Ok(CheckedTemplateOperation::Constant {
-                    term: self.nullable_absence_term(ty)?,
-                    usage: Default::default(),
-                }),
+                BoundStructuredExpressionKind::Absence => {
+                    Ok(CheckedTemplateOperation::Constant { term: self.nullable_absence_term(ty)? })
+                }
                 BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding => {
                     self.pattern_test(expression)
                 }

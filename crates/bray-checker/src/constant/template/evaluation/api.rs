@@ -1,7 +1,7 @@
 use super::evaluator::TemplateEvaluator;
 use super::support::{TemplateEvaluationFailure, check_definition_materialization, recovery_value, template_index};
 use crate::constant::call::{ConstantTemplateResolver, EvaluatedConstantCall};
-use crate::constant::limits::EvaluationBudget;
+use crate::constant::limits::{BODY_STEPS, EvaluationBudget};
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, ConstantCallRequest};
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind, CheckedTemplateNodeId};
 use bray_diagnostics::Diagnostic;
@@ -112,6 +112,11 @@ where
         if template.is_none() {
             return Ok(None);
         }
+
+        evaluator
+            .budget
+            .try_charge_steps(BODY_STEPS)
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let kind = evaluator.template().kind();
 
@@ -460,7 +465,9 @@ mod tests {
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
-    use super::{evaluate_constant_call, evaluate_generic_constraint_template, evaluate_static_initializer_template};
+    use super::{
+        BODY_STEPS, evaluate_constant_call, evaluate_generic_constraint_template, evaluate_static_initializer_template,
+    };
     use crate::constant::call::{
         ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantTemplateResolver,
         EvaluatedConstantCall,
@@ -502,10 +509,7 @@ mod tests {
             CheckedTemplateKind::ConstantCallableBody,
             behavior,
             [CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term,
-                    usage: bray_bound_tree::CheckedTemplateConstantUsage::new(2, 3, 4),
-                },
+                CheckedTemplateOperation::Constant { term },
                 ty,
             )],
         );
@@ -548,156 +552,25 @@ mod tests {
 
         assert_eq!(outcome.value().as_ref().expect("checked body evaluates").value(), value);
 
-        assert_eq!(outcome.value().as_ref().expect("checked body evaluates").usage().steps(), 2);
+        let steps = outcome.value().as_ref().expect("checked body evaluates").usage().steps();
 
-        assert_eq!(
-            outcome
-                .value()
-                .as_ref()
-                .expect("checked body evaluates")
-                .usage()
-                .aggregate_elements(),
-            2
-        );
+        assert_eq!(steps, BODY_STEPS as u64 + 2);
 
-        assert_eq!(
-            outcome
-                .value()
-                .as_ref()
-                .expect("checked body evaluates")
-                .usage()
-                .literal_bytes(),
-            3
-        );
-
-        assert_eq!(
-            outcome.value().as_ref().expect("checked body evaluates").usage().expansions(),
-            4
-        );
-
-        let sequenced = bray_bound_tree::CheckedTemplate::from_checked_parts(
-            template.kind(),
-            template.inputs().iter().cloned(),
-            [
-                template.nodes()[0].clone(),
-                CheckedTemplateNode::new(
-                    CheckedTemplateOperation::Constant {
-                        term,
-                        usage: bray_bound_tree::CheckedTemplateConstantUsage::new(0, 2, 1),
-                    },
-                    ty,
-                ),
-                CheckedTemplateNode::new(
-                    CheckedTemplateOperation::Sequence {
-                        before: bray_bound_tree::CheckedTemplateNodeId::new(1),
-                        value: bray_bound_tree::CheckedTemplateNodeId::new(0),
-                    },
-                    ty,
-                ),
-                CheckedTemplateNode::new(
-                    CheckedTemplateOperation::Sequence {
-                        before: bray_bound_tree::CheckedTemplateNodeId::new(2),
-                        value: bray_bound_tree::CheckedTemplateNodeId::new(0),
-                    },
-                    ty,
-                ),
-            ],
-            [],
-            bray_bound_tree::CheckedTemplateNodeId::new(3),
-            template.behavior().clone(),
-        );
-
-        let evaluate_sequence = |limits| {
-            evaluate_constant_call(
-                &TestCheckerContext::new(false),
-                Some(&sequenced),
-                &request(limits),
-                &UnusedTemplateResolver,
-                Some(diagnostic_span),
-                &[],
-                || crate::CheckerOutcome::without_diagnostics(None),
-            )
-            .into_result()
-            .expect("sequenced constant body must evaluate")
-        };
-
-        let ordered = evaluate_sequence(ConstantEvaluationLimits::default());
-
-        assert!(ordered.diagnostics().is_empty());
-
-        assert_eq!(ordered.value().as_ref().expect("checked body evaluates").value(), value);
-
-        assert_eq!(
-            ordered
-                .value()
-                .as_ref()
-                .expect("checked body evaluates")
-                .usage()
-                .literal_bytes(),
-            5
-        );
-
-        assert_eq!(
-            ordered.value().as_ref().expect("checked body evaluates").usage().expansions(),
-            5
-        );
-
-        let first_failure = evaluate_sequence(ConstantEvaluationLimits::new(16, 1, 1));
-
-        assert_goal_state_diagnostic_kind(
-            first_failure.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
-        );
-
-        let aggregate_outcome = evaluate_constant_call(
+        let limited = evaluate_constant_call(
             &TestCheckerContext::new(false),
             Some(&template),
-            &request(ConstantEvaluationLimits::new(16, 1, 16)),
+            &request(ConstantEvaluationLimits::default().with_steps(steps - 1)),
             &UnusedTemplateResolver,
             Some(diagnostic_span),
             &[],
             || crate::CheckerOutcome::without_diagnostics(None),
         )
         .into_result()
-        .unwrap_or_else(|| panic!("constant aggregate limit failure must recover"));
+        .expect("an evaluation that takes too many steps must recover");
 
         assert_goal_state_diagnostic_kind(
-            aggregate_outcome.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingConstantAggregateLimitExceeded,
-        );
-
-        let literal_outcome = evaluate_constant_call(
-            &TestCheckerContext::new(false),
-            Some(&template),
-            &request(ConstantEvaluationLimits::new(16, 16, 2)),
-            &UnusedTemplateResolver,
-            Some(diagnostic_span),
-            &[],
-            || crate::CheckerOutcome::without_diagnostics(None),
-        )
-        .into_result()
-        .unwrap_or_else(|| panic!("constant literal limit failure must recover"));
-
-        assert_goal_state_diagnostic_kind(
-            literal_outcome.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
-        );
-
-        let expansion_outcome = evaluate_constant_call(
-            &TestCheckerContext::new(false),
-            Some(&template),
-            &request(ConstantEvaluationLimits::new(16, 16, 16).with_expansions(3)),
-            &UnusedTemplateResolver,
-            Some(diagnostic_span),
-            &[],
-            || crate::CheckerOutcome::without_diagnostics(None),
-        )
-        .into_result()
-        .unwrap_or_else(|| panic!("constant expansion limit failure must recover"));
-
-        assert_goal_state_diagnostic_kind(
-            expansion_outcome.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingConstantExpansionLimitExceeded,
+            limited.diagnostics(),
+            bray_diagnostics::DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded,
         );
     }
 
@@ -723,10 +596,7 @@ mod tests {
             CheckedTemplateKind::ConstantCallableBody,
             behavior,
             [CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term,
-                    usage: bray_bound_tree::CheckedTemplateConstantUsage::new(1, 0, 0),
-                },
+                CheckedTemplateOperation::Constant { term },
                 ty,
             )],
         );
@@ -822,10 +692,7 @@ mod tests {
             CheckedTemplateKind::ConstantCallableBody,
             behavior,
             [CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term: result,
-                    usage: bray_bound_tree::CheckedTemplateConstantUsage::new(1, 1, 0),
-                },
+                CheckedTemplateOperation::Constant { term: result },
                 outer_type,
             )],
         );
@@ -882,10 +749,7 @@ mod tests {
             CheckedTemplateKind::GenericConstraint,
             behavior,
             [CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term,
-                    usage: bray_bound_tree::CheckedTemplateConstantUsage::new(1, 0, 0),
-                },
+                CheckedTemplateOperation::Constant { term },
                 ty,
             )],
         );
@@ -935,8 +799,7 @@ mod tests {
 
         let [first, second] = [0, 1].map(|id| StructFieldSymbolId::from_symbol_id(SymbolId::new(id)));
 
-        let constant =
-            CheckedTemplateNode::new(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty);
+        let constant = CheckedTemplateNode::new(CheckedTemplateOperation::Constant { term }, ty);
 
         let product = CheckedTemplateOperation::construct(
             None,

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateExecution,
-    CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateKind, CheckedTemplateNode,
+    CheckedTemplateNodeId, CheckedTemplateOperation,
 };
 use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
@@ -285,10 +285,7 @@ impl<'a> SemanticExporter<'a> {
             kind,
             [],
             [CheckedTemplateNode::new(
-                CheckedTemplateOperation::Constant {
-                    term: expression.term,
-                    usage: CheckedTemplateConstantUsage::default(),
-                },
+                CheckedTemplateOperation::Constant { term: expression.term },
                 expression.ty,
             )],
             [],

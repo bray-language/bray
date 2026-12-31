@@ -184,9 +184,7 @@ mod tests {
 
         let metadata = metadata("x86_64-pc-windows-msvc", RuntimeAbiVersion::new(1, 0), test_index_refs());
 
-        let bytes = metadata
-            .encode_json()
-            .unwrap_or_else(|error| panic!("test runtime metadata must encode: {error:?}"));
+        let bytes = metadata.encode_json();
 
         std::fs::write(&metadata_path, bytes)
             .unwrap_or_else(|error| panic!("test runtime metadata must be written: {error}"));
@@ -300,11 +298,7 @@ mod tests {
             indexes.iter().map(|(reference, _)| reference.clone()),
         );
 
-        std::fs::write(
-            &metadata_path,
-            metadata.encode_json().expect("fixture `encode_json` call must succeed"),
-        )
-        .expect("fixture contents must be written");
+        std::fs::write(&metadata_path, metadata.encode_json()).expect("fixture contents must be written");
 
         let directory = std::path::absolute(&directory).expect("fixture `std::path::absolute` call must succeed");
 

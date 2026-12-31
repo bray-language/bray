@@ -265,7 +265,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                             .transpose()?
                             .unwrap_or(input.ty());
 
-                        self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty)
+                        self.push_node(CheckedTemplateOperation::Constant { term }, ty)
                     }
                     kind => {
                         let ordinal = self

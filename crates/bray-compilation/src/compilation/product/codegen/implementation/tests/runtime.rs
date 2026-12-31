@@ -681,6 +681,7 @@ fn native_atomic_word_production_source_bindings_export() {
                         ("Bcrypt", NativeLinkKind::System),
                         ("Mincore", NativeLinkKind::System),
                         ("Shell32", NativeLinkKind::System),
+                        ("Ws2_32", NativeLinkKind::System),
                         ("ucrt", NativeLinkKind::System),
                     ]
                     .map(|(name, kind)| {

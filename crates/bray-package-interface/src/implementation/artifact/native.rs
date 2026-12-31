@@ -99,7 +99,7 @@ impl PackageImplementationArtifact {
             }
 
             let payload = self.payload(index, entry)?;
-            let binding = decode_native_binding(entry.owner, &payload, self.limits)?;
+            let binding = decode_native_binding(entry.owner, &payload)?;
 
             if binding.key().cache_identity() != entry.discriminator {
                 return Err(PackageNativeArtifactError::InvalidBinding(entry.owner));
@@ -187,7 +187,6 @@ impl PackageNativeArtifactError {
                 Cause::InvalidBinding
             }
             Self::Index(error) => match error {
-                NativeIndexError::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
                 NativeIndexError::Wire(wire) => match wire {
                     WireError::UnsupportedSchema => Cause::IndexUnsupportedSchema,
                     WireError::Truncated => {

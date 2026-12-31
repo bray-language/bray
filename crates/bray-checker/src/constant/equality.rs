@@ -25,9 +25,12 @@ fn constant_kinds_equal(values: &SemanticValueStore, left: &ConstantValueKind, r
         (ConstantValueKind::NullablePresent(left), ConstantValueKind::NullablePresent(right)) => {
             constant_values_equal(values, *left, *right)
         }
-        (ConstantValueKind::Tuple(left), ConstantValueKind::Tuple(right))
-        | (ConstantValueKind::Array(left), ConstantValueKind::Array(right)) => {
+        (ConstantValueKind::Tuple(left), ConstantValueKind::Tuple(right)) => {
             constant_sequences_equal(values, left, right)
+        }
+        // Arrays of one length have the same parts, and equal parts are mostly the same value.
+        (ConstantValueKind::Array(left), ConstantValueKind::Array(right)) => {
+            left.len() == right.len() && constant_sequences_equal(values, left.parts(), right.parts())
         }
         (ConstantValueKind::Product(left), ConstantValueKind::Product(right)) => {
             constant_fields_equal(values, left, right)

@@ -2024,24 +2024,10 @@ const CHECKING_CONSTANT_EVALUATION_STEP_LIMIT_EXCEEDED: &[MessageTemplatePart] =
     MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
 ];
 
-const CHECKING_CONSTANT_AGGREGATE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("constant evaluation materializes "),
+const CHECKING_CONSTANT_CALL_DEPTH_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("constant evaluation nests "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" aggregate elements, exceeding the limit of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
-];
-
-const CHECKING_CONSTANT_EXPANSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("constant evaluation expands "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" elements, exceeding the limit of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
-];
-
-const CHECKING_CONSTANT_LITERAL_SIZE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("constant evaluation reads "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" literal bytes, exceeding the limit of "),
+    MessageTemplatePart::Text(" calls, exceeding the limit of "),
     MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
 ];
 
@@ -2750,8 +2736,12 @@ const NOTE_WRITE_ONE_CONDITION_IN_GATE: &[MessageTemplatePart] = &[MessageTempla
     "Write one condition without a name in `@target(...)`. Combine several conditions with `&&` or `||`.",
 )];
 
-const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "reduce the compile-time work or select larger constant-evaluation limits",
+const NOTE_REDUCE_CONSTANT_EVALUATION_WORK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "do less at compile time, for example by computing the value when the program starts",
+)];
+
+const NOTE_REPLACE_CONSTANT_RECURSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use a loop in the constant function instead of a call to itself",
 )];
 
 const NOTE_CONTAIN_SAME_OR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -3494,14 +3484,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded => {
             MessageTemplate::new(CHECKING_CONSTANT_EVALUATION_STEP_LIMIT_EXCEEDED)
         }
-        DiagnosticKind::CheckingConstantAggregateLimitExceeded => {
-            MessageTemplate::new(CHECKING_CONSTANT_AGGREGATE_LIMIT_EXCEEDED)
-        }
-        DiagnosticKind::CheckingConstantExpansionLimitExceeded => {
-            MessageTemplate::new(CHECKING_CONSTANT_EXPANSION_LIMIT_EXCEEDED)
-        }
-        DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded => {
-            MessageTemplate::new(CHECKING_CONSTANT_LITERAL_SIZE_LIMIT_EXCEEDED)
+        DiagnosticKind::CheckingConstantCallDepthLimitExceeded => {
+            MessageTemplate::new(CHECKING_CONSTANT_CALL_DEPTH_LIMIT_EXCEEDED)
         }
         DiagnosticKind::CheckingConstantIntegerSizeLimitExceeded => {
             MessageTemplate::new(CHECKING_CONSTANT_INTEGER_SIZE_LIMIT_EXCEEDED)
@@ -3923,7 +3907,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::PassValueToLambda
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
-        | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
+        | DiagnosticNoteKind::ReduceConstantEvaluationWork
+        | DiagnosticNoteKind::ReplaceConstantRecursion
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantMustNotPanic
@@ -4664,9 +4649,8 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConstantDefaultMustBeEvaluable => {
             MessageTemplate::new(NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE)
         }
-        DiagnosticNoteKind::ConstantEvaluationMustFitLimits => {
-            MessageTemplate::new(NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS)
-        }
+        DiagnosticNoteKind::ReduceConstantEvaluationWork => MessageTemplate::new(NOTE_REDUCE_CONSTANT_EVALUATION_WORK),
+        DiagnosticNoteKind::ReplaceConstantRecursion => MessageTemplate::new(NOTE_REPLACE_CONSTANT_RECURSION),
         DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements => {
             MessageTemplate::new(&[MessageTemplatePart::Text(
                 "Pass values that meet the requirement. The call runs at compile time, so the requirement can't be checked while the program runs.",

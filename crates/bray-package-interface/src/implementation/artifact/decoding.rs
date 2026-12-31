@@ -4,8 +4,8 @@ use bray_symbols::InterfaceSymbolId;
 
 use crate::decode::wire_error;
 use crate::{
-    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField,
 };
 use bray_base::WireReader;
 
@@ -18,7 +18,6 @@ pub(super) fn decode_directory_entry(
     directory_offset: usize,
     expected_offset: usize,
     index: u64,
-    limits: InterfaceValidationLimits,
 ) -> Result<ImplementationDirectoryEntry, InterfaceValidationError> {
     let provisional_context = InterfaceValidationContext::ImplementationEntry { index, raw_kind: 0 };
 
@@ -132,24 +131,6 @@ pub(super) fn decode_directory_entry(
         .read_array::<32>()
         .map_err(wire_error(context, InterfaceValidationField::ContentHash))?;
 
-    let (payload_limits, payload_limit) = match ImplementationPayloadKind::from_raw(raw_kind) {
-        Some(ImplementationPayloadKind::NativeIndex) => (
-            limits.with_decoded_allocation(
-                limits
-                    .maximum(InterfaceLimit::DecodedAllocation)
-                    .min(bray_native_artifact::NativeArtifactIndex::MAXIMUM_BYTES as u64),
-            ),
-            InterfaceLimit::DecodedAllocation,
-        ),
-        Some(ImplementationPayloadKind::NativeUnit) => (limits, InterfaceLimit::DecodedAllocation),
-        _ => (limits, InterfaceLimit::BlobLength),
-    };
-
-    payload_limits.check(payload_limit, encoded_length)?;
-    payload_limits.check(payload_limit, decoded_length)?;
-
-    limits.check(InterfaceLimit::RecordCount, record_count)?;
-
     let offset = usize::try_from(offset)
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::EntryOffset, offset))?;
 
@@ -220,7 +201,7 @@ pub(super) fn decode_directory_entry(
         });
     }
 
-    validate_payload_address(context, kind, owner, discriminator, family_size, platform_service, limits)?;
+    validate_payload_address(context, kind, owner, discriminator, family_size, platform_service)?;
 
     let encoding = crate::encoding::ImplementationPayloadEncoding::from_wire_value(raw_encoding).ok_or_else(|| {
         invalid_discriminant(context, InterfaceValidationField::EntryEncoding, u64::from(raw_encoding))
@@ -262,11 +243,8 @@ pub(super) fn decode_directory_entry(
 pub(super) fn decode_entry_payload(
     encoded: Arc<[u8]>,
     entry: &ImplementationDirectoryEntry,
-    limits: InterfaceValidationLimits,
 ) -> Result<Arc<[u8]>, InterfaceValidationError> {
     let context = InterfaceValidationContext::ImplementationEntry { index: entry.index, raw_kind: entry.raw_kind };
-
-    limits.check(InterfaceLimit::DecodedAllocation, entry.decoded_length)?;
 
     let actual_checksum = compute_payload_hash(entry, &encoded);
 
@@ -352,7 +330,6 @@ fn validate_payload_address(
     discriminator: [u8; 32],
     family_size: u32,
     platform_service: Option<bray_runtime_interface::PlatformServiceRole>,
-    limits: InterfaceValidationLimits,
 ) -> Result<(), InterfaceValidationError> {
     let owner_is_zero = || {
         if owner.raw() == 0 {
@@ -402,8 +379,6 @@ fn validate_payload_address(
 
     match kind {
         Some(ImplementationPayloadKind::ExecutableTemplate) => {
-            limits.check(InterfaceLimit::RecordCount, u64::from(family_size))?;
-
             if family_size == 0 {
                 return Err(InterfaceValidationError::Malformed {
                     context,
@@ -469,7 +444,7 @@ mod tests {
     use crate::implementation::artifact::ImplementationPayloadKind as Kind;
     use crate::{
         InterfaceMalformedCause as Cause, InterfaceValidationContext, InterfaceValidationError,
-        InterfaceValidationField as Field, InterfaceValidationLimits,
+        InterfaceValidationField as Field,
     };
 
     #[test]
@@ -556,7 +531,6 @@ mod tests {
                     discriminator,
                     family_size,
                     platform_service,
-                    InterfaceValidationLimits::default(),
                 ),
                 Err(InterfaceValidationError::Malformed {
                     context: InterfaceValidationContext::Artifact,

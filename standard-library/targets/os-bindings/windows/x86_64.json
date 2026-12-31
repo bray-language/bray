@@ -19,6 +19,7 @@
           "malloc.h",
           "process.h",
           "windows.h",
+          "winsock2.h",
           "bcrypt.h",
           "shellapi.h"
         ],
@@ -42,6 +43,10 @@
         },
         {
           "name": "Shell32",
+          "kind": "system"
+        },
+        {
+          "name": "Ws2_32",
           "kind": "system"
         },
         {
@@ -184,6 +189,44 @@
       "types": [
         {
           "kind": "structure",
+          "name": "CompletionEntry",
+          "native": "OVERLAPPED_ENTRY",
+          "size": 32,
+          "align": 8,
+          "classification": "aggregate",
+          "fields": [
+            {
+              "name": "key",
+              "native": "lpCompletionKey",
+              "type": "usize",
+              "native_type": "ULONG_PTR",
+              "offset": 0
+            },
+            {
+              "name": "overlapped",
+              "native": "lpOverlapped",
+              "type": "DataPointer<u8>",
+              "native_type": "LPOVERLAPPED",
+              "offset": 8
+            },
+            {
+              "name": "internal_status",
+              "native": "Internal",
+              "type": "usize",
+              "native_type": "ULONG_PTR",
+              "offset": 16
+            },
+            {
+              "name": "transferred",
+              "native": "dwNumberOfBytesTransferred",
+              "type": "u32",
+              "native_type": "DWORD",
+              "offset": 24
+            }
+          ]
+        },
+        {
+          "kind": "structure",
           "name": "FileTime",
           "native": "FILETIME",
           "size": 8,
@@ -252,6 +295,58 @@
               "type": "i32",
               "native_type": "LONG",
               "offset": 4
+            }
+          ]
+        },
+        {
+          "kind": "structure",
+          "name": "SocketRegistration",
+          "native": "SOCK_NOTIFY_REGISTRATION",
+          "size": 24,
+          "align": 8,
+          "classification": "aggregate",
+          "fields": [
+            {
+              "name": "socket",
+              "native": "socket",
+              "type": "usize",
+              "native_type": "SOCKET",
+              "offset": 0
+            },
+            {
+              "name": "key",
+              "native": "completionKey",
+              "type": "DataPointer<u8>",
+              "native_type": "PVOID",
+              "offset": 8
+            },
+            {
+              "name": "events",
+              "native": "eventFilter",
+              "type": "u16",
+              "native_type": "UINT16",
+              "offset": 16
+            },
+            {
+              "name": "operation",
+              "native": "operation",
+              "type": "u8",
+              "native_type": "UINT8",
+              "offset": 18
+            },
+            {
+              "name": "trigger",
+              "native": "triggerFlags",
+              "type": "u8",
+              "native_type": "UINT8",
+              "offset": 19
+            },
+            {
+              "name": "failure",
+              "native": "registrationResult",
+              "type": "u32",
+              "native_type": "DWORD",
+              "offset": 20
             }
           ]
         }

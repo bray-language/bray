@@ -239,36 +239,6 @@ pub enum CheckedTemplateShortCircuitKind {
     Or,
 }
 
-/// Deterministic materialization work retained with one checked constant term.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub struct CheckedTemplateConstantUsage {
-    aggregate_elements: u64,
-    literal_bytes: u64,
-    expansions: u64,
-}
-
-impl CheckedTemplateConstantUsage {
-    /// Creates an explicit constant materialization summary.
-    pub const fn new(aggregate_elements: u64, literal_bytes: u64, expansions: u64) -> Self {
-        Self { aggregate_elements, literal_bytes, expansions }
-    }
-
-    /// Returns aggregate elements materialized while producing the term.
-    pub const fn aggregate_elements(self) -> u64 {
-        self.aggregate_elements
-    }
-
-    /// Returns source literal bytes decoded while producing the term.
-    pub const fn literal_bytes(self) -> u64 {
-        self.literal_bytes
-    }
-
-    /// Returns elements produced through constant expansion.
-    pub const fn expansions(self) -> u64 {
-        self.expansions
-    }
-}
-
 /// One typed normalized operation in deterministic dependency order.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(check = validate)]

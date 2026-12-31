@@ -1,19 +1,15 @@
 use std::str;
 use std::sync::Arc;
 
-use bray_symbols::{
-    ExternalSymbolKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal, SynthesizedSymbolKey, SynthesizedSymbolRole,
-};
+use bray_symbols::{SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal, SynthesizedSymbolKey, SynthesizedSymbolRole};
 
-use crate::decode::{
-    DecodeBudget, read_number as decode_number, read_optional_number as decode_optional_number, wire_error,
-};
-pub(super) use crate::external_key::write_external_key;
+use crate::decode::{read_number as decode_number, read_optional_number as decode_optional_number, wire_error};
+pub(super) use crate::external_key::{read_external_key, write_external_key};
 use crate::tag::WireTag;
 use crate::{
-    DependencyInterfaceId, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
+    DependencyInterfaceId, InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceSectionTag,
     InterfaceSymbolReference, InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError,
-    InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceValidationField,
 };
 use bray_base::{WireEncoder, WireReader};
 
@@ -51,7 +47,7 @@ pub(crate) fn read_symbol_reference(
         ))),
         2 => Ok(InterfaceSymbolReference::Dependency {
             dependency: DependencyInterfaceId::new(read_number(reader, InterfaceValidationField::Dependency)?),
-            key: read_external_key(reader, context)?,
+            key: read_external_key(reader)?,
         }),
         3 => {
             let key = read_compiler_known_key(reader, context)?;
@@ -103,14 +99,7 @@ fn read_compiler_known_key(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<SymbolKey, InterfaceValidationError> {
-    let count = read_count(
-        reader,
-        context.limits(),
-        InterfaceLimit::ExternalReferenceCount,
-        InterfaceValidationField::CompilerKnownReference,
-    )?;
-
-    context.charge_external_reference(count)?;
+    let count = read_count(reader, InterfaceValidationField::CompilerKnownReference)?;
 
     if count == 0 {
         return Err(malformed(InterfaceMalformedCause::Missing {
@@ -173,40 +162,23 @@ fn read_compiler_known_key(
     key.ok_or_else(|| malformed(InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity }))
 }
 
-pub(super) fn read_external_key(
-    reader: &mut WireReader<'_>,
-    context: &mut SemanticDecodeContext,
-) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    crate::external_key::read_external_key(reader, &mut context.budget)
-}
-
 pub(crate) struct SemanticDecodeContext {
-    budget: DecodeBudget,
     validation: InterfaceValidationContext,
     index: Option<Arc<super::index::SemanticRecordIndex>>,
 }
 
 impl SemanticDecodeContext {
-    pub(crate) const fn new(limits: InterfaceValidationLimits) -> Self {
-        Self {
-            budget: DecodeBudget::new(limits),
-            validation: InterfaceValidationContext::Artifact,
-            index: None,
-        }
+    pub(crate) const fn new() -> Self {
+        Self::in_context(InterfaceValidationContext::Artifact)
     }
 
     /// Creates a context whose own failures name `validation`, the container being decoded.
-    pub(crate) const fn in_context(limits: InterfaceValidationLimits, validation: InterfaceValidationContext) -> Self {
-        Self {
-            budget: DecodeBudget::new(limits),
-            validation,
-            index: None,
-        }
+    pub(crate) const fn in_context(validation: InterfaceValidationContext) -> Self {
+        Self { validation, index: None }
     }
 
-    pub(crate) fn with_index(limits: InterfaceValidationLimits, index: Arc<super::index::SemanticRecordIndex>) -> Self {
+    pub(crate) const fn with_index(index: Arc<super::index::SemanticRecordIndex>) -> Self {
         Self {
-            budget: DecodeBudget::new(limits),
             validation: InterfaceValidationContext::Artifact,
             index: Some(index),
         }
@@ -216,42 +188,16 @@ impl SemanticDecodeContext {
         self.index.as_ref()
     }
 
-    pub(super) fn into_budget(self) -> DecodeBudget {
-        self.budget
-    }
-
-    pub(super) fn include_budget(&mut self, budget: &DecodeBudget) -> Result<(), InterfaceValidationError> {
-        self.budget.include(budget)
-    }
-
-    pub(crate) const fn limits(&self) -> InterfaceValidationLimits {
-        self.budget.limits()
-    }
-
     pub(crate) fn allocate_items<T>(
-        &mut self,
+        &self,
         reader: &WireReader<'_>,
         count: usize,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        self.budget
-            .allocate_items(reader, self.validation, InterfaceValidationField::Value, count)
+        crate::decode::allocate_items(reader, self.validation, InterfaceValidationField::Value, count)
     }
 
-    pub(crate) fn allocate_derived_items<T>(&mut self, count: usize) -> Result<Vec<T>, InterfaceValidationError> {
-        self.budget
-            .allocate_derived_items(self.validation, InterfaceValidationField::Value, count)
-    }
-
-    pub(crate) fn charge_items<T>(&mut self, count: usize) -> Result<(), InterfaceValidationError> {
-        self.budget.charge_items::<T>(count)
-    }
-
-    fn charge_external_reference(&mut self, component_count: usize) -> Result<(), InterfaceValidationError> {
-        self.budget.charge_external_reference(component_count)
-    }
-
-    pub(super) fn charge(&mut self, bytes: usize) -> Result<(), InterfaceValidationError> {
-        self.budget.charge(bytes)
+    pub(crate) fn allocate_derived_items<T>(&self, count: usize) -> Result<Vec<T>, InterfaceValidationError> {
+        crate::framing::allocate_items(self.validation, InterfaceValidationField::Value, count)
     }
 
     pub(crate) const fn validation(&self) -> InterfaceValidationContext {
@@ -272,14 +218,7 @@ pub(super) fn read_string(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<Arc<str>, InterfaceValidationError> {
-    let length = read_count(
-        reader,
-        context.limits(),
-        InterfaceLimit::StringLength,
-        InterfaceValidationField::String,
-    )?;
-
-    context.charge(length)?;
+    let length = read_count(reader, InterfaceValidationField::String)?;
 
     let offset = reader.position();
 
@@ -308,13 +247,9 @@ pub(super) fn write_count(encoder: &mut WireEncoder, count: usize) {
 
 pub(super) fn read_count(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    limit: InterfaceLimit,
     field: InterfaceValidationField,
 ) -> Result<usize, InterfaceValidationError> {
     let value = read_number(reader, field)?;
-
-    limits.check(limit, u64::from(value))?;
 
     usize::try_from(value).map_err(|_| {
         malformed(InterfaceMalformedCause::NumericOverflow {

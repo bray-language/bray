@@ -43,15 +43,10 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         count: usize,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        self.budget
-            .try_charge_elements(count)
-            .map_err(TemplateEvaluationFailure::Diagnostic)?;
+        let elements = bray_symbols::ConstantElements::repeated(self.context.semantic_values(), value, count)
+            .expect("the elements of an array belong to the store of the evaluation");
 
-        self.budget
-            .try_charge_expansion(count)
-            .map_err(TemplateEvaluationFailure::Diagnostic)?;
-
-        Ok(self.intern_value(ty, ConstantValueKind::array(std::iter::repeat_n(value, count))))
+        Ok(self.intern_value(ty, ConstantValueKind::Array(elements)))
     }
 
     pub(super) fn evaluate_loop(
@@ -91,7 +86,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             self.observe_cancellation()?;
 
             // Charge the control step even when every body value is already memoized.
-            self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
+            self.budget.try_charge_steps(1).map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             self.forget_values(first..end);
 
@@ -145,24 +140,24 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         };
 
         self.budget
-            .try_charge_elements(elements.len())
+            .try_charge_steps(elements.len())
             .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let mut converted = Vec::with_capacity(elements.len());
         let first = template_index(element.raw());
         let end = template_index(value.raw()) + 1;
 
-        for input in elements.iter() {
+        for input in elements.iter(self.context.semantic_values()) {
             // The checked body occupies this contiguous range. Keep outer values
             // memoized while rebinding only this element and its computation.
             self.forget_values(first..end);
-            self.values[first] = Some(*input);
+            self.values[first] = Some(input);
             converted.push(self.evaluate_node(value)?);
         }
 
         self.forget_values(first..end);
 
-        Ok(self.intern_value(ty, ConstantValueKind::array(converted)))
+        Ok(self.intern_value(ty, self.array_kind(converted)))
     }
 
     /// Forgets the values of a repeated body, so that its next round computes them again.

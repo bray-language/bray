@@ -4,9 +4,8 @@ use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::ConstantEvaluationLimits;
 use bray_ir::{MirOperationKind, MirProjectionKind};
 use bray_package_interface::{
-    InterfaceCheckedTemplateOperation, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceExportBundle, ValidatedPackageInterface,
-    encode_package_interface,
+    InterfaceCheckedTemplateOperation, InterfaceLanguageRevision, InterfaceProductIdentity,
+    PackageImplementationArtifact, PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
 };
 use bray_symbols::{ConstantValueId, ConstantValueKind, PackageIdentity};
 
@@ -382,7 +381,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
             InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
             "provider.brayi",
             baseline_artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         )],
     );
 
@@ -440,7 +439,7 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
         "provider.brayi",
         artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     );
 
     let consumer = crate::test_support::compilation_with_dependencies(PARTIAL_GUARD_CONSUMER, [dependency.clone()]);
@@ -521,14 +520,11 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
     let artifact =
         encode_package_interface(bundle).unwrap_or_else(|error| panic!("static interface must encode: {error:?}"));
 
-    PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle, InterfaceValidationLimits::default())
+    PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle)
         .unwrap_or_else(|error| panic!("static implementation must encode: {error:?}"));
 
-    let validated = ValidatedPackageInterface::try_new(
-        artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-    )
-    .unwrap_or_else(|error| panic!("static interface must validate: {error:?}"));
+    let validated = ValidatedPackageInterface::try_new(artifact.shared_bytes(), InterfaceLanguageRevision::new(0))
+        .unwrap_or_else(|error| panic!("static interface must validate: {error:?}"));
 
     let surface = validated
         .decode_identity_surface()
@@ -1226,9 +1222,8 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
 
     let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation =
-        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
-            .expect("fixture from export bundle must succeed");
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, bundle)
+        .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_dependency(&provider)
         .with_implementation_artifact("provider.brayimpl", std::sync::Arc::new(implementation));
@@ -1353,9 +1348,8 @@ fn imported_incident_report_keeps_the_error_and_ends_it_after_the_report() {
 
     let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation =
-        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
-            .expect("fixture from export bundle must succeed");
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, bundle)
+        .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_dependency(&provider)
         .with_implementation_artifact("provider.brayimpl", std::sync::Arc::new(implementation));

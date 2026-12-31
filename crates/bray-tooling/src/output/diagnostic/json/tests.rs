@@ -1173,7 +1173,7 @@ fn json_output_serializes_package_interface_diagnostic_args() {
     let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceResourceLimitExceeded, SeverityKind::Error)
         .with_arg(DiagnosticArg::new(
             DiagnosticArgName::InterfaceLimit,
-            DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
+            DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::SemanticTypeDepth),
         ))
         .with_arg(DiagnosticArg::new(
             DiagnosticArgName::InterfaceSection,
@@ -1215,7 +1215,7 @@ fn json_output_serializes_package_interface_diagnostic_args() {
     let args = &output["diagnostics"][0]["args"];
 
     assert_eq!(args[0]["value"]["kind"], "interface_limit");
-    assert_eq!(args[0]["value"]["value"], "implementation_entry_count");
+    assert_eq!(args[0]["value"]["value"], "semantic_type_depth");
     assert_eq!(args[1]["value"]["kind"], "interface_section");
     assert_eq!(args[1]["value"]["value"], "contracts");
     assert_eq!(args[2]["value"]["kind"], "count");

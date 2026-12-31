@@ -173,9 +173,6 @@ fn runtime_diagnostic(kind: DiagnosticKind) -> Diagnostic {
 
 fn metadata_problem(error: &RuntimeArtifactMetadataDecodeError) -> DiagnosticRuntimeArtifactProblem {
     match error {
-        RuntimeArtifactMetadataDecodeError::SizeLimitExceeded => {
-            DiagnosticRuntimeArtifactProblem::MetadataSizeLimitExceeded
-        }
         RuntimeArtifactMetadataDecodeError::Malformed(failure) => {
             DiagnosticRuntimeArtifactProblem::MalformedMetadata(DiagnosticDocumentParseKind::from(failure.kind()))
         }

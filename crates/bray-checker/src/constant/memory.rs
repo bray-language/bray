@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use bray_symbols::{
-    BorrowKind, ConstantPlaceStep, ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeData,
-    TypeId,
+    BorrowKind, ConstantElements, ConstantPlaceStep, ConstantValueData, ConstantValueId, ConstantValueKind,
+    SemanticValueStore, TypeData, TypeId,
 };
 
 /// The variables that mutable borrows can name while a constant evaluation runs.
@@ -72,9 +72,11 @@ impl<'values> ConstantMemory<'values> {
 
         for step in path {
             if let ConstantPlaceStep::Elements { start, count } = step {
-                let elements = selected(array(self.values, value), *start, *count);
+                let elements = array(self.values, value)
+                    .range(self.values, range(*start, *count))
+                    .expect("a place names elements that its array has");
 
-                return intern(self.values, ty, ConstantValueKind::array(elements.iter().copied()));
+                return intern(self.values, ty, array_kind(self.values, elements));
             }
 
             value = part(self.values, value, *step);
@@ -115,7 +117,9 @@ impl<'values> ConstantMemory<'values> {
             ConstantValueKind::Borrowed(value) => ConstantValueKind::Borrowed(self.observed(*value)),
             ConstantValueKind::NullablePresent(value) => ConstantValueKind::NullablePresent(self.observed(*value)),
             ConstantValueKind::Tuple(parts) => ConstantValueKind::tuple(each(parts)),
-            ConstantValueKind::Array(parts) => ConstantValueKind::array(each(parts)),
+            ConstantValueKind::Array(elements) => {
+                array_kind(self.values, elements.iter(self.values).map(|element| self.observed(element)))
+            }
             ConstantValueKind::Product(fields) => {
                 ConstantValueKind::product(fields.iter().map(|(field, value)| (*field, self.observed(*value))))
             }
@@ -226,9 +230,12 @@ pub(super) fn contains_place(values: &SemanticValueStore, value: ConstantValueId
             ConstantValueKind::Borrowed(value) | ConstantValueKind::NullablePresent(value) => pending.push(*value),
             ConstantValueKind::Array(elements)
                 if elements
-                    .first()
-                    .is_some_and(|first| !has_parts(values.constant_value_data(*first).kind())) => {}
-            ConstantValueKind::Tuple(parts) | ConstantValueKind::Array(parts) => {
+                    .get(values, 0)
+                    .is_some_and(|first| !has_parts(values.constant_value_data(first).kind())) => {}
+            ConstantValueKind::Array(elements) => {
+                pending.extend(elements.parts().iter().filter(|part| visited.insert(**part)));
+            }
+            ConstantValueKind::Tuple(parts) => {
                 pending.extend(parts.iter().filter(|part| visited.insert(**part)));
             }
             ConstantValueKind::Product(fields) => {
@@ -285,7 +292,11 @@ fn intern(values: &SemanticValueStore, ty: TypeId, kind: ConstantValueKind) -> C
         .expect("the parts of a value belong to the store of the evaluation")
 }
 
-fn array(values: &SemanticValueStore, value: ConstantValueId) -> &[ConstantValueId] {
+fn array_kind(values: &SemanticValueStore, elements: impl IntoIterator<Item = ConstantValueId>) -> ConstantValueKind {
+    ConstantValueKind::array(values, elements).expect("the elements of an array belong to the store of the evaluation")
+}
+
+fn array(values: &SemanticValueStore, value: ConstantValueId) -> &ConstantElements {
     match values.constant_value_data(value).kind() {
         ConstantValueKind::Array(elements) => elements,
         kind => panic!("the place of elements belongs to an array, not {kind:?}"),
@@ -296,10 +307,6 @@ fn range(start: u64, count: u64) -> std::ops::Range<usize> {
     let index = |value| usize::try_from(value).expect("the elements of an array fit the host");
 
     index(start)..index(start + count)
-}
-
-fn selected(elements: &[ConstantValueId], start: u64, count: u64) -> &[ConstantValueId] {
-    &elements[range(start, count)]
 }
 
 /// Returns a part of a value.
@@ -318,7 +325,7 @@ pub(super) fn part(values: &SemanticValueStore, value: ConstantValueId, step: Co
         }
         (ConstantValueKind::NullablePresent(value), ConstantPlaceStep::NullableValue) => Some(*value),
         (ConstantValueKind::Array(elements), ConstantPlaceStep::Element(index)) => {
-            usize::try_from(index).ok().and_then(|index| elements.get(index)).copied()
+            usize::try_from(index).ok().and_then(|index| elements.get(values, index))
         }
         _ => None,
     };
@@ -341,12 +348,20 @@ pub(super) fn replaced(
     let data = values.constant_value_data(value);
 
     let kind = if let ConstantPlaceStep::Elements { start, count } = *step {
-        let mut elements = array(values, value).to_vec();
+        let elements = array(values, value);
 
         *copied += elements.len();
-        elements[range(start, count)].copy_from_slice(array(values, replacement));
 
-        ConstantValueKind::array(elements)
+        let mut changed = elements.iter(values).collect::<Vec<_>>();
+
+        for (element, new) in changed[range(start, count)]
+            .iter_mut()
+            .zip(array(values, replacement).iter(values))
+        {
+            *element = new;
+        }
+
+        array_kind(values, changed)
     } else {
         let new = replaced(values, part(values, value, *step), remaining, replacement, copied);
 
@@ -370,9 +385,15 @@ pub(super) fn replaced(
                 ConstantValueKind::Tuple(with_element(elements, index.to_index(), new))
             }
             (ConstantValueKind::Array(elements), ConstantPlaceStep::Element(index)) => {
-                *copied += elements.len();
+                *copied += elements.change_steps();
 
-                ConstantValueKind::Array(with_element(elements, usize::try_from(index).ok(), new))
+                let index = usize::try_from(index).expect("the elements of an array fit the host");
+
+                ConstantValueKind::Array(
+                    elements
+                        .with(values, index, new)
+                        .expect("the elements of an array belong to the store of the evaluation"),
+                )
             }
             (ConstantValueKind::NullablePresent(_), ConstantPlaceStep::NullableValue) => {
                 *copied += 1;

@@ -499,12 +499,8 @@ define_diagnostic_categories! {
     CheckingConstantLiteralNotRepresentable,
     /// Constant evaluation exhausted its deterministic operation budget.
     CheckingConstantEvaluationStepLimitExceeded,
-    /// Constant evaluation exhausted its deterministic aggregate-element budget.
-    CheckingConstantAggregateLimitExceeded,
-    /// Constant evaluation exhausted its deterministic expansion budget.
-    CheckingConstantExpansionLimitExceeded,
-    /// Constant evaluation exhausted its deterministic literal-byte budget.
-    CheckingConstantLiteralSizeLimitExceeded,
+    /// The calls of a constant evaluation nest deeper than the compiler's stack allows.
+    CheckingConstantCallDepthLimitExceeded,
     /// Constant evaluation exceeded its deterministic exact-integer size limit.
     CheckingConstantIntegerSizeLimitExceeded,
     /// Constant definitions form a direct or transitive dependency cycle.
@@ -1187,9 +1183,7 @@ impl DiagnosticKind {
             Self::CheckingInvalidConstantOperation => 7013,
             Self::CheckingConstantLiteralNotRepresentable => 7004,
             Self::CheckingConstantEvaluationStepLimitExceeded => 7005,
-            Self::CheckingConstantAggregateLimitExceeded => 7006,
-            Self::CheckingConstantExpansionLimitExceeded => 7081,
-            Self::CheckingConstantLiteralSizeLimitExceeded => 7007,
+            Self::CheckingConstantCallDepthLimitExceeded => 7006,
             Self::CheckingConstantIntegerSizeLimitExceeded => 7020,
             Self::CheckingCyclicConstantDefinition => 7008,
             Self::CheckingConstantEvaluationPanics => 7189,
@@ -1652,9 +1646,7 @@ impl DiagnosticKind {
             Self::CheckingInvalidConstantOperation => "checking_invalid_constant_operation",
             Self::CheckingConstantLiteralNotRepresentable => "checking_constant_literal_not_representable",
             Self::CheckingConstantEvaluationStepLimitExceeded => "checking_constant_evaluation_step_limit_exceeded",
-            Self::CheckingConstantAggregateLimitExceeded => "checking_constant_aggregate_limit_exceeded",
-            Self::CheckingConstantExpansionLimitExceeded => "checking_constant_expansion_limit_exceeded",
-            Self::CheckingConstantLiteralSizeLimitExceeded => "checking_constant_literal_size_limit_exceeded",
+            Self::CheckingConstantCallDepthLimitExceeded => "checking_constant_call_depth_limit_exceeded",
             Self::CheckingConstantIntegerSizeLimitExceeded => "checking_constant_integer_size_limit_exceeded",
             Self::CheckingCyclicConstantDefinition => "checking_cyclic_constant_definition",
             Self::CheckingConstantEvaluationPanics => "checking_constant_evaluation_panics",

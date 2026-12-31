@@ -37,18 +37,12 @@ pub(super) enum ConstantDiagnostic {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ConstantLimitKind {
     EvaluationSteps,
-    AggregateElements,
-    ExpandedElements,
-    LiteralBytes,
+    CallDepth,
 }
 
 impl ConstantDiagnostic {
     pub(super) const fn operation(operation: DiagnosticConstantOperation, error: ConstantOperationError) -> Self {
         Self::Operation { operation, error }
-    }
-
-    pub(super) const fn limit(resource: ConstantLimitKind, actual: u64, maximum: u64) -> Self {
-        Self::Limit { resource, actual, maximum }
     }
 
     pub(super) const fn kind(self) -> DiagnosticKind {
@@ -60,9 +54,6 @@ impl ConstantDiagnostic {
             Self::Panic => DiagnosticKind::CheckingConstantEvaluationPanics,
             Self::Literal(ConstantLiteralError::NotRepresentable) => {
                 DiagnosticKind::CheckingConstantLiteralNotRepresentable
-            }
-            Self::Literal(ConstantLiteralError::SizeLimitExceeded { .. }) => {
-                DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded
             }
             Self::Operation { error: ConstantOperationError::Invalid, .. } => {
                 DiagnosticKind::CheckingInvalidConstantOperation
@@ -80,14 +71,8 @@ impl ConstantDiagnostic {
             Self::Limit { resource: ConstantLimitKind::EvaluationSteps, .. } => {
                 DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded
             }
-            Self::Limit { resource: ConstantLimitKind::AggregateElements, .. } => {
-                DiagnosticKind::CheckingConstantAggregateLimitExceeded
-            }
-            Self::Limit { resource: ConstantLimitKind::ExpandedElements, .. } => {
-                DiagnosticKind::CheckingConstantExpansionLimitExceeded
-            }
-            Self::Limit { resource: ConstantLimitKind::LiteralBytes, .. } => {
-                DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded
+            Self::Limit { resource: ConstantLimitKind::CallDepth, .. } => {
+                DiagnosticKind::CheckingConstantCallDepthLimitExceeded
             }
             Self::Cycle { .. } => DiagnosticKind::CheckingCyclicConstantDefinition,
             Self::Precondition { .. } => DiagnosticKind::CheckingConstantCallRequirementNotProven,
@@ -163,12 +148,16 @@ impl ConstantDiagnostic {
             Self::Operation { error: ConstantOperationError::Invalid, .. } => {
                 Some(DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands)
             }
-            Self::Literal(ConstantLiteralError::SizeLimitExceeded { .. })
-            | Self::Operation {
+            Self::Operation {
                 error: ConstantOperationError::ResourceLimitExceeded { .. },
                 ..
             }
-            | Self::Limit { .. } => Some(DiagnosticNoteKind::ConstantEvaluationMustFitLimits),
+            | Self::Limit { resource: ConstantLimitKind::EvaluationSteps, .. } => {
+                Some(DiagnosticNoteKind::ReduceConstantEvaluationWork)
+            }
+            Self::Limit { resource: ConstantLimitKind::CallDepth, .. } => {
+                Some(DiagnosticNoteKind::ReplaceConstantRecursion)
+            }
             Self::Cycle { .. } => Some(DiagnosticNoteKind::BreakConstantCycle),
             Self::Panic => Some(DiagnosticNoteKind::ConstantMustNotPanic),
             Self::Operation { error: ConstantOperationError::DivisionByZero, .. } => None,
@@ -191,8 +180,7 @@ impl ConstantDiagnostic {
                 .with_arg(DiagnosticArg::actual_count(actual))
                 .with_arg(DiagnosticArg::maximum_count(maximum)),
             Self::Operation { operation, .. } => diagnostic.with_arg(DiagnosticArg::constant_operation(operation)),
-            Self::Literal(ConstantLiteralError::SizeLimitExceeded { actual, maximum })
-            | Self::Limit { actual, maximum, .. } => diagnostic
+            Self::Limit { actual, maximum, .. } => diagnostic
                 .with_arg(DiagnosticArg::actual_count(actual))
                 .with_arg(DiagnosticArg::maximum_count(maximum)),
             Self::Cycle { definition: Some(definition) } if diagnostic.primary_span() != Some(definition) => diagnostic

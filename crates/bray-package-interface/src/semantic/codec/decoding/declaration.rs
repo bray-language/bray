@@ -17,7 +17,6 @@ pub(super) struct DeclarationRecordTables<'bytes> {
 
 pub(super) fn decode_declaration_tables<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<DeclarationRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
     let format_version = read_number(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
@@ -32,12 +31,12 @@ pub(super) fn decode_declaration_tables<'bytes>(
         ));
     }
 
-    let callable_signatures = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let generic_declarations = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let callable_parameter_defaults = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let predicate_definitions = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let declared_types = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let type_representations = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let callable_signatures = RecordTable::read_from(&mut reader, section.tag())?;
+    let generic_declarations = RecordTable::read_from(&mut reader, section.tag())?;
+    let callable_parameter_defaults = RecordTable::read_from(&mut reader, section.tag())?;
+    let predicate_definitions = RecordTable::read_from(&mut reader, section.tag())?;
+    let declared_types = RecordTable::read_from(&mut reader, section.tag())?;
+    let type_representations = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(
         section,
@@ -68,7 +67,7 @@ pub(super) fn decode_declarations(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let tables = decode_declaration_tables(section, context)?;
+    let tables = decode_declaration_tables(section)?;
 
     semantics.callable_signatures = tables.callable_signatures.decode_all(context, decode_value)?;
     semantics.generic_declarations = tables.generic_declarations.decode_all(context, decode_value)?;

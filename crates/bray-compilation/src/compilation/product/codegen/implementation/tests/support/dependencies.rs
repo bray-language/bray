@@ -11,9 +11,8 @@ use bray_native_artifact::{
 use bray_package_interface::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, InterfaceExecutableTemplate,
     InterfaceLanguageRevision, InterfaceNativeBinding, InterfaceProductIdentity, InterfaceProductKind,
-    InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
-    PackageImplementationSpecializationKey, PackageInterfaceIdentity, ValidatedPackageInterface,
-    encode_package_interface,
+    PackageImplementationArtifact, PackageImplementationSpecializationKey, PackageInterfaceIdentity,
+    ValidatedPackageInterface, encode_package_interface,
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, PackageIdentity, ProductKind};
@@ -175,7 +174,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
     let interface =
         encode_package_interface(bundle).unwrap_or_else(|error| panic!("dependency interface must encode: {error:?}"));
 
-    let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+    let policy = InterfaceLanguageRevision::new(0);
 
     let validated = ValidatedPackageInterface::try_new(interface.bytes(), policy)
         .unwrap_or_else(|error| panic!("dependency interface must validate: {error:?}"));
@@ -317,7 +316,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         let index = NativeArtifactIndex::try_new(target, NativeContentDigest::new([1; 32]), units, [])
             .expect("test native index must validate");
 
-        let index_bytes = index.encode().expect("test native index must encode");
+        let index_bytes = index.encode();
 
         let binding = InterfaceNativeBinding::new(
             owner,
@@ -342,7 +341,6 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             &index_bytes,
             &payloads,
             &[binding],
-            InterfaceValidationLimits::default(),
         )
         .expect("native dependency implementation must encode")
     } else {
@@ -354,7 +352,6 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             [],
             templates,
             [],
-            InterfaceValidationLimits::default(),
         )
         .expect("dependency implementation must encode")
     };

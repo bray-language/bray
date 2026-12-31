@@ -50,7 +50,6 @@ pub(super) fn format_english_native_artifact_problem(cause: bray_diagnostics::Di
     use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
 
     let text = match cause {
-        Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
         Cause::IndexMalformed(kind) => {
             return format!(
                 "native index is malformed: found {}",
