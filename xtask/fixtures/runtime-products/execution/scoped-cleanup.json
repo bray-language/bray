@@ -8,7 +8,9 @@
         "cleanup failed: error ...",
         "cleanup failed: error ...",
         "cleanup failed: error ...",
+        "cleanup failed: error 17 of type u32 from scoped_cleanup.FailingLocal.finalize at scoped-cleanup:131",
         "cleanup failed: error ...",
+        "cleanup failed: error 17 of type u32 from scoped_cleanup.FailingLocal.finalize at scoped-cleanup:131",
         "cleanup failed: error ...",
         "cleanup failed: error ..."
     ]

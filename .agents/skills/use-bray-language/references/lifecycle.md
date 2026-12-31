@@ -188,7 +188,7 @@ The initializer is evaluated once. The selected [`enter`](https://github.com/lej
 
 `exit` has no receiver. Its single parameter receives the capability produced by the matching `enter`, and it can reach the original value only through access carried by that capability. Both declarations can be synchronous or asynchronous. `enter` requires a result clause, while `exit` can omit `-> unit`.
 
-The `with` body runs after successful `enter`. In value-producing context it yields exactly one result, which remains pending until `exit` completes. `exit` runs on every path leaving an entered body, including normal completion, `yield`, `return`, loop control, propagation, panic, and cancellation. The matching `exit` runs before body-local destruction, expression completion, and propagation of the body's control-flow outcome. An `enter` failure completes the `with` expression before capability binding and body evaluation.
+The `with` body runs after successful `enter`. In value-producing context it yields exactly one result, which remains pending until `exit` completes. `exit` runs on every path leaving an entered body, including normal completion, `yield`, `return`, loop control, propagation, panic, and cancellation. The values of the body end first, so they can borrow the capability. Then the matching `exit` runs, before expression completion and propagation of the body's control-flow outcome. An `enter` failure completes the `with` expression before capability binding and body evaluation.
 
 An irrefutable pattern can unpack the capability:
 

@@ -1,0 +1,49 @@
+trusted module std.io;
+
+/// Reads through a borrow, so that a `BufferedReader` can use a file which the caller keeps.
+impl BorrowedReader = &mut Source(Reader)
+    with(Source: Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, IoError>
+    {
+        return self.*.read(destination);
+    }
+}
+
+impl BorrowedAsyncReader = &mut Source(AsyncReader)
+    with(Source: AsyncReader)
+{
+    mut async func read_async(pos destination: &mut [u8]) -> Result<usize, IoError>
+    {
+        return await self.*.read_async(destination);
+    }
+}
+
+/// Writes through a borrow, so that a `BufferedWriter` can use a file which the caller keeps.
+impl BorrowedWriter = &mut Sink(Writer)
+    with(Sink: Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, IoError>
+    {
+        return self.*.write(source);
+    }
+
+    mut func flush() -> Result<unit, IoError>
+    {
+        return self.*.flush();
+    }
+}
+
+impl BorrowedAsyncWriter = &mut Sink(AsyncWriter)
+    with(Sink: AsyncWriter)
+{
+    mut async func write_async(pos source: &[u8]) -> Result<usize, IoError>
+    {
+        return await self.*.write_async(source);
+    }
+
+    mut async func flush_async() -> Result<unit, IoError>
+    {
+        return await self.*.flush_async();
+    }
+}

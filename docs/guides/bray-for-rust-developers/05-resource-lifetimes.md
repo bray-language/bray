@@ -157,9 +157,9 @@ struct PackingSlip
 
     mut func add(pos line: string) -> Result<unit, std.io.IoError>
     {
-        try self.file(std.io.Writer).write_all(line.as_bytes());
+        try self.file.write_all(line.as_bytes());
 
-        return self.file(std.io.Writer).write_all("\n".as_bytes());
+        return self.file.write_all("\n".as_bytes());
     }
 }
 
@@ -425,6 +425,25 @@ The bay is free
 `with` is an expression, so `yield` gives it a value. Bray holds that value until `exit` has run, which is why `Gate open` comes before `Counted`. In the second call, `return 0` leaves the body and the whole function. `exit` still runs first. It also runs for `break`, `continue`, a propagated error, a panic, and a cancellation.
 
 A guard with a destructor would work in Bray too, and the standard library uses one for its mutex. `enter` and `exit` give you two more things. The scope is visible at the call, and unlike a destructor, `exit` may return an error or suspend. The borrow in `dock` can't outlive the body, and `bay` remains ours. Leaving the `with` body ends the use of the bay. It doesn't end the bay.
+
+A type can also hand over itself. `File`, `Directory`, `BufferedWriter` and the pipes of a child process do that. Their `enter` consumes the value and returns it, and their `exit` closes or finishes it. So a function that uses a file from start to end needs no `close`:
+
+```bray
+func add_note(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
+{
+    let options: std.fs.OpenOptions = std.fs.OpenOptions(
+        access = std.fs.FileAccess.Write,
+        creation = std.fs.FileCreation.CreateOrTruncate,
+    );
+
+    return with mut file = try std.fs.File.open(path, options = options)
+    {
+        try file.write_all("Oats are low\n".as_bytes());
+    };
+}
+```
+
+The value of this `with` is a `Result`, because closing the file can fail. When you leave the body early, with `return` or with an error, that outcome goes to the caller, and an error from closing goes to a cleanup report.
 
 ## Wait for the courier
 

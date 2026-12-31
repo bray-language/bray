@@ -77,8 +77,8 @@ Omitted runtime construction defaults are evaluated after explicit runtime const
 parameter declaration order.
 
 With expressions evaluate their initializer once, apply `enter`, evaluate the body while the scoped bindings are live,
-and apply `exit` before body-local destruction, expression completion, or propagation of the body's control-flow
-outcome.
+resolve the values that belong to the body, and apply `exit` before expression completion or propagation of the body's
+control-flow outcome.
 
 Compile-time arguments, storage policy types, trait applications, overload declarations, type arguments, and path
 resolution have no runtime evaluation order.

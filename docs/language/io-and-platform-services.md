@@ -138,6 +138,36 @@ the returned owner. `File.close` and `Directory.close`, including their asynchro
 return the error of the platform. When an owner ends without `close`, its finalizer releases the resource and
 [reports](async-and-concurrency/cancellation.md#cleanup-reports) an error from the platform.
 
+An open file, a directory, a pipe of a child process and a dynamic library can be used in a
+[`with` expression](expressions/with-expressions.md). It closes the owner on every path that leaves the body. The error
+of the platform belongs to the `with` expression when the body completes normally. A buffered writer whose sink is a
+`Writer` that [can end anywhere](contracts-and-trust/static-constraints.md) is finished in the same way.
+
+```bray
+func write_names(pos path: &std.path.Path, pos names: &[string]) -> Result<unit, std.io.IoError>
+{
+    let options: std.fs.OpenOptions = std.fs.OpenOptions(
+        access = std.fs.FileAccess.Write,
+        creation = std.fs.FileCreation.CreateOrTruncate,
+    );
+
+    return with mut file = try std.fs.File.open(path, options = options)
+    {
+        try with mut writer = std.io.BufferedWriter<&mut std.fs.File>(&mut file)
+        {
+            for name in names.*
+            {
+                try writer.write_all(name.as_bytes());
+                try writer.write_all("\n".as_bytes());
+            }
+        };
+    };
+}
+```
+
+A mutable borrow of a reader or a writer is a reader or a writer as well. A buffered stream can therefore use a file that
+the caller keeps.
+
 Without options, `File.open` opens an existing file for reading.
 
 `std.fs.read` returns the whole content of a file. `std.fs.write` creates a file with the given content or replaces the
@@ -289,11 +319,15 @@ union ExitStatus
 
 impl ChildInput
 {
+    consume enter() -> Self;
+    exit(pos pipe: Self) -> Result<unit, std.io.IoError>;
     consume mut func close() -> Result<unit, std.io.IoError>;
 }
 
 impl ChildOutput
 {
+    consume enter() -> Self;
+    exit(pos pipe: Self) -> Result<unit, std.io.IoError>;
     consume mut func close() -> Result<unit, std.io.IoError>;
 }
 

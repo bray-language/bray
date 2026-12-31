@@ -342,129 +342,132 @@ impl Lowerer<'_> {
             .map(|state| Self::retained_place(&state.entered))
             .expect("scoped entry retains its protocol guard");
 
-        let block = self
-            .guarded_region(block, source, &guard, None, |lowerer, block| {
-                // Clear protocol activity before invoking user code, independently of capability destruction.
-                lowerer.set_guard(block, source, &guard, false)?;
+        let run_exit = |lowerer: &mut Self, block| {
+            // Clear protocol activity before invoking user code, independently of capability destruction.
+            lowerer.set_guard(block, source, &guard, false)?;
 
-                let mut continuations = Vec::new();
+            let mut continuations = Vec::new();
 
-                let block = lowerer.lower_scoped_exit_requirements(
-                    expression,
-                    block,
-                    source,
-                    callable,
-                    &place,
-                    &mut continuations,
-                )?;
+            let block = lowerer.lower_scoped_exit_requirements(
+                expression,
+                block,
+                source,
+                callable,
+                &place,
+                &mut continuations,
+            )?;
 
-                let call = crate::lifecycle_call::lower_lifecycle_call(
-                    callable,
-                    None,
-                    parameter,
-                    place,
-                    None,
-                    invocation_result,
-                    true,
-                    None,
-                    std::sync::Arc::new(callable_type.phase_behaviors().clone()),
-                    |operation, ty| {
-                        lowerer
-                            .builder
-                            .push_operation(block, Self::retained_source(source), operation, ty)
-                    },
-                )?;
-
-                let mut block = block;
-                let mut completion = MirOperand::Value(call);
-
-                if matches!(invocation_result, BoundCallResult::LazyFuture(_)) {
-                    let awaited = lowerer.lower_shielded_frame(completion, Some(result), block, source)?;
-
-                    block = awaited.block.expect("shielded scope exit resumes to its cleanup dispatcher");
-
-                    completion = awaited.value.expect("shielded scope exit publishes its completion result");
-                }
-
-                (block, completion) = lowerer.check_scoped_exit_call(block, source, &mut continuations, completion)?;
-
-                if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
-                    let (success, _, error, failure) =
-                        lowerer.branch_result_value(block, source, completion, result)?;
-
-                    let joined = lowerer
+            let call = crate::lifecycle_call::lower_lifecycle_call(
+                callable,
+                None,
+                parameter,
+                place,
+                None,
+                invocation_result,
+                true,
+                None,
+                std::sync::Arc::new(callable_type.phase_behaviors().clone()),
+                |operation, ty| {
+                    lowerer
                         .builder
-                        .push_block(Self::retained_source(source), lowerer.builder.block_kind(block))?;
+                        .push_operation(block, Self::retained_source(source), operation, ty)
+                },
+            )?;
 
-                    lowerer.builder.set_terminator(
-                        success,
-                        Self::retained_source(source),
-                        bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
-                    );
+            let mut block = block;
+            let mut completion = MirOperand::Value(call);
 
-                    // Only an ordinary exit carries its exit node, and only there does a failed
-                    // exit call replace the pending result.
-                    let error = if let Some(exit) = exit
-                        && bray_bound_tree::scoped_exit_completes_result(
-                            lowerer.input.unit().view(),
-                            expression,
-                            Some(exit),
-                        ) {
-                        let pending =
-                            pending.expect("normal fallible with completion retains its pending result storage");
+            if matches!(invocation_result, BoundCallResult::LazyFuture(_)) {
+                let awaited = lowerer.lower_shielded_frame(completion, Some(result), block, source)?;
 
-                        lowerer.replace_scoped_result(error, source, pending, failure, expression)?
-                    } else {
-                        // The nested incident shares the enclosing outcome's storage paths.
-                        let outcome = lowerer
-                            .cleanup_outcome
-                            .clone()
-                            .expect("a scope exit runs inside its exit's collection");
+                block = awaited.block.expect("shielded scope exit resumes to its cleanup dispatcher");
 
-                        let failure_type = lowerer.builder.operand_type(&failure);
+                completion = awaited.value.expect("shielded scope exit publishes its completion result");
+            }
 
-                        // Cancelling the tasks that the reported error owns, or ending it, can suspend.
-                        let suspends = lowerer.end_may_suspend(failure_type)
-                            || lowerer.input.unit_kind().protected_frame().is_some()
-                                && lowerer
-                                    .input_cleanup_phases(failure_type)
-                                    .is_some_and(|phases| phases.includes_cancellation());
+            (block, completion) = lowerer.check_scoped_exit_call(block, source, &mut continuations, completion)?;
 
-                        let retention = lowerer.lifecycle_retention(source, invocation_result, suspends)?;
+            if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
+                let (success, _, error, failure) = lowerer.branch_result_value(block, source, completion, result)?;
 
-                        let outcome = outcome.with_retention(retention);
+                let joined = lowerer
+                    .builder
+                    .push_block(Self::retained_source(source), lowerer.builder.block_kind(block))?;
 
-                        outcome.report_incident(
-                            &mut lowerer.builder,
-                            error,
-                            source,
-                            failure,
-                            callable.instance().definition(),
-                        )?
-                    };
+                lowerer.builder.set_terminator(
+                    success,
+                    Self::retained_source(source),
+                    bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
+                );
 
-                    lowerer.builder.set_terminator(
+                // Only an ordinary exit carries its exit node, and only there does a failed
+                // exit call replace the pending result.
+                let error = if let Some(exit) = exit
+                    && bray_bound_tree::scoped_exit_completes_result(
+                        lowerer.input.unit().view(),
+                        expression,
+                        Some(exit),
+                    ) {
+                    let pending = pending.expect("normal fallible with completion retains its pending result storage");
+
+                    lowerer.replace_scoped_result(error, source, pending, failure, expression)?
+                } else {
+                    // The nested incident shares the enclosing outcome's storage paths.
+                    let outcome = lowerer
+                        .cleanup_outcome
+                        .clone()
+                        .expect("a scope exit runs inside its exit's collection");
+
+                    let failure_type = lowerer.builder.operand_type(&failure);
+
+                    // Cancelling the tasks that the reported error owns, or ending it, can suspend.
+                    let suspends = lowerer.end_may_suspend(failure_type)
+                        || lowerer.input.unit_kind().protected_frame().is_some()
+                            && lowerer
+                                .input_cleanup_phases(failure_type)
+                                .is_some_and(|phases| phases.includes_cancellation());
+
+                    let retention = lowerer.lifecycle_retention(source, invocation_result, suspends)?;
+
+                    let outcome = outcome.with_retention(retention);
+
+                    outcome.report_incident(
+                        &mut lowerer.builder,
                         error,
-                        Self::retained_source(source),
-                        bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
-                    );
+                        source,
+                        failure,
+                        callable.instance().definition(),
+                    )?
+                };
 
-                    block = joined;
-                }
+                lowerer.builder.set_terminator(
+                    error,
+                    Self::retained_source(source),
+                    bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
+                );
 
-                for continuation in continuations.into_iter().rev() {
-                    lowerer.builder.set_terminator(
-                        block,
-                        Self::retained_source(source),
-                        bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(continuation, [])),
-                    );
+                block = joined;
+            }
 
-                    block = continuation;
-                }
+            for continuation in continuations.into_iter().rev() {
+                lowerer.builder.set_terminator(
+                    block,
+                    Self::retained_source(source),
+                    bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(continuation, [])),
+                );
 
-                Ok(block)
-            })?
-            .0;
+                block = continuation;
+            }
+
+            Ok(block)
+        };
+
+        // Only the body leaves through an ordinary exit, so the scope is entered there. Every other cleanup can also run
+        // while the scope is being entered.
+        let block = match exit {
+            Some(_) => run_exit(self, block)?,
+            None => self.guarded_region(block, source, &guard, None, run_exit)?.0,
+        };
 
         self.discharge_scoped_exit(block, source, expression, None)
             .map(|(block, _)| block)

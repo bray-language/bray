@@ -84,6 +84,9 @@ Add a trait only when generic code needs it. Types can share names without one.
   `std.fs.metadata(path)`.
 - `close()` ends what is open, such as a file or a channel. `finish()` completes work, such as that of a buffered
   writer.
+- A type that has `close()` or `finish()` because its end can return an error also has `enter` and `exit`, so that
+  `with` ends the value on every path and gives the error to the caller when the body completes. A type whose end can't
+  fail needs neither. A block already ends the guard of a lock.
 - A name ends with `_async` only if a blocking function with the same name exists.
 
 ## Code that teaches
