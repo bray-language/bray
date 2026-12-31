@@ -36,8 +36,11 @@ impl Compilation {
         let substitution = if reference.closed_instance().is_some() {
             reference.substitution()
         } else {
-            self.instance_arguments(owner, cancellation)?
-                .substitution(reference.substitution())?
+            let substitution = self
+                .instance_arguments(owner, cancellation)?
+                .substitution(reference.substitution())?;
+
+            self.normalize_codegen_arguments(substitution, owner, cancellation)?
         };
 
         let substitution = self.realize_codegen_substitution(substitution)?;

@@ -249,11 +249,24 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         cancellation: &CancellationToken,
     ) -> Result<bray_symbols::CallableInstanceData, CodegenPreparationError> {
+        let substitution = self.normalize_codegen_arguments(callable.substitution(), owner, cancellation)?;
+
+        Ok(bray_symbols::CallableInstanceData::new(callable.definition(), substitution))
+    }
+
+    /// Returns generic arguments in the form that is the same for all equal arguments. The code of a generic declaration
+    /// can name an argument that has no value or type before its own parameters have one.
+    pub(in crate::compilation::product) fn normalize_codegen_arguments(
+        &self,
+        substitution: GenericSubstitutionId,
+        owner: &ConcreteCodegenInstance,
+        cancellation: &CancellationToken,
+    ) -> Result<GenericSubstitutionId, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
-        let data = values.generic_substitution_data(callable.substitution());
+        let data = values.generic_substitution_data(substitution);
 
         if data.bindings().is_empty() {
-            return Ok(callable);
+            return Ok(substitution);
         }
 
         let binding_context = self.binding_context(cancellation)?;
@@ -275,11 +288,11 @@ impl Compilation {
                     .map(bray_symbols::GenericArgument::Type),
                 bray_symbols::GenericArgument::Constant(term) => {
                     let bray_symbols::GenericParameterSymbolId::Const(parameter) = binding.parameter() else {
-                        panic!("constant callable binding retains its parameter kind");
+                        panic!("a constant argument belongs to a constant parameter");
                     };
 
                     let normalized = checker
-                        .normalize_constant_argument(parameter, callable.substitution(), contextual_self, term)
+                        .normalize_constant_argument(parameter, substitution, contextual_self, term)
                         .map_err(codegen_checker_error)?;
 
                     diagnostics.extend(normalized.diagnostics().iter().cloned());
@@ -293,15 +306,14 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        let substitution = data
+        let normalized = data
             .with_arguments(arguments)
-            .expect("normalizing callable arguments preserves selected parameter kinds");
+            .expect("normalizing arguments preserves the kinds of their parameters");
 
-        let substitution = values
-            .intern_generic_substitution(substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        Ok(bray_symbols::CallableInstanceData::new(callable.definition(), substitution))
+        values
+            .intern_generic_substitution(normalized)
+            .map_err(FactQueryError::SemanticValueStore)
+            .map_err(CodegenPreparationError::from)
     }
 
     /// Returns a type that the code of an instance or a member of a declaration names, with the arguments in place of the

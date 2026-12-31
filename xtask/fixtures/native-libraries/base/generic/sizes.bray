@@ -353,3 +353,31 @@ func last_prices() -> usize
 
     return raised * 10 + core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
 }
+
+trait Holding
+{
+    type Part;
+}
+
+impl TextHolding = Text(Holding)
+{
+    type Part = i32;
+}
+
+static STEPS<T, const START: usize>: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(START);
+
+// The arguments only have a value and a type once `T` and `N` have one.
+func take_step<T, const N: usize>()
+    with(T: Holding)
+{
+    let taken: usize = core.atomic.load<usize, 0>(&STEPS<i32, 4>);
+
+    core.atomic.store<usize, 0>(&STEPS<T(Holding).Part, N + 1>, taken + 1);
+}
+
+func steps() -> usize
+{
+    take_step<Text, 3>();
+
+    return core.atomic.load<usize, 0>(&STEPS<i32, 4>);
+}

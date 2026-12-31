@@ -16,6 +16,7 @@ using fixture.base.sizes.neighbor;
 using fixture.base.sizes.neighbor_distance;
 using fixture.base.sizes.packed_prices;
 using fixture.base.sizes.shown_sizes;
+using fixture.base.sizes.steps;
 using fixture.base.sizes.walked_distances;
 using fixture.base.sizes.Weighed;
 using fixture.base.sizes.weights;
@@ -55,6 +56,7 @@ func verify_sizes()
     assert(fixture.base.sizes.longer_size<fixture.base.sizes.Text>(5) == 75);
     assert(fixture.base.sizes.packed_prices<fixture.base.sizes.Text>() == 74);
     assert(fixture.base.sizes.last_prices() == 55);
+    assert(fixture.base.sizes.steps() == 5);
     assert(fixture.base.sizes.counts() == 14);
     assert(fixture.base.sizes.weights<fixture.base.sizes.Text>() == 744);
     assert(named_distance(&fixture.base.sizes.neighbor()) == 4);
