@@ -645,7 +645,7 @@ pub(super) fn named_paths(
 
     let allowed = |path: &&AccessPath| {
         is_call && matches!(path.root(), AccessPathRoot::Static(_, Some(_)))
-            || contract.is_none_or(|contract| contract.iter().any(|entry| entry.may_cover(path)))
+            || contract.is_none_or(|contract| contract.iter().any(|entry| entry.covers(path)))
     };
 
     Some(named.iter().filter(allowed).cloned().collect())

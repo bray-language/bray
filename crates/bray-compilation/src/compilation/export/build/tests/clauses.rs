@@ -377,6 +377,52 @@ fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
 }
 
 #[test]
+fn an_implementation_of_a_trait_of_another_package_changes_only_the_elements_that_the_trait_names() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Change { mut func change(pos items: &mut [i64; 4]) writes(self, items[0..2]); }
+        "#,
+    );
+
+    for (element, expected) in [
+        ("1", None),
+        ("2", Some(DiagnosticKind::CheckingWriteSetExceeded)),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                    module app;
+
+                    using example.package.api;
+
+                    struct Changer {{ mut count: i64; }}
+
+                    impl ChangerChange = Changer(example.package.api.Change)
+                    {{
+                        mut func change(pos items: &mut [i64; 4]) writes(self, items[{element}])
+                        {{
+                            items[{element}] = 1;
+                        }}
+                    }}
+                "#
+            ),
+        );
+
+        let errors = consumer
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, Vec::from_iter(expected), "{element}");
+    }
+}
+
+#[test]
 fn a_caller_knows_which_elements_a_function_of_another_package_changes() {
     let provider = compilation(
         r#"
