@@ -264,7 +264,7 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
 
 A cancellation request proves neither completion nor memory visibility.
 
-A cancelled `accept_async` or `read_async` of `std.net` loses nothing, so the next call continues. After a cancelled `write_all_async` an unknown part was sent, so close the connection. [Waiting for a connection](https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md#waiting-for-a-connection) lists every call.
+A cancelled `accept_async`, `read_async`, `receive_async` or `send_async` of `std.net` loses nothing, so the next call continues. After a cancelled `write_all_async` an unknown part was sent, so close the connection. [Waiting for the network](https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md#waiting-for-the-network) lists every call.
 
 See [cancellation](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/cancellation.md) and [cancellation and memory visibility](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/cancellation-and-memory-visibility.md).
 

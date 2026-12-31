@@ -43,8 +43,8 @@ internal func family_of(pos word: u32) -> i32
     return (word & 0xffff).truncate_to<i32>();
 }
 
-/// Creates a TCP socket that doesn't block. Returns none when it failed.
-trusted internal func create_socket(family: i32) -> usize?
+/// Creates a TCP socket, or a UDP socket for datagrams. It doesn't block. Returns none when it failed.
+trusted internal func create_socket(family: i32, datagrams: bool) -> usize?
     uses(foreign_call)
 {
     if LIBRARY_STARTED.load(order = std.atomic.LoadOrder.Acquire) == 0
@@ -66,9 +66,16 @@ trusted internal func create_socket(family: i32) -> usize?
         LIBRARY_STARTED.store(1, order = std.atomic.StoreOrder.Release);
     }
 
-    return prepare_socket(
-        trusted std.os.windows.create_socket(family, kind = std.os.windows.SOCK_STREAM, protocol = 0)
-    );
+    let kind: i32 = if datagrams
+    {
+        yield std.os.windows.SOCK_DGRAM;
+    }
+    else
+    {
+        yield std.os.windows.SOCK_STREAM;
+    };
+
+    return prepare_socket(trusted std.os.windows.create_socket(family, kind = kind, protocol = 0));
 }
 
 /// Takes the next connection of a listener. The new socket doesn't block. Returns none when it failed.
@@ -260,6 +267,59 @@ internal func transferred(pos count: i32) -> usize?
     };
 }
 
+/// Takes the next datagram. Returns how many bytes of it are in the destination and whether it had more, or none when
+/// it failed.
+trusted internal func receive_datagram(
+    pos socket: usize,
+    pos destination: &mut [u8],
+    from: &mut SystemAddress
+) -> (usize, bool)?
+    uses(foreign_call)
+{
+    let length: usize = transfer_length(destination.length());
+    let mut address_length: [i32; 1] = [from.length.truncate_to<i32>()];
+
+    let count: i32 = trusted std.os.windows.receive_datagram(
+        socket,
+        destination = internal std.memory.slice_pointer_mut<u8>(destination, count = length),
+        length = length.truncate_to<i32>(),
+        flags = 0,
+        address = std.memory.address_of_mut<u32>(&mut from.words[0]),
+        address_length = std.memory.address_of_mut<i32>(&mut address_length[0]),
+    );
+
+    from.length = address_length[0].truncate_to<u32>();
+
+    if count >= 0
+    {
+        return (count.truncate_to<usize>(), false);
+    }
+
+    // The start of a datagram that is too long is in the destination all the same.
+    if trusted std.os.windows.get_last_error() == std.os.windows.WSAEMSGSIZE
+    {
+        return (length, true);
+    }
+
+    return none;
+}
+
+/// Sends one datagram to an address. Returns false when it failed.
+trusted internal func send_datagram(pos socket: usize, pos source: &[u8], to: &SystemAddress) -> bool
+    uses(foreign_call)
+{
+    let length: usize = transfer_length(source.length());
+
+    return trusted std.os.windows.send_datagram(
+        socket,
+        source = internal std.memory.slice_pointer<u8>(source, count = length),
+        length = length.truncate_to<i32>(),
+        flags = 0,
+        address = std.memory.address_of<u32>(&to.words[0]),
+        address_length = to.length.truncate_to<i32>(),
+    ) >= 0;
+}
+
 trusted internal func set_option(pos socket: usize, level: i32, option: i32, value: i32) -> bool
     uses(foreign_call)
 {
@@ -353,6 +413,12 @@ trusted internal func wait_for_readiness(pos socket: usize, writing: bool, milli
 
 /// A listener can take the address of ended connections without a request here.
 trusted internal func prepare_listener(pos socket: usize)
+{
+    _ = socket;
+}
+
+/// Lets a socket send datagrams of every length that the network can carry.
+trusted internal func prepare_datagrams(pos socket: usize)
 {
     _ = socket;
 }

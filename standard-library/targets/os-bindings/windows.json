@@ -657,6 +657,24 @@
           "native": "WSAEWOULDBLOCK",
           "type": "u32",
           "value": 10035
+        },
+        {
+          "name": "SOCK_DGRAM",
+          "native": "SOCK_DGRAM",
+          "type": "i32",
+          "value": 2
+        },
+        {
+          "name": "WSAEMSGSIZE",
+          "native": "WSAEMSGSIZE",
+          "type": "u32",
+          "value": 10040
+        },
+        {
+          "name": "WSAENETRESET",
+          "native": "WSAENETRESET",
+          "type": "u32",
+          "value": 10052
         }
       ],
       "functions": [
@@ -2601,6 +2619,100 @@
           "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
           "ownership": "the caller retains every socket",
           "initialization": "success updates the entries",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "receive_datagram",
+          "native": "recvfrom",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "destination",
+              "type": "DataPointer<u8>",
+              "native_type": "char *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "struct sockaddr *"
+            },
+            {
+              "name": "address_length",
+              "type": "DataPointer<i32>",
+              "native_type": "int *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success and WSAEMSGSIZE initialize the received bytes, the address and its length",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "send_datagram",
+          "native": "sendto",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "source",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "const struct sockaddr *"
+            },
+            {
+              "name": "address_length",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"

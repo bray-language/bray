@@ -55,13 +55,13 @@ internal func windows_error_category(pos code: u32) -> u32
         }
         case std.os.windows.WSAEAFNOSUPPORT { yield 1; }
         case std.os.windows.WSAEACCES { yield 2; }
-        case std.os.windows.WSAEINVAL { yield 5; }
+        case std.os.windows.WSAEINVAL | std.os.windows.WSAEMSGSIZE { yield 5; }
         case std.os.windows.WSAEINTR { yield 6; }
         case std.os.windows.WSAEMFILE | std.os.windows.WSAENOBUFS { yield 7; }
         case std.os.windows.WSAENOTCONN | std.os.windows.WSAESHUTDOWN { yield 8; }
         case std.os.windows.WSAETIMEDOUT { yield 9; }
         case std.os.windows.WSAECONNREFUSED { yield 11; }
-        case std.os.windows.WSAECONNRESET | std.os.windows.WSAECONNABORTED { yield 12; }
+        case std.os.windows.WSAECONNRESET | std.os.windows.WSAECONNABORTED | std.os.windows.WSAENETRESET { yield 12; }
         case std.os.windows.WSAEADDRINUSE { yield 13; }
         case std.os.windows.WSAEADDRNOTAVAIL { yield 14; }
         case std.os.windows.WSAENETUNREACH | std.os.windows.WSAEHOSTUNREACH | std.os.windows.WSAENETDOWN |

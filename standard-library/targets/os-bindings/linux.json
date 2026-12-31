@@ -342,6 +342,18 @@
           "native": "ENOTCONN",
           "type": "i32",
           "value": 107
+        },
+        {
+          "name": "MSG_TRUNC",
+          "native": "MSG_TRUNC",
+          "type": "i32",
+          "value": 32
+        },
+        {
+          "name": "EMSGSIZE",
+          "native": "EMSGSIZE",
+          "type": "i32",
+          "value": 90
         }
       ],
       "functions": [
@@ -933,6 +945,100 @@
           "error_state": "returns minus one and sets the C runtime error state",
           "ownership": "success returns one caller-owned socket",
           "initialization": "success initializes the address and its length when they are present",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "send_datagram",
+          "native": "sendto",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "source",
+              "type": "DataPointer<u8>",
+              "native_type": "const void *"
+            },
+            {
+              "name": "length",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__CONST_SOCKADDR_ARG"
+            },
+            {
+              "name": "address_length",
+              "type": "u32",
+              "native_type": "socklen_t"
+            }
+          ],
+          "result": "isize",
+          "native_result": "ssize_t",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "receive_datagram",
+          "native": "recvfrom",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "destination",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            },
+            {
+              "name": "length",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__SOCKADDR_ARG"
+            },
+            {
+              "name": "address_length",
+              "type": "DataPointer<u32>",
+              "native_type": "socklen_t *"
+            }
+          ],
+          "result": "isize",
+          "native_result": "ssize_t",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the destination up to its length, the address and the length of the address",
           "dependencies": [
             "foreign_call",
             "raw_memory"

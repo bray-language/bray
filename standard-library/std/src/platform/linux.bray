@@ -253,7 +253,7 @@ trusted internal func unix_error_status_from(pos code: i32) -> PlatformStatus
         case std.os.linux.EACCES | std.os.linux.EPERM { yield 2; }
         case std.os.linux.ENOENT { yield 3; }
         case std.os.linux.EEXIST { yield 4; }
-        case std.os.linux.EINVAL { yield 5; }
+        case std.os.linux.EINVAL | std.os.linux.EMSGSIZE { yield 5; }
         case std.os.linux.EINTR { yield 6; }
         case std.os.linux.EAGAIN | std.os.linux.ENOMEM | std.os.linux.EMFILE | std.os.linux.ENFILE |
             std.os.linux.ENOBUFS

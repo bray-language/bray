@@ -1,6 +1,7 @@
 @target(target.identity.SYSTEM == "darwin")
 trusted internal module std.net.system;
 
+using core.target;
 using std.memory;
 using internal std.memory;
 using std.os.darwin;
@@ -38,13 +39,20 @@ internal func family_of(pos word: u32) -> i32
     return (word >> 8 & 0xff).truncate_to<i32>();
 }
 
-/// Creates a TCP socket that doesn't block. Returns none when it failed.
-trusted internal func create_socket(family: i32) -> usize?
+/// Creates a TCP socket, or a UDP socket for datagrams. It doesn't block. Returns none when it failed.
+trusted internal func create_socket(family: i32, datagrams: bool) -> usize?
     uses(foreign_call)
 {
-    return prepare_descriptor(
-        trusted std.os.darwin.create_socket(family, kind = std.os.darwin.SOCK_STREAM, protocol = 0)
-    );
+    let kind: i32 = if datagrams
+    {
+        yield std.os.darwin.SOCK_DGRAM;
+    }
+    else
+    {
+        yield std.os.darwin.SOCK_STREAM;
+    };
+
+    return prepare_descriptor(trusted std.os.darwin.create_socket(family, kind = kind, protocol = 0));
 }
 
 /// Takes the next connection of a listener. The new socket doesn't block. Returns none when it failed.
@@ -197,6 +205,64 @@ trusted internal func send_bytes(pos socket: usize, pos source: &[u8]) -> usize?
     };
 }
 
+/// Takes the next datagram. Returns how many bytes of it are in the destination and whether it had more, or none when
+/// it failed.
+trusted internal func receive_datagram(
+    pos socket: usize,
+    pos destination: &mut [u8],
+    from: &mut SystemAddress
+) -> (usize, bool)?
+    uses(foreign_call, intrinsic)
+{
+    let length: usize = destination.length();
+    let bytes: DataPointer<u8> = internal std.memory.slice_pointer_mut<u8>(destination, count = length);
+    let mut buffer: [usize; 2] = [trusted core.target.expose_address<u8>(bytes), length];
+
+    // The address and its length, the only buffer, no control data, and room for the flags of the answer.
+    let mut message: [usize; 6] = [
+        trusted core.target.expose_address<u32>(std.memory.address_of_mut<u32>(&mut from.words[0])),
+        from.length as usize,
+        trusted core.target.expose_address<usize>(std.memory.address_of_mut<usize>(&mut buffer[0])),
+        1,
+        0,
+        0
+    ];
+
+    let count: isize = trusted std.os.darwin.receive_message(
+        socket.truncate_to<i32>(),
+        message = std.memory.address_of_mut<usize>(&mut message[0]),
+        flags = 0,
+    );
+
+    if count < 0
+    {
+        return none;
+    }
+
+    from.length = message[1].truncate_to<u32>();
+
+    // The flags are the upper half of the last word.
+    let flags: i32 = (message[5] >> 32).truncate_to<i32>();
+
+    return (count.truncate_to<usize>(), flags & std.os.darwin.MSG_TRUNC != 0);
+}
+
+/// Sends one datagram to an address. Returns false when it failed.
+trusted internal func send_datagram(pos socket: usize, pos source: &[u8], to: &SystemAddress) -> bool
+    uses(foreign_call)
+{
+    let length: usize = source.length();
+
+    return trusted std.os.darwin.send_datagram(
+        socket.truncate_to<i32>(),
+        source = internal std.memory.slice_pointer<u8>(source, count = length),
+        length = length,
+        flags = 0,
+        address = std.memory.address_of<u32>(&to.words[0]),
+        address_length = to.length,
+    ) >= 0;
+}
+
 trusted internal func set_option(pos socket: usize, level: i32, option: i32, value: i32) -> bool
     uses(foreign_call)
 {
@@ -278,6 +344,13 @@ trusted internal func wait_for_readiness(pos socket: usize, writing: bool, milli
 trusted internal func prepare_listener(pos socket: usize)
 {
     _ = set_option(socket, level = std.os.darwin.SOL_SOCKET, option = std.os.darwin.SO_REUSEADDR, value = 1);
+}
+
+/// Lets a socket send datagrams of every length that the network can carry.
+trusted internal func prepare_datagrams(pos socket: usize)
+{
+    // The size of this buffer is also the limit for one datagram, and the system starts with much less.
+    _ = set_option(socket, level = std.os.darwin.SOL_SOCKET, option = std.os.darwin.SO_SNDBUF, value = 65535);
 }
 
 internal func error_from(pos code: u32) -> std.platform.PlatformStatus

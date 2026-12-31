@@ -19,7 +19,7 @@ The portable public service modules specified by this chapter are:
 | `std.fs`      | Files, directories, metadata, traversal, and filesystem mutation               |
 | `std.process` | Process context, child-process control, and typed Bray child-process protocols |
 | `std.time`    | Durations, monotonic instants, wall-clock values, deadlines, and timers        |
-| `std.net`     | Network addresses and TCP connections                                          |
+| `std.net`     | Network addresses, TCP connections and UDP datagrams                           |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
 Other public `std` modules remain outside this chapter. `std.atomic`, `std.run`, and `std.task` belong to
@@ -568,16 +568,52 @@ same time.
 A stream or listener closes at the end of its value. `close` and `with` do the same and also return an error. A write to
 a connection that the other end has ended returns an error and has no other effect on the process.
 
-### Waiting for a connection
+## UDP datagrams
+
+A `UdpSocket` exchanges separate messages, called datagrams, with any address. A datagram arrives whole or not at all. It
+can also arrive twice, or after a later one.
+
+```bray
+using std.io;
+using std.net;
+
+func answer(pos socket: &std.net.UdpSocket) -> Result<unit, std.io.IoError>
+{
+    let mut buffer: [u8; 1500] = [0; 1500];
+    let question = try socket.receive(&mut buffer[..]);
+
+    if !question.is_truncated
+    {
+        try socket.send(&buffer[0..question.length], to = question.sender);
+    }
+
+    return Ok(unit);
+}
+```
+
+`UdpSocket.bind` starts to receive at an address, with the same meaning of the port 0 and of `Address.any` as for a TCP
+listener. `receive` returns a `Datagram` with the sender, the number of bytes in the buffer, and `is_truncated`. That is
+true when the datagram was longer than the buffer, and the rest of it is then lost. A datagram can have no bytes.
+
+`send` sends all bytes as one datagram. More bytes than one datagram can carry are the error `InvalidInput`, and nothing
+is sent.
+
+`connect` turns the socket into a `UdpConnection` with one partner. Its `send` needs no address, and its `receive` returns
+only datagrams of the partner. Connecting sends nothing. When nobody receives at the address of the partner, a later
+call can return the error `ConnectionRefused`. A `UdpSocket` never reports this.
+
+Several tasks can send and receive on the same socket. It closes in the same ways as a TCP stream.
+
+## Waiting for the network
 
 Every call that can wait has a blocking form and an async one, such as `read` and `read_async`. The blocking form
 [announces](async-and-concurrency/standard-library-concurrency.md) that it blocks. The async form suspends only its own
-task. Both can be used on the same stream or listener.
+task. Both can be used on the same stream, listener or socket.
 
-`set_time_limit` limits how long one call waits. The call then returns the error `TimedOut`, and the connection stays
-usable. A call without a limit waits as long as it takes. `connect` has a parameter `limit` instead, because no stream
-exists yet. Without it, the operating system decides when an attempt fails. An async call can also be cancelled, for
-example by `std.concurrent.within`:
+`set_time_limit` limits how long one call waits. The call then returns the error `TimedOut`, and the connection or
+socket stays usable. A call without a limit waits as long as it takes. `TcpStream.connect` has a parameter `limit`
+instead, because no stream exists yet. Without it, the operating system decides when an attempt fails. An async call can
+also be cancelled, for example by `std.concurrent.within`:
 
 | Cancelled call              | Effect                                                                       |
 |-----------------------------|------------------------------------------------------------------------------|
@@ -587,6 +623,8 @@ example by `std.concurrent.within`:
 | `read_exact_async`          | The bytes that it has already read are lost to later reads.                  |
 | `write_async`               | The system has taken no byte.                                                |
 | `write_all_async`           | An unknown part was sent, so the program should close the connection.         |
+| `receive_async`             | No datagram is lost. The next receive returns it.                            |
+| `send_async`                | Nothing was sent.                                                            |
 
 A time limit has the same effects as a cancellation.
 

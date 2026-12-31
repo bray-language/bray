@@ -17,7 +17,7 @@ struct TcpListener
     /// chooses a free port instead of the port 0.
     construct bind(pos address: Address) -> Result<Self, std.io.IoError>
     {
-        let socket: std.net.system.Socket = try std.net.system.Socket.listen(&address);
+        let socket: std.net.system.Socket = try std.net.system.Socket.bind(&address, datagrams = false);
         let bound: Address = try socket.address();
 
         return Ok(

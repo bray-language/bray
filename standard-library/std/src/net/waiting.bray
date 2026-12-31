@@ -195,3 +195,94 @@ internal async func send_async(
         await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
     }
 }
+
+internal func receive_from(
+    pos socket: &std.net.system.Socket,
+    pos destination: &mut [u8],
+    partner: Address?,
+    limit: std.time.Duration?
+) -> Result<Datagram, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+
+    loop
+    {
+        if let ?received = socket.try_receive_datagram(&mut destination.*, partner = partner)
+        {
+            return received;
+        }
+
+        try socket.wait(Receiving, wait = &mut wait);
+    }
+}
+
+internal async func receive_from_async(
+    pos socket: &std.net.system.Socket,
+    pos destination: &mut [u8],
+    partner: Address?,
+    limit: std.time.Duration?
+) -> Result<Datagram, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let event: usize = try socket.event(Receiving);
+
+    loop
+    {
+        let seen: usize = internal std.task.count_signals(event);
+
+        if let ?received = socket.try_receive_datagram(&mut destination.*, partner = partner)
+        {
+            return received;
+        }
+
+        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+    }
+}
+
+internal func send_to(
+    pos socket: &std.net.system.Socket,
+    pos source: &[u8],
+    to: Address?,
+    limit: std.time.Duration?
+) -> Result<unit, std.io.IoError>
+{
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+
+    loop
+    {
+        if let ?sent = socket.try_send_datagram(source, to = to)
+        {
+            return sent;
+        }
+
+        try socket.wait(Sending, wait = &mut wait);
+    }
+}
+
+internal async func send_to_async(
+    pos socket: &std.net.system.Socket,
+    pos source: &[u8],
+    to: Address?,
+    limit: std.time.Duration?
+) -> Result<unit, std.io.IoError>
+{
+    if let ?sent = socket.try_send_datagram(source, to = to)
+    {
+        return sent;
+    }
+
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
+    let event: usize = try socket.event(Sending);
+
+    loop
+    {
+        let seen: usize = internal std.task.count_signals(event);
+
+        if let ?sent = socket.try_send_datagram(source, to = to)
+        {
+            return sent;
+        }
+
+        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
+    }
+}
