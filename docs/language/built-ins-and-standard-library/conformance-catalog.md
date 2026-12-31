@@ -275,6 +275,8 @@ functions that [template literals](../expressions/literal-expressions.md#templat
 The recognized declarations under `std.hash` are the implementations of `Hashable<Sink>` for `bool`, `char`, `string`,
 and every integer type.
 
+The recognized declaration under `std.clone` is the implementation of `Cloneable` for every copyable type.
+
 The recognized declarations under `std.character` are:
 
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,

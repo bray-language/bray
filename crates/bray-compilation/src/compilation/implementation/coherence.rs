@@ -1051,7 +1051,18 @@ mod tests {
             ),
             // Each package can implement the trait for types of its own.
             ("T: Marked", "U", "", true),
-            ("T: Copyable", "Pair<U, U>", "", true),
+            // A copy contract needs no implementation, so the form of the type decides whether it can have one.
+            ("T: Copyable", "Pair<U, U>", "", false),
+            ("T: Copyable", "Pair<U, U>?", "", false),
+            ("T: Copyable", "&mut U", "", false),
+            ("T: Copyable", "&U", "", true),
+            ("T: Copyable", "U?", "", true),
+            (
+                "T: Copyable",
+                "Twin<U>",
+                "@parts(Copyable) struct Twin<T> { left: T; right: T; }",
+                true,
+            ),
         ] {
             let subject = constraint.split(':').next().unwrap_or_default();
 

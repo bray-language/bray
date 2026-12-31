@@ -1,7 +1,7 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_outcome;
 
-use super::fixtures::{compilation, execution_consumer};
+use super::fixtures::{compilation, execution_consumer, export, implementation_dependency};
 
 const API: &str = r#"
     module api;
@@ -65,4 +65,69 @@ fn a_view_call_omits_an_argument_in_a_condition_of_another_package() {
         ),
         None,
     );
+}
+
+#[test]
+fn a_rule_for_copyable_types_leaves_out_types_of_other_packages_that_have_no_copy() {
+    let provider = compilation(
+        r#"
+            module rules;
+
+            trait Named { func name() -> i32; }
+
+            impl CopyableNamed = T(Named)
+                with(T: Copyable)
+            {
+                func name() -> i32 { return 1; }
+            }
+
+            struct Crate<T> { value: T; }
+
+            @parts(Copyable)
+            struct Card<T> { value: T; }
+        "#,
+    );
+
+    for (subject, overlaps) in [
+        ("example.package.rules.Crate<T>", false),
+        ("Shelf<T>", false),
+        ("example.package.rules.Card<T>", true),
+        ("Label<T>", true),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                using example.package.rules;
+
+                struct Shelf<T> {{ value: T; }}
+
+                @parts(Copyable)
+                struct Label<T> {{ value: T; }}
+
+                impl OwnNamed = {subject}(example.package.rules.Named)
+                    with(T: example.package.rules.Named)
+                {{
+                    func name() -> i32 {{ return self.value.name() + 1; }}
+                }}
+            "#
+        );
+
+        let consumer =
+            crate::test_support::compilation_with_dependencies(&source, [implementation_dependency(export(&provider))]);
+
+        let kinds = consumer
+            .check_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            kinds.contains(&DiagnosticKind::CheckingOverlappingImplementation),
+            overlaps,
+            "{subject}: {kinds:?}"
+        );
+
+        assert!(overlaps || kinds.is_empty(), "{subject}: {kinds:?}");
+    }
 }

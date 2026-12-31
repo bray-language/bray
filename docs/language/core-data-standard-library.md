@@ -179,6 +179,29 @@ Stable and unstable sorting are distinct policies. Comparisons must use one cons
 Reversing a comparison must reverse `Less` and `Greater` and preserve `Equal`. Algorithms do not repair inconsistent
 callbacks. Formatting or tests cannot assume stable order for an unordered container.
 
+## Explicit copies
+
+`std.clone.Cloneable` has the method `clone()`, which returns an equal value that is independent of the original. Every
+type with a [copy contract](types/copy-contracts.md) has an implementation, and `clone()` copies such a value. The
+implementation for these types needs no `using`.
+
+The collections in `std.collection` have an implementation when their elements do. The copy holds a clone of each
+element. A cloned hash collection gives its elements in the same order as the original. `std.bytes.Buffer`,
+`std.path.Path`, `std.path.NativeText` and the owned C strings can be cloned too.
+
+```bray
+using std.collection;
+
+func with_total(pos prices: &std.collection.List<u64>, pos total: u64) -> std.collection.List<u64>
+{
+    let mut result: std.collection.List<u64> = prices.clone();
+
+    result.push(total);
+
+    return result;
+}
+```
+
 ## Formatting and numeric policy
 
 Formatting options retain typed radix, precision, width, alignment, sign, and escaping choices. Ordinary construction

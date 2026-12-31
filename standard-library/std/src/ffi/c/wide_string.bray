@@ -3,6 +3,7 @@ trusted module std.ffi.c;
 
 using std.bytes;
 using std.character;
+using std.clone;
 using std.collection;
 using std.memory;
 
@@ -108,6 +109,17 @@ struct OwnedWideString
         return
         {
             units_value = self.storage.as_slice(),
+        };
+    }
+}
+
+impl OwnedWideStringCloneable = OwnedWideString(std.clone.Cloneable)
+{
+    func clone() -> OwnedWideString
+    {
+        return
+        {
+            storage = self.storage.clone(),
         };
     }
 }

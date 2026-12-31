@@ -64,10 +64,11 @@ A type supports each of these where it makes sense:
 - ordering with `<`,
 - use as the key of a map,
 - printing,
+- copying with `clone()`,
 - copying automatically.
 
-An open file can't be compared, and a type that owns memory isn't copied automatically. A collection supports the first
-four if its elements do. A hash map and a hash set have no order, so they only support `==` and printing. Every error
+An open file can't be compared or copied, and a type that owns memory isn't copied automatically. A collection supports
+the first five if its elements do. A hash map and a hash set have no order, so they only support `==` and printing. Every error
 can be printed.
 
 Add a trait only when generic code needs it. Types can share names without one.
@@ -75,6 +76,9 @@ Add a trait only when generic code needs it. Types can share names without one.
 ## Names
 
 - `as_*` gives a view, `to_*` makes a new value and keeps the original, and `into_*` uses up the original.
+- `clone()` makes an equal value that is independent of the original. It's the one name for a copy that a program asks
+  for, and it belongs to the trait `std.clone.Cloneable`. Every type that is copied automatically has it without an
+  implementation. `from` creates a value from another kind of source.
 - `Type.parse(text)` reads a value from text.
 - What a program does with a value is a method of its type. A free function is for what belongs to no value, such as
   `std.fs.metadata(path)`.
