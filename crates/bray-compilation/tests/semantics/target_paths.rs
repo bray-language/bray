@@ -158,6 +158,17 @@ fn a_target_selection_needs_an_indirection() {
 }
 
 #[test]
+fn a_failed_target_selection_takes_no_type_from_the_other_bound_of_a_range() {
+    for range in ["0..value.*", "value.*..5"] {
+        assert_eq!(
+            errors(&format!("func wrong(pos value: i64) {{ for _ in {range} {{}} }}")),
+            [DiagnosticKind::CheckingTargetSelectionNeedsIndirection],
+            "{range}"
+        );
+    }
+}
+
+#[test]
 fn a_star_directly_after_a_target_selection_is_an_error() {
     assert_eq!(
         errors("func power(pos value: &i64) -> i64 { return value.**2; }"),
