@@ -5,8 +5,9 @@ use bray_base::shared_slice;
 use bray_ir::MirPredicateReference;
 use bray_symbols::{
     CallableConstness, CallableInstanceData, CallablePhaseBehaviors, ConstantValueId, ImplementationRequirementKey,
-    ReceiverMode, SymbolOrdinal,
+    ReceiverMode, SymbolOrdinal, TypeId,
 };
+use hashbrown::HashSet;
 
 /// A call of a trait member for the type and the trait application that select its implementation.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -15,6 +16,15 @@ pub struct TraitMemberCall {
     pub dispatch: ImplementationRequirementKey,
     /// The trait member.
     pub member: CallableInstanceData,
+}
+
+/// Types whose values need no capacity for cleanup that leaves its body, because their ends report nothing.
+#[derive(Clone, Debug, Default)]
+pub struct QuietEnds {
+    /// The types whose end reports nothing by itself. What a value contains can still report something.
+    pub own: HashSet<TypeId>,
+    /// The types whose end reports nothing, and neither do the ends of what a value contains.
+    pub whole: HashSet<TypeId>,
 }
 
 /// The declaration of each callable that a unit invokes.

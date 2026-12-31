@@ -307,6 +307,8 @@ impl Compilation {
 
         let bounds_reports = self.lowering_bounds_reports(unit.value(), cancellation)?;
 
+        let quiet_ends = self.quiet_ends(cleanup.value(), cancellation)?;
+
         let input = input
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
@@ -316,6 +318,7 @@ impl Compilation {
             .with_body_checks(body_checks.value().as_ref())
             .with_erased_requirement_reports(&erased_requirement_reports)
             .with_operator_checks(&operator_checks)
+            .with_quiet_ends(&quiet_ends)
             .with_bounds_reports(bounds_reports)
             .with_proven_requirements(self.proves_requirements(key, cancellation)?);
 
@@ -331,7 +334,7 @@ impl Compilation {
             span.finish(crate::profile::result_outcome(&result));
         }
 
-        let mir = self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.value(), cancellation)?;
+        let mir = self.remove_empty_admissions(result.map_err(lowering_error)?, cancellation)?;
 
         let mir = self.with_known_promises(mir, &KnownConditions::of_unit(key), cancellation)?;
 

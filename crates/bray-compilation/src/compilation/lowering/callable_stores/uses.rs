@@ -165,11 +165,7 @@ impl<'body> CallableUses<'body> {
 
         let mut arguments = Vec::new();
 
-        for position in 0.. {
-            let Some(value) = call.callable_input(position) else {
-                break;
-            };
-
+        for (position, value) in call.callable_inputs() {
             let ty = self.operand_type(value);
 
             if self.leads_to_callable(ty)? {

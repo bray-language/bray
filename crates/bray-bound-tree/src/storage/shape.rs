@@ -184,6 +184,11 @@ impl CheckedStorageCleanup {
             .map(|index| &self.requirements[index])
     }
 
+    /// Returns the cleanup of each type that lowering ends, in type order.
+    pub fn types(&self) -> &[StorageCleanupType] {
+        &self.types
+    }
+
     /// Returns the cleanup of one type, when lowering ends values of it.
     pub fn cleanup_type(&self, ty: TypeId) -> Option<&StorageCleanupType> {
         self.types

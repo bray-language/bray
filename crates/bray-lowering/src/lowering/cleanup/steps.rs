@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{AnyBoundNodeId, StorageScope};
 use bray_ir::{MirBlockId, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace, MirSourceAnchor, MirTerminatorKind};
+use hashbrown::HashSet;
 
 use super::ordinary::OrdinaryExit;
 use crate::lowering::LoweringError;
@@ -232,29 +233,36 @@ impl Lowerer<'_> {
         // The owner of a destructor's receiver ends it after the body, but the body cancels its tasks.
         let receiver = self.consumed_receiver.filter(|_| phase == MirCleanupPhase::LifecycleResolution);
 
-        let Some(scope_owners) = self.scope_owners.get(&scope).map(Arc::clone) else {
-            return Ok(owners);
-        };
+        // An owner holds no value before lowering first reaches its storage, unless it holds one from entry.
+        let started = self
+            .started_owners
+            .get(&scope)
+            .into_iter()
+            .flatten()
+            .rev()
+            .map(|(identity, (access, phases))| (*identity, *access, *phases))
+            .collect::<Vec<_>>();
 
-        for (identity, access, phases) in scope_owners.iter().copied().rev() {
+        let held_by_inputs = pending_inputs
+            .iter()
+            .filter(|input| input.requires_cleanup(phase) && input.place.projections().is_empty())
+            .map(|input| input.place.storage())
+            .collect::<HashSet<_>>();
+
+        for (identity, access, phases) in started {
             let needed = match phase {
                 MirCleanupPhase::TaskCancellation => phases.includes_cancellation(),
                 MirCleanupPhase::LifecycleResolution => phases.includes_lifecycle(),
             };
 
-            // An owner holds no value before lowering first reaches its storage, unless it holds one from entry.
-            let initialized_at_entry = self
-                .input
-                .storage_plan()
-                .identity(identity)
-                .is_some_and(|record| record.is_initialized_at_entry());
-
             if !needed
                 || receiver == Some(identity)
-                || (!initialized_at_entry && !self.storages.contains_key(&identity))
                 || !self.covers_cleanup(access, coverage)
                 || self.input.elides_generator_storage(access)
-                || self.input_cleanup_owns(identity, phase, pending_inputs)
+                || self
+                    .storages
+                    .get(&identity)
+                    .is_some_and(|storage| held_by_inputs.contains(storage))
             {
                 continue;
             }

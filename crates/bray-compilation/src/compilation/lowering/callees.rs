@@ -3,7 +3,8 @@
 use hashbrown::HashMap;
 
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirOperand, MirOperationKind, MirUnit, MirValueOrigin,
+    MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirOperand, MirOperationKind, MirPlace, MirUnit,
+    MirValueOrigin,
 };
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, CallableSymbolId, ImplementationRequirementKey, SemanticValueStore,
@@ -119,6 +120,17 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let mut receivers = HashMap::new();
 
+        let has_views = mir
+            .operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::TraitViewMethod { .. }));
+
+        if !has_views {
+            return Ok(receivers);
+        }
+
+        let stored = stored_values(mir);
+
         for operation in mir.operations() {
             let Some(MirCallArgument::Receiver { value: receiver, .. }) =
                 called(operation.kind()).and_then(|call| call.arguments().first())
@@ -126,9 +138,12 @@ impl Compilation {
                 continue;
             };
 
-            let Some(MirOperationKind::PatternProjection { subject, .. }) =
-                produced_by(mir, stored_in(mir, receiver).unwrap_or(receiver))
-            else {
+            let Some(MirOperationKind::PatternProjection { subject, .. }) = produced_by(
+                mir,
+                kept_in(receiver)
+                    .and_then(|place| stored.get(place).copied())
+                    .unwrap_or(receiver),
+            ) else {
                 continue;
             };
 
@@ -156,17 +171,26 @@ impl Compilation {
     }
 }
 
-/// Returns the value that the body keeps in the whole storage which an operand names. Lowering keeps the receiver of an
-/// async call in such a storage until the frame takes it.
-fn stored_in<'mir>(mir: &'mir MirUnit, operand: &MirOperand) -> Option<&'mir MirOperand> {
-    let (MirOperand::Copy(place) | MirOperand::Move(place)) = operand else {
-        return None;
-    };
+/// Returns the first value that the body stores in each place. Lowering keeps the receiver of an async call in a storage
+/// of its own until the frame takes it.
+fn stored_values(mir: &MirUnit) -> HashMap<&MirPlace, &MirOperand> {
+    let mut stored = HashMap::new();
 
-    mir.operations().iter().find_map(|operation| match operation.kind() {
-        MirOperationKind::Store { destination, value, .. } if destination == place => Some(value),
+    for operation in mir.operations() {
+        if let MirOperationKind::Store { destination, value, .. } = operation.kind() {
+            stored.entry(destination).or_insert(value);
+        }
+    }
+
+    stored
+}
+
+/// Returns the place that an operand reads.
+const fn kept_in(operand: &MirOperand) -> Option<&MirPlace> {
+    match operand {
+        MirOperand::Copy(place) | MirOperand::Move(place) => Some(place),
         _ => None,
-    })
+    }
 }
 
 /// Returns the applied trait of a trait view.

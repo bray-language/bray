@@ -176,6 +176,12 @@ impl Lowerer<'_> {
 
                 self.storages.insert(id, storage);
 
+                if let Some(scope) = self.input.owner_scope(id)
+                    && let Some(owner) = self.scope_owners.get(&scope).and_then(|owners| owners.get(&id))
+                {
+                    self.started_owners.entry(scope).or_default().insert(id, *owner);
+                }
+
                 storage
             }
         };

@@ -3,9 +3,10 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundPatternId, PatternProjection};
 use bray_symbols::{ConstantValueId, UnionVariantSymbolId};
+use hashbrown::HashMap;
 
 /// One of the cases that the values of a type fall into.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Case {
     Boolean(bool),
     /// One value of a type with too many values to list them.
@@ -51,14 +52,75 @@ pub(super) struct MissingCase {
     pub(super) inside: Vec<MissingCase>,
 }
 
-/// Returns the patterns that together accept every value of `space`, or `None` if a value is left.
-pub(super) fn covering_patterns(patterns: &[Alternative], space: &Space) -> Option<BTreeSet<BoundPatternId>> {
-    covering_rows(&rows(patterns), &[space])
+/// What several patterns accept together. A match can have a pattern for each of thousands of variants, so each case only
+/// leads to the patterns that look at it.
+#[derive(Debug, Default)]
+pub(super) struct Covered {
+    /// The first pattern that accepts every value.
+    everything: Option<BoundPatternId>,
+    cases: HashMap<Case, Vec<Alternative>>,
+    /// All cases of the type, or nothing if they can't be listed or no pattern looks at a case.
+    listed: Arc<[Case]>,
 }
 
-/// Returns the cases of a type that `patterns` leave open.
-pub(super) fn missing_cases(patterns: &[Alternative], cases: &[Case]) -> Vec<MissingCase> {
-    missing_in_column(&rows(patterns), cases)
+impl Covered {
+    pub(super) fn add(&mut self, pattern: BoundPatternId, space: &Space) {
+        match space {
+            Space::None => {}
+            Space::Every => {
+                self.everything.get_or_insert(pattern);
+            }
+            Space::OneOf(alternatives) => {
+                for alternative in alternatives {
+                    self.add(alternative.pattern, &alternative.space);
+                }
+            }
+            Space::Case(case) => {
+                if self.listed.is_empty() {
+                    // The list is shared, so this copies only a reference.
+                    self.listed = case.cases.clone();
+                }
+
+                // The space of an alternative also stays in the space of the pattern around it.
+                self.cases
+                    .entry(case.case)
+                    .or_default()
+                    .push(Alternative { pattern, space: space.clone() });
+            }
+        }
+    }
+
+    /// Returns the patterns that together accept every value of `space`, or `None` if a value is left.
+    pub(super) fn covering(&self, space: &Space) -> Option<BTreeSet<BoundPatternId>> {
+        if let Some(pattern) = self.everything {
+            return Some(BTreeSet::from([pattern]));
+        }
+
+        match space {
+            Space::None => None,
+            Space::Every if self.listed.is_empty() => None,
+            Space::Every => covering_all(self.listed.iter(), |case| covering_case(&self.rows(*case), *case, &[], &[])),
+            Space::Case(wanted) => covering_case(&self.rows(wanted.case), wanted.case, &wanted.parts, &[]),
+            Space::OneOf(alternatives) => covering_all(alternatives, |alternative| self.covering(&alternative.space)),
+        }
+    }
+
+    /// Returns the cases of a type that the patterns leave open.
+    pub(super) fn missing_cases(&self, cases: &[Case]) -> Vec<MissingCase> {
+        missing_among(cases, |case| self.rows(case))
+    }
+
+    fn rows(&self, case: Case) -> Vec<Row<'_>> {
+        self.cases
+            .get(&case)
+            .into_iter()
+            .flatten()
+            .map(|pattern| Row {
+                pattern: pattern.pattern,
+                parts: vec![&pattern.space],
+            })
+            .collect()
+    }
 }
 
 /// What one pattern demands of several parts of a value. The last part is compared first.
@@ -92,14 +154,46 @@ impl<'space> Row<'space> {
     }
 }
 
-fn rows(patterns: &[Alternative]) -> Vec<Row<'_>> {
-    patterns
-        .iter()
-        .map(|pattern| Row {
-            pattern: pattern.pattern,
-            parts: vec![&pattern.space],
-        })
-        .collect()
+/// Rows without alternatives in their last part, by the case that this part looks at.
+struct RowsByCase<'space> {
+    rows: Vec<Row<'space>>,
+    cases: HashMap<Case, Vec<usize>>,
+    /// The rows that accept every value of the last part.
+    every: Vec<usize>,
+}
+
+impl<'space> RowsByCase<'space> {
+    fn new(rows: &[Row<'space>]) -> Self {
+        let rows = split_rows(rows);
+        let mut cases = HashMap::<_, Vec<_>>::new();
+        let mut every = Vec::new();
+
+        for (index, row) in rows.iter().enumerate() {
+            match row.parts.last() {
+                Some(Space::Case(space)) => cases.entry(space.case).or_default().push(index),
+                Some(Space::Every) => every.push(index),
+                Some(Space::None | Space::OneOf(_)) | None => {}
+            }
+        }
+
+        Self { rows, cases, every }
+    }
+
+    /// Returns the rows that accept values of a case, in the order of the patterns.
+    fn of(&self, case: Case) -> Vec<Row<'space>> {
+        let mut indexes = self
+            .cases
+            .get(&case)
+            .into_iter()
+            .flatten()
+            .chain(&self.every)
+            .collect::<Vec<_>>();
+
+        indexes.sort_unstable();
+
+        // The parts are borrowed, so this copies only short lists of references.
+        indexes.into_iter().map(|index| self.rows[*index].clone()).collect()
+    }
 }
 
 fn covering_rows(rows: &[Row<'_>], wanted: &[&Space]) -> Option<BTreeSet<BoundPatternId>> {
@@ -124,17 +218,13 @@ fn covering_rows(rows: &[Row<'_>], wanted: &[&Space]) -> Option<BTreeSet<BoundPa
             covering_case(&rows, wanted.case, &wanted.parts, others)
         }
         Space::Every => {
-            let rows = split_rows(rows);
+            let rows = RowsByCase::new(rows);
 
-            let cases = rows.iter().find_map(|row| match row.parts.last() {
-                Some(Space::Case(space)) if !space.cases.is_empty() => Some(&space.cases),
-                _ => None,
-            });
-
-            match cases {
-                Some(cases) => covering_all(cases.iter(), |case| covering_case(&rows, *case, &[], others)),
+            match listed_cases(&rows.rows) {
+                Some(cases) => covering_all(cases.iter(), |case| covering_case(&rows.of(*case), *case, &[], others)),
                 None => {
                     let rows = rows
+                        .rows
                         .into_iter()
                         .filter_map(|mut row| matches!(row.parts.pop(), Some(Space::Every)).then_some(row))
                         .collect::<Vec<_>>();
@@ -144,6 +234,14 @@ fn covering_rows(rows: &[Row<'_>], wanted: &[&Space]) -> Option<BTreeSet<BoundPa
             }
         }
     }
+}
+
+/// Returns all cases of the type of the last part, if a row looks at a case of it and they can be listed.
+fn listed_cases<'space>(rows: &[Row<'space>]) -> Option<&'space Arc<[Case]>> {
+    rows.iter().find_map(|row| match row.parts.last() {
+        Some(Space::Case(space)) if !space.cases.is_empty() => Some(&space.cases),
+        _ => None,
+    })
 }
 
 /// Returns the patterns that cover all of `items`, or `None` if one of them isn't covered.
@@ -232,15 +330,17 @@ fn part(parts: &[(PatternProjection, Space)], projection: PatternProjection) -> 
         .unwrap_or(&Space::Every)
 }
 
-/// Returns the cases that rows with a single part leave open.
-fn missing_in_column(rows: &[Row<'_>], cases: &[Case]) -> Vec<MissingCase> {
-    let rows = split_rows(rows);
-
+/// Returns the cases that patterns with a single part leave open. `rows` gives the rows that look at a case.
+fn missing_among<'space>(cases: &[Case], rows: impl Fn(Case) -> Vec<Row<'space>>) -> Vec<MissingCase> {
     cases
         .iter()
-        .copied()
-        .filter(|case| covering_case(&rows, *case, &[], &[]).is_none())
-        .map(|case| MissingCase { case, inside: missing_inside(&rows, case) })
+        .filter_map(|case| {
+            let rows = rows(*case);
+
+            covering_case(&rows, *case, &[], &[])
+                .is_none()
+                .then(|| MissingCase { case: *case, inside: missing_inside(&rows, *case) })
+        })
         .collect()
 }
 
@@ -252,13 +352,7 @@ fn missing_inside(rows: &[Row<'_>], case: Case) -> Vec<MissingCase> {
         return Vec::new();
     };
 
-    let rows = split_rows(&rows_of_case(rows, case, &projections));
+    let rows = RowsByCase::new(&rows_of_case(rows, case, &projections));
 
-    let cases = rows.iter().find_map(|row| match row.parts.last() {
-        // The list is shared, so this copies only a reference.
-        Some(Space::Case(space)) => Some(space.cases.clone()),
-        _ => None,
-    });
-
-    cases.map_or_else(Vec::new, |cases| missing_in_column(&rows, &cases))
+    listed_cases(&rows.rows).map_or_else(Vec::new, |cases| missing_among(cases, |case| rows.of(case)))
 }

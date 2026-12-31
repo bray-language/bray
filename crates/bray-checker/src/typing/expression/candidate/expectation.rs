@@ -39,7 +39,6 @@ pub(super) fn nested_callable_target<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     nested_callables: &[NestedCallableEvidence],
-    initializers: &BTreeMap<bray_symbols::LocalBindingSymbolId, BoundExpressionId>,
 ) -> Result<
     Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
     CheckerQueryError<C::UpstreamError>,
@@ -60,11 +59,11 @@ where
             return Ok(None);
         };
 
-        let Some(initializer) = initializers.get(&binding) else {
+        let Some(initializer) = request.unit().tree().immutable_initializer(binding) else {
             return Ok(None);
         };
 
-        callee = *initializer;
+        callee = initializer;
     }
 
     let Some(BoundExpression::AnonymousCallable(anonymous)) = request.view().expression(callee) else {
