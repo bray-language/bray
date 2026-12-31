@@ -627,8 +627,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(crate) fn translate(mut self) -> Result<(), CodegenFailure> {
-        self.create_storages()?;
+        let joined = self.create_storages()?;
+
         self.bind_parameters()?;
+        self.join_storages(&joined)?;
         self.create_block_parameters()?;
         self.translate_frame_dispatch()?;
 

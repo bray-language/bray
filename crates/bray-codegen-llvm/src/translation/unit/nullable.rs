@@ -137,18 +137,50 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         assume(self.module, &self.builder, present, &[])
     }
 
+    /// Returns where a nullable value in `storage` keeps an element of type `element`, if it keeps one in memory.
+    pub(super) fn nullable_element_storage(
+        &mut self,
+        storage: PointerValue<'context>,
+        ty: TypeId,
+        element: TypeId,
+    ) -> Result<Option<PointerValue<'context>>, CodegenFailure> {
+        match self.type_mapping(ty).expect("a nullable type has its mapping").kind() {
+            CodegenTypeKind::Nullable { element: stored, .. } if *stored == element => Ok(Some(storage)),
+            CodegenTypeKind::Aggregate(fields) => match fields.as_ref() {
+                [_, field] if field.ty() == element => {
+                    let place = self.field_place(storage, field)?;
+
+                    Ok((!place.packed).then_some(place.pointer))
+                }
+                _ => Ok(None),
+            },
+            _ => Ok(None),
+        }
+    }
+
+    /// Builds a present nullable value. A value with parts rests in `destination` if there is one.
     pub(super) fn construct_nullable_present(
         &mut self,
         ty: TypeId,
         child: BasicValueEnum<'context>,
+        destination: Option<PointerValue<'context>>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         if let CodegenTypeKind::Nullable { element, .. } = *self.nullable_kind(ty) {
-            if self.types.is_address_value(ty)? || self.types.map(element)? == self.types.map(ty)? {
-                let value = self.snapshot_value(child, ty, "nullable.value")?;
+            if self.types.is_address_value(ty)? {
+                let value = match destination {
+                    Some(destination) => destination,
+                    None => self.unwritten_value(ty, "nullable.value")?,
+                };
 
-                self.state_present(value, ty)?;
+                self.store_value(value, child, ty)?;
 
-                return Ok(value);
+                return Ok(value.into());
+            }
+
+            if self.types.map(element)? == self.types.map(ty)? {
+                self.state_present(child, ty)?;
+
+                return Ok(child);
             }
 
             let storage = self.value_storage(child, element)?;
@@ -163,7 +195,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("a nullable value has an integer state");
         };
 
-        let value = self.unwritten_value(ty, "nullable.value")?;
+        let value = match destination {
+            Some(destination) => destination,
+            None => self.unwritten_value(ty, "nullable.value")?,
+        };
 
         self.store_aggregate_field(value, &fields, 0, state.const_int(1, false).into())?;
         self.store_aggregate_field(value, &fields, 1, child)?;

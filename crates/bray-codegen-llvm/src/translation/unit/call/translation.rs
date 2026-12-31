@@ -64,7 +64,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         panic!("a built-in conversion call has one argument, not {semantic_arguments:?}");
                     };
 
-                    let result = self.translate_conversion_plan(*operand, conversion)?;
+                    let result = self.translate_conversion_plan(*operand, conversion, None)?;
 
                     if retains_call_outcome {
                         let context = self.checked_call_panic_report_context()?;

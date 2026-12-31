@@ -192,7 +192,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let present = self.nullable_present(value, source_type)?;
         let payload = self.nullable_value(value, source_type)?;
-        let present_value = self.construct_nullable_present(result_type, payload)?;
+        let present_value = self.construct_nullable_present(result_type, payload, None)?;
         let absent_value = self.construct_nullable_absent(result_type)?;
 
         llvm(

@@ -5,12 +5,12 @@ use bray_ir::{
     MirStorageKind, MirStoreKind, MirUnit, MirValueId,
 };
 
-use super::returned::{names_storage, storage_references, value_uses};
+use super::returned::{creates_in_place, names_storage, storage_references, value_uses};
 
 /// The copies that a unit doesn't need, because one place can hold a value from its creation until its use.
 ///
 /// The initialization of a storage promises that it held no live value before. So a value that is only stored there can
-/// already rest there when a call or an edge creates it, as long as nothing names the storage in between.
+/// already rest there when an operation or an edge creates it, as long as nothing names the storage in between.
 #[derive(Default)]
 pub(in crate::translation::unit) struct PlacedValues {
     values: BTreeMap<MirValueId, MirStorageId>,
@@ -30,7 +30,8 @@ impl PlacedValues {
     }
 }
 
-/// Finds the block parameters and call results that can rest where they are stored, and the storages that calls take.
+/// Finds the block parameters, call results and constructed values that can rest where they are stored, and the
+/// storages that calls take.
 pub(in crate::translation::unit) fn placed_values(unit: &MirUnit) -> PlacedValues {
     let uses = value_uses(unit);
     let used_once = |value: &MirValueId| uses.get(value) == Some(&1);
@@ -71,7 +72,9 @@ pub(in crate::translation::unit) fn placed_values(unit: &MirUnit) -> PlacedValue
                 placed.values.insert(value, destination.storage());
             }
 
-            if let (MirOperationKind::Call(_), Some(result)) = (operation.kind(), operation.result()) {
+            if creates_in_place(operation.kind())
+                && let Some(result) = operation.result()
+            {
                 results.insert(result, position);
             }
         }
@@ -95,9 +98,8 @@ pub(in crate::translation::unit) fn placed_values(unit: &MirUnit) -> PlacedValue
             let created = if block.parameters().contains(value) {
                 Some(0)
             } else {
-                operations(unit, block).position(|operation| {
-                    operation.result() == Some(*value) && matches!(operation.kind(), MirOperationKind::Call(_))
-                })
+                operations(unit, block)
+                    .position(|operation| operation.result() == Some(*value) && creates_in_place(operation.kind()))
             };
 
             if let Some(created) = created

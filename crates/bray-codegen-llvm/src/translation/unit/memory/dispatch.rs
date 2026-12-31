@@ -27,7 +27,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CheckedMemoryOperationKind::UninitAssumeInitialized { .. } => {
                 self.translate_protected_value(operation, memory).map(Some)
             }
-            CheckedMemoryOperationKind::UninitMove { element } => self.translate_uninit_move(memory, element).map(Some),
+            CheckedMemoryOperationKind::UninitMove { element } => {
+                self.translate_uninit_move(operation, memory, element).map(Some)
+            }
             CheckedMemoryOperationKind::BorrowFrom { .. } => {
                 self.translate_anchored_borrow(memory).map(|pointer| Some(pointer.into()))
             }
@@ -80,7 +82,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.translate_raw_buffer_push(memory, element).map(|()| None)
             }
             CheckedMemoryOperationKind::RawBufferPop { element } => {
-                self.translate_raw_buffer_pop(memory, element).map(Some)
+                self.translate_raw_buffer_pop(operation, memory, element).map(Some)
             }
             CheckedMemoryOperationKind::RawBufferAllocate => {
                 self.translate_raw_buffer_allocation(id, operation, memory).map(Some)
@@ -266,7 +268,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let pointer = self.memory_pointer(pointer)?;
 
-                self.load_value(pointer, pointee, "memory.read").map(Some)
+                self.load_result(operation, pointer, pointee, "memory.read").map(Some)
             }
             CheckedMemoryOperationKind::Write { .. } => {
                 let [pointer, value] = memory.operands() else {

@@ -78,6 +78,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.snapshot_value(value, ty, name)
     }
 
+    /// Loads the result of an operation. A value with parts goes to the storage that the result moves to, if any.
+    pub(super) fn load_result(
+        &mut self,
+        operation: &bray_ir::MirOperation,
+        pointer: PointerValue<'context>,
+        ty: bray_symbols::TypeId,
+        name: &str,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        match self.result_destination(operation) {
+            Some(destination) if self.types.is_address_value(ty)? => {
+                self.store_value(destination, pointer.into(), ty)?;
+
+                Ok(destination.into())
+            }
+            _ => self.load_value(pointer, ty, name),
+        }
+    }
+
     pub(super) fn abi_register_value(
         &mut self,
         value: BasicValueEnum<'context>,

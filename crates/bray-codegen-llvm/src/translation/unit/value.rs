@@ -284,7 +284,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ConstantValueKind::NullablePresent(child) => {
                 let child = self.constant(*child)?;
 
-                self.construct_nullable_present(ty, child)
+                self.construct_nullable_present(ty, child, None)
             }
             ConstantValueKind::Tuple(_) | ConstantValueKind::Array(_) | ConstantValueKind::Product(_) => {
                 self.aggregate_constant(mapping.value(), ty)
