@@ -457,26 +457,32 @@ The safe synchronization and channel contracts establish the cross-run visibilit
 
 ## Concurrent combinators
 
-`std.concurrent` provides the two ownership-complete combinators over fixed homogeneous arrays:
+`std.concurrent` provides two functions that wait for several started tasks:
 
 ```bray
-async func first<T, const N: usize>(pos computations: [Future<T>; N]) -> RunResult<T>
+async func first<T, const N: usize>(pos tasks: [Task<T>; N]) -> RunResult<T>
     with(N > 0);
 
-async func all<T, const N: usize>(pos computations: [Future<T>; N]) -> [RunResult<T>; N];
+async func all<T, const N: usize>(pos tasks: [Task<T>; N]) -> [RunResult<T>; N];
 ```
 
-`first` returns the first terminal `RunResult<T>` selected by its atomic winner commit. Simultaneous readiness has no
-language-defined winner before that commit. A first panic or cancellation is returned as its corresponding run-result
-variant. It is not skipped in search of a completed value. All non-winning computations are cancelled and resolved
-before `first` returns.
+`first` returns the outcome of the task that ends first. When several tasks end at the same time, any one of them can
+win. A panic or a cancellation can win too. It is not skipped in search of a completed value. All other tasks are
+cancelled and have ended before `first` returns.
 
-`all` drives every computation to a terminal outcome and returns results in input-index order. It does not stop after a
-panic or cancellation result. The zero-length input returns an empty array without suspending. Cancellation of either
-combinator cancels and resolves every owned computation before cancellation leaves the combinator.
+`all` waits until every task has ended and returns the outcomes in the order of the tasks. It does not stop after a
+panic or a cancellation. An empty array returns an empty array without suspending. Cancelling either function cancels
+all of its tasks, and they have ended before the cancellation leaves the function.
 
-Heterogeneous operations map their outputs into an ordinary user-defined common union. A timeout is expressed by
-including an ordinary timer future whose result is represented in that union. No race or select expression is required.
+Tasks are transferable when their results are, so a caller that waits for either function can continue on another
+thread.
+
+```bray
+let answers = await std.concurrent.all([fetch(left).start(), fetch(right).start()]);
+```
+
+Tasks with different results return a union that the program defines. A time limit is a further task that waits and
+returns a value of that union. No race or select expression is required.
 
 ## Operating-system threads
 
