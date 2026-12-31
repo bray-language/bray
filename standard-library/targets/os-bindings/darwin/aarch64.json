@@ -200,7 +200,7 @@
           "name": "KernelEvent",
           "native": "struct kevent",
           "size": 32,
-          "align": 8,
+          "align": 4,
           "classification": "aggregate",
           "fields": [
             {
