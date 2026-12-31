@@ -422,7 +422,7 @@ impl Compilation {
                         paths.iter().any(|entry| {
                             *entry.root() == root
                                 && entry.borrow() == Some(BorrowKind::Mutable)
-                                && AccessPathStep::may_lead_to(entry.steps(), path)
+                                && AccessPathStep::leads_to(entry.steps(), path)
                         })
                     })
             };
@@ -437,10 +437,7 @@ impl Compilation {
                     .iter()
                     .any(|part: &InputPart<Arc<[_]>>| part.position == position && *part.path == **path)
                 {
-                    let is_within = |entry: &&[AccessPathStep]| AccessPathStep::may_lead_to(entry, path);
-
-                    // The check of what the result keeps doesn't tell the elements of a sequence apart.
-                    let kept = kept_entries.iter().any(is_within);
+                    let kept = kept_entries.iter().any(|entry| AccessPathStep::leads_to(entry, path));
 
                     parts.push(InputPart {
                         position,

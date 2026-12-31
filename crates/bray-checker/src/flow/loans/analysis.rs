@@ -396,7 +396,10 @@ impl<'body> LoanAnalysis<'body> {
         }
 
         for held in [&mut held.own, &mut held.inside] {
-            self.loans.narrow_to_part(storage, &projections, held);
+            if !created.is_some_and(|loan| self.loans.leave_out_input(loan, storage, held)) {
+                self.loans.narrow_to_part(storage, &projections, held);
+            }
+
             self.loans.narrow_to_reference(storage, &projections, held);
         }
 

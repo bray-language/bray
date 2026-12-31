@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_bound_tree::StorageAccessId;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
-use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
+use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPatternPredicate, MirPlace, MirProjection, MirStorageId};
 use bray_symbols::{CallFacts, ConstantTermId, ExecutionProperty};
 
 use crate::flow::dataflow::BodyLocation;
@@ -190,18 +190,24 @@ pub(in crate::flow) struct OpenChange {
 pub(in crate::flow) struct ChangedPlace {
     /// Where the body gives the value away. An awaited call gets its values before it runs.
     pub(in crate::flow) at: BodyLocation,
-    /// The value. A reference leads to its target.
-    pub(in crate::flow) given: MirOperand,
-    /// The way from the value or its target to the place.
+    /// Where the way to the place starts.
+    pub(in crate::flow) from: PlaceStart,
+    /// The way from there to the place.
     pub(in crate::flow) path: Box<[MirProjection]>,
     /// The steps from there, when the declaration of the code that gets the value names only some elements. Their indices
     /// have the values from the start of that code.
     pub(in crate::flow) selected: Box<[PlacedStep]>,
-    /// Whether the value is an input, `path` starts from its storage, and every reference on the way leads where it led when
-    /// the body started.
-    pub(in crate::flow) is_way_of_input: bool,
     /// Whether everything that the place leads to can change too, and not only the place itself.
     pub(in crate::flow) reaches_further: bool,
+}
+
+/// Where the way to a changed place starts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::flow) enum PlaceStart {
+    /// A value. A reference leads to its target.
+    Value(MirOperand),
+    /// The storage of an input or a static, when every reference on the way leads where it led when the body started.
+    Storage(MirStorageId),
 }
 
 /// Blocks that control can go around in, with where each leads inside the cycle.

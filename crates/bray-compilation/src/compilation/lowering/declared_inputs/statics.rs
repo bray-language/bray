@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::flow::{DeclaredInputs, OutsideResult, StaticPart};
+use bray_bound_tree::BoundUnitKey;
+use bray_checker::flow::{DeclaredInputs, OutsideResult, PlacedPath, PlacedStatic, StaticPart, WriteSet};
 use bray_ir::{
     MirAsyncOperation, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
     MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
@@ -15,6 +16,7 @@ use bray_symbols::{
 
 use super::super::borrows::TypeContents;
 use super::callable::{Callee, CalleeInputs};
+use super::parts::given_type;
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::substitution::empty_substitution;
@@ -30,10 +32,18 @@ pub(in crate::compilation::lowering) struct ReachedStorage {
     pub(in crate::compilation::lowering) outside: BTreeMap<MirOperationId, OutsideResult>,
 }
 
+/// The elements in statics that the clauses of a body and its calls name.
+#[derive(Default)]
+pub(in crate::compilation::lowering) struct NamedElements {
+    /// Those that the body's declaration names.
+    pub(in crate::compilation::lowering) own: Box<[PlacedStatic]>,
+    /// What each operation can change in those statics.
+    pub(in crate::compilation::lowering) changed: Vec<(MirOperationId, Box<[PlacedStatic]>)>,
+}
+
 impl Compilation {
     /// Returns what the results of a body's calls can lead to outside the body, as the declarations of the callables and the
-    /// bodies of the default values that they run say. The body comes with storage for what it doesn't name itself, for
-    /// the flow checker only.
+    /// bodies of the default values that they run say. The body comes with storage for what it doesn't name itself, for the flow checker only.
     pub(in crate::compilation::lowering) fn with_reached_storage(
         &self,
         mir: &MirUnit,
@@ -95,26 +105,17 @@ impl Compilation {
             let mut parts = Vec::with_capacity(entries.len());
 
             for entry in entries {
-                let AccessPathRoot::Static(declaration, arguments) = *entry.root() else {
+                let Some((storage, ty)) =
+                    self.named_static(&mut body, Some(operation.source()), entry, cancellation)?
+                else {
                     continue;
                 };
 
-                let substitution = self.static_substitution(declaration, arguments)?;
-
-                // A reference to native storage gives a raw pointer to storage outside the program.
-                let Some(ty) = self.owned_static_type(declaration, substitution, cancellation)? else {
-                    continue;
-                };
-
-                let (named, storage) = self.static_storage(body, operation.source(), declaration, substitution, ty)?;
-
-                body = named;
-
-                let path = self.static_path(entry, ty, cancellation)?;
-                let part = path.last().map_or(ty, MirProjection::result_type);
+                let way = self.static_path(entry, ty, 0, &|_| None, cancellation)?.way;
+                let part = way.last().map_or(ty, MirProjection::result_type);
 
                 parts.push(StaticPart {
-                    place: MirPlace::new(storage, path, part),
+                    place: MirPlace::new(storage, way, part),
                     is_borrowed: entry.borrow().is_some(),
                     is_behind,
                 });
@@ -126,6 +127,113 @@ impl Compilation {
         }
 
         Ok((body, ReachedStorage { statics: calls, outside }))
+    }
+
+    /// Returns the elements in statics that the declaration of a body names, and what the calls of the body can change in
+    /// those statics. The body gets storage for what only its calls name.
+    pub(in crate::compilation::lowering) fn named_elements(
+        &self,
+        body: &mut MirUnit,
+        key: &BoundUnitKey,
+        own: &DeclaredInputs,
+        callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
+        declared: &CalleeInputs,
+        cancellation: &CancellationToken,
+    ) -> Result<NamedElements, FactQueryError> {
+        let written = own.writes.as_ref().map_or(&[][..], WriteSet::statics);
+        let borrowed = own.outside.iter().filter(|entry| entry.borrow().is_some());
+
+        let entries = borrowed
+            .chain(written)
+            .filter(|entry| entry.selects_elements())
+            .collect::<Vec<_>>();
+
+        if entries.is_empty() {
+            return Ok(NamedElements::default());
+        }
+
+        let mir = body.clone();
+        let mut changed = Vec::new();
+
+        for (id, operation) in mir.operations_with_ids() {
+            let Some(called) = callee(operation.kind()).map(|callee| &declared[&callee]) else {
+                continue;
+            };
+
+            let mut parts = Vec::new();
+
+            for entry in called.writes.as_ref().map_or(&[][..], WriteSet::statics) {
+                if !entries.iter().any(|named| named.root() == entry.root()) {
+                    continue;
+                }
+
+                let input = |position| Some(given_type(&mir, operation, position));
+                let source = Some(operation.source());
+
+                parts.extend(self.placed_static(body, source, entry, called.first_parameter, &input, cancellation)?);
+            }
+
+            if !parts.is_empty() {
+                changed.push((id, parts.into()));
+            }
+        }
+
+        let types = self.input_types(key, cancellation)?;
+        let input = |position| types.get(usize::try_from(position).expect("a position fits")).copied();
+        let mut placed = Vec::with_capacity(entries.len());
+
+        for entry in entries {
+            // A body without storage for the static does nothing with it.
+            placed.extend(self.placed_static(body, None, entry, own.first_parameter, &input, cancellation)?);
+        }
+
+        Ok(NamedElements { own: placed.into(), changed })
+    }
+
+    /// Returns the part of a static that an entry names, or none when `named_static` finds no storage.
+    fn placed_static(
+        &self,
+        body: &mut MirUnit,
+        source: Option<&MirSourceAnchor>,
+        entry: &AccessPath,
+        first: u32,
+        input: &dyn Fn(u32) -> Option<TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<PlacedStatic>, FactQueryError> {
+        let Some((storage, ty)) = self.named_static(body, source, entry, cancellation)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(PlacedStatic {
+            storage,
+            path: self.static_path(entry, ty, first, input, cancellation)?,
+            borrow: entry.borrow(),
+        }))
+    }
+
+    /// Returns the storage of the static that an entry names, with its type. A body that has none gets one when
+    /// there is a `source` for it. A reference to native storage gives a raw pointer to storage outside the program, so such
+    /// a static has none.
+    fn named_static(
+        &self,
+        body: &mut MirUnit,
+        source: Option<&MirSourceAnchor>,
+        entry: &AccessPath,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(MirStorageId, TypeId)>, FactQueryError> {
+        let AccessPathRoot::Static(declaration, arguments) = *entry.root() else {
+            return Ok(None);
+        };
+
+        let substitution = self.static_substitution(declaration, arguments)?;
+
+        let Some(ty) = self.owned_static_type(declaration, substitution, cancellation)? else {
+            return Ok(None);
+        };
+
+        let storage = self.static_storage(body, source, declaration, substitution, ty)?;
+
+        Ok(storage.map(|storage| (storage, ty)))
     }
 
     /// Returns the type of what an operation results in when code can change what a borrow in the result leads to.
@@ -220,8 +328,8 @@ impl Compilation {
             return Ok(false);
         };
 
-        let path = self.static_path(entry, ty, cancellation)?;
-        let part = path.last().map_or(ty, MirProjection::result_type);
+        let way = self.static_path(entry, ty, 0, &|_| None, cancellation)?.way;
+        let part = way.last().map_or(ty, MirProjection::result_type);
 
         self.may_contain(part, &mut TypeContents::shared_changes())
     }
@@ -258,15 +366,16 @@ impl Compilation {
             .map(Some)
     }
 
-    /// Returns the storage of a static in a body, which gets one when it has none.
+    /// Returns the storage of a static in a body. A body that has none gets one when there is a `source`
+    /// for it.
     fn static_storage(
         &self,
-        body: MirUnit,
-        source: &MirSourceAnchor,
+        body: &mut MirUnit,
+        source: Option<&MirSourceAnchor>,
         declaration: StaticSymbolId,
         substitution: GenericSubstitutionId,
         ty: TypeId,
-    ) -> Result<(MirUnit, MirStorageId), FactQueryError> {
+    ) -> Result<Option<MirStorageId>, FactQueryError> {
         let own = body.storages_with_ids().find_map(|(id, storage)| {
             matches!(
                 storage.kind(),
@@ -276,9 +385,9 @@ impl Compilation {
             .then_some(id)
         });
 
-        if let Some(own) = own {
-            return Ok((body, own));
-        }
+        let (None, Some(source)) = (own, source) else {
+            return Ok(own);
+        };
 
         let target = self.requested_target().profile().identity().clone();
         let instance = StaticInstanceKey::new(declaration, substitution, [], target);
@@ -289,22 +398,27 @@ impl Compilation {
             StaticReferenceSelection::open(instance)
         };
 
-        Ok(bray_lowering::add_reached_storage(
-            body,
-            source.clone(),
-            MirStorageKind::Static(reference),
-            ty,
-        ))
+        let kind = MirStorageKind::Static(reference);
+
+        // Adding a storage makes another unit.
+        let (reaching, storage) = bray_lowering::add_reached_storage(body.clone(), source.clone(), kind, ty);
+
+        *body = reaching;
+
+        Ok(Some(storage))
     }
 
-    /// Returns the projections from a static of a type to the part that an entry names.
+    /// Returns the way from a static of a type to the part that an entry names, where `first` and `input` tell about the
+    /// inputs of the callable whose declaration has the entry.
     fn static_path(
         &self,
         entry: &AccessPath,
         ty: TypeId,
+        first: u32,
+        input: &dyn Fn(u32) -> Option<TypeId>,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<MirProjection>, FactQueryError> {
-        let within = self.static_projections(ty, entry.steps(), cancellation)?;
+    ) -> Result<PlacedPath, FactQueryError> {
+        let PlacedPath { way, selected } = self.static_projections(ty, entry.steps(), first, input, cancellation)?;
 
         // The path of an input starts behind its borrow.
         let through = match self.semantic_value_store()?.type_data(ty) {
@@ -314,6 +428,9 @@ impl Compilation {
             _ => None,
         };
 
-        Ok(through.into_iter().chain(within).collect())
+        Ok(PlacedPath {
+            way: through.into_iter().chain(way).collect(),
+            selected,
+        })
     }
 }

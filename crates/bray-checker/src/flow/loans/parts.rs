@@ -1,19 +1,20 @@
 use bray_ir::{
-    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
-    MirStorageId, MirStorageKind, MirUnit, MirValueId,
+    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 use hashbrown::HashMap;
 
+use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, ElementBound, InputBorrows, PlacedStep};
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::places::{Loans, is_shared_reference};
-use super::rows::for_each_place;
 use super::state::is_behind_reference;
 
-/// A part of an input that the declaration of a call names, as a place of the body.
+/// A part of an input that the declaration of a call names, as a place of the body. When the result can keep a borrow of
+/// it, `selected` has the steps from there to what the declaration names.
 #[derive(Clone, Debug)]
 pub(super) struct CallPart {
     /// The part, behind the borrow that the call gets.
@@ -25,11 +26,13 @@ pub(super) struct CallPart {
     pub(super) loan: Option<LoanId>,
     /// Whether the result can keep a borrow of the part.
     pub(super) kept: bool,
+    pub(super) selected: Box<[PlacedStep]>,
     /// Whether the call can change the part.
     pub(super) written: bool,
 }
 
-/// A part of one of the body's inputs that the body's declaration names.
+/// A part of one of the body's inputs that the body's declaration names. Entries for elements of the same sequence share
+/// one part.
 #[derive(Clone, Debug)]
 struct BodyPart {
     position: u32,
@@ -39,29 +42,25 @@ struct BodyPart {
     projections: Box<[MirProjection]>,
     /// The loan of the part, unless the input comes by value. The declaration can only say what the body changes there.
     loan: Option<LoanId>,
-    kept: bool,
-    /// Whether the body's result may keep only a shared borrow of the part.
-    shared: bool,
-    /// Whether the body can change something in the part.
-    written: bool,
-    /// The steps to what the body can change, when that is only something in some of the elements in the part.
-    selected: Box<[PlacedStep]>,
+    /// What the body's result may keep in the part.
+    kept: Vec<KeptElements>,
+    /// The steps to each place in the part where the body can change something. Without steps, that is the whole part.
+    written: Vec<Box<[PlacedStep]>>,
 }
 
-/// What the body's declaration says about a place behind the references in an input.
-#[derive(Clone, Copy, Debug)]
-pub(in crate::flow) struct NamedPart {
-    /// Whether the body can change what the input leads to there, whichever elements the way selects.
-    pub(in crate::flow) is_written: bool,
-    /// Whether the references on the way lead where they led when the body started. Otherwise the body may have put
-    /// others in their place that don't come from the input.
-    pub(in crate::flow) is_original: bool,
+/// What the body's result may keep in a part of an input.
+#[derive(Clone, Debug)]
+pub(in crate::flow) struct KeptElements {
+    /// The steps from the part. Without steps, the result may keep the whole part.
+    pub(in crate::flow) selected: Box<[PlacedStep]>,
+    /// Whether the result may keep only a shared borrow of it.
+    pub(in crate::flow) is_shared: bool,
 }
 
 /// The parts of inputs that declarations name, those of the calls of a body and those of the body's own inputs.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Parts {
-    calls: HashMap<(MirOperationId, u32), Box<[CallPart]>>,
+    pub(super) calls: HashMap<(MirOperationId, u32), Box<[CallPart]>>,
     body: Box<[BodyPart]>,
 }
 
@@ -150,64 +149,89 @@ impl Parts {
                     place,
                     loan,
                     kept: part.kept,
+                    selected: if part.kept {
+                        part.path.selected.clone()
+                    } else {
+                        Box::default()
+                    },
                     written: part.written,
                 });
             }
         }
 
-        let body = rules
-            .body_parts
-            .iter()
-            .map(|part| {
-                let (storage, input) = unit
-                    .storages_with_ids()
-                    .find(|(_, storage)| {
-                        matches!(
-                            *storage.kind(),
-                            MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == part.position
-                        )
-                    })
-                    .expect("lowering places only the parts of inputs that the body has storage for");
+        let mut body = Vec::<BodyPart>::new();
 
+        for part in rules.body_parts {
+            let (storage, input) = unit
+                .storages_with_ids()
+                .find(|(_, storage)| {
+                    matches!(
+                        *storage.kind(),
+                        MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == part.position
+                    )
+                })
+                .expect("lowering places only the parts of inputs that the body has storage for");
+
+            let (kind, mut projections, ty) = match values.type_data(input.ty()) {
+                TypeData::Borrow { kind, target } => (
+                    *kind,
+                    vec![MirProjection::new(
+                        MirProjectionKind::Dereference,
+                        input.ty(),
+                        *target,
+                    )],
+                    *target,
+                ),
+                _ => (BorrowKind::Mutable, Vec::new(), input.ty()),
+            };
+
+            projections.extend(part.path.way.iter().cloned());
+
+            let known = body
+                .iter()
+                .position(|known| known.storage == storage && *known.projections == *projections);
+
+            let index = known.unwrap_or_else(|| {
                 let is_lent = rules
                     .body
                     .is_none_or(|declared| matches!(declared.input(part.position), InputBorrows::Lent { .. }));
 
-                let (kind, mut projections, ty) = match values.type_data(input.ty()) {
-                    TypeData::Borrow { kind, target } => (
-                        *kind,
-                        vec![MirProjection::new(
-                            MirProjectionKind::Dereference,
-                            input.ty(),
-                            *target,
-                        )],
-                        *target,
-                    ),
-                    _ => (BorrowKind::Mutable, Vec::new(), input.ty()),
-                };
-
-                projections.extend(part.path.way.iter().cloned());
-
                 let ty = projections.last().map_or(ty, MirProjection::result_type);
                 let place = MirPlace::new(storage, projections.iter().cloned(), ty);
 
-                BodyPart {
+                body.push(BodyPart {
                     position: part.position,
                     storage,
                     projections: projections.into(),
                     loan: is_lent.then(|| borrow(LoanOrigin::Lent(part.position), place, kind)),
-                    kept: part.kept,
-                    shared: part.shared,
-                    written: part.written,
+                    kept: Vec::new(),
+                    written: Vec::new(),
+                });
+
+                body.len() - 1
+            });
+
+            if part.kept {
+                body[index].kept.push(KeptElements {
                     selected: part.path.selected.clone(),
-                }
-            })
-            .collect();
+                    is_shared: part.shared,
+                });
+            }
+
+            if part.written {
+                body[index].written.push(part.path.selected.clone());
+            }
+        }
 
         Self {
             calls: calls.into_iter().map(|(key, parts)| (key, parts.into_boxed_slice())).collect(),
-            body,
+            body: body.into(),
         }
+    }
+
+    /// Whether the body's declaration names parts of the input in a storage.
+    pub(super) fn has_named(&self, storage: MirStorageId) -> bool {
+        self.body.iter().any(|part| part.storage == storage)
     }
 
     /// Returns the parts of an input that a call's declaration names, when it names parts of it.
@@ -238,7 +262,7 @@ impl Parts {
     pub(super) fn keeps_shared(&self, storage: MirStorageId, projections: &[MirProjection]) -> bool {
         self.of_input(storage, projections)
             .and_then(|(_, loan)| self.body.iter().find(|part| part.loan == Some(loan)))
-            .is_some_and(|part| part.shared)
+            .is_some_and(BodyPart::is_kept_shared)
     }
 
     /// Returns the loan of the narrowest part of a body's input that a place lies within, when the part lies behind every
@@ -265,20 +289,29 @@ impl Parts {
         self.body
             .iter()
             .filter(move |part| part.storage == storage)
-            .filter_map(|part| Some((part.loan?, part.kept)))
+            .filter_map(|part| Some((part.loan?, part.is_kept())))
+    }
+
+    /// Returns what the body's result may keep in a body's input, by the parts that the body's declaration names, from the
+    /// storage of the input on.
+    pub(super) fn kept(&self, storage: MirStorageId) -> impl Iterator<Item = (&[MirProjection], &KeptElements)> {
+        self.body
+            .iter()
+            .filter(move |part| part.storage == storage)
+            .flat_map(|part| part.kept.iter().map(|kept| (&*part.projections, kept)))
     }
 
     /// Returns the parts of a body's input in which the body's declaration lets it change something, from the storage of the
     /// input on, with the steps from there when that is only something in some of the elements.
-    fn written(&self, storage: MirStorageId) -> impl Iterator<Item = (&[MirProjection], &[PlacedStep])> {
+    pub(super) fn written(&self, storage: MirStorageId) -> impl Iterator<Item = (&[MirProjection], &[PlacedStep])> {
         self.body
             .iter()
-            .filter(move |part| part.storage == storage && part.written)
-            .map(|part| (&*part.projections, &*part.selected))
+            .filter(move |part| part.storage == storage)
+            .flat_map(|part| part.written.iter().map(|selected| (&*part.projections, &**selected)))
     }
 
     /// Returns the parts of a body's input that the body's declaration lets it change as a whole.
-    fn fully_written(&self, storage: MirStorageId) -> impl Iterator<Item = &[MirProjection]> {
+    pub(super) fn fully_written(&self, storage: MirStorageId) -> impl Iterator<Item = &[MirProjection]> {
         self.written(storage)
             .filter(|(_, selected)| selected.is_empty())
             .map(|(part, _)| part)
@@ -289,7 +322,7 @@ impl Parts {
     /// path.
     pub(super) fn of_body_loan(&self, loan: LoanId, origin: LoanOrigin) -> Option<(bool, bool)> {
         if let Some(part) = self.body.iter().find(|part| part.loan == Some(loan)) {
-            return Some((part.kept, part.is_fully_written()));
+            return Some((part.is_kept(), part.is_fully_written()));
         }
 
         let (LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position)) = origin
@@ -307,13 +340,22 @@ impl Parts {
                 .all(|projection| *projection.kind() == MirProjectionKind::Dereference)
         });
 
-        Some(whole.map_or((false, false), |part| (part.kept, part.is_fully_written())))
+        Some(whole.map_or((false, false), |part| (part.is_kept(), part.is_fully_written())))
     }
 }
 
 impl BodyPart {
+    fn is_kept(&self) -> bool {
+        !self.kept.is_empty()
+    }
+
+    /// Whether the body's result may keep only a shared borrow, whatever it keeps in the part.
+    fn is_kept_shared(&self) -> bool {
+        self.is_kept() && self.kept.iter().all(|kept| kept.is_shared)
+    }
+
     fn is_fully_written(&self) -> bool {
-        self.written && self.selected.is_empty()
+        self.written.iter().any(|selected| selected.is_empty())
     }
 }
 
@@ -330,26 +372,35 @@ impl Loans<'_> {
         let reassigned = self
             .replaced_inputs(facts)
             .into_iter()
-            .filter(|(input, replaced)| !is_behind_reference(replaced) && !self.names_parts_of_value(*input))
-            .map(|(input, _)| input)
+            .filter(|replaced| !is_behind_reference(&replaced.way) && !self.names_parts_of_value(replaced.input))
+            .map(|replaced| replaced.input)
             .collect::<Box<[_]>>();
 
         let is_needed = !reassigned.is_empty()
             || self.parts.body.iter().any(|part| {
                 let ty = part.projections.last().map(MirProjection::result_type);
 
-                part.loan.is_none() || part.written && ty.is_some_and(|ty| self.carries_borrows(ty))
+                part.loan.is_none() || !part.written.is_empty() && ty.is_some_and(|ty| self.carries_borrows(ty))
             });
 
-        is_needed.then(|| {
-            let mut loans = self.clone();
+        if !is_needed {
+            // The loan of an input says nothing about the elements that a borrow has.
+            let names_elements = self
+                .parts
+                .body
+                .iter()
+                .any(|part| !part.written.is_empty() && !part.is_fully_written());
 
-            loans.reassigned = reassigned;
-            loans.add_unnamed_parts();
-            loans.parts_lead_on = true;
+            return names_elements.then(|| self.clone().following_borrows(facts));
+        }
 
-            loans.with_separate_inputs(facts, |input| self.names_parts_of_value(input))
-        })
+        let mut loans = self.clone();
+
+        loans.reassigned = reassigned;
+        loans.add_unnamed_parts();
+        loans.parts_lead_on = true;
+
+        Some(loans.with_separate_inputs(facts, |input| self.names_parts_of_value(input)))
     }
 
     /// Adds a loan for what the body copies from the parts of each lent input that the body's declaration names other parts
@@ -370,13 +421,11 @@ impl Loans<'_> {
         }
 
         let added = (self.len()..loans.len()).map(LoanId::from_index).collect::<Box<[_]>>();
-        let mut came_in = DenseSet::empty(loans.len());
+        let mut came_in = self.came_in.grown(loans.len());
 
-        self.came_in
-            .iter()
-            .chain(added.iter().copied())
-            .for_each(|loan| came_in.insert(loan));
+        added.iter().for_each(|loan| came_in.insert(*loan));
 
+        self.vouched = self.vouched.grown(loans.len());
         self.loans = loans.into_boxed_slice();
         self.came_in = came_in;
         self.unnamed = added;
@@ -456,6 +505,53 @@ impl Loans<'_> {
         self.parts.written(input)
     }
 
+    /// Returns the ways to the elements in a static in which the body's declaration lets it change something, with the steps
+    /// from the sequence that has them.
+    pub(in crate::flow) fn written_elements(
+        &self,
+        storage: MirStorageId,
+    ) -> impl Iterator<Item = (&[MirProjection], &[PlacedStep])> {
+        self.rules
+            .body_statics
+            .iter()
+            .filter(move |named| named.storage == storage && named.borrow.is_none())
+            .map(|named| (&*named.path.way, &*named.path.selected))
+    }
+
+    /// Whether a place has some elements of a sequence in which the body can change only some.
+    pub(in crate::flow) fn writes_beside(&self, place: &MirPlace) -> bool {
+        let has_elements = |part: &[MirProjection]| {
+            lies_within(place.projections(), part)
+                && place.projections()[part.len()..]
+                    .iter()
+                    .any(|projection| selects_elements(projection.kind()))
+        };
+
+        self.parts
+            .written(place.storage())
+            .chain(self.written_elements(place.storage()))
+            .any(|(part, selected)| !selected.is_empty() && has_elements(part))
+            && !self
+                .parts
+                .fully_written(place.storage())
+                .any(|part| lies_within(place.projections(), part))
+    }
+
+    /// Returns the steps from the place of a loan to what it borrows, when it is what the result of a call can keep.
+    pub(in crate::flow) fn selected_by_call(&self, loan: LoanId) -> &[PlacedStep] {
+        let LoanOrigin::Borrow(operation) = self.loan(loan).origin() else {
+            return &[];
+        };
+
+        self.parts
+            .calls
+            .iter()
+            .filter(|((call, _), _)| *call == operation)
+            .flat_map(|(_, parts)| parts)
+            .find(|part| part.loan == Some(loan))
+            .map_or(&[], |part| &part.selected)
+    }
+
     /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
     /// the input.
     pub(in crate::flow) fn changes_part(&self, id: LoanId) -> Option<bool> {
@@ -478,101 +574,11 @@ impl Loans<'_> {
 
         Some(is_written)
     }
-
-    /// Returns the places in the inputs that the body gives another value or lends to code that can do that, when its
-    /// declaration names parts of the inputs.
-    pub(in crate::flow) fn replaced_inputs(&self, facts: &BodyFacts) -> Vec<(MirStorageId, Vec<MirProjection>)> {
-        let mut replaced = Vec::new();
-
-        if self.parts.body.is_empty() {
-            return replaced;
-        }
-
-        for_each_place(self.unit, |storage, projections, effect| {
-            let (storage, projections) = facts.move_paths().named(storage, projections);
-
-            if !self.parts.body.iter().any(|part| part.storage == storage) {
-                return;
-            }
-
-            let keeps_value = match effect {
-                MirPlaceEffect::Read | MirPlaceEffect::Measure | MirPlaceEffect::Move | MirPlaceEffect::End => true,
-                MirPlaceEffect::Borrow(BorrowKind::Shared) => {
-                    let ty = projections.last().map_or_else(
-                        || self.unit.storage(storage).expect("a place belongs to its body").ty(),
-                        MirProjection::result_type,
-                    );
-
-                    !(self.rules.guards_borrows)(ty)
-                }
-                _ => false,
-            };
-
-            if !keeps_value {
-                replaced.push((storage, projections.into_owned()));
-            }
-        });
-
-        replaced
-    }
-
-    /// Returns what the body's declaration says about a place behind the references in an input, when it names parts of the
-    /// input. `replaced` has the places in the inputs that can get another value.
-    ///
-    /// Returns nothing when a reference on the way may lead to a part of the input that the declaration doesn't name.
-    pub(in crate::flow) fn named_part(
-        &self,
-        replaced: &[(MirStorageId, Vec<MirProjection>)],
-        storage: MirStorageId,
-        projections: &[MirProjection],
-    ) -> Option<NamedPart> {
-        if !self.parts.body.iter().any(|part| part.storage == storage) {
-            return None;
-        }
-
-        let mut is_original = true;
-        let is_dereference = |projection: &MirProjection| *projection.kind() == MirProjectionKind::Dereference;
-
-        for (end, projection) in projections.iter().enumerate() {
-            if !is_dereference(projection) {
-                continue;
-            }
-
-            let TypeData::Borrow { kind: BorrowKind::Mutable, .. } = self.values.type_data(projection.source_type())
-            else {
-                return None;
-            };
-
-            let way = &projections[..end];
-
-            let is_replaced = replaced
-                .iter()
-                .any(|(input, replaced)| *input == storage && lies_within(way, replaced));
-
-            if !is_replaced {
-                continue;
-            }
-
-            // The body can take borrows from everywhere in its own value.
-            if !way.iter().any(is_dereference) || self.names_parts_of_value(storage) {
-                return None;
-            }
-
-            // The body can replace a reference behind a borrow only where the entries let it. What it takes from elsewhere
-            // behind that borrow to put it there is also in the entries.
-            is_original &= !self.parts.written(storage).any(|(part, _)| lies_within(way, part));
-        }
-
-        Some(NamedPart {
-            is_written: self.parts.fully_written(storage).any(|part| lies_within(projections, part)),
-            is_original,
-        })
-    }
 }
 
 /// Whether a place lies within another place of the same storage. Any two elements count as the same, because the
 /// projections don't tell them apart.
-fn lies_within(place: &[MirProjection], around: &[MirProjection]) -> bool {
+pub(super) fn lies_within(place: &[MirProjection], around: &[MirProjection]) -> bool {
     let is_element = |kind: &MirProjectionKind| {
         matches!(
             kind,
@@ -651,7 +657,7 @@ fn index_of(
 }
 
 /// Returns the borrow value that lowering stores in each temporary that it stores exactly once, as a whole.
-fn stored_borrows(unit: &MirUnit) -> HashMap<MirStorageId, Option<MirValueId>> {
+pub(super) fn stored_borrows(unit: &MirUnit) -> HashMap<MirStorageId, Option<MirValueId>> {
     let mut stored = HashMap::new();
 
     for operation in unit.operations() {

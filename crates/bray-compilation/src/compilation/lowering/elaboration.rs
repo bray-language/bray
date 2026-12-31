@@ -31,7 +31,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::callees::{called, declared_instance, declared_operation};
 use super::cleanup::MovedCopies;
-use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
+use super::declared_inputs::{Callee, CalleeSource, NamedElements, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
 use super::isolation_types::IsolationTypes;
@@ -256,7 +256,12 @@ impl Compilation {
         let (call_parts, body_parts) =
             self.placed_parts(&mir, key, own_inputs.as_deref(), &callee, &declared, cancellation)?;
 
-        let (body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
+        let (mut body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
+
+        let elements = match own_inputs.as_deref() {
+            Some(own) => self.named_elements(&mut body, key, own, &callee, &declared, cancellation)?,
+            None => NamedElements::default(),
+        };
 
         let isolated = self.isolating_inputs(own_inputs.as_deref(), key, cancellation)?;
         let viewed = self.viewed_receivers(&mir)?;
@@ -356,6 +361,8 @@ impl Compilation {
             body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,
+            body_statics: &elements.own,
+            changed_statics: &elements.changed,
             call_statics: &reached.statics,
             outside: &reached.outside,
         };

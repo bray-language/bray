@@ -30,6 +30,15 @@ impl<I: DenseIndex> DenseSet<I> {
         }
     }
 
+    /// Returns the set with the same members for identities below a larger `domain`.
+    pub fn grown(&self, domain: usize) -> Self {
+        let mut grown = Self::empty(domain);
+
+        grown.words[..self.words.len()].copy_from_slice(&self.words);
+
+        grown
+    }
+
     /// Returns whether the set contains `item`.
     pub fn contains(&self, item: I) -> bool {
         let (word, bit) = Self::position(item);

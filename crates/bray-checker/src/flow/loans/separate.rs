@@ -93,11 +93,8 @@ impl Loans<'_> {
             }
         }
 
-        let mut came_in = DenseSet::empty(loans.len());
-        let mut vouched = DenseSet::empty(loans.len());
-
-        self.came_in.iter().for_each(|loan| came_in.insert(loan));
-        self.vouched.iter().for_each(|loan| vouched.insert(loan));
+        let mut came_in = self.came_in.grown(loans.len());
+        let vouched = self.vouched.grown(loans.len());
 
         (self.len()..loans.len()).for_each(|loan| came_in.insert(LoanId::from_index(loan)));
 
@@ -132,7 +129,7 @@ impl Loans<'_> {
         let mut ways = Vec::<(MirStorageId, Vec<MirProjection>)>::new();
         let mut changed = Vec::new();
 
-        for_each_place(self.unit, |storage, projections, effect| {
+        for_each_place(self.unit, |_, storage, projections, effect| {
             let (storage, projections) = facts.move_paths().named(storage, projections);
 
             if !hidden.iter().any(|(input, _)| *input == storage) {

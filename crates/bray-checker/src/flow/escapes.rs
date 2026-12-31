@@ -192,7 +192,7 @@ pub fn escaping_borrows(
     }
 
     // A borrow and the borrows inside the same input can leave in one place, which is one error.
-    let mut found = Vec::<EscapingBorrow>::with_capacity(escaping.len());
+    let mut found = unnamed_elements(ownership, obligations, None, &escaping)?;
 
     for ((loan, exit), location) in escaping {
         let escaping = escaping_borrow(unit, loans, loan, exit, location);
@@ -251,7 +251,11 @@ impl EntryPaths {
 
 /// Finds the borrows that a body keeps in its result, or in storage that is isolated from them, although its declaration
 /// doesn't allow that on some paths.
-pub fn escaping_borrows_on(ownership: &BodyOwnership<'_>, paths: &EntryPaths) -> Vec<EscapingBorrow> {
+pub fn escaping_borrows_on(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+    paths: &EntryPaths,
+) -> Result<Vec<EscapingBorrow>, SemanticValueStoreError> {
     let BodyOwnership { unit, facts, loans: BodyLoans { loans, .. }, .. } = ownership;
 
     let analysis = LoanAnalysis::new(unit, facts, loans);
@@ -276,7 +280,7 @@ pub fn escaping_borrows_on(ownership: &BodyOwnership<'_>, paths: &EntryPaths) ->
         escaping.insert((loan, BorrowExit::Isolation), location);
     }
 
-    let mut found = Vec::with_capacity(escaping.len());
+    let mut found = unnamed_elements(ownership, obligations, Some(paths), &escaping)?;
 
     for ((loan, exit), location) in escaping {
         let escaping = escaping_borrow(unit, loans, loan, exit, location);
@@ -286,7 +290,52 @@ pub fn escaping_borrows_on(ownership: &BodyOwnership<'_>, paths: &EntryPaths) ->
         }
     }
 
-    found
+    Ok(found)
+}
+
+/// Finds the borrows in the results of a body that reach other elements of an input or a static than its declaration names,
+/// unless a result in `escaping` already has an error. When there are `paths`, only the results on them count.
+fn unnamed_elements(
+    ownership: &BodyOwnership<'_>,
+    obligations: &Obligations<'_>,
+    paths: Option<&EntryPaths>,
+    escaping: &BTreeMap<(LoanId, BorrowExit), BodyLocation>,
+) -> Result<Vec<EscapingBorrow>, SemanticValueStoreError> {
+    let BodyOwnership { unit, facts, loans: BodyLoans { loans, .. }, .. } = ownership;
+
+    if !loans.keeps_elements() || escaping.keys().any(|(_, exit)| *exit == BorrowExit::Result) {
+        return Ok(Vec::new());
+    }
+
+    let loans = loans.for_results(facts);
+    let analysis = LoanAnalysis::new(unit, facts, &loans);
+    let unreached = paths.map_or_else(BTreeSet::new, |paths| paths.unreached.clone());
+
+    let held = solve_forward(unit, facts, &ReachedPaths { analysis: &analysis, unreached: &unreached });
+
+    let mut results = Vec::new();
+
+    for block in facts.order().iter().filter(|block| !unreached.contains(block)) {
+        held.replay(&analysis, unit, *block, |location, state| {
+            if let Some(Completion { result: Some(result) }) = completion_at(unit, location) {
+                results.push((location, result.clone(), analysis.operand(state, result)));
+            }
+        });
+    }
+
+    let mut found = Vec::new();
+
+    for (location, result, held) in results {
+        for loan in obligations.unnamed_elements(&loans, location, &result, held.iter())? {
+            let escaping = escaping_borrow(unit, &loans, loan, BorrowExit::Result, location);
+
+            if !found.contains(&escaping) {
+                found.push(escaping);
+            }
+        }
+    }
+
+    Ok(found)
 }
 
 /// Follows a forward analysis only along the paths that don't go through some blocks.
@@ -576,7 +625,8 @@ pub(super) fn escaping_borrow(
     location: BodyLocation,
 ) -> EscapingBorrow {
     // A borrow that the declaration doesn't allow in the result is limited by the declaration.
-    let declared = loans.mutably_borrows_shared_part(loan);
+    let declared =
+        loans.mutably_borrows_shared_part(loan) || exit == BorrowExit::Result && loans.is_limited_by_declaration(loan);
 
     let named = match exit {
         BorrowExit::Result if loans.may_return(loan) => loans.outside_entry(loan),

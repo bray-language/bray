@@ -28,6 +28,33 @@ impl OutsideStorage {
     const NOTHING: Self = Self::Listed { statics: Vec::new(), external: false };
 }
 
+/// What a write set says about storage that no input leads to.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::flow) enum Inclusion {
+    /// The set doesn't have it.
+    Nothing,
+    /// The set has some elements of the sequence that it lies in.
+    SomeElements,
+    /// The set has all of it.
+    Everything,
+}
+
+impl Inclusion {
+    /// Returns what the entries say that select a part, when no index counts.
+    pub(in crate::flow) fn of<'path>(entries: impl Iterator<Item = &'path AccessPath>) -> Self {
+        entries
+            .map(|entry| {
+                if entry.selects_elements() {
+                    Self::SomeElements
+                } else {
+                    Self::Everything
+                }
+            })
+            .max()
+            .unwrap_or(Self::Nothing)
+    }
+}
+
 /// The inputs through which some code may change storage.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum WrittenInputs {
@@ -113,16 +140,18 @@ impl WriteSet {
     }
 
     /// Whether the code may change whatever other code can change without an input that leads to it.
-    pub(in crate::flow) fn includes_outside(&self, other: &Self) -> bool {
+    pub(in crate::flow) fn includes_outside(&self, other: &Self) -> Inclusion {
         match (&self.outside, &other.outside) {
-            (OutsideStorage::All, _) => true,
-            (_, OutsideStorage::All) => false,
-            (
-                OutsideStorage::Listed { statics, external },
-                OutsideStorage::Listed { statics: named, external: other },
-            ) => {
-                (*external || !other) && named.iter().all(|path| statics.iter().any(|allowed| allowed.may_cover(path)))
+            (OutsideStorage::All, _) => Inclusion::Everything,
+            (_, OutsideStorage::All) => Inclusion::Nothing,
+            (OutsideStorage::Listed { external: false, .. }, OutsideStorage::Listed { external: true, .. }) => {
+                Inclusion::Nothing
             }
+            (OutsideStorage::Listed { statics, .. }, OutsideStorage::Listed { statics: named, .. }) => named
+                .iter()
+                .map(|path| Inclusion::of(statics.iter().filter(|allowed| allowed.may_cover(path))))
+                .min()
+                .unwrap_or(Inclusion::Everything),
         }
     }
 
@@ -131,10 +160,20 @@ impl WriteSet {
         &self,
         reference: &StaticReferenceSelection,
         part: &[MirProjection],
-    ) -> bool {
+    ) -> Inclusion {
         match &self.outside {
-            OutsideStorage::All => true,
-            OutsideStorage::Listed { statics, .. } => statics.iter().any(|path| names_static(path, reference, part)),
+            OutsideStorage::All => Inclusion::Everything,
+            OutsideStorage::Listed { statics, .. } => {
+                Inclusion::of(statics.iter().filter(|path| names_static(path, reference, part)))
+            }
+        }
+    }
+
+    /// Returns the entries for the statics that a declaration lists.
+    pub fn statics(&self) -> &[AccessPath] {
+        match &self.outside {
+            OutsideStorage::All => &[],
+            OutsideStorage::Listed { statics, .. } => statics,
         }
     }
 

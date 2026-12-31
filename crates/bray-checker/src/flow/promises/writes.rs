@@ -9,17 +9,18 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, TypeData};
 
-use super::model::{Breach, ChangedPlace, Excuse, OpenChange, PromisedEffect};
+use super::model::{Breach, ChangedPlace, Excuse, OpenChange, PlaceStart, PromisedEffect};
 use super::reach::terminator;
 use super::scan::PromiseScan;
 use crate::flow::dataflow::{BodyLocation, solve_forward};
 use crate::flow::dense::DenseSet;
 use crate::flow::loans::{
-    Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, is_behind_reference, reference_depth,
+    Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedStep, ReplacedPlace, is_behind_reference,
+    reference_depth,
 };
 use crate::flow::suspension::FrameCalls;
 use crate::flow::terms::{changes, stops_the_body};
-use crate::flow::writes::{WriteSet, changed_operands};
+use crate::flow::writes::{Inclusion, WriteSet, changed_operands};
 use crate::memory::execution::{StorageEffect, storage_effect};
 
 impl PromiseScan<'_> {
@@ -128,29 +129,29 @@ fn changed_behind(at: BodyLocation, storage: MirStorageId, projections: &[MirPro
 
     ChangedPlace {
         at,
-        given: MirOperand::Copy(place),
+        from: PlaceStart::Value(MirOperand::Copy(place)),
         path: path[1..].into(),
         selected: Box::default(),
-        is_way_of_input: false,
         reaches_further: false,
     }
 }
 
-/// Returns a place that the storage of an input leads to, with the way that the input itself has to there.
-fn changed_in_input(
+/// Returns a place that the storage of an input or a static leads to, with the way from there. The way goes on with the
+/// steps in `selected`, whose indices belong to a call, and then with those in `within`.
+fn changed_in_storage(
     at: BodyLocation,
-    input: MirStorageId,
+    storage: MirStorageId,
     way: &[MirProjection],
+    selected: &[PlacedStep],
     within: &[MirProjection],
 ) -> ChangedPlace {
-    let first = way.first().expect("the place lies behind a reference in the input");
+    let within = within.iter().cloned().map(PlacedStep::Part);
 
     ChangedPlace {
         at,
-        given: MirOperand::Copy(MirPlace::new(input, [], first.source_type())),
-        path: way.iter().chain(within).cloned().collect(),
-        selected: Box::default(),
-        is_way_of_input: true,
+        from: PlaceStart::Storage(storage),
+        path: way.into(),
+        selected: selected.iter().cloned().chain(within).collect(),
         reaches_further: false,
     }
 }
@@ -162,7 +163,7 @@ struct WriteScan<'scan> {
     loans: &'scan Loans<'scan>,
     analysis: LoanAnalysis<'scan>,
     /// The places in the inputs that can get another value while the body runs.
-    replaced: Vec<(MirStorageId, Vec<MirProjection>)>,
+    replaced: Vec<ReplacedPlace>,
     frames: OnceCell<FrameCalls<'scan>>,
 }
 
@@ -193,7 +194,7 @@ impl WriteScan<'_> {
 
                 self.unnamed_in_memory(id, memory, state)
             }
-            _ if !permitted.includes_outside(writes) => {
+            _ if permitted.includes_outside(writes) == Inclusion::Nothing => {
                 let (_, excuse) = scan.operation(id, kind, &PromisedEffect::Writes(permitted.clone()))?;
 
                 // Code with a clause of its own names what it changes.
@@ -206,7 +207,7 @@ impl WriteScan<'_> {
                 return Some((cause, excuse));
             }
             _ => {
-                let mut unnamed = Vec::new();
+                let mut unnamed = self.changed_statics(id).collect::<Vec<_>>();
 
                 let changes_shared = |ty| writes.passes_shared_borrows() && (loans.rules.changes_shared)(ty);
 
@@ -329,10 +330,9 @@ impl WriteScan<'_> {
         if named.peek().is_none() {
             return vec![ChangedPlace {
                 at,
-                given: operand.clone(),
+                from: PlaceStart::Value(operand.clone()),
                 path: Box::default(),
                 selected: Box::default(),
-                is_way_of_input: false,
                 reaches_further: true,
             }];
         }
@@ -341,10 +341,9 @@ impl WriteScan<'_> {
             .filter(|part| part.written)
             .map(|part| ChangedPlace {
                 at,
-                given: operand.clone(),
+                from: PlaceStart::Value(operand.clone()),
                 path: part.path.way.clone(),
                 selected: part.path.selected.clone(),
-                is_way_of_input: false,
                 reaches_further: true,
             })
             .collect()
@@ -354,13 +353,13 @@ impl WriteScan<'_> {
     fn unnamed_in_memory(&self, id: MirOperationId, memory: &MirMemoryOperation, state: &LoanState) -> Vec<OpenChange> {
         changed_operands(memory)
             .filter_map(|(operand, ty)| {
-                let TypeData::Borrow { kind, .. } = self.loans.values().type_data(ty) else {
-                    return None;
-                };
-
                 let mut given = DenseSet::empty(self.loans.len());
 
                 self.analysis.add_operand_loans(state, operand, &mut given);
+
+                let TypeData::Borrow { kind, .. } = self.loans.values().type_data(ty) else {
+                    return self.unnamed_behind_pointer(id, operand, &given);
+                };
 
                 let reaches_further = *kind == BorrowKind::Mutable;
 
@@ -373,15 +372,56 @@ impl WriteScan<'_> {
                     by_loans,
                     by_terms: vec![ChangedPlace {
                         at: BodyLocation::Operation(id),
-                        given: operand.clone(),
+                        from: PlaceStart::Value(operand.clone()),
                         path: Box::default(),
                         selected: Box::default(),
-                        is_way_of_input: false,
                         reaches_further,
                     }],
                 })
             })
             .collect()
+    }
+
+    /// Returns what a memory operation changes through a raw pointer that the body made from elements that it borrowed. Raw
+    /// memory says nothing about a pointer that was made from more, because trusted code can move it.
+    fn unnamed_behind_pointer(
+        &self,
+        id: MirOperationId,
+        pointer: &MirOperand,
+        given: &DenseSet<LoanId>,
+    ) -> Option<OpenChange> {
+        let elements = given
+            .iter()
+            .filter_map(|id| {
+                let loan = self.loans.loan(id);
+                let place = loan.place();
+
+                let LoanOrigin::Borrow(borrow) = loan.origin() else {
+                    return None;
+                };
+
+                self.loans.writes_beside(place).then(|| {
+                    changed_in_storage(
+                        BodyLocation::Operation(borrow),
+                        place.storage(),
+                        place.projections(),
+                        self.loans.selected_by_call(id),
+                        &[],
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+
+        (!elements.is_empty()).then(|| OpenChange {
+            by_loans: Some(elements),
+            by_terms: vec![ChangedPlace {
+                at: BodyLocation::Operation(id),
+                from: PlaceStart::Value(pointer.clone()),
+                path: Box::default(),
+                selected: Box::default(),
+                reaches_further: false,
+            }],
+        })
     }
 
     /// Returns the places that a change of a place behind a reference changes, by the loans, without those that the write
@@ -409,9 +449,15 @@ impl WriteScan<'_> {
         {
             return match part.is_written {
                 true => Some(Vec::new()),
-                false => part
-                    .is_original
-                    .then(|| vec![changed_in_input(location, storage, &projections, &[])]),
+                false => part.is_original.then(|| {
+                    vec![changed_in_storage(
+                        location,
+                        storage,
+                        &projections,
+                        &[],
+                        &[],
+                    )]
+                }),
             };
         }
 
@@ -482,25 +528,25 @@ impl WriteScan<'_> {
                 None
             };
 
-            let is_permitted =
-                named.map_or_else(|| !loans.is_outside(id) || self.permits_loan(id), |part| part.is_written);
+            let permitted = match named {
+                Some(part) if part.is_written => Inclusion::Everything,
+                Some(part) if part.is_original => Inclusion::SomeElements,
+                Some(_) => Inclusion::Nothing,
+                None if !loans.is_outside(id) => Inclusion::Everything,
+                None => self.permits_loan(id),
+            };
 
-            if !is_permitted {
+            match (permitted, loan.origin()) {
+                (Inclusion::Everything, _) => {}
                 // The indices on the way to what the body borrowed have the values from there.
-                let (Some(part), LoanOrigin::Borrow(borrow)) = (named, loan.origin()) else {
-                    return None;
-                };
-
-                if !part.is_original {
-                    return None;
-                }
-
-                changed.push(changed_in_input(
+                (Inclusion::SomeElements, LoanOrigin::Borrow(borrow)) => changed.push(changed_in_storage(
                     BodyLocation::Operation(borrow),
                     place.storage(),
                     place.projections(),
+                    loans.selected_by_call(id),
                     within,
-                ));
+                )),
+                _ => return None,
             }
 
             let leads_on =
@@ -528,16 +574,40 @@ impl WriteScan<'_> {
         Some(changed)
     }
 
-    /// Whether the write set has everything outside the body that a loan borrows.
-    fn permits_loan(&self, id: LoanId) -> bool {
+    /// Returns the elements of statics that a call changes, when the write set has only some elements there.
+    fn changed_statics(&self, call: MirOperationId) -> impl Iterator<Item = OpenChange> {
+        let changed = self.loans.rules.changed_statics.iter().filter(move |(id, _)| *id == call);
+
+        changed.flat_map(|(_, statics)| statics).map(move |named| OpenChange {
+            by_loans: None,
+            by_terms: vec![changed_in_storage(
+                BodyLocation::Operation(call),
+                named.storage,
+                &named.path.way,
+                &named.path.selected,
+                &[],
+            )],
+        })
+    }
+
+    /// Returns whether the write set has what a loan borrows outside the body.
+    fn permits_loan(&self, id: LoanId) -> Inclusion {
         let loan = self.loans.loan(id);
+
+        let whole = |is_included| {
+            if is_included {
+                Inclusion::Everything
+            } else {
+                Inclusion::Nothing
+            }
+        };
 
         match loan.origin() {
             // A declaration that names parts of an input lets the body change only those.
             LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => {
-                self.loans.changes_part(id).unwrap_or_else(|| self.permitted.includes(position))
+                whole(self.loans.changes_part(id).unwrap_or_else(|| self.permitted.includes(position)))
             }
-            LoanOrigin::Outside { .. } => self.permitted.includes_external(),
+            LoanOrigin::Outside { .. } => whole(self.permitted.includes_external()),
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static => {
                 let place = loan.place();
 
@@ -545,7 +615,9 @@ impl WriteScan<'_> {
                     .unit
                     .storage(place.storage())
                     .and_then(|storage| storage.kind().static_reference())
-                    .is_some_and(|reference| self.permitted.includes_static(reference, place.projections()))
+                    .map_or(Inclusion::Nothing, |reference| {
+                        self.permitted.includes_static(reference, place.projections())
+                    })
             }
         }
     }

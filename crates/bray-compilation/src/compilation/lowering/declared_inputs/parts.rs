@@ -4,7 +4,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::flow::{DeclaredInputs, ElementBound, InputPart, PlacedPart, PlacedPath, PlacedStep};
 use bray_ir::{
-    MirFieldReference, MirOperationId, MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind, MirUnit,
+    MirFieldReference, MirOperation, MirOperationId, MirOperationKind, MirProjection, MirProjectionKind,
+    MirStorageKind, MirUnit,
 };
 use bray_symbols::{
     AccessPathBound, AccessPathStep, SemanticValueStore, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId,
@@ -41,14 +42,7 @@ impl Compilation {
             };
 
             if !declared.parts.is_empty() {
-                let input = |position| {
-                    let argument = operation
-                        .kind()
-                        .callable_input(position)
-                        .expect("an operation that runs a callable gives every input");
-
-                    Some(mir.operand_type(argument).expect("an argument belongs to its body"))
-                };
+                let input = |position| Some(given_type(mir, operation, position));
 
                 calls.push((
                     id,
@@ -116,25 +110,37 @@ impl Compilation {
         Ok(projected.into())
     }
 
-    /// Returns the way that some steps from a static of a type lead to storage. Its indexes belong to the inputs of a
-    /// callable that the static's reader doesn't know, so the way ends at the storage of the elements.
+    /// Returns the way that some steps from a static of a type lead to storage, where `first` and `input` tell about the
+    /// inputs of the callable that names the static as for `part_projections`.
     pub(super) fn static_projections(
         &self,
         ty: TypeId,
         steps: &[AccessPathStep],
+        first: u32,
+        input: &dyn Fn(u32) -> Option<TypeId>,
         cancellation: &CancellationToken,
-    ) -> Result<Box<[MirProjection]>, FactQueryError> {
+    ) -> Result<PlacedPath, FactQueryError> {
         let walk = PartWalk {
             compilation: self,
             values: self.semantic_value_store()?,
             context: self.binding_context(cancellation)?,
-            first: 0,
-            input: &|_| None,
+            first,
+            input,
             cancellation,
         };
 
-        Ok(walk.path(ty, steps)?.way)
+        walk.path(ty, steps)
     }
+}
+
+/// Returns the type of what an operation that runs a callable gives it for an input.
+pub(super) fn given_type(mir: &MirUnit, operation: &MirOperation, position: u32) -> TypeId {
+    let argument = operation
+        .kind()
+        .callable_input(position)
+        .expect("an operation that runs a callable gives every input");
+
+    mir.operand_type(argument).expect("an argument belongs to its body")
 }
 
 /// Returns the type of the storage of an input, when the body uses it.
@@ -165,8 +171,9 @@ impl PartWalk<'_> {
     /// Returns the way that some steps from an input of a type lead.
     ///
     /// The projections start behind the input's borrow, so a leading `.*` of a borrowed input adds none. A field step
-    /// selects on the target of a borrow. A step through a box ends the way at the storage that holds the box. An index or
-    /// a range ends it at the storage of the elements, and the steps from there on come separately.
+    /// selects on the target of a borrow. An index or a range ends the way at the storage of the elements, and the steps from
+    /// there on come separately. A step through a box ends it at the storage that holds the box. The steps from there on
+    /// count only when they select elements.
     fn path(&self, input: TypeId, steps: &[AccessPathStep]) -> Result<PlacedPath, FactQueryError> {
         let (ty, steps) = match *self.values.type_data(input) {
             TypeData::Borrow { target, .. } => (target, steps.strip_prefix(&[AccessPathStep::Target]).unwrap_or(steps)),
@@ -179,7 +186,7 @@ impl PartWalk<'_> {
             selected: Vec::new(),
         };
 
-        for step in steps {
+        for (step, rest) in steps.iter().zip(1..).map(|(step, next)| (step, &steps[next..])) {
             if !matches!(step, AccessPathStep::Target) {
                 loop {
                     match *self.values.type_data(placed.ty) {
@@ -195,7 +202,11 @@ impl PartWalk<'_> {
             let raw_target = raw_pointer_target(self.compilation, self.values, placed.ty);
 
             match (step, self.values.type_data(placed.ty)) {
-                (_, TypeData::OwnedIndirection { .. }) if placed.selected.is_empty() => break,
+                (_, TypeData::OwnedIndirection { .. })
+                    if placed.selected.is_empty() && !rest.iter().any(AccessPathStep::selects_elements) =>
+                {
+                    break;
+                }
                 (AccessPathStep::Target, TypeData::OwnedIndirection { target, .. }) => {
                     placed.add(MirProjectionKind::OwnedTarget, *target);
                 }
@@ -307,7 +318,7 @@ impl PlacedWay {
     fn add(&mut self, kind: MirProjectionKind, ty: TypeId) {
         let projection = MirProjection::new(kind, self.ty, ty);
 
-        if self.selected.is_empty() {
+        if self.selected.is_empty() && *projection.kind() != MirProjectionKind::OwnedTarget {
             self.way.push(projection);
         } else {
             self.selected.push(PlacedStep::Part(projection));

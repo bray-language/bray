@@ -308,7 +308,8 @@ impl Compilation {
             .paths_from(&limit.entry)
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let escaping = escaping_borrows_on(ownership, &paths);
+        let escaping =
+            escaping_borrows_on(ownership, obligations, &paths).map_err(FactQueryError::SemanticValueStore)?;
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;
