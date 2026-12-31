@@ -233,20 +233,32 @@ struct List<T>
             Values(Iterable).Cursor: FiniteIterator,
             disposable<Values(Iterable).Cursor>(),
         )
+        uses(unchecked_init)
     {
         let mut cursor = values.iterate();
 
         self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
-        // Without the question for more room, this loop can copy many elements at once.
-        while self.storage.initialized < self.storage.capacity
+        let mut length: usize = self.storage.initialized;
+
+        // The list learns its new length after the loop, so that the loop can copy many elements at once. An element that
+        // is only copied needs no cleanup when the cursor panics.
+        while length < self.storage.capacity
         {
             match cursor.next()
             {
-                case ?value { internal std.memory.initialize_spare<T>(&mut self.storage, value.*); }
-                case none { return; }
+                case ?value { internal std.memory.write_slot<T>(&mut self.storage, value.*, index = length); }
+                case none { break; }
             }
+
+            length += 1;
         }
+
+        assert(length <= self.storage.capacity);
+
+        internal std.memory.keep_prefix<T>(self.storage.pointer.address, count = length);
+
+        trusted std.memory.set_initialized_count<T>(buffer = &mut self.storage, count = length);
 
         while let ?value = cursor.next()
         {
