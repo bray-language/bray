@@ -138,10 +138,12 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             if configuration == BuildConfiguration::Release {
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
+                let waits_for_readiness = matches!(name, "async-socket-entry" | "async-child-entry");
+
                 // Synchronous code can end a value with an async finalizer. It then waits in an execution of its own, where
                 // the finalizer can sleep. A program that waits for a time itself needs the clock as well, and so do the
                 // time limits of sockets. No other program pays for that.
-                if !source.contains("async finalize()") && name != "repeated-waits" {
+                if !source.contains("async finalize()") && name != "repeated-waits" && !waits_for_readiness {
                     let clock = bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol();
 
                     let mut forbidden = vec![
@@ -156,20 +158,22 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                     super::smoke::audit_link_symbols(&symbols, &[], &forbidden).map_err(CommandError::EntrySmoke)?;
                 }
 
-                // No task of these programs waits for a socket or a child process. On Windows, the last of these calls also
-                // keeps a program from starting before Windows 11.
-                super::smoke::audit_link_symbols(
-                    &symbols,
-                    &[],
-                    &[
-                        bray_runtime_abi::symbols::TASK_READINESS_REGISTRATION_SYMBOL,
-                        "epoll_create1",
-                        "kqueue",
-                        "ProcessSocketNotifications",
-                        "__imp_ProcessSocketNotifications",
-                    ],
-                )
-                .map_err(CommandError::EntrySmoke)?;
+                // No other of these programs waits for a socket or a child process without blocking. On Windows, the last
+                // of these calls also keeps a program from starting before Windows 11.
+                if !waits_for_readiness {
+                    super::smoke::audit_link_symbols(
+                        &symbols,
+                        &[],
+                        &[
+                            bray_runtime_abi::symbols::TASK_READINESS_REGISTRATION_SYMBOL,
+                            "epoll_create1",
+                            "kqueue",
+                            "ProcessSocketNotifications",
+                            "__imp_ProcessSocketNotifications",
+                        ],
+                    )
+                    .map_err(CommandError::EntrySmoke)?;
+                }
 
                 if name == "async-direct" || name == "async-i32" {
                     super::smoke::audit_link_symbols(
