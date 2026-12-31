@@ -1,0 +1,9 @@
+catalog recognized_standard_library revision 1;
+
+scope StandardClone at std.clone {
+    declaration StandardCopyableCloneable {
+        identity name CopyableCloneable;
+
+        surface { impl CopyableCloneable = T(Cloneable) with(T: Copyable) {} }
+    }
+}

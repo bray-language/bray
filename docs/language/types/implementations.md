@@ -1520,6 +1520,11 @@ Two generic implementations are disjoint only in these cases:
   implementation unifies with it. This doesn't apply when the subject of the entry is itself an open term, because each
   package can implement the trait for its own types. It also doesn't apply to a trait that a type can have without an
   implementation.
+- After unification, a trait entry of one implementation still has open parameters and requires a trait that types get
+  only from their declaration or their form, such as through a [copy contract](copy-contracts.md). The type wouldn't have
+  the trait even if every open term in it had it. A struct or a union whose declaration doesn't name such a trait in
+  [`@parts(...)`](../declarations/directives.md#traits-from-the-parts-of-a-type) never has it. This doesn't apply either
+  when the subject of the entry is itself an open term.
 
 Other `with(...)` entries don't make implementations disjoint, even when they can't all hold together. That is why the
 `Cloneable` and `Copyable` arms in the [overload family example](#trait-implementation-overload-families) overlap.
@@ -1562,6 +1567,35 @@ impl BufferPrintable = Buffer<T>(Printable)
 
 These implementations are disjoint while no participating implementation gives a `Buffer` the trait `Marked`. An
 implementation `Buffer<Bytes>(Marked)` makes them overlap, and so does `T(Marked)`, whatever its `with(...)` clause says.
+
+A rule for all types with such a trait is disjoint from an implementation for a type that never has it:
+
+```bray
+trait Duplicable
+{
+    func duplicated() -> Self;
+}
+
+impl CopyableDuplicable = T(Duplicable)
+    with(T: Copyable)
+{
+    func duplicated() -> T { return self; }
+}
+
+struct Shelf<T>
+{
+    item: T;
+}
+
+impl ShelfDuplicable = Shelf<T>(Duplicable)
+    with(T: Duplicable)
+{
+    func duplicated() -> Shelf<T> { return { item = self.item.duplicated() }; }
+}
+```
+
+`Shelf` doesn't name `Copyable` in `@parts(...)`, so no `Shelf<T>` is copyable. An implementation for `T?` would
+overlap `CopyableDuplicable`, because `T?` is copyable when `T` is.
 
 Adding an implementation in another coherence domain can make two existing implementations overlap there, because it
 can satisfy a `with(...)` entry that nothing satisfied before. That domain reports the overlap.

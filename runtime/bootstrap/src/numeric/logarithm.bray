@@ -10,12 +10,12 @@ trusted internal func atanh_series(
 {
     if bray.runtime.bootstrap.numeric.number.is_zero(value)
     {
-        return bray.runtime.bootstrap.numeric.number.duplicate(value);
+        return value.clone();
     }
 
     let step = bray.runtime.bootstrap.numeric.number.product(value, value, precision = precision);
-    let mut power = bray.runtime.bootstrap.numeric.number.duplicate(value);
-    let mut total = bray.runtime.bootstrap.numeric.number.duplicate(value);
+    let mut power = value.clone();
+    let mut total = value.clone();
     let mut index: u64 = 1;
     let mut term = bray.runtime.bootstrap.numeric.number.zero(false);
 
@@ -76,7 +76,7 @@ trusted internal func logarithm(
     let one = bray.runtime.bootstrap.numeric.number.integer(1);
     let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = -1);
     let two = bray.runtime.bootstrap.numeric.number.integer(2);
-    let mut normalized = bray.runtime.bootstrap.numeric.number.duplicate(value);
+    let mut normalized = value.clone();
     let mut binary_exponent: i64 = 0;
 
     // Work directly near one, including an exact 1 + tiny term. This avoids

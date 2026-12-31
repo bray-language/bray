@@ -170,6 +170,43 @@ impl Compilation {
         self.unimported_implementation_diagnostic(site, subjects, NeededTrait::WithMember(name))
     }
 
+    /// Says that a value lacks a trait with a member of this name, when an implementation for its type exists but its
+    /// `with(...)` clause doesn't hold.
+    pub(super) fn unfulfilled_member_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subject: TypeId,
+        name: &SymbolName,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        let context = site.binding_context;
+        let cancellation = context.cancellation();
+
+        for (_, index) in self.participating_trait_members(context, name)? {
+            for header in index.value().headers() {
+                let matched = self.match_implementation_subject(
+                    header.implementation(),
+                    header.parameters(),
+                    header.subject(),
+                    subject,
+                    cancellation,
+                )?;
+
+                let Some(substitution) = matched else {
+                    continue;
+                };
+
+                let application = context
+                    .semantic_values()
+                    .substitute_trait_application(header.trait_application(), substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                return self.missing_implementation_diagnostic(site, &[subject], application).map(Some);
+            }
+        }
+
+        Ok(None)
+    }
+
     /// Returns a parameter that an implementation for a type leaves without an argument. The type can't determine a
     /// parameter that appears only in the trait application. In the implementation itself, `Self` belongs to the
     /// application that the implementation fulfills, so it leaves nothing open.

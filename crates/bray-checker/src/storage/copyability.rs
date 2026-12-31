@@ -135,6 +135,14 @@ where
     copyability_outcome(&mut resolver, ty)
 }
 
+/// Checks whether a type has a copy contract for some choice of the types that are still open in it.
+pub fn type_may_be_copyable<C>(context: &C, ty: TypeId) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    CopyabilityResolver::with_premises(context, CopyPremises::EveryOpenType).resolve(ty)
+}
+
 fn copyability_outcome<C>(
     resolver: &mut CopyabilityResolver<'_, C>,
     ty: TypeId,
@@ -160,6 +168,8 @@ enum CopyPremises<'analysis> {
     Unit(&'analysis SemanticUnitContext),
     /// These types are copyable, and no others.
     Types(&'analysis [TypeId]),
+    /// Each type that is still open is copyable.
+    EveryOpenType,
 }
 
 struct CopyabilityResolver<'analysis, C>
@@ -304,6 +314,7 @@ where
                 match self.premises {
                     CopyPremises::Unit(unit) => self.context.statically_establishes_copyability(unit, ty),
                     CopyPremises::Types(known) => Ok(known.contains(&ty)),
+                    CopyPremises::EveryOpenType => Ok(true),
                 }
             }
             TypeData::FlexibleArray(_)

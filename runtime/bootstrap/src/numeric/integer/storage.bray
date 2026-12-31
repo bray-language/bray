@@ -1,5 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
+using std.clone;
 using std.collection;
 
 // Sixteen machine words cover ordinary guarded arithmetic, including its double-width products.
@@ -141,7 +142,15 @@ trusted internal func from_bits(pos value: u128) -> Natural
     return trim(result);
 }
 
-trusted internal func duplicate(pos value: &Natural) -> Natural
+impl NaturalCloneable = Natural(std.clone.Cloneable)
+{
+    func clone() -> Natural
+    {
+        return copied_words(&self);
+    }
+}
+
+trusted internal func copied_words(pos value: &Natural) -> Natural
 {
     let mut result = zeroed(value.count);
     let source = read_words(value);

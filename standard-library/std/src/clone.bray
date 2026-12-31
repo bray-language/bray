@@ -1,0 +1,19 @@
+module std.clone;
+
+/// Makes an independent copy of a value on request.
+///
+/// A copy of a value that owns memory needs memory of its own and time for every element, so no assignment makes one.
+trait Cloneable
+{
+    /// Returns a value that is equal to this one and shares nothing with it that either of them can change.
+    func clone() -> Self;
+}
+
+impl CopyableCloneable = T(Cloneable)
+    with(T: Copyable)
+{
+    func clone() -> T
+    {
+        return self;
+    }
+}
