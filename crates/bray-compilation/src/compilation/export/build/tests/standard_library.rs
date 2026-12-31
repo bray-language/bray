@@ -1555,7 +1555,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
         section(
             windows,
             "internal struct LocalAllocation",
-            "trusted internal func process_identity"
+            "trusted internal func process_number"
         ),
         section(
             windows,
