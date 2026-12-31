@@ -2,6 +2,7 @@ module std.concurrent;
 
 using std.channel;
 using std.memory;
+using internal std.task;
 using std.time;
 
 /// Waits until the first of several tasks ends, and returns how it ended.
@@ -18,15 +19,11 @@ async func first<T, const N: usize>(pos tasks: [Task<T>; N]) -> RunResult<T>
     let mut runners: [Task<T>?; N] = [
         each task in move tasks
         {
-            let announcement: Announcement =
-            {
-                sender = sender.duplicate(),
-                index = index
-            };
+            let announcement = internal std.task.announcement(sender.duplicate(), place = index);
 
             index += 1;
 
-            yield watch<T>(task, announcement).start();
+            yield internal std.task.watch<T>(task, announcement).start();
         }
     ];
 
@@ -98,25 +95,6 @@ internal async func expire<T>(pos limit: std.time.Duration) -> Limited<T>
     }
 
     return Limited<T>.Late;
-}
-
-/// Announces the end of a task when it ends itself.
-internal struct Announcement
-{
-    sender: std.channel.Sender<usize>;
-    index: usize;
-
-    destruct()
-    {
-        _ = self.sender.send_now(self.index);
-    }
-}
-
-/// Ends like a task, and announces it.
-internal async func watch<T>(pos task: Task<T>, pos announcement: Announcement) -> T
-    borrows(task)
-{
-    return try await task.join();
 }
 
 /// Ends the runners that lost a race. The run cancels itself, so its cleanup cancels all of them, waits until they have

@@ -87,13 +87,46 @@ state.
 thread counts as blocked and other ready tasks can continue on another thread. Outside a thread that runs tasks, it has
 no effect. [Blocking](execution-requirements.md#blocking) defines when to use it.
 
-`std.task` provides this async-domain declaration:
+`std.task` provides these async-domain declarations:
 
 ```bray
 async func yield_now();
+
+struct Group
+{
+    construct(limit: usize) -> Self
+        requires(assert(limit > 0));
+
+    func length() -> usize;
+    mut async func add(pos task: Task<unit>);
+    mut async func wait();
+}
 ```
 
 `yield_now()` permits another ready task to execute before the calling task resumes.
+
+A `Group` holds a changing number of tasks, at most `limit` at a time. `add` takes a started task. When the group is
+full, `add` first waits until another task of the group ends. `wait` waits until every task of the group has ended, and
+the group can be used again afterwards. `length` returns the number of tasks in the group. A task that has ended counts
+until the next call of `add` or `wait`.
+
+A panic or a cancellation of a task continues in the caller of the next `add` or `wait`. A task that must not end its
+group handles its own failures. The tasks that still run when the group ends are cancelled, and they have ended before
+the end of the group is complete.
+
+```bray
+async func fetch_all(pos addresses: &[Address])
+{
+    let mut downloads = std.task.Group(limit = 20);
+
+    for address in addresses
+    {
+        await downloads.add(download(address).start());
+    }
+
+    await downloads.wait();
+}
+```
 
 ## Atomic storage
 

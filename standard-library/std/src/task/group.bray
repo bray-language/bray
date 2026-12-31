@@ -1,0 +1,103 @@
+trusted module std.task;
+
+using std.channel;
+using std.collection;
+using std.memory;
+
+/// Holds a changing number of tasks.
+///
+/// The tasks that still run when the group ends are cancelled, and have ended when the group is gone. A panic or a
+/// cancellation of a task continues in the owner of the group, at its next call of `add` or `wait`.
+struct Group
+{
+    internal limit: usize;
+    internal mut running: usize;
+    internal mut tasks: std.collection.List<Task<unit>?>;
+    internal mut free_places: std.collection.List<usize>;
+    internal ended_sender: std.channel.Sender<usize>;
+    internal mut ended_receiver: std.channel.Receiver<usize>;
+
+    /// Creates an empty group that holds at most this many tasks.
+    construct(limit: usize) -> Self
+        requires(assert(limit > 0, "a group has room for at least one task"))
+    {
+        // Each task announces its end once, so the channel has room for all of them.
+        let (sender, receiver) = std.channel.bounded<usize>(capacity = limit);
+
+        return
+        {
+            limit = limit,
+            running = 0,
+            tasks = std.collection.List<Task<unit>?>(),
+            free_places = std.collection.List<usize>(),
+            ended_sender = sender,
+            ended_receiver = receiver,
+        };
+    }
+
+    /// Returns how many tasks the group holds. A task that has ended counts until the next call of `add` or `wait`.
+    func length() -> usize
+    {
+        return self.running;
+    }
+
+    /// Adds a started task. When the group is full, this first waits until another task ends.
+    mut async func add(pos task: Task<unit>)
+    {
+        while let ?place = self.ended_receiver.try_receive()
+        {
+            await self.remove(place);
+        }
+
+        if self.running == self.limit
+        {
+            await self.remove_next();
+        }
+
+        let place: usize = match self.free_places.pop()
+        {
+            case ?free { yield free; }
+            case none
+            {
+                self.tasks.push(none);
+
+                yield self.tasks.length() - 1;
+            }
+        };
+
+        self.tasks[place] = watch<unit>(task, announcement(self.ended_sender.duplicate(), place = place)).start();
+        self.running += 1;
+    }
+
+    /// Waits until every task has ended.
+    mut async func wait()
+    {
+        while self.running > 0
+        {
+            await self.remove_next();
+        }
+    }
+
+    internal mut async func remove_next()
+    {
+        match await self.ended_receiver.receive()
+        {
+            case ?place { await self.remove(place); }
+            case none { panic("a group lost its channel"); }
+        }
+    }
+
+    internal mut async func remove(pos place: usize)
+    {
+        let ended: Task<unit>? = std.memory.take<Task<unit>>(&mut self.tasks[place]);
+
+        self.free_places.push(place);
+        self.running -= 1;
+
+        match consume ended
+        {
+            case ?task { try await task.join(); }
+            case none { panic("a task of a group ended twice"); }
+        }
+    }
+}
