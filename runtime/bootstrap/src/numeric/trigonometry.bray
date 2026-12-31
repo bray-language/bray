@@ -32,7 +32,7 @@ trusted internal func nearest_integer(
 {
     if value.scale >= 0
     {
-        return bray.runtime.bootstrap.numeric.number.duplicate(value);
+        return value.clone();
     }
 
     let shift: usize = (-value.scale).truncate_to<usize>();
@@ -139,8 +139,8 @@ trusted internal func arctangent(
     }
 
     let step = bray.runtime.bootstrap.numeric.number.product(&x, &x, precision = work);
-    let mut power = bray.runtime.bootstrap.numeric.number.duplicate(&x);
-    let mut result = bray.runtime.bootstrap.numeric.number.duplicate(&x);
+    let mut power = x.clone();
+    let mut result = x.clone();
     let mut index: u64 = 1;
     let mut term = bray.runtime.bootstrap.numeric.number.zero(false);
 
@@ -281,13 +281,10 @@ trusted internal func sine_cosine(
 
     let step = bray.runtime.bootstrap.numeric.number.product(&reduced, &reduced, precision = work);
 
-    let mut sine = bray.runtime.bootstrap.numeric.number.round(
-        bray.runtime.bootstrap.numeric.number.duplicate(&reduced),
-        precision = work
-    );
+    let mut sine = bray.runtime.bootstrap.numeric.number.round(reduced.clone(), precision = work);
 
     let mut cosine = bray.runtime.bootstrap.numeric.number.integer(1);
-    let mut sine_term = bray.runtime.bootstrap.numeric.number.duplicate(&sine);
+    let mut sine_term = sine.clone();
     let mut cosine_term = bray.runtime.bootstrap.numeric.number.integer(1);
     let mut index: u64 = 1;
 

@@ -139,7 +139,7 @@ trusted internal func integer_power(
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     let mut remaining: u64 = count;
-    let mut factor = bray.runtime.bootstrap.numeric.number.duplicate(base);
+    let mut factor = base.clone();
     let mut result = bray.runtime.bootstrap.numeric.number.integer(1);
 
     while remaining != 0

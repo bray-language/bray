@@ -1,5 +1,6 @@
 trusted module std.process;
 
+using std.clone;
 using std.collection;
 using std.format;
 using std.hash;
@@ -9,7 +10,7 @@ using std.path;
 using internal std.platform;
 
 /// Names one lifetime of a process.
-@parts(Equatable)
+@parts(Copyable, Equatable)
 struct Id
 {
     internal identity: std.platform.ProcessIdentity;
@@ -44,8 +45,10 @@ struct EnvironmentEntry
 {
     key: std.path.NativeText;
     value: std.path.NativeText;
+}
 
-    /// Copies the entry into a value of its own.
+impl EnvironmentEntryCloneable = EnvironmentEntry(std.clone.Cloneable)
+{
     func clone() -> EnvironmentEntry
     {
         return

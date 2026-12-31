@@ -1,7 +1,16 @@
 trusted module std.bytes;
 
+using std.clone;
 using std.format;
 using std.hash;
+
+impl BufferCloneable = Buffer(std.clone.Cloneable)
+{
+    func clone() -> Buffer
+    {
+        return Buffer.from(self.as_slice());
+    }
+}
 
 impl BufferEquatable = Buffer(Equatable<Buffer>)
 {

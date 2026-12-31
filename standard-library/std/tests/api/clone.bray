@@ -1,0 +1,313 @@
+module bray.standard_library_tests.clone;
+
+using std.bytes;
+using std.clone;
+using std.collection;
+using std.format;
+using std.path;
+using std.testing;
+
+/// Has no copy of its own, so a collection of it needs `clone()` for each element.
+@parts(Equatable, Comparable)
+struct Ticket
+{
+    number: u64;
+}
+
+impl TicketCloneable = Ticket(std.clone.Cloneable)
+{
+    func clone() -> Ticket
+    {
+        return
+        {
+            number = self.number
+        };
+    }
+}
+
+impl TicketFormat = Ticket(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return self.number(std.format.Format<Destination>).format(destination, options);
+    }
+}
+
+func ticket(pos number: u64) -> Ticket
+{
+    return
+    {
+        number = number
+    };
+}
+
+func clone_twice<T>(pos value: &T) -> (T, T)
+    with(T: std.clone.Cloneable)
+{
+    return (value.clone(), value.clone());
+}
+
+func tickets(pos count: u64) -> std.collection.List<Ticket>
+{
+    let mut list: std.collection.List<Ticket> = std.collection.List<Ticket>();
+
+    for number in 0..count
+    {
+        list.push(ticket(number));
+    }
+
+    return list;
+}
+
+@test
+func every_copyable_value_can_be_cloned()
+{
+    let number: u32 = 5;
+    let pair: (u32, string) = (7, "seven");
+
+    std.testing.assert_equal(&number.clone(), &5);
+    std.testing.assert_equal(&pair.clone(), &pair);
+    std.testing.assert_equal(&clone_twice<string>(&"text"), &("text", "text"));
+}
+
+@test
+func a_borrow_clones_what_it_leads_to()
+{
+    let original: Ticket = ticket(3);
+    let borrow: &Ticket = &original;
+    let copy: Ticket = borrow.clone();
+
+    std.testing.assert_equal(&copy, &original);
+
+    let list: std.collection.List<Ticket> = tickets(3);
+    let mut copies: std.collection.List<Ticket> = std.collection.List<Ticket>();
+
+    for element in &list
+    {
+        copies.push(element.clone());
+    }
+
+    std.testing.assert_equal(&copies, &list);
+}
+
+@test
+func a_cloned_list_of_borrows_borrows_the_same_values()
+{
+    let first: Ticket = ticket(1);
+    let second: Ticket = ticket(2);
+    let mut original: std.collection.List<&Ticket> = std.collection.List<&Ticket>();
+
+    original.push(&first);
+    original.push(&second);
+
+    let copies: std.collection.List<&Ticket> = original.clone();
+
+    std.testing.assert_equal(copies[0], &first);
+    std.testing.assert_equal(copies[1], &second);
+}
+
+@test
+func a_cloned_list_has_elements_of_its_own()
+{
+    let list: std.collection.List<Ticket> = tickets(20);
+    let mut copy: std.collection.List<Ticket> = list.clone();
+
+    std.testing.assert_equal(&copy, &list);
+
+    _ = copy.replace(0, ticket(100));
+
+    copy.push(ticket(200));
+
+    std.testing.assert_equal(&list[0], &ticket(0));
+    std.testing.assert_equal(&list.length(), &20);
+
+    let empty: std.collection.List<Ticket> = std.collection.List<Ticket>().clone();
+
+    assert(empty.is_empty());
+}
+
+@test
+func collections_in_collections_are_cloned_too()
+{
+    let mut outer: std.collection.List<std.collection.List<u32>> = std.collection.List<std.collection.List<u32>>();
+
+    outer.push(std.collection.List<u32>.from([1, 2]));
+    outer.push(std.collection.List<u32>.from([3]));
+
+    let copy: std.collection.List<std.collection.List<u32>> = outer.clone();
+
+    outer[0].push(9);
+
+    std.testing.assert_equal(&copy[0].length(), &2);
+    std.testing.assert_equal(&outer[0].length(), &3);
+}
+
+@test
+func a_cloned_deque_keeps_the_order_across_the_end_of_the_storage()
+{
+    let mut deque: std.collection.Deque<Ticket> = std.collection.Deque<Ticket>.with_capacity(8);
+
+    for number in (0 as u64)..6
+    {
+        deque.push(ticket(number));
+    }
+
+    for _ in 0..4
+    {
+        _ = deque.pop_first();
+    }
+
+    for number in (6 as u64)..11
+    {
+        deque.push(ticket(number));
+    }
+
+    let copy: std.collection.Deque<Ticket> = deque.clone();
+
+    std.testing.assert_equal(&copy, &deque);
+    std.testing.assert_equal(std.testing.assert_present<&Ticket>(copy.first()), &ticket(4));
+    std.testing.assert_equal(std.testing.assert_present<&Ticket>(copy.last()), &ticket(10));
+}
+
+@test
+func stacks_and_queues_can_be_cloned()
+{
+    let mut stack: std.collection.Stack<Ticket> = std.collection.Stack<Ticket>();
+    let mut queue: std.collection.Queue<Ticket> = std.collection.Queue<Ticket>();
+
+    for number in (0 as u64)..5
+    {
+        stack.push(ticket(number));
+        queue.push(ticket(number));
+    }
+
+    std.testing.assert_equal(&stack.clone(), &stack);
+    std.testing.assert_equal(&queue.clone(), &queue);
+}
+
+@test
+func a_cloned_hash_map_finds_every_key()
+{
+    let mut map: std.collection.HashMap<u64, Ticket> = std.collection.HashMap<u64, Ticket>();
+
+    std.testing.assert_equal(&map.clone().length(), &0);
+
+    for number in (0 as u64)..200
+    {
+        map.insert(number, ticket(number * 2));
+    }
+
+    for number in (0 as u64)..50
+    {
+        map.remove(&(number * 4));
+    }
+
+    let mut copy: std.collection.HashMap<u64, Ticket> = map.clone();
+
+    std.testing.assert_equal(&copy.length(), &150);
+
+    for number in (0 as u64)..200
+    {
+        if number % 4 == 0
+        {
+            assert(copy.get(&number) matches none);
+        }
+        else
+        {
+            std.testing.assert_equal(std.testing.assert_present<&Ticket>(copy.get(&number)), &ticket(number * 2));
+        }
+    }
+
+    for number in (200 as u64)..400
+    {
+        copy.insert(number, ticket(number));
+    }
+
+    copy.remove(&1);
+
+    std.testing.assert_equal(&copy.length(), &349);
+    std.testing.assert_equal(&map.length(), &150);
+    assert(map.contains(&1));
+}
+
+@test
+func a_cloned_hash_set_gives_its_values_in_the_same_order()
+{
+    let mut set: std.collection.HashSet<string> = std.collection.HashSet<string>();
+
+    for word in ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+    {
+        set.insert(word);
+    }
+
+    let copy: std.collection.HashSet<string> = set.clone();
+
+    std.testing.assert_equal(&std.collection.List<string>.from(&copy), &std.collection.List<string>.from(&set));
+}
+
+@test
+func cloned_ordered_collections_stay_ordered()
+{
+    let mut map: std.collection.OrderedMap<u64, Ticket> = std.collection.OrderedMap<u64, Ticket>();
+    let mut set: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
+
+    std.testing.assert_equal(&map.clone().length(), &0);
+
+    for number in (0 as u64)..500
+    {
+        // The factor has no common divisor with 500, so this gives each key once.
+        let key: u64 = number * 37 % 500;
+
+        map.insert(key, ticket(key));
+        set.insert(key);
+    }
+
+    for number in (0 as u64)..100
+    {
+        map.remove(&(number * 5));
+        set.remove(&(number * 5));
+    }
+
+    let mut map_copy: std.collection.OrderedMap<u64, Ticket> = map.clone();
+    let set_copy: std.collection.OrderedSet<u64> = set.clone();
+
+    std.testing.assert_equal(&set_copy, &set);
+    std.testing.assert_equal(&map_copy, &map);
+
+    for number in (0 as u64)..100
+    {
+        map_copy.insert(number * 5, ticket(1));
+    }
+
+    let mut expected: u64 = 0;
+
+    for (key, _) in &map_copy
+    {
+        std.testing.assert_equal(key, &expected);
+
+        expected += 1;
+    }
+
+    std.testing.assert_equal(&expected, &500);
+    std.testing.assert_equal(&map.length(), &400);
+}
+
+@test
+func buffers_and_paths_can_be_cloned()
+{
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&b"abc"[..]);
+    let copy: std.bytes.Buffer = buffer.clone();
+
+    buffer.push(b"d"[0]);
+
+    std.testing.assert_equal(&copy.length(), &3);
+
+    let path: std.path.Path = std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&"a/b"));
+
+    std.testing.assert_equal(&path.clone(), &path);
+    std.testing.assert_equal(&path.as_native().clone(), path.as_native());
+}

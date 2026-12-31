@@ -25,3 +25,4 @@ ambient/conditions.braydef
 recognized/format.braydef
 recognized/hash.braydef
 recognized/bytes.braydef
+recognized/clone.braydef

@@ -85,7 +85,7 @@ trusted internal func axis_power(
     else if bray.runtime.bootstrap.numeric.number.is_zero(real)
     {
         magnitude = bray.runtime.bootstrap.numeric.number.absolute(imaginary);
-        turns = bray.runtime.bootstrap.numeric.number.duplicate(exponent);
+        turns = exponent.clone();
     }
     else if bray.runtime.bootstrap.numeric.number.magnitude_order(real, imaginary) == 0
     {
@@ -156,10 +156,7 @@ trusted internal func argument(
     pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
-    let rounded_pi = bray.runtime.bootstrap.numeric.number.round(
-        bray.runtime.bootstrap.numeric.number.duplicate(pi),
-        precision = precision
-    );
+    let rounded_pi = bray.runtime.bootstrap.numeric.number.round(pi.clone(), precision = precision);
 
     let mut angle = bray.runtime.bootstrap.numeric.number.zero(false);
 
@@ -167,7 +164,7 @@ trusted internal func argument(
     {
         if real.negative
         {
-            angle = bray.runtime.bootstrap.numeric.number.duplicate(&rounded_pi);
+            angle = rounded_pi.clone();
         }
     }
     else if real.kind == 1 && imaginary.kind == 1
@@ -220,7 +217,7 @@ trusted internal func polar(
 
     let real = if scale.kind == 1 && bray.runtime.bootstrap.numeric.number.is_zero(&components[0])
     {
-        yield bray.runtime.bootstrap.numeric.number.duplicate(&components[0]);
+        yield components[0].clone();
     }
     else
     {
@@ -229,7 +226,7 @@ trusted internal func polar(
 
     let imaginary = if scale.kind == 1 && bray.runtime.bootstrap.numeric.number.is_zero(&components[1])
     {
-        yield bray.runtime.bootstrap.numeric.number.duplicate(&components[1]);
+        yield components[1].clone();
     }
     else
     {
