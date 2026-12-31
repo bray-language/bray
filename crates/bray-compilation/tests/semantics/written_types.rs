@@ -302,3 +302,64 @@ fn a_constant_without_a_value_in_the_clause_of_an_implementation_has_its_error_a
         "{errors:?}"
     );
 }
+
+#[test]
+fn generic_code_states_what_the_types_of_a_trait_member_need() {
+    let holding = "trait Holding with(Self: Shown)
+    {
+        const EMPTY: Set<Self>?;
+
+        static func make() -> Set<Self>;
+
+        func give() -> Set<Self>;
+
+        func with_size<T>() -> Set<Self>;
+
+        func again() -> Set<Self>
+        {
+            return self.give();
+        }
+
+        func sized() -> Set<Self>
+            with(Self: Sized);
+    }
+    trait Sized {}
+    struct Part<T> { value: T; }
+    impl PartShown = Part<T>(Shown) with(T: Shown) { func show() -> u32 { return 1; } }
+    trait Parting with(Self: Shown) { func part() -> Part<Self>; func parts() -> [Set<Part<Self>>; 2]; }
+    trait Sourced with(Item: Shown) { type Item; func set() -> Set<Item>; }";
+
+    let uses = [
+        ("S: Holding", "let set = subject.give();", "subject.give()"),
+        ("S: Holding", "let set = S.make();", "S.make()"),
+        ("S: Holding", "let set = subject.with_size<u32>();", "subject.with_size<u32>()"),
+        ("S: Holding, S: Sized", "let set = subject.sized();", "subject.sized()"),
+        ("S: Holding", "let empty = S(Holding).EMPTY;", "S(Holding).EMPTY"),
+        ("S: Parting", "let parts = subject.parts();", "subject.parts()"),
+    ];
+
+    let function = |constraints: &str, statement: &str| {
+        format!("{holding} func f<S>(pos subject: &S) with({constraints}, disposable<S>()) {{ {statement} }}")
+    };
+
+    for (constraints, statement, text) in uses {
+        assert_open_types_rejected(&[(&function(constraints, statement), text)]);
+        assert_open_types_allowed(&[&function(&format!("{constraints}, S: Shown"), statement)]);
+    }
+
+    assert_open_types_rejected(&[(
+        &function("S: Holding, S: Shown", "let set = subject.with_size<Set<u32>>();"),
+        "subject.with_size<Set<u32>>()",
+    )]);
+
+    let sourced = "let set = subject.set();";
+
+    assert_open_types_rejected(&[(&function("S: Sourced", sourced), "subject.set()")]);
+
+    assert_open_types_allowed(&[&function(
+        "S: Sourced, S(Sourced).Item: Shown, disposable<S(Sourced).Item>()",
+        sourced,
+    )]);
+
+    assert_open_types_allowed(&[&function("S: Parting", "let part = subject.part();")]);
+}
