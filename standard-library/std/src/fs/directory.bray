@@ -70,6 +70,19 @@ struct Directory
         return self.next();
     }
 
+    /// Gives the directory to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the directory at the end of a `with` expression, which gets the error when that fails.
+    exit(pos mut directory: Self) -> Result<unit, std.io.IoError>
+    {
+        return directory.close();
+    }
+
     /// Closes the directory and returns an error when that fails.
     consume mut func close() -> Result<unit, std.io.IoError>
     {

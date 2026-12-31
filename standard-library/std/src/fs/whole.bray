@@ -9,16 +9,14 @@ using std.path;
 /// Returns the content of a file.
 func read(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
 {
-    let mut file: File = try File.open(path);
+    return with mut file = try File.open(path)
+    {
+        // The size is only a guess, because the file can change meanwhile, and some files of the system claim to be
+        // empty.
+        let expected: usize = (try file.metadata()).bytes as usize;
 
-    // The size is only a guess, because the file can change meanwhile, and some files of the system claim to be empty.
-    let expected: usize = (try file.metadata()).bytes as usize;
-
-    let content: std.bytes.Buffer = try internal std.io.read_rest<File>(&mut file, expected = expected);
-
-    try file.close();
-
-    return Ok(content);
+        yield try internal std.io.read_rest<File>(&mut file, expected = expected);
+    };
 }
 
 /// Returns the content of a file.
@@ -35,11 +33,11 @@ async func read_async(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.
 func write(pos path: &std.path.Path, pos content: &[u8]) -> Result<unit, std.io.IoError>
 {
     let options: OpenOptions = OpenOptions(access = FileAccess.Write, creation = FileCreation.CreateOrTruncate);
-    let mut file: File = try File.open(path, options = options);
 
-    try file.write_all(content);
-
-    return file.close();
+    return with mut file = try File.open(path, options = options)
+    {
+        try file.write_all(content);
+    };
 }
 
 /// Creates a file with this content, or replaces the content of a file that exists, as `write` does.
@@ -53,15 +51,15 @@ async func write_async(pos path: &std.path.Path, pos content: &[u8]) -> Result<u
 /// The whole directory is in memory at once. `Directory` reads a large one entry by entry.
 func entries(pos path: &std.path.Path) -> Result<std.collection.List<DirectoryEntry>, std.io.IoError>
 {
-    let mut directory: Directory = try Directory.open(path);
     let mut found: std.collection.List<DirectoryEntry> = std.collection.List<DirectoryEntry>();
 
-    while let ?entry = try directory.next()
+    try with mut directory = try Directory.open(path)
     {
-        found.push(entry);
-    }
-
-    try directory.close();
+        while let ?entry = try directory.next()
+        {
+            found.push(entry);
+        }
+    };
 
     let mut order: EntriesByName =
     {

@@ -56,10 +56,8 @@ func direct_environment_lookup_matches_the_process_snapshot()
 func child_processes_capture_output_and_reap_cleanly()
 {
     let mut child: std.process.ChildProcess = required_child(piped_command());
-    let mut output: std.process.ChildOutput = required_output(child.take_standard_output());
-    let observed: usize = read_all(&mut output);
-
-    required_close(output);
+    let output: std.process.ChildOutput = required_output(child.take_standard_output());
+    let observed: usize = std.testing.assert_ok<usize, std.io.IoError>(read_to_end(output));
 
     let status: std.process.ExitStatus = required_wait(child);
 
@@ -84,12 +82,11 @@ func child_pipe_can_be_taken_once()
 func pipe_keeps_working_after_its_process_was_reaped()
 {
     let mut child: std.process.ChildProcess = required_child(piped_command());
-    let mut output: std.process.ChildOutput = required_output(child.take_standard_output());
+    let output: std.process.ChildOutput = required_output(child.take_standard_output());
 
     _ = required_wait(child);
 
-    assert(read_all(&mut output) > 0);
-    required_close(output);
+    assert(std.testing.assert_ok<usize, std.io.IoError>(read_to_end(output)) > 0);
 }
 
 @test(serial)
@@ -182,9 +179,12 @@ func required_output(pos output: std.process.ChildOutput?) -> std.process.ChildO
     return std.testing.assert_present<std.process.ChildOutput>(output);
 }
 
-func read_all(pos output: &mut std.process.ChildOutput) -> usize
+func read_to_end(pos output: std.process.ChildOutput) -> Result<usize, std.io.IoError>
 {
-    return std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(output(std.io.Reader).read_all()).length();
+    return with mut pipe = output
+    {
+        yield (try pipe.read_all()).length();
+    };
 }
 
 func required_close(pos mut output: std.process.ChildOutput)

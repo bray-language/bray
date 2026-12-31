@@ -232,9 +232,9 @@ func write_message(pos text: string) -> Result<unit, std.io.IoError>
 {
     let mut output: std.io.StandardOutput = std.io.standard_output();
 
-    try output(std.io.Writer).write_all(text.as_bytes());
+    try output.write_all(text.as_bytes());
 
-    return output(std.io.Writer).flush();
+    return output.flush();
 }
 ```
 

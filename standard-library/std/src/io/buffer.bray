@@ -56,6 +56,20 @@ struct BufferedWriter<Sink>
             },
         };
     }
+
+    /// Gives the writer to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Finishes the writer at the end of a `with` expression, which gets the error when that fails.
+    exit(pos mut writer: Self) -> Result<unit, IoError>
+        with(Sink: Writer, disposable<Sink>())
+    {
+        return writer.finish();
+    }
 }
 
 /// The bytes that a buffered writer holds until it drains them. They are lost when it ends while it still holds some.
