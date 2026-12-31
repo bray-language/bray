@@ -1,0 +1,73 @@
+trusted module std.format;
+
+/// Enough room for the longest text, a date and time with a year far outside the calendar and the name of a time zone.
+internal const ASCII_CAPACITY: usize = 128;
+
+/// Collects the ASCII text of a value.
+internal struct AsciiText
+{
+    mut storage: bytes<ASCII_CAPACITY>;
+    mut length: usize;
+
+    construct() -> Self
+    {
+        return
+        {
+            storage = [0; ASCII_CAPACITY],
+            length = 0,
+        };
+    }
+
+    mut func append_byte(pos value: u8)
+    {
+        self.storage[self.length] = value;
+        self.length += 1;
+    }
+
+    mut func append(pos text: &[u8])
+    {
+        for byte in text.*
+        {
+            self.append_byte(byte.*);
+        }
+    }
+
+    /// Appends a number with at least `width` digits.
+    mut func append_number(pos value: u64, width: usize)
+    {
+        let mut digits: bytes<20> = [b"0"[0]; 20];
+        let start: usize = render_decimal_digits(&mut digits[..], end = 20, value = value);
+
+        let first: usize = if 20 - start < width
+        {
+            yield 20 - width;
+        }
+        else
+        {
+            yield start;
+        };
+
+        for index in first..20
+        {
+            self.append_byte(digits[index]);
+        }
+    }
+
+    func to_string() -> string
+    {
+        match string.from_utf8(&self.storage[..self.length])
+        {
+            case Ok(text) { return text; }
+            case Error(_) { panic("the collected text is ASCII"); }
+        }
+    }
+
+    func write<Destination>(
+        pos destination: &mut Destination,
+        options: &Options,
+    ) -> Result<unit, Destination(Sink).Failure>
+        with(Destination: Sink)
+    {
+        return write_aligned<Destination>(destination, &self.storage[..self.length], options = options);
+    }
+}

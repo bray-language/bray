@@ -141,7 +141,7 @@ impl DurationFormat = Duration(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         // The nanoseconds of a negative duration count toward zero, but its text counts away from zero.
         if self.whole_seconds < 0
