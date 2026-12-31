@@ -7,6 +7,7 @@ use crate::id::SourceId;
 use crate::identity::SourceIdentity;
 use crate::line_index::LineIndex;
 use crate::origin::SourceOrigin;
+use crate::regions::SourceRegions;
 use crate::span::SourceSpan;
 use crate::stable::SourceLayout;
 use crate::text::{TextRange, TextSize, TextSizeOverflow};
@@ -39,6 +40,8 @@ struct SourceSnapshotData {
     text_digest: Derived<[u8; 32]>,
     line_index: Derived<LineIndex>,
     layout: Derived<SourceLayout>,
+    /// The regions of the snapshot that this one replaces.
+    previous_regions: Derived<SourceRegions>,
 }
 
 /// A value that is computed once from the text of a snapshot.
@@ -83,6 +86,7 @@ impl SourceSnapshot {
             text_digest: Derived::default(),
             line_index: Derived::default(),
             layout: Derived::default(),
+            previous_regions: Derived::default(),
         })))
     }
 
@@ -114,9 +118,22 @@ impl SourceSnapshot {
 
     /// Publishes the stable position table that the parser built for this text.
     ///
-    /// A source can be parsed more than once. The text determines the table, so the first one stays.
-    pub fn publish_layout(&self, layout: impl FnOnce() -> SourceLayout) {
-        self.0.layout.0.get_or_init(layout);
+    /// A source can be parsed more than once. The first table stays, because positions of it are in use. `layout` gets the
+    /// regions that the source continues.
+    pub fn publish_layout(&self, layout: impl FnOnce(Option<&SourceRegions>) -> SourceLayout) {
+        self.0.layout.0.get_or_init(|| layout(self.0.previous_regions.0.get()));
+    }
+
+    /// Lets the regions of this source keep the numbers that they have in `previous`, which was parsed.
+    ///
+    /// # Panics
+    ///
+    /// Panics after this source is parsed, because its positions are in use.
+    pub fn continue_regions(&self, previous: &Self) {
+        assert!(self.0.layout.0.get().is_none(), "a parsed source has its regions");
+
+        // The snapshots share the regions.
+        self.0.previous_regions.0.get_or_init(|| previous.layout().regions().clone());
     }
 
     /// Returns the source snapshot identity.

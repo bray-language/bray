@@ -1,4 +1,4 @@
-use bray_source::{SourceLayoutBuilder, TextRange, TextSize};
+use bray_source::{RegionKey, SourceLayoutBuilder, TextRange, TextSize};
 use bray_symbols::{ModuleOwnerId, ModuleSymbolId, SymbolOrigin};
 use bray_syntax::{PathSyntax, SharedTexts, SyntaxKind, SyntaxToken};
 use bray_testing::{test_source_at, test_source_store};
@@ -23,12 +23,13 @@ pub(super) fn path(text: &str) -> PathSyntax {
     let snapshot = test_source_at(&sources, 0).clone();
 
     // A path alone is no source that the parser accepts, so its text is one token.
-    snapshot.publish_layout(|| {
+    snapshot.publish_layout(|previous| {
         let mut layout = SourceLayoutBuilder::default();
 
+        layout.start_region(RegionKey::new(0, false));
         layout.push_token(text_range(0, text.len()), snapshot.text_len());
 
-        layout.build()
+        layout.build(previous)
     });
 
     let mut builder = PathSyntax::builder(snapshot);

@@ -363,11 +363,16 @@ impl Compilation {
             // Reading the layout is no dependency. A body fact that is missing here panics below.
             let source = self.state.sources.get(source_id).expect("the caches match the sources");
 
-            empty_query_caches(source.layout().body_count()).into_boxed_slice()
+            source
+                .layout()
+                .regions()
+                .bodies()
+                .map(|region| (region, FactCell::new()))
+                .collect()
         });
 
         let cell = cells
-            .get((region / 2) as usize)
+            .get(&region)
             .unwrap_or_else(|| panic!("{source_id:?} has no body in region {region}"));
 
         self.evaluate_query(CompilationFactKey::BodySyntax(source_id, region), cell, || {

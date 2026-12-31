@@ -1,7 +1,6 @@
 //! Compares revised snapshots with fresh ones over sequences of edits.
 
 use bray_compilation::Compilation;
-use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 
 use crate::test_support::package_identity;
@@ -460,19 +459,21 @@ fn assert_updates_match_fresh_snapshots(seed: u64, count: usize) {
 
         let fresh = Compilation::load_sources(package_identity(), project.sources());
 
-        assert_same_diagnostics(snapshot.check_diagnostics(), fresh.check_diagnostics(), &project, &edits);
+        assert_same_diagnostics(&snapshot, &fresh, &project, &edits);
     }
 }
 
-fn assert_same_diagnostics(updated: &DiagnosticBag, fresh: &DiagnosticBag, project: &Project, edits: &[String]) {
+fn assert_same_diagnostics(updated: &Compilation, fresh: &Compilation, project: &Project, edits: &[String]) {
+    let [updated, fresh] = [updated, fresh].map(diagnostics_with_text_places);
+
     if updated == fresh {
         return;
     }
 
-    let only = |left: &DiagnosticBag, right: &DiagnosticBag| {
+    let only = |left: &[String], right: &[String]| {
         left.iter()
-            .filter(|diagnostic| !right.iter().any(|other| other == *diagnostic))
-            .map(|diagnostic| format!("\n  {diagnostic:?}"))
+            .filter(|diagnostic| !right.contains(diagnostic))
+            .map(|diagnostic| format!("\n  {diagnostic}"))
             .collect::<String>()
     };
 
@@ -484,9 +485,54 @@ fn assert_same_diagnostics(updated: &DiagnosticBag, fresh: &DiagnosticBag, proje
 
     panic!(
         "an update reports other diagnostics than a fresh load after {edits:#?}\nonly updated:{}\nonly fresh:{}\n{sources}",
-        only(updated, fresh),
-        only(fresh, updated),
+        only(&updated, &fresh),
+        only(&fresh, &updated),
     );
+}
+
+/// Describes each diagnostic with its places in the text. The stable positions of an updated snapshot have other numbers
+/// than those of a fresh load.
+fn diagnostics_with_text_places(compilation: &Compilation) -> Vec<String> {
+    compilation
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let labels = diagnostic
+                .labels()
+                .iter()
+                .map(|label| (label.kind(), label.style(), label.args(), compilation.text_span(label.span())))
+                .collect::<Vec<_>>();
+
+            let related = diagnostic
+                .related_locations()
+                .iter()
+                .map(|location| (location.kind(), location.args(), compilation.text_span(location.span())))
+                .collect::<Vec<_>>();
+
+            let suggestions = diagnostic
+                .suggestions()
+                .iter()
+                .map(|suggestion| {
+                    let edits = suggestion
+                        .edits()
+                        .iter()
+                        .map(|edit| (edit.replacement(), compilation.text_span(edit.span())))
+                        .collect::<Vec<_>>();
+
+                    (suggestion.kind(), suggestion.args(), edits)
+                })
+                .collect::<Vec<_>>();
+
+            format!(
+                "{:?} {:?} {:?} {:?} {:?} {labels:?} {related:?} {suggestions:?}",
+                diagnostic.severity(),
+                diagnostic.kind(),
+                diagnostic.args(),
+                diagnostic.primary_span().map(|span| compilation.text_span(span)),
+                diagnostic.notes(),
+            )
+        })
+        .collect()
 }
 
 #[test]
