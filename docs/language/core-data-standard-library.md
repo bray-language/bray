@@ -314,7 +314,7 @@ let found = tags.equal_elements(std.simd.Simd<u8, 16>.splat(wanted));
 
 if found.any()
 {
-    return std.numeric.count_trailing_zeros(found.bits());
+    return found.bits().count_trailing_zeros();
 }
 ```
 
@@ -366,7 +366,7 @@ Each element has the result and the asserted requirement of the operator for one
 methods `wrapping_add`, `wrapping_subtract`, `wrapping_multiply`, `saturating_add`, `saturating_subtract` and
 `saturating_multiply`. They work on each pair of elements as the [integer arithmetic
 policies](built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies) of
-`std.numeric` do.
+an integer do.
 
 `minimum_elements(other)` and `maximum_elements(other)` return the smaller and the larger integer of each pair.
 
@@ -404,7 +404,7 @@ starting with an element of `first`.
 ### Changing the element type
 
 `value as Simd<U, N>` is available when `T` has a [built-in plain conversion](expressions/conversion-expressions.md) to
-`U`, and converts each element that way. `value.truncate_to<U>()` converts each element as `std.numeric.truncate_to`
+`U`, and converts each element that way. `value.truncate_to<U>()` converts each element as `truncate_to` of a number
 does. Every element must belong to its input domain, which `in_truncation_domain<U>()` tests.
 
 `value.reinterpret<U, M>()` reads the bytes of a vector as elements of another type. Both vectors have the same size.

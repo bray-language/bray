@@ -1,7 +1,6 @@
 module std.hash;
 
 using std.bytes;
-using std.numeric;
 
 internal const STABLE_INITIAL_STATE: u128 = 14695981039346656037;
 
@@ -183,7 +182,7 @@ internal func contribute_signed<Value, Sink>(pos value: Value, pos sink: &mut Si
     with(Value: ConvertTo<i128>, Sink: HashSink)
 {
     let number: i128 = value as i128;
-    let bits: u128 = std.numeric.truncate_to<u128>(number);
+    let bits: u128 = number.truncate_to<u128>();
 
     sink.write(
         if number < 0

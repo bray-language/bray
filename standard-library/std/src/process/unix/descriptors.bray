@@ -2,7 +2,6 @@
 trusted module std.process;
 
 using std.memory;
-using std.numeric;
 using internal std.os.unix;
 using internal std.platform;
 
@@ -246,5 +245,5 @@ internal func descriptor_handle(pos descriptor: i32) -> u64
         return 0;
     }
 
-    return std.numeric.truncate_to<u64>(descriptor);
+    return descriptor.truncate_to<u64>();
 }

@@ -282,9 +282,9 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 source_input(
                     concat!(
                         "module std.numeric;\n",
-                        "func exercise(pos value: u128) -> u8\n",
+                        "func exercise() -> bool\n",
                         "{\n",
-                        "    return std.numeric.truncate_to<u8>(value);\n",
+                        "    return std.numeric.supports_truncation<u8, u128>();\n",
                         "}\n",
                     ),
                     1,
@@ -309,15 +309,17 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 context
                     .symbols()
                     .member_name(function.id().into())
-                    .is_some_and(|name| name.as_ref() == "truncate_to")
+                    .is_some_and(|name| name.as_ref() == "supports_truncation")
             })
-            .unwrap_or_else(|| panic!("truncate_to must be declared"));
+            .unwrap_or_else(|| panic!("supports_truncation must be declared"));
 
         let hook = context
             .implementation_hook(function.id().into())
             .unwrap_or_else(|error| panic!("implementation hook must resolve: {error:?}"));
 
-        assert!(hook.is_some_and(|hook| { hook.hook() == ImplementationHook::NumericTruncate && hook.is_available() }));
+        assert!(hook.is_some_and(|hook| {
+            hook.hook() == ImplementationHook::NumericTruncationSupported && hook.is_available()
+        }));
     }
 
     #[test]
@@ -505,7 +507,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(
             package.clone(),
             vec![source_input(
-                "module std.numeric; extern const func truncate_to<Target, Source>(pos source: Source) -> Target;",
+                "module std.numeric; extern const func supports_truncation<Target, Source>() -> bool;",
                 0,
             )],
         )

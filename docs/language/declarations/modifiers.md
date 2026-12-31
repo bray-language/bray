@@ -26,6 +26,10 @@ function has no Bray body. An extern static has provider-owned storage and no Br
 can itself contain separately compiled Bray. The selected ABI and symbol contract determine whether the boundary is
 foreign.
 
+A method of a trait can be `extern` only when it is a [recognized standard-library
+operation](../built-ins-and-standard-library/recognized-standard-library-operations.md). It has no body, and an
+implementation can leave it out like a method with a default body.
+
 `const` marks the body of a callable, including a constructor, as valid in constant-evaluation context.
 
 `async` marks a callable or lifecycle declaration as asynchronous where that declaration form permits asynchronous

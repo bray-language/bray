@@ -987,7 +987,7 @@ const SIGNED_UPPER_BOUND_BITS: u64 = 0x4060_0000_0000_0000;
 const UNSIGNED_UPPER_BOUND_BITS: u64 = 0x4070_0000_0000_0000;
 const WIDE_REAL_BITS: u64 = 0x4630_0000_0000_0000;
 const WIDE_INTEGER: i128 = 1_267_650_600_228_229_401_496_703_205_376;
-const WIDE_UNSIGNED: u128 = std.numeric.truncate_to<u128>(WIDE_INTEGER);
+const WIDE_UNSIGNED: u128 = WIDE_INTEGER.truncate_to<u128>();
 
 callable Narrow = const func(pos source: r64) -> i8
     requires(assert(source > -129.0 && source < 128.0));
@@ -995,11 +995,17 @@ callable Narrow = const func(pos source: r64) -> i8
 callable QueriedNarrow = const func(pos source: r64) -> i8
     requires(assert(std.numeric.in_truncation_domain<i8>(source)));
 
+const func truncated_i8(pos source: r64) -> i8
+    requires(assert(std.numeric.in_truncation_domain<i8>(source)))
+{
+    return source.truncate_to<i8>();
+}
+
 trusted func reject_numeric_domain(pos bits: u64)
     uses(foreign_call)
 {
     let value: r64 = trusted native_real_from_bits(bits);
-    let selected: Narrow = std.numeric.truncate_to<i8, r64>;
+    let selected: Narrow = truncated_i8;
 
     assert(!std.numeric.in_truncation_domain<i8>(value));
     assert(!std.numeric.in_truncation_domain<u8>(value));
@@ -1038,18 +1044,18 @@ func runtime_single(pos value: r32) -> r32
     return value;
 }
 
-func truncate<Target, Source>(pos source: Source) -> Target
+const func truncate<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
     requires(assert(std.numeric.in_truncation_domain<Target, Source>(source)))
 {
-    return std.numeric.truncate_to<Target>(source);
+    return source.truncate_to<Target>();
 }
 
 func truncate_indirect<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
 {
     let selected: const func(pos source: Source) -> Target
-        requires(assert(std.numeric.in_truncation_domain<Target, Source>(source))) = std.numeric.truncate_to<Target, Source>;
+        requires(assert(std.numeric.in_truncation_domain<Target, Source>(source))) = truncate<Target, Source>;
 
     return selected(source);
 }
@@ -1076,24 +1082,24 @@ trusted func audit_numeric_truncation()
     assert(wide >= -170141183460469231731687303715884105728.0 && wide < 170141183460469231731687303715884105728.0);
     assert(wide > -1.0 && wide < 340282366920938463463374607431768211456.0);
 
-    let selected: Narrow = std.numeric.truncate_to<i8, r64>;
-    let queried: QueriedNarrow = std.numeric.truncate_to<i8, r64>;
+    let selected: Narrow = truncated_i8;
+    let queried: QueriedNarrow = truncated_i8;
 
-    assert(std.numeric.truncate_to<i8>(minimum) == i8.MIN);
+    assert(minimum.truncate_to<i8>() == i8.MIN);
     assert(truncate<i8, r64>(minimum) == i8.MIN);
     assert(truncate_indirect<i8, r64>(minimum) == i8.MIN);
-    assert(std.numeric.truncate_to<u8>(negative) == 0);
+    assert(negative.truncate_to<u8>() == 0);
     assert(selected(maximum) == i8.MAX);
     assert(queried(minimum) == i8.MIN);
     let single: r32 = runtime_single(127.75);
 
     assert(single > -1.0 && single < 128.0);
-    assert(std.numeric.truncate_to<r64>(single) == 127.75);
-    assert(std.numeric.truncate_to<i32>(single) == 127);
-    assert(std.numeric.truncate_to<r64>(runtime_integer(127)) == 127.0);
-    assert(std.numeric.truncate_to<i128>(wide) == WIDE_INTEGER);
-    assert(std.numeric.truncate_to<u128>(wide) == WIDE_UNSIGNED);
-    assert(std.numeric.truncate_to<u8>(runtime_unsigned(u64.MAX)) == u8.MAX);
+    assert(single.truncate_to<r64>() == 127.75);
+    assert(single.truncate_to<i32>() == 127);
+    assert(runtime_integer(127).truncate_to<r64>() == 127.0);
+    assert(wide.truncate_to<i128>() == WIDE_INTEGER);
+    assert(wide.truncate_to<u128>() == WIDE_UNSIGNED);
+    assert(runtime_unsigned(u64.MAX).truncate_to<u8>() == u8.MAX);
 
     reject_numeric_domain(SIGNED_LOWER_BOUND_BITS);
     reject_numeric_domain(POSITIVE_INFINITY_BITS);

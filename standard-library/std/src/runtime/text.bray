@@ -4,7 +4,6 @@ using core.memory;
 using std.bytes;
 using internal std.bytes;
 using std.memory;
-using std.numeric;
 using std.simd;
 using std.string;
 using internal std.string;
@@ -99,7 +98,7 @@ internal func scalars_in_word(pos word: u64) -> usize
     // Only a byte whose highest bits are 10 doesn't begin a scalar. The multiplication adds up all eight bytes.
     let begins: u64 = (~word >> 7 | word >> 6) & TEXT_LOW_BITS;
 
-    return std.numeric.truncate_to<usize>(std.numeric.wrapping_multiply<u64>(begins, TEXT_LOW_BITS) >> 56);
+    return (begins.wrapping_multiply(TEXT_LOW_BITS) >> 56).truncate_to<usize>();
 }
 
 /// Borrows the bytes of a string. The caller vouches that the string outlives the borrow.
@@ -346,7 +345,7 @@ internal func ascii_end(pos bytes: &[u8], from: usize) -> usize
 
 internal func lowest_bit(pos bits: u64) -> usize
 {
-    return std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(bits));
+    return bits.count_trailing_zeros().truncate_to<usize>();
 }
 
 /// Returns the highest bit of each byte, from the lowest bit up.
@@ -427,7 +426,7 @@ trusted internal func copy_text(pos bytes: &[u8]) -> OwnedText
 
     let text: OwnedText =
     {
-        data = std.memory.offset<u8>(owner, elements = std.numeric.truncate_to<isize>(header_bytes)),
+        data = std.memory.offset<u8>(owner, elements = header_bytes.truncate_to<isize>()),
         length = length,
         owner = owner,
     };

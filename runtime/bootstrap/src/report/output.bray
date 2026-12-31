@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.report.output;
 
 using core.memory;
 using core.target;
-using std.numeric;
 using std.memory;
 using internal std.memory;
 using internal std.io;
@@ -176,7 +175,7 @@ trusted internal func part(pos source: DataPointer<u8>, offset: usize, length: u
     )
     executes(pure, total)
 {
-    return std.memory.offset<u8>(source, elements = std.numeric.truncate_to<isize, usize>(offset));
+    return std.memory.offset<u8>(source, elements = offset.truncate_to<isize>());
 }
 
 // Reports an entry that returned an error, one that was cancelled when `reason` is one,
@@ -230,7 +229,7 @@ trusted internal func number(pos value: u64) -> u32
     loop
     {
         first -= 1;
-        bytes[first] = 48 + std.numeric.truncate_to<u8>(remaining % 10);
+        bytes[first] = 48 + (remaining % 10).truncate_to<u8>();
         remaining /= 10;
 
         if remaining == 0
@@ -253,11 +252,11 @@ trusted internal func signed_number(pos value: i64) -> u32
             return status;
         }
 
-        yield std.numeric.truncate_to<u64, i64>(-(value + 1)) + 1;
+        yield (-(value + 1)).truncate_to<u64>() + 1;
     }
     else
     {
-        yield std.numeric.truncate_to<u64, i64>(value);
+        yield value.truncate_to<u64>();
     };
 
     return number(magnitude);

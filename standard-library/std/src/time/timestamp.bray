@@ -4,7 +4,6 @@ using std.format;
 using std.hash;
 using std.io;
 using std.memory;
-using std.numeric;
 using std.string;
 using internal std.platform;
 
@@ -103,7 +102,7 @@ struct Timestamp
     /// Returns the date and time that clocks at an offset show, or none when its year is outside the range of `Date`.
     func local_at(pos offset: UtcOffset) -> LocalDateTime?
     {
-        if let ?shifted = std.numeric.checked_add<i64>(self.whole_seconds, offset.seconds() as i64)
+        if let ?shifted = self.whole_seconds.checked_add(offset.seconds() as i64)
         {
             return local_from_seconds(shifted, nanosecond = self.subsecond);
         }

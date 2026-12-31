@@ -8,11 +8,11 @@ func integers_of(pos value: r64) -> [i32; 5]
     requires(std.numeric.in_rounding_domain<i32>(value))
 {
     return [
-        std.numeric.round_to<i32>(value),
-        std.numeric.round_to<i32>(value, rule = TowardZero),
-        std.numeric.round_to<i32>(value, rule = TowardNegativeInfinity),
-        std.numeric.round_to<i32>(value, rule = TowardPositiveInfinity),
-        std.numeric.round_to<i32>(value, rule = AwayFromZero),
+        value.round_to<i32>(),
+        value.round_to<i32>(rule = TowardZero),
+        value.round_to<i32>(rule = TowardNegativeInfinity),
+        value.round_to<i32>(rule = TowardPositiveInfinity),
+        value.round_to<i32>(rule = AwayFromZero),
     ];
 }
 
@@ -21,11 +21,11 @@ func reals_of<Source>(pos value: Source) -> [r32; 5]
     requires(std.numeric.in_rounding_domain<r32, Source>(value))
 {
     return [
-        std.numeric.round_to<r32>(value),
-        std.numeric.round_to<r32>(value, rule = TowardZero),
-        std.numeric.round_to<r32>(value, rule = TowardNegativeInfinity),
-        std.numeric.round_to<r32>(value, rule = TowardPositiveInfinity),
-        std.numeric.round_to<r32>(value, rule = AwayFromZero),
+        value.round_to<r32>(),
+        value.round_to<r32>(rule = TowardZero),
+        value.round_to<r32>(rule = TowardNegativeInfinity),
+        value.round_to<r32>(rule = TowardPositiveInfinity),
+        value.round_to<r32>(rule = AwayFromZero),
     ];
 }
 
@@ -84,7 +84,7 @@ func real_numbers_round_to_real_numbers()
     // A type that holds every value of the source rounds nothing.
     let small: r32 = 0.1;
 
-    std.testing.assert_equal(&std.numeric.round_to<r64>(small, rule = AwayFromZero), &(small as r64));
+    std.testing.assert_equal(&small.round_to<r64>(rule = AwayFromZero), &(small as r64));
 }
 
 @test
@@ -104,8 +104,8 @@ func real_numbers_outside_the_range_of_the_target_round_to_its_limits()
     let nan = endless - endless;
 
     std.testing.assert_equal(&reals_of(endless), &[infinity, infinity, infinity, infinity, infinity]);
-    assert(std.numeric.round_to<r32>(nan) != std.numeric.round_to<r32>(nan));
-    assert(std.numeric.round_to<r32>(nan, rule = TowardZero) != 0.0);
+    assert(nan.round_to<r32>() != nan.round_to<r32>());
+    assert(nan.round_to<r32>(rule = TowardZero) != 0.0);
 }
 
 @test

@@ -40,12 +40,23 @@ fn operation(hook: ImplementationHook) -> (Policy, MirBinaryOperator) {
     }
 }
 
-/// Returns the operation of the integers `inputs` that counts, rotates or reverses bits.
-pub(super) fn bit_operation(hook: ImplementationHook, inputs: Vec<MirOperand>) -> MirOperationKind {
+/// Whether an integer method is one operation of the machine: it wraps, or it counts, rotates or reverses bits.
+pub(crate) const fn is_single_operation(hook: ImplementationHook) -> bool {
+    hook.is_integer_bit_operation()
+        || matches!(
+            hook,
+            ImplementationHook::IntegerWrappingAdd
+                | ImplementationHook::IntegerWrappingSubtract
+                | ImplementationHook::IntegerWrappingMultiply
+        )
+}
+
+/// Returns the machine operation of the integers `inputs` that an integer method is.
+pub(crate) fn single_operation(hook: ImplementationHook, inputs: Vec<MirOperand>) -> MirOperationKind {
     use ImplementationHook as Hook;
 
     let mut inputs = inputs.into_iter();
-    let mut input = || inputs.next().expect("a bit operation has its declared inputs");
+    let mut input = || inputs.next().expect("an integer operation has its declared inputs");
 
     let operation = match hook {
         Hook::IntegerCountOnes => MirOperationKind::Unary {
@@ -74,7 +85,13 @@ pub(super) fn bit_operation(hook: ImplementationHook, inputs: Vec<MirOperand>) -
             left: input(),
             right: input(),
         },
-        _ => panic!("{hook:?} doesn't count, rotate or reverse bits"),
+        _ => {
+            let (policy, operator) = operation(hook);
+
+            assert!(policy == Policy::Wrapping, "{hook:?} is one operation");
+
+            MirOperationKind::Binary { operator, left: input(), right: input() }
+        }
     };
 
     assert!(inputs.next().is_none(), "{hook:?} uses every input");
@@ -105,14 +122,6 @@ impl IntegerPolicy<'_> {
         right: MirOperand,
     ) -> Result<(), SyntheticLoweringError> {
         let (policy, operator) = operation(hook);
-
-        if policy == Policy::Wrapping {
-            let value = self.body.binary(entry, operator, left, right, self.ty)?;
-
-            self.body.ret(entry, value);
-
-            return Ok(());
-        }
 
         let boolean = self.body.boolean()?;
 

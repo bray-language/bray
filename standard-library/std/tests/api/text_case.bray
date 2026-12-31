@@ -1,7 +1,6 @@
 module bray.standard_library_tests.text_case;
 
 using std.bytes;
-using std.numeric;
 using std.string;
 using std.testing;
 
@@ -98,7 +97,7 @@ func checksum(pos text: &string) -> u64
 
     for character in text.characters()
     {
-        sum = std.numeric.wrapping_add(std.numeric.wrapping_multiply(sum, 1_000_003), character.code_point() as u64);
+        sum = sum.wrapping_multiply(1_000_003).wrapping_add(character.code_point() as u64);
     }
 
     return sum;

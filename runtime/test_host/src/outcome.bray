@@ -2,7 +2,6 @@ internal module bray.runtime.test_host.outcome;
 
 using internal std.bytes;
 using std.bytes;
-using std.numeric;
 using internal bray.runtime.test_host.command;
 
 // The numbers of the protocol's fields that a bound can name.
@@ -92,7 +91,7 @@ internal struct Encoding
     // The caller has checked the length against the bound of the field.
     mut func field(pos value: &[u8])
     {
-        self.word(std.numeric.truncate_to<u32>(value.length()));
+        self.word(value.length().truncate_to<u32>());
         self.append(value);
     }
 
@@ -209,13 +208,13 @@ internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos 
     else
     {
         output.byte(4);
-        output.byte(std.numeric.truncate_to<u8>(report.cause));
+        output.byte(report.cause.truncate_to<u8>());
 
         if report.cause == CAUSE_WORKER
         {
             output.word(report.worker_stage);
             output.word(report.worker_category);
-            output.long(std.numeric.truncate_to<u64>(report.worker_native_code));
+            output.long(report.worker_native_code.truncate_to<u64>());
         }
 
         encode_source(output, &report.source);
@@ -295,7 +294,7 @@ internal func encode_clock_failure(pos output: &mut Encoding, category: u32, nat
     output.byte(7);
     output.byte(TIMEOUT_CLOCK);
     output.word(category);
-    output.long(std.numeric.truncate_to<u64>(native_code));
+    output.long(native_code.truncate_to<u64>());
     encode_failure_end(output, none);
 }
 

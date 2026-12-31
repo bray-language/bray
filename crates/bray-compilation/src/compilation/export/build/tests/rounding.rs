@@ -67,10 +67,8 @@ fn rounding_follows_its_rule_in_source_and_imported_constants() {
                 r#"
                 module app;
 
-                using std.numeric;
-
                 const INPUT: {source_type} = {value};
-                const VALUE: {target_type} = std.numeric.round_to<{target_type}>(INPUT, rule = {rule});
+                const VALUE: {target_type} = INPUT.round_to<{target_type}>(rule = {rule});
                 const EXPECTED: {target_type} = {expected};
                 const CORRECT: bool = VALUE == EXPECTED;
             "#

@@ -3,7 +3,6 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.time;
 using std.os.darwin;
 
@@ -16,7 +15,7 @@ trusted internal func process_number() -> u64
     uses(foreign_call)
 {
     // POSIX getpid always succeeds and returns the positive identity of the calling process.
-    return std.numeric.truncate_to<u64>(trusted internal std.os.darwin.getpid());
+    return (trusted internal std.os.darwin.getpid()).truncate_to<u64>();
 }
 
 /// Returns the identity of a process that nobody has reaped yet. Its handle is its number.
@@ -27,7 +26,7 @@ trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
         std.os.darwin.CTL_KERN,
         std.os.darwin.KERN_PROC,
         std.os.darwin.KERN_PROC_PID,
-        std.numeric.truncate_to<i32>(handle),
+        handle.truncate_to<i32>(),
     ];
 
     let mut information: [u64; std.os.darwin.KINFO_PROC_SIZE / 8] = [0; std.os.darwin.KINFO_PROC_SIZE / 8];
@@ -111,9 +110,9 @@ trusted internal func argument_cursor() -> NativeTextCursor
     return
     {
         first = entries,
-        limit = std.numeric.truncate_to<usize>(count),
+        limit = count.truncate_to<usize>(),
         current = entries,
-        remaining = std.numeric.truncate_to<usize>(count),
+        remaining = count.truncate_to<usize>(),
     };
 }
 
@@ -164,8 +163,8 @@ trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -
         return Error(other_status());
     }
 
-    let seconds: u64 = std.numeric.truncate_to<u64>(observed.seconds);
-    let observed_nanoseconds: u64 = std.numeric.truncate_to<u64>(observed.nanoseconds);
+    let seconds: u64 = observed.seconds.truncate_to<u64>();
+    let observed_nanoseconds: u64 = observed.nanoseconds.truncate_to<u64>();
 
     if seconds > (u64.MAX - observed_nanoseconds) / std.time.NANOSECONDS_PER_SECOND as u64
     {
@@ -212,7 +211,7 @@ trusted internal func prepare_clock_wall_now(
         return Error(other_status());
     }
 
-    return Ok((observed.seconds, std.numeric.truncate_to<u32>(observed.nanoseconds)));
+    return Ok((observed.seconds, observed.nanoseconds.truncate_to<u32>()));
 }
 
 @abi(c)
@@ -226,7 +225,7 @@ trusted internal func clock_sleep(pos seconds: u64, nanoseconds: u32) -> Platfor
 
     let mut duration: std.os.darwin.Timespec =
     {
-        seconds = std.numeric.truncate_to<i64>(seconds),
+        seconds = seconds.truncate_to<i64>(),
         nanoseconds = nanoseconds as i64,
     };
 
@@ -268,7 +267,7 @@ trusted internal func prepare_entropy_fill(
     )
     uses(foreign_call)
 {
-    let count: usize = std.numeric.truncate_to<usize>(length);
+    let count: usize = length.truncate_to<usize>();
 
     if count as u64 != length
     {

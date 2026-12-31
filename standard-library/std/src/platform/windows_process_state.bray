@@ -4,7 +4,6 @@ trusted internal module std.platform;
 using core.memory;
 using std.memory;
 using internal std.memory;
-using std.numeric;
 using std.os.windows;
 
 internal struct LocalAllocation
@@ -396,9 +395,9 @@ trusted internal func environment_keys_equal(pos left: &[u8], pos right: &[u8]) 
 
     return trusted std.os.windows.compare_string_ordinal(
         left_text.pointer,
-        left_length = std.numeric.truncate_to<i32>(left_units),
+        left_length = left_units.truncate_to<i32>(),
         right = right_text.pointer,
-        right_length = std.numeric.truncate_to<i32>(right_units),
+        right_length = right_units.truncate_to<i32>(),
         ignore_case = 1,
     ) == std.os.windows.CSTR_EQUAL;
 }
@@ -437,7 +436,7 @@ trusted internal func native_arguments() -> LocalAllocation
     {
         identity = NativeTextOwner {},
         pointer = trusted std.memory.reinterpret<u8, DataPointer<u16>>(arguments),
-        count = std.numeric.truncate_to<usize>(count)
+        count = count.truncate_to<usize>()
     };
 }
 
@@ -454,7 +453,7 @@ trusted internal func native_argument_slot(pos owner: &LocalAllocation, index: u
 {
     return std.memory.offset<DataPointer<u16>>(
         trusted std.memory.reinterpret<DataPointer<u16>, u8>(owner.pointer),
-        elements = std.numeric.truncate_to<isize>(index),
+        elements = index.truncate_to<isize>(),
     );
 }
 
@@ -502,7 +501,7 @@ trusted internal func native_argument(pos owner: &LocalAllocation, index: usize)
         true,
         {
             address = trusted std.memory.reinterpret<u8, u16>(pointer),
-            length = std.numeric.truncate_to<u64>(length) * 2
+            length = length.truncate_to<u64>() * 2
         }
     );
 }
@@ -589,7 +588,7 @@ trusted internal func native_environment_entry(pos owner: &EnvironmentBlock) -> 
         true,
         {
             address = trusted std.memory.reinterpret<u8, u16>(pointer),
-            length = std.numeric.truncate_to<u64>(length) * 2
+            length = length.truncate_to<u64>() * 2
         }
     );
 }
@@ -620,7 +619,7 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
             return true;
         }
 
-        yield std.numeric.truncate_to<isize>(length) + 1;
+        yield length.truncate_to<isize>() + 1;
     };
 
     owner.current = std.memory.offset<u16>(owner.current, elements = advance);
@@ -675,8 +674,8 @@ trusted internal func fill_working_directory(
 
     for index in 0..written as usize
     {
-        bytes[index * 2] = std.numeric.truncate_to<u8>(units[index]);
-        bytes[index * 2 + 1] = std.numeric.truncate_to<u8>(units[index] >> 8);
+        bytes[index * 2] = units[index].truncate_to<u8>();
+        bytes[index * 2 + 1] = (units[index] >> 8).truncate_to<u8>();
     }
 
     return Ok(written);

@@ -2,7 +2,6 @@
 trusted internal module std.platform;
 
 using std.memory;
-using std.numeric;
 
 internal static EMPTY_WINDOWS_TEXT: u16 = 0;
 

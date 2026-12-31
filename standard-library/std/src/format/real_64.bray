@@ -16,7 +16,7 @@ internal func read_real64(pos bytes: &[u8]) -> Result<r64, std.numeric.ParseErro
 {
     let bits: u128 = try read_real_bits<52, 11, REAL_64_WORDS>(bytes);
 
-    return Ok(real64_from_bits(std.numeric.truncate_to<u64>(bits)));
+    return Ok(real64_from_bits(bits.truncate_to<u64>()));
 }
 
 impl R64Format = r64(Format<Destination>)

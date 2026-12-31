@@ -265,7 +265,6 @@ pub(super) const HASH_MAP_TEXT_KEYS: Workload = Workload {
     source: r#"module hash_map_text_keys;
 
 using std.collection;
-using std.numeric;
 
 func name(pos number: u64) -> string
 {
@@ -274,7 +273,7 @@ func name(pos number: u64) -> string
 
     for index in 0..digits.length()
     {
-        digits[9 - index] = std.numeric.truncate_to<u8>(48 + rest % 10);
+        digits[9 - index] = (48 + rest % 10).truncate_to<u8>();
         rest /= 10;
     }
 

@@ -2,7 +2,6 @@ trusted module bray.standard_library_tests.format_real_conversion;
 
 using std.bytes;
 using std.format;
-using std.numeric;
 using std.testing;
 using internal std.format;
 using internal std.format.NATIVE_REAL_POWERS;
@@ -24,12 +23,12 @@ func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: 
     };
 
     let mut significand: u128 = fraction;
-    let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(fraction_bits);
+    let mut binary_exponent: i32 = 1 - bias - fraction_bits.truncate_to<i32>();
 
     if exponent != 0
     {
         significand |= one << fraction_bits as u128;
-        binary_exponent += std.numeric.truncate_to<i32>(exponent) - 1;
+        binary_exponent += exponent.truncate_to<i32>() - 1;
     }
 
     let closer: bool = fraction == 0 && exponent > 1;
@@ -75,7 +74,7 @@ func assert_real_conversion(pos bits: u128, pos fraction_bits: u32, pos coeffici
 {
     let one: u128 = 1;
     let fraction: u128 = bits & (one << fraction_bits as u128) - 1;
-    let field: u32 = std.numeric.truncate_to<u32>(bits >> fraction_bits as u128);
+    let field: u32 = (bits >> fraction_bits as u128).truncate_to<u32>();
     let actual = shortest_decimal(fraction, field, fraction_bits);
 
     std.testing.assert_equal(&actual.coefficient, &coefficient);
@@ -96,7 +95,7 @@ func all_finite_positive_binary16_values_choose_the_closest_shortest_decimal()
         let value = shortest_decimal((bits % 1024) as u128, bits / 1024, 10);
 
         checksum = checksum << 7 | checksum >> 57;
-        checksum ^= std.numeric.truncate_to<u64>(value.coefficient) ^ std.numeric.truncate_to<u64>(value.exponent);
+        checksum ^= value.coefficient.truncate_to<u64>() ^ value.exponent.truncate_to<u64>();
     }
 
     std.testing.assert_equal(&checksum, &6702837057293423163);
@@ -132,8 +131,8 @@ func scaling_powers_have_the_leading_bits_of_the_exact_powers()
 
     for power in std.format.NATIVE_REAL_POWERS
     {
-        native = fold_word(native, std.numeric.truncate_to<u64>(power.*));
-        native = fold_word(native, std.numeric.truncate_to<u64>(power.* >> 64));
+        native = fold_word(native, power.*.truncate_to<u64>());
+        native = fold_word(native, (power.* >> 64).truncate_to<u64>());
     }
 
     std.testing.assert_equal(&native, &7953937708661003489);
@@ -365,7 +364,7 @@ func assert_long_decimal(
 
     for index in 0..length
     {
-        checksum = std.numeric.wrapping_multiply<u64>(checksum ^ storage[index] as u64, 1099511628211);
+        checksum = (checksum ^ storage[index] as u64).wrapping_multiply(1099511628211);
     }
 
     std.testing.assert_equal(&length, &expected_length);

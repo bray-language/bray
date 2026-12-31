@@ -1,5 +1,6 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_diagnostics::DiagnosticBag;
+use bray_checker::CheckerRequestContext;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstraintReference,
     ExternalDeclarationIdentity, ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData,
@@ -10,6 +11,7 @@ use bray_symbols::{
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::FactQueryError;
 
 #[derive(Clone, Copy)]
@@ -420,6 +422,25 @@ impl ImplementationCallableInstance {
     }
 }
 
+/// Returns whether an implementation can leave out a member of its trait: the member has a body, or it is an operation
+/// that the language provides.
+pub(in crate::compilation) fn has_default(
+    binding_context: &CompilationBindingContext<'_>,
+    member: TraitCallableMemberSymbolId,
+) -> Result<DiagnosticResult<bool>, FactQueryError> {
+    let signature = binding_context
+        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(member.into()))
+        .map_err(binding_query_error)?;
+
+    let has_default = signature.value().has_body()
+        || CompilationCheckerContext::new(*binding_context)
+            .implementation_hook(member.into())
+            .map_err(FactQueryError::from)?
+            .is_some();
+
+    Ok(DiagnosticResult::new(has_default, signature.diagnostics().clone()))
+}
+
 pub(in crate::compilation) fn implementation_callable_instance(
     binding_context: &CompilationBindingContext<'_>,
     fulfillments: &[TraitCallableFulfillmentSymbolId],
@@ -435,11 +456,7 @@ pub(in crate::compilation) fn implementation_callable_instance(
                 .map(|instance| Some(ImplementationCallableInstance::new(instance, false)))
         }
         None => {
-            let signature = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(member.into()))
-                .map_err(binding_query_error)?;
-
-            if !signature.value().has_body() {
+            if !has_default(binding_context, member)?.value() {
                 return Ok(None);
             }
 

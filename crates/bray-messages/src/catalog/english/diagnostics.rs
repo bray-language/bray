@@ -2365,7 +2365,7 @@ const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePa
 )];
 
 const NOTE_GUARD_INTEGER_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
+    "Compare the operands with a bound first, for example in a requirement or an `if`, or use a method of the number that checks, wraps or saturates, such as `checked_add`.",
 )];
 
 const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -4166,7 +4166,7 @@ const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PropagateNullableValue => MessageTemplate::new(NOTE_PROPAGATE_NULLABLE_VALUE),
         DiagnosticNoteKind::PropagateResult => MessageTemplate::new(NOTE_PROPAGATE_RESULT),
         DiagnosticNoteKind::ConvertNumberByRule => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "`as` converts a number only when every value of its type fits. `std.convert` returns an error for an integer that doesn't fit, and `std.numeric` has `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
+            "`as` converts a number only when every value of its type fits. `std.convert` returns an error for an integer that doesn't fit, and every number has the methods `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
         )]),
         DiagnosticNoteKind::ConstructFromFields => MessageTemplate::new(&[MessageTemplatePart::Text(
             "write the values of the fields in braces after the name of the type, as in `Point { x = 1, y = 2 }`, or call a constructor with a name.",

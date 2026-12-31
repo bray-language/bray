@@ -238,6 +238,26 @@ impl Lowerer<'_> {
         owner != receiver.target_type() && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
     }
 
+    /// Reads the value that the shared receiver of a call reaches, for an operation that replaces the call.
+    pub(in crate::lowering::expression) fn lower_receiver_value(
+        &mut self,
+        receiver: &SelectedReceiver,
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let borrow = receiver.input_type(self.input.semantic_values())?;
+        let expression = receiver.expression();
+        let source = self.expression_source(expression);
+
+        self.lower_borrowed_place(
+            expression,
+            expression,
+            current,
+            (BorrowKind::Shared, borrow),
+            receiver.target_type(),
+            |_, current, place| Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source)),
+        )
+    }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "borrow lowering requires both source occurrences and the checked borrow types"
@@ -252,11 +272,47 @@ impl Lowerer<'_> {
         result_type: TypeId,
         source: bray_ir::MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
+        self.lower_borrowed_place(
+            access_expression,
+            initialization_expression,
+            current,
+            (kind, result_type),
+            target,
+            |lowerer, current, place| {
+                let commit = lowerer.builder.push_operation(
+                    current,
+                    Self::retained_source(&source),
+                    MirOperationKind::Borrow { kind, place },
+                    Some(result_type),
+                )?;
+
+                let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
+                    panic!(
+                        "lowering contract violation: MissingOperationResult {value:?}",
+                        value = access_expression
+                    )
+                });
+
+                Ok(LoweredExpression::continuing(current, Some(value), source))
+            },
+        )
+    }
+
+    /// Lowers the place of type `target` that a borrow of an expression reaches, and continues with it.
+    fn lower_borrowed_place(
+        &mut self,
+        access_expression: BoundExpressionId,
+        initialization_expression: BoundExpressionId,
+        current: MirBlockId,
+        (kind, borrow): (BorrowKind, TypeId),
+        target: TypeId,
+        continuation: impl FnOnce(&mut Self, MirBlockId, MirPlace) -> Result<LoweredExpression, LoweringError>,
+    ) -> Result<LoweredExpression, LoweringError> {
         let is_borrow = |purpose| purpose == StorageAccessPurpose::Borrow(kind);
 
         // A receiver can be written as the borrow of a box, and the borrow of its target is another one.
         let plan = self
-            .find_storage_plan_reaching(access_expression, result_type, is_borrow)
+            .find_storage_plan_reaching(access_expression, borrow, is_borrow)
             .unwrap_or_else(|| self.storage_access_plan(access_expression.into(), is_borrow));
 
         let storage = self.input.storage_plan();
@@ -282,21 +338,7 @@ impl Lowerer<'_> {
 
                 let place = MirPlace::new(place.storage(), projections, place_type).with_access(place.access());
 
-                let commit = lowerer.builder.push_operation(
-                    current,
-                    Self::retained_source(&source),
-                    MirOperationKind::Borrow { kind, place },
-                    Some(result_type),
-                )?;
-
-                let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: MissingOperationResult {value:?}",
-                        value = access_expression
-                    )
-                });
-
-                Ok(LoweredExpression::continuing(current, Some(value), source))
+                continuation(lowerer, current, place)
             },
         )
     }

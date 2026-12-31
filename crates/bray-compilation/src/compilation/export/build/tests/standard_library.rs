@@ -6,8 +6,7 @@ use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_ir::{MirOperationKind, MirProjectionKind};
 use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageImplementationArtifact, ValidatedPackageInterface, build_package_interface_surface,
-    encode_package_interface,
+    PackageImplementationArtifact, ValidatedPackageInterface, encode_package_interface,
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -1212,14 +1211,12 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         r#"
         module app;
 
-        using std.numeric;
-
         func narrow(pos value: u128) -> u8 executes(pure, total) {
-            return std.numeric.truncate_to<u8>(value);
+            return value.truncate_to<u8>();
         }
 
         func wire_count(pos value: u64) -> usize executes(pure, total) {
-            return std.numeric.truncate_to<usize>(value);
+            return value.truncate_to<usize>();
         }
 
         func flags(pos value: u32) -> u32 executes(pure, total) {
@@ -1251,10 +1248,8 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
             r#"
         module app;
 
-        using std.numeric;
-
         func floating_truncation(pos value: r64) -> i32 executes(pure, total) {
-            return std.numeric.truncate_to<i32>(value);
+            return value.truncate_to<i32>();
         }
         "#,
             bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
@@ -1492,7 +1487,6 @@ using core.memory;
 using std.memory;
 using std.os.linux;
 using std.os.unix;
-using std.numeric;
 {}
 {}
 {}
@@ -1942,7 +1936,6 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         trusted module std.memory;
 
         using core.memory;
-        using std.numeric;
 
         trusted internal func fill_widened_count(pos destination: DataPointer<u8>, length: u64)
             requires(trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize))
@@ -2008,7 +2001,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             _ = is_null(null<u8>());
             _ = size_of<u32>();
             _ = align_of<u32>();
-            _ = std.numeric.truncate_to<u32>(bytes.length());
+            _ = bytes.length().truncate_to<u32>();
             return trusted internal byte_buffer_read(byte_pointer, index = 0);
         }
 
@@ -2089,7 +2082,6 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             r#"
         trusted module std.memory;
 
-        using std.numeric;
         trusted internal func read_after_changing_guarded_index(pos bytes: &[u8]) uses(raw_memory) {
             let count: usize = bytes.length();
             let byte_pointer: DataPointer<u8> = internal slice_pointer(bytes, count = count);
@@ -2137,8 +2129,6 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         (
             r#"
         trusted module std.memory;
-
-        using std.numeric;
 
         using core.memory;
         trusted internal func overflowing_index(pos pointer: DataPointer<u8>) -> u8
@@ -2593,39 +2583,13 @@ fn standard_memory_surface_exports_uninitialized_storage() {
         "standard memory product semantics must not recover"
     );
 
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("standard memory symbol graph must build: {error:?}"));
+    let bundle = compilation
+        .package_interface_export_bundle()
+        .expect("standard memory requests an export")
+        .as_ref()
+        .unwrap_or_else(|error| panic!("standard memory export must build: {error:?}"));
 
-    let identity = super::super::construction::build_identity_surface(
-        &compilation,
-        symbols,
-        product.value().public_symbols(),
-        &[],
-    )
-    .unwrap_or_else(|error| panic!("standard memory identity surface must build: {error:?}"));
-
-    let request = compilation
-        .package_interface_export_request()
-        .unwrap_or_else(|| panic!("standard memory export request must exist"));
-
-    let surface = build_package_interface_surface(
-        request.identity().clone(),
-        [],
-        identity.symbols,
-        identity.relationships,
-        identity.re_exports,
-    )
-    .unwrap_or_else(|error| panic!("standard memory interface surface must build: {error:?}"));
-
-    let (semantics, _, _, _) = super::super::super::semantic::build_semantics(
-        &compilation,
-        symbols,
-        &surface,
-        &identity.selected,
-        &identity.keys,
-    )
-    .unwrap_or_else(|error| panic!("standard memory semantic export must build: {error:?}"));
+    let semantics = bundle.semantics();
 
     assert_strictly_canonical("constraints", semantics.constraints());
     assert_strictly_canonical("callable contracts", semantics.callable_contracts());
@@ -3862,7 +3826,7 @@ fn imported_nested_integer_truncation_retains_compiler_operation_proofs() {
         func narrow(pos value: u64) -> u32
             executes(pure, total)
         {
-            return std.numeric.truncate_to<u32>(value);
+            return value.truncate_to<u32>();
         }
         ",
     ]);

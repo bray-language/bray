@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.report.format;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.report.output;
 
@@ -79,7 +78,7 @@ trusted func instruction(pos cursor: &mut Cursor) -> u32
 
             return bray.runtime.bootstrap.report.output.write(&b"true"[..]);
         }
-        case 5 { return character(std.numeric.truncate_to<u32>(field(cursor, width = 4))); }
+        case 5 { return character(field(cursor, width = 4).truncate_to<u32>()); }
         case 6 { return quoted(cursor); }
         case 7
         {
@@ -136,8 +135,8 @@ trusted func quoted(pos cursor: &mut Cursor) -> u32
     uses(intrinsic)
 {
     let width = size_operand(cursor, width = 1);
-    let address = std.numeric.truncate_to<usize>(field(cursor, width = width));
-    let length = std.numeric.truncate_to<usize>(field(cursor, width = width));
+    let address = field(cursor, width = width).truncate_to<usize>();
+    let length = field(cursor, width = width).truncate_to<usize>();
     let text = trusted core.target.from_exposed_address<u8>(address = address);
     let mut status = bray.runtime.bootstrap.report.output.write(&b"\""[..]);
     let mut written: usize = 0;
@@ -149,7 +148,7 @@ trusted func quoted(pos cursor: &mut Cursor) -> u32
             return status;
         }
 
-        let byte = std.numeric.truncate_to<u8>(little_endian(at(text, offset = index), width = 1));
+        let byte = little_endian(at(text, offset = index), width = 1).truncate_to<u8>();
 
         if byte >= 32 && byte != 127 && byte != 34 && byte != 92
         {
@@ -196,7 +195,7 @@ trusted func character(pos value: u32) -> u32
 
     let status = if value < 32 || value == 127 || value == 39 || value == 92
     {
-        yield escaped(std.numeric.truncate_to<u8>(value));
+        yield escaped(value.truncate_to<u8>());
     }
     else
     {
@@ -218,31 +217,31 @@ trusted func encoded(pos value: u32) -> u32
 
     if value < 128
     {
-        bytes[3] = std.numeric.truncate_to<u8>(value);
+        bytes[3] = value.truncate_to<u8>();
 
         return bray.runtime.bootstrap.report.output.write(&bytes[3..]);
     }
 
-    bytes[3] = 128 + std.numeric.truncate_to<u8>(value % 64);
+    bytes[3] = 128 + (value % 64).truncate_to<u8>();
 
     if value < 2048
     {
-        bytes[2] = 192 + std.numeric.truncate_to<u8>(value / 64);
+        bytes[2] = 192 + (value / 64).truncate_to<u8>();
 
         return bray.runtime.bootstrap.report.output.write(&bytes[2..]);
     }
 
-    bytes[2] = 128 + std.numeric.truncate_to<u8>(value / 64 % 64);
+    bytes[2] = 128 + (value / 64 % 64).truncate_to<u8>();
 
     if value < 65536
     {
-        bytes[1] = 224 + std.numeric.truncate_to<u8>(value / 4096);
+        bytes[1] = 224 + (value / 4096).truncate_to<u8>();
 
         return bray.runtime.bootstrap.report.output.write(&bytes[1..]);
     }
 
-    bytes[1] = 128 + std.numeric.truncate_to<u8>(value / 4096 % 64);
-    bytes[0] = 240 + std.numeric.truncate_to<u8>(value / 262144);
+    bytes[1] = 128 + (value / 4096 % 64).truncate_to<u8>();
+    bytes[0] = 240 + (value / 262144).truncate_to<u8>();
 
     return bray.runtime.bootstrap.report.output.write(&bytes[..]);
 }
@@ -285,7 +284,7 @@ trusted func operand(pos cursor: &mut Cursor, width: usize) -> u64
 
 trusted func size_operand(pos cursor: &mut Cursor, width: usize) -> usize
 {
-    return std.numeric.truncate_to<usize>(operand(cursor, width = width));
+    return operand(cursor, width = width).truncate_to<usize>();
 }
 
 // Reads the part of the value whose offset is the next operand.
@@ -298,7 +297,7 @@ trusted func field(pos cursor: &mut Cursor, width: usize) -> u64
 
 func at(pos pointer: DataPointer<u8>, offset: usize) -> DataPointer<u8>
 {
-    return std.memory.offset<u8>(pointer, elements = std.numeric.truncate_to<isize, usize>(offset));
+    return std.memory.offset<u8>(pointer, elements = offset.truncate_to<isize>());
 }
 
 // Reads byte by byte, because neither operands nor the fields of packed values are aligned.
@@ -332,9 +331,9 @@ func signed(pos value: u64, width: usize) -> i64
 {
     match width
     {
-        case 1 { return std.numeric.truncate_to<i8>(value) as i64; }
-        case 2 { return std.numeric.truncate_to<i16>(value) as i64; }
-        case 4 { return std.numeric.truncate_to<i32>(value) as i64; }
-        case _ { return std.numeric.truncate_to<i64>(value); }
+        case 1 { return value.truncate_to<i8>() as i64; }
+        case 2 { return value.truncate_to<i16>() as i64; }
+        case 4 { return value.truncate_to<i32>() as i64; }
+        case _ { return value.truncate_to<i64>(); }
     }
 }

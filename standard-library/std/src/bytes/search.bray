@@ -1,6 +1,5 @@
 trusted module std.bytes;
 
-using std.numeric;
 using std.simd;
 
 /// Searches bytes for one byte or for several in a row, and takes them apart. Positions count bytes.
@@ -103,7 +102,7 @@ internal func find_byte(pos source: &[u8], pos value: u8) -> usize?
         // Asking first is faster on Arm, where making the bits takes several steps.
         if found.any()
         {
-            return start + std.numeric.count_trailing_zeros(found.bits()) as usize;
+            return start + found.bits().count_trailing_zeros() as usize;
         }
 
         start += BLOCK_BYTES;

@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap;
 
-using std.numeric;
 using core.target;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.heap;
@@ -126,8 +125,8 @@ trusted internal func panic_report_construction(
 {
     let handle: usize = trusted retain_panic_message(message, count = message_length);
     let source: PanicSource = trusted std.memory.read<PanicSource>(source_file);
-    let source_start: u32 = std.numeric.truncate_to<u32>(source_range);
-    let source_end: u32 = std.numeric.truncate_to<u32>(source_range >> 32);
+    let source_start: u32 = source_range.truncate_to<u32>();
+    let source_end: u32 = (source_range >> 32).truncate_to<u32>();
 
     if cause > 2 || source.present > 1 || source_start > source_end || message_length != 0 && core.memory.is_null<u8>(
         message

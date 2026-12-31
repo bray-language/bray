@@ -5,7 +5,7 @@ mod error;
 mod expansion;
 mod generator;
 mod heap;
-mod integer;
+pub(crate) mod integer;
 mod iteration;
 mod lifecycle;
 mod numeric;

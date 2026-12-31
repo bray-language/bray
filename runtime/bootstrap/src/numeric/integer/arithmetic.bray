@@ -1,7 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using std.numeric;
-
 trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural
 {
     let source = read_words(value);
@@ -12,7 +10,7 @@ trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural
     }
 
     let whole: usize = count / 64;
-    let remainder: u128 = std.numeric.truncate_to<u128>(count % 64);
+    let remainder: u128 = (count % 64).truncate_to<u128>();
     let mut result = zeroed(source.length() + whole + 1);
     let destination = write_words(&mut result);
     let mut carry: u128 = 0;
@@ -21,11 +19,11 @@ trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural
     {
         let combined: u128 = source[index] as u128 << remainder | carry;
 
-        destination[index + whole] = std.numeric.truncate_to<u64>(combined);
+        destination[index + whole] = combined.truncate_to<u64>();
         carry = combined >> 64;
     }
 
-    destination[source.length() + whole] = std.numeric.truncate_to<u64>(carry);
+    destination[source.length() + whole] = carry.truncate_to<u64>();
 
     return trim(result);
 }
@@ -40,7 +38,7 @@ trusted internal func shift_right(pos value: &Natural, count: usize) -> Natural
         return zeroed(0);
     }
 
-    let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
+    let remainder: u64 = (count % 64).truncate_to<u64>();
     let mut result = zeroed(source.length() - whole);
     let destination = write_words(&mut result);
 
@@ -88,11 +86,11 @@ trusted internal func add(pos left: &Natural, pos right: &Natural) -> Natural
             combined += b[index] as u128;
         }
 
-        destination[index] = std.numeric.truncate_to<u64>(combined);
+        destination[index] = combined.truncate_to<u64>();
         carry = combined >> 64;
     }
 
-    destination[count] = std.numeric.truncate_to<u64>(carry);
+    destination[count] = carry.truncate_to<u64>();
 
     return trim(result);
 }
@@ -103,7 +101,7 @@ trusted internal func increment(pos value: &mut Natural)
     {
         let combined: u128 = (word(&value.*, index) as u128) + 1;
 
-        put(value, index, replacement = std.numeric.truncate_to<u64>(combined));
+        put(value, index, replacement = combined.truncate_to<u64>());
 
         if combined >> 64 == 0
         {
@@ -173,10 +171,10 @@ internal func multiply_to(pos left: &[u64], pos right: &[u64], destination: &mut
             let slot: usize = left_index + right_index;
             let combined: u128 = factor * right[right_index] as u128 + destination[slot] as u128 + carry;
 
-            destination[slot] = std.numeric.truncate_to<u64>(combined);
+            destination[slot] = combined.truncate_to<u64>();
             carry = combined >> 64;
         }
 
-        destination[left_index + right.length()] = std.numeric.truncate_to<u64>(carry);
+        destination[left_index + right.length()] = carry.truncate_to<u64>();
     }
 }
