@@ -32,7 +32,9 @@ pub(in crate::flow) struct ReplacedPlace {
     pub(super) input: MirStorageId,
     pub(super) way: Vec<MirProjection>,
     /// The first operation that can replace it, unless a terminator does.
-    by: Option<MirOperationId>,
+    pub(super) by: Option<MirOperationId>,
+    /// Whether that is a call that doesn't keep the borrow through which it replaces the place.
+    pub(super) is_call: bool,
 }
 
 /// How often a body uses something.
@@ -46,9 +48,19 @@ impl Loans<'_> {
     /// Returns the places in the inputs that the body gives another value or lends to code that can do that, when its
     /// declaration names parts of the inputs.
     pub(in crate::flow) fn replaced_inputs(&self, facts: &BodyFacts) -> Vec<ReplacedPlace> {
+        self.replaced_places(facts, |input| self.parts.has_named(input))
+    }
+
+    /// Returns the places in some inputs that the body gives another value or lends to code that can do that. `is_asked`
+    /// chooses the inputs.
+    pub(super) fn replaced_places(
+        &self,
+        facts: &BodyFacts,
+        is_asked: impl Fn(MirStorageId) -> bool,
+    ) -> Vec<ReplacedPlace> {
         let mut replaced = Vec::new();
 
-        if self.inputs.iter().all(|(input, ..)| !self.parts.has_named(*input)) {
+        if self.inputs.iter().all(|(input, ..)| !is_asked(*input)) {
             return replaced;
         }
 
@@ -57,7 +69,7 @@ impl Loans<'_> {
         for_each_place(self.unit, |operation, storage, projections, effect| {
             let (storage, projections) = facts.move_paths().named(storage, projections);
 
-            if !self.parts.has_named(storage) {
+            if !is_asked(storage) {
                 return;
             }
 
@@ -84,17 +96,19 @@ impl Loans<'_> {
 
             match borrowed.and_then(|borrow| lent.get(&borrow)) {
                 // The declaration of the call says what it changes, and what the body can change through its result.
-                Some((call, parts)) => {
+                Some((call, Some(parts))) => {
                     replaced.extend(parts.iter().filter(|part| part.kept || part.written).map(|part| ReplacedPlace {
                         input: part.place.storage(),
                         way: part.place.projections().to_vec(),
                         by: Some(*call),
+                        is_call: true,
                     }));
                 }
-                None => replaced.push(ReplacedPlace {
+                lent => replaced.push(ReplacedPlace {
                     input: storage,
                     way: projections.into_owned(),
-                    by: operation,
+                    by: lent.map_or(operation, |(call, _)| Some(*call)),
+                    is_call: lent.is_some(),
                 }),
             }
         });
@@ -106,7 +120,8 @@ impl Loans<'_> {
     /// because nothing on the way to it can have another value by then.
     pub(super) fn original_borrows(&self, facts: &BodyFacts) -> DenseSet<LoanId> {
         let mut original = DenseSet::empty(self.len());
-        let replaced = self.replaced_inputs(facts);
+        let is_asked = |input| self.parts.has_named(input) || self.taken.is_some() && self.keeps_some_stored(input);
+        let replaced = self.replaced_places(facts, is_asked);
 
         for id in (0..self.len()).map(LoanId::from_index) {
             let loan = self.loan(id);
@@ -139,7 +154,7 @@ impl Loans<'_> {
     }
 
     /// Whether an operation can run before another one runs.
-    fn runs_before(&self, facts: &BodyFacts, first: MirOperationId, second: MirOperationId) -> bool {
+    pub(super) fn runs_before(&self, facts: &BodyFacts, first: MirOperationId, second: MirOperationId) -> bool {
         let block_of = |operation| facts.block(BodyLocation::Operation(operation));
 
         let (from, to) = (block_of(first), block_of(second));
@@ -158,11 +173,24 @@ impl Loans<'_> {
     }
 
     /// Returns the borrows that the body only passes to one call that doesn't store them, with that call and the parts of
-    /// what they borrow that its declaration names.
-    fn lent_to_calls(&self) -> HashMap<MirValueId, (MirOperationId, &[CallPart])> {
+    /// what they borrow that its declaration names, when it names parts. Calls whose declarations name no parts of
+    /// anything are missing.
+    fn lent_to_calls(&self) -> HashMap<MirValueId, (MirOperationId, Option<&[CallPart]>)> {
         let mut lent = HashMap::new();
 
-        if self.parts.calls.is_empty() {
+        let named = self.parts.calls.iter().map(|(key, parts)| (*key, Some(&**parts)));
+
+        let stored = self
+            .rules
+            .call_stored
+            .iter()
+            .flat_map(|(operation, parts)| parts.iter().map(|stored| (*operation, stored.part.position)))
+            .filter(|key| !self.parts.calls.contains_key(key))
+            .map(|key| (key, None));
+
+        let mut calls = named.chain(stored).peekable();
+
+        if calls.peek().is_none() {
             return lent;
         }
 
@@ -170,7 +198,7 @@ impl Loans<'_> {
         let storages = self.storage_uses();
         let stored = stored_borrows(self.unit);
 
-        for (&(operation, position), parts) in &self.parts.calls {
+        for ((operation, position), parts) in calls {
             let kind = self
                 .unit
                 .operation(operation)
@@ -196,7 +224,7 @@ impl Loans<'_> {
             };
 
             if let Some(value) = value.filter(|value| values.get(value) == Some(&Uses::Once)) {
-                lent.insert(value, (operation, &**parts));
+                lent.insert(value, (operation, parts));
             }
         }
 

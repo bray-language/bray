@@ -158,6 +158,7 @@ mod static_results;
 mod static_types;
 mod storage_flow;
 mod storage_plans;
+mod stored_borrow_entries;
 mod structural_patterns;
 mod target_paths;
 mod task_borrows;

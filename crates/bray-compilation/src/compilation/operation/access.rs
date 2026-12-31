@@ -1,3 +1,4 @@
+mod arms;
 mod callable;
 mod completion;
 mod constrained;

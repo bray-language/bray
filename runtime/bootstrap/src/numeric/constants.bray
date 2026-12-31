@@ -74,8 +74,8 @@ trusted internal func arithmetic_geometric_mean(
     precision: usize,
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
-    let mut a = bray.runtime.bootstrap.numeric.number.duplicate(left);
-    let mut b = bray.runtime.bootstrap.numeric.number.duplicate(right);
+    let mut a = left.clone();
+    let mut b = right.clone();
 
     while bray.runtime.bootstrap.numeric.number.magnitude_order(&a, &b) != 0
     {

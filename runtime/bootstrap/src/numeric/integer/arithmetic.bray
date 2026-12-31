@@ -1,5 +1,7 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
+using std.clone;
+
 trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural
 {
     let source = read_words(value);
@@ -128,7 +130,7 @@ trusted internal func increment(pos value: &mut Natural)
 
 trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natural
 {
-    let mut result = duplicate(left);
+    let mut result = left.clone();
 
     subtract_shifted(write_words(&mut result), right, shift = 0, low_one = false);
 

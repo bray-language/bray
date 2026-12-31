@@ -708,7 +708,7 @@ trusted internal func logarithm_anchor(
 
     if index == 32
     {
-        return bray.runtime.bootstrap.numeric.number.duplicate(ln2);
+        return ln2.clone();
     }
 
     if index == 8

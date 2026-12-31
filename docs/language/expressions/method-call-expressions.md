@@ -111,8 +111,45 @@ Result type, expected type, and type-valued member outputs do not select an impl
 If more than one implementation arm remains possible, the method call is rejected as ambiguous.
 
 One implementation can apply both to the type of the receiver and to the type that the receiver borrows or boxes. It
-still counts as one implementation arm. The call uses it for the innermost of these types that
-[receiver matching](#receiver-matching) accepts.
+still counts as one implementation arm. So do several implementations of the same trait application for these types. The
+call uses the implementation for the innermost of these types that [receiver matching](#receiver-matching) accepts. A
+[trait-qualified receiver](../types/implementations.md#trait-method-resolution) selects the implementation for the type
+of the receiver itself.
+
+An implementation whose subject is a type parameter doesn't apply to a borrow when the method has a shared receiver. The
+method would read the borrow instead of the value behind it. Such a call is rejected when the type of that value has no
+implementation, and a trait-qualified receiver can still name the borrow.
+
+```bray
+trait Labeled
+{
+    func label() -> string;
+}
+
+impl CopyableLabeled = T(Labeled)
+    with(T: Copyable)
+{
+    func label() -> string { return "a copy"; }
+}
+
+impl BufferLabeled = Buffer(Labeled)
+{
+    func label() -> string { return "a buffer"; }
+}
+
+func describe(pos buffer: &Buffer) -> string
+{
+    return buffer.label(); // "a buffer", although `&Buffer` is copyable too
+}
+
+struct Entry {}
+
+func describe_borrow(pos entry: &Entry) -> string
+{
+    // `entry.label()` is rejected, because `Entry` isn't `Labeled`.
+    return entry(Labeled).label(); // "a copy", from the implementation for `&Entry`
+}
+```
 
 If the receiver is trait-qualified, the exact trait application is selected before member lookup.
 

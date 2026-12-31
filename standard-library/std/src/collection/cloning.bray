@@ -1,0 +1,245 @@
+trusted module std.collection;
+
+using std.clone;
+using std.memory;
+
+impl ListCloneable = List<T>(std.clone.Cloneable)
+    with(T: std.clone.Cloneable)
+{
+    func clone() -> List<T>
+    {
+        return cloned_list<T>(&self);
+    }
+}
+
+impl StackCloneable = Stack<T>(std.clone.Cloneable)
+    with(T: std.clone.Cloneable)
+{
+    func clone() -> Stack<T>
+    {
+        return
+        {
+            storage = self.storage.clone(),
+        };
+    }
+}
+
+impl DequeCloneable = Deque<T>(std.clone.Cloneable)
+    with(T: std.clone.Cloneable)
+{
+    func clone() -> Deque<T>
+    {
+        return cloned_deque<T>(&self);
+    }
+}
+
+impl QueueCloneable = Queue<T>(std.clone.Cloneable)
+    with(T: std.clone.Cloneable)
+{
+    func clone() -> Queue<T>
+    {
+        return
+        {
+            storage = self.storage.clone(),
+        };
+    }
+}
+
+impl HashMapCloneable = HashMap<Key, Value>(std.clone.Cloneable)
+    with(Key: std.clone.Cloneable, Value: std.clone.Cloneable)
+{
+    func clone() -> HashMap<Key, Value>
+    {
+        return
+        {
+            table = self.table.clone(),
+        };
+    }
+}
+
+impl HashSetCloneable = HashSet<Value>(std.clone.Cloneable)
+    with(Value: std.clone.Cloneable)
+{
+    func clone() -> HashSet<Value>
+    {
+        return
+        {
+            table = self.table.clone(),
+        };
+    }
+}
+
+impl OrderedMapCloneable = OrderedMap<Key, Value>(std.clone.Cloneable)
+    with(Key: std.clone.Cloneable, Value: std.clone.Cloneable)
+{
+    func clone() -> OrderedMap<Key, Value>
+    {
+        return
+        {
+            tree = self.tree.clone(),
+        };
+    }
+}
+
+impl OrderedSetCloneable = OrderedSet<Value>(std.clone.Cloneable)
+    with(Value: std.clone.Cloneable)
+{
+    func clone() -> OrderedSet<Value>
+    {
+        return
+        {
+            tree = self.tree.clone(),
+        };
+    }
+}
+
+impl MapItemCloneable = MapItem<Key, Value>(std.clone.Cloneable)
+    with(Key: std.clone.Cloneable, Value: std.clone.Cloneable)
+{
+    func clone() -> MapItem<Key, Value>
+    {
+        return
+        {
+            key = self.key.clone(),
+            value = self.value.clone(),
+        };
+    }
+}
+
+impl SetItemCloneable = SetItem<Value>(std.clone.Cloneable)
+    with(Value: std.clone.Cloneable)
+{
+    func clone() -> SetItem<Value>
+    {
+        return
+        {
+            value = self.value.clone(),
+        };
+    }
+}
+
+impl OrderedMapItemCloneable = OrderedMapItem<Key, Value>(std.clone.Cloneable)
+    with(Key: std.clone.Cloneable, Value: std.clone.Cloneable)
+{
+    func clone() -> OrderedMapItem<Key, Value>
+    {
+        return
+        {
+            key = self.key.clone(),
+            value = self.value.clone(),
+        };
+    }
+}
+
+impl OrderedSetItemCloneable = OrderedSetItem<Value>(std.clone.Cloneable)
+    with(Value: std.clone.Cloneable)
+{
+    func clone() -> OrderedSetItem<Value>
+    {
+        return
+        {
+            value = self.value.clone(),
+        };
+    }
+}
+
+impl HashTableCloneable = HashTable<Item>(std.clone.Cloneable)
+    with(Item: std.clone.Cloneable)
+{
+    func clone() -> HashTable<Item>
+    {
+        return cloned_hash_table<Item>(&self);
+    }
+}
+
+impl OrderedTreeCloneable = OrderedTree<Item>(std.clone.Cloneable)
+    with(Item: std.clone.Cloneable)
+{
+    func clone() -> OrderedTree<Item>
+    {
+        return cloned_ordered_tree<Item>(&self);
+    }
+}
+
+trusted internal func cloned_list<T>(pos list: &List<T>) -> List<T>
+    with(T: std.clone.Cloneable)
+{
+    let mut copy: List<T> = List<T>.with_capacity(list.length());
+
+    for element in list.*
+    {
+        internal std.memory.initialize_spare<T>(&mut copy.storage, element.clone());
+    }
+
+    return copy;
+}
+
+trusted internal func cloned_deque<T>(pos deque: &Deque<T>) -> Deque<T>
+    with(T: std.clone.Cloneable)
+{
+    let mut copy: Deque<T> = Deque<T>.with_capacity(deque.length());
+
+    for element in deque.*
+    {
+        internal std.collection.ring.store_back<T>(&mut copy.storage, element.clone());
+    }
+
+    return copy;
+}
+
+/// Gives every item the same bucket in the copy, so this hashes and compares no key.
+trusted internal func cloned_hash_table<Item>(pos table: &HashTable<Item>) -> HashTable<Item>
+    with(Item: std.clone.Cloneable)
+{
+    if table.count == 0
+    {
+        return HashTable<Item>(secret = table.secret);
+    }
+
+    let mut copy: HashTable<Item> = HashTable<Item>.with_capacity(hash_table_capacity<Item>(&table.*));
+    let mut buckets: HashTableCursor = {};
+
+    copy.secret = table.secret;
+
+    while let ?index = buckets.next<Item>(&table.*)
+    {
+        let entry: &HashedItem<Item> = internal std.memory.borrow_slot<HashedItem<Item>>(
+            &table.storage.slots,
+            index = index,
+        );
+
+        hash_table_insert_at<Item>(&mut copy, entry.item.clone(), hash = entry.hash, index = index);
+    }
+
+    return copy;
+}
+
+/// Adds the items to the copy in their order, so this compares no key.
+trusted internal func cloned_ordered_tree<Item>(pos tree: &OrderedTree<Item>) -> OrderedTree<Item>
+    with(Item: std.clone.Cloneable)
+{
+    let mut copy: OrderedTree<Item> = OrderedTree<Item>.with_capacity(tree.count);
+    let mut current: OrderedTreePlace? = ordered_tree_minimum<Item>(&tree.*);
+
+    let mut end: OrderedTreePlace =
+    {
+        node = 0,
+        position = 0,
+    };
+
+    while let ?place = current
+    {
+        let item: Item = ordered_tree_item<Item>(&tree.*, place = place).clone();
+        let last: OrderedTreePlace = ordered_tree_insert<Item>(&mut copy, item, at = end);
+
+        end =
+        {
+            node = last.node,
+            position = last.position + 1,
+        };
+
+        current = ordered_tree_successor<Item>(&tree.*, place = place);
+    }
+
+    return copy;
+}

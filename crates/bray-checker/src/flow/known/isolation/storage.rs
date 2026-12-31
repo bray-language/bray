@@ -41,6 +41,11 @@ impl NamedStorage {
         self.behind > 0
     }
 
+    /// Returns how many references and raw pointers the way leads through.
+    pub(super) fn depth(&self) -> usize {
+        self.steps.iter().filter(|step| **step == AccessPathStep::Target).count()
+    }
+
     /// Goes on to some elements of the place.
     pub(super) fn select(&mut self, selected: Option<Selected>) {
         if self.steps.last() == Some(&SOME_ELEMENTS)

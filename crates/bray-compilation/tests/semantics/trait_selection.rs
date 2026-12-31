@@ -600,13 +600,84 @@ fn one_implementation_for_every_type_is_called_for_the_innermost_type_that_the_r
 }
 
 #[test]
-fn separate_implementations_for_a_type_and_its_borrow_stay_ambiguous() {
+fn implementations_of_one_trait_for_a_type_and_its_borrow_are_called_for_the_innermost_type() {
+    for implementation in [
+        "impl &Silent(Source) { type Output = bool; func take() -> bool { return true; } }",
+        "impl T(Source) with(T: Copyable) { type Output = bool; func take() -> bool { return true; } }",
+    ] {
+        // Only the implementation for `Silent` itself gives a number.
+        let source = format!(
+            "module app;
+            trait Source {{ type Output; func take() -> Output; }}
+            struct Silent {{}}
+            impl Silent(Source) {{ type Output = u32; func take() -> u32 {{ return 1; }} }}
+            {implementation}
+            func read(pos source: &Silent) -> u32 {{ return source.take(); }}
+            func read_twice(pos source: &&Silent) -> u32 {{ return source.take(); }}"
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_error_free(compilation.check_diagnostics(), true, &source);
+    }
+}
+
+#[test]
+fn a_method_that_reads_its_receiver_is_never_called_for_a_borrow_by_an_implementation_for_every_type() {
+    for (function, valid) in [
+        ("func read(pos source: &Marked) -> Marked { return source.cloned(); }", true),
+        ("func read(pos source: &&Marked) -> Marked { return source.cloned(); }", true),
+        ("func read(pos source: &u32) -> u32 { return source.cloned(); }", true),
+        ("func read(pos source: &&u32) -> u32 { return source.cloned(); }", true),
+        (
+            "func read<T>(pos source: &T) -> T with(T: Cloned) { return source.cloned(); }",
+            true,
+        ),
+        (
+            "func read<T>(pos source: &&T) -> T with(T: Cloned) { return source.cloned(); }",
+            true,
+        ),
+        // The borrow could be copied, but the value behind it has no copy.
+        ("func read(pos source: &Silent) { let copy = source.cloned(); }", false),
+        ("func read(pos source: &&Silent) { let copy = source.cloned(); }", false),
+        ("func read(pos source: Silent) { let copy = source.cloned(); }", false),
+        ("func read<T>(pos source: &T) { let copy = source.cloned(); }", false),
+        // The trait before the method selects the type of the receiver itself.
+        (
+            "func read(pos source: &Silent) -> &Silent { return source(Cloned).cloned(); }",
+            true,
+        ),
+    ] {
+        let source = format!(
+            "module app;
+            trait Cloned {{ func cloned() -> Self; }}
+            impl T(Cloned) with(T: Copyable) {{ func cloned() -> T {{ return self; }} }}
+            struct Silent {{}}
+            struct Marked {{}}
+            impl Marked(Cloned) {{ func cloned() -> Marked {{ return {{}}; }} }}
+            {function}"
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        bray_testing::assert_error_free(diagnostics, valid, &source);
+
+        if !valid {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMissingViewImplementation);
+        }
+    }
+}
+
+#[test]
+fn methods_of_different_traits_for_a_type_and_its_borrow_stay_ambiguous() {
     let compilation = compilation(
         "module app;
         trait Source { func take() -> u32; }
+        trait Supply { func take() -> u32; }
         struct Silent {}
         impl Silent(Source) { func take() -> u32 { return 1; } }
-        impl &Silent(Source) { func take() -> u32 { return 2; } }
+        impl &Silent(Supply) { func take() -> u32 { return 2; } }
         func read(pos source: &Silent) -> u32 { return source.take(); }",
     );
 

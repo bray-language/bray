@@ -133,10 +133,7 @@ trusted internal func evaluate(
                 bray.runtime.bootstrap.numeric.number.zero(false)
             ];
 
-            let mut factor: [bray.runtime.bootstrap.numeric.number.Number; 2] = [
-                bray.runtime.bootstrap.numeric.number.duplicate(&base[0]),
-                bray.runtime.bootstrap.numeric.number.duplicate(&base[1])
-            ];
+            let mut factor: [bray.runtime.bootstrap.numeric.number.Number; 2] = [base[0].clone(), base[1].clone()];
 
             while count != 0
             {

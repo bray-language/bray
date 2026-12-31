@@ -16,13 +16,14 @@ mod separate;
 mod split;
 mod state;
 mod statics;
+mod stored;
 mod uses;
 
 pub use analysis::LoanAnalysis;
 pub use declared::{
     BorrowRules, ClosedStorage, DeclaredInputs, DeclaredIsolation, DefaultBorrow, ElementBound, EndChanges,
     InputBorrows, InputPart, InputPath, KeptParts, OutsideResult, PlacedPart, PlacedPath, PlacedStatic, PlacedStep,
-    SharedChanges, StaticPart, StoredBorrows,
+    PlacedStoredPart, SharedChanges, StaticPart, StoredBorrows, StoredPart,
 };
 pub(super) use model::Holder;
 pub use model::{BodyLoans, Loan, LoanId, LoanOrigin};

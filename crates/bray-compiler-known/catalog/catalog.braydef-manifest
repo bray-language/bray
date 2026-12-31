@@ -26,3 +26,4 @@ recognized/format.braydef
 recognized/hash.braydef
 recognized/bytes.braydef
 recognized/iteration.braydef
+recognized/clone.braydef

@@ -152,10 +152,19 @@ pub fn escaping_borrows(
                 || loans.is_kept_out_of_some(loan)
         });
 
-    let stored = stored
+    let mut stored = stored
         .iter()
         .filter(|loan| !loans.may_store_outside(*loan) && !conflicts.outliving.contains(loan))
         .collect::<Vec<_>>();
+
+    // The borrows that a part of an input holds can stay where the borrow of the part can't.
+    if stored.iter().any(|loan| !loans.loan(*loan).is_made_by_body())
+        && let Some(apart) = loans.with_parts_apart()
+    {
+        let (_, outside) = kept_at_ends(ownership, &apart);
+
+        stored.retain(|loan| outside.contains(*loan));
+    }
 
     if !stored.is_empty() {
         for (loan, location) in first_stores(ownership, &analysis, &stored) {
@@ -436,33 +445,52 @@ pub fn default_result(unit: &MirUnit, facts: &BodyFacts, loans: &BodyLoans<'_>) 
 /// Drops the borrows inside inputs that the result holds only because it holds a borrow of a raw place whose pointer came
 /// from such an input. The declaration of the body says what such a result depends on, and vouches that the target lives
 /// that long. The body's own storage never does, so a pointer into it still counts.
+///
+/// Also drops the borrow of a part of an input where only the borrows that the part holds are.
 fn drop_vouched_results(ownership: &BodyOwnership<'_>, escaping: &mut BTreeMap<(LoanId, BorrowExit), BodyLocation>) {
-    let BodyOwnership { unit, facts, loans, .. } = ownership;
-
+    let loans = &ownership.loans;
     let came_in = |loan| !loans.loans.loan(loan).is_made_by_body();
 
     if !escaping.keys().any(|&(loan, exit)| exit == BorrowExit::Result && came_in(loan)) {
         return;
     }
 
-    let Some(without_pointers) = loans.loans.without_raw_pointers() else {
+    let apart = loans.loans.with_parts_apart();
+
+    let Some(exact) = apart.as_ref().unwrap_or(&loans.loans).without_raw_pointers().or(apart) else {
         return;
     };
 
-    let analysis = LoanAnalysis::new(unit, facts, &without_pointers);
+    let (undeclared, _) = kept_at_ends(ownership, &exact);
+
+    escaping.retain(|&(loan, exit), _| exit != BorrowExit::Result || !came_in(loan) || undeclared.contains(loan));
+}
+
+/// Returns the loans that the results of a body hold although its declaration doesn't say so, and those in storage outside
+/// the body when it ends, as an analysis with these loans finds them.
+fn kept_at_ends(ownership: &BodyOwnership<'_>, loans: &Loans<'_>) -> (DenseSet<LoanId>, DenseSet<LoanId>) {
+    let BodyOwnership { unit, facts, .. } = ownership;
+
+    let analysis = LoanAnalysis::new(unit, facts, loans);
     let held = solve_forward(unit, facts, &analysis);
-    let mut kept = DenseSet::empty(without_pointers.len());
+    let mut undeclared = DenseSet::empty(loans.len());
+    let mut outside = DenseSet::empty(loans.len());
 
     for block in facts.order() {
         held.replay(&analysis, unit, *block, |location, state| {
+            if let BodyLocation::Terminator(_) = location {
+                outside.union_with(state.stored_outside());
+            }
+
             if let Some(Completion { result: Some(result) }) = completion_at(unit, location) {
-                kept.union_with(&analysis.operand(state, result));
-                kept.union_with(&analysis.behind_operand(state, result));
+                for loan in undeclared_in_result(unit, &analysis, loans, state, result) {
+                    undeclared.insert(loan);
+                }
             }
         });
     }
 
-    escaping.retain(|&(loan, exit), _| exit != BorrowExit::Result || !came_in(loan) || kept.contains(loan));
+    (undeclared, outside)
 }
 
 /// Finds where each borrow first gets into storage outside the body where callers can't see it: storage that the borrow

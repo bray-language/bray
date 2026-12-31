@@ -691,7 +691,7 @@ fn only_an_integer_has_the_integer_policies() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
-            DiagnosticKind::BindingUnresolvedName,
+            DiagnosticKind::CheckingMissingViewImplementation,
         );
     }
 }

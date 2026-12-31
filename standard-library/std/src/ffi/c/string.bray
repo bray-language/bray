@@ -1,12 +1,13 @@
 trusted module std.ffi.c;
 
 using std.bytes;
+using std.clone;
 using std.format;
 using std.hash;
 using std.memory;
 
 /// Why a text can't be a C string, or a C string can't be a text.
-@parts(Equatable)
+@parts(Copyable, Equatable)
 union StringError
 {
     /// The text has a NUL before its end, where C would stop reading.
@@ -152,6 +153,17 @@ struct OwnedNarrowString
         return
         {
             units = self.storage.as_slice(),
+        };
+    }
+}
+
+impl OwnedNarrowStringCloneable = OwnedNarrowString(std.clone.Cloneable)
+{
+    func clone() -> OwnedNarrowString
+    {
+        return
+        {
+            storage = self.storage.clone(),
         };
     }
 }

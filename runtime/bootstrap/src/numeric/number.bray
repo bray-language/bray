@@ -1,6 +1,7 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
 using internal bray.runtime.bootstrap.numeric.integer;
+using std.clone;
 
 // Finite values are an unsigned integer times a power of two. Classification
 // and zero sign remain explicit, so no host floating-point conversion occurs.
@@ -53,20 +54,23 @@ trusted internal func exponent(pos value: &Number) -> i64
     return bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa).truncate_to<i64>() + value.scale;
 }
 
-trusted internal func duplicate(pos value: &Number) -> Number
+impl NumberCloneable = Number(std.clone.Cloneable)
 {
-    return
+    func clone() -> Number
     {
-        negative = value.negative,
-        kind = value.kind,
-        mantissa = bray.runtime.bootstrap.numeric.integer.duplicate(&value.mantissa),
-        scale = value.scale
-    };
+        return
+        {
+            negative = self.negative,
+            kind = self.kind,
+            mantissa = self.mantissa.clone(),
+            scale = self.scale
+        };
+    }
 }
 
 trusted internal func negate(pos value: &Number) -> Number
 {
-    let mut result = duplicate(value);
+    let mut result = value.clone();
 
     result.negative = !result.negative;
 
@@ -75,7 +79,7 @@ trusted internal func negate(pos value: &Number) -> Number
 
 trusted internal func absolute(pos value: &Number) -> Number
 {
-    let mut result = duplicate(value);
+    let mut result = value.clone();
 
     result.negative = false;
 
@@ -84,7 +88,7 @@ trusted internal func absolute(pos value: &Number) -> Number
 
 trusted internal func scale_by(pos value: &Number, amount: i64) -> Number
 {
-    let mut result = duplicate(value);
+    let mut result = value.clone();
 
     result.scale += amount;
 
@@ -286,12 +290,12 @@ trusted internal func sum(pos left: &Number, pos right: &Number, precision: usiz
 
     if left.kind == 1
     {
-        return duplicate(left);
+        return left.clone();
     }
 
     if right.kind == 1
     {
-        return duplicate(right);
+        return right.clone();
     }
 
     if is_zero(left) && is_zero(right)
@@ -301,12 +305,12 @@ trusted internal func sum(pos left: &Number, pos right: &Number, precision: usiz
 
     if is_zero(left)
     {
-        return round(duplicate(right), precision = precision);
+        return round(right.clone(), precision = precision);
     }
 
     if is_zero(right)
     {
-        return round(duplicate(left), precision = precision);
+        return round(left.clone(), precision = precision);
     }
 
     let mut scale: i64 = left.scale;
@@ -463,7 +467,7 @@ trusted internal func divide_small(pos value: &Number, divisor: u64, precision: 
 {
     if value.kind != 0 || is_zero(value)
     {
-        return duplicate(value);
+        return value.clone();
     }
 
     let bits: usize = bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa);
