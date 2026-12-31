@@ -4,6 +4,7 @@ use bray_symbols::{BorrowKind, TypeId};
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
 use super::model::{Loan, LoanId, LoanOrigin};
+use super::parts::PartsLeadOn;
 use super::places::Loans;
 use super::rows::{Part, PlaceRows};
 
@@ -364,7 +365,7 @@ impl LoanState {
                 loans.narrow_to_reference(place.storage(), place.projections(), held);
             }
 
-            if loans.parts_lead_on {
+            if loans.parts_lead_on == PartsLeadOn::Everywhere {
                 loans.narrow_to_part(place.storage(), place.projections(), held);
             }
 

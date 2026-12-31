@@ -15,7 +15,7 @@ use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::ends::EmptyEnds;
 use super::model::{Loan, LoanId, LoanOrigin};
-use super::parts::{CallPart, Parts};
+use super::parts::{CallPart, Parts, PartsLeadOn};
 use super::raw::raw_borrows;
 use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
@@ -52,8 +52,8 @@ pub struct Loans<'body> {
     pub(super) created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
     pub(super) parts: Parts,
-    /// Whether the loan of a part of an input also stands for what the references in the part lead to.
-    pub(super) parts_lead_on: bool,
+    /// When the loan of a part of an input also stands for what the references in the part lead to.
+    pub(super) parts_lead_on: PartsLeadOn,
     /// The loans of what the body copies from parts of an input that its declaration doesn't name.
     pub(super) unnamed: Box<[LoanId]>,
     /// The loans that the body makes of places in inputs that lie where they lay when the body started, when those loans
@@ -299,7 +299,7 @@ impl<'body> Loans<'body> {
             leaves_out_pointers: false,
             created,
             parts,
-            parts_lead_on: false,
+            parts_lead_on: PartsLeadOn::BehindReferences,
             unnamed: Box::default(),
             follows_borrows: None,
             reassigned: Box::default(),
@@ -462,9 +462,13 @@ impl<'body> Loans<'body> {
             loans.insert(part);
         }
 
-        // A part behind a reference that the input holds stands for what that reference reaches too.
-        let leads_on =
-            self.parts_lead_on || reference_depth(projections) > 1 && self.parts.behind(storage, projections).is_some();
+        let leads_on = match self.parts_lead_on {
+            PartsLeadOn::Nowhere => false,
+            PartsLeadOn::BehindReferences => {
+                reference_depth(projections) > 1 && self.parts.behind(storage, projections).is_some()
+            }
+            PartsLeadOn::Everywhere => true,
+        };
 
         if let Some(contents) = contents
             && leads_on

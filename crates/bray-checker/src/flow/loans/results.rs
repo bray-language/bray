@@ -42,7 +42,7 @@ impl Loans<'_> {
     /// reference. It stands for what it was made from, so a result that still holds the loan of the input got a borrow
     /// that shows no place.
     pub(in crate::flow) fn for_results(&self, facts: &BodyFacts) -> Self {
-        let mut follows = self.clone();
+        let mut follows = self.with_parts_apart().unwrap_or_else(|| self.clone());
         let mut loans = self.loans.to_vec();
 
         let is_kept = |storage| self.parts.kept(storage).next().is_some();

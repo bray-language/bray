@@ -15,6 +15,7 @@ use super::declared::{ClosedStorage, InputBorrows, StoredBorrows};
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
 use super::model::LoanId;
+use super::parts::PartsLeadOn;
 use super::places::Loans;
 use super::rows::built_parts;
 use super::state::{LoanState, UnseenStores, is_behind_reference, reference_depth};
@@ -62,7 +63,7 @@ impl<'body> LoanAnalysis<'body> {
         copied.change_sets(&mut |held| {
             self.loans.narrow_to_reference(storage, projections, held);
 
-            if self.loans.parts_lead_on {
+            if self.loans.parts_lead_on == PartsLeadOn::Everywhere {
                 self.loans.narrow_to_part(storage, projections, held);
             }
 

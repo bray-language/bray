@@ -11,7 +11,7 @@ use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, ElementBound, InputBorrows, PlacedStep};
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::places::{Loans, is_shared_reference};
-use super::state::is_behind_reference;
+use super::state::{is_behind_reference, reference_depth};
 
 /// A part of an input that the declaration of a call names, as a place of the body. When the result can keep a borrow of
 /// it, `selected` has the steps from there to what the declaration names.
@@ -268,18 +268,11 @@ impl Parts {
     /// Returns the loan of the narrowest part of a body's input that a place lies within, when the part lies behind every
     /// reference on the way to the place.
     pub(super) fn behind(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<(u32, LoanId)> {
-        let references = |projections: &[MirProjection]| {
-            projections
-                .iter()
-                .filter(|projection| *projection.kind() == MirProjectionKind::Dereference)
-                .count()
-        };
-
         self.of_input(storage, projections).filter(|(_, loan)| {
             self.body
                 .iter()
                 .find(|part| part.loan == Some(*loan))
-                .is_some_and(|part| references(&part.projections) == references(projections))
+                .is_some_and(|part| reference_depth(&part.projections) == reference_depth(projections))
         })
     }
 
@@ -359,10 +352,35 @@ impl BodyPart {
     }
 }
 
+/// When the loan of a part of an input also stands for what the references in the part lead to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PartsLeadOn {
+    /// Never.
+    Nowhere,
+    /// Only when the part lies behind a reference that the input holds.
+    BehindReferences,
+    /// Always.
+    Everywhere,
+}
+
 impl Loans<'_> {
     /// Whether the body's declaration names parts of an input that comes by value.
     pub(in crate::flow) fn names_parts_of_value(&self, input: MirStorageId) -> bool {
         self.parts.body.iter().any(|part| part.storage == input && part.loan.is_none())
+    }
+
+    /// Returns these loans for an analysis that tells the loan of a part apart from the borrows that the part holds, or
+    /// nothing when every loan of a part stands for the part alone.
+    pub(in crate::flow) fn with_parts_apart(&self) -> Option<Self> {
+        let leads_on = |part: &BodyPart| part.loan.is_some() && reference_depth(&part.projections) > 1;
+
+        self.parts.body.iter().any(leads_on).then(|| {
+            let mut loans = self.clone();
+
+            loans.parts_lead_on = PartsLeadOn::Nowhere;
+
+            loans
+        })
     }
 
     /// Returns the loans that tell which parts of the inputs the body changes, when the body's declaration names parts and
@@ -405,7 +423,7 @@ impl Loans<'_> {
 
         loans.reassigned = reassigned;
         loans.add_unnamed_parts();
-        loans.parts_lead_on = true;
+        loans.parts_lead_on = PartsLeadOn::Everywhere;
 
         Some(loans.with_separate_inputs(facts, |input| self.names_parts_of_value(input)))
     }
