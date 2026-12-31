@@ -2,7 +2,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use one discussion for each BEP. Read [BEP 1](https://github.com/lejmer/bray/blob/develop/beps/bep-0001.md) and the [submission guide](https://github.com/lejmer/bray/blob/develop/beps/submit-a-bep.md) before submitting a proposal.
+        Use one discussion for each BEP. Read [BEP 1](https://github.com/bray-language/bray/blob/develop/beps/bep-0001.md) and the [submission guide](https://github.com/bray-language/bray/blob/develop/beps/submit-a-bep.md) before submitting a proposal.
         An early discussion may start before a document exists. The BDFL or an authorized delegate records the decision in this thread.
   - type: input
     id: bep-document

@@ -1,6 +1,6 @@
 # Contracts and Trust
 
-**Specification:** [Contracts and trust](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust.md)
+**Specification:** [Contracts and trust](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust.md)
 
 ## Contents
 
@@ -51,13 +51,13 @@ The compiler proves ordinary requirements from the available conditions and reje
 
 Contract integer arithmetic uses exact mathematical semantics. The `offset + count` relation in `range_fits` therefore cannot wrap like a machine-sized runtime operation. Generated runtime checks preserve the same meaning through checked arithmetic or an equivalent rewrite.
 
-See [contract clauses](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/contract-clauses.md), [ordinary requirements and postconditions](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/preconditions-and-postconditions.md), and [contract arithmetic](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/contract-arithmetic.md).
+See [contract clauses](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/contract-clauses.md), [ordinary requirements and postconditions](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/preconditions-and-postconditions.md), and [contract arithmetic](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/contract-arithmetic.md).
 
 ## Conditional execution guarantees
 
-The [constant eligibility contrast](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/execution-guarantees.md#constant-eligibility-example)
+The [constant eligibility contrast](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/execution-guarantees.md#constant-eligibility-example)
 shows a pure, total function whose predicate call is rejected until it exposes `const`. The
-[ordinary requirement contrast](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/preconditions-and-postconditions.md#ordinary-requirement-example)
+[ordinary requirement contrast](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/preconditions-and-postconditions.md#ordinary-requirement-example)
 shows a requirement that the caller has to establish and the rejection of a redundant trust boundary.
 
 `executes(pure, total)` declares independent execution properties. `when(...)` guards guarantees by conditions at execution
@@ -81,8 +81,8 @@ Use checked postconditions for that state. Async guarantees apply when the body 
 after normal completion. Callers need valid entry evidence for guarded guarantees. Relevant later mutation invalidates
 affected completion facts.
 
-See [conditional execution guarantees](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/execution-guarantees.md)
-and [finalization](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/finalization.md).
+See [conditional execution guarantees](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/execution-guarantees.md)
+and [finalization](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/finalization.md).
 
 ## Predicates and predicate expressions
 
@@ -120,7 +120,7 @@ A callable declaration or lambda invoked from a predicate expression must expose
 
 Keep predicate bodies to one predicate expression. Stateful operations, ownership transfer, allocation, I/O, async execution, trusted capability use, and other effects belong in ordinary execution rather than contract evaluation.
 
-See [predicate declarations](https://github.com/lejmer/bray/blob/develop/docs/language/declarations/predicate-declarations.md), [predicates and predicate expressions](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/predicates-and-predicate-expressions.md), and [predicate-expression callable calls](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/predicate-expression-callable-calls.md).
+See [predicate declarations](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/predicate-declarations.md), [predicates and predicate expressions](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/predicates-and-predicate-expressions.md), and [predicate-expression callable calls](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/predicate-expression-callable-calls.md).
 
 ## Static constraints
 
@@ -144,7 +144,7 @@ The first constraint establishes the exact `Iterable` application before the sec
 
 Static constraints are available while checking the constrained declaration's signature, contract clauses, and body. They govern compile-time validity, while runtime conditions come from ordinary value predicates and requirements.
 
-See [static constraints](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/static-constraints.md).
+See [static constraints](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/static-constraints.md).
 
 ## Contract reasoning
 
@@ -170,7 +170,7 @@ A successful `assert(condition)` or `assert(condition, message)` establishes its
 
 An available condition remains usable while the values and state it describes remain valid and unchanged in relevant ways. Mutation, movement, consumption, destruction, finalization, reinitialization, borrow expiry, allocation expiry, capability loss, or epoch change can invalidate it. Conditions over independent copied immutable scalars can remain available after the original storage changes.
 
-See [contract reasoning](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/contract-reasoning.md) and [assertion expressions](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/assertion-expressions.md).
+See [contract reasoning](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/contract-reasoning.md) and [assertion expressions](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/assertion-expressions.md).
 
 ## Trusted implementation and caller contracts
 
@@ -232,7 +232,7 @@ trusted func read_byte(pos readable: &ReadableByte) -> u8
 
 A trusted implementation can instead expose a fully ordinary API by checking or establishing every low-level invariant internally. In that case callers see ordinary requirements and errors rather than trusted obligations.
 
-See [trusted implementation capabilities](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/trusted-implementation-capabilities.md) and [trusted caller obligations](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/trusted-caller-obligations.md).
+See [trusted implementation capabilities](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/trusted-implementation-capabilities.md) and [trusted caller obligations](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/trusted-caller-obligations.md).
 
 ## Trust boundaries and witness values
 
@@ -266,7 +266,7 @@ trusted func read_pair(pos first: DataPointer<u8>, pos second: DataPointer<u8>) 
 
 A witness value is an ordinary value whose live contract carries trusted guarantees. Its guarantees move with the value and remain available only while the value and every dependency named by those guarantees remain valid. Mutation, movement from the old path, destruction, finalization, replacement, partial separation, borrow expiry, or dependency invalidation removes affected guarantees.
 
-See [trust boundaries](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/trust-boundaries.md), [trust boundary expressions](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/trust-boundary-expressions.md), and [trusted witness values](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/trusted-witness-values.md).
+See [trust boundaries](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/trust-boundaries.md), [trust boundary expressions](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/trust-boundary-expressions.md), and [trusted witness values](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/trusted-witness-values.md).
 
 ## Obligation propagation
 
@@ -299,7 +299,7 @@ The named callable contract preserves the `trusted` modifier and caller obligati
 
 Constructors, finalizers, destructors, `enter`, and `exit` declarations use the same `requires(...)`, `ensures(...)`, and `uses(...)` split. Foreign declarations state every pointer, initialization, ownership, aliasing, threading, synchronization, callback, resource, error, and panic condition visible to Bray callers.
 
-See [obligation propagation](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/obligation-propagation.md) and [lifecycle and foreign boundaries](https://github.com/lejmer/bray/blob/develop/docs/language/contracts-and-trust/lifecycle-and-foreign-boundaries.md).
+See [obligation propagation](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/obligation-propagation.md) and [lifecycle and foreign boundaries](https://github.com/bray-language/bray/blob/develop/docs/language/contracts-and-trust/lifecycle-and-foreign-boundaries.md).
 
 ## Choose the contract mechanism
 

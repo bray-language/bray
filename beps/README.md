@@ -7,7 +7,7 @@ They cover the language, official libraries and tooling, and project processes.
 The [submission guide](submit-a-bep.md) explains how to submit a proposal with the [BEP template](template.md).
 
 Each BEP has one canonical discussion in the **BEPs** category of the
-[official Bray repository's GitHub Discussions](https://github.com/lejmer/bray/discussions).
+[official Bray repository's GitHub Discussions](https://github.com/bray-language/bray/discussions).
 Pull requests submit and revise the Markdown documents.
 The [discussion board reference](../docs/contributing/discussions.md) describes the categories and forms.
 

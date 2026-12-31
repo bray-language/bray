@@ -3,7 +3,7 @@ body:
     attributes:
       value: |
         Use Ideas for suggestions you want to explore before a formal proposal. For a BEP discussion, use the BEPs category.
-        Reproducible bugs belong in [Issues](https://github.com/lejmer/bray/issues).
+        Reproducible bugs belong in [Issues](https://github.com/bray-language/bray/issues).
   - type: textarea
     id: problem
     attributes:

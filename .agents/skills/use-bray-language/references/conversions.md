@@ -1,6 +1,6 @@
 # Conversions
 
-**Specifications:** [Conversion expressions](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/conversion-expressions.md), [literal expressions](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/literal-expressions.md), and [conversion traits](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md#conversion-traits)
+**Specifications:** [Conversion expressions](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/conversion-expressions.md), [literal expressions](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/literal-expressions.md), and [conversion traits](https://github.com/bray-language/bray/blob/develop/docs/language/types/traits.md#conversion-traits)
 
 **Core model:** Literal adaptation is contextual. Every conversion is explicit and names its target.
 
@@ -65,7 +65,7 @@ func convert_with_policy(text: string, measured: i32, real: r64) -> Result<Port,
 ```
 
 Plain conversion recursively preserves tuple arity, array length, and nullable presence. A two-element tuple converts to a complex value as its real and imaginary components. `ConvertTo<Target>` and `CheckedConvertTo<Target>` implementations follow ordinary implementation selection.
-Every pair of integer types has a built-in `CheckedConvertTo<Target>` implementation, so `std.convert<u8>(value)` needs only `using std.convert;`. It returns `ConversionError.OutOfRange` when the value does not fit. See [built-in conversion](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md#conversion).
+Every pair of integer types has a built-in `CheckedConvertTo<Target>` implementation, so `std.convert<u8>(value)` needs only `using std.convert;`. It returns `ConversionError.OutOfRange` when the value does not fit. See [built-in conversion](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md#conversion).
 
 A conversion consumes its source unless copying or explicit borrowing applies. The target is always written in the operation, expected types do not select it, and conversion never introduces implicit coercion for calls, assignment, operators, overloads, construction, or patterns.
 

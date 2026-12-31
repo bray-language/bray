@@ -93,7 +93,7 @@ fn validate(waiver: &Waiver, today: u64, maximum_days: u64) -> Result<(), String
     .any(|text| text.trim().is_empty() || text.len() > 4096)
         || !waiver
             .approval
-            .strip_prefix("https://github.com/lejmer/bray/pull/")
+            .strip_prefix("https://github.com/bray-language/bray/pull/")
             .and_then(|suffix| suffix.split(['/', '#', '?']).next())
             .is_some_and(|number| number.parse::<u64>().is_ok_and(|number| number > 0))
         || bray_target::TargetIdentity::try_new(waiver.target.as_str())

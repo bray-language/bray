@@ -2,7 +2,7 @@
 
 Consult the lexical grammar for spelling, trivia, token boundaries, and lexer failures, not type or value semantics.
 
-**Authorities:** [Lexical grammar](https://github.com/lejmer/bray/blob/develop/docs/language/lexical-grammar.md) and [plain lexical EBNF](https://github.com/lejmer/bray/blob/develop/docs/language/lexical-grammar.ebnf)
+**Authorities:** [Lexical grammar](https://github.com/bray-language/bray/blob/develop/docs/language/lexical-grammar.md) and [plain lexical EBNF](https://github.com/bray-language/bray/blob/develop/docs/language/lexical-grammar.ebnf)
 
 ## Decisive rules
 

@@ -3,7 +3,7 @@
 `std.character` uses the pinned Unicode 18.0.0 `Alphabetic`, `Numeric_Type`, `White_Space`, `Lowercase` and `Uppercase`
 properties. The change of case also needs `Cased` and `Case_Ignorable`, which decide the form of a sigma. `is_numeric`
 accepts all three numeric types, Decimal, Digit and Numeric. See the
-[character contract](https://github.com/lejmer/bray/blob/develop/docs/language/core-data-standard-library.md#text-and-characters).
+[character contract](https://github.com/bray-language/bray/blob/develop/docs/language/core-data-standard-library.md#text-and-characters).
 
 Generate with `cargo xtask standard-library unicode generate`. Use `generate --check` to verify freshness.
 Both standard-library builds and `cargo xtask standard-library verify` check the generated source and metadata.
