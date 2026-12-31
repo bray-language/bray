@@ -34,11 +34,9 @@ internal struct Slot
     // The address of the task that this one waits for, `WAITS_FOR_EVENT` with a registration, or zero. A dispatch reads
     // it without a lock, because only the dispatches of a task start a wait.
     waiting: core.atomic.Atomic<usize>;
-    // The record for a failure of the next task in this cell. A cell keeps it until a report takes it.
-    mut record: bray.runtime.bootstrap.ReportRecords;
 }
 
-internal func empty_slot(pos identity: u64, next: usize, record: bray.runtime.bootstrap.ReportRecords) -> Slot
+internal func empty_slot(pos identity: u64, next: usize) -> Slot
     executes(pure, total)
 {
     return
@@ -52,8 +50,7 @@ internal func empty_slot(pos identity: u64, next: usize, record: bray.runtime.bo
             std.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
         ),
         registration = none,
-        waiting = core.atomic.initialize<usize>(0),
-        record = record
+        waiting = core.atomic.initialize<usize>(0)
     };
 }
 
@@ -122,7 +119,6 @@ internal struct Prepared
     mut slots: std.memory.RawBuffer<Slot>?;
     // The rows that the scheduler has for the tasks of the cells.
     mut rows: usize;
-    mut record: bray.runtime.bootstrap.ReportRecords;
 }
 
 internal func nothing_prepared() -> Prepared
@@ -131,15 +127,12 @@ internal func nothing_prepared() -> Prepared
     {
         slabs = none,
         slots = none,
-        rows = 0,
-        record = bray.runtime.bootstrap.empty_records()
+        rows = 0
     };
 }
 
 internal union Growth
 {
-    // The next cell lost its record to a report, or never had one.
-    Record;
     Slabs(pos capacity: usize);
     // The scheduler gets rows for all cells before the arena gets the new ones.
     Slots(pos capacity: usize, pos rows: usize);
@@ -159,19 +152,6 @@ trusted internal func prepare_growth(
 {
     match consume request
     {
-        case Growth.Record
-        {
-            match consume trusted bray.runtime.bootstrap.admit_records(1)
-            {
-                case ?record
-                {
-                    prepared.record = record;
-
-                    return true;
-                }
-                case none { return false; }
-            }
-        }
         case Growth.Slabs(capacity)
         {
             prepared.slabs = bray.runtime.bootstrap.heap.try_buffer<Slab>(capacity);
@@ -285,8 +265,7 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
                         else
                         {
                             yield index - 1;
-                        },
-                        record = bray.runtime.bootstrap.empty_records()
+                        }
                     )
                 );
             }

@@ -130,6 +130,16 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
         return;
     }
 
+    if !row.watches
+    {
+        // Under the lock, so that a replacement for this worker never still finds it among the starting ones.
+        let mut guard = trusted lock(&row.pool);
+
+        (trusted locked_state(&row.pool, &mut guard)).starting -= 1;
+
+        _ = core.atomic.fetch_add<usize, 3>(&(trusted domain(&row.pool)).available, 1);
+    }
+
     core.atomic.store<u32, 2>(&row.startup, 1);
     core.atomic.notify_all<u32>(&row.startup);
 

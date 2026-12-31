@@ -38,7 +38,14 @@ trusted internal func retire_execution(pos owner: &bray.runtime.bootstrap.execut
         let mut anchor = trusted arena_anchor(&value.arena, &lease);
         let entries = trusted arena_entries(&lease, &mut anchor);
 
-        yield entries.total;
+        yield if entries.active == 0
+        {
+            yield 0;
+        }
+        else
+        {
+            yield entries.total;
+        };
     };
 
     for index in 1..limit + 1
@@ -121,11 +128,10 @@ trusted internal func detach_runtime_slot(
     };
 
     let reference = trusted issue_reference(&lease, &slot.*);
-    let (last, record) = trusted close_runtime_admission(&lease, &reference);
 
-    return if last
+    return if trusted close_runtime_admission(&lease, &reference)
     {
-        yield trusted take_released(&lease, reference, record = record);
+        yield trusted take_released(&lease, reference);
     }
     else
     {
@@ -136,13 +142,13 @@ trusted internal func detach_runtime_slot(
 trusted internal func close_runtime_admission(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos reference: &Reference
-) -> (bool, bray.runtime.bootstrap.ReportRecords)
+) -> bool
     requires(
         trusted retained(owner = reference),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     ensures(
-        !result.0 || trusted released(owner = reference),
+        !result || trusted released(owner = reference),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     uses(intrinsic)
@@ -152,7 +158,7 @@ trusted internal func close_runtime_admission(
 
     if !control.source_owner
     {
-        return (false, bray.runtime.bootstrap.empty_records());
+        return false;
     }
 
     if !(control.phase matches Phase.Admitted)
@@ -163,5 +169,5 @@ trusted internal func close_runtime_admission(
     control.source_owner = false;
     control.phase = Phase.Resolved;
 
-    return (trusted end_references(reference, control, count = 1), control.failure_records);
+    return trusted end_references(reference, control, count = 1);
 }

@@ -83,11 +83,9 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
     )
     uses(intrinsic)
 {
-    let mut record = trusted bray.runtime.bootstrap.activate_secured_record();
-
     let mut wait: std.sync.ActiveWait = std.sync.ActiveWait {};
 
-    let reference = loop
+    loop
     {
         {
             let lease = bray.runtime.bootstrap.host.host_access();
@@ -106,17 +104,10 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
 
             if entries.available != 0
             {
-                break trusted take_cell(entries, &mut record, execution = execution);
+                return trusted take_cell(entries, execution = execution);
             }
         }
 
         wait.pause();
     };
-
-    if record.count != 0
-    {
-        _ = trusted bray.runtime.bootstrap.consume_record_values(record, reporting = 0);
-    }
-
-    return reference;
 }

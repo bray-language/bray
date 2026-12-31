@@ -26,25 +26,34 @@ trusted internal predicate terminal_output(pointer: DataPointer<bray.runtime.boo
 // Observation transfers the terminal payload. The source claim still owns
 // frame retirement and cell destruction after that payload is consumed.
 trusted internal func observe_reference(pos reference: &Reference) -> Result<bray.runtime.bootstrap.ReportOutcome, u32>
-    requires(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
+    requires(
+        trusted retained(owner = reference),
+        trusted resolution_owner(owner = reference),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
     ensures(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
 {
-    let mut guard = trusted lock_cell(reference);
-    let control = guard.get_mut();
-
-    if !control.source_owner || control.phase matches Phase.Admitted | Phase.Resolved
+    let outcome =
     {
-        return Error(7);
-    }
+        let mut guard = trusted lock_cell(reference);
+        let control = guard.get_mut();
 
-    if !(control.phase matches Phase.Completed(_) | Phase.Terminal(_))
-    {
-        return Error(6);
-    }
+        if !control.source_owner || control.phase matches Phase.Admitted | Phase.Resolved
+        {
+            return Error(7);
+        }
 
-    // Cell transition publishes body and cleanup effects. The moved outcome
-    // becomes the sole owner of its terminal payload and report.
-    return Ok(observe(control));
+        if !(control.phase matches Phase.Completed(_) | Phase.Terminal(_))
+        {
+            return Error(6);
+        }
+
+        // Cell transition publishes body and cleanup effects. The moved outcome
+        // becomes the sole owner of its terminal payload and report.
+        yield observe(control);
+    };
+
+    return Ok(trusted bray.runtime.bootstrap.activation.execution.reported(outcome));
 }
 
 // This boundary consumes the actual terminal owner and initializes its native
@@ -65,8 +74,6 @@ internal struct Remains
     acquisition: Marker;
     // The reference of the claim was the last one, so the cell is free.
     last: bool;
-    // The unused failure record of the cell.
-    record: bray.runtime.bootstrap.ReportRecords;
     // The finished frame, or zero.
     frame: usize;
 }
@@ -114,7 +121,7 @@ trusted internal func release_remains(pos reference: Reference, pos remains: Rem
 
     if remains.last
     {
-        trusted recycle(reference, remains.record);
+        trusted recycle(reference);
     }
 
     if frame != 0
@@ -155,7 +162,6 @@ trusted internal func nothing() -> Remains
     {
         acquisition = Marker {},
         last = false,
-        record = bray.runtime.bootstrap.empty_records(),
         frame = 0
     };
 }
@@ -216,7 +222,6 @@ trusted internal func release_claim(pos reference: &Reference, pos control: &mut
     {
         acquisition = Marker {},
         last = trusted end_references(reference, control, count = count),
-        record = control.failure_records,
         frame = frame
     };
 }

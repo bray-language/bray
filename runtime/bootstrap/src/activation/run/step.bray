@@ -101,9 +101,9 @@ trusted internal func step(
 
             // The result is still owned by the frame. Its existing abandonment
             // pass disposes it before the task publishes the operational panic.
-            abandoned.progress.kind = 2;
+            abandoned.outcome.kind = 2;
 
-            abandoned.progress.payload = 0;
+            abandoned.outcome.payload = 0;
 
             return continued();
         }
@@ -133,7 +133,7 @@ trusted internal func step(
     {
         if header.parent != 0
         {
-            _ = trusted bray.runtime.bootstrap.consume_record_values(trusted retire(cursor), reporting = 0);
+            trusted retire(cursor);
 
             return continued();
         }

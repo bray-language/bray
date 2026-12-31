@@ -55,45 +55,33 @@ trusted internal func complete_dispatch(
     trusted close_cancellation(reference);
 
     let mut root = trusted cursor(owner);
-    let progress = &mut(trusted bray.runtime.bootstrap.activation.execution.access(&mut root)).progress;
+    let header = trusted bray.runtime.bootstrap.activation.execution.access(&mut root);
 
     // A completed value already committed before the fault keeps its observation.
     // The native terminal path reports that late failure at once instead.
-    if failure.stage != 0 && progress.kind != 1
+    if failure.stage != 0 && header.outcome.kind != 1
     {
-        trusted add_worker_failure(reference, progress, failure = &failure.*);
+        trusted add_worker_failure(header, failure = &failure.*);
         failure.stage = 0;
     }
 
-    let kind = std.memory.replace<u32>(&mut progress.kind, 0);
+    let outcome = std.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
+        &mut header.outcome,
+        bray.runtime.bootstrap.activation.no_outcome()
+    );
 
-    if kind == 1
+    let phase = if outcome.kind == 1
     {
-        let mut guard = trusted lock_cell(reference);
-
-        return trusted publish_outcome(owner, guard.get_mut(), outcome = Phase.Completed(progress.payload));
+        yield Phase.Completed(outcome.payload);
     }
-
-    let mut outcome: bray.runtime.bootstrap.ReportOutcome =
+    else
     {
-        state = kind - 1,
-        payload = progress.payload,
-        report = trusted bray.runtime.bootstrap.activation.execution.take_report(progress)
+        yield Phase.Terminal(outcome);
     };
 
     let mut guard = trusted lock_cell(reference);
-    let control = guard.get_mut();
 
-    // Implicit resolution can retain an unobserved panic as a suppressed report,
-    // which needs a preadmitted record. The unused failure record becomes it.
-    if outcome.state == bray.runtime.bootstrap.RUN_PANICKED && outcome.report.primary_present != 0 &&
-        outcome.report.reserved == 0 && control.failure_records.count == 1
-    {
-        outcome.report.reserved = control.failure_records.head;
-        control.failure_records = bray.runtime.bootstrap.empty_records();
-    }
-
-    return trusted publish_outcome(owner, control, outcome = Phase.Terminal(outcome));
+    return trusted publish_outcome(owner, guard.get_mut(), outcome = phase);
 }
 
 trusted internal func publish_outcome(
@@ -119,47 +107,44 @@ trusted internal func publish_outcome(
 }
 
 // The task ends with the failure of its worker. A panic that it already had keeps the failure as a suppressed report.
+// If no memory can hold that report, the failure is reported at once.
 trusted internal func add_worker_failure(
-    pos reference: &Reference,
-    pos progress: &mut bray.runtime.bootstrap.activation.Progress,
+    pos header: &mut bray.runtime.bootstrap.activation.Header,
     failure: &bray.runtime.bootstrap.worker.Failure
 )
-    requires(
-        trusted retained(owner = reference),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report)
-    )
-    ensures(
-        trusted retained(owner = reference),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report)
-    )
-    uses(intrinsic)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let reserved =
-    {
-        let mut guard = trusted lock_cell(reference);
-        let control = guard.get_mut();
+    let panicked = header.outcome.kind == 3;
 
-        yield std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-            &mut control.failure_records,
-            bray.runtime.bootstrap.empty_records()
-        );
-    };
-
-    if reserved.count != 1
+    let record = if panicked
     {
-        trusted core.target.abort();
+        yield match trusted bray.runtime.bootstrap.admit_records(1)
+        {
+            case ?admitted { yield admitted.head; }
+            case none { yield 0; }
+        };
     }
+    else
+    {
+        yield 0;
+    };
 
     let mut incoming: bray.runtime.bootstrap.activation.Progress =
     {
         kind = 3,
-        state = progress.state,
+        state = header.outcome.state,
         payload = 0,
-        report = bray.runtime.bootstrap.worker.failure_report(failure, reservation = reserved.head)
+        report = bray.runtime.bootstrap.worker.failure_report(failure, reservation = record)
     };
 
-    progress.* = trusted bray.runtime.bootstrap.activation.execution.merge_panic(progress, &mut incoming);
+    if panicked && record == 0
+    {
+        trusted bray.runtime.bootstrap.activation.execution.report_progress(&mut incoming);
+
+        return;
+    }
+
+    trusted bray.runtime.bootstrap.activation.execution.merge_panic(header, &mut incoming);
 }
 
 // Why a task paused.

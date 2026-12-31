@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.worker;
 
+using core.atomic;
 using std.memory;
 using core.memory;
 using core.target;
@@ -69,9 +70,38 @@ trusted internal func request(pos owner: &Reference, operation: u32) -> Failure
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted retained(owner = &owner.marker))
-    uses(foreign_call)
+    uses(intrinsic, foreign_call)
 {
-    let service = (trusted domain(owner)).demand_service;
+    let value = trusted domain(owner);
+
+    // A blocked worker looks for registered tasks after it no longer counts as available, and a new task asks for a
+    // worker after it is registered. Both take the lock of the scheduler in between, so one of the two sees the other.
+    match operation
+    {
+        case BLOCK
+        {
+            _ = core.atomic.fetch_sub<usize, 3>(&value.available, 1);
+
+            return no_failure();
+        }
+        case UNBLOCK
+        {
+            _ = core.atomic.fetch_add<usize, 3>(&value.available, 1);
+
+            return no_failure();
+        }
+        case DEMAND | REPLACE
+        {
+            if core.atomic.load<usize, 1>(&value.available) != 0 && !trusted stopping(owner)
+            {
+                return no_failure();
+            }
+        }
+        case WATCH {}
+        case _ { trusted core.target.abort(); }
+    }
+
+    let service = value.demand_service;
 
     return trusted service(trusted service_pointer(owner), operation);
 }
@@ -141,7 +171,7 @@ trusted internal func demand_service(pos owner: DataPointer<Reference>, pos oper
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    return trusted apply(trusted borrow_reference(&owner, pointer = owner), operation = operation);
+    return trusted form(trusted borrow_reference(&owner, pointer = owner), operation = operation);
 }
 
 @abi(c)

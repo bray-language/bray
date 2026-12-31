@@ -41,7 +41,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
             thread = value.attachment
         },
         lanes = lanes,
-        worker_attached = true,
+        worker_attached = !(trusted bray.runtime.bootstrap.worker.worker(scope)).watches,
         blocking = core.atomic.initialize<u32>(0),
         nested = false,
         waiter = 0,

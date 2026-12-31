@@ -31,7 +31,7 @@ trusted internal func transfer(pos cursor: &mut Cursor, driver: usize) -> u32
     {
         let frame = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
 
-        if frame.progress.payload == destination
+        if frame.outcome.payload == destination
         {
             frame.phase = bray.runtime.bootstrap.activation.COMMITTED;
 
@@ -69,7 +69,7 @@ trusted internal func transfer(pos cursor: &mut Cursor, driver: usize) -> u32
     {
         let updated = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
 
-        updated.progress.payload = destination;
+        updated.outcome.payload = destination;
         updated.phase = bray.runtime.bootstrap.activation.COMMITTED;
     }
 

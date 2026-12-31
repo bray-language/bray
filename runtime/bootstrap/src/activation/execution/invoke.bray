@@ -141,11 +141,8 @@ trusted internal func invoke_retaining(
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
-// Ends a committed frame whose outcome was taken and releases its storage, which nothing accesses afterward. Returns
-// the records of the frame that still hold a report.
-trusted internal func destroy(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor
-) -> bray.runtime.bootstrap.ReportRecords
+// Ends a committed frame whose outcome was taken and releases its storage, which nothing accesses afterward.
+trusted internal func destroy(pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor)
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -156,13 +153,13 @@ trusted internal func destroy(
     let layout = (trusted describe(cursor)).storage;
     let header = trusted access(cursor);
 
-    if header.phase != bray.runtime.bootstrap.activation.COMMITTED || header.child != 0 || header.progress.kind != 0 ||
+    if header.phase != bray.runtime.bootstrap.activation.COMMITTED || header.child != 0 || header.outcome.kind != 0 ||
         header.incoming.kind != 0
     {
         trusted core.target.abort();
     }
 
-    let records = header.outgoing;
+    let record = header.record;
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool = guard.get_mut();
 
@@ -172,5 +169,8 @@ trusted internal func destroy(
         block = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer)
     );
 
-    return trusted bray.runtime.bootstrap.recycle_unused(pool, records);
+    if record != 0
+    {
+        trusted bray.runtime.bootstrap.recycle_record(pool, handle = record);
+    }
 }

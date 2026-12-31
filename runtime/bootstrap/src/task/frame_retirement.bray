@@ -36,9 +36,5 @@ trusted internal func release_frame(pos address: usize)
         executes(pure, total) {};
 
     trusted permit(address, &mut selected);
-
-    _ = trusted bray.runtime.bootstrap.consume_record_values(
-        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected),
-        reporting = 0
-    );
+    trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected);
 }
