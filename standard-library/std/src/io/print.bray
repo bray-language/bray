@@ -34,7 +34,7 @@ struct PrintSink
             return self.long_text.as_slice();
         }
 
-        return &self.short_text[0..self.short_length];
+        return &self.short_text[..self.short_length];
     }
 
     // Writes a text that doesn't fit into `short_text`, or that follows one.
@@ -42,7 +42,7 @@ struct PrintSink
     {
         if self.long_text.length() == 0
         {
-            self.long_text.append(&self.short_text[0..self.short_length]);
+            self.long_text.append(&self.short_text[..self.short_length]);
         }
 
         self.long_text.append(source);

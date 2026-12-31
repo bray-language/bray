@@ -238,7 +238,7 @@ internal struct TemporalText
 
     func to_string() -> string
     {
-        match string.from_utf8(&self.storage[0..self.length])
+        match string.from_utf8(&self.storage[..self.length])
         {
             case Ok(text) { return text; }
             case Error(_) { panic("the text of a date or time is ASCII"); }
@@ -253,7 +253,7 @@ internal struct TemporalText
     {
         return internal std.format.write_aligned<Destination>(
             destination,
-            &self.storage[0..self.length],
+            &self.storage[..self.length],
             options = options,
         );
     }

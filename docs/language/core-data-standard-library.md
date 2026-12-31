@@ -373,7 +373,9 @@ integer of a vector.
 
 ### Comparing vectors
 
-`==` compares two vectors as a whole and returns one `bool`, as it does for arrays. Vectors have no order.
+`==` compares two vectors as a whole and returns one `bool`, as it does for arrays. Vectors have no order. A vector or
+a mask is written like the array of its elements, such as `[1, 2, 3, 4]`.
+
 `equal_elements(other)`, `less_elements(other)` and `less_or_equal_elements(other)` compare the elements at the same
 positions and return a mask. A comparison with a NaN is false.
 

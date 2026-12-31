@@ -202,7 +202,7 @@ struct ZonedDateTime
 
         let (_, length) = observed_zone(self.time_zone, seconds = self.moment.seconds(), abbreviation = &mut text[..]);
 
-        return zone_text(&text[0..length]);
+        return zone_text(&text[..length]);
     }
 
     /// Adds the years and months, and then the days, to the local date. Returns none when there is no such date.
@@ -424,7 +424,7 @@ trusted internal func zone_name(pos handle: u64) -> string
 
     require_zone_answer(status, outcome = outcome);
 
-    return zone_text(&text[0..length as usize]);
+    return zone_text(&text[..length as usize]);
 }
 
 internal func zone_text(pos text: &[u8]) -> string

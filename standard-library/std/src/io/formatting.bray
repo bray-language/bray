@@ -37,7 +37,7 @@ impl WriterFormattingSink = FormattingSink<Destination>(std.format.Sink)
             let remaining_count: usize = count - written;
             let chunk_length: usize = smaller(remaining_count, 64);
 
-            let result: Result<unit, std.io.IoError> = self.destination.write_all(&chunk[0..chunk_length]);
+            let result: Result<unit, std.io.IoError> = self.destination.write_all(&chunk[..chunk_length]);
 
             match consume result
             {

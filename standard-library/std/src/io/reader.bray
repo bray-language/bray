@@ -192,7 +192,7 @@ internal func copy_buffered_bytes<Source>(pos reader: &mut BufferedReader<Source
         let buffered: &[u8] = reader.storage.as_slice();
         let source: &[u8] = &buffered[reader.start..reader.start + copied];
 
-        internal std.memory.copy_bytes(&mut destination[0..copied], source);
+        internal std.memory.copy_bytes(&mut destination[..copied], source);
     }
 
     reader.start += copied;
@@ -262,7 +262,7 @@ internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, li
     {
         case ?end
         {
-            line.append(&staged[0..end]);
+            line.append(&staged[..end]);
             reader.start += end + 1;
 
             let bytes: &[u8] = line.as_slice();

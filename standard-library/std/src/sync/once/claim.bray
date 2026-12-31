@@ -3,7 +3,7 @@ trusted module std.sync;
 using core.atomic;
 using core.memory;
 using std.memory;
-using std.thread;
+using internal std.thread;
 using internal std.sync.once;
 
 impl Once<T>
@@ -25,7 +25,7 @@ impl Once<T>
                 return none;
             }
 
-            let owner = std.thread.current_platform_identity();
+            let owner = internal std.thread.current_platform_identity();
 
             if observed == std.sync.once.INITIALIZING || observed == std.sync.once.REENTERED
             {
