@@ -9,7 +9,7 @@ use bray_symbols::{SelfTypeContext, SymbolName, TypeData, TypeId};
 use bray_syntax::RequiresClauseSyntax;
 
 use super::super::callable_type::{bind_callable_clause_unit, callable_clause_header};
-use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binding_query_error};
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 use crate::fact::FactQueryError;
 
 /// The types of what a clause reads.
@@ -83,18 +83,13 @@ pub(in crate::compilation) fn bind_type_requirement(
     key: BoundUnitKey,
     clause: &RequiresClauseSyntax,
 ) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<FactQueryError>> {
-    let subject = required_type(context, &key)
-        .map_err(binding_query_error)
-        .map_err(BoundUnitBindingError::Upstream)?;
-
     let name = SymbolName::try_new("self").expect("`self` is a name");
 
     bray_binder::bind_callable_type_clause(
         context,
         unit,
         key,
-        &[(name, subject, SyntaxAnchor::from_node(clause))],
-        None,
+        vec![(name, SyntaxAnchor::from_node(clause))],
         clause.expressions().collect(),
     )
 }
