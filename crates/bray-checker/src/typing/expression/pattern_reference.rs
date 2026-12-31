@@ -43,8 +43,8 @@ pub(super) fn prepare_pattern_binding_references<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let variables = request
-        .variables()
+    let known = request
+        .known_types()
         .expect("a check of expressions knows the types of the variables");
 
     let error_type = request
@@ -66,7 +66,7 @@ where
             .expression(*expression)
             .expect("a reference to a variable is committed");
 
-        if let Some(binding_type) = variables.variable(variable) {
+        if let Some(binding_type) = known.variable(variable) {
             evidence.push(ExpressionTypeEvidence::new(*expression, binding_type.ty()));
 
             if binding_type.is_recovered() {
@@ -98,7 +98,7 @@ where
 
         evidence.push(ExpressionTypeEvidence::new(*expression, error_type));
 
-        if variables
+        if known
             .pattern(reference.pattern())
             .is_none_or(|pattern| pattern.target().is_none() || pattern.is_recovered())
         {

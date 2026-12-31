@@ -88,13 +88,14 @@ impl Lowerer<'_> {
 
         let entry = current;
         let mut current = current;
+        let mut is_reachable = true;
 
         let source = self.source(expression.origin());
 
         let (join, result, ty) = self.push_result_join(id, expression.origin())?;
 
         for (index, then_block) in blocks.iter().take(conditions.len()).enumerate() {
-            if !self.builder.is_reachable(entry, current) {
+            if !is_reachable {
                 break;
             }
 
@@ -108,10 +109,10 @@ impl Lowerer<'_> {
                 .builder
                 .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let (scope, decided) =
+            let (scope, outcome) =
                 self.lower_scoped_condition(conditions[index], current, then_entry, else_entry, &source)?;
 
-            if !decided {
+            if !outcome.is_decided() {
                 self.finish_unreachable_blocks(&[then_entry, else_entry], &source)?;
 
                 if scope.is_some() {
@@ -140,10 +141,11 @@ impl Lowerer<'_> {
             }
 
             current = else_entry;
+            is_reachable = outcome.unmatched;
         }
 
         let else_completion = match blocks.get(conditions.len()).copied() {
-            _ if !self.builder.is_reachable(entry, current) => {
+            _ if !is_reachable => {
                 self.finish_unreachable_blocks(&[current], &source)?;
 
                 LoweredExpression::terminated(Self::retained_source(&source))

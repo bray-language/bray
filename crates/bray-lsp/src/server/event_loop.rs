@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use bray_base::with_large_stack;
 use bray_compilation::{CancellationToken, WorkerBudget};
 use bray_messages::DiagnosticRenderer;
 use bray_project::ProjectGraph;
@@ -134,7 +135,7 @@ pub(super) fn run_event_loop(
 
     let updated = sender.clone();
 
-    std::thread::spawn(move || run_updates(&queued_jobs, &updated, &work.update));
+    std::thread::spawn(move || with_large_stack(move || run_updates(&queued_jobs, &updated, &work.update)));
     spawn_reader(input, sender.clone());
 
     let (retired, freed) = crossbeam_channel::unbounded::<Box<dyn Send>>();
@@ -211,7 +212,7 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
 
 /// Starts a thread that runs queries one after another until the event loop ends.
 fn spawn_worker(tasks: Receiver<(PendingTask, DiagnosticRenderer)>, sender: Sender<Event>, execute: QueryExecutor) {
-    std::thread::spawn(move || {
+    let run = move || {
         for (task, renderer) in tasks {
             let completion = matches!(task.query, Query::Completion(_));
 
@@ -230,7 +231,9 @@ fn spawn_worker(tasks: Receiver<(PendingTask, DiagnosticRenderer)>, sender: Send
                 break;
             }
         }
-    });
+    };
+
+    std::thread::spawn(move || with_large_stack(run));
 }
 
 #[cfg(test)]
@@ -787,6 +790,41 @@ mod tests {
         });
 
         answer
+    }
+
+    /// A chain makes the syntax tree as deep as it is long.
+    #[test]
+    fn a_document_with_a_long_chain_gets_its_answers() {
+        let work = Work {
+            execute: Arc::new(execute),
+            update: Box::new(Workspace::apply),
+        };
+
+        let (release, _released) = crossbeam_channel::bounded(0);
+
+        with_server(work, release, |uri, client| {
+            let text = format!(
+                "module app;\nfunc main()\n{{\n    let number: i32 = 1;\n    _ = number{};\n}}\n",
+                " ^ number".repeat(4_000)
+            );
+
+            let document = json!({ "textDocument": { "uri": uri } });
+
+            client.send(&[
+                open(uri, &text),
+                request(1, "textDocument/hover", position_params(uri, 4, 9)),
+                request(2, "textDocument/completion", position_params(uri, 4, 9)),
+                request(3, "textDocument/documentSymbol", document.clone()),
+                request(4, "textDocument/semanticTokens/full", document.clone()),
+                request(5, "textDocument/diagnostic", document),
+            ]);
+
+            for id in 1..=5 {
+                let answer = client.receive_answer(id);
+
+                assert!(answer.get("error").is_none(), "request {id}: {answer}");
+            }
+        });
     }
 
     fn is_edit(changes: &[WorkspaceChange]) -> bool {

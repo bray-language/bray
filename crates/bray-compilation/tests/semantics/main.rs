@@ -33,6 +33,7 @@ mod callable_type_contracts;
 mod callable_value_clauses;
 mod callbacks;
 mod caught_panics;
+mod chained_calls;
 mod changed_elements;
 mod circular_borrows;
 mod cleanup;

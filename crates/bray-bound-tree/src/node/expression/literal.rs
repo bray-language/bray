@@ -1,3 +1,4 @@
+use bray_compiler_known::NumericRepresentationKind;
 use bray_source::StableRange;
 use bray_symbols::TypeId;
 
@@ -25,6 +26,18 @@ pub enum BoundLiteralKind {
         /// How many bytes of indentation follow each line break and aren't part of the text.
         indentation: usize,
     },
+}
+
+impl BoundLiteralKind {
+    /// Returns the kind of number that a literal forms, or nothing for a literal that is no number.
+    pub const fn numeric_kind(self) -> Option<NumericRepresentationKind> {
+        match self {
+            Self::Integer => Some(NumericRepresentationKind::Integer),
+            Self::Real => Some(NumericRepresentationKind::Real),
+            Self::Imaginary => Some(NumericRepresentationKind::Complex),
+            Self::Boolean | Self::Character | Self::String | Self::ByteString | Self::TemplateText { .. } => None,
+        }
+    }
 }
 
 /// A source literal awaiting or retaining its checked type.

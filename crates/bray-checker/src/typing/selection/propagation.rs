@@ -43,7 +43,7 @@ where
     let mut entries = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
 
-    for event in request.view().walk(request.outermost_node()) {
+    for event in request.walk() {
         if request.is_cancelled() {
             return Ok(None);
         }

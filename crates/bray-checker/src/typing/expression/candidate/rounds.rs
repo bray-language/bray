@@ -30,7 +30,7 @@ impl CallRounds {
         let mut containers = HashMap::new();
         let mut open = Vec::new();
 
-        for event in request.view().walk(request.outermost_node()) {
+        for event in request.walk() {
             match event {
                 BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
                     if let Some(container) = open.last() {

@@ -1,3 +1,4 @@
+use bray_base::with_large_stack;
 use bray_parser::{SourceUnitSyntaxResult, parse_source_unit};
 use bray_source::{
     SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion, leading_utf8_bom_len,
@@ -65,7 +66,7 @@ pub(crate) fn format_snapshot(
     snapshot: &SourceSnapshot,
     configuration: &FormatterConfiguration,
 ) -> Result<FormattedSource, SourceSyntaxErrors> {
-    format_source_unit(&parse_source_unit(snapshot), configuration)
+    with_large_stack(|| format_source_unit(&parse_source_unit(snapshot), configuration))
 }
 
 /// Formats one parsed Bray source unit.

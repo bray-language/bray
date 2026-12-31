@@ -1,15 +1,12 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundOperator, BoundStructuredExpressionKind,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpressionKind};
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use crate::representation::{available_representation_type, is_scalar, representation_type, type_representation};
-use crate::typing::expression::is_boolean_result_operator;
 
 use super::constraints::contained_type;
 use super::context::{InferenceTypeId, TypeInferenceContext, TypeSite};
@@ -42,7 +39,10 @@ where
         _ => return false,
     };
 
-    literal_numeric_kind(literal.kind()).is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
+    literal
+        .kind()
+        .numeric_kind()
+        .is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
 }
 
 /// Whether an expression of numeric literals, such as `-1`, can have a type.
@@ -66,28 +66,8 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     match request.view().expression(expression)? {
-        BoundExpression::Literal(literal) => literal_numeric_kind(literal.kind()),
-        BoundExpression::Unary(unary)
-            if matches!(
-                unary.operator(),
-                BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
-            ) =>
-        {
-            given_numeric_kind(request, *unary.operands().first()?)
-        }
-        BoundExpression::Binary(binary) if !is_boolean_result_operator(binary.operator()) => {
-            let mut kinds = binary.operands().iter().map(|operand| given_numeric_kind(request, *operand));
-
-            let first = kinds.next()??;
-
-            // A real and an imaginary part form a complex number.
-            kinds.try_fold(first, |kind, other| {
-                Some(if other? == kind {
-                    kind
-                } else {
-                    NumericRepresentationKind::Complex
-                })
-            })
+        BoundExpression::Literal(_) | BoundExpression::Unary(_) | BoundExpression::Binary(_) => {
+            request.unit().tree().literal_number(expression)
         }
         _ => None,
     }
@@ -106,24 +86,7 @@ where
             .expression(expression)
             .expect("a checked expression is committed")
             .child_expressions()
-            .all(|operand| given_numeric_kind(request, operand) == kind)
-}
-
-/// Returns the kind of number that each value of an expression forms, such as each number that an `if` gives.
-fn given_numeric_kind<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-) -> Option<NumericRepresentationKind>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let mut kinds = given_values(request.view(), expression)
-        .into_iter()
-        .map(|value| contextual_numeric_kind(request, value));
-
-    let first = kinds.next()??;
-
-    kinds.all(|kind| kind == Some(first)).then_some(first)
+            .all(|operand| request.unit().tree().literal_number(operand) == kind)
 }
 
 /// Returns the types that an expression of numeric literals can get, or nothing for another expression.
@@ -169,19 +132,6 @@ where
     };
 
     contextual_numeric_kind(request, expression).is_some_and(|kind| numeric_kind(request, ty) != Some(kind))
-}
-
-const fn literal_numeric_kind(literal: BoundLiteralKind) -> Option<NumericRepresentationKind> {
-    match literal {
-        BoundLiteralKind::Integer => Some(NumericRepresentationKind::Integer),
-        BoundLiteralKind::Real => Some(NumericRepresentationKind::Real),
-        BoundLiteralKind::Imaginary => Some(NumericRepresentationKind::Complex),
-        BoundLiteralKind::Boolean
-        | BoundLiteralKind::Character
-        | BoundLiteralKind::String
-        | BoundLiteralKind::ByteString
-        | BoundLiteralKind::TemplateText { .. } => None,
-    }
 }
 
 /// Whether `{}` constructs a value of a type.
@@ -262,7 +212,7 @@ impl AdaptableLiterals {
 
         for (expression, variable) in variables.iter() {
             let kind = match request.view().expression(expression) {
-                Some(BoundExpression::Literal(literal)) => literal_numeric_kind(literal.kind()),
+                Some(BoundExpression::Literal(literal)) => literal.kind().numeric_kind(),
                 _ => None,
             };
 
