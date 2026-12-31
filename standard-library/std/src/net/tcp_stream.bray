@@ -13,20 +13,24 @@ struct TcpStream
     internal other_address: Address;
     internal mut time_limit: std.time.Duration?;
 
-    /// Connects to an address.
-    construct connect(pos address: Address) -> Result<Self, std.io.IoError>
+    /// Connects to an address. The attempt is given up with the error `TimedOut` when it takes longer than `limit`.
+    /// Without a limit, the system decides how long it waits for an answer.
+    construct connect(pos address: Address, limit: std.time.Duration? = none) -> Result<Self, std.io.IoError>
     {
         let socket: std.net.system.Socket = try std.net.system.Socket.connect(&address);
-        let peer: Address = try finish_connection(&socket);
+        let peer: Address = try finish_connection(&socket, limit = limit);
 
         return Ok(connected(socket, peer = peer));
     }
 
     /// Does the same as `connect` in async code. The attempt is given up when the call is cancelled.
-    static async func connect_async(pos address: Address) -> Result<Self, std.io.IoError>
+    static async func connect_async(
+        pos address: Address,
+        limit: std.time.Duration? = none
+    ) -> Result<Self, std.io.IoError>
     {
         let socket: std.net.system.Socket = try std.net.system.Socket.connect(&address);
-        let peer: Address = try await finish_connection_async(&socket);
+        let peer: Address = try await finish_connection_async(&socket, limit = limit);
 
         return Ok(connected(socket, peer = peer));
     }

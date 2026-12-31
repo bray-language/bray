@@ -575,8 +575,9 @@ Every call that can wait has a blocking form and an async one, such as `read` an
 task. Both can be used on the same stream or listener.
 
 `set_time_limit` limits how long one call waits. The call then returns the error `TimedOut`, and the connection stays
-usable. A call without a limit waits as long as it takes. An async call can also be cancelled, for example by
-`std.concurrent.within`:
+usable. A call without a limit waits as long as it takes. `connect` has a parameter `limit` instead, because no stream
+exists yet. Without it, the operating system decides when an attempt fails. An async call can also be cancelled, for
+example by `std.concurrent.within`:
 
 | Cancelled call              | Effect                                                                       |
 |-----------------------------|------------------------------------------------------------------------------|

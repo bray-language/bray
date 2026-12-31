@@ -251,6 +251,39 @@ async func many_clients_talk_to_one_server()
     }
 }
 
+// Clients that arrive together can lead to a single signal, which has to reach every task that waits.
+@test
+async func several_tasks_accept_clients_that_arrive_together()
+{
+    let listener = listen();
+
+    for _ in 0..20
+    {
+        let mut accepting = std.collection.List<Task<unit>>();
+
+        for _ in 0..4
+        {
+            accepting.push(accept_one(&listener).start());
+        }
+
+        await pause_async(1);
+
+        let mut clients = std.collection.List<std.net.TcpStream>();
+
+        for _ in 0..4
+        {
+            clients.push(
+                require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address(), limit = std.time.Duration(10)))
+            );
+        }
+
+        while let ?task = accepting.pop()
+        {
+            try await task.join();
+        }
+    }
+}
+
 async func ask(pos server: std.net.Address, number: u8)
 {
     let mut stream = require<std.net.TcpStream>(await std.net.TcpStream.connect_async(server));
@@ -269,13 +302,16 @@ async func ask(pos server: std.net.Address, number: u8)
     require<unit>(await stream.close_async());
 }
 
-async func echo(pos mut stream: std.net.TcpStream)
+const PIECE: usize = 4096;
+
+/// Sends back what arrives, at most `piece` bytes at a time.
+async func echo(pos mut stream: std.net.TcpStream, piece: usize = PIECE)
 {
-    let mut buffer: [u8; 16] = [0; 16];
+    let mut buffer: [u8; PIECE] = [0; PIECE];
 
     loop
     {
-        let count = require<usize>(await stream.read_async(&mut buffer[..]));
+        let count = require<usize>(await stream.read_async(&mut buffer[0..piece]));
 
         if count == 0
         {
@@ -286,22 +322,36 @@ async func echo(pos mut stream: std.net.TcpStream)
     }
 }
 
-const LARGE: usize = 3_000_000;
-
 // Neither end can hold this much, so both directions have to go on at the same time.
 @test
 async func both_directions_of_a_stream_work_at_the_same_time()
 {
-    let (mut near, far) = pair();
-    let echoing: Task<unit> = echo(far).start();
+    await exchange(3_000_000, piece = PIECE);
+}
+
+@test
+async func small_pieces_leave_no_direction_waiting()
+{
+    await exchange(300_000, piece = 16);
+}
+
+// The time limits tell an end that waits forever from a machine that is only slow.
+async func exchange(pos amount: usize, piece: usize)
+{
+    let (mut near, mut far) = pair();
+
+    near.set_time_limit(std.time.Duration(3));
+    far.set_time_limit(std.time.Duration(3));
+
+    let echoing: Task<unit> = echo(far, piece = piece).start();
 
     {
         let (mut reader, mut writer) = near.split();
-        let sending: Task<unit> = send_numbers(&mut writer).start();
+        let sending: Task<unit> = send_numbers(&mut writer, amount = amount).start();
         let mut place: [u8; 5000] = [0; 5000];
         let mut position: usize = 0;
 
-        while position < LARGE
+        while position < amount
         {
             let count = require<usize>(await reader.read_async(&mut place[..]));
 
@@ -323,7 +373,7 @@ async func both_directions_of_a_stream_work_at_the_same_time()
     try await echoing.join();
 }
 
-async func send_numbers(pos writer: &mut std.net.TcpWriter)
+async func send_numbers(pos writer: &mut std.net.TcpWriter, amount: usize)
 {
     let numbers: [u8; 256] = [
         each index in 0..256
@@ -334,17 +384,17 @@ async func send_numbers(pos writer: &mut std.net.TcpWriter)
 
     let mut sent: usize = 0;
 
-    while sent < LARGE
+    while sent < amount
     {
         let start = sent % 256;
 
-        let end = if 256 - start < LARGE - sent
+        let end = if 256 - start < amount - sent
         {
             yield 256;
         }
         else
         {
-            yield start + LARGE - sent;
+            yield start + amount - sent;
         };
 
         require<unit>(await writer.write_all_async(&numbers[start..end]));

@@ -21,6 +21,7 @@
           "windows.h",
           "winsock2.h",
           "ws2tcpip.h",
+          "mswsock.h",
           "bcrypt.h",
           "shellapi.h"
         ],

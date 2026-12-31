@@ -181,6 +181,27 @@ trusted internal func peer_name(pos socket: usize, pos address: &mut SystemAddre
     return code == 0;
 }
 
+/// Returns whether the system says that a connection is still being made. Only Windows does, where the address of the
+/// other end is known from the start.
+trusted internal func is_connecting(pos socket: usize) -> bool
+    uses(foreign_call)
+{
+    // The seconds since the connection was made. All bits are set until then.
+    let mut seconds: [i32; 1] = [-1];
+
+    let mut length: [i32; 1] = [4];
+
+    let code: i32 = trusted std.os.windows.get_socket_option(
+        socket,
+        level = std.os.windows.SOL_SOCKET,
+        option = std.os.windows.SO_CONNECT_TIME,
+        value = std.memory.address_of_mut<i32>(&mut seconds[0]),
+        length = std.memory.address_of_mut<i32>(&mut length[0]),
+    );
+
+    return code != 0 || seconds[0] == -1;
+}
+
 /// Returns how many bytes arrived, or none when it failed.
 trusted internal func receive_bytes(pos socket: usize, pos destination: &mut [u8]) -> usize?
     uses(foreign_call)

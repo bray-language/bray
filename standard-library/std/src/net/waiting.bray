@@ -48,9 +48,12 @@ internal async func accept_connection_async(
 }
 
 /// Waits until the socket is connected and returns the address of the other end.
-internal func finish_connection(pos socket: &std.net.system.Socket) -> Result<Address, std.io.IoError>
+internal func finish_connection(
+    pos socket: &std.net.system.Socket,
+    limit: std.time.Duration?
+) -> Result<Address, std.io.IoError>
 {
-    let mut wait: std.net.system.Wait = std.net.system.Wait(none);
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
 
     loop
     {
@@ -63,8 +66,12 @@ internal func finish_connection(pos socket: &std.net.system.Socket) -> Result<Ad
     }
 }
 
-internal async func finish_connection_async(pos socket: &std.net.system.Socket) -> Result<Address, std.io.IoError>
+internal async func finish_connection_async(
+    pos socket: &std.net.system.Socket,
+    limit: std.time.Duration?
+) -> Result<Address, std.io.IoError>
 {
+    let mut wait: std.net.system.Wait = std.net.system.Wait(limit);
     let event: usize = try socket.event(Sending);
 
     loop
@@ -76,7 +83,7 @@ internal async func finish_connection_async(pos socket: &std.net.system.Socket) 
             return peer;
         }
 
-        await internal std.task.wait_for_socket(event, seen = seen);
+        await internal std.task.wait_for_socket(event, seen = seen, until = try wait.until());
     }
 }
 

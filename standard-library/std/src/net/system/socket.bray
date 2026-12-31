@@ -102,6 +102,11 @@ internal struct Socket
             return Error(internal std.io.platform_status_error(status));
         }
 
+        if is_connecting(self.owner.handle)
+        {
+            return none;
+        }
+
         let mut address: SystemAddress = empty_address();
 
         if peer_name(self.owner.handle, &mut address)

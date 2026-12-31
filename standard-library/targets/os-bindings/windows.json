@@ -521,6 +521,12 @@
           "value": 2147483647
         },
         {
+          "name": "SO_CONNECT_TIME",
+          "native": "SO_CONNECT_TIME",
+          "type": "i32",
+          "value": 28684
+        },
+        {
           "name": "SO_ERROR",
           "native": "SO_ERROR",
           "type": "i32",

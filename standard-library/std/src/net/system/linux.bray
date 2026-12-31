@@ -124,6 +124,15 @@ trusted internal func peer_name(pos socket: usize, pos address: &mut SystemAddre
     ) == 0;
 }
 
+/// Returns whether the system says that a connection is still being made. Only Windows does, where the address of the
+/// other end is known from the start.
+trusted internal func is_connecting(pos socket: usize) -> bool
+{
+    _ = socket;
+
+    return false;
+}
+
 /// Returns how many bytes arrived, or none when it failed.
 trusted internal func receive_bytes(pos socket: usize, pos destination: &mut [u8]) -> usize?
     uses(foreign_call)
