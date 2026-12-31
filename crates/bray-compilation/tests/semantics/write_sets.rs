@@ -1228,7 +1228,7 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
                 reset(&mut meters.first);
             }
 
-            const func count(pos meter: &Meter) -> &core.atomic.Atomic<usize> borrows(meter.count.*)
+            const func count(pos meter: &Meter) -> &core.atomic.Atomic<usize> borrows(meter.count)
             {
                 return meter.count;
             }

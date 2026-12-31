@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_bound_tree::AsyncStorageCleanupRequirement;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::flow::{
-    BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PartEnds, PredicateCondition, UnprovenClauses,
-    borrowed_ended_parts, changed_inputs, escaping_borrows, has_raw_accesses, incomplete_ends,
+    BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PartEnds, PlacedPath, PredicateCondition,
+    UnprovenClauses, borrowed_ended_parts, changed_inputs, escaping_borrows, has_raw_accesses, incomplete_ends,
     missing_proof_diagnostics, mutually_borrowing_owners, raw_accesses, rejected_accesses,
     unproven_isolation_diagnostics, unproven_requirement_diagnostics, unproven_value_diagnostics,
     witness_transfer_diagnostics,
@@ -253,8 +253,7 @@ impl Compilation {
             (None, _) => None,
         };
 
-        let (call_parts, body_parts) =
-            self.placed_parts(&mir, key, own_inputs.as_deref(), &callee, &declared, cancellation)?;
+        let parts = self.placed_parts(&mir, key, own_inputs.as_deref(), &callee, &declared, cancellation)?;
 
         let (mut body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
 
@@ -266,11 +265,9 @@ impl Compilation {
         let isolated = self.isolating_inputs(own_inputs.as_deref(), key, cancellation)?;
         let viewed = self.viewed_receivers(&mir)?;
 
-        let part_types = call_parts
-            .iter()
-            .flat_map(|(_, parts)| parts.iter())
-            .chain(body_parts.iter())
-            .flat_map(|part| part.path.types())
+        let part_types = parts
+            .paths()
+            .flat_map(PlacedPath::types)
             .chain(
                 reached
                     .statics
@@ -359,8 +356,10 @@ impl Compilation {
             stays_on_thread: &|declaration| thread_bound.contains_key(&declaration),
             contents_stay_on_thread: &|declaration| thread_bound.get(&declaration) == Some(&true),
             body: own_inputs.as_deref(),
-            call_parts: &call_parts,
-            body_parts: &body_parts,
+            call_parts: &parts.calls,
+            body_parts: &parts.body,
+            call_stored: &parts.call_stored,
+            body_stored: &parts.body_stored,
             body_statics: &elements.own,
             changed_statics: &elements.changed,
             call_statics: &reached.statics,

@@ -381,6 +381,10 @@ fn named_parts(
     for_each_place(unit, |_, _, projections, _| add(projections));
     rules.body_parts.iter().for_each(|part| add(&part.path.way));
 
+    let stored = rules.call_stored.iter().flat_map(|(_, stored)| stored);
+
+    stored.chain(rules.body_stored).for_each(|stored| add(&stored.part.path.way));
+
     for (ty, named) in &mut parts {
         // A nullable has only one part.
         if !named.is_empty() && !matches!(values.type_data(*ty), TypeData::Nullable(_)) {

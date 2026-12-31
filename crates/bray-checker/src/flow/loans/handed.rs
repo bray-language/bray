@@ -168,22 +168,33 @@ impl LoanAnalysis<'_> {
                 (StoredBorrows::Kept, _) => None,
             };
 
-            let leads_to_result = leads_to_result.as_ref().unwrap_or(&passed_on);
+            let kept_places = operation.and_then(|operation| self.loans.kept_by_call(operation, position));
 
-            given.result_leads_to.union_with(leads_to_result);
+            if let Some(places) = kept_places {
+                for place in places {
+                    let kept = self.reached_from_place(state, place.storage(), place.projections());
 
-            given.result.union_with(if input.stored == StoredBorrows::Kept {
-                &passed_on
+                    given.result_leads_to.union_with(&kept);
+                    given.result.union_with(&kept);
+                }
             } else {
-                leads_to_result
-            });
+                let leads_to_result = leads_to_result.as_ref().unwrap_or(&passed_on);
+
+                given.result_leads_to.union_with(leads_to_result);
+
+                given.result.union_with(if input.stored == StoredBorrows::Kept {
+                    &passed_on
+                } else {
+                    leads_to_result
+                });
+            }
 
             let behind_address = input.raw_target.map(|_| passed_on.clone());
             let mut stored = None;
 
             match borrows {
                 InputBorrows::Owned => {
-                    if input.stored == StoredBorrows::Kept {
+                    if input.stored == StoredBorrows::Kept && kept_places.is_none() {
                         given.result.union_with(&held.own);
                     }
 
@@ -282,6 +293,10 @@ impl LoanAnalysis<'_> {
                 state.directly_changeable(self.loans, &reached)
             };
 
+            let mut passed_on = stored.unwrap_or(passed_on);
+
+            self.loans.take_all(&mut passed_on);
+
             // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
             // names parts of this input, those are all it can change.
             let written_parts = operation
@@ -304,7 +319,7 @@ impl LoanAnalysis<'_> {
                 moves_whole: input.moves_whole,
                 closed: input.closed,
                 holds_several: (self.loans.rules.holds_several)(ty),
-                passed_on: stored.unwrap_or(passed_on),
+                passed_on,
                 several,
                 changed,
                 behind_address,
@@ -327,6 +342,8 @@ impl LoanAnalysis<'_> {
             state.hold_in_borrowed(self.loans, target, &Held::anywhere(held));
         }
 
+        self.loans.take_all(&mut given.result);
+        self.loans.take_all(&mut given.result_leads_to);
         given.result.union_with(&given.result_leads_to);
 
         given

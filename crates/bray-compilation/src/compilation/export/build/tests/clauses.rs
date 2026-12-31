@@ -423,6 +423,46 @@ fn an_implementation_of_a_trait_of_another_package_changes_only_the_elements_tha
 }
 
 #[test]
+fn a_result_keeps_only_the_stored_borrows_that_another_package_names() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            struct Item { mut value: i64; }
+            struct Pair { mut first: &Item; mut second: &Item; }
+
+            func first(pos pair: &Pair) -> &Item borrows(pair.first) { return pair.first; }
+
+            trait Choice { func choose(pos pair: &Pair) -> &Item borrows(pair.first); }
+        "#,
+    );
+
+    for (kept, is_valid) in [("first", true), ("second", false)] {
+        for body in [
+            format!("func kept(pos pair: &api.Pair) -> &api.Item borrows(pair.{kept}) {{ return api.first(pair); }}"),
+            format!(
+                "struct Chooser {{ count: i64; }}
+                impl Chooser(api.Choice) {{ func choose(pos pair: &api.Pair) -> &api.Item {{ return pair.{kept}; }} }}"
+            ),
+        ] {
+            let body = body.replace("api.", "example.package.api.");
+            let consumer = execution_consumer(&provider, &format!("module app; using example.package.api; {body}"));
+
+            let errors = consumer
+                .check_diagnostics()
+                .iter()
+                .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>();
+
+            let expected = (!is_valid).then_some(DiagnosticKind::CheckingUndeclaredResultBorrow);
+
+            assert_eq!(errors, Vec::from_iter(expected), "{body}");
+        }
+    }
+}
+
+#[test]
 fn a_caller_knows_which_elements_a_function_of_another_package_changes() {
     let provider = compilation(
         r#"

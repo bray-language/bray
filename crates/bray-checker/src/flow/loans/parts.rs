@@ -77,10 +77,15 @@ impl Parts {
     ) -> Self {
         let mut calls = HashMap::<_, Vec<_>>::new();
 
-        let stored = if rules.call_parts.is_empty() {
-            HashMap::new()
-        } else {
-            stored_borrows(unit)
+        let passed = PassedPlaces {
+            unit,
+            values,
+            borrows,
+            stored: if rules.call_parts.is_empty() {
+                HashMap::new()
+            } else {
+                stored_borrows(unit)
+            },
         };
 
         for (operation_id, parts) in rules.call_parts {
@@ -97,8 +102,7 @@ impl Parts {
                     .expect("only an operation that runs a callable has parts of inputs, and it gives every input");
 
                 // Without a place that names the part, the call gets the whole input.
-                let Some((kind, storage, mut projections, ty)) = lent_place(unit, values, borrows, &stored, argument)
-                else {
+                let Some((kind, storage, mut projections, ty)) = passed.lent_place(argument) else {
                     continue;
                 };
 
@@ -108,7 +112,7 @@ impl Parts {
 
                 // What the call only changes needs no borrow after it, so its indices can say where that is.
                 if part.written && !part.kept {
-                    let index = |bound: &ElementBound| index_of(unit, values, borrows, &stored, operation, bound);
+                    let index = |bound: &ElementBound| passed.index_of(operation, bound);
 
                     projections.extend(selected_projections(&part.path.selected, index));
                 }
@@ -162,27 +166,19 @@ impl Parts {
         let mut body = Vec::<BodyPart>::new();
 
         for part in rules.body_parts {
-            let (storage, input) = unit
-                .storages_with_ids()
-                .find(|(_, storage)| {
-                    matches!(
-                        *storage.kind(),
-                        MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == part.position
-                    )
-                })
-                .expect("lowering places only the parts of inputs that the body has storage for");
+            let (storage, input) = input_storage(unit, part.position);
 
-            let (kind, mut projections, ty) = match values.type_data(input.ty()) {
+            let (kind, mut projections, ty) = match values.type_data(input) {
                 TypeData::Borrow { kind, target } => (
                     *kind,
                     vec![MirProjection::new(
                         MirProjectionKind::Dereference,
-                        input.ty(),
+                        input,
                         *target,
                     )],
                     *target,
                 ),
-                _ => (BorrowKind::Mutable, Vec::new(), input.ty()),
+                _ => (BorrowKind::Mutable, Vec::new(), input),
             };
 
             projections.extend(part.path.way.iter().cloned());
@@ -564,7 +560,7 @@ impl Loans<'_> {
     /// Returns the steps from the place of a loan to what it borrows, when it is what the result of a call can keep.
     pub(in crate::flow) fn selected_by_call(&self, loan: LoanId) -> &[PlacedStep] {
         let LoanOrigin::Borrow(operation) = self.loan(loan).origin() else {
-            return &[];
+            return self.selected_in_taken(loan);
         };
 
         self.parts
@@ -628,7 +624,7 @@ pub(super) fn lies_within(place: &[MirProjection], around: &[MirProjection]) -> 
 
 /// Returns the projections that select the same as some steps, up to the first step that has no projection. `index` gives
 /// the projection to the element at an index, when an operand of the body has the value of the index.
-fn selected_projections(
+pub(super) fn selected_projections(
     steps: &[PlacedStep],
     index: impl Fn(&ElementBound) -> Option<MirProjectionKind>,
 ) -> impl Iterator<Item = MirProjection> {
@@ -639,45 +635,6 @@ fn selected_projections(
         PlacedStep::Range { .. } => None,
         PlacedStep::Part(projection) => Some(projection.clone()),
     })
-}
-
-/// Returns the projection to the element at an index that the declaration of a call names, when an operand of the body
-/// has the value of the index.
-fn index_of(
-    unit: &MirUnit,
-    values: &SemanticValueStore,
-    borrows: &HashMap<MirValueId, (BorrowKind, &MirPlace)>,
-    stored: &HashMap<MirStorageId, Option<MirValueId>>,
-    call: &MirOperationKind,
-    bound: &ElementBound,
-) -> Option<MirProjectionKind> {
-    let (position, way) = match bound {
-        ElementBound::Literal(index) => return u32::try_from(*index).ok().map(MirProjectionKind::ElementFromStart),
-        ElementBound::Input { position, way } => (*position, way),
-        ElementBound::Unnamed => return None,
-    };
-
-    let argument = call.callable_input(position)?;
-
-    if let Some((_, storage, mut projections, ty)) = lent_place(unit, values, borrows, stored, argument) {
-        projections.extend(way.iter().cloned());
-
-        let ty = projections.last().map_or(ty, MirProjection::result_type);
-
-        return Some(MirProjectionKind::Index(MirOperand::Copy(MirPlace::new(
-            storage,
-            projections,
-            ty,
-        ))));
-    }
-
-    let is_borrow = || {
-        let ty = unit.operand_type(argument).expect("an argument belongs to its body");
-
-        matches!(values.type_data(ty), TypeData::Borrow { .. })
-    };
-
-    (way.is_empty() && !is_borrow()).then(|| MirProjectionKind::Index(argument.clone()))
 }
 
 /// Returns the borrow value that lowering stores in each temporary that it stores exactly once, as a whole.
@@ -711,46 +668,114 @@ pub(super) fn stored_borrows(unit: &MirUnit) -> HashMap<MirStorageId, Option<Mir
     stored
 }
 
-/// Returns the place behind the borrow that an operand of a call is, as a storage and the projections into it, with the
-/// kind of the borrow and the type of the place, when the body can name it. For an operand that isn't a borrow, that is
-/// the place of the value.
-///
-/// A borrow that lowering makes to pass a reference on, and keeps in a temporary until the call, stands for the place it
-/// borrows. A part lies there, not behind the temporary.
-fn lent_place(
-    unit: &MirUnit,
-    values: &SemanticValueStore,
-    borrows: &HashMap<MirValueId, (BorrowKind, &MirPlace)>,
-    stored: &HashMap<MirStorageId, Option<MirValueId>>,
-    operand: &MirOperand,
-) -> Option<(BorrowKind, MirStorageId, Vec<MirProjection>, bray_symbols::TypeId)> {
-    let borrowed = |value| {
-        borrows.get(value).map(|(kind, place): &(BorrowKind, &MirPlace)| {
-            (*kind, place.storage(), place.projections().to_vec(), place.ty())
+/// Returns the storage of the body's input at a position, with its type.
+pub(super) fn input_storage(unit: &MirUnit, position: u32) -> (MirStorageId, TypeId) {
+    unit.storages_with_ids()
+        .find(|(_, storage)| {
+            matches!(
+                *storage.kind(),
+                MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == position
+            )
         })
-    };
+        .map(|(id, storage)| (id, storage.ty()))
+        .expect("lowering places only the parts of inputs that the body has storage for")
+}
 
-    match operand {
-        MirOperand::Value(value) => borrowed(value),
-        MirOperand::Copy(place) | MirOperand::Move(place)
-            if place.projections().is_empty()
-                && matches!(values.type_data(place.ty()), TypeData::Borrow { .. })
-                && unit
-                    .storage(place.storage())
-                    .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary) =>
-        {
-            stored.get(&place.storage()).copied().flatten().as_ref().and_then(borrowed)
+/// Finds the places of the body that calls get through their inputs.
+pub(super) struct PassedPlaces<'body> {
+    unit: &'body MirUnit,
+    values: &'body SemanticValueStore,
+    /// The place and the kind of each borrow operation's result.
+    borrows: &'body HashMap<MirValueId, (BorrowKind, &'body MirPlace)>,
+    /// The borrows that lowering keeps in temporaries.
+    stored: HashMap<MirStorageId, Option<MirValueId>>,
+}
+
+impl<'body> PassedPlaces<'body> {
+    pub(super) fn new(
+        unit: &'body MirUnit,
+        values: &'body SemanticValueStore,
+        borrows: &'body HashMap<MirValueId, (BorrowKind, &'body MirPlace)>,
+    ) -> Self {
+        Self {
+            unit,
+            values,
+            borrows,
+            stored: stored_borrows(unit),
         }
-        MirOperand::Copy(place) | MirOperand::Move(place) => match values.type_data(place.ty()) {
-            TypeData::Borrow { kind, target } => {
-                let mut projections = place.projections().to_vec();
+    }
 
-                projections.push(MirProjection::new(MirProjectionKind::Dereference, place.ty(), *target));
+    /// Returns the projection to the element at an index that the declaration of a call names, when an operand of the body
+    /// has the value of the index.
+    pub(super) fn index_of(&self, call: &MirOperationKind, bound: &ElementBound) -> Option<MirProjectionKind> {
+        let (position, way) = match bound {
+            ElementBound::Literal(index) => return u32::try_from(*index).ok().map(MirProjectionKind::ElementFromStart),
+            ElementBound::Input { position, way } => (*position, way),
+            ElementBound::Unnamed => return None,
+        };
 
-                Some((*kind, place.storage(), projections, *target))
+        let argument = call.callable_input(position)?;
+
+        if let Some((_, storage, mut projections, ty)) = self.lent_place(argument) {
+            projections.extend(way.iter().cloned());
+
+            let ty = projections.last().map_or(ty, MirProjection::result_type);
+
+            return Some(MirProjectionKind::Index(MirOperand::Copy(MirPlace::new(
+                storage,
+                projections,
+                ty,
+            ))));
+        }
+
+        let is_borrow = || {
+            let ty = self.unit.operand_type(argument).expect("an argument belongs to its body");
+
+            matches!(self.values.type_data(ty), TypeData::Borrow { .. })
+        };
+
+        (way.is_empty() && !is_borrow()).then(|| MirProjectionKind::Index(argument.clone()))
+    }
+
+    /// Returns the place behind the borrow that an operand of a call is, as a storage and the projections into it, with the
+    /// kind of the borrow and the type of the place, when the body can name it. For an operand that isn't a borrow, that is
+    /// the place of the value.
+    ///
+    /// A borrow that lowering makes to pass a reference on, and keeps in a temporary until the call, stands for the place it
+    /// borrows. A part lies there, not behind the temporary.
+    pub(super) fn lent_place(
+        &self,
+        operand: &MirOperand,
+    ) -> Option<(BorrowKind, MirStorageId, Vec<MirProjection>, TypeId)> {
+        let borrowed = |value| {
+            self.borrows.get(value).map(|(kind, place): &(BorrowKind, &MirPlace)| {
+                (*kind, place.storage(), place.projections().to_vec(), place.ty())
+            })
+        };
+
+        match operand {
+            MirOperand::Value(value) => borrowed(value),
+            MirOperand::Copy(place) | MirOperand::Move(place)
+                if place.projections().is_empty()
+                    && matches!(self.values.type_data(place.ty()), TypeData::Borrow { .. })
+                    && self
+                        .unit
+                        .storage(place.storage())
+                        .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary) =>
+            {
+                self.stored.get(&place.storage()).copied().flatten().as_ref().and_then(borrowed)
             }
-            _ => Some((BorrowKind::Mutable, place.storage(), place.projections().to_vec(), place.ty())),
-        },
-        _ => None,
+            MirOperand::Copy(place) | MirOperand::Move(place) => match self.values.type_data(place.ty()) {
+                TypeData::Borrow { kind, target } => {
+                    let mut projections = place.projections().to_vec();
+
+                    projections.push(MirProjection::new(MirProjectionKind::Dereference, place.ty(), *target));
+
+                    Some((*kind, place.storage(), projections, *target))
+                }
+                _ => Some((BorrowKind::Mutable, place.storage(), place.projections().to_vec(), place.ty())),
+            },
+            _ => None,
+        }
     }
 }

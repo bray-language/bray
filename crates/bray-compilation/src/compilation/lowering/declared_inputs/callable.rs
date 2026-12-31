@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
+use bray_checker::flow::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, StoredPart, WriteSet};
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_source::{SourceSpan, TextRange};
@@ -280,6 +280,11 @@ impl Compilation {
         // With a clause, the result depends only on what its entries name. Every entry names what lies in an input, and
         // only an entry that borrows can keep the borrow that the call is lent. A borrow through a shared borrow stored in
         // an input names that stored borrow, which was already inside the input.
+        let stored_parts = kept_paths
+            .as_deref()
+            .map(|paths| stored_parts(paths, first))
+            .unwrap_or_default();
+
         let (kept_paths, names_stored, named_inputs, behind_pointers) = match kept_paths {
             Some(paths) => {
                 let named_inputs = paths
@@ -462,6 +467,7 @@ impl Compilation {
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
+            stored_parts,
             outside,
             writes,
             required: declared_isolations(contract.clauses.required(), own.clauses.required(), first),
@@ -649,6 +655,28 @@ pub(super) fn named_paths(
     };
 
     Some(named.iter().filter(allowed).cloned().collect())
+}
+
+/// Returns the parts of inputs that the entries of a `borrows(...)` clause name, for the inputs that no entry names as a
+/// whole. `first` is the position of the first parameter.
+fn stored_parts(paths: &[AccessPath], first: u32) -> Box<[StoredPart<Arc<[AccessPathStep]>>]> {
+    let is_named_whole = |path: &AccessPath| {
+        paths
+            .iter()
+            .any(|other| other.root() == path.root() && other.steps().is_empty())
+    };
+
+    paths
+        .iter()
+        .filter(|path| !is_named_whole(path))
+        .filter_map(|path| {
+            Some(StoredPart {
+                position: input_position(*path.root(), first)?,
+                path: path.steps().into(),
+                borrow: path.borrow(),
+            })
+        })
+        .collect()
 }
 
 /// Returns the write set that the `writes(...)` clauses of a callable name, where the position of its first parameter is

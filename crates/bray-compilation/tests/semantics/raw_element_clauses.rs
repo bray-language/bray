@@ -507,4 +507,19 @@ fn a_result_borrows_only_the_raw_elements_that_an_entry_names() {
             ),
         ],
     );
+
+    let cases = [
+        ("shelf.own.address", "return trusted &mut shelf.own.address[0];", true),
+        ("shelf.own.address", "return trusted &mut shelf.own.address[1];", false),
+        ("shelf.other.address", "return trusted &mut shelf.other.address[0];", false),
+    ];
+
+    for inputs in ["pos shelf: &mut Shelf", "pos shelf: Shelf"] {
+        assert_cases(
+            "struct Shelf { own: &mut Window; other: &mut Window; }\n",
+            " -> &mut Item",
+            DiagnosticKind::CheckingUndeclaredResultBorrow,
+            &cases.map(|(at, body, keeps)| case(inputs, at, "borrows(&mut shelf.own.address[0])", body, keeps)),
+        );
+    }
 }

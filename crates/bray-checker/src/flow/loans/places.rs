@@ -20,6 +20,7 @@ use super::raw::raw_borrows;
 use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 use super::statics::{CallStatic, add_call_statics, add_outside};
+use super::stored::{KeptPart, TakenBorrows, kept_by_calls};
 use super::uses::ending_borrows;
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
@@ -40,9 +41,9 @@ pub struct Loans<'body> {
     pub(super) loans: Box<[Loan]>,
     /// The loans that the body can't name, because they were inside its inputs or inside a static.
     pub(super) came_in: DenseSet<LoanId>,
-    /// The borrows of pointers that borrows of raw places hold, with the operation that borrows each raw place. A borrow of a raw place depends on the root of its
-    /// pointer, and the trusted declaration that returns or stores it vouches that its target lives as long as the
-    /// declaration says.
+    /// The borrows of pointers that borrows of raw places hold, with the operation that borrows each raw place. A borrow
+    /// of a raw place depends on the root of its pointer, and the trusted declaration that returns or stores it vouches
+    /// that its target lives as long as the declaration says.
     pub(super) raw_borrows: HashMap<LoanId, MirOperationId>,
     /// The borrows that go only into the calls that end what they borrow. Nothing can keep a raw pointer from such a
     /// borrow of an element, because the element is gone after the call.
@@ -59,6 +60,13 @@ pub struct Loans<'body> {
     /// The loans that the body makes of places in inputs that lie where they lay when the body started, when those loans
     /// stand for what they were made from.
     pub(super) follows_borrows: Option<DenseSet<LoanId>>,
+    /// The parts of inputs whose stored borrows the body's result can keep, for the inputs where it can't keep all.
+    pub(super) kept_stored: Box<[KeptPart]>,
+    /// The places whose borrows the results of calls can keep, by the call and the position of its input, when the
+    /// declaration of the call names only parts of the input.
+    pub(super) kept_by_calls: HashMap<(MirOperationId, u32), Vec<MirPlace>>,
+    /// The borrows that the body takes from those inputs, in an analysis that tells which of them a result holds.
+    pub(super) taken: Option<TakenBorrows>,
     /// The inputs whose own storage gets another reference in the body, so that a place in it says nothing about the parts
     /// of what the caller gave.
     pub(super) reassigned: Box<[MirStorageId]>,
@@ -302,6 +310,9 @@ impl<'body> Loans<'body> {
             parts_lead_on: PartsLeadOn::BehindReferences,
             unnamed: Box::default(),
             follows_borrows: None,
+            kept_stored: KeptPart::all(unit, values, &rules),
+            kept_by_calls: kept_by_calls(unit, values, &rules, &borrows),
+            taken: None,
             reassigned: Box::default(),
             call_statics,
             inputs: inputs.into_boxed_slice(),

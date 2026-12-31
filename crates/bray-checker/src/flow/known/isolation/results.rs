@@ -6,7 +6,7 @@ use crate::ExecutionCondition;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::KnownFacts;
 use crate::flow::known::find::BodyPremises;
-use crate::flow::loans::{LoanId, LoanOrigin, Loans};
+use crate::flow::loans::{LoanId, Loans};
 use crate::flow::writes::Inclusion;
 
 impl BodyPremises<'_> {
@@ -36,15 +36,14 @@ impl BodyPremises<'_> {
                 None | Some(Inclusion::Everything) => false,
                 Some(Inclusion::Nothing) => true,
                 Some(Inclusion::SomeElements) => {
-                    let LoanOrigin::Borrow(borrow) = loans.loan(*loan).origin() else {
-                        panic!("only a borrow of the body says which elements it has, not {loan:?}");
+                    let is_kept = |operation: &_| {
+                        let at = BodyLocation::Operation(*operation);
+                        let mut facts = self.at(known, at);
+
+                        isolations.borrows_kept_elements(loans, *loan, at, &mut |goal| self.prove(&mut facts, goal))
                     };
 
-                    let at = BodyLocation::Operation(borrow);
-
-                    let mut facts = self.at(known, at);
-
-                    !isolations.borrows_kept_elements(loans, *loan, at, &mut |goal| self.prove(&mut facts, goal))
+                    !loans.taken_by(*loan).is_some_and(|operations| operations.iter().all(is_kept))
                 }
             })
             .collect::<Vec<_>>();
@@ -80,7 +79,7 @@ impl Isolations<'_, '_> {
 
         place.extend(&way);
 
-        self.lies_in_any(&place, loans.kept_elements(place.storage, borrowed.kind()), proves)
+        self.lies_in_any(&place, loans.kept_elements_of(loan), proves)
     }
 
     /// Whether what the body borrows through a raw pointer lies in the elements that its declaration lets a result keep.
@@ -93,8 +92,9 @@ impl Isolations<'_, '_> {
         pointer: &MirOperand,
         proves: &mut dyn FnMut(&ExecutionCondition) -> bool,
     ) -> bool {
-        self.raw_place(at, pointer, &[], proves)
-            .is_none_or(|place| self.lies_in_any(&place, loans.kept_elements(place.storage, kind), proves))
+        self.raw_place(at, pointer, &[], proves).is_none_or(|place| {
+            self.lies_in_any(&place, loans.kept_elements(place.storage, kind, place.depth()), proves)
+        })
     }
 
     /// Whether a result that is a borrow leads to the elements that the body's declaration lets it keep.
@@ -110,6 +110,8 @@ impl Isolations<'_, '_> {
         };
 
         self.named_storage(result, &self.target_name(location, result))
-            .is_some_and(|place| self.lies_in_any(&place, self.loans().kept_elements(place.storage, kind), proves))
+            .is_some_and(|place| {
+                self.lies_in_any(&place, self.loans().kept_elements(place.storage, kind, place.depth()), proves)
+            })
     }
 }
