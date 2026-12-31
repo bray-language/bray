@@ -174,7 +174,7 @@ impl SourceUnitSyntax {
 
         let node = builder.node.build(SyntaxKind::SourceUnit);
 
-        source.publish_layout(|| crate::layout::source_layout(&node));
+        source.publish_layout(|previous| crate::layout::source_layout(&node, previous));
 
         Self::from_green(source, node, TextSize::ZERO)
     }

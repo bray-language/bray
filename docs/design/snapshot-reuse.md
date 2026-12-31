@@ -36,16 +36,20 @@ and not by review.
 
 ## Positions
 
-A stable position names a region of a source and an offset in that region. Regions alternate between parts of the
-surface and bodies in source order. The offset counts the tokens and the token text before the position and skips trivia.
+A stable position names a region of a source and an offset in that region. Each declaration of a module or a type has
+regions of its own: its body, and the parts of its surface around its body and around the declarations in it. The offset
+counts the tokens and the token text before the position and skips trivia.
 
-A stable position is a pure function of the source text. It does not depend on earlier snapshots, so a fresh load and an
-updated snapshot agree on every anchor. Stable positions have the same order as text positions, so containment and source
-order remain direct comparisons.
+Regions have numbers in source order, with gaps between them. A new declaration takes numbers from the gap at its place.
+A declaration is found again by its container, its kind and its name, and keeps its numbers. So an edit of one
+declaration leaves every position in the others equal. When a gap is full, only regions near it get new numbers, and an
+edit counts these as changed.
 
-Syntax anchors, bound units, local scopes and semantic diagnostics hold stable positions only. An edit in one body leaves
-every anchor outside that body equal. The end of a body has its own position, so an anchor that contains a whole
-body also stays equal.
+Stable positions have the same order as text positions, so containment and source order remain direct comparisons. A
+fresh load and an updated snapshot agree on that order, but not on the numbers. No result shows a number.
+
+Syntax anchors, bound units, local scopes and semantic diagnostics hold stable positions only. The end of a region has
+its own position, so an anchor that contains a whole body or a whole declaration also stays equal.
 
 Each source snapshot owns the table that maps stable positions to text. Rendering, language tooling, debug information
 and syntax lookup are the consumers of that table. The two kinds of position have different types, so a consumer cannot
