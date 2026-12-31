@@ -258,6 +258,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         syntax: bray_syntax::SyntaxNodeView<'_>,
         ty: TypeExpressionTemplate,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
+        if !self.binds_contracts {
+            return Ok(ty);
+        }
+
         let mut has_contracts = false;
 
         bray_syntax::walk_direct_child_nodes(&syntax, |child| {

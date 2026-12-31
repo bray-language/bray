@@ -146,6 +146,7 @@ pub struct TypeExpressionBinder<'binding_context, Upstream = std::convert::Infal
     pub(super) self_type: Option<SelfTypeContext>,
     pub(super) refined_application: Option<TraitApplicationId>,
     pub(super) cancellation: &'binding_context dyn Cancellation,
+    pub(super) binds_contracts: bool,
     pub(super) diagnostics: DiagnosticBag,
 }
 
@@ -174,8 +175,18 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
             self_type: scope.self_type,
             refined_application: scope.refined_application,
             cancellation,
+            binds_contracts: true,
             diagnostics: DiagnosticBag::new(),
         }
+    }
+
+    /// Leaves the contracts of callable types out. Such a contract can use a declaration that needs only the shape of
+    /// the type.
+    #[must_use]
+    pub const fn without_contracts(mut self) -> Self {
+        self.binds_contracts = false;
+
+        self
     }
 
     /// Binds one type expression without checking embedded constant expressions.
@@ -235,6 +246,19 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         self.check_cancellation()?;
 
         Ok(DiagnosticResult::new(application, self.diagnostics))
+    }
+
+    /// Binds which trait an application names without its arguments, or returns no trait when the application isn't
+    /// valid.
+    pub fn bind_trait_of_application(
+        mut self,
+        syntax: &TraitApplicationSyntax,
+    ) -> BindingQueryResult<DiagnosticResult<Option<TraitSymbolId>>, Upstream> {
+        self.check_cancellation()?;
+
+        let definition = self.bind_applied_trait(syntax)?;
+
+        Ok(DiagnosticResult::new(definition, self.diagnostics))
     }
 
     /// Binds the name of a trait where the trait stands without arguments.
