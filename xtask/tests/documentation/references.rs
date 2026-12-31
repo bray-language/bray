@@ -7,7 +7,7 @@ use crate::repository::{read, tracked_files};
 const REFERENCES: &str = ".agents/skills/use-bray-language/references";
 
 /// Installed copies of the skill live outside this repository, so specification links name the published pages.
-const SPECIFICATION_URL: &str = "https://github.com/lejmer/bray/blob/develop/docs/language/";
+const SPECIFICATION_URL: &str = "https://github.com/bray-language/bray/blob/develop/docs/language/";
 
 #[test]
 fn reference_examples_parse_and_are_formatted() {
@@ -154,7 +154,7 @@ fn source_unit(code: &str) -> String {
 fn specification_link_problem(reference: &str, target: &str) -> Option<String> {
     if is_external(target) {
         let names_specification =
-            target.starts_with("https://github.com/lejmer/bray/") && target.contains("/docs/language/");
+            target.starts_with("https://github.com/bray-language/bray/") && target.contains("/docs/language/");
 
         return (names_specification && !target.starts_with(SPECIFICATION_URL))
             .then(|| format!("link the specification through `{SPECIFICATION_URL}`, not `{target}`"));
@@ -176,14 +176,14 @@ mod rules {
         let problem = |target: &str| specification_link_problem(REFERENCE, target);
 
         assert_eq!(
-            problem("https://github.com/lejmer/bray/blob/develop/docs/language/types.md#forms"),
+            problem("https://github.com/bray-language/bray/blob/develop/docs/language/types.md#forms"),
             None
         );
 
         assert_eq!(problem("patterns.md"), None);
         assert_eq!(problem("https://example.com/docs/language/types.md"), None);
         assert!(problem("../../../../docs/language/types.md").is_some());
-        assert!(problem("https://github.com/lejmer/bray/blob/main/docs/language/types.md").is_some());
+        assert!(problem("https://github.com/bray-language/bray/blob/main/docs/language/types.md").is_some());
     }
 
     #[test]

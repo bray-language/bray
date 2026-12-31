@@ -11,7 +11,7 @@ Verify Bray's language surface before choosing syntax, APIs, or implementation p
 
 ## Work from authoritative sources
 
-Consult the [specification concepts](https://github.com/lejmer/bray/blob/develop/docs/language/concepts.md) only when terminology is unfamiliar. It defines shared terms, not features.
+Consult the [specification concepts](https://github.com/bray-language/bray/blob/develop/docs/language/concepts.md) only when terminology is unfamiliar. It defines shared terms, not features.
 
 1. Identify the relevant domains and read only their routed references.
 2. Follow specification links when a summary or example is insufficient.

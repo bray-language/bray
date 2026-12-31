@@ -1,9 +1,9 @@
 # Patterns
 
-The [refutable binding contrast](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/refutability.md#refutable-binding-example)
+The [refutable binding contrast](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/refutability.md#refutable-binding-example)
 shows a literal pattern rejected in a local `let` but accepted in `if let`, which defines a failed-match path.
 
-**Specification:** [Patterns](https://github.com/lejmer/bray/blob/develop/docs/language/patterns.md)
+**Specification:** [Patterns](https://github.com/bray-language/bray/blob/develop/docs/language/patterns.md)
 
 ## Contents
 
@@ -36,7 +36,7 @@ func structural_tests()
 }
 ```
 
-[`matches`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/pattern-test-expressions.md) observes its subject once and returns `bool`. It accepts every existing non-binding pattern family, requires no exhaustiveness, and never requires or invokes `Equatable`. Unqualified union variants resolve from the subject type. Any binding, including field shorthand or an alternative's binding, is rejected. Use `_` or a conditional `let` instead.
+[`matches`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/pattern-test-expressions.md) observes its subject once and returns `bool`. It accepts every existing non-binding pattern family, requires no exhaustiveness, and never requires or invokes `Equatable`. Unqualified union variants resolve from the subject type. Any binding, including field shorthand or an alternative's binding, is rejected. Use `_` or a conditional `let` instead.
 
 Conditional `let` evaluates its initializer once per attempted match, uses the existing observing match mode, and exposes bindings to later `&&` operands and the successful body. Conditions short-circuit from left to right. Failure selects the false or natural-exhaustion path. `while let` failure runs `else` when present, while `break` bypasses it. Binding operands cannot appear under `||` or negation. Successful alternatives grant only shared refinements, and failures grant only facts justified by every way to fail. Field facts remain attached to the matched field.
 
@@ -136,9 +136,9 @@ func status_pattern(pos status: Status)
 }
 ```
 
-[Pattern resolution](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/pattern-resolution.md) first treats a bare name as an in-scope constant or union variant that is valid as a pattern. It introduces a new binding only when no such declaration resolves. The `_` pattern always discards without binding.
+[Pattern resolution](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/pattern-resolution.md) first treats a bare name as an in-scope constant or union variant that is valid as a pattern. It introduces a new binding only when no such declaration resolves. The `_` pattern always discards without binding.
 
-Use [`_ = expression;`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/local-binding-declarations-inside-block-expressions.md) for an intentional discard declaration. It preserves the ownership, lifetime, and cleanup behavior of the discard pattern. Use `let _: Type = expression;` when an explicit subject type is needed.
+Use [`_ = expression;`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/local-binding-declarations-inside-block-expressions.md) for an intentional discard declaration. It preserves the ownership, lifetime, and cleanup behavior of the discard pattern. Use `let _: Type = expression;` when an explicit subject type is needed.
 
 ### Products and union variants
 
@@ -275,7 +275,7 @@ func context_patterns(
 }
 ```
 
-[Local declarations, `with`, `for`, and generator binders](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/refutability.md) require irrefutable patterns. A `match` accepts refutable patterns. The enclosing construct selects the observe, shared-borrow, mutable-borrow, copy, or consume [operation mode](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/pattern-operation-modes.md), not punctuation inside the pattern.
+[Local declarations, `with`, `for`, and generator binders](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/refutability.md) require irrefutable patterns. A `match` accepts refutable patterns. The enclosing construct selects the observe, shared-borrow, mutable-borrow, copy, or consume [operation mode](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/pattern-operation-modes.md), not punctuation inside the pattern.
 
 ```bray
 // Rejected: a ? pattern is always refutable, and let requires an irrefutable pattern.
@@ -313,16 +313,16 @@ Structural matching runs before a guard. A guard may only observe its pattern bi
 
 | Intent                          | Pattern form                                                                                                                                   | Decisive rule                                                                                                         |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
-| Ignore one value                | [`_`](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/core-pattern-forms.md)                                                | Discard matches anything and introduces no name.                                                                      |
-| Bind the whole matched value    | [`name` or `mut name`](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/binding-patterns.md)                                 | A bare name binds only after pattern-capable declarations fail to resolve. A `mut` applies to an owned binding.       |
-| Match a known value             | [Literal, constant, or path pattern](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/literal-patterns.md)                   | Matching uses structural value identity and never calls user-defined equality.                                        |
-| Inspect a product               | [`Type { ... }` or expected-type `{ ... }`](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/product-patterns.md)            | List every field or use `..`. Field order is irrelevant and shorthand binds the same spelling.                        |
-| Inspect a union value           | [Qualified, unqualified, or leading-dot variant](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/union-variant-patterns.md) | The subject type must resolve the variant, and payload entries follow the declared positional/named field modes.      |
-| Split tuples or arrays          | [Tuple or array pattern](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/tuple-and-array-patterns.md)                       | Tuple arity is exact. An array `..` accepts an unbound middle remainder.                                              |
-| Distinguish nullable states     | [`none` or `?pattern`](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/nullable-patterns.md)                                | `?pattern` matches the present value and recursively checks its payload.                                              |
-| Destructure owned boxed storage | [`box(pattern)`](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/box-patterns.md)                                           | The nested pattern applies to the box contents under the context's operation mode.                                    |
-| Share one arm across shapes     | [An alternative pattern with two branches](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/alternative-patterns.md)         | All alternatives must establish the same binding environment.                                                         |
-| Add an observed condition       | [`case pattern when condition`](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/guards.md)                                  | Guards exist only on match arms, run after structural success, and count toward exhaustiveness only when proven true. |
-| Move selected components        | A pattern in a [consuming context](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/partial-moves-through-patterns.md)       | Partial moves require ownership and preserve destruction obligations for components that remain initialized.          |
+| Ignore one value                | [`_`](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/core-pattern-forms.md)                                                | Discard matches anything and introduces no name.                                                                      |
+| Bind the whole matched value    | [`name` or `mut name`](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/binding-patterns.md)                                 | A bare name binds only after pattern-capable declarations fail to resolve. A `mut` applies to an owned binding.       |
+| Match a known value             | [Literal, constant, or path pattern](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/literal-patterns.md)                   | Matching uses structural value identity and never calls user-defined equality.                                        |
+| Inspect a product               | [`Type { ... }` or expected-type `{ ... }`](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/product-patterns.md)            | List every field or use `..`. Field order is irrelevant and shorthand binds the same spelling.                        |
+| Inspect a union value           | [Qualified, unqualified, or leading-dot variant](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/union-variant-patterns.md) | The subject type must resolve the variant, and payload entries follow the declared positional/named field modes.      |
+| Split tuples or arrays          | [Tuple or array pattern](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/tuple-and-array-patterns.md)                       | Tuple arity is exact. An array `..` accepts an unbound middle remainder.                                              |
+| Distinguish nullable states     | [`none` or `?pattern`](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/nullable-patterns.md)                                | `?pattern` matches the present value and recursively checks its payload.                                              |
+| Destructure owned boxed storage | [`box(pattern)`](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/box-patterns.md)                                           | The nested pattern applies to the box contents under the context's operation mode.                                    |
+| Share one arm across shapes     | [An alternative pattern with two branches](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/alternative-patterns.md)         | All alternatives must establish the same binding environment.                                                         |
+| Add an observed condition       | [`case pattern when condition`](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/guards.md)                                  | Guards exist only on match arms, run after structural success, and count toward exhaustiveness only when proven true. |
+| Move selected components        | A pattern in a [consuming context](https://github.com/bray-language/bray/blob/develop/docs/language/patterns/partial-moves-through-patterns.md)       | Partial moves require ownership and preserve destruction obligations for components that remain initialized.          |
 
 **Remember:** Patterns are structural and effect-free, contexts determine refutability and access mode, and a name changes only when its pattern says `mut name`. In an observing context, that change reaches the matched part of the subject. Successful matches refine variants, literals, initialization state, shape, nullability, and box contents.

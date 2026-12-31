@@ -1,6 +1,6 @@
 # Built-In Declarations
 
-**Specification:** [Built-in declarations and standard-library recognition](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library.md)
+**Specification:** [Built-in declarations and standard-library recognition](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library.md)
 
 ## Contents
 
@@ -59,9 +59,9 @@ func redraw_window()
 
 The ambient surface includes scalar and structural type forms, `string`, integer ranges, raw pointers, result and conversion types, async and run-boundary types, execution predicates, built-in traits, special values, and the `target` property path. Each entity still follows its owning type, expression, contract, memory, or target rules.
 
-Use the closed [conformance catalog](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/conformance-catalog.md) when exact membership is needed.
+Use the closed [conformance catalog](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/conformance-catalog.md) when exact membership is needed.
 
-See [built-in declarations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-declarations.md) and the [built-in surface](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-surface.md).
+See [built-in declarations](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-declarations.md) and the [built-in surface](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-surface.md).
 
 ## Built-in behavior
 
@@ -73,7 +73,7 @@ Calls use normal argument, generic, ownership, effect, trust, contract, overload
 
 The inherent `Future<T>.start()`, `Task<T>.join()`, and `Task<T>.cancel()` members and selected declarations under built-in core paths are examples. Source code uses their exposed contracts exactly like other visible declarations and never names their implementation bodies.
 
-See [built-in behavior](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-behavior.md).
+See [built-in behavior](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-behavior.md).
 
 ## Protected representation
 
@@ -83,7 +83,7 @@ Protected representation keeps language-owned invariants out of source-visible s
 
 The pointer, future, and task operations in the first example use only public contracts. A source struct literal cannot construct those representations, field access cannot inspect them, and a same-shaped source type cannot substitute for them. Copying is available only when the type's owning language rule defines a copy contract.
 
-See [protected representation](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/protected-representation.md).
+See [protected representation](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/protected-representation.md).
 
 ## Built-in traits and operations
 
@@ -113,7 +113,7 @@ The `==` operator selects the exact built-in `Equatable<Ticket>` trait and its e
 
 A package dependency does not silently activate implementations of built-in traits. An implementation of another package participates only when a `using` declaration covers it. A `using` of a module covers all its implementations.
 
-See [built-in trait implementations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md) and the [trait conversion and operator contracts](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md).
+See [built-in trait implementations](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md) and the [trait conversion and operator contracts](https://github.com/bray-language/bray/blob/develop/docs/language/types/traits.md).
 
 ## Recognized standard-library declarations
 
@@ -141,7 +141,7 @@ Internal string and character primitives and internal `std.runtime` allocation, 
 
 A bodyless standard-library declaration shown in the specification describes the required surface. It is not special declaration syntax for a standard-library package.
 
-See [standard-library declarations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/standard-library-declarations.md), [standard-library recognition](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/standard-library-recognition.md), and [recognized standard-library operations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/recognized-standard-library-operations.md).
+See [standard-library declarations](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/standard-library-declarations.md), [standard-library recognition](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/standard-library-recognition.md), and [recognized standard-library operations](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/recognized-standard-library-operations.md).
 
 ## Target-conditional availability
 
@@ -174,7 +174,7 @@ A disabled module contribution is not used by that product, so it can pair a tar
 
 Public signatures, contracts, layouts, constants, implementations, overloads, and availability that depend on target properties record those dependencies in compiled interface metadata.
 
-See [target-conditional declarations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/target-conditional-declarations.md) and [target profiles and properties](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md).
+See [target-conditional declarations](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/target-conditional-declarations.md) and [target profiles and properties](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md).
 
 ## Choose the declaration category
 

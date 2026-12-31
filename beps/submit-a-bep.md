@@ -1,7 +1,7 @@
 # Submit a BEP
 
 To submit a Bray Enhancement Proposal, open a pull request in the
-[official Bray repository](https://github.com/lejmer/bray).
+[official Bray repository](https://github.com/bray-language/bray).
 [BEP 1](bep-0001.md) defines which changes require a proposal.
 
 1. For feedback before drafting, open a discussion in the repository's **BEPs** category.

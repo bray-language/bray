@@ -227,7 +227,7 @@ fn waiver() -> Waiver {
         owner: "owner".to_owned(),
         issue: "https://linear.app/bray-lang/issue/BRA-456".to_owned(),
         approved_by: "reviewer".to_owned(),
-        approval: "https://github.com/lejmer/bray/pull/1#issuecomment-1".to_owned(),
+        approval: "https://github.com/bray-language/bray/pull/1#issuecomment-1".to_owned(),
         approved_on: "2026-10-20".to_owned(),
         expires_on: "2026-11-01".to_owned(),
     }
@@ -295,7 +295,7 @@ fn expired_closed_missing_broadened_and_over_bound_waivers_fail() {
             "broad" => waiver.metric = "*".to_owned(),
             "bound" => waiver.maximum_value = 109,
             "approval" => waiver.approval.clear(),
-            "malformed-approval" => waiver.approval = "https://github.com/lejmer/bray/pull/invalid".to_owned(),
+            "malformed-approval" => waiver.approval = "https://github.com/bray-language/bray/pull/invalid".to_owned(),
             "too-long" => waiver.expires_on = "2026-12-31".to_owned(),
             _ => {}
         }
