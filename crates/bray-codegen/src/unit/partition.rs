@@ -173,6 +173,20 @@ impl<'a> PartitionGraph<'a> {
             || self.classes[target].visibility() == CodegenDefinitionVisibility::Unit
     }
 
+    /// Whether a product that links this one can use a definition without the definitions here that refer to it.
+    ///
+    /// Several libraries can have the same link-once definition, and a product takes any of them.
+    pub(super) fn serves_other_products(&self, definition: usize) -> bool {
+        let class = &self.classes[definition];
+
+        class.visibility() == CodegenDefinitionVisibility::Public
+            || class.linkage() == CodegenLinkage::LinkOnce && self.is_library()
+    }
+
+    fn is_library(&self) -> bool {
+        self.policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
+    }
+
     /// Whether a library publishes a definition in a unit of its own.
     ///
     /// Overridable definitions and optional native references can make bitcode summaries opaque. Their unit must not
@@ -180,7 +194,7 @@ impl<'a> PartitionGraph<'a> {
     pub(super) fn publishes_alone(&self, definition: usize) -> bool {
         let class = &self.classes[definition];
 
-        self.policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
+        self.is_library()
             && (class.native_selection_boundary()
                 || matches!(class.linkage(), CodegenLinkage::Weak | CodegenLinkage::Fallback)
                 || class.linkage() == CodegenLinkage::LinkOnce
@@ -227,7 +241,7 @@ impl<'a> PartitionGroup<'a> {
         // A library unit must not introduce another member's unrelated semantic
         // dependency closure. Independent leaves and callers with the same providers
         // can still share bounded publication work. Product batching has closed demand.
-        let dependencies = if graph.policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity() {
+        let dependencies = if graph.is_library() {
             let instances: Vec<_> = members.iter().map(|&member| &graph.instances[member]).collect();
             let owned = instances.iter().map(|instance| instance.key()).collect::<BTreeSet<_>>();
 
