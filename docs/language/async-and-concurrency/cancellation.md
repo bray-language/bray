@@ -30,7 +30,9 @@ A task, a thread and an executable root observe a request at `std.run.checkpoint
 doesn't let other tasks run. `std.task.yield_now()` lets other tasks run. Each run domain adds its own observation
 operations:
 
-- an async task observes before await suspension, after await resumption, and in cancellation-aware async operations.
+- an async task observes before its body starts, before await suspension, after await resumption, and in
+  cancellation-aware async operations. A task that is cancelled before its body starts never runs the body, but
+  its captured values still end.
 - a native thread observes in cancellation-aware blocking operations.
 - an async executable root uses the task observation rules on the main thread.
 - a synchronous executable root observes in cancellation-aware synchronous standard-library operations.
