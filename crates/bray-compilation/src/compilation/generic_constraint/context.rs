@@ -1,14 +1,19 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CheckedConstraintKind, GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
     GenericOwnerId, GenericTypeConstraintsQuery, SymbolQueryRequest, TraitSymbolId, TypeExpressionTemplate, TypeId,
 };
+use bray_syntax::{
+    ExpressionSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
+    walk_syntax_node,
+};
 
 use super::header::enclosing_header_type_constraints;
 use crate::compilation::SemanticQueryContext;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error, with_declaration_root};
 use crate::compilation::trait_refinement::refined_trait_application;
 use crate::fact::{CompilationFactKey, FactQueryError};
 
@@ -68,7 +73,9 @@ pub(in crate::compilation) fn lexical_type_equalities(
     );
 
     loop {
-        if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
+        if let Some(generic_owner) = GenericOwnerId::try_new(owner)
+            && !is_in_constrained_callable_type(context, key, generic_owner)?
+        {
             let template = context
                 .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
                 .map_err(binding_query_error)?;
@@ -118,6 +125,80 @@ pub(in crate::compilation) fn lexical_type_equalities(
     }
 
     Ok(DiagnosticResult::new(equalities, diagnostics))
+}
+
+/// Whether a unit is a part of a callable type that a constraint of `owner` names.
+///
+/// The contract of a callable type is a part of the type. The declaration's constraints exist only after the check of
+/// that contract, and so do the constants and the clauses in it.
+pub(in crate::compilation) fn is_in_constrained_callable_type(
+    context: &CompilationBindingContext<'_>,
+    key: &BoundUnitKey,
+    owner: GenericOwnerId,
+) -> Result<bool, FactQueryError> {
+    let source = key.source();
+
+    let is_part_of_type = key.callable_type_header().is_some()
+        || (key.kind() == BoundUnitKind::EmbeddedConstant && source.body_region().is_none());
+
+    if !is_part_of_type {
+        return Ok(false);
+    }
+
+    let contains = |node: &SyntaxNodeView<'_>| {
+        let anchor = SyntaxAnchor::from_node(node);
+
+        anchor.source_id() == source.source_id() && anchor.full_range().contains_range(source.full_range())
+    };
+
+    with_declaration_root(context, owner.symbol(), |root| {
+        let mut found = false;
+
+        walk_direct_child_nodes(&root, |clause| {
+            if clause.kind() != SyntaxKind::WithClause || !contains(&clause) {
+                return SyntaxWalkControl::SkipChildren;
+            }
+
+            walk_direct_child_nodes(&clause, |constraint| {
+                if contains(&constraint)
+                    && constraint
+                        .cast::<ExpressionSyntax>()
+                        .is_some_and(|constraint| constraint.has_type_constraint_form())
+                {
+                    walk_syntax_node(&constraint, |event| match event {
+                        SyntaxWalkEvent::EnterNode(node) if !contains(&node) => SyntaxWalkControl::SkipChildren,
+                        SyntaxWalkEvent::EnterNode(node) if is_callable_type(&node) => {
+                            found = true;
+
+                            SyntaxWalkControl::Stop
+                        }
+                        _ => SyntaxWalkControl::Continue,
+                    });
+                }
+
+                SyntaxWalkControl::SkipChildren
+            });
+
+            SyntaxWalkControl::Stop
+        });
+
+        Ok(found)
+    })
+    .map_err(binding_query_error)
+}
+
+fn is_callable_type(node: &SyntaxNodeView<'_>) -> bool {
+    let mut has_parameters = false;
+
+    if node.kind() == SyntaxKind::TypeExpression {
+        walk_direct_child_nodes(node, |child| {
+            has_parameters |= child.kind() == SyntaxKind::ParameterList;
+
+            SyntaxWalkControl::SkipChildren
+        });
+    }
+
+    has_parameters
 }
 
 /// Whether a trait is `Iterable` or a refinement of it.
@@ -178,6 +259,12 @@ pub(in crate::compilation) fn generic_constraint_scope(
     key: &BoundUnitKey,
     owner: GenericOwnerId,
 ) -> Result<DiagnosticResult<bray_checker::GenericConstraintScope>, FactQueryError> {
+    if is_in_constrained_callable_type(context, key, owner)? {
+        return Ok(DiagnosticResult::without_diagnostics(
+            bray_checker::GenericConstraintScope::Unavailable,
+        ));
+    }
+
     let template = context
         .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
         .map_err(binding_query_error)?;

@@ -29,6 +29,7 @@ mod broken_requirements;
 mod call_requirements;
 mod call_result_lowering;
 mod callable_constants;
+mod callable_type_contracts;
 mod callable_value_clauses;
 mod callbacks;
 mod caught_panics;
