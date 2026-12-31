@@ -261,7 +261,7 @@ impl Atomic<T>
     }
 
     /// Subtracts a value and returns the value that preceded the update.
-    func fetch_sub(pos value: T, order: ReadModifyWriteOrder) -> T
+    func fetch_subtract(pos value: T, order: ReadModifyWriteOrder) -> T
         with(integer<T>())
     {
         match order

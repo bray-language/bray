@@ -65,7 +65,7 @@ trusted func owned_paths_keep_a_terminated_native_view()
     assert_terminated(&joined);
 
     assert_path(&path(""), unix = "", windows = "");
-    std.testing.assert_equal(&std.format.to_string(&path("name λ")), &"name λ");
+    std.testing.assert_equal(&f"{path("name λ")}".to_string(), &"name λ");
     assert_path(&joined, unix = "alpha/beta/gamma", windows = "alpha\\beta\\gamma");
 }
 
@@ -140,5 +140,5 @@ trusted func paths_keep_parts_that_are_not_unicode()
     assert_terminated(&kept);
 
     assert(kept.to_string() matches none);
-    std.testing.assert_equal(&std.format.to_string(&kept), &expected);
+    std.testing.assert_equal(&f"{kept}".to_string(), &expected);
 }

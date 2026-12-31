@@ -209,13 +209,13 @@ struct ChildCommand
     }
 
     /// Adds an argument.
-    mut func argument(pos value: std.path.NativeText)
+    mut func add_argument(pos value: std.path.NativeText)
     {
         self.state.argument_values.push(value);
     }
 
     /// Replaces all variables of the command.
-    mut func environment_policy(policy: EnvironmentPolicy)
+    mut func set_environment_policy(policy: EnvironmentPolicy)
     {
         self.state.environment_values = match policy
         {
@@ -244,25 +244,25 @@ struct ChildCommand
     }
 
     /// Sets the directory in which the process starts.
-    mut func working_directory(pos path: std.path.Path) -> unit
+    mut func set_working_directory(pos path: std.path.Path) -> unit
     {
         self.state.working_directory = path;
     }
 
     /// Sets where the process reads its input.
-    mut func standard_input(policy: ChildStreamPolicy) -> unit
+    mut func set_standard_input(policy: ChildStreamPolicy) -> unit
     {
         self.state.input_policy = policy;
     }
 
     /// Sets where the process writes its output.
-    mut func standard_output(policy: ChildStreamPolicy) -> unit
+    mut func set_standard_output(policy: ChildStreamPolicy) -> unit
     {
         self.state.output_policy = policy;
     }
 
     /// Sets where the process writes its errors.
-    mut func standard_error(policy: ChildStreamPolicy) -> unit
+    mut func set_standard_error(policy: ChildStreamPolicy) -> unit
     {
         self.state.error_policy = policy;
     }

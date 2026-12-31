@@ -254,7 +254,7 @@ internal async func take_turns(pos stage: &std.sync.Mutex<u32>, pos changed: &st
 
 internal async func returned_permits_reach_every_waiting_thread()
 {
-    let permits: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 1);
+    let permits: std.sync.Semaphore = std.sync.Semaphore(places = 1);
     let first: Task<unit> = borrow_permit(&permits).start();
     let second: Task<unit> = borrow_permit(&permits).start();
     let third: Task<unit> = borrow_permit(&permits).start();
@@ -270,9 +270,10 @@ internal async func borrow_permit(pos permits: &std.sync.Semaphore)
 {
     for _ in 0..4
     {
-        permits.acquire();
-        assert(permits.available() == 0);
-        permits.release();
+        with _ = permits.acquire()
+        {
+            assert(permits.available() == 0);
+        }
     }
 }
 
