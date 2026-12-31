@@ -1,0 +1,64 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.activation.parking;
+
+using core.memory;
+using std.memory;
+using internal bray.runtime.bootstrap;
+
+// Moves the report of a frame that suspends into a record and returns the number of the record. A panic without a
+// record takes the one of the frame, until the frame continues. Only one report at a time can need it, because a body
+// doesn't run while an earlier failure waits, and the failures of a cleanup have records of their own.
+@abi(c)
+trusted internal func park(
+    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
+    pos slot: DataPointer<bray.runtime.bootstrap.PanicReportData>
+) -> usize
+    requires(
+        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
+        trusted bray.runtime.bootstrap.native_report_slot_callbacks(pointer = slot),
+        trusted core.memory.valid_write<bray.runtime.bootstrap.PanicReportData>(pointer = slot, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.PanicReportData>(pointer = slot),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.PanicReportData>(pointer = slot, count = 1),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.PanicReportData>(pointer = slot),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
+{
+    let mut cursor = trusted bray.runtime.bootstrap.activation.execution.select(pointer);
+    let header = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
+    let report = trusted bray.runtime.bootstrap.take_report(slot);
+    let records = trusted bray.runtime.bootstrap.activation.execution.store_report(header, report);
+
+    return records.head;
+}
+
+// Returns a report from its record to the frame. The frame gets its own record back, so that the next panic has one.
+@abi(c)
+trusted internal func unpark(
+    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
+    pos handle: usize,
+    pos slot: DataPointer<bray.runtime.bootstrap.PanicReportData>
+)
+    requires(
+        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
+        trusted core.memory.valid_write<bray.runtime.bootstrap.PanicReportData>(pointer = slot, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.PanicReportData>(pointer = slot),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
+    uses(raw_memory, unchecked_init)
+{
+    let mut cursor = trusted bray.runtime.bootstrap.activation.execution.select(pointer);
+    let header = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
+
+    let mut report = trusted bray.runtime.bootstrap.restore_report(
+        trusted bray.runtime.bootstrap.linked_records(handle)
+    );
+
+    if header.record == 0
+    {
+        header.record = std.memory.replace<usize>(&mut report.reserved, 0);
+    }
+
+    trusted std.memory.write<bray.runtime.bootstrap.PanicReportData>(slot, report);
+}

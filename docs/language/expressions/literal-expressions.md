@@ -91,10 +91,8 @@ Real literal typing is literal adaptation. It does not create implicit conversio
 values.
 
 ```bray
-using std.numeric;
-
 let x: r64 = 1.0;
-let y: r32 = std.numeric.round_to<r32>(x, rule = NearestEven);
+let y: r32 = x.round_to<r32>(rule = NearestEven);
 ```
 
 The literal `1.0` can adapt to `r64`. The already-typed value `x` uses an ordinary standard-library rounding operation

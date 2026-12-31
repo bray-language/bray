@@ -677,6 +677,7 @@ impl<'body> Loans<'body> {
                 MirStorageKind::Parameter(_)
                 | MirStorageKind::Local
                 | MirStorageKind::Temporary
+                | MirStorageKind::CleanupReport
                 | MirStorageKind::FrameCompletion
                 | MirStorageKind::Return
                 | MirStorageKind::InactiveFrame => false,

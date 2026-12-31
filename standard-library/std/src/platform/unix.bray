@@ -3,7 +3,6 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using internal std.os.unix;
 
 internal struct TemporaryDescriptor
@@ -382,7 +381,7 @@ trusted internal func read_file_start(pos path: DataPointer<u8>, pos destination
 
         if result >= 0
         {
-            let count: usize = std.numeric.truncate_to<usize>(result);
+            let count: usize = result.truncate_to<usize>();
 
             assert(count <= available, "native read exceeds its destination");
 
@@ -503,7 +502,7 @@ trusted internal func read_context_buffer(
         return (result, initialized);
     }
 
-    let count: usize = std.numeric.truncate_to<usize>(result);
+    let count: usize = result.truncate_to<usize>();
 
     assert(count <= available, "native read exceeds spare storage");
 
@@ -601,7 +600,7 @@ trusted internal func prepare_descriptor_read(
 
         if count >= 0
         {
-            return (internal success_status(), std.numeric.truncate_to<u64>(count));
+            return (internal success_status(), count.truncate_to<u64>());
         }
 
         let status: PlatformStatus = unix_error_status();
@@ -681,7 +680,7 @@ trusted internal func prepare_descriptor_write(
 
         if count >= 0
         {
-            return (internal success_status(), std.numeric.truncate_to<u64>(count));
+            return (internal success_status(), count.truncate_to<u64>());
         }
 
         let status: PlatformStatus = unix_error_status();
@@ -721,12 +720,12 @@ internal const func descriptor_request_length(pos length: u64) -> usize
 internal func checked_descriptor(pos handle: u64) -> Result<i32, PlatformStatus>
     executes(pure, total)
 {
-    const MAXIMUM: u64 = std.numeric.truncate_to<u64>(i32.MAX);
+    const MAXIMUM: u64 = i32.MAX.truncate_to<u64>();
 
     if handle > MAXIMUM
     {
         return Error(invalid_input_status());
     }
 
-    return Ok(std.numeric.truncate_to<i32>(handle));
+    return Ok(handle.truncate_to<i32>());
 }

@@ -90,6 +90,22 @@ impl Compilation {
             == Some(ImplementationHook::TypeParts)
     }
 
+    /// Whether `@parts(...)` can give a type the trait of an application.
+    pub(in crate::compilation) fn is_trait_from_parts(
+        &self,
+        subject: TypeId,
+        application: TraitApplicationId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let definition = values.trait_application_data(application).definition();
+
+        match self.parts_implementation(definition, cancellation)? {
+            Some(parts) => Ok(parts.requirement(values, subject)?.trait_application() == application),
+            None => Ok(false),
+        }
+    }
+
     /// Returns the implementation for the types that get a trait from their parts, if the trait can be had that way.
     pub(in crate::compilation) fn parts_implementation(
         &self,

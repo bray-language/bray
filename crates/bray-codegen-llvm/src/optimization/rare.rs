@@ -3,10 +3,11 @@
 use std::collections::HashSet;
 
 use bray_codegen::CodegenFailure;
+use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
 use inkwell::module::Module;
-use inkwell::values::{BasicMetadataValueEnum, FunctionValue, InstructionValue};
+use inkwell::values::{BasicMetadataValueEnum, CallSiteValue, FunctionValue, InstructionValue};
 
 use super::storage::{Uses, storages};
 use crate::machine::LlvmTargetMachine;
@@ -101,21 +102,30 @@ fn only_rare_calls<'context>(uses: &Uses<'context>, often: &HashSet<BasicBlock<'
             .all(|(call, ..)| !often.contains(&call.get_parent().expect("a call is in a block")))
 }
 
-/// Returns the blocks that a function reaches without a branch that it almost never takes.
-fn blocks_that_run_often(function: FunctionValue<'_>) -> HashSet<BasicBlock<'_>> {
-    let mut often = HashSet::new();
-    let mut pending = function.get_first_basic_block().into_iter().collect::<Vec<_>>();
+/// Returns the given blocks and those that control reaches from them without `avoided` and without a branch that it
+/// almost never takes.
+pub(super) fn reached_often<'context>(
+    mut pending: Vec<BasicBlock<'context>>,
+    avoided: &HashSet<BasicBlock<'context>>,
+) -> HashSet<BasicBlock<'context>> {
+    let mut reached = HashSet::new();
 
     while let Some(block) = pending.pop() {
-        if often.insert(block) {
+        if !avoided.contains(&block) && reached.insert(block) {
             pending.extend(likely_successors(block));
         }
     }
 
-    often
+    reached
 }
 
-fn likely_successors(block: BasicBlock<'_>) -> Vec<BasicBlock<'_>> {
+/// Returns the blocks that a function reaches without a branch that it almost never takes.
+fn blocks_that_run_often(function: FunctionValue<'_>) -> HashSet<BasicBlock<'_>> {
+    reached_often(function.get_first_basic_block().into_iter().collect(), &HashSet::new())
+}
+
+/// Returns the blocks that follow a block, without those that its branch almost never takes.
+pub(super) fn likely_successors(block: BasicBlock<'_>) -> Vec<BasicBlock<'_>> {
     let Some(terminator) = block.get_terminator() else {
         return Vec::new();
     };
@@ -127,17 +137,27 @@ fn likely_successors(block: BasicBlock<'_>) -> Vec<BasicBlock<'_>> {
 
     let weights = weights(terminator).filter(|weights| weights.len() == successors.len());
     let most = weights.iter().flatten().copied().max().unwrap_or_default();
+    let all_fail = successors.iter().copied().all(calls_cold);
 
     successors
         .into_iter()
         .enumerate()
-        .filter(|(index, _)| {
-            weights
-                .as_ref()
-                .is_none_or(|weights| weights[*index].saturating_mul(100) >= most)
+        .filter(|(index, successor)| match &weights {
+            Some(weights) => weights[*index].saturating_mul(100) >= most,
+            None => all_fail || !calls_cold(*successor),
         })
         .map(|(_, successor)| successor)
         .collect()
+}
+
+/// Whether a block calls a function that almost never runs, such as one that reports a failure.
+fn calls_cold(block: BasicBlock<'_>) -> bool {
+    let cold = Attribute::get_named_enum_kind_id("cold");
+
+    block
+        .get_instructions()
+        .filter_map(|instruction| CallSiteValue::try_from(instruction).ok()?.get_called_fn_value())
+        .any(|function| function.get_enum_attribute(AttributeLoc::Function, cold).is_some())
 }
 
 fn weights(terminator: InstructionValue<'_>) -> Option<Vec<u64>> {

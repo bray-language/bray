@@ -3,7 +3,6 @@ trusted module std.thread;
 
 using core.target;
 using core.memory;
-using std.numeric;
 using std.path;
 using internal std.platform;
 using std.memory;
@@ -282,7 +281,7 @@ trusted internal func prepare_thread_storage_load(
 
     trusted std.os.windows.set_last_error(0);
 
-    let stored: DataPointer<u8> = trusted std.os.windows.fls_get_value(std.numeric.truncate_to<u32>(key));
+    let stored: DataPointer<u8> = trusted std.os.windows.fls_get_value(key.truncate_to<u32>());
 
     if std.memory.is_null<u8>(stored) && trusted std.os.windows.get_last_error() != 0
     {
@@ -305,7 +304,7 @@ trusted internal func platform_thread_storage_store(
         return internal std.platform.invalid_input_status();
     }
 
-    if trusted std.os.windows.fls_set_value(std.numeric.truncate_to<u32>(key), value = value) == 0
+    if trusted std.os.windows.fls_set_value(key.truncate_to<u32>(), value = value) == 0
     {
         return internal std.platform.windows_error_status();
     }
@@ -322,7 +321,7 @@ trusted internal func platform_thread_storage_destroy(pos key: u64) -> std.platf
         return internal std.platform.invalid_input_status();
     }
 
-    if trusted std.os.windows.fls_free(std.numeric.truncate_to<u32>(key)) == 0
+    if trusted std.os.windows.fls_free(key.truncate_to<u32>()) == 0
     {
         return internal std.platform.windows_error_status();
     }
@@ -345,7 +344,7 @@ trusted internal func platform_available_processors() -> usize
 
     if status != 0 && allowed != 0
     {
-        return std.numeric.count_ones<usize>(allowed);
+        return allowed.count_ones();
     }
 
     // The mask of a process in several processor groups is empty.

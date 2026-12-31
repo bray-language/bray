@@ -1,7 +1,6 @@
 internal module bray.runtime.test_host.command;
 
 using std.bytes;
-using std.numeric;
 using internal bray.runtime.test_host.reader;
 
 /// The longest message in either direction.
@@ -53,7 +52,7 @@ internal func decode_command(pos payload: std.bytes.Buffer) -> Result<Command, b
     reader.digest(bytes);
     reader.digest(bytes);
 
-    let entry = std.numeric.truncate_to<u32>(reader.word(bytes));
+    let entry = reader.word(bytes).truncate_to<u32>();
     let mut timeout: u64? = none;
 
     if reader.present(bytes)
@@ -84,7 +83,7 @@ internal func decode_command(pos payload: std.bytes.Buffer) -> Result<Command, b
 
     if reader.present(bytes)
     {
-        let length = std.numeric.truncate_to<usize>(reader.word(bytes));
+        let length = reader.word(bytes).truncate_to<usize>();
 
         if length == 0
         {

@@ -234,12 +234,10 @@ Lossy numeric policies such as rounding, truncating, saturating, and wrapping ar
 They are not conversion expression modes.
 
 ```bray
-using std.numeric;
-
-let rounded: r32 = std.numeric.round_to<r32>(value, rule = NearestEven);
-let truncated: i32 = std.numeric.truncate_to<i32>(value);
-let saturated: u8 = std.numeric.saturate_to<u8>(value);
-let wrapped: u8 = std.numeric.wrap_to<u8>(count);
+let rounded = value.round_to<r32>(rule = NearestEven);
+let truncated = value.truncate_to<i32>();
+let saturated = value.saturate_to<u8>();
+let wrapped = count.wrap_to<u8>();
 ```
 
 The target type is always syntactically present.

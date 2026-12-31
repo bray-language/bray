@@ -1281,3 +1281,80 @@ fn a_constant_checks_a_requirement_on_a_parameter_of_the_enclosing_type() {
         );
     }
 }
+
+#[test]
+fn trait_members_of_another_package_return_self_in_constants() {
+    let provider = compilation(
+        r#"
+            module types;
+
+            trait Same
+                with(Self: Copyable)
+            {
+                const func same() -> Self { return self; }
+            }
+
+            impl EverySame = T(Same)
+                with(T: Copyable)
+            {
+            }
+        "#,
+    );
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        r#"
+            module app;
+
+            using example.package.types;
+
+            const same: u32 = (7 as u32).same();
+        "#,
+        [implementation_dependency(export(&provider))],
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+
+    let value = source_constant_value(&consumer, "same");
+
+    assert!(matches!(value.kind(), ConstantValueKind::Integer(integer) if integer.to_u64() == Some(7)));
+}
+
+#[test]
+fn a_constant_of_another_package_calls_a_method_of_a_calculated_value() {
+    let provider = compilation(
+        r#"
+            module types;
+
+            impl Distance = u32(Measured)
+            {
+            }
+
+            trait Measured
+                with(Self: Copyable)
+            {
+                const func same() -> Self { return self; }
+            }
+
+            const HALF: u32 = (LARGE >> 1).same();
+
+            const LARGE: u32 = 14;
+        "#,
+    );
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        r#"
+            module app;
+
+            using example.package.types;
+
+            const half: u32 = example.package.types.HALF;
+        "#,
+        [implementation_dependency(export(&provider))],
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+
+    let value = source_constant_value(&consumer, "half");
+
+    assert!(matches!(value.kind(), ConstantValueKind::Integer(integer) if integer.to_u64() == Some(7)));
+}

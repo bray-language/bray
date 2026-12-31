@@ -1,7 +1,5 @@
 trusted module std.format;
 
-using std.numeric;
-
 // One sign and the 64 binary digits of the widest native integer.
 internal const NATIVE_DIGIT_CAPACITY: usize = 65;
 
@@ -15,8 +13,8 @@ internal const func decimal_digit_pairs() -> bytes<200>
 
     for number in 0..count
     {
-        digits[number * 2] = b"0"[0] + std.numeric.truncate_to<u8>(number / 10);
-        digits[number * 2 + 1] = b"0"[0] + std.numeric.truncate_to<u8>(number % 10);
+        digits[number * 2] = b"0"[0] + (number / 10).truncate_to<u8>();
+        digits[number * 2 + 1] = b"0"[0] + (number % 10).truncate_to<u8>();
     }
 
     return digits;
@@ -30,7 +28,7 @@ internal func render_decimal_digits(pos digits: &mut [u8], end: usize, value: u6
 
     while remaining >= 100
     {
-        let pair: usize = std.numeric.truncate_to<usize>(remaining % 100) * 2;
+        let pair: usize = (remaining % 100).truncate_to<usize>() * 2;
 
         start -= 2;
 
@@ -43,7 +41,7 @@ internal func render_decimal_digits(pos digits: &mut [u8], end: usize, value: u6
 
     if remaining >= 10
     {
-        let pair: usize = std.numeric.truncate_to<usize>(remaining) * 2;
+        let pair: usize = remaining.truncate_to<usize>() * 2;
 
         start -= 2;
         digits[start + 1] = DIGIT_PAIRS[pair + 1];
@@ -53,7 +51,7 @@ internal func render_decimal_digits(pos digits: &mut [u8], end: usize, value: u6
     }
 
     start -= 1;
-    digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(remaining);
+    digits[start] = b"0"[0] + remaining.truncate_to<u8>();
 
     return start;
 }
@@ -86,12 +84,12 @@ internal func render_native_digits(pos digits: &mut [u8], pos end: usize, value:
     while remaining > mask as u64
     {
         start -= 1;
-        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase = uppercase);
+        digits[start] = digit_byte(remaining.truncate_to<u8>() & mask, uppercase = uppercase);
         remaining >>= bits;
     }
 
     start -= 1;
-    digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining), uppercase = uppercase);
+    digits[start] = digit_byte(remaining.truncate_to<u8>(), uppercase = uppercase);
 
     return start;
 }
@@ -130,11 +128,11 @@ internal func write_signed_native_integer<Destination>(
     with(Destination: Sink)
 {
     let negative: bool = value < 0;
-    let mut magnitude: u64 = std.numeric.truncate_to<u64>(value);
+    let mut magnitude: u64 = value.truncate_to<u64>();
 
     if negative
     {
-        magnitude = std.numeric.wrapping_subtract<u64>(0, magnitude);
+        magnitude = (0 as u64).wrapping_subtract(magnitude);
     }
 
     return write_native_integer<Destination>(

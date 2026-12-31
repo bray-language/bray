@@ -3,7 +3,6 @@ trusted module std.thread;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.os.darwin;
 using internal std.os.unix;
 
@@ -55,6 +54,6 @@ trusted internal func platform_available_processors() -> usize
     }
     else
     {
-        yield std.numeric.saturate_to<usize, i64>(count);
+        yield count.saturate_to<usize>();
     };
 }

@@ -3,7 +3,6 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.os.windows;
 
 trusted internal func handle_read(
@@ -166,7 +165,7 @@ internal func handle_request_length(pos length: u64) -> u32
     }
     else
     {
-        return std.numeric.truncate_to<u32>(length);
+        return length.truncate_to<u32>();
     }
 }
 

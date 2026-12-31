@@ -37,7 +37,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 assert_eq!(aggregate.operands().len(), fields.len(), "an aggregate value has every field");
 
-                let value = self.unwritten_value(result, "aggregate.value")?;
+                let value = self.result_place(operation, "aggregate.value")?;
 
                 for (index, operand) in aggregate.operands().iter().enumerate() {
                     let operand = self.operand(operand)?;
@@ -54,7 +54,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 assert_eq!(aggregate.operands().len() as u64, length, "an array value has every element");
 
-                let value = self.unwritten_value(result, "aggregate.value")?;
+                let value = self.result_place(operation, "aggregate.value")?;
 
                 for (index, operand) in (0..length).zip(aggregate.operands()) {
                     let operand = self.operand(operand)?;
@@ -75,7 +75,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let element = self.operand(element)?;
 
-                self.repeated_array(result, element_type, length, element).map(Into::into)
+                let storage = self.result_place(operation, "aggregate.repeated")?;
+
+                self.fill_repeated_array(storage, element_type, length, element)?;
+
+                Ok(storage.into())
             }
             MirAggregateKind::NullablePresent => {
                 let [operand] = aggregate.operands() else {
@@ -84,24 +88,36 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let operand = self.operand(operand)?;
 
-                self.construct_nullable_present(result, operand)
+                self.construct_nullable_present(result, operand, self.result_destination(operation))
             }
         }
     }
 
-    /// Builds an array whose elements all have the same value.
+    /// Returns the storage that a result with parts moves to, so that the operation can build it there.
+    pub(super) fn result_destination(&self, operation: &MirOperation) -> Option<PointerValue<'context>> {
+        operation.result().and_then(|result| self.value_destination(result))
+    }
+
+    /// Returns the storage where an operation builds a result with parts, which the operation writes.
+    fn result_place(&mut self, operation: &MirOperation, name: &str) -> Result<PointerValue<'context>, CodegenFailure> {
+        match self.result_destination(operation) {
+            Some(storage) => Ok(storage),
+            None => self.unwritten_value(self.operation_result_type(operation), name),
+        }
+    }
+
+    /// Fills an array whose elements all have the same value.
     ///
     /// The number of instructions must not depend on a large array length, because one store per element makes the
     /// optimization time of the unit grow much faster than the array.
-    fn repeated_array(
+    fn fill_repeated_array(
         &mut self,
-        ty: TypeId,
+        storage: PointerValue<'context>,
         element_type: TypeId,
         length: u64,
         element: BasicValueEnum<'context>,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let mapped = self.types.map(ty)?;
-        let storage = self.allocate_temporary(mapped, "aggregate.repeated")?;
+    ) -> Result<(), CodegenFailure> {
+        let stride = self.mapped_type_size(element_type);
 
         if let BasicValueEnum::IntValue(element) = element {
             let byte = self.types.context().i8_type();
@@ -113,16 +129,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             };
 
             if let Some(repeated) = repeated {
-                let count = self.pointer_integer_type().const_int(self.mapped_type_size(ty), false);
+                let count = self.pointer_integer_type().const_int(array_offset(stride, length), false);
 
                 llvm(self.builder.build_memset(storage, 1, repeated, count))?;
 
-                return Ok(storage);
+                return Ok(());
             }
         }
 
         let direct = length.min(MAXIMUM_DIRECT_ELEMENTS);
-        let stride = self.mapped_type_size(element_type);
 
         for index in 0..direct {
             let destination = self.representation_offset_pointer(storage, array_offset(stride, index))?;
@@ -143,7 +158,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             initialized += copied;
         }
 
-        Ok(storage)
+        Ok(())
     }
 
     pub(super) fn translate_construction(
@@ -164,14 +179,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     panic!("checked MIR construction translation violated an established compiler contract");
                 }
 
-                self.construct_product(result, construction, &inputs)
+                let value = self.result_place(operation, "construction.product")?;
+
+                self.construct_product(value, result, construction, &inputs)
             }
             ConstructionTarget::UnionVariant(variant) => {
                 if helpers.next().is_some() {
                     panic!("checked MIR construction translation violated an established compiler contract");
                 }
 
-                self.construct_union(result, variant, construction, &inputs)
+                self.construct_union(operation, variant, construction, &inputs)
             }
             ConstructionTarget::TypeForm { callable, .. } => {
                 let helper = next_helper(&mut helpers, &MirHelperReference::TypeForm(callable));
@@ -218,6 +235,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     fn construct_product(
         &mut self,
+        value: PointerValue<'context>,
         result: bray_symbols::TypeId,
         construction: &MirConstruction,
         inputs: &[BasicValueEnum<'context>],
@@ -238,8 +256,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             fields.len(),
             "a constructed product has every field"
         );
-
-        let value = self.unwritten_value(result, "construction.product")?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -268,11 +284,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     fn construct_union(
         &mut self,
-        result: bray_symbols::TypeId,
+        operation: &MirOperation,
         variant: bray_symbols::UnionVariantSymbolId,
         construction: &MirConstruction,
         inputs: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let result = self.operation_result_type(operation);
+
         let mapping = self
             .type_mapping(result)
             .expect("checked MIR construction translation requires an established mapping or value");
@@ -283,8 +301,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        let llvm_type = self.types.map(result)?;
-        let storage = self.allocate_temporary(llvm_type, "construction.union")?;
+        let storage = if self.types.is_address_value(result)? {
+            self.result_place(operation, "construction.union")?
+        } else {
+            let mapped = self.types.map(result)?;
+
+            self.allocate_temporary(mapped, "construction.union")?
+        };
 
         // Only the tag and active fields form the initialized union value. Clearing
         // inactive payload storage makes small variants pay for the largest variant.
@@ -316,10 +339,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.place_value(storage, result, "construction.union.value")
     }
 
+    /// Converts a value. A result with parts that needs a storage of its own rests in `destination` if there is one.
     pub(super) fn translate_conversion_plan(
         &mut self,
         value: BasicValueEnum<'context>,
         conversion: &SelectedConversion,
+        destination: Option<PointerValue<'context>>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         match conversion.target() {
             ConversionTarget::CallableContract => Ok(value),
@@ -338,18 +363,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.convert(value, source, conversion.target_type())
             }
-            ConversionTarget::NullablePresent => self.construct_nullable_present(conversion.target_type(), value),
+            ConversionTarget::NullablePresent => {
+                self.construct_nullable_present(conversion.target_type(), value, destination)
+            }
             ConversionTarget::Trait { .. } | ConversionTarget::TraitConstraint { .. } => {
                 panic!("source conversion calls must be lowered through checked MIR outcomes before LLVM translation")
             }
             ConversionTarget::Composite(children) => {
                 let target_fields = self.aggregate_fields(conversion.target_type());
-                let result = self.unwritten_value(conversion.target_type(), "conversion.value")?;
+
+                let result = match destination {
+                    Some(destination) => destination,
+                    None => self.unwritten_value(conversion.target_type(), "conversion.value")?,
+                };
 
                 for (index, child) in children.iter().enumerate() {
                     let child_value = self.aggregate_field_value(value, conversion.source_type(), index)?;
 
-                    let child_value = self.translate_conversion_plan(child_value, child)?;
+                    let child_value = self.translate_conversion_plan(child_value, child, None)?;
 
                     self.store_aggregate_field(result, &target_fields, index, child_value)?;
                 }

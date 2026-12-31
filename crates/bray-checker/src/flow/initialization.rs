@@ -275,6 +275,7 @@ pub(super) const fn starts_initialized(kind: &MirStorageKind) -> bool {
         | MirStorageKind::ChildTask => true,
         MirStorageKind::Local
         | MirStorageKind::Temporary
+        | MirStorageKind::CleanupReport
         | MirStorageKind::FrameCompletion
         | MirStorageKind::Return
         | MirStorageKind::InactiveFrame => false,

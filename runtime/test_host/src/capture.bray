@@ -3,7 +3,6 @@ internal module bray.runtime.test_host.capture;
 using core.atomic;
 using std.memory;
 using internal std.memory;
-using std.numeric;
 using internal std.sync;
 using internal std.thread;
 using internal std.platform;
@@ -43,7 +42,7 @@ internal struct Output
         let destination = &mut self.streams[index];
 
         // Output that finds no memory is lost like output over the limit, and counts as such.
-        if internal destination.bytes.try_append(&bytes[0..std.numeric.truncate_to<usize>(kept)]) matches none
+        if internal destination.bytes.try_append(&bytes[0..kept.truncate_to<usize>()]) matches none
         {
             kept = 0;
         }

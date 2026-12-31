@@ -1,7 +1,6 @@
 trusted module std.collection;
 
 using std.memory;
-using std.numeric;
 
 /// Adds an item where a search didn't find its key and returns its place.
 trusted internal func ordered_tree_insert<Item>(
@@ -74,7 +73,7 @@ trusted internal func ordered_tree_place<Item>(
 
     internal std.memory.write_slot<Item>(&mut tree.storage.slots, item, index = index);
 
-    nodes[node].length = std.numeric.truncate_to<u8>(length + 1);
+    nodes[node].length = (length + 1).truncate_to<u8>();
 }
 
 /// Adds an item to a full leaf. Each full node on the way up splits and passes its middle item to its parent.
@@ -212,8 +211,8 @@ trusted internal func ordered_tree_split_node<Item>(pos tree: &mut OrderedTree<I
         &mut tree.storage.occupancy.nodes
     );
 
-    nodes[node].length = std.numeric.truncate_to<u8>(kept);
-    nodes[sibling].length = std.numeric.truncate_to<u8>(moved);
+    nodes[node].length = kept.truncate_to<u8>();
+    nodes[sibling].length = moved.truncate_to<u8>();
 
     if level > 0
     {

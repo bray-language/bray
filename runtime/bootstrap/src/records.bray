@@ -220,6 +220,31 @@ trusted internal func detach_record(pos pool: &mut ReportPool, pos chain: &mut R
     return handle;
 }
 
+// Returns the chain that starts with a record. A frame that waits keeps only the number of that record.
+trusted internal func linked_records(pos head: usize) -> ReportRecords
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+    let pool: &mut ReportPool = guard.get_mut();
+    let mut tail = head;
+    let mut count: usize = 1;
+    let mut next = record(pool, handle = head).next;
+
+    while next != 0
+    {
+        tail = next;
+        count += 1;
+        next = record(pool, handle = tail).next;
+    }
+
+    return
+    {
+        head = head,
+        tail = tail,
+        count = count
+    };
+}
+
 trusted internal func append_record_values(
     pos left: ReportRecords,
     pos right: ReportRecords

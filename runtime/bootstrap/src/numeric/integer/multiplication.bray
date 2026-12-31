@@ -1,7 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using std.numeric;
-
 // All recursive ranges share one initialized workspace. Inputs, output and
 // scratch are disjoint; recursion reuses scratch after each child finishes.
 internal func multiply_words(
@@ -30,11 +28,11 @@ internal func multiply_words(
                 let slot: usize = output + row + index;
                 let combined: u128 = factor * storage[right + index] as u128 + storage[slot] as u128 + carry;
 
-                storage[slot] = std.numeric.truncate_to<u64>(combined);
+                storage[slot] = combined.truncate_to<u64>();
                 carry = combined >> 64;
             }
 
-            storage[output + row + count] = std.numeric.truncate_to<u64>(carry);
+            storage[output + row + count] = carry.truncate_to<u64>();
         }
 
         return;
@@ -109,8 +107,8 @@ internal func multiply_words(
 
         left_delta += left_borrow;
         right_delta += right_borrow;
-        storage[scratch + index] = std.numeric.truncate_to<u64>(left_delta);
-        storage[scratch + half + index] = std.numeric.truncate_to<u64>(right_delta);
+        storage[scratch + index] = left_delta.truncate_to<u64>();
+        storage[scratch + half + index] = right_delta.truncate_to<u64>();
         left_borrow = left_delta >> 64;
         right_borrow = right_delta >> 64;
     }
@@ -141,11 +139,11 @@ internal func multiply_words(
             middle -= storage[cross + index] as i128;
         }
 
-        storage[cross + index] = std.numeric.truncate_to<u64>(middle);
+        storage[cross + index] = middle.truncate_to<u64>();
         carry = middle >> 64;
     }
 
-    storage[cross + count] = std.numeric.truncate_to<u64>(carry);
+    storage[cross + count] = carry.truncate_to<u64>();
 
     let mut addition: u128 = 0;
 
@@ -154,7 +152,7 @@ internal func multiply_words(
         let slot: usize = output + half + index;
         let sum: u128 = storage[slot] as u128 + storage[cross + index] as u128 + addition;
 
-        storage[slot] = std.numeric.truncate_to<u64>(sum);
+        storage[slot] = sum.truncate_to<u64>();
         addition = sum >> 64;
     }
 
@@ -164,7 +162,7 @@ internal func multiply_words(
     {
         let sum: u128 = storage[slot] as u128 + addition;
 
-        storage[slot] = std.numeric.truncate_to<u64>(sum);
+        storage[slot] = sum.truncate_to<u64>();
         addition = sum >> 64;
         slot += 1;
     }

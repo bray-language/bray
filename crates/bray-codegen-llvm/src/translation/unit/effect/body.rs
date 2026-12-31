@@ -105,7 +105,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 };
 
                 let helpers = self.operation_helpers(id)?;
-                let converted = self.translate_conversion_plan(operand, conversion)?;
+                let destination = self.result_destination(operation);
+                let converted = self.translate_conversion_plan(operand, conversion, destination)?;
 
                 if !helpers.is_empty() {
                     panic!("checked MIR effect translation violated an established compiler contract");

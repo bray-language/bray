@@ -1,10 +1,11 @@
 use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirCallTarget, MirEdge, MirOperand, MirOperationKind,
-    MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitKind, MirValueId,
+    ConversionTarget, MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirCallTarget, MirEdge, MirOperand,
+    MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirUnit, MirUnitBuilder, MirUnitKind, MirValueId, SelectedConversion,
 };
 use bray_runtime_interface::RuntimeAbiRole;
+use bray_symbols::BorrowKind;
 
 pub(in crate::translation::unit) struct Fixture {
     pub(in crate::translation::unit) builder: MirUnitBuilder,
@@ -25,11 +26,19 @@ impl Fixture {
     }
 
     pub(in crate::translation::unit) fn local(&mut self) -> MirPlace {
+        self.storage(MirStorageKind::Local)
+    }
+
+    pub(in crate::translation::unit) fn temporary(&mut self) -> MirPlace {
+        self.storage(MirStorageKind::Temporary)
+    }
+
+    fn storage(&mut self, kind: MirStorageKind) -> MirPlace {
         let ty = self.report.ty();
 
         let storage = self
             .builder
-            .push_storage(self.source.clone(), MirStorageKind::Local, ty)
+            .push_storage(self.source.clone(), kind, ty)
             .expect("fixture storage must fit its identity space");
 
         MirPlace::new(storage, [], ty)
@@ -61,6 +70,36 @@ impl Fixture {
             .expect("fixture operation must fit its identity space")
             .result()
             .expect("the fixture call has a result")
+    }
+
+    /// Adds an operation that wraps a value as present.
+    pub(in crate::translation::unit) fn present(&mut self, block: MirBlockId, operand: MirOperand) -> MirValueId {
+        let ty = self.report.ty();
+        let conversion = SelectedConversion::new(ty, ty, ConversionTarget::NullablePresent);
+
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Convert { operand, conversion },
+                Some(ty),
+            )
+            .expect("fixture operation must fit its identity space")
+            .result()
+            .expect("a conversion has a result")
+    }
+
+    pub(in crate::translation::unit) fn borrow(&mut self, block: MirBlockId, place: &MirPlace) -> MirValueId {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Borrow { kind: BorrowKind::Shared, place: place.clone() },
+                Some(place.ty()),
+            )
+            .expect("fixture operation must fit its identity space")
+            .result()
+            .expect("a borrow has a result")
     }
 
     pub(in crate::translation::unit) fn store(&mut self, block: MirBlockId, destination: &MirPlace, value: MirOperand) {

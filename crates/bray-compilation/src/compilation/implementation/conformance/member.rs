@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    CallableSignatureQuery, ConstantDefinitionState, ConstantTermData, ConstantTermId, ImplementationRequirementKey,
-    ImplementationSymbolId, PredicateDefinitionState, SymbolQueryRequest, TraitConstantMemberDefinitionQuery,
-    TraitMemberFulfillmentId, TraitMemberRequirementId, TraitPredicateMemberDefinitionQuery,
-    TraitTypeFulfillmentValueQuery, TypeExpressionTemplate,
+    ConstantDefinitionState, ConstantTermData, ConstantTermId, ImplementationRequirementKey, ImplementationSymbolId,
+    PredicateDefinitionState, SymbolQueryRequest, TraitConstantMemberDefinitionQuery, TraitMemberFulfillmentId,
+    TraitMemberRequirementId, TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery,
+    TypeExpressionTemplate,
 };
 
 use crate::compilation::implementation::{self, implementation_constant_instance, own_implementation_instance};
@@ -451,13 +451,11 @@ pub(super) fn requirement_has_default(
 ) -> Result<bool, FactQueryError> {
     match requirement {
         TraitMemberRequirementId::Callable(requirement) => {
-            let signature = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(requirement.into()))
-                .map_err(crate::compilation::binder::binding_query_error)?;
+            let has_default = implementation::has_default(binding_context, requirement)?;
 
-            *diagnostics = diagnostics.merged(signature.diagnostics());
+            *diagnostics = diagnostics.merged(has_default.diagnostics());
 
-            Ok(signature.value().has_body())
+            Ok(*has_default.value())
         }
         TraitMemberRequirementId::Constant(requirement) => {
             let definition = binding_context

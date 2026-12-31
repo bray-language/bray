@@ -746,6 +746,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             1 => Ok(MirStorageKind::Local),
             2 => Ok(MirStorageKind::Temporary),
             11 => Ok(MirStorageKind::FrameCompletion),
+            12 => Ok(MirStorageKind::CleanupReport),
             3 => Ok(MirStorageKind::Return),
             4 => Ok(MirStorageKind::InactiveFrame),
             5 => Ok(MirStorageKind::CurrentFrame),

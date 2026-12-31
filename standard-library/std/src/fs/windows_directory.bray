@@ -4,7 +4,6 @@ trusted module std.fs;
 using core.memory;
 using std.io;
 using std.memory;
-using std.numeric;
 using std.os.windows;
 using internal std.platform;
 using std.time;
@@ -486,14 +485,14 @@ internal func windows_data_u32(pos data: &[u64], offset: usize) -> u32
 {
     assert(offset % 4 == 0, "native u32 field is misaligned");
 
-    return std.numeric.truncate_to<u32>(data[offset / 8] >> (offset % 8 * 8) as u64);
+    return (data[offset / 8] >> (offset % 8 * 8) as u64).truncate_to<u32>();
 }
 
 internal func windows_data_u16(pos data: &[u64], offset: usize) -> u16
 {
     assert(offset % 2 == 0, "native u16 field is misaligned");
 
-    return std.numeric.truncate_to<u16>(data[offset / 8] >> (offset % 8 * 8) as u64);
+    return (data[offset / 8] >> (offset % 8 * 8) as u64).truncate_to<u16>();
 }
 
 internal func windows_dot_entry(pos data: &[u64], units: usize) -> bool

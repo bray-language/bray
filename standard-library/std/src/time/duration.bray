@@ -3,7 +3,6 @@ trusted module std.time;
 using std.convert;
 using std.format;
 using std.hash;
-using std.numeric;
 
 /// An exact span of time, which can be negative.
 ///
@@ -159,13 +158,13 @@ impl DurationFormat = Duration(std.format.Format<Destination>)
 
             text.append_byte(b"-"[0]);
 
-            text.append_number(std.numeric.truncate_to<u64>(total / NANOSECONDS_PER_SECOND as i128), width = 1);
+            text.append_number((total / NANOSECONDS_PER_SECOND as i128).truncate_to<u64>(), width = 1);
 
-            text.append_fraction(std.numeric.truncate_to<u32>(total % NANOSECONDS_PER_SECOND as i128));
+            text.append_fraction((total % NANOSECONDS_PER_SECOND as i128).truncate_to<u32>());
         }
         else
         {
-            text.append_number(std.numeric.truncate_to<u64>(self.whole_seconds), width = 1);
+            text.append_number(self.whole_seconds.truncate_to<u64>(), width = 1);
             text.append_fraction(self.subsecond);
         }
 
@@ -218,6 +217,6 @@ internal const func duration_of_parts<const PER_SECOND: i64>(pos count: i64) -> 
     return
     {
         whole_seconds = floor_divide<PER_SECOND>(count),
-        subsecond = std.numeric.truncate_to<u32>(part),
+        subsecond = part.truncate_to<u32>(),
     };
 }

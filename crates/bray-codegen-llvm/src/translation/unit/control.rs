@@ -266,6 +266,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )?
             };
 
+            self.park_reports(resume_state)?;
             self.write_frame_progress(progress_kind, state, payload.into())?;
 
             llvm(self.builder.build_return(None))?;

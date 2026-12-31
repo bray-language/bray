@@ -40,6 +40,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     pub(super) fn translate_raw_buffer_pop(
         &mut self,
+        operation: &MirOperation,
         memory: &MirMemoryOperation,
         element: bray_symbols::TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
@@ -60,7 +61,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.dynamic_offset_pointer(pointer, initialized, self.memory_layout(element).size())?;
 
-        let value = self.load_value(pointer, element, "memory.buffer.value")?;
+        let value = self.load_result(operation, pointer, element, "memory.buffer.value")?;
 
         self.store_aggregate_field(buffer, &fields, 2, initialized.into())?;
 

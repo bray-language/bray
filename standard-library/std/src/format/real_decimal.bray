@@ -1,7 +1,5 @@
 trusted module std.format;
 
-using std.numeric;
-
 internal struct RealDecimal
 {
     coefficient: u128;
@@ -13,14 +11,14 @@ internal func divide_real<const NATIVE: bool, const DIVISOR: u64>(pos value: u12
 {
     if NATIVE || value <= u64.MAX as u128
     {
-        let native: u64 = std.numeric.truncate_to<u64>(value);
+        let native: u64 = value.truncate_to<u64>();
 
         return ((native / DIVISOR) as u128, native % DIVISOR);
     }
 
     let divisor: u128 = DIVISOR as u128;
 
-    return (value / divisor, std.numeric.truncate_to<u64>(value % divisor));
+    return (value / divisor, (value % divisor).truncate_to<u64>());
 }
 
 /// Returns the decimal with the fewest digits that reads back as the value, and the closest one of those.

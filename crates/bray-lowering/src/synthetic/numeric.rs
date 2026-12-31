@@ -1,12 +1,13 @@
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
-    MirBlockKind, MirElements, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
-    MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitId,
+    MirBlockKind, MirElements, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor,
+    MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitId,
 };
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore, TypeId,
+    AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore, TypeData, TypeId,
 };
 
+use crate::synthetic::integer::{IntegerPolicy, is_single_operation, single_operation};
 use crate::synthetic::scalar::ScalarBody;
 use crate::{EntryCheck, SyntheticLoweringError};
 
@@ -85,6 +86,14 @@ pub fn lower_numeric_callable(
     let inputs = places
         .into_iter()
         .map(|place| {
+            // The receiver of a number method is a borrow of the number. Element operations work on the borrow itself.
+            let place = match *values.type_data(place.ty()) {
+                TypeData::Borrow { target, .. } if !hook.is_element_operation() => {
+                    place.project(MirProjectionKind::Dereference, target)
+                }
+                _ => place,
+            };
+
             let ty = place.ty();
 
             (MirOperand::Copy(place), ty)
@@ -107,7 +116,7 @@ pub fn lower_numeric_callable(
             .result_payloads(values, result)
             .expect("a checked conversion returns a Result");
 
-        crate::synthetic::integer::IntegerPolicy {
+        IntegerPolicy {
             body: ScalarBody { builder: &mut builder, values, symbols, source },
             ty,
             result,
@@ -127,10 +136,10 @@ pub fn lower_numeric_callable(
             .and_then(|representation| representation.integer_representation())
             .expect("a saturating conversion has an integer target");
 
-        let conversion = NumericTruncation::for_instance(values, symbols, callable, pointer_width)
+        let conversion = NumericTruncation::for_types(values, symbols, ty, result, pointer_width)
             .expect("checked numeric policy satisfies its supported scalar type constraint");
 
-        crate::synthetic::integer::IntegerPolicy {
+        IntegerPolicy {
             body: ScalarBody { builder: &mut builder, values, symbols, source },
             ty,
             result,
@@ -157,31 +166,13 @@ pub fn lower_numeric_callable(
         return Ok(builder.finish(entry));
     }
 
-    if hook.is_integer_arithmetic() {
-        let [(left, ty), (right, _)] = <[_; 2]>::try_from(inputs).expect("integer arithmetic policy has two inputs");
-
-        let representation = bray_symbols::integer_policy_representation(values, symbols, callable)
-            .expect("integer arithmetic policy holds only for integer types");
-
-        crate::synthetic::integer::IntegerPolicy {
-            body: ScalarBody { builder: &mut builder, values, symbols, source },
-            ty,
-            result,
-            representation,
-            pointer_width,
-        }
-        .lower(hook, entry, left, right)?;
-
-        return Ok(builder.finish(entry));
-    }
-
-    if hook.is_integer_bit_operation() || hook.is_element_operation() {
+    if is_single_operation(hook) || hook.is_element_operation() {
         let operands = inputs.into_iter().map(|(operand, _)| operand);
 
         let operation = if hook.is_element_operation() {
             MirOperationKind::Elements(MirElements::new(crate::synthetic::elements::operation(hook), operands))
         } else {
-            crate::synthetic::integer::bit_operation(hook, operands.collect())
+            single_operation(hook, operands.collect())
         };
 
         let commit = builder
@@ -191,6 +182,26 @@ pub fn lower_numeric_callable(
         let value = MirOperand::Value(commit.result().expect("the operation produces its typed value"));
 
         builder.set_terminator(entry, source, MirTerminatorKind::Return { value: Some(value) });
+
+        return Ok(builder.finish(entry));
+    }
+
+    if hook.is_integer_arithmetic() {
+        let [(left, ty), (right, _)] = <[_; 2]>::try_from(inputs).expect("integer arithmetic policy has two inputs");
+
+        let representation = symbols
+            .type_representation(values, ty)
+            .and_then(|representation| representation.integer_representation())
+            .expect("integer arithmetic policy holds only for integer types");
+
+        IntegerPolicy {
+            body: ScalarBody { builder: &mut builder, values, symbols, source },
+            ty,
+            result,
+            representation,
+            pointer_width,
+        }
+        .lower(hook, entry, left, right)?;
 
         return Ok(builder.finish(entry));
     }

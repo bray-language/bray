@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.task.result;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap;
 
 // The compiler describes the concrete RunResult<T>. These fields describe
@@ -87,24 +86,15 @@ trusted internal func write_tag(pos output: &Output, tag: u64)
     {
         case 1
         {
-            trusted std.memory.write<u8>(
-                trusted field<u8>(output, offset = 0, count = 1),
-                std.numeric.truncate_to<u8, u64>(tag)
-            );
+            trusted std.memory.write<u8>(trusted field<u8>(output, offset = 0, count = 1), tag.truncate_to<u8>());
         }
         case 2
         {
-            trusted std.memory.write<u16>(
-                trusted field<u16>(output, offset = 0, count = 1),
-                std.numeric.truncate_to<u16, u64>(tag)
-            );
+            trusted std.memory.write<u16>(trusted field<u16>(output, offset = 0, count = 1), tag.truncate_to<u16>());
         }
         case 4
         {
-            trusted std.memory.write<u32>(
-                trusted field<u32>(output, offset = 0, count = 1),
-                std.numeric.truncate_to<u32, u64>(tag)
-            );
+            trusted std.memory.write<u32>(trusted field<u32>(output, offset = 0, count = 1), tag.truncate_to<u32>());
         }
         case 8 { trusted std.memory.write<u64>(trusted field<u64>(output, offset = 0, count = 1), tag); }
         case _ { trusted core.target.abort(); }

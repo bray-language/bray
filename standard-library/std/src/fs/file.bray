@@ -2,7 +2,6 @@ trusted module std.fs;
 
 using std.io;
 using std.memory;
-using std.numeric;
 using std.path;
 using std.run;
 using internal std.platform;
@@ -384,7 +383,7 @@ trusted internal func seek_file(
 
     let status: std.platform.PlatformStatus = trusted platform_file_seek(
         handle = handle,
-        offset_bits = std.numeric.truncate_to<u64>(offset),
+        offset_bits = offset.truncate_to<u64>(),
         origin = seek_origin_value(origin),
         position = position_pointer,
     );

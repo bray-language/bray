@@ -1,6 +1,7 @@
 mod arm;
 mod boolean;
 mod choice;
+mod detour;
 mod elements;
 mod failure;
 #[cfg(test)]

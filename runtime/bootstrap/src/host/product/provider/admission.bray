@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.memory;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.pool;
@@ -44,10 +43,7 @@ trusted internal func dependency_value(pos binding: &ProviderBinding, pos index:
         )
         executes(pure, total)
     {
-        return std.memory.offset<ProviderHandle>(
-            binding.dependencies,
-            elements = std.numeric.truncate_to<isize, usize>(index)
-        );
+        return std.memory.offset<ProviderHandle>(binding.dependencies, elements = index.truncate_to<isize>());
     };
 
     return trusted std.memory.read<ProviderHandle>(trusted address(binding, index));

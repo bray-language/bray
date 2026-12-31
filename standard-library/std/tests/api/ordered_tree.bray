@@ -2,7 +2,6 @@ trusted module bray.standard_library_tests.ordered_tree;
 
 using std.collection;
 using std.memory;
-using std.numeric;
 using std.testing;
 using internal std.collection.OrderedTreeNode;
 
@@ -36,7 +35,7 @@ func assert_ordered_node(
             let child: usize = node.children[place] as usize;
 
             std.testing.assert_equal(&(nodes[child].level + 1), &node.level);
-            count += assert_ordered_node(nodes, child, parent = std.numeric.truncate_to<u32>(index), position = place);
+            count += assert_ordered_node(nodes, child, parent = index.truncate_to<u32>(), position = place);
         }
     }
 
@@ -171,7 +170,7 @@ trusted func ordered_map_matches_a_model_under_mixed_updates()
         {
             state = state * 48271 % 2147483647;
 
-            let key: usize = std.numeric.truncate_to<usize>(state / 16) % KEY_COUNT;
+            let key: usize = (state / 16).truncate_to<usize>() % KEY_COUNT;
 
             if state / 16384 % 10 < insertions_in_ten[phase]
             {

@@ -309,7 +309,7 @@ pub(in crate::lowering::expression) fn operation_contract(selection: &SelectedCa
     let contract = MirOperationContract::new(
         callable,
         Arc::new(selection.phase_behaviors().clone()),
-        selection.arguments().len(),
+        selection.arguments().len() + usize::from(selection.receiver().is_some()),
     );
 
     Some(contract.with_constant(constant_call(selection)))

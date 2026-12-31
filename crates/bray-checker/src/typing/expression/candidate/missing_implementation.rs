@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundExpressionId, CheckedExpressionTypes, MemberTarget};
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
@@ -18,7 +19,9 @@ use super::converge::select_prepared_call;
 use super::prepare::PreparedCall;
 use super::surrounding::active_generic_constraints;
 use crate::diagnostic::{diagnostic_applied_trait, diagnostic_type, expression_span};
+use crate::representation::type_representation_for_context;
 use crate::storage::uncopyable_part;
+use crate::typing::selection::failed_operator_note;
 use crate::{
     CallableCandidate, CandidateSelection, CheckerOutcome, CheckerQueryError, CheckerQueryResult,
     CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, unimported_implementation_diagnostic,
@@ -82,6 +85,50 @@ where
         Some(lacked) => lacked_trait_diagnostic(request, span, &lacked, &active),
         None => Ok(None),
     }
+}
+
+/// Names the trait that the first operand of an operator without an implementation lacks, or that a part of its type
+/// lacks. Returns nothing when more is known about the operands, or when they have an error of their own.
+pub fn lacked_operator_trait_diagnostic<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    expression: BoundExpressionId,
+    requirement: ImplementationRequirementKey,
+) -> CheckerQueryResult<Option<Diagnostic>, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let operands = request
+        .view()
+        .expression(expression)
+        .expect("an operator is an expression of its unit")
+        .child_expressions();
+
+    let is_known = operands.into_iter().all(|operand| {
+        types
+            .expression(operand)
+            .is_some_and(|result| !result.is_recovered() && !request.semantic_values().type_has_error(result.ty()))
+    });
+
+    if !is_known || failed_operator_note(request, types, expression)?.is_some() {
+        return Ok(None);
+    }
+
+    let lacked = LackedConstraints {
+        missing: vec![(requirement.subject(), requirement.trait_application())],
+        dependent: Vec::new(),
+        open_members: Vec::new(),
+    };
+
+    lacked_trait_diagnostic(
+        request,
+        expression_span(request, expression),
+        &lacked,
+        &active_constraints(request)?,
+    )
 }
 
 /// Reports the first trait that no import can give, or else the first implementation that a part of a type needs an
@@ -199,7 +246,7 @@ where
     }
 }
 
-/// Says that a type lacks a trait that the call at `span` needs, and how the type can get it.
+/// Says that a type lacks a trait that the expression at `span` needs, and how the type can get it.
 fn missing_trait_diagnostic<C>(
     context: &C,
     span: SourceSpan,
@@ -209,40 +256,66 @@ fn missing_trait_diagnostic<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let values = context.semantic_values();
-    let definition = values.trait_application_data(application).definition();
-    let subject_data = values.type_data(subject);
-
-    let note = if matches!(
-        subject_data,
-        TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. }
-    ) {
-        Some(DiagnosticNoteKind::ConstrainTypeParameter)
-    } else if Some(definition) == copyable_trait(context) {
-        // The program can only change its own declarations.
-        let is_own = match subject_data {
-            TypeData::Named { definition, .. } => context
-                .symbol_key(definition.into_any())?
-                .is_some_and(|key| matches!(key.data(), SymbolKeyData::SourceDeclaration { .. })),
-            _ => false,
-        };
-
-        is_own.then_some(DiagnosticNoteKind::DeclareCopyableParts)
-    } else if context.refined_trait_application(application)?.is_some() {
-        Some(DiagnosticNoteKind::ImplementRefinedTrait)
-    } else {
-        Some(DiagnosticNoteKind::ImplementTraitForCall)
-    };
-
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingTypeLacksTrait, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
         .with_arg(DiagnosticArg::expected_type(diagnostic_applied_trait(context, application)?))
         .with_arg(DiagnosticArg::actual_type(diagnostic_type(context, subject)?));
 
-    Ok(match note {
+    Ok(match lacked_trait_note(context, subject, application)? {
         Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
         None => diagnostic,
+    })
+}
+
+/// Returns how a type can get a trait that it lacks, or what the program can do without it.
+fn lacked_trait_note<C>(
+    context: &C,
+    subject: TypeId,
+    application: TraitApplicationId,
+) -> CheckerQueryResult<Option<DiagnosticNoteKind>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = context.semantic_values();
+    let definition = values.trait_application_data(application).definition();
+
+    let definition_key = context.symbol_key(definition.into())?;
+
+    let built_in_trait = definition_key.as_ref().and_then(|key| match key.data() {
+        SymbolKeyData::CompilerKnownDeclaration { key, .. } => Some(key.as_str()),
+        _ => None,
+    });
+
+    // The program can only change its own declarations.
+    let is_own = match values.type_data(subject) {
+        TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. } => {
+            return Ok(Some(DiagnosticNoteKind::ConstrainTypeParameter));
+        }
+        TypeData::Nullable(_) if built_in_trait.is_some() => {
+            return Ok(Some(DiagnosticNoteKind::UsePresentValue));
+        }
+        TypeData::Named { definition, .. } => context
+            .symbol_key(definition.into_any())?
+            .is_some_and(|key| matches!(key.data(), SymbolKeyData::SourceDeclaration { .. })),
+        _ => false,
+    };
+
+    let representation = type_representation_for_context(context, subject);
+    let is_built_in_type = representation.is_some() || !matches!(values.type_data(subject), TypeData::Named { .. });
+
+    Ok(if Some(definition) == copyable_trait(context) {
+        is_own.then_some(DiagnosticNoteKind::DeclareCopyableParts)
+    } else if is_own && context.is_trait_from_parts(subject, application)? {
+        Some(DiagnosticNoteKind::TakeTraitFromParts)
+    } else if built_in_trait == Some("Add") && representation == Some(RepresentationRole::String) {
+        Some(DiagnosticNoteKind::JoinTextsWithTemplate)
+    } else if built_in_trait.is_some() && is_built_in_type {
+        None
+    } else if context.refined_trait_application(application)?.is_some() {
+        Some(DiagnosticNoteKind::ImplementRefinedTrait)
+    } else {
+        Some(DiagnosticNoteKind::ImplementLackedTrait)
     })
 }
 

@@ -359,7 +359,7 @@ fn a_type_without_the_directive_has_no_comparison() {
     let kinds = errors("func check(pos left: &Plain, pos right: &Plain) -> bool { return left == right; }");
 
     assert!(
-        matches!(kinds.as_slice(), [(DiagnosticKind::CheckingNoApplicableCandidate, _)]),
+        matches!(kinds.as_slice(), [(DiagnosticKind::CheckingTypeLacksTrait, _)]),
         "{kinds:?}"
     );
 }

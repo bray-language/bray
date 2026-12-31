@@ -5,7 +5,6 @@ using std.format;
 using std.hash;
 using std.io;
 using std.memory;
-using std.numeric;
 using internal std.platform;
 
 /// Why the system gave no random bytes.
@@ -114,9 +113,9 @@ struct Generator
     /// Returns the next number. Every `u64` is equally likely.
     mut func next_u64() -> u64
     {
-        let multiplied: u64 = std.numeric.wrapping_multiply<u64>(self.state1, 5);
-        let rotated: u64 = std.numeric.rotate_left<u64>(multiplied, count = 7);
-        let result: u64 = std.numeric.wrapping_multiply<u64>(rotated, 9);
+        let multiplied: u64 = self.state1.wrapping_multiply(5);
+        let rotated: u64 = multiplied.rotate_left(count = 7);
+        let result: u64 = rotated.wrapping_multiply(9);
         let shifted: u64 = self.state1 << 17;
 
         self.state2 ^= self.state0;
@@ -124,7 +123,7 @@ struct Generator
         self.state1 ^= self.state2;
         self.state0 ^= self.state3;
         self.state2 ^= shifted;
-        self.state3 = std.numeric.rotate_left<u64>(self.state3, count = 45);
+        self.state3 = self.state3.rotate_left(count = 45);
 
         return result;
     }
@@ -135,9 +134,9 @@ struct Generator
     mut func next_below<T>(pos limit: T) -> T
         with(T: Copyable, T: TotalOrder<T>, integer<T>())
     {
-        assert(limit > std.numeric.wrap_to<T>(0 as u8), "a random number needs a positive limit");
+        assert(limit > (0 as u8).wrap_to<T>(), "a random number needs a positive limit");
 
-        return std.numeric.wrap_to<T>(self.next_offset(std.numeric.wrap_to<u128>(limit)));
+        return self.next_offset(limit.wrap_to<u128>()).wrap_to<T>();
     }
 
     /// Returns a number of `range`, such as `generator.next_in(1..7)` for a die. Each one is equally likely.
@@ -149,12 +148,12 @@ struct Generator
         assert(range.start < range.end, "a random number needs a range that isn't empty");
 
         // Negative numbers wrap around to large ones, and the difference and the sum wrap around in the same way.
-        let start: u128 = std.numeric.wrap_to<u128>(range.start);
+        let start: u128 = range.start.wrap_to<u128>();
 
-        let count: u128 = std.numeric.wrapping_subtract<u128>(std.numeric.wrap_to<u128>(range.end), start);
+        let count: u128 = range.end.wrap_to<u128>().wrapping_subtract(start);
         let offset: u128 = self.next_offset(count);
 
-        return std.numeric.wrap_to<T>(std.numeric.wrapping_add<u128>(start, offset));
+        return start.wrapping_add(offset).wrap_to<T>();
     }
 
     /// Puts the elements of `values` in a random order.
@@ -174,7 +173,7 @@ struct Generator
         if count > u64.MAX as u128
         {
             // A number with more bits than `count` could never fit, so at least every second try does.
-            let unused: u128 = std.numeric.count_leading_zeros<u128>(count - 1);
+            let unused: u128 = (count - 1).count_leading_zeros();
 
             loop
             {
@@ -221,7 +220,7 @@ struct Generator
                 available = 8;
             }
 
-            destination[index] = std.numeric.truncate_to<u8>(value);
+            destination[index] = value.truncate_to<u8>();
 
             value >>= 8;
             available -= 1;

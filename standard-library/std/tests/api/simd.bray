@@ -1,7 +1,6 @@
 module bray.standard_library_tests.simd;
 
 using std.format;
-using std.numeric;
 using std.simd;
 using std.testing;
 
@@ -281,7 +280,7 @@ func vectors_wider_than_a_register_work()
 
     for index in 0..count
     {
-        values[index] = std.numeric.truncate_to<u32>(index);
+        values[index] = index.truncate_to<u32>();
     }
 
     let vector = std.simd.Simd<u32, 64>(values);

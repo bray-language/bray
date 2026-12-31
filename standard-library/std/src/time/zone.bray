@@ -3,7 +3,6 @@ trusted module std.time;
 using std.format;
 using std.hash;
 using std.memory;
-using std.numeric;
 using internal std.format;
 using internal std.memory;
 using internal std.platform;

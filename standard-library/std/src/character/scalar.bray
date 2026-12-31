@@ -1,7 +1,5 @@
 module std.character;
 
-using std.numeric;
-
 /// The UTF-8 bytes of one character.
 @parts(Copyable)
 struct Utf8Encoding
@@ -39,7 +37,7 @@ impl char
         {
             return Utf8Encoding
             {
-                bytes = [std.numeric.truncate_to<u8>(scalar), 0, 0, 0],
+                bytes = [scalar.truncate_to<u8>(), 0, 0, 0],
                 length = 1,
             };
         }
@@ -48,7 +46,7 @@ impl char
         {
             return Utf8Encoding
             {
-                bytes = [std.numeric.truncate_to<u8>(0xc0 | scalar >> 6), internal utf8_byte_after_first(scalar), 0, 0],
+                bytes = [(0xc0 | scalar >> 6).truncate_to<u8>(), internal utf8_byte_after_first(scalar), 0, 0],
                 length = 2,
             };
         }
@@ -58,7 +56,7 @@ impl char
             return Utf8Encoding
             {
                 bytes = [
-                    std.numeric.truncate_to<u8>(0xe0 | scalar >> 12),
+                    (0xe0 | scalar >> 12).truncate_to<u8>(),
                     internal utf8_byte_after_first(scalar >> 6),
                     internal utf8_byte_after_first(scalar),
                     0,
@@ -70,7 +68,7 @@ impl char
         return Utf8Encoding
         {
             bytes = [
-                std.numeric.truncate_to<u8>(0xf0 | scalar >> 18),
+                (0xf0 | scalar >> 18).truncate_to<u8>(),
                 internal utf8_byte_after_first(scalar >> 12),
                 internal utf8_byte_after_first(scalar >> 6),
                 internal utf8_byte_after_first(scalar),
@@ -111,19 +109,19 @@ extern internal func whitespace(pos value: char) -> bool;
 /// Returns the byte with the lowest six bits of `bits` that follows the first byte of a longer character.
 internal func utf8_byte_after_first(pos bits: u32) -> u8
 {
-    return std.numeric.truncate_to<u8>(0x80 | bits & 0x3f);
+    return (0x80 | bits & 0x3f).truncate_to<u8>();
 }
 
 internal func utf16_units(pos scalar: u32) -> (u16, u16?)
 {
     if scalar < 65_536
     {
-        return (std.numeric.truncate_to<u16>(scalar), none);
+        return (scalar.truncate_to<u16>(), none);
     }
 
     let supplementary: u32 = scalar - 65_536;
-    let first: u16 = std.numeric.truncate_to<u16>(55_296 + (supplementary >> 10));
-    let second: u16 = std.numeric.truncate_to<u16>(56_320 + (supplementary & 1_023));
+    let first: u16 = (55_296 + (supplementary >> 10)).truncate_to<u16>();
+    let second: u16 = (56_320 + (supplementary & 1_023)).truncate_to<u16>();
 
     return (first, second);
 }

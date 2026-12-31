@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
 using std.collection;
-using std.numeric;
 
 // Sixteen machine words cover ordinary guarded arithmetic, including its double-width products.
 // Larger precisions retain the same initialized-word contract in owned heap storage.
@@ -136,8 +135,8 @@ trusted internal func from_bits(pos value: u128) -> Natural
 {
     let mut result = zeroed(2);
 
-    put(&mut result, 0, replacement = std.numeric.truncate_to<u64>(value));
-    put(&mut result, 1, replacement = std.numeric.truncate_to<u64>(value >> 64));
+    put(&mut result, 0, replacement = value.truncate_to<u64>());
+    put(&mut result, 1, replacement = (value >> 64).truncate_to<u64>());
 
     return trim(result);
 }
@@ -255,7 +254,7 @@ trusted internal func bit_length(pos value: &Natural) -> usize
 trusted internal func bit(pos value: &Natural, pos index: usize) -> bool
 {
     let one: u64 = 1;
-    let shift: u64 = std.numeric.truncate_to<u64>(index % 64);
+    let shift: u64 = (index % 64).truncate_to<u64>();
 
     return (word(value, index / 64) & one << shift) != 0;
 }
@@ -276,7 +275,7 @@ trusted internal func has_low_bits(pos value: &Natural, count: usize) -> bool
         index += 1;
     }
 
-    let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
+    let remainder: u64 = (count % 64).truncate_to<u64>();
     let one: u64 = 1;
 
     return remainder != 0 && (word(value, whole) & (one << remainder) - 1) != 0;

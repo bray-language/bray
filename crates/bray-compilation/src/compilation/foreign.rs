@@ -2,6 +2,7 @@ pub(in crate::compilation) mod diagnostic;
 mod directive;
 mod error;
 mod layout;
+mod member;
 pub(in crate::compilation) mod platform;
 mod query;
 pub(in crate::compilation) mod runtime;

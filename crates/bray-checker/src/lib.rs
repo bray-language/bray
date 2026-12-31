@@ -63,9 +63,9 @@ pub use context::{
     GenericConstraintScope, ImplementationHookResolution,
 };
 pub use diagnostic::{
-    anchor_diagnostics, declaration_path, diagnostic_borrow_kind, diagnostic_declaration_path,
-    diagnostic_generic_argument, diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within,
-    is_default_storage, part_lacks_trait_diagnostic, unimported_implementation_diagnostic,
+    anchor_diagnostics, declaration_path, diagnostic_applied_trait, diagnostic_borrow_kind,
+    diagnostic_declaration_path, diagnostic_generic_argument, diagnostic_generic_parameter, diagnostic_type,
+    diagnostic_type_within, is_default_storage, part_lacks_trait_diagnostic, unimported_implementation_diagnostic,
 };
 pub(crate) use execution_guarantees::PlaceRoot;
 pub use execution_guarantees::{
@@ -96,7 +96,7 @@ pub use typing::expression::{
     ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
     active_constraint_evidence, call_result, check_generic_arguments, constrains_implementing_type, constraint_follows,
     constraint_follows_in_declaration, constraint_follows_in_unit, declared_constraint_outcome,
-    generic_constraint_outcome,
+    generic_constraint_outcome, lacked_operator_trait_diagnostic,
 };
 pub use typing::generator::generator_observations;
 pub use typing::inference::{

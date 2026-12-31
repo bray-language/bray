@@ -17,5 +17,6 @@ pub use constraints::{
     declared_constraint_outcome, generic_constraint_outcome,
 };
 pub(super) use converge::{converge, final_selections};
+pub use missing_implementation::lacked_operator_trait_diagnostic;
 pub(super) use prepare::{PreparedExpressions, SelectedExpressions, prepare_calls};
 pub use surrounding::active_constraint_evidence;

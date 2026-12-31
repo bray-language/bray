@@ -195,7 +195,7 @@ pub use value::{
     SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind, SemanticValueStore,
     SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor, StaticReferenceId,
     SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId, TypeWalk,
-    UncheckedIds, WrittenArguments, integer_policy_representation, real_power_of_two,
+    UncheckedIds, WrittenArguments, real_power_of_two,
 };
 pub use version::PackageVersion;
 

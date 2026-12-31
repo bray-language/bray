@@ -3,7 +3,6 @@ trusted module std.fs;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.os.windows;
 using internal std.platform;
 
@@ -100,7 +99,7 @@ trusted internal func prepare_file_seek(
     };
 
     let distance: std.os.windows.LargeInteger = std.os.windows.LargeInteger.QuadPart(
-        quad_part = std.numeric.truncate_to<i64>(offset_bits)
+        quad_part = offset_bits.truncate_to<i64>()
     );
 
     let mut native_position: i64 = 0;
@@ -125,7 +124,7 @@ trusted internal func prepare_file_seek(
         return Error(internal std.platform.invalid_input_status());
     }
 
-    return Ok(std.numeric.truncate_to<u64>(native_position));
+    return Ok(native_position.truncate_to<u64>());
 }
 
 trusted internal func prepare_file_open(

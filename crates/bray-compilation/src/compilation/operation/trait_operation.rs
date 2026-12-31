@@ -14,8 +14,8 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
 use super::super::implementation::{
-    TypeValuedMemberResolution, callable_instance, implementation_callable_instance, implementation_fulfillments,
-    selected_type_valued_member,
+    TypeValuedMemberResolution, callable_instance, has_overlap, implementation_callable_instance,
+    implementation_fulfillments, selected_type_valued_member,
 };
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
@@ -159,7 +159,7 @@ impl Compilation {
             return Ok(None);
         }
 
-        if candidates.is_empty() {
+        if candidates.is_empty() && !has_overlap(diagnostics) {
             let site = OperationSite::new(binding_context, unit, key.expression());
 
             let choices = match &literal {
@@ -169,6 +169,18 @@ impl Compilation {
 
             if let Some(unimported) = self.unimported_operation_diagnostic(&site, role, subject, choices)? {
                 diagnostics.add(unimported);
+
+                return Ok(None);
+            }
+
+            let arguments = literal.as_ref().map_or(arguments, |(_, types)| &types[..1]);
+
+            let (_, requirement) = self.operation_requirement(binding_context, unit.key(), role, subject, arguments)?;
+
+            let lacked = bray_checker::lacked_operator_trait_diagnostic(request, types, key.expression(), requirement)?;
+
+            if let Some(lacked) = lacked {
+                diagnostics.add(lacked);
 
                 return Ok(None);
             }

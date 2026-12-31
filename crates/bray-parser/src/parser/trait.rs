@@ -264,6 +264,26 @@ mod tests {
     }
 
     #[test]
+    fn parser_parses_extern_trait_callable_members() {
+        let source = "module main; trait Count { extern const func ones() -> u8; func next(); }";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+        let declaration = source_unit.trait_declarations().next().expect("the trait parses");
+
+        let is_extern = declaration
+            .trait_body()
+            .trait_callable_member_declarations()
+            .map(|member| member.trait_callable_member_modifiers().extern_token().is_some())
+            .collect::<Vec<_>>();
+
+        assert_eq!(source_unit.full_text(), source);
+        assert_eq!(is_extern, [true, false]);
+        assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
     fn parser_parses_trait_constant_members() {
         let source = "module main; trait Config { const Size: Int; const Name: String = \"bray\"; func read(); }";
         let sources = source_store([source]);

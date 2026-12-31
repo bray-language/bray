@@ -3,7 +3,6 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.time;
 using std.os.windows;
 
@@ -85,8 +84,8 @@ internal func windows_file_time(low: u32, high: u32) -> Result<(i64, u32), Platf
 
         return Ok(
             (
-                std.numeric.truncate_to<i64>(whole_seconds),
-                std.numeric.truncate_to<u32>(unix_ticks % FILE_TIME_TICKS_PER_SECOND * FILE_TIME_NANOSECONDS_PER_TICK)
+                whole_seconds.truncate_to<i64>(),
+                (unix_ticks % FILE_TIME_TICKS_PER_SECOND * FILE_TIME_NANOSECONDS_PER_TICK).truncate_to<u32>()
             )
         );
     }
@@ -99,15 +98,13 @@ internal func windows_file_time(low: u32, high: u32) -> Result<(i64, u32), Platf
     {
         let nanoseconds: u32 = 0;
 
-        return Ok((-std.numeric.truncate_to<i64>(whole_seconds), nanoseconds));
+        return Ok((-whole_seconds.truncate_to<i64>(), nanoseconds));
     }
 
     return Ok(
         (
-            -std.numeric.truncate_to<i64>(whole_seconds) - 1,
-            std.time.NANOSECONDS_PER_SECOND - std.numeric.truncate_to<u32>(
-                remaining_ticks * FILE_TIME_NANOSECONDS_PER_TICK
-            ),
+            -whole_seconds.truncate_to<i64>() - 1,
+            std.time.NANOSECONDS_PER_SECOND - (remaining_ticks * FILE_TIME_NANOSECONDS_PER_TICK).truncate_to<u32>(),
         )
     );
 }
@@ -138,7 +135,7 @@ trusted internal func clock_sleep(pos seconds: u64, nanoseconds: u32) -> Platfor
 
     if milliseconds > 0
     {
-        trusted std.os.windows.sleep(std.numeric.truncate_to<u32>(milliseconds));
+        trusted std.os.windows.sleep(milliseconds.truncate_to<u32>());
     }
 
     return success_status();

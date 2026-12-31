@@ -3,7 +3,6 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.time;
 using std.os.linux;
 
@@ -18,7 +17,7 @@ trusted internal func process_number() -> u64
     uses(foreign_call)
 {
     // POSIX getpid always succeeds and returns the positive identity of the calling process.
-    return std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid());
+    return (trusted internal std.os.linux.getpid()).truncate_to<u64>();
 }
 
 /// Returns the identity of a process that nobody has reaped yet. Its handle is its number.
@@ -62,7 +61,7 @@ internal func process_status_path(pos number: u64) -> bytes<32>
 
     for offset in 0..digits
     {
-        path[end - 1 - offset] = b"0"[0] + std.numeric.truncate_to<u8>(rest % 10);
+        path[end - 1 - offset] = b"0"[0] + (rest % 10).truncate_to<u8>();
         rest /= 10;
     }
 
@@ -183,8 +182,8 @@ trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -
         return Error(other_status());
     }
 
-    let seconds: u64 = std.numeric.truncate_to<u64>(observed.seconds);
-    let observed_nanoseconds: u64 = std.numeric.truncate_to<u64>(observed.nanoseconds);
+    let seconds: u64 = observed.seconds.truncate_to<u64>();
+    let observed_nanoseconds: u64 = observed.nanoseconds.truncate_to<u64>();
 
     if seconds > (u64.MAX - observed_nanoseconds) / std.time.NANOSECONDS_PER_SECOND as u64
     {
@@ -231,7 +230,7 @@ trusted internal func prepare_clock_wall_now(
         return Error(other_status());
     }
 
-    return Ok((observed.seconds, std.numeric.truncate_to<u32>(observed.nanoseconds)));
+    return Ok((observed.seconds, observed.nanoseconds.truncate_to<u32>()));
 }
 
 @abi(c)
@@ -245,7 +244,7 @@ trusted internal func clock_sleep(pos seconds: u64, nanoseconds: u32) -> Platfor
 
     let mut duration: std.os.linux.Timespec =
     {
-        seconds = std.numeric.truncate_to<i64>(seconds),
+        seconds = seconds.truncate_to<i64>(),
         nanoseconds = nanoseconds as i64,
     };
 
@@ -287,7 +286,7 @@ trusted internal func prepare_entropy_fill(
     )
     uses(foreign_call)
 {
-    let count: usize = std.numeric.truncate_to<usize>(length);
+    let count: usize = length.truncate_to<usize>();
 
     if count as u64 != length || count > usize.MAX >> 1
     {
@@ -298,10 +297,7 @@ trusted internal func prepare_entropy_fill(
 
     while completed < count
     {
-        let address: DataPointer<u8> = std.memory.offset<u8>(
-            destination,
-            elements = std.numeric.truncate_to<isize>(completed)
-        );
+        let address: DataPointer<u8> = std.memory.offset<u8>(destination, elements = completed.truncate_to<isize>());
 
         let result: isize = trusted internal std.os.linux.getrandom(address, length = count - completed, flags = 0);
 
@@ -320,7 +316,7 @@ trusted internal func prepare_entropy_fill(
             return Error(other_status());
         }
 
-        completed += std.numeric.truncate_to<usize>(result);
+        completed += result.truncate_to<usize>();
     }
 
     return Ok(completed);

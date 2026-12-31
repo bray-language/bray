@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.complex;
 using internal bray.runtime.bootstrap.numeric.power;
@@ -10,7 +9,7 @@ internal func real_record(pos bits: u128) -> RealBits
 {
     return
     {
-        words = [std.numeric.truncate_to<u64>(bits), std.numeric.truncate_to<u64>(bits >> 64)]
+        words = [bits.truncate_to<u64>(), (bits >> 64).truncate_to<u64>()]
     };
 }
 
@@ -25,8 +24,8 @@ internal func complex_record(pos bits: [u128; 2]) -> ComplexBits
 
 internal func quick_real_power(pos width: u32, pos base: u128, exponent: u128) -> u64?
 {
-    let left: u64 = std.numeric.truncate_to<u64>(base);
-    let right: u64 = std.numeric.truncate_to<u64>(exponent);
+    let left: u64 = base.truncate_to<u64>();
+    let right: u64 = exponent.truncate_to<u64>();
 
     return match width
     {

@@ -61,6 +61,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     pub(super) fn translate_uninit_move(
         &mut self,
+        operation: &MirOperation,
         memory: &MirMemoryOperation,
         element: TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
@@ -70,7 +71,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let storage = self.memory_pointer(storage)?;
 
-        self.load_value(storage, element, "memory.uninit.move")
+        self.load_result(operation, storage, element, "memory.uninit.move")
     }
 
     pub(super) fn translate_anchored_borrow(

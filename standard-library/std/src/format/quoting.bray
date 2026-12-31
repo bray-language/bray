@@ -1,7 +1,5 @@
 trusted module std.format;
 
-using std.numeric;
-
 /// Returns how many bytes the character at `index` has if a quoted text can't contain it as it is, or zero.
 ///
 /// These are the quote, the backslash and every character that isn't visible itself but changes how a terminal or an
@@ -188,7 +186,7 @@ internal func write_quoted<Destination>(
     let left: usize = left_padding(padding, options);
     let mark: bytes<1> = [quote];
 
-    try destination.prepare(additional = std.numeric.saturating_add(length, padding));
+    try destination.prepare(additional = length.saturating_add(padding));
     try write_padding<Destination>(&mut destination.*, count = left);
     try destination.write(&mark[..]);
     try write_escaped<Destination>(&mut destination.*, content, quote = quote);

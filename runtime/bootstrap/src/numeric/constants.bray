@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.math;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.integer;
 using internal bray.runtime.bootstrap.numeric.number;
 
@@ -90,7 +89,7 @@ trusted internal func arithmetic_geometric_mean(
         b = root;
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&gap) || bray.runtime.bootstrap.numeric.number.exponent(&gap) <
-            bray.runtime.bootstrap.numeric.number.exponent(&a) - std.numeric.truncate_to<i64>(precision) + 4
+            bray.runtime.bootstrap.numeric.number.exponent(&a) - precision.truncate_to<i64>() + 4
         {
             break;
         }
@@ -135,7 +134,7 @@ trusted internal func pi(pos precision: usize) -> bray.runtime.bootstrap.numeric
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&delta) || bray.runtime.bootstrap.numeric.number.exponent(
             &delta
-        ) < -std.numeric.truncate_to<i64>(work / 2) - 8
+        ) < -(work / 2).truncate_to<i64>() - 8
         {
             break;
         }
@@ -164,9 +163,9 @@ trusted internal func ln2(
 
     let m: usize = work / 2 + 32;
     let one = bray.runtime.bootstrap.numeric.number.integer(1);
-    let small = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = 2 - std.numeric.truncate_to<i64>(m));
+    let small = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = 2 - m.truncate_to<i64>());
     let mean = arithmetic_geometric_mean(&one, &small, precision = work);
-    let factor = bray.runtime.bootstrap.numeric.number.integer(std.numeric.truncate_to<u64>(m * 2));
+    let factor = bray.runtime.bootstrap.numeric.number.integer((m * 2).truncate_to<u64>());
     let divisor = bray.runtime.bootstrap.numeric.number.product(&mean, &factor, precision = work);
     let result = bray.runtime.bootstrap.numeric.number.divide(pi, &divisor, precision = work);
 

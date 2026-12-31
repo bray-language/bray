@@ -1,7 +1,6 @@
 trusted module std.memory;
 
 using core.memory;
-using std.numeric;
 
 /// How much memory a value or an array needs, and how its address has to be aligned.
 @parts(Copyable, Equatable)
@@ -41,7 +40,7 @@ extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayou
 extern const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
 
 // No object, allocation or slice is larger than this, in bytes or in elements.
-internal const SIZE_LIMIT: usize = std.numeric.truncate_to<usize>(isize.MAX);
+internal const SIZE_LIMIT: usize = isize.MAX.truncate_to<usize>();
 
 // Panics if no allocation can hold `count` elements.
 internal func require_layout<T>(count: usize)

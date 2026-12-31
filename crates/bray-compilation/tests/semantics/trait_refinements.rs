@@ -311,7 +311,7 @@ fn a_clause_in_a_static_group_is_checked_with_the_guard() {
         "#
         ))
         .into_iter()
-        .filter(|(kind, _)| *kind == DiagnosticKind::CheckingNoApplicableCandidate)
+        .filter(|(kind, _)| *kind == DiagnosticKind::CheckingTypeLacksTrait)
         .collect::<Vec<_>>()
     };
 
@@ -319,10 +319,7 @@ fn a_clause_in_a_static_group_is_checked_with_the_guard() {
 
     assert_eq!(
         errors("Marker"),
-        [(
-            DiagnosticKind::CheckingNoApplicableCandidate,
-            "self.first.size() + 1".to_owned()
-        )]
+        [(DiagnosticKind::CheckingTypeLacksTrait, "self.first.size() + 1".to_owned())]
     );
 }
 

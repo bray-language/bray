@@ -5,7 +5,6 @@ using std.collection;
 using std.format;
 using std.fs;
 using std.io;
-using std.numeric;
 using std.path;
 using std.process;
 using std.string;
@@ -36,7 +35,7 @@ func assert_transfer(pos path: &std.path.Path, count: usize)
 
     for index in 0..count
     {
-        content.push(std.numeric.truncate_to<u8>(index));
+        content.push(index.truncate_to<u8>());
     }
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(path, content.as_slice()));

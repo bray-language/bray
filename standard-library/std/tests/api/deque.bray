@@ -1,7 +1,6 @@
 module bray.standard_library_tests.deque;
 
 using std.collection;
-using std.numeric;
 using std.testing;
 
 /// Checks every access path of a deque that holds the numbers from `first` up to `end` in order.
@@ -73,10 +72,7 @@ func a_deque_keeps_its_order_while_its_storage_wraps_and_changes_size()
 
     for step in 0..steps
     {
-        random = std.numeric.wrapping_add<u64>(
-            std.numeric.wrapping_multiply<u64>(random, 6364136223846793005),
-            1442695040888963407,
-        );
+        random = random.wrapping_multiply(6364136223846793005).wrapping_add(1442695040888963407);
 
         let choice: u64 = random >> 60;
 

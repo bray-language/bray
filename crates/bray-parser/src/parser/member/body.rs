@@ -14,8 +14,9 @@ use crate::parser::state::Parser;
 
 use super::lifecycle::{TraitLifecycleRequirementSyntaxSink, TypeLifecycleMemberSyntaxSink};
 
-pub(in crate::parser) const MEMBER_KEYWORD_RECOVERY_KINDS: [SyntaxKind; 19] = [
+pub(in crate::parser) const MEMBER_KEYWORD_RECOVERY_KINDS: [SyntaxKind; 20] = [
     SyntaxKind::AtToken,
+    SyntaxKind::ExternKeyword,
     SyntaxKind::PublicKeyword,
     SyntaxKind::InternalKeyword,
     SyntaxKind::AsyncKeyword,
@@ -36,8 +37,9 @@ pub(in crate::parser) const MEMBER_KEYWORD_RECOVERY_KINDS: [SyntaxKind; 19] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-pub(super) const MEMBER_ITEM_RECOVERY_KINDS: [SyntaxKind; 19] = [
+pub(super) const MEMBER_ITEM_RECOVERY_KINDS: [SyntaxKind; 20] = [
     SyntaxKind::AtToken,
+    SyntaxKind::ExternKeyword,
     SyntaxKind::PublicKeyword,
     SyntaxKind::InternalKeyword,
     SyntaxKind::AsyncKeyword,

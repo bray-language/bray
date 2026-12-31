@@ -1,6 +1,7 @@
 use crate::support::fixtures::source_errors;
 use crate::test_support::{compilation, source_callable_body_key};
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
+use bray_messages::DiagnosticRenderer;
 use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 #[test]
@@ -25,7 +26,7 @@ func compare(pos left: Value, pos right: Value) -> bool
 
     assert!(lowered.value().is_none());
 
-    assert_goal_state_diagnostic_kind(lowered.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
+    assert_goal_state_diagnostic_kind(lowered.diagnostics(), DiagnosticKind::CheckingTypeLacksTrait);
 }
 
 #[test]
@@ -224,9 +225,9 @@ fn a_literal_right_operand_that_fits_several_implementations_is_ambiguous() {
 #[test]
 fn a_literal_right_operand_that_no_implementation_takes_is_an_error() {
     for (operand, literal, kind, text) in [
-        ("u8", "1.5", DiagnosticKind::CheckingNoApplicableCandidate, "length + 1.5"),
-        ("r64", "3", DiagnosticKind::CheckingNoApplicableCandidate, "length + 3"),
-        ("bool", "1", DiagnosticKind::CheckingNoApplicableCandidate, "length + 1"),
+        ("u8", "1.5", DiagnosticKind::CheckingTypeLacksTrait, "length + 1.5"),
+        ("r64", "3", DiagnosticKind::CheckingTypeLacksTrait, "length + 3"),
+        ("bool", "1", DiagnosticKind::CheckingTypeLacksTrait, "length + 1"),
         // The literal has the type of the operand, which can't hold its value.
         ("u8", "300", DiagnosticKind::CheckingConstantLiteralNotRepresentable, "300"),
     ] {
@@ -363,4 +364,88 @@ fn a_constant_function_can_use_a_compound_assignment_with_an_implementation() {
         func filled(pos values: [u8; 17]) -> [u8; SUM] { return values; }";
 
     assert_eq!(source_errors(source), []);
+}
+
+#[test]
+fn an_operator_names_the_trait_that_a_type_lacks() {
+    let source = |expression: &str| {
+        format!(
+            "module app;
+            struct Plain {{ value: i32; }}
+            struct Holder<T> {{ value: T; }}
+            impl HolderEquatable = Holder<T>(Equatable<Holder<T>>) with(T: Equatable<T>)
+            {{
+                func equals(pos rhs: &Holder<T>) -> bool {{ return self.value == rhs.value; }}
+            }}
+            func check<T>(
+                pos plain: &Plain, pos holder: &Holder<Plain>, pos open: &T, pos count: i32, pos maybe: i32?,
+                pos text: string, pos flag: bool, pos pair: (i32, Plain),
+            )
+            {{
+                _ = {expression};
+            }}"
+        )
+    };
+
+    let implement = Some(DiagnosticNoteKind::ImplementLackedTrait);
+    let take = Some(DiagnosticNoteKind::TakeTraitFromParts);
+
+    for (expression, message, note) in [
+        ("plain == plain", "app.Plain doesn't implement Equatable<app.Plain>", take),
+        ("plain != plain", "app.Plain doesn't implement Equatable<app.Plain>", take),
+        ("plain < plain", "app.Plain doesn't implement Comparable<app.Plain>", take),
+        // The part of a type that lacks the trait is what the program has to change.
+        ("holder == holder", "app.Plain doesn't implement Equatable<app.Plain>", take),
+        ("pair == pair", "app.Plain doesn't implement Equatable<app.Plain>", take),
+        // The parts of a type only compare it with itself.
+        ("plain.* == count", "app.Plain doesn't implement Equatable<i32>", implement),
+        ("plain.* == 1", "app.Plain doesn't implement Equatable<i32>", implement),
+        ("plain.* + plain.*", "app.Plain doesn't implement Add<app.Plain>", implement),
+        ("-plain.*", "app.Plain doesn't implement Negate", implement),
+        (
+            "open == open",
+            "T doesn't implement Equatable<T>",
+            Some(DiagnosticNoteKind::ConstrainTypeParameter),
+        ),
+        (
+            "maybe + 1",
+            "i32? doesn't implement Add<i32>",
+            Some(DiagnosticNoteKind::UsePresentValue),
+        ),
+        (
+            "text + text",
+            "string doesn't implement Add<string>",
+            Some(DiagnosticNoteKind::JoinTextsWithTemplate),
+        ),
+        ("flag + flag", "bool doesn't implement Add<bool>", None),
+    ] {
+        let compilation = compilation(&source(expression));
+
+        let [diagnostic] = compilation.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
+            panic!("{expression}: {:#?}", compilation.check_diagnostics());
+        };
+
+        assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTypeLacksTrait, "{expression}");
+
+        assert_eq!(
+            DiagnosticRenderer::english().render(diagnostic).message(),
+            format!("{message}, which is needed here")
+        );
+
+        assert_eq!(diagnostic.notes().first().map(|note| note.kind()), note, "{expression}");
+    }
+}
+
+#[test]
+fn an_operand_with_an_error_of_its_own_gives_no_second_error() {
+    let errors = source_errors(
+        "module app;
+        struct Plain { value: i32; }
+        func check(pos plain: &Plain) { _ = plain.* == missing; _ = plain.other == plain.value; }",
+    );
+
+    assert!(
+        errors.iter().all(|(kind, _)| *kind != DiagnosticKind::CheckingTypeLacksTrait),
+        "{errors:?}"
+    );
 }
