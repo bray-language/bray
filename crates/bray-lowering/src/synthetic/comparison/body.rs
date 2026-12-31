@@ -30,7 +30,10 @@ pub(super) struct Body<'a> {
     pub(super) boolean: TypeId,
     pub(super) length: TypeId,
     pub(super) report: TypeId,
+    /// What the comparison of a part returns: `bool` or `Ordering?`.
     pub(super) result: TypeId,
+    /// Whether the body returns `Ordering`, because the parts have an order for each pair.
+    pub(super) is_total: bool,
     /// The `Ordering` representation and type for `compare`, and nothing for `equals`.
     pub(super) ordering: Option<(CompilerKnownOrderingRepresentation, TypeId)>,
     pub(super) parts: &'a [TypeFormPart],
@@ -64,6 +67,12 @@ impl Body<'_> {
             MirOperationKind::Construct(MirConstruction::new(ConstructionTarget::UnionVariant(variant), [])),
             ordering_type,
         )?;
+
+        if self.is_total {
+            self.ret(block, variant);
+
+            return Ok(());
+        }
 
         let present = self.value(
             block,

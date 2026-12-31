@@ -216,6 +216,11 @@ impl Compilation {
 
         let [left, right] = headers;
 
+        // Each type names at most one of the built-in implementations that share a trait.
+        if left.is_for_parts() && right.is_for_parts() {
+            return Ok(Overlap::Never);
+        }
+
         if overlap(left, right)?.is_none() {
             return Ok(Overlap::Never);
         }

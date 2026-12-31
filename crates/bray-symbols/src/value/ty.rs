@@ -275,6 +275,14 @@ impl<I: SemanticIds> CallableTypeData<I> {
         self
     }
 
+    /// Replaces whether the callable is `const`.
+    #[must_use]
+    pub fn with_constness(mut self, constness: CallableConstness) -> Self {
+        self.constness = constness;
+
+        self
+    }
+
     /// Returns this callable type with complete caller-visible phase behavior.
     pub fn with_phase_behaviors(mut self, phase_behaviors: CallablePhaseBehaviors<I>) -> Self {
         self.phase_behaviors = phase_behaviors;

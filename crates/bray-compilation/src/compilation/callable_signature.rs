@@ -415,17 +415,20 @@ impl Compilation {
             panic!("a callable signature has a callable type");
         };
 
-        // A built-in comparison of a type form promises only what its part promises.
+        // A built-in comparison of a type form promises only what its parts promise.
         let declared = callable.phase_behaviors().body().execution_properties();
 
         let Some(kept) = self.type_form_promises(binding_context, instance, declared)? else {
             return Ok(Some(signature));
         };
 
-        signature
-            .with_body_execution_properties(binding_context.semantic_values(), kept)
-            .map(Some)
-            .map_err(FactQueryError::SemanticValueStore)
+        let mut signature = signature.with_body_execution_properties(binding_context.semantic_values(), kept)?;
+
+        if self.type_form_is_constant(binding_context, instance)? {
+            signature = signature.into_constant(binding_context.semantic_values())?;
+        }
+
+        Ok(Some(signature))
     }
 }
 

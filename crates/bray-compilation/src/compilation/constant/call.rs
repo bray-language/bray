@@ -354,11 +354,8 @@ impl Compilation {
         callable: bray_symbols::CallableInstanceData,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        if let Some(constant) = self.type_form_is_constant(callable, cancellation)? {
-            return Ok(constant);
-        }
-
-        self.declares_constant_callable(callable.definition(), cancellation)
+        Ok(self.declares_constant_callable(callable.definition(), cancellation)?
+            || self.type_form_is_constant(&self.binding_context(cancellation)?, callable)?)
     }
 
     pub(in crate::compilation) fn declares_constant_callable(

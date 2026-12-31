@@ -1654,6 +1654,19 @@ scope Ambient at ambient {
         }
     }
 
+    declaration PartsTotalOrderImplementation {
+        implementation TypeParts;
+
+        surface { impl PartsTotalOrder = T(Comparable<T>) with(T: TotalOrder<T>) {} }
+    }
+
+    declaration PartsTotalOrderCall {
+        owner PartsTotalOrderImplementation;
+        implementation TypeFormCompare;
+
+        surface { func compare(pos rhs: &T) -> Ordering borrows() executes(pure, total) {} }
+    }
+
     declaration BoxEquatableImplementation {
         surface { impl BoxEquatable = box[S] T(Equatable<box[S] T>) with(T: Equatable<T>) {} }
     }

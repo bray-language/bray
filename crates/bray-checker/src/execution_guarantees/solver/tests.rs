@@ -6,14 +6,17 @@ use bray_bound_tree::BoundOperator::{
     Subtract,
 };
 use bray_bound_tree::StorageProjection;
-use bray_symbols::{ConstantValueData, ConstantValueKind, StructFieldSymbolId, SymbolId, SymbolOrdinal};
+use bray_symbols::{
+    ConstantValueData, ConstantValueKind, PredicateInstanceData, PredicateSymbolId, StructFieldSymbolId, SymbolId,
+    SymbolOrdinal,
+};
 use num_bigint::BigInt;
 
 use super::super::{ExecutionCondition as Condition, ExecutionConditionKind as K, ValueName};
 use super::types::ScalarType;
 use super::{Range, ValueTypes};
 use crate::flow::{BodyValueName, DenseIndex, MovePathId};
-use crate::test_support::{error_type, nullable_type, tuple_type};
+use crate::test_support::{empty_substitution, error_type, nullable_type, tuple_type};
 
 /// An integer from 0 to 4.
 const SMALL: u32 = 0;
@@ -306,6 +309,46 @@ fn a_fact_answers_a_question_about_itself() {
 
     // Two unknown values can differ, even where the conditions look the same.
     assert_eq!(facts.decide(&unclear, &cache), None);
+}
+
+#[test]
+fn a_trusted_condition_holds_for_equal_values_whichever_of_them_is_the_simplest() {
+    let definition = PredicateSymbolId::from_symbol_id(SymbolId::new(1));
+    let predicate = PredicateInstanceData::new(definition.into(), empty_substitution(definition.into()));
+
+    let claim = |left: &Condition, right: &Condition| {
+        Condition::new(K::Trusted(Condition::predicate(predicate, vec![left.clone(), right.clone()])))
+    };
+
+    for [count, length, offset] in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let [count, length, offset] = [count, length, offset].map(|slot| value(LARGE + slot));
+
+        let extent = is(Subtract, &is(Add, &offset, &length), &offset);
+
+        let facts = [
+            claim(&count, &extent),
+            is(Equal, &count, &length),
+            is(Equal, &is(Subtract, &extent, &count), &integer(0)),
+        ];
+
+        for order in [[0, 1, 2], [2, 1, 0], [1, 0, 2]] {
+            let cache = super::FactGroups::new(types());
+            let facts = super::Facts::new(&order.map(|fact: usize| (facts[fact].clone(), true)));
+
+            assert_eq!(
+                facts.decide(&claim(&length, &length), &cache),
+                Some(true),
+                "{count:?} {length:?}"
+            );
+        }
+    }
 }
 
 #[test]
