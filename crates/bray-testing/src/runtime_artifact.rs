@@ -66,7 +66,7 @@ pub fn test_runtime_native_index<S: AsRef<str>>(
     let index =
         NativeArtifactIndex::try_new(target, producer, [object, archive], []).expect("test native index must be valid");
 
-    let bytes = index.encode().expect("test native index must encode");
+    let bytes = index.encode();
 
     let digest = NativeContentDigest::new(sha256(&bytes));
 

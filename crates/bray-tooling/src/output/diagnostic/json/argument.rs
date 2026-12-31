@@ -545,8 +545,7 @@ pub(in crate::output::diagnostic::json) fn native_artifact_cause_json(
 
     let context = match cause {
         Cause::IndexMalformed(kind) => vec![problem_text("parse_problem", kind.as_str())],
-        Cause::IndexSizeLimitExceeded
-        | Cause::IndexUnsupportedSchema
+        Cause::IndexUnsupportedSchema
         | Cause::IndexInvalidTarget
         | Cause::IndexInvalidSymbol
         | Cause::IndexDigestMismatch

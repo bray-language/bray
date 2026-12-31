@@ -376,8 +376,6 @@ pub trait SemanticDecoder<I: SemanticIds> {
     fn bytes(&mut self) -> Result<Arc<[u8]>, Self::Error>;
     /// Reads a sequence length, then each item. A bounded decoder limits the length here.
     fn sequence<T>(&mut self, item: impl FnMut(&mut Self) -> Result<T, Self::Error>) -> Result<Vec<T>, Self::Error>;
-    /// Accounts for a value about to be moved to the heap.
-    fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error>;
     /// Reports plain data that is not a valid value, with the exact defect.
     fn invalid(&mut self, defect: Defect) -> Self::Error;
 

@@ -1,4 +1,4 @@
-//! Deterministic wire encoding and bounded validation for compiled package interfaces.
+//! Deterministic wire encoding and validation for compiled package interfaces.
 //!
 //! MIR construction authority stays with `bray-mir-construction`, so this crate does not reexport
 //! it and a crate without that dependency cannot name it here.
@@ -23,7 +23,6 @@ mod header;
 mod implementation;
 mod input;
 mod inspection;
-mod limits;
 mod presentation;
 mod section;
 mod semantic;
@@ -70,7 +69,6 @@ pub use inspection::{
     InterfaceInspectionRecord, InterfaceInspectionRecordKind, InterfaceInspectionSection, InterfaceSectionIndexEntry,
     PackageInterfaceInspection,
 };
-pub use limits::{InterfaceLimit, InterfaceValidationLimits, InterfaceValidationPolicy};
 pub use section::{
     InterfaceSectionCompatibility, InterfaceSectionRevision, InterfaceSectionTag, ValidatedInterfaceSection,
 };

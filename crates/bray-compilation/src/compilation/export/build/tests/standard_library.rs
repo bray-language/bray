@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_ir::{MirOperationKind, MirProjectionKind};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageImplementationArtifact, ValidatedPackageInterface, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, PackageImplementationArtifact, ValidatedPackageInterface,
+    encode_package_interface,
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -1781,7 +1781,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             InterfaceProductIdentity::try_new("library").expect("library identity is valid"),
             "std.brayi",
             artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let consumer_source = format!(
@@ -2713,7 +2713,7 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         product,
         "std.brayi",
         artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     );
 
     let consumer_package =
@@ -3053,7 +3053,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let artifact = encode_package_interface(interface)
         .unwrap_or_else(|error| panic!("formatting interface must encode: {error:?}"));
 
-    let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+    let policy = InterfaceLanguageRevision::new(0);
 
     let validated = ValidatedPackageInterface::try_new(artifact.bytes(), policy)
         .unwrap_or_else(|error| panic!("formatting interface must validate: {error:?}"));
@@ -3066,7 +3066,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         [],
         interface.executable_templates().iter().cloned(),
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("formatting implementation must encode: {error:?}"));
 

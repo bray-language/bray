@@ -216,7 +216,7 @@ impl PackageInterfaceExportBundle {
         validate_semantic_coverage(&surface, &semantics)?;
 
         semantics
-            .validate(&surface, crate::InterfaceValidationLimits::default())
+            .validate(&surface)
             .map_err(PackageInterfaceExportBuildError::Validation)?;
 
         crate::semantic::validate_constraint_templates(&semantics)

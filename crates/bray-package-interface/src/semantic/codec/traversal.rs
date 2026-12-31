@@ -10,9 +10,8 @@ use super::common::{
 use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
-    InterfaceIds, InterfaceImplementationInstanceId, InterfaceLimit, InterfaceStaticReference,
-    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError,
-    InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceIds, InterfaceImplementationInstanceId, InterfaceStaticReference, InterfaceSymbolReference,
+    InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError, InterfaceValidationField,
 };
 use bray_base::{WireEncoder, WireReader};
 
@@ -28,25 +27,14 @@ pub(super) fn decode_value<T: SemanticValue<Ids>>(
     reader: &mut WireReader<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<T, InterfaceValidationError> {
-    WireValueDecoder {
-        reader,
-        limits: context.limits(),
-        context,
-        family: None,
-        depth: 0,
-    }
-    .value()
+    WireValueDecoder { reader, context, family: None, depth: 0 }.value()
 }
 
 /// Reads a value without fields from its wire tag, which is a number of one byte.
 pub(crate) fn decode_variant<T: SemanticValue<Ids>>(tag: u32) -> Option<T> {
     let tag = u8::try_from(tag).ok()?;
 
-    decode_value(
-        &mut WireReader::new(&[tag]),
-        &mut SemanticDecodeContext::new(InterfaceValidationLimits::default()),
-    )
-    .ok()
+    decode_value(&mut WireReader::new(&[tag]), &mut SemanticDecodeContext::new()).ok()
 }
 
 /// Returns the field that reports a failure inside a value of `family`.
@@ -138,10 +126,9 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
     }
 }
 
-/// Reads semantic values within the artifact's count and allocation limits.
+/// Reads semantic values.
 struct WireValueDecoder<'a, 'bytes> {
     reader: &'a mut WireReader<'bytes>,
-    limits: InterfaceValidationLimits,
     context: &'a mut SemanticDecodeContext,
     /// The family of the innermost value being read that names one.
     family: Option<SemanticFamily>,
@@ -169,16 +156,9 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn bytes(&mut self) -> Result<Arc<[u8]>, InterfaceValidationError> {
-        let length = read_count(
-            self.reader,
-            self.limits,
-            InterfaceLimit::BlobLength,
-            family_field(self.family, InterfaceValidationField::Value),
-        )?;
+        let length = read_count(self.reader, family_field(self.family, InterfaceValidationField::Value))?;
 
         let bytes = self.reader.read_bytes(length).map_err(map_wire_error)?;
-
-        self.context.charge(length)?;
 
         Ok(bytes.into())
     }
@@ -187,12 +167,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         &mut self,
         mut item: impl FnMut(&mut Self) -> Result<T, InterfaceValidationError>,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        let count = read_count(
-            self.reader,
-            self.limits,
-            InterfaceLimit::RecordCount,
-            InterfaceValidationField::RecordCount,
-        )?;
+        let count = read_count(self.reader, InterfaceValidationField::RecordCount)?;
 
         let mut items = self.context.allocate_items(self.reader, count)?;
 
@@ -201,10 +176,6 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
         }
 
         Ok(items)
-    }
-
-    fn allocate(&mut self, bytes: usize) -> Result<(), InterfaceValidationError> {
-        self.context.charge(bytes)
     }
 
     fn invalid(&mut self, defect: bray_diagnostics::DiagnosticSemanticValueDefect) -> InterfaceValidationError {
@@ -270,7 +241,8 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
 
         // An access path can contain another one as an index.
         self.depth += 1;
-        self.limits.check(InterfaceLimit::SemanticTypeDepth, self.depth)?;
+
+        crate::semantic::validation::check_depth(self.depth)?;
 
         self.family = T::FAMILY.or(family);
 
@@ -293,7 +265,7 @@ mod tests {
     use crate::{
         InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
         InterfaceImplementationInstanceId, InterfaceStaticReference, InterfaceSymbolReference,
-        InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError, InterfaceValidationLimits,
+        InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError,
     };
     use bray_base::{WireEncoder, WireReader};
 
@@ -345,9 +317,7 @@ mod tests {
             encoder.write_number(*word);
         }
 
-        let limits = InterfaceValidationLimits::default();
-
-        decode_value(&mut WireReader::new(encoder.bytes()), &mut SemanticDecodeContext::new(limits))
+        decode_value(&mut WireReader::new(encoder.bytes()), &mut SemanticDecodeContext::new())
     }
 
     #[test]
@@ -366,11 +336,7 @@ mod tests {
 
         assert_eq!(
             decode_words::<AccessPath<InterfaceIds>>(&words(&nested(1000))),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::SemanticTypeDepth,
-                actual: 257,
-                maximum: 256,
-            })
+            Err(InterfaceValidationError::SemanticValueTooDeep { depth: 257, maximum: 256 })
         );
     }
 

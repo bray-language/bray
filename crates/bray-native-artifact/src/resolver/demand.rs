@@ -1446,7 +1446,7 @@ mod tests {
             vec![strong.clone(), fallback_only.clone(), mixed.clone()],
         ] {
             let original = index(units, []);
-            let bytes = original.encode().expect("fixture artifact must encode");
+            let bytes = original.encode();
 
             let index_digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
@@ -1791,11 +1791,8 @@ mod tests {
 
         let artifact = index([archive, bridge], []);
 
-        let artifact = NativeArtifactIndex::decode_authenticated(
-            &artifact.encode().expect("archive index encodes"),
-            artifact.target(),
-        )
-        .expect("archive index round trips");
+        let artifact = NativeArtifactIndex::decode_authenticated(&artifact.encode(), artifact.target())
+            .expect("archive index round trips");
 
         let resolver = NativeUnitResolver::new([artifact]);
 

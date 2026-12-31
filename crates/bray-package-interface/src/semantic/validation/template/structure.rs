@@ -10,8 +10,7 @@ use crate::semantic::model::{
 };
 use crate::validation::is_strictly_sorted;
 use crate::{
-    InterfaceLimit, InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
-    PackageInterfaceSurface,
+    InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface,
     semantic::validation::surface::{reference_has_owner, validate_index, validate_symbol, validate_symbol_kind},
 };
 
@@ -39,7 +38,6 @@ impl InterfaceSemantics {
     pub(in crate::semantic::validation) fn validate_template_semantics(
         &self,
         surface: &PackageInterfaceSurface,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         validate_declaration_order(self)?;
 
@@ -49,7 +47,7 @@ impl InterfaceSemantics {
                 index: index as u64,
             };
 
-            self.validate_declaration_template(surface, declaration, limits)
+            self.validate_declaration_template(surface, declaration)
                 .map_err(|error| with_context(error, context))?;
         }
 
@@ -62,7 +60,6 @@ impl InterfaceSemantics {
         &self,
         surface: &PackageInterfaceSurface,
         declaration: &crate::semantic::model::InterfaceDeclarationTemplate,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         let symbol = declaration.owner();
 
@@ -72,7 +69,7 @@ impl InterfaceSemantics {
             return Err(broken(Rule::TemplateOwnerKind, declaration_subject(symbol)));
         }
 
-        self.validate_checked_template(surface, declaration.template(), limits)
+        self.validate_checked_template(surface, declaration.template())
     }
 
     /// Validates a checked template that refers to these values.
@@ -80,16 +77,7 @@ impl InterfaceSemantics {
         &self,
         surface: &PackageInterfaceSurface,
         template: &InterfaceCheckedTemplate,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
-        let graph_size = template
-            .inputs()
-            .len()
-            .saturating_add(template.nodes().len())
-            .saturating_add(template.temporaries().len());
-
-        limits.check(InterfaceLimit::TemplateGraphSize, u64::try_from(graph_size).unwrap_or(u64::MAX))?;
-
         validate_template(
             self,
             template,

@@ -1,19 +1,15 @@
 use super::{contract, declaration, directory, model::EncodedSemanticSection, surface, template, value};
-use crate::{
-    InterfaceSectionTag, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
-    PackageInterfaceSurface,
-};
+use crate::{InterfaceSectionTag, InterfaceSemantics, InterfaceValidationError, PackageInterfaceSurface};
 use bray_base::WireEncoder;
 
 /// Encodes one validated semantic record bundle into canonical interface sections.
 ///
-/// Returns an error when the semantics violate the interface surface or resource limits.
+/// Returns an error when the semantics violate the interface surface.
 pub fn encode_semantics(
     semantics: &InterfaceSemantics,
     surface: &PackageInterfaceSurface,
-    limits: InterfaceValidationLimits,
 ) -> Result<Vec<EncodedSemanticSection>, InterfaceValidationError> {
-    semantics.validate(surface, limits)?;
+    semantics.validate(surface)?;
 
     Ok(encode_validated_semantics(semantics))
 }

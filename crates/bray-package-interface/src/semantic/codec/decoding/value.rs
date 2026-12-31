@@ -16,15 +16,14 @@ pub(super) struct TypeRecordTables<'bytes> {
 
 pub(super) fn decode_type_tables<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<TypeRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
 
-    let substitutions = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let trait_applications = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let callable_instances = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let implementation_instances = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let types = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let substitutions = RecordTable::read_from(&mut reader, section.tag())?;
+    let trait_applications = RecordTable::read_from(&mut reader, section.tag())?;
+    let callable_instances = RecordTable::read_from(&mut reader, section.tag())?;
+    let implementation_instances = RecordTable::read_from(&mut reader, section.tag())?;
+    let types = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(
         section,
@@ -52,7 +51,7 @@ pub(super) fn decode_types(
     section: ValidatedInterfaceSection<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let tables = decode_type_tables(section, context)?;
+    let tables = decode_type_tables(section)?;
 
     let substitutions = tables.substitutions.decode_all(context, decode_value)?;
 
@@ -76,12 +75,11 @@ pub(super) struct ConstantRecordTables<'bytes> {
 
 pub(super) fn decode_constant_tables<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<ConstantRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
 
-    let values = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let terms = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let values = RecordTable::read_from(&mut reader, section.tag())?;
+    let terms = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(section, [values.len(), terms.len()])?;
 
@@ -95,7 +93,7 @@ pub(super) fn decode_constants(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let tables = decode_constant_tables(section, context)?;
+    let tables = decode_constant_tables(section)?;
 
     let values = tables.values.decode_all(context, decode_value)?;
     let terms = tables.terms.decode_all(context, decode_value)?;
@@ -121,7 +119,7 @@ mod tests {
         InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
         InterfaceSemanticInternError, InterfaceSemantics, InterfaceSourceProvenance, InterfaceSymbolReference,
         InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType,
-        InterfaceTypeId, InterfaceValidationError, InterfaceValidationLimits,
+        InterfaceTypeId, InterfaceValidationError,
     };
     use bray_symbols::{
         CallableAbi, CallableExecution, ConstantSymbolId, ConstantTermData, ConstantValueKind, ExternalSymbolKey,
@@ -139,15 +137,13 @@ mod tests {
     fn semantic_sections_round_trip_and_intern_without_persisting_local_value_ids() {
         let (surface, semantics) = fixture();
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("semantic encoding failed: {error:?}"));
 
         let views = encoded_section_views(&sections);
 
-        let decoded = decode_semantics(&views, &surface, limits)
-            .unwrap_or_else(|error| panic!("semantic decoding failed: {error:?}"));
+        let decoded =
+            decode_semantics(&views, &surface).unwrap_or_else(|error| panic!("semantic decoding failed: {error:?}"));
 
         assert_eq!(decoded, semantics);
 
@@ -232,15 +228,13 @@ mod tests {
             }],
         );
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("semantic encoding failed: {error:?}"));
 
         let views = encoded_section_views(&sections);
 
-        let decoded = decode_semantics(&views, &surface, limits)
-            .unwrap_or_else(|error| panic!("semantic decoding failed: {error:?}"));
+        let decoded =
+            decode_semantics(&views, &surface).unwrap_or_else(|error| panic!("semantic decoding failed: {error:?}"));
 
         assert_eq!(decoded, semantics);
 
@@ -257,7 +251,7 @@ mod tests {
         constants[2] = 3;
 
         assert_eq!(
-            decode_owned(&malformed, &surface, limits),
+            decode_owned(&malformed, &surface),
             Err(crate::InterfaceValidationError::TrailingBytes {
                 context: crate::InterfaceValidationContext::Section(
                     crate::InterfaceSectionTag::SemanticRecordDirectory,
@@ -304,15 +298,13 @@ mod tests {
             ],
         );
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("semantic encoding failed: {error:?}"));
 
         let views = encoded_section_views(&sections);
 
-        let decoded = decode_semantics(&views, &surface, limits)
-            .unwrap_or_else(|error| panic!("semantic decoding failed: {error:?}"));
+        let decoded =
+            decode_semantics(&views, &surface).unwrap_or_else(|error| panic!("semantic decoding failed: {error:?}"));
 
         assert_eq!(decoded, semantics);
 
@@ -367,14 +359,12 @@ mod tests {
             ],
         );
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("aggregate semantic encoding failed: {error:?}"));
 
         let views = encoded_section_views(&sections);
 
-        let decoded = decode_semantics(&views, &surface, limits)
+        let decoded = decode_semantics(&views, &surface)
             .unwrap_or_else(|error| panic!("aggregate semantic decoding failed: {error:?}"));
 
         assert_eq!(decoded, semantics);
@@ -480,9 +470,7 @@ mod tests {
     fn semantic_decoding_rejects_unknown_tags_and_declared_count_mismatches() {
         let (surface, semantics) = fixture();
 
-        let limits = InterfaceValidationLimits::default();
-
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("semantic encoding failed: {error:?}"));
 
         let mut owned = owned_sections(&sections);
@@ -499,7 +487,7 @@ mod tests {
         owned[types_index].2[type_range.start] = 99;
 
         assert_eq!(
-            decode_owned(&owned, &surface, limits),
+            decode_owned(&owned, &surface),
             Err(crate::InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Record {
                     section: crate::InterfaceSectionTag::SemanticTypes,
@@ -517,7 +505,7 @@ mod tests {
         owned[types_index].1 += 1;
 
         assert_eq!(
-            decode_owned(&owned, &surface, limits),
+            decode_owned(&owned, &surface),
             Err(crate::InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Section(crate::InterfaceSectionTag::SemanticTypes,),
                 cause: crate::InterfaceMalformedCause::CountMismatch {
@@ -530,22 +518,6 @@ mod tests {
     }
 
     #[test]
-    fn semantic_strings_and_graph_depth_obey_loader_limits() {
-        let (surface, semantics) = fixture();
-
-        let limits = InterfaceValidationLimits::default().with_string_length(3);
-
-        assert_eq!(
-            encode_semantics(&semantics, &surface, limits),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::StringLength,
-                actual: 11,
-                maximum: 3,
-            })
-        );
-    }
-
-    #[test]
     fn cyclic_structural_type_graphs_are_rejected() {
         let surface = interface_surface(package_identity(), [], []);
 
@@ -553,7 +525,7 @@ mod tests {
             InterfaceSemantics::new().with_values([InterfaceType::Nullable(InterfaceTypeId::new(0))], [], []);
 
         assert_eq!(
-            encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&semantics, &surface),
             Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Cycle {
                 field: crate::InterfaceValidationField::Type,
                 index: 0,
@@ -563,8 +535,6 @@ mod tests {
 
     #[test]
     fn dependency_symbol_references_round_trip_with_stable_external_keys() {
-        let limits = InterfaceValidationLimits::default();
-
         let package = PackageIdentity::try_new("dependency.package")
             .unwrap_or_else(|| panic!("dependency package identity must be valid"));
 
@@ -593,23 +563,12 @@ mod tests {
             abi_dependencies,
         );
 
-        let sections = encode_semantics(&semantics, &surface, limits)
+        let sections = encode_semantics(&semantics, &surface)
             .unwrap_or_else(|error| panic!("semantic encoding failed: {error:?}"));
 
         let views = encoded_section_views(&sections);
 
-        assert_eq!(decode_semantics(&views, &surface, limits), Ok(semantics));
-
-        let constrained_limits = limits.with_external_reference_count(1);
-
-        assert_eq!(
-            decode_semantics(&views, &surface, constrained_limits),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::ExternalReferenceCount,
-                actual: 2,
-                maximum: 1,
-            })
-        );
+        assert_eq!(decode_semantics(&views, &surface), Ok(semantics));
     }
 
     #[test]
@@ -623,7 +582,7 @@ mod tests {
             .with_contracts([constraint.clone(), constraint], base.callable_contracts().iter().cloned());
 
         assert_eq!(
-            encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
+            encode_semantics(&semantics, &surface),
             Err(InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::SemanticRecord {
                     kind: crate::InterfaceSemanticRecordKind::GenericConstraint,
@@ -686,7 +645,7 @@ mod tests {
 
             semantics.types = semantics.types.iter().cloned().chain([ty]).collect();
 
-            let encoded = encode_semantics(&semantics, &surface, InterfaceValidationLimits::default());
+            let encoded = encode_semantics(&semantics, &surface);
 
             if valid {
                 assert!(encoded.is_ok(), "argument {argument}: {encoded:?}");
@@ -701,12 +660,8 @@ mod tests {
             }
 
             if let Ok(sections) = encoded {
-                let decoded = decode_semantics(
-                    &encoded_section_views(&sections),
-                    &surface,
-                    InterfaceValidationLimits::default(),
-                )
-                .expect("guarded callable domains decode");
+                let decoded = decode_semantics(&encoded_section_views(&sections), &surface)
+                    .expect("guarded callable domains decode");
 
                 assert_eq!(decoded, semantics);
 
@@ -918,10 +873,9 @@ mod tests {
     fn decode_owned(
         owned: &[OwnedSection],
         surface: &crate::PackageInterfaceSurface,
-        limits: InterfaceValidationLimits,
     ) -> Result<InterfaceSemantics, InterfaceValidationError> {
         let views = owned_section_views(owned);
 
-        decode_semantics(&views, surface, limits)
+        decode_semantics(&views, surface)
     }
 }

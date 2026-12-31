@@ -174,7 +174,6 @@ pub fn diagnostic_native_artifact_cause(
     use bray_native_artifact::{NativeIndexError as Error, WireError};
 
     match error {
-        Error::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
         Error::Wire(WireError::UnsupportedSchema) => Cause::IndexUnsupportedSchema,
         Error::Wire(WireError::Truncated) => {
             Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::UnexpectedEnd)
@@ -347,9 +346,9 @@ mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticRuntimeAbiVersion};
     use bray_package_interface::{
         ExecutableTemplateDecodeError, ExecutableTemplateField, InterfaceArtifactHash, InterfaceFormatRevision,
-        InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceProductIdentity,
-        InterfaceSectionTag, InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationField, InterfaceValidationPolicy,
+        InterfaceLanguageRevision, InterfaceMalformedCause, InterfaceProductIdentity, InterfaceSectionTag,
+        InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceValidationContext, InterfaceValidationError,
+        InterfaceValidationField,
     };
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError, ToolchainSignatureError};
@@ -579,11 +578,7 @@ mod tests {
         bray_testing::assert_goal_state_diagnostic_kind(&checksum, DiagnosticKind::InterfaceSectionChecksumMismatch);
 
         let limit = validation_diagnostics(
-            InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::RecordCount,
-                actual: 65,
-                maximum: 64,
-            },
+            InterfaceValidationError::SemanticValueTooDeep { depth: 65, maximum: 64 },
             &input,
         );
 
@@ -640,12 +635,6 @@ mod tests {
         let product =
             InterfaceProductIdentity::try_new("library").unwrap_or_else(|| panic!("product identity must be valid"));
 
-        DependencyInterfaceInput::new(
-            package,
-            product,
-            "interfaces/std.brayi",
-            [],
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
+        DependencyInterfaceInput::new(package, product, "interfaces/std.brayi", [], InterfaceLanguageRevision::new(0))
     }
 }

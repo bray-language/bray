@@ -6,7 +6,7 @@ use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{InterfaceRuntimeRequirement, InterfaceSemantics, InterfaceSourceProvenance};
 use crate::tag::WireTag;
-use crate::{InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
+use crate::{InterfaceValidationError, ValidatedInterfaceSection};
 use bray_base::WireReader;
 use bray_runtime_interface::{
     ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
@@ -21,11 +21,10 @@ pub(super) struct ImplementationRecordTables<'bytes> {
 
 pub(super) fn decode_implementation_tables<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<ImplementationRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
-    let implementations = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let conditional_overlaps = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let implementations = RecordTable::read_from(&mut reader, section.tag())?;
+    let conditional_overlaps = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(section, [implementations.len(), conditional_overlaps.len()])?;
 
@@ -39,7 +38,7 @@ pub(super) fn decode_implementations(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let tables = decode_implementation_tables(section, context)?;
+    let tables = decode_implementation_tables(section)?;
 
     semantics.implementations = tables.implementations.decode_all(context, decode_value)?;
     semantics.conditional_overlaps = tables.conditional_overlaps.decode_all(context, decode_value)?;
@@ -55,13 +54,12 @@ pub(super) struct TargetRecordTables<'bytes> {
 
 pub(super) fn decode_target_tables<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<TargetRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
 
-    let targets = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let abis = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let runtimes = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let targets = RecordTable::read_from(&mut reader, section.tag())?;
+    let abis = RecordTable::read_from(&mut reader, section.tag())?;
+    let runtimes = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(section, [targets.len(), abis.len(), runtimes.len()])?;
     reader.finish().map_err(map_wire_error)?;
@@ -71,18 +69,17 @@ pub(super) fn decode_target_tables<'bytes>(
 
 pub(super) fn decode_target_dependencies(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let tables = decode_target_tables(section, context)?;
+    let tables = decode_target_tables(section)?;
 
     let targets = tables.targets.decode_all(context, decode_value)?;
     let abis = tables.abis.decode_all(context, decode_value)?;
 
     let runtimes = tables
         .runtimes
-        .decode_all(context, |reader, context| decode_runtime_record(reader, limits, context))?;
+        .decode_all(context, |reader, context| decode_runtime_record(reader, context))?;
 
     semantics.target_dependencies = targets;
     semantics.abi_dependencies = abis;
@@ -93,11 +90,10 @@ pub(super) fn decode_target_dependencies(
 
 pub(super) fn decode_runtime_record(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<InterfaceRuntimeRequirement, InterfaceValidationError> {
     let owner = read_symbol_reference(reader, context)?;
-    let frames = read_frames(reader, limits, context)?;
+    let frames = read_frames(reader, context)?;
 
     let abi_version = read_version(reader)?;
 
@@ -123,12 +119,11 @@ pub(super) fn decode_runtime_record(
         ))?;
 
     let capabilities =
-        read_tags::<RuntimeCapability>(crate::InterfaceValidationField::RuntimeCapability, reader, limits, context)?;
+        read_tags::<RuntimeCapability>(crate::InterfaceValidationField::RuntimeCapability, reader, context)?;
 
     let lanes = read_tags::<ExecutionLaneRequirement>(
         crate::InterfaceValidationField::ExecutionLaneRequirement,
         reader,
-        limits,
         context,
     )?;
 
@@ -141,15 +136,9 @@ pub(super) fn decode_runtime_record(
 
 fn read_frames(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<ProtectedAsyncFrameId>, InterfaceValidationError> {
-    let count = read_count(
-        reader,
-        limits,
-        InterfaceLimit::RecordCount,
-        crate::InterfaceValidationField::ProtectedFrame,
-    )?;
+    let count = read_count(reader, crate::InterfaceValidationField::ProtectedFrame)?;
 
     let mut frames: Vec<ProtectedAsyncFrameId> = context.allocate_items(reader, count)?;
 
@@ -221,10 +210,9 @@ fn read_version_part(reader: &mut WireReader<'_>) -> Result<u16, InterfaceValida
 fn read_tags<T: WireTag + Ord>(
     field: crate::InterfaceValidationField,
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<T>, InterfaceValidationError> {
-    let count = read_count(reader, limits, InterfaceLimit::RecordCount, field)?;
+    let count = read_count(reader, field)?;
     let mut values: Vec<T> = context.allocate_items(reader, count)?;
 
     for index in 0..count {
@@ -256,7 +244,6 @@ fn read_tags<T: WireTag + Ord>(
 
 pub(super) fn decode_provenance(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
@@ -267,8 +254,6 @@ pub(super) fn decode_provenance(
             target: crate::InterfaceIntegerTarget::Usize,
         })
     })?;
-
-    limits.check(InterfaceLimit::RecordCount, section.record_count())?;
 
     let mut reader = WireReader::new(section.bytes());
     let mut values = context.allocate_items(&reader, count)?;
@@ -297,9 +282,7 @@ mod tests {
     use bray_runtime_interface::RuntimeCapability;
 
     use crate::semantic::codec::common::SemanticDecodeContext;
-    use crate::{
-        InterfaceMalformedCause, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
-    };
+    use crate::{InterfaceMalformedCause, InterfaceValidationError, InterfaceValidationField};
     use bray_base::{WireEncoder, WireReader};
 
     fn read(tags: &[u32]) -> Result<Vec<RuntimeCapability>, InterfaceValidationError> {
@@ -311,13 +294,10 @@ mod tests {
             encoder.write_number(*tag);
         }
 
-        let limits = InterfaceValidationLimits::default();
-
         super::read_tags(
             InterfaceValidationField::RuntimeCapability,
             &mut WireReader::new(encoder.bytes()),
-            limits,
-            &mut SemanticDecodeContext::new(limits),
+            &mut SemanticDecodeContext::new(),
         )
     }
 

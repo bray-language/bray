@@ -5,28 +5,8 @@ pub enum DiagnosticInterfaceLimit {
     LoadedInterfaceCount,
     /// Number of symbols in all package interfaces selected by one compilation.
     ImportedSymbolCount,
-    /// Complete eagerly loaded package-interface byte length.
-    FileSize,
-    /// Complete packed implementation storage byte length.
-    ImplementationFileSize,
-    /// Number of section-directory entries.
-    SectionCount,
-    /// Number of package implementation artifact directory entries.
-    ImplementationEntryCount,
-    /// Number of records in one section.
-    RecordCount,
-    /// Byte length of one decoded string.
-    StringLength,
-    /// Byte length of one decoded blob.
-    BlobLength,
-    /// Total decoded allocation.
-    DecodedAllocation,
     /// Semantic type nesting depth.
     SemanticTypeDepth,
-    /// Checked-template graph size.
-    TemplateGraphSize,
-    /// Number of external references.
-    ExternalReferenceCount,
 }
 
 impl DiagnosticInterfaceLimit {
@@ -35,17 +15,7 @@ impl DiagnosticInterfaceLimit {
         match self {
             Self::LoadedInterfaceCount => "loaded_interface_count",
             Self::ImportedSymbolCount => "imported_symbol_count",
-            Self::FileSize => "file_size",
-            Self::ImplementationFileSize => "implementation_file_size",
-            Self::SectionCount => "section_count",
-            Self::ImplementationEntryCount => "implementation_entry_count",
-            Self::RecordCount => "record_count",
-            Self::StringLength => "string_length",
-            Self::BlobLength => "blob_length",
-            Self::DecodedAllocation => "decoded_allocation",
             Self::SemanticTypeDepth => "semantic_type_depth",
-            Self::TemplateGraphSize => "template_graph_size",
-            Self::ExternalReferenceCount => "external_reference_count",
         }
     }
 }

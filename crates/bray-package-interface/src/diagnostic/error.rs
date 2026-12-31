@@ -4,7 +4,7 @@ use bray_target::TargetCpu;
 use crate::section::InterfaceSectionTag;
 use crate::{
     InterfaceArtifactHash, InterfaceContentHash, InterfaceDependency, InterfaceFormatRevision,
-    InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceRequiredFlags, InterfaceUtf8Failure,
+    InterfaceLanguageRevision, InterfaceMalformedCause, InterfaceRequiredFlags, InterfaceUtf8Failure,
     InterfaceValidationContext, InterfaceValidationField, PackageInterfaceIdentity, PackageInterfaceSurfaceBuildError,
 };
 
@@ -107,7 +107,7 @@ pub enum InterfaceValidationError {
         /// Stable UTF-8 failure category.
         cause: InterfaceUtf8Failure,
     },
-    /// Compression or framing failed for one bounded payload.
+    /// Compression or framing failed for one payload.
     Compression {
         /// Payload being encoded, framed, or decoded.
         context: InterfaceValidationContext,
@@ -121,7 +121,7 @@ pub enum InterfaceValidationError {
         /// Digest field being computed.
         field: InterfaceValidationField,
     },
-    /// A validated bounded allocation could not be reserved by the host.
+    /// An allocation could not be reserved by the host.
     AllocationUnavailable {
         /// Region whose decoded representation was being allocated.
         context: InterfaceValidationContext,
@@ -241,13 +241,11 @@ pub enum InterfaceValidationError {
         /// Artifact dependency, or `None` when the artifact table ended first.
         actual: Option<Box<InterfaceDependency>>,
     },
-    /// An externally controlled size exceeds its configured ceiling.
-    ResourceLimitExceeded {
-        /// Resource category that exceeded its ceiling.
-        limit: InterfaceLimit,
-        /// Externally supplied size or count.
-        actual: u64,
-        /// Configured maximum size or count.
+    /// A semantic value lies in more others than recursive code can follow.
+    SemanticValueTooDeep {
+        /// How many values it lies in.
+        depth: u64,
+        /// The largest accepted depth.
         maximum: u64,
     },
 }
@@ -276,17 +274,12 @@ impl InterfaceValidationError {
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure,
-        DiagnosticKind, SeverityKind,
-    };
+    use bray_diagnostics::{DiagnosticArgName, DiagnosticKind, SeverityKind};
 
     use super::{
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     };
-    use crate::{
-        InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit, InterfaceSectionTag,
-    };
+    use crate::{InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceSectionTag};
 
     #[test]
     fn validation_failures_publish_exact_structured_diagnostic_kinds() {
@@ -346,11 +339,7 @@ mod tests {
                 DiagnosticKind::InterfaceSectionChecksumMismatch,
             ),
             (
-                InterfaceValidationError::ResourceLimitExceeded {
-                    limit: InterfaceLimit::FileSize,
-                    actual: 2,
-                    maximum: 1,
-                },
+                InterfaceValidationError::SemanticValueTooDeep { depth: 2, maximum: 1 },
                 DiagnosticKind::InterfaceResourceLimitExceeded,
             ),
         ];
@@ -364,26 +353,5 @@ mod tests {
 
             assert_eq!(diagnostic.args()[0].name(), DiagnosticArgName::InterfaceValidationFailure);
         }
-    }
-
-    #[test]
-    fn implementation_entry_limits_preserve_their_exact_resource_category() {
-        let diagnostic = InterfaceValidationError::ResourceLimitExceeded {
-            limit: InterfaceLimit::ImplementationEntryCount,
-            actual: 2,
-            maximum: 1,
-        }
-        .into_diagnostic();
-
-        assert_eq!(
-            diagnostic.args(),
-            [DiagnosticArg::interface_validation_failure(
-                DiagnosticInterfaceValidationFailure::ResourceLimitExceeded {
-                    limit: DiagnosticInterfaceLimit::ImplementationEntryCount,
-                    actual: 2,
-                    maximum: 1,
-                }
-            )]
-        );
     }
 }

@@ -30,9 +30,6 @@ pub(super) fn package_implementation_contribution(
         bray_package_interface::PackageNativeArtifactError::Validation(cause) => {
             ProductEmissionErrorKind::from(PackageImplementationArtifactBuildError::InvalidArtifact(cause))
         }
-        bray_package_interface::PackageNativeArtifactError::Index(
-            bray_native_artifact::NativeIndexError::SizeLimitExceeded,
-        ) => ProductEmissionErrorKind::NativeIndexSizeLimitExceeded,
         bray_package_interface::PackageNativeArtifactError::Index(bray_native_artifact::NativeIndexError::Read {
             path,
             kind,
@@ -68,7 +65,7 @@ impl From<PackageImplementationArtifactBuildError> for ProductEmissionErrorKind 
                 if matches!(
                     &cause,
                     InterfaceValidationError::Read { .. }
-                        | InterfaceValidationError::ResourceLimitExceeded { .. }
+                        | InterfaceValidationError::SemanticValueTooDeep { .. }
                         | InterfaceValidationError::AllocationUnavailable { .. }
                         | InterfaceValidationError::Compression {
                             cause: InterfaceCompressionFailure::Encoding { .. }

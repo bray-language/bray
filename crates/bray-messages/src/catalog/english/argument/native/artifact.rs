@@ -191,7 +191,6 @@ pub(crate) fn format_english_runtime_artifact_problem(
     use bray_diagnostics::DiagnosticRuntimeArtifactProblem as Problem;
 
     match problem {
-        Problem::MetadataSizeLimitExceeded => "metadata exceeds the size limit".to_owned(),
         Problem::MalformedMetadata(kind) => {
             format!(
                 "malformed metadata: found {}",

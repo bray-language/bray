@@ -66,8 +66,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
             Problem::MalformedMetadata(kind) => {
                 output.parse_problem = Some(kind.as_str());
             }
-            Problem::MetadataSizeLimitExceeded
-            | Problem::UnsupportedFormat
+            Problem::UnsupportedFormat
             | Problem::InvalidRuntimeIdentity
             | Problem::InvalidArtifactIdentity
             | Problem::InvalidTarget

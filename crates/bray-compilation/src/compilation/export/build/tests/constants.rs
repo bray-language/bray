@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageImplementationArtifact, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, PackageImplementationArtifact, encode_package_interface,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{ConstantValueKind, ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName};
@@ -424,9 +423,8 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
     let interface =
         encode_package_interface(bundle).unwrap_or_else(|error| panic!("constant interface must encode: {error:?}"));
 
-    let implementation =
-        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
-            .unwrap_or_else(|error| panic!("constant implementation must encode: {error:?}"));
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, bundle)
+        .unwrap_or_else(|error| panic!("constant implementation must encode: {error:?}"));
 
     let package_identity =
         PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("test package identity must be valid"));
@@ -465,7 +463,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
             .unwrap_or_else(|| panic!("provider product identity must be valid")),
         "provider.brayi",
         interface.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     )
     .with_implementation_artifact("provider.brayimpl", Arc::new(implementation));
 
@@ -583,9 +581,8 @@ fn imported_constant_tuple_projections_retain_checked_ordinals() {
 
     let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation =
-        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
-            .expect("fixture from export bundle must succeed");
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, bundle)
+        .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_dependency(&provider)
         .with_implementation_artifact("provider.brayimpl", Arc::new(implementation));
@@ -628,9 +625,8 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
     let bundle = export(&provider);
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation =
-        PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle, InterfaceValidationLimits::default())
-            .expect("fixture from export bundle must succeed");
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle)
+        .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_bundle_dependency(bundle)
         .with_implementation_artifact("provider.brayimpl", Arc::new(implementation));

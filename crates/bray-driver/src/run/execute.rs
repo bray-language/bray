@@ -534,12 +534,9 @@ fn publish_package_interface(
     let artifact = bray_package_interface::encode_package_interface(bundle)
         .map_err(|error| failure(ProductEmissionErrorKind::PackageInterfaceEncoding(error)))?;
 
-    let implementation = bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-        &artifact,
-        bundle,
-        bray_package_interface::InterfaceValidationLimits::default(),
-    )
-    .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
+    let implementation =
+        bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle)
+            .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
     publish_artifact(DiagnosticArtifactKind::PackageInterface, destination, artifact.bytes())
         .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;

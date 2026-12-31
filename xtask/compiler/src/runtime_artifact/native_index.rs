@@ -63,7 +63,7 @@ pub(super) fn publish(
             let index = NativeArtifactIndex::try_new(target, producer, units.into_values(), groups)
                 .expect("runtime publication must preserve valid package unit and retention contracts");
 
-            let bytes = index.encode().map_err(CommandError::RuntimeNativeIndex)?;
+            let bytes = index.encode();
 
             let file_name = format!("runtime-{}-native-index.bin", purpose.as_str());
             let path = output.join(&file_name);
@@ -91,11 +91,8 @@ fn collect_package(
 ) -> Result<(), CommandError> {
     let bytes = fs::read(path).map_err(|error| CommandError::read(path, error))?;
 
-    let artifact = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
-        bytes,
-        bray_package_interface::InterfaceValidationLimits::default(),
-    )
-    .expect("runtime producer must publish a valid package implementation");
+    let artifact = bray_package_interface::PackageImplementationArtifact::try_from_bytes(bytes)
+        .expect("runtime producer must publish a valid package implementation");
 
     let index = artifact
         .native_artifact()

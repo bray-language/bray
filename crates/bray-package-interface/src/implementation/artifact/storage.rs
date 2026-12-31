@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits};
+use crate::InterfaceValidationError;
 
 /// One open file or immutable memory buffer. File paths are provenance, never cache identity.
 #[derive(Debug)]
@@ -80,12 +80,10 @@ impl ImplementationStorage {
         }
     }
 
-    pub(super) fn open(path: &Path, limits: InterfaceValidationLimits) -> Result<Self, InterfaceValidationError> {
+    pub(super) fn open(path: &Path) -> Result<Self, InterfaceValidationError> {
         let file = File::open(path).map_err(|error| read_error(path, error))?;
 
         let length = file.metadata().map_err(|error| read_error(path, error))?.len();
-
-        limits.check(InterfaceLimit::ImplementationFileSize, length)?;
 
         let length = usize::try_from(length).map_err(|_| InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::Artifact,
@@ -113,11 +111,7 @@ impl ImplementationStorage {
         }
     }
 
-    pub(super) fn read_all(&self, limits: InterfaceValidationLimits) -> Result<Arc<[u8]>, InterfaceValidationError> {
-        if matches!(self.source, StorageSource::File { .. }) {
-            limits.check(InterfaceLimit::DecodedAllocation, self.len() as u64)?;
-        }
-
+    pub(super) fn read_all(&self) -> Result<Arc<[u8]>, InterfaceValidationError> {
         self.read(0..self.len())
     }
 

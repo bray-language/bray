@@ -9,7 +9,7 @@ pub(crate) use codec::{
     decode_inspection_records, decode_selected_checked_template, decode_selected_semantic_graph,
     decode_selected_template_values, decode_semantics_with_context, decode_source_provenance, decode_template_payload,
     decode_variant, encode_template_payload, encode_validated_semantics, encode_value, read_symbol_reference,
-    selected_semantic_sections, validate_decode_allocation, write_symbol_reference,
+    selected_semantic_sections, write_symbol_reference,
 };
 pub use codec::{EncodedSemanticSection, decode_semantics, encode_semantics};
 pub use construction::{

@@ -116,7 +116,7 @@ fn insert_dependency_input(
         input.product(),
         input.artifact_path(),
         input.dependency_span(),
-        input.validation_policy(),
+        input.language_revision(),
         input.interface_input(),
     );
 

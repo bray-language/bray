@@ -5,11 +5,10 @@ use bray_symbols::{
 use super::configuration::{read_configuration, read_ordinals, write_configuration};
 use super::contract::{decode_specialization_key, encode_specialization_key};
 use super::wire::read_arguments;
-use crate::decode::DecodeBudget;
 use crate::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
     ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceValidationError,
-    InterfaceValidationLimits, PackageImplementationSpecializationKey,
+    PackageImplementationSpecializationKey,
 };
 use bray_base::{WireEncoder, WireReader};
 
@@ -48,7 +47,7 @@ fn specialization_keys_round_trip_complete_structured_symbol_keys() {
 
     let mut reader = WireReader::new(encoder.bytes());
 
-    let decoded = decode_specialization_key(&mut reader, InterfaceValidationLimits::default())
+    let decoded = decode_specialization_key(&mut reader)
         .unwrap_or_else(|error| panic!("structured specialization key must decode: {error:?}"));
 
     reader
@@ -66,22 +65,22 @@ fn collection_counts_must_fit_the_remaining_payload_before_allocation() {
     encoder.write_number(u32::MAX);
 
     let mut reader = WireReader::new(encoder.bytes());
-    let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
     assert_eq!(
-        read_arguments(&mut reader, &mut budget),
-        Err(InterfaceValidationError::ResourceLimitExceeded {
-            limit: crate::InterfaceLimit::RecordCount,
-            actual: u64::from(u32::MAX),
-            maximum: InterfaceValidationLimits::default().maximum(crate::InterfaceLimit::RecordCount),
+        read_arguments(&mut reader),
+        Err(InterfaceValidationError::Truncated {
+            context: crate::InterfaceValidationContext::Artifact,
+            field: crate::InterfaceValidationField::Argument,
+            offset: encoder.bytes().len() as u64,
+            expected_length: u64::from(u32::MAX) * 33,
+            actual_length: 0,
         })
     );
 
     let mut reader = WireReader::new(&[4]);
-    let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
     assert_eq!(
-        read_ordinals(&mut reader, &mut budget, [0_u8, 1]),
+        read_ordinals(&mut reader, [0_u8, 1]),
         Err(InterfaceValidationError::Truncated {
             context: crate::InterfaceValidationContext::Artifact,
             field: crate::InterfaceValidationField::Ordinal,
@@ -107,10 +106,9 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
     bytes[pointer_width_offset..pointer_width_offset + 2].copy_from_slice(&32_u16.to_le_bytes());
 
     let mut reader = WireReader::new(&bytes);
-    let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
     assert_eq!(
-        read_configuration(&mut reader, &mut budget),
+        read_configuration(&mut reader),
         Err(crate::InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::Artifact,
             cause: crate::InterfaceMalformedCause::InvalidSemanticValue {
@@ -151,10 +149,9 @@ fn target_property_of_another_value_kind_names_the_property_and_both_kinds() {
     .concat();
 
     let mut reader = WireReader::new(&bytes);
-    let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
     assert_eq!(
-        read_configuration(&mut reader, &mut budget),
+        read_configuration(&mut reader),
         Err(crate::InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::Artifact,
             cause: crate::InterfaceMalformedCause::TargetPropertyValueKind {

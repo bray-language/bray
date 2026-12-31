@@ -57,9 +57,6 @@ pub(super) fn product_emission_failure_diagnostics(
             Some(error) => DiagnosticBag::single(error.clone().into_diagnostic()),
             None => package_interface_failure_diagnostics(kind, product, target).unwrap_or_default(),
         },
-        ProductEmissionErrorKind::NativeIndexSizeLimitExceeded => {
-            emission_failure_diagnostics(DiagnosticEmissionFailure::NativeIndexSizeLimitExceeded, product, target)
-        }
         ProductEmissionErrorKind::NativeRead { path, kind } => emission_failure_diagnostics(
             DiagnosticEmissionFailure::NativeRead { path: path.clone(), kind: (*kind).into() },
             product,

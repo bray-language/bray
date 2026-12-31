@@ -1,13 +1,11 @@
 use std::fmt;
-use std::fs::File;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_package_interface::{
-    InterfaceHeader, InterfaceInspectionRecord, InterfaceInspectionSection, InterfaceLanguageRevision, InterfaceLimit,
-    InterfaceSectionIndexEntry, InterfaceSectionTag, InterfaceValidationError, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageInterfaceInspection, ValidatedPackageInterface,
+    InterfaceHeader, InterfaceInspectionRecord, InterfaceInspectionSection, InterfaceLanguageRevision,
+    InterfaceSectionIndexEntry, InterfaceSectionTag, InterfaceValidationError, PackageInterfaceInspection,
+    ValidatedPackageInterface,
 };
 use serde::Serialize;
 
@@ -90,41 +88,9 @@ fn parse_sections(mut arguments: impl Iterator<Item = String>) -> Result<Vec<Int
 }
 
 fn load_interface(path: &Path) -> Result<ValidatedPackageInterface, CommandError> {
-    let policy = InterfaceValidationPolicy::new(LANGUAGE_REVISION);
-    let bytes = read_interface_bytes(path, policy.limits())?;
+    let bytes = std::fs::read(path).map_err(|error| CommandError::read(path, error))?;
 
-    ValidatedPackageInterface::try_new(bytes, policy).map_err(CommandError::Validation)
-}
-
-fn read_interface_bytes(path: &Path, limits: InterfaceValidationLimits) -> Result<Vec<u8>, CommandError> {
-    let file = File::open(path).map_err(|error| CommandError::read(path, error))?;
-
-    let reported_length = file.metadata().map_err(|error| CommandError::read(path, error))?.len();
-
-    read_bounded_interface(path, file, reported_length, limits)
-}
-
-fn read_bounded_interface(
-    path: &Path,
-    reader: impl Read,
-    reported_length: u64,
-    limits: InterfaceValidationLimits,
-) -> Result<Vec<u8>, CommandError> {
-    limits.check(InterfaceLimit::FileSize, reported_length)?;
-
-    let maximum = limits.maximum(InterfaceLimit::FileSize);
-    let mut bounded_reader = reader.take(maximum.saturating_add(1));
-    let mut bytes = Vec::new();
-
-    bounded_reader
-        .read_to_end(&mut bytes)
-        .map_err(|error| CommandError::read(path, error))?;
-
-    let actual_length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-
-    limits.check(InterfaceLimit::FileSize, actual_length)?;
-
-    Ok(bytes)
+    ValidatedPackageInterface::try_new(bytes, LANGUAGE_REVISION).map_err(CommandError::Validation)
 }
 
 fn render_json(output: &impl Serialize) -> Result<String, CommandError> {
@@ -312,15 +278,12 @@ impl fmt::Display for CommandError {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Cursor;
     use std::path::Path;
 
+    use bray_package_interface::InterfaceSectionTag;
     use bray_package_interface::test_support::encoded_semantic_test_interface;
-    use bray_package_interface::{
-        InterfaceLimit, InterfaceSectionTag, InterfaceValidationError, InterfaceValidationLimits,
-    };
 
-    use super::{CommandError, USAGE, execute, read_bounded_interface};
+    use super::{CommandError, USAGE, execute};
 
     #[test]
     fn inspect_selects_one_section_and_keeps_the_complete_known_index() {
@@ -397,25 +360,6 @@ mod tests {
     }
 
     #[test]
-    fn bounded_read_rejects_reported_and_observed_file_growth() {
-        let path = Path::new("growing.brayi");
-        let limits = InterfaceValidationLimits::default().with_file_size(2);
-
-        let reported_error = match read_bounded_interface(path, Cursor::new([0_u8]), 3, limits) {
-            Ok(_) => panic!("reported oversized input must fail before reading"),
-            Err(error) => error,
-        };
-
-        let observed_error = match read_bounded_interface(path, Cursor::new([0_u8; 3]), 1, limits) {
-            Ok(_) => panic!("input growth beyond the file-size limit must fail"),
-            Err(error) => error,
-        };
-
-        assert_resource_limit(reported_error, 3, 2);
-        assert_resource_limit(observed_error, 3, 2);
-    }
-
-    #[test]
     fn command_failures_are_plain_development_tool_errors() {
         let cases = [
             (CommandError::Usage, USAGE),
@@ -440,17 +384,6 @@ mod tests {
         for (error, message) in cases {
             assert_eq!(error.to_string(), message);
         }
-    }
-
-    fn assert_resource_limit(error: CommandError, actual: u64, maximum: u64) {
-        assert!(matches!(
-            error,
-            CommandError::Validation(InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::FileSize,
-                actual: error_actual,
-                maximum: error_maximum,
-            }) if error_actual == actual && error_maximum == maximum
-        ));
     }
 
     fn write_fixture(path: &Path, bytes: &[u8]) {
