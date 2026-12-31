@@ -131,58 +131,58 @@ func byte_literals_use_fixed_array_storage()
 }
 
 @test
-func byte_buffer_mutation()
+func a_list_of_bytes_changes_its_content_and_its_length()
 {
-    let empty: std.bytes.Buffer = std.bytes.Buffer();
+    let empty: std.collection.List<u8> = std.collection.List<u8>();
     let initial: bytes = b"AB";
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&initial[..]);
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.from(&initial[..]);
 
     std.testing.assert_equal(&empty.length(), &0);
-    std.testing.assert_equal(&buffer.length(), &2);
-    std.testing.assert_equal(&buffer.capacity(), &2);
+    std.testing.assert_equal(&list.length(), &2);
+    std.testing.assert_equal(&list.capacity(), &2);
 
-    buffer.push(b"C"[0]);
-    buffer.append(b"D"[0], count = 2);
+    list.push(b"C"[0]);
+    list.append(b"D"[0], count = 2);
 
     let appended: bytes = b"EF";
 
-    buffer.append(&appended[..]);
+    list.append(&appended[..]);
 
-    let values: &[u8] = buffer.as_slice();
+    let values: &[u8] = list.as_slice();
 
-    std.testing.assert_equal(&buffer.length(), &7);
-    assert(buffer.capacity() >= 7);
+    std.testing.assert_equal(&list.length(), &7);
+    assert(list.capacity() >= 7);
 
     let expected: bytes = b"ABCDDEF";
 
     assert(std.bytes.equals(values, &expected[..]));
 
-    let removed: u8? = buffer.pop();
+    let removed: u8? = list.pop();
 
     let removed_value: u8 = std.testing.assert_present<u8>(removed);
 
     std.testing.assert_equal(&removed_value, &b"F"[0]);
 
-    buffer.resize(new_length = 8, fill = b"Z"[0]);
+    list.resize(new_length = 8, fill = b"Z"[0]);
 
-    let resized: &mut [u8] = buffer.as_slice_mut();
+    let resized: &mut [u8] = list.as_slice_mut();
 
     std.testing.assert_equal(&resized[6], &b"Z"[0]);
     std.testing.assert_equal(&resized[7], &b"Z"[0]);
 
     resized[0] = b"a"[0];
 
-    buffer.truncate(new_length = 1);
+    list.truncate(new_length = 1);
 
-    std.testing.assert_equal(&buffer.length(), &1);
-    std.testing.assert_equal(&buffer[0], &b"a"[0]);
+    std.testing.assert_equal(&list.length(), &1);
+    std.testing.assert_equal(&list[0], &b"a"[0]);
 
-    buffer.clear();
+    list.clear();
 
-    std.testing.assert_equal(&buffer.length(), &0);
-    assert(buffer.as_slice().is_empty());
+    std.testing.assert_equal(&list.length(), &0);
+    assert(list.as_slice().is_empty());
 
-    let exhausted: u8? = buffer.pop();
+    let exhausted: u8? = list.pop();
 
     std.testing.assert_absent<u8>(exhausted);
 }
@@ -222,62 +222,62 @@ func byte_slice_comparison_finds_every_difference()
 }
 
 @test
-func byte_buffer_growth_and_exact_reservation()
+func a_list_of_bytes_grows_and_reserves_exactly()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
+    let mut list: std.collection.List<u8> = std.collection.List<u8>();
 
-    buffer.push(1);
+    list.push(1);
 
-    std.testing.assert_equal(&buffer.capacity(), &16);
+    std.testing.assert_equal(&list.capacity(), &16);
 
-    buffer.reserve(additional = 15);
+    list.reserve(additional = 15);
 
-    std.testing.assert_equal(&buffer.capacity(), &16);
+    std.testing.assert_equal(&list.capacity(), &16);
 
-    buffer.reserve(additional = 16);
+    list.reserve(additional = 16);
 
-    std.testing.assert_equal(&buffer.capacity(), &32);
+    std.testing.assert_equal(&list.capacity(), &32);
 
-    buffer.reserve_exact(additional = 36);
+    list.reserve_exact(additional = 36);
 
-    std.testing.assert_equal(&buffer.capacity(), &37);
+    std.testing.assert_equal(&list.capacity(), &37);
 
-    buffer.reserve_exact(additional = 1);
+    list.reserve_exact(additional = 1);
 
-    std.testing.assert_equal(&buffer.capacity(), &37);
+    std.testing.assert_equal(&list.capacity(), &37);
 }
 
 @test
-func a_byte_buffer_that_no_allocation_can_hold_panics()
+func a_list_of_bytes_that_no_allocation_can_hold_panics()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(1);
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.with_capacity(1);
 
-    buffer.push(1);
+    list.push(1);
 
     let result: Result<unit, PanicReport> = catch
     {
-        buffer.reserve(additional = ~0);
+        list.reserve(additional = ~0);
 
         yield unit;
     };
 
     _ = std.testing.assert_error<unit, PanicReport>(result);
 
-    assert(std.bytes.equals(buffer.as_slice(), &b"\x01"[..]));
+    assert(std.bytes.equals(list.as_slice(), &b"\x01"[..]));
 }
 
 @test
-func full_byte_buffer_push_relocates_before_initializing_spare_storage()
+func a_push_to_a_full_list_of_bytes_keeps_its_content()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(24);
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.with_capacity(24);
 
-    buffer.resize(new_length = 24, fill = 7);
-    buffer.push(9);
+    list.resize(new_length = 24, fill = 7);
+    list.push(9);
 
-    std.testing.assert_equal(&buffer.length(), &25);
-    std.testing.assert_equal(&buffer.capacity(), &48);
+    std.testing.assert_equal(&list.length(), &25);
+    std.testing.assert_equal(&list.capacity(), &48);
 
-    let values: &[u8] = buffer.as_slice();
+    let values: &[u8] = list.as_slice();
 
     std.testing.assert_equal(&values[0], &7);
     std.testing.assert_equal(&values[23], &7);
@@ -336,41 +336,41 @@ func a_byte_is_found_at_every_position()
 }
 
 @test
-func a_buffer_takes_everything_that_a_loop_goes_through()
+func a_list_of_bytes_takes_everything_that_a_loop_goes_through()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(std.collection.List<u8>.from([1, 2]));
+    let mut collected: std.collection.List<u8> = std.collection.List<u8>.from(std.collection.List<u8>.from([1, 2]));
 
-    buffer.append([3, 4]);
-    buffer.append(&b"\x05"[..]);
-    buffer.append(std.collection.Deque<u8>.from([6]));
+    collected.append([3, 4]);
+    collected.append(&b"\x05"[..]);
+    collected.append(std.collection.Deque<u8>.from([6]));
 
-    std.testing.assert_equal(&buffer, &std.bytes.Buffer.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
+    std.testing.assert_equal(&collected, &std.collection.List<u8>.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
 
     let list: std.collection.List<u8> = std.collection.List<u8>.from([1, 2]);
     let set: std.collection.OrderedSet<u8> = std.collection.OrderedSet<u8>.from([3, 4, 5]);
-    let mut copies: std.bytes.Buffer = std.bytes.Buffer.from(&list);
+    let mut copies: std.collection.List<u8> = std.collection.List<u8>.from(&list);
 
     copies.append(set.range(std.collection.Bound.Included(&3), std.collection.Bound.Unbounded));
-    copies.append(&std.bytes.Buffer.from([6]));
+    copies.append(&std.collection.List<u8>.from([6]));
 
-    std.testing.assert_equal(&copies, &buffer);
-    std.testing.assert_equal(&std.bytes.Buffer.from(1..3), &std.bytes.Buffer.from([1, 2]));
+    std.testing.assert_equal(&copies, &collected);
+    std.testing.assert_equal(&std.collection.List<u8>.from(1..3), &std.collection.List<u8>.from([1, 2]));
 
     assert(
-        std.bytes.Buffer.from(set.range(std.collection.Bound.Included(&4), std.collection.Bound.Unbounded)) ==
-            std.bytes.Buffer.from([4, 5])
+        std.collection.List<u8>.from(set.range(std.collection.Bound.Included(&4), std.collection.Bound.Unbounded)) ==
+            std.collection.List<u8>.from([4, 5])
     );
 
     std.testing.assert_equal(&std.collection.List<u8>.from(copies), &std.collection.List<u8>.from([1, 2, 3, 4, 5, 6]));
 
     let mut sum: u32 = 0;
 
-    for value in mut buffer
+    for value in mut collected
     {
         value.* += 1;
     }
 
-    for value in buffer
+    for value in collected
     {
         sum += value.* as u32;
     }
@@ -379,53 +379,53 @@ func a_buffer_takes_everything_that_a_loop_goes_through()
 }
 
 @test
-func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
+func the_elements_of_a_list_are_read_and_changed_at_every_end()
 {
-    let empty: std.bytes.Buffer = std.bytes.Buffer();
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&b"abc"[..]);
+    let empty: std.collection.List<u8> = std.collection.List<u8>();
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.from(&b"abc"[..]);
 
     assert(empty.is_empty());
     assert(empty.first() matches none);
     assert(empty.last() matches none);
-    assert(!buffer.is_empty());
-    assert(buffer.first() == &b"a"[0]);
-    assert(buffer.last() == &b"c"[0]);
-    assert(buffer.get(3) matches none);
-    std.testing.assert_equal(buffer.get(3, default = &7), &7);
+    assert(!list.is_empty());
+    assert(list.first() == &b"a"[0]);
+    assert(list.last() == &b"c"[0]);
+    assert(list.get(3) matches none);
+    std.testing.assert_equal(list.get(3, default = &7), &7);
 
-    if let ?second = buffer.get_mut(1)
+    if let ?second = list.get_mut(1)
     {
         second.* = 0;
     }
 
-    buffer[2] = 9;
+    list[2] = 9;
 
-    std.testing.assert_equal(&buffer[1..], &b"\0\t"[..]);
+    std.testing.assert_equal(&list[1..], &b"\0\t"[..]);
 
-    buffer[..1][0] = b"a"[0];
+    list[..1][0] = b"a"[0];
 
-    if let ?last = buffer.last_mut()
+    if let ?last = list.last_mut()
     {
         last.* = 9;
     }
 
-    if let ?first = buffer.first_mut()
+    if let ?first = list.first_mut()
     {
         first.* = b"a"[0];
     }
 
-    std.testing.assert_equal(&buffer[0], &b"a"[0]);
-    std.testing.assert_equal(&buffer[1], &0);
-    assert(buffer.get(2) == &9);
-    assert(buffer.get_mut(3) matches none);
+    std.testing.assert_equal(&list[0], &b"a"[0]);
+    std.testing.assert_equal(&list[1], &0);
+    assert(list.get(2) == &9);
+    assert(list.get_mut(3) matches none);
 }
 
 @test
-func buffers_compare_and_hash_their_bytes()
+func lists_of_bytes_compare_and_hash_their_content()
 {
-    let short: std.bytes.Buffer = std.bytes.Buffer.from(&b"ab"[..]);
-    let long: std.bytes.Buffer = std.bytes.Buffer.from(&b"abc"[..]);
-    let mut roomy: std.bytes.Buffer = std.bytes.Buffer.with_capacity(20);
+    let short: std.collection.List<u8> = std.collection.List<u8>.from(&b"ab"[..]);
+    let long: std.collection.List<u8> = std.collection.List<u8>.from(&b"abc"[..]);
+    let mut roomy: std.collection.List<u8> = std.collection.List<u8>.with_capacity(20);
 
     roomy.append(&b"ab"[..]);
 
@@ -434,17 +434,19 @@ func buffers_compare_and_hash_their_bytes()
     assert(short < long);
 
     std.testing.assert_equal(
-        &std.hash.stable_hash<std.bytes.Buffer>(&short),
-        &std.hash.stable_hash<std.bytes.Buffer>(&roomy)
+        &std.hash.stable_hash<std.collection.List<u8>>(&short),
+        &std.hash.stable_hash<std.collection.List<u8>>(&roomy)
     );
 
-    assert(std.hash.stable_hash<std.bytes.Buffer>(&short) != std.hash.stable_hash<std.bytes.Buffer>(&long));
+    assert(
+        std.hash.stable_hash<std.collection.List<u8>>(&short) != std.hash.stable_hash<std.collection.List<u8>>(&long)
+    );
 
-    let mut sink: std.format.ByteSink = std.format.ByteSink();
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>();
 
     _ = sink.write_value(&short);
 
-    std.testing.assert_equal(sink.as_bytes(), "[97, 98]".as_bytes());
+    std.testing.assert_equal(sink.as_slice(), "[97, 98]".as_bytes());
 }
 
 @test

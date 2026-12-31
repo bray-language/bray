@@ -250,11 +250,6 @@ trusted internal func share_no_memory<T>(pos left: DataPointer<T>, pos right: Da
     ensures(trusted core.memory.non_overlapping<T>(left = left, left_count = count, right = right, right_count = count))
     executes(pure, total) {}
 
-trusted internal func grow_byte_buffer(pos buffer: &mut RawBuffer<u8>)
-{
-    internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);
-}
-
 trusted internal func copy_bytes(pos destination: &mut [u8], pos source: &[u8])
 {
     let count: usize = source.length();

@@ -9,7 +9,7 @@ using std.testing;
 
 struct OwnedValue
 {
-    bytes: std.bytes.Buffer;
+    bytes: std.collection.List<u8>;
 }
 
 @parts(Equatable)
@@ -21,7 +21,7 @@ struct CollisionKey
 struct OwnedHashValue
 {
     identity: u64;
-    bytes: std.bytes.Buffer;
+    bytes: std.collection.List<u8>;
 }
 
 impl CollisionKeyHashable = CollisionKey(std.hash.Hashable<Sink>)
@@ -57,7 +57,7 @@ func owned_hash_value(pos identity: u64, pos byte: u8) -> OwnedHashValue
     return
     {
         identity = identity,
-        bytes = std.bytes.Buffer.from(&bytes[..]),
+        bytes = std.collection.List<u8>.from(&bytes[..]),
     };
 }
 
@@ -744,17 +744,17 @@ trusted func list_owned_values_survive_growth_and_removal()
 
     let first: OwnedValue =
     {
-        bytes = std.bytes.Buffer.from(&first_bytes[..]),
+        bytes = std.collection.List<u8>.from(&first_bytes[..]),
     };
 
     let second: OwnedValue =
     {
-        bytes = std.bytes.Buffer.from(&second_bytes[..]),
+        bytes = std.collection.List<u8>.from(&second_bytes[..]),
     };
 
     let third: OwnedValue =
     {
-        bytes = std.bytes.Buffer.from(&third_bytes[..]),
+        bytes = std.collection.List<u8>.from(&third_bytes[..]),
     };
 
     let mut values: std.collection.List<OwnedValue> = std.collection.List<OwnedValue>.with_capacity(4);
@@ -963,13 +963,13 @@ trusted func deque_owned_zero_sized_and_overflow_edges()
 
     owned.push_first(
         {
-            bytes = std.bytes.Buffer.from(&first_bytes[..]),
+            bytes = std.collection.List<u8>.from(&first_bytes[..]),
         }
     );
 
     owned.push(
         {
-            bytes = std.bytes.Buffer.from(&second_bytes[..]),
+            bytes = std.collection.List<u8>.from(&second_bytes[..]),
         }
     );
 
@@ -1012,7 +1012,7 @@ func the_first_growth_of_short_elements_fills_the_smallest_block()
     let mut bytes: std.collection.List<u8> = std.collection.List<u8>();
     let mut pairs: std.collection.List<u16> = std.collection.List<u16>();
     let mut words: std.collection.List<u32> = std.collection.List<u32>();
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>();
     let mut queue: std.collection.Deque<u8> = std.collection.Deque<u8>();
 
     bytes.push(1);

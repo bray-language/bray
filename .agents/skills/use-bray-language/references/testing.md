@@ -1,6 +1,6 @@
 # Testing
 
-**Specification:** [Test products and entries](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/test-products-and-entries.md)
+**Specification:** [Test products and entries](https://github.com/bray-language/bray/blob/develop/docs/language/modules-and-packages/test-products-and-entries.md)
 
 Use `@test` on a module declaration to make that contribution test-only. Mark module-level test functions with bare `@test`. Use `@test(serial)` only when process-wide state requires command-wide exclusion. Execution order is unspecified, parallel tests may overlap, and shared state still requires ordinary synchronization.
 

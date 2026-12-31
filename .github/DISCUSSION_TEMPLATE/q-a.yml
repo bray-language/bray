@@ -3,7 +3,7 @@ body:
     attributes:
       value: |
         Ask about Bray, its compiler, or its tooling. Include enough detail for someone else to answer.
-        Reproducible bugs belong in [Issues](https://github.com/lejmer/bray/issues).
+        Reproducible bugs belong in [Issues](https://github.com/bray-language/bray/issues).
   - type: textarea
     id: question
     attributes:

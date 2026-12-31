@@ -357,6 +357,7 @@ impl ChildProcess
     mut func request_termination() -> Result<unit, ChildError>;
 
     mut func wait() -> Result<ExitStatus, ChildError>;
+    mut async func wait_async() -> Result<ExitStatus, ChildError>;
 
     mut func force_termination() -> Result<ExitStatus, ChildError>;
 }
@@ -371,18 +372,23 @@ taken at most once. Inherited and null policies produce no pipe owner.
 pipe and return the error of the platform. When a pipe ends without `close`, its finalizer releases it and reports an
 error from the platform.
 
-`request_termination` requests termination while retaining the process owner. Successful `wait` or `force_termination`
-reaps the child, closes retained pipes, and establishes `ChildProcess.complete`. An error retains unresolved resources
-in the borrowed owner, so the caller can retry or transfer that owner. `is_complete()` has checked postconditions that
-establish whether the completion predicate holds. A process owner without a completion proof can't end on a successful
-exit.
+`request_termination` requests termination while retaining the process owner. Successful `wait`, `wait_async` or
+`force_termination` reaps the child, closes retained pipes, and establishes `ChildProcess.complete`. An error retains
+unresolved resources in the borrowed owner, so the caller can retry or transfer that owner. `is_complete()` has checked
+postconditions that establish whether the completion predicate holds. A process owner without a completion proof can't
+end on a successful exit.
 `ChildProcess.id()` is observational and grants no termination, waiting, raw-handle, or shared-memory authority
 independently of the owner. It returns the same `Id` after the child has ended and has been reaped.
 
+`wait` blocks its thread and `wait_async` suspends its task until the child has ended. Both first close the pipes that
+nobody has taken, so a child that reads its input finds the end. No thread is held for each child that a task waits for.
+
+Cancelling a wait doesn't end the child. A task that is suspended in `wait_async` observes the request at once, and the
+child keeps running. The `ChildProcess` still owns it, so the program can wait again or end the child. When that owner
+ends while the child still runs, it ends the child by force and reaps it.
+
 `spawn` does not return an error while retaining an unowned live child. If failure occurs after operating-system
-creation, it forces termination where necessary and reaps before returning. If cancellation of the calling run is
-observed during `wait` or `force_termination`, the operation forces termination, reaps, and resolves retained pipes
-under shielding before continuing caller cancellation. A cleanup failure is reported and does not abandon the child.
+creation, it forces termination where necessary and reaps before returning.
 
 ## Time
 

@@ -657,7 +657,7 @@ The public `std.process` owner and descriptor types are `Executable`, `Codec<T>`
 are:
 
 ```bray
-using std.bytes;
+using std.collection;
 using std.path;
 using std.time;
 
@@ -704,8 +704,8 @@ impl Process<T>
 }
 
 callable Worker<Input, T> = async func(pos input: Input) -> T;
-callable Encoder<T> = func(pos value: &T) -> Result<std.bytes.Buffer, CodecFailure>;
-callable Decoder<T> = func(pos bytes: std.bytes.Buffer) -> Result<T, CodecFailure>;
+callable Encoder<T> = func(pos value: &T) -> Result<std.collection.List<u8>, CodecFailure>;
+callable Decoder<T> = func(pos bytes: std.collection.List<u8>) -> Result<T, CodecFailure>;
 
 impl Program<Input, T>
 {
@@ -782,7 +782,7 @@ compatibility.
 and never mutates the current process. Configuration allocation or target validation failure is
 `ProcessError.Creation(ProcessFailure)`.
 
-The codec byte owner is `std.bytes.Buffer`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
+The codec byte owner is `std.collection.List<u8>`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
 waits indefinitely after cancellation. `force_after(grace)` constructs a policy only when the target supports the
 required termination and reaping behavior. A codec is explicit. No serialization implementation is synthesized, and `T`
 is not inspected to invent one.

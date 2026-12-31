@@ -7,8 +7,9 @@ using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
 
-// The system tells one place of the process which sockets are ready. Whoever looks there claims it first, so nobody
-// takes a notice that is meant for the thread that waits.
+// The system tells one place of the process which sockets are ready and which child processes have ended. The comments
+// call both sockets where the difference does not matter. Whoever looks there claims the place first, so nobody takes a
+// notice that is meant for the thread that waits.
 internal struct Place
 {
     // The address of the `Service` once a socket is watched.
@@ -72,13 +73,19 @@ internal callable Prepare = trusted func(pos owner: &bray.runtime.bootstrap.exec
 // Closes the queue once no socket is watched. The host shuts down, so no thread uses the place.
 internal callable Retire = trusted func();
 
-// A socket that the place watches. Its registration holds the number of the record and its generation, like the name of
-// an event, so a late notice reaches no later socket.
+// What the place can watch.
+internal const SOCKET: u32 = 0;
+
+internal const PROCESS: u32 = 1;
+
+// A socket or a process that the place watches. Its registration holds the number of the record and its generation,
+// like the name of an event, so a late notice reaches no later one.
 internal struct Record
 {
     mut generation: u32;
     mut live: bool;
     mut handle: usize;
+    mut kind: u32;
     mut readable: usize;
     mut writable: usize;
     // The position of the next empty record, counted from one, or zero.

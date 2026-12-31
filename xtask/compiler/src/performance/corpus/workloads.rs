@@ -31,12 +31,12 @@ func main() {}
         batching: BatchingPolicy::SingleExecution,
         source: r#"module incremental_bytes_small;
 
-using std.bytes;
+using std.collection;
 using std.memory;
 
 func main()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>();
     let mut index: usize = 0;
 
     while index < 64
@@ -66,12 +66,12 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: r#"module incremental_bytes;
 
-using std.bytes;
+using std.collection;
 using std.memory;
 
 func main()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>();
     let mut index: usize = 0;
 
     while index < 4096
@@ -109,6 +109,7 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: r#"module borrowed_text;
 
+using std.collection;
 using std.format;
 using std.hash;
 using std.string;
@@ -155,7 +156,7 @@ func main()
         escaping = std.format.Escaping.Quoted,
     );
 
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(0);
 
     assert(middle.length() == byte_count - 2);
     assert(literal == duplicate);
@@ -171,7 +172,7 @@ func main()
 
     try sink.write_value(&long, options = quoted);
 
-    assert(sink.as_bytes().length() > 0);
+    assert(sink.as_slice().length() > 0);
 }
 "#,
         expected_output: ExpectedOutput::Empty,
@@ -188,12 +189,13 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: r#"module format_numbers;
 
+using std.collection;
 using std.format;
 using std.memory;
 
 func main()
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 2986);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(2986);
     let mut value: u32 = 0;
 
     while value < 1024
@@ -205,7 +207,7 @@ func main()
         value += 1;
     }
 
-    assert(sink.as_bytes().length() == 2986);
+    assert(sink.as_slice().length() == 2986);
 }
 "#,
         expected_output: ExpectedOutput::Empty,
@@ -226,12 +228,13 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: r#"module format_large_width;
 
+using std.collection;
 using std.format;
 using std.memory;
 
 func main()
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 133120);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(133120);
     let value: u32 = 42;
     let mut formatted: usize = 0;
 
@@ -250,7 +253,7 @@ func main()
         formatted += 1;
     }
 
-    let output: &[u8] = sink.as_bytes();
+    let output: &[u8] = sink.as_slice();
     let length: usize = output.length();
     let mut index: usize = 0;
 

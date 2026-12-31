@@ -1,7 +1,7 @@
 trusted module std.ffi.c;
 
-using std.bytes;
 using std.clone;
+using std.collection;
 using std.format;
 using std.hash;
 using std.memory;
@@ -120,7 +120,7 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
 /// A C string of narrow characters in memory of its own.
 struct OwnedNarrowString
 {
-    internal storage: std.bytes.Buffer;
+    internal storage: std.collection.List<u8>;
 
     /// Copies bytes into an owned NUL-terminated narrow C string.
     trusted construct from_bytes(pos bytes: &[u8]) -> Result<Self, StringError>
@@ -130,7 +130,7 @@ struct OwnedNarrowString
             return Error(StringError.InteriorNul);
         }
 
-        let mut storage: std.bytes.Buffer = std.bytes.Buffer.from(bytes);
+        let mut storage: std.collection.List<u8> = std.collection.List<u8>.from(bytes);
 
         storage.push(b"\0"[0]);
 

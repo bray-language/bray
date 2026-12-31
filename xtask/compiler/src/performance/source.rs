@@ -131,13 +131,13 @@ pub(super) const CAPTURED_OUTPUT: &str = r#"trusted module captured_output;
 
 using core.target;
 using core.memory;
-using std.bytes;
+using std.collection;
 using std.io;
 using std.memory;
 
 struct CapturedOutput
 {
-    mut bytes: std.bytes.Buffer;
+    mut bytes: std.collection.List<u8>;
 }
 
 impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
@@ -157,7 +157,7 @@ impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
 
 func main() -> Result<unit, std.io.IoError>
 {
-    let storage: std.bytes.Buffer = std.bytes.Buffer.with_capacity(4096);
+    let storage: std.collection.List<u8> = std.collection.List<u8>.with_capacity(4096);
 
     let mut output: CapturedOutput =
     {

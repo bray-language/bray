@@ -383,6 +383,18 @@
           "value": 0
         },
         {
+          "name": "WT_EXECUTEINWAITTHREAD",
+          "native": "WT_EXECUTEINWAITTHREAD",
+          "type": "u32",
+          "value": 4
+        },
+        {
+          "name": "WT_EXECUTEONLYONCE",
+          "native": "WT_EXECUTEONLYONCE",
+          "type": "u32",
+          "value": 8
+        },
+        {
           "name": "ALL_PROCESSOR_GROUPS",
           "native": "ALL_PROCESSOR_GROUPS",
           "type": "u16",
@@ -1669,6 +1681,81 @@
           "link": "Kernel32",
           "error_state": "returns WAIT_FAILED and records GetLastError state",
           "ownership": "the caller retains handle ownership",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "native_thread"
+          ]
+        },
+        {
+          "name": "register_wait_for_single_object",
+          "native": "RegisterWaitForSingleObject",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "wait",
+              "type": "DataPointer<DataPointer<u8>>",
+              "native_type": "PHANDLE"
+            },
+            {
+              "name": "handle",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "routine",
+              "type": "WaitRoutine",
+              "native_type": "WAITORTIMERCALLBACK"
+            },
+            {
+              "name": "context",
+              "type": "DataPointer<u8>",
+              "native_type": "PVOID"
+            },
+            {
+              "name": "milliseconds",
+              "type": "u32",
+              "native_type": "ULONG"
+            },
+            {
+              "name": "flags",
+              "type": "u32",
+              "native_type": "ULONG"
+            }
+          ],
+          "result": "i32",
+          "native_result": "BOOL",
+          "link": "Kernel32",
+          "error_state": "returns zero and records GetLastError state",
+          "ownership": "success creates one caller-owned registered wait, while the caller retains the waited handle",
+          "initialization": "success initializes the wait",
+          "dependencies": [
+            "foreign_call",
+            "native_thread",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "unregister_wait_ex",
+          "native": "UnregisterWaitEx",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "wait",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "completion",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            }
+          ],
+          "result": "i32",
+          "native_result": "BOOL",
+          "link": "Kernel32",
+          "error_state": "returns zero and records GetLastError state",
+          "ownership": "success ends the registered wait, and with an invalid completion handle also every call of its routine",
           "initialization": "no output storage",
           "dependencies": [
             "foreign_call",

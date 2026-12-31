@@ -1,13 +1,12 @@
 trusted module std.fs;
 
-using std.bytes;
 using std.collection;
 using std.io;
 using std.order;
 using std.path;
 
 /// Returns the content of a file.
-func read(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
+func read(pos path: &std.path.Path) -> Result<std.collection.List<u8>, std.io.IoError>
 {
     return with mut file = try File.open(path)
     {
@@ -20,7 +19,7 @@ func read(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
 }
 
 /// Returns the content of a file.
-async func read_async(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
+async func read_async(pos path: &std.path.Path) -> Result<std.collection.List<u8>, std.io.IoError>
 {
     return read(path);
 }

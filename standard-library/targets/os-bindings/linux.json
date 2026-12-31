@@ -50,6 +50,12 @@
           "value": 12
         },
         {
+          "name": "ESRCH",
+          "native": "ESRCH",
+          "type": "i32",
+          "value": 3
+        },
+        {
           "name": "ENOSYS",
           "native": "ENOSYS",
           "type": "i32",

@@ -395,6 +395,26 @@
           ],
           "result": "unit",
           "native_result": "void"
+        },
+        {
+          "name": "WaitRoutine",
+          "native": "WAITORTIMERCALLBACK",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "context",
+              "type": "DataPointer<u8>",
+              "native_type": "PVOID"
+            },
+            {
+              "name": "timed_out",
+              "type": "u8",
+              "native_type": "BOOLEAN"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "trusted": true
         }
       ],
       "functions": [

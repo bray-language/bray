@@ -1,6 +1,7 @@
 trusted module bray.standard_library_tests.filesystem;
 
 using std.bytes;
+using std.collection;
 using std.fs;
 using internal std.fs.PlatformPath;
 using internal std.fs.PreparedPath;
@@ -493,7 +494,7 @@ func assert_renamed_byte(
 
     std.testing.assert_equal(&absent.kind, &std.io.IoErrorKind.NotFound);
 
-    let content: std.bytes.Buffer = try std.fs.read(current);
+    let content: std.collection.List<u8> = try std.fs.read(current);
 
     assert(content.length() == 1 && content[0] == value);
 

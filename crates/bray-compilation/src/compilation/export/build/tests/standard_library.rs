@@ -23,8 +23,8 @@ use crate::{
 };
 
 use super::fixtures::{
-    MEMORY_SOURCES, SPIN_LOCK_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
-    memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
+    LIST_SOURCES, MEMORY_SOURCES, SPIN_LOCK_SOURCES, compilation_from_sources_for_product_with_platform_services,
+    export, memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
 };
 
 #[test]
@@ -1168,10 +1168,8 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 }
 
 #[test]
-fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
-    let compilation = memory_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+fn bulk_writes_to_a_list_publish_the_initialized_prefix() {
+    let compilation = memory_library_compilation(LIST_SOURCES.into_iter().chain([
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -1179,12 +1177,12 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
         r#"
             module app;
 
-            using std.bytes;
+            using std.collection;
             using std.memory;
 
             func exercise() -> usize {
                 let bytes: [u8; 2] = [1, 2];
-                let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&bytes[..]);
+                let mut buffer: std.collection.List<u8> = std.collection.List<u8>.from(&bytes[..]);
 
                 buffer.append(&bytes[..]);
                 buffer.append(7, count = 2);
@@ -1194,7 +1192,7 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
                 return buffer.as_slice().length();
             }
         "#,
-    ]);
+    ]));
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -1853,10 +1851,8 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
-    let compilation = memory_library_compilation([
+    let compilation = memory_library_compilation(LIST_SOURCES.into_iter().chain([
         include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
-        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
@@ -1865,7 +1861,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/vector.bray"),
-    ]);
+    ]));
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -2786,15 +2782,13 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             }
         "#,
         r#"
-            module std.bytes;
+            module std.collection;
 
-            using std.memory;
-
-            struct Buffer
+            struct List<T>
             {
                 internal value: bool;
 
-                internal construct with_capacity(pos capacity: usize) -> Self
+                construct with_capacity(pos capacity: usize) -> Self
                 {
                     return
                     {
@@ -2802,7 +2796,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     };
                 }
 
-                func as_slice() -> &[u8]
+                func as_slice() -> &[T]
                 {
                     loop
                     {
@@ -2816,21 +2810,21 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     }
                 }
 
-                mut func push(pos value: u8)
+                mut func push(pos value: T)
                 {
                     loop
                     {
                     }
                 }
 
-                internal mut func append_slice(pos bytes: &[u8])
+                mut func append_slice(pos bytes: &[T])
                 {
                     loop
                     {
                     }
                 }
 
-                internal mut func append_repeated(pos value: u8, count: usize)
+                mut func append_repeated(pos value: T, count: usize)
                 {
                     loop
                     {
@@ -2850,7 +2844,17 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     }
                 }
 
-                mut func resize(new_length: usize, fill: u8 = 0)
+                mut func resize(new_length: usize, fill: T)
+                {
+                    loop
+                    {
+                    }
+                }
+            }
+
+            impl List<u8>
+            {
+                internal mut func append_bytes(pos bytes: &[u8])
                 {
                     loop
                     {
@@ -3094,6 +3098,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         r#"
             trusted module app;
 
+            using std.collection;
             using std.format;
             using std.io;
 
@@ -3118,13 +3123,13 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, never>
+            func render(pos destination: &mut std.collection.List<u8>, pos value: string) -> Result<unit, never>
             {
                 return destination.write_value(&value);
             }
 
             func render_integer(
-                pos destination: &mut std.format.ByteSink,
+                pos destination: &mut std.collection.List<u8>,
                 pos value: i32
             ) -> Result<unit, never>
             {
@@ -3215,24 +3220,12 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         .module_by_path(package.id(), &format_path)
         .unwrap_or_else(|| panic!("format module must be imported"));
 
-    for name in ["Argument", "ByteSink", "ByteSinkFormatting", "Options"] {
+    for name in ["Argument", "TextSink", "TextSinkFormatting", "Options"] {
         assert!(
             matches!(skeleton.lookup(format.id().into(), name), MemberLookupResult::Found(_)),
             "{name} must be supplied by the imported package interface"
         );
     }
-
-    let bytes_path =
-        ModulePathKey::try_new(["std", "bytes"]).unwrap_or_else(|_| panic!("bytes module path must be valid"));
-
-    let bytes = skeleton
-        .module_by_path(package.id(), &bytes_path)
-        .unwrap_or_else(|| panic!("bytes module must be imported"));
-
-    assert!(matches!(
-        skeleton.lookup(bytes.id().into(), "slice_length"),
-        MemberLookupResult::NotFound
-    ));
 
     let memory_path =
         ModulePathKey::try_new(["std", "memory"]).unwrap_or_else(|_| panic!("memory module path must be valid"));
@@ -3675,7 +3668,12 @@ fn local_callable_execution_proofs_export_their_named_dependencies() {
 fn production_path_view_preserves_its_borrowed_storage() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
-        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/byte_buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/collection/byte_list.bray"),
+        include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
+        include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
         include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/native_text.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/path.bray"),
@@ -3685,7 +3683,6 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../standard-library/std/src/io.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
-        "module std.collection;",
         "trusted module std.io; trusted predicate witnessed();",
         "trusted module std.platform; trusted predicate witnessed();",
     ]);

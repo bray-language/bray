@@ -299,8 +299,8 @@ func cloned_ordered_collections_stay_ordered()
 @test
 func buffers_and_paths_can_be_cloned()
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&b"abc"[..]);
-    let copy: std.bytes.Buffer = buffer.clone();
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>.from(&b"abc"[..]);
+    let copy: std.collection.List<u8> = buffer.clone();
 
     buffer.push(b"d"[0]);
 

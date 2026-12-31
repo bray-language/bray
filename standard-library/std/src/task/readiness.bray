@@ -2,6 +2,11 @@ trusted module std.task;
 
 using std.memory;
 
+/// What `start_task_readiness` watches: a socket or the process with a number.
+internal const SOCKET_READINESS: u32 = 0;
+
+internal const PROCESS_END: u32 = 1;
+
 /// Tells the tasks of a socket when it is ready for reading or writing. The socket doesn't block and stays open until
 /// this ends.
 internal struct SocketReadiness
@@ -22,7 +27,12 @@ internal struct SocketReadiness
 trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness, u32>
 {
     let mut names: [usize; 3] = [0; 3];
-    let code: u32 = start_task_readiness(handle, std.memory.address_of_mut<usize>(&mut names[0]));
+
+    let code: u32 = start_task_readiness(
+        handle,
+        kind = SOCKET_READINESS,
+        names = std.memory.address_of_mut<usize>(&mut names[0]),
+    );
 
     if code != 0
     {

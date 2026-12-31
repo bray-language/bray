@@ -13,6 +13,7 @@ use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::FactQueryError;
 
 use super::super::model::{OperationSite, SemanticResolution};
+use super::super::query::recovered;
 
 impl Compilation {
     /// Types `receiver.*` as the target of the borrow, box or raw data pointer that the receiver holds.
@@ -56,7 +57,9 @@ impl Compilation {
 
                 diagnostics.add(target_selection_error(binding_context, span, receiver_type)?);
 
-                Ok(None)
+                // Inference could give the expression a type from its context, such as the other bound of a range. Then it
+                // would look valid.
+                recovered(binding_context, site.expression).map(Some)
             }
         }
     }
