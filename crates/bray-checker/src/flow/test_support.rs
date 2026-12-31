@@ -446,6 +446,8 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
+        takes_shared: &|_| true,
+        gives_mutable: &|_| true,
         shares_open_storage: &|_| true,
         leads_to_changes: &|_| false,
         changes_borrowed: &|_| false,

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::flow::{RemainingFunction, input_sizes};
+use bray_checker::flow::{CursorMeasures, RemainingFunction, endless_return};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
@@ -14,7 +14,7 @@ use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData,
-    ImplementationSelection, TypeId,
+    ImplementationSelection, TraitCallableMemberSymbolId, TypeId,
 };
 
 use super::super::super::Compilation;
@@ -30,7 +30,7 @@ use super::super::limited::BodyScope;
 use super::super::proofs::ProofUse;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// An implementation of `FiniteIterator`, and the `next` that it speaks of.
+/// An implementation of `FiniteIterator`, and the implementation of `Iterator` that it speaks of.
 #[derive(Clone, Copy)]
 struct CursorPromise<'a> {
     header: &'a ImplementationHeader,
@@ -40,12 +40,19 @@ struct CursorPromise<'a> {
     iterator: GenericSubstitutionId,
 }
 
-/// What the body of a cursor's `next` breaks, with where it returns then.
+/// What a function that moves a cursor breaks, with where it returns then.
 enum BrokenCursorPromise {
-    /// It can return an element without getting closer to its end.
-    Ends(SourceSpan),
+    /// It can give elements without getting closer to the end, or move the end away. The label says which.
+    Ends(SourceSpan, DiagnosticLabelKind),
     /// It doesn't follow what the function at the second place says about how many elements are left.
     Counts(SourceSpan, SourceSpan),
+}
+
+/// A function that moves a cursor, with its body and the calls there that take elements from another cursor that ends.
+struct CursorFunction {
+    key: BoundUnitKey,
+    unit: MirUnit,
+    steps: BTreeSet<MirOperationId>,
 }
 
 impl Compilation {
@@ -107,14 +114,17 @@ impl Compilation {
         let iterator = values.implementation_instance_data(*witness);
         let fulfillments = implementation_fulfillments(&binding_context, iterator.definition())?;
 
-        let Some(next) = selected_callable(&binding_context, fulfillments.callables, protocol.iterator_next())? else {
-            return Ok(None);
-        };
+        let mut keys = Vec::new();
 
-        // A built-in `next` ends by its own definition.
-        let Some(key) = self.declared_unit_key(next.into(), BoundUnitKind::CallableBody)? else {
-            return Ok(None);
-        };
+        for member in [protocol.iterator_next(), protocol.iterator_advance()] {
+            // A built-in function ends by its own definition, and the default of `advance` only calls `next`.
+            let key = match selected_callable(&binding_context, fulfillments.callables, member)? {
+                Some(function) => self.declared_unit_key(function.into(), BoundUnitKind::CallableBody)?,
+                None => None,
+            };
+
+            keys.extend(key.map(|key| (member, key)));
+        }
 
         let promise = CursorPromise {
             header,
@@ -122,15 +132,15 @@ impl Compilation {
             iterator: iterator.substitution(),
         };
 
-        let Some(broken) = self.broken_cursor_promise(&key, promise, cancellation)? else {
+        let Some(broken) = self.broken_cursor_promise(&keys, promise, cancellation)? else {
             return Ok(None);
         };
 
         let (returned, kind, label, related, note) = match broken {
-            BrokenCursorPromise::Ends(returned) => (
+            BrokenCursorPromise::Ends(returned, label) => (
                 returned,
                 DiagnosticKind::CheckingUnendingFiniteIterator,
-                DiagnosticLabelKind::ElementWithoutProgress,
+                label,
                 DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::FiniteIteratorPromise, span),
                 DiagnosticNoteKind::ShrinkCursorBeforeElement,
             ),
@@ -152,71 +162,99 @@ impl Compilation {
         ))
     }
 
-    /// Returns where the body of a cursor's `next` breaks what the implementation of `FiniteIterator` promises.
+    /// Returns where the functions that move a cursor break what the implementation of `FiniteIterator` promises.
     fn broken_cursor_promise(
         &self,
-        key: &BoundUnitKey,
+        functions: &[(TraitCallableMemberSymbolId, BoundUnitKey)],
         promise: CursorPromise<'_>,
         cancellation: &CancellationToken,
     ) -> Result<Option<BrokenCursorPromise>, FactQueryError> {
-        // A body with errors of its own reports them.
-        let Some((mir, _)) = self.body_before_check(key, cancellation)?.ok() else {
+        let constants = self.semantic_value_store()?;
+        let next = self.iteration_protocol()?.iterator_next();
+        let remaining = self.declared_remaining(promise.header, cancellation)?;
+
+        let mut bodies = Vec::new();
+
+        for (member, key) in functions {
+            // A body with errors of its own reports them.
+            let Some((unit, _)) = self.body_before_check(key, cancellation)?.ok() else {
+                return Ok(None);
+            };
+
+            let steps = self.finite_steps_of_promise(&unit, promise, cancellation)?;
+
+            // The key is shared.
+            bodies.push((*member, CursorFunction { key: key.clone(), unit, steps }));
+        }
+
+        let measures = CursorMeasures::new(
+            bodies.iter().map(|(_, function)| (&function.unit, &function.steps)),
+            constants,
+            &|ty| self.integer_representation(constants, ty),
+        );
+
+        let mut returns = Vec::new();
+        let mut inexact = None;
+
+        for (member, function) in bodies {
+            let CursorFunction { key, unit, steps } = function;
+
+            let used = ProofUse::Cursor {
+                remaining: remaining.as_ref().map(RemainingFunction::callee),
+                steps: &steps,
+            };
+
+            self.analyze_body(unit, &EndCalls::new(), &key, BodyScope::default(), cancellation, |analysis| {
+                self.with_proofs_when(analysis, &key, used, cancellation, |proofs| {
+                    returns.extend(
+                        proofs
+                            .obligations
+                            .cursor_returns(&measures, remaining.as_ref())
+                            .map_err(FactQueryError::SemanticValueStore)?,
+                    );
+
+                    // What `next` proves for every cursor also holds for one that `advance` moved.
+                    if member == next
+                        && let Some(remaining) = &remaining
+                    {
+                        inexact = proofs
+                            .obligations
+                            .inexact_remaining(remaining)
+                            .map_err(FactQueryError::SemanticValueStore)?;
+                    }
+
+                    Ok(())
+                })
+            })?;
+        }
+
+        let span = |source: Option<SyntaxAnchor>| source_span(source.expect("the body of a function has source"));
+
+        if let Some(endless) = endless_return(&returns) {
+            let label = if endless.gives_elements {
+                DiagnosticLabelKind::ElementWithoutProgress
+            } else {
+                DiagnosticLabelKind::EndMovedAway
+            };
+
+            return Ok(Some(BrokenCursorPromise::Ends(span(endless.source), label)));
+        }
+
+        let (Some(returned), Some(remaining)) = (inexact, &remaining) else {
             return Ok(None);
         };
 
-        let constants = self.semantic_value_store()?;
-        let sizes = input_sizes(&mir, constants, &|ty| self.integer_representation(constants, ty));
+        let declared = self
+            .declared_unit_key(remaining.callable.definition().symbol(), BoundUnitKind::CallableBody)?
+            .expect("an implementation of `remaining` in this package has a body");
 
-        let remaining = self.declared_remaining(promise.header, cancellation)?;
-        let steps = self.finite_steps_of_promise(&mir, promise, cancellation)?;
-
-        let used = ProofUse::Cursor {
-            remaining: remaining.as_ref().map(RemainingFunction::callee),
-            steps: &steps,
-        };
-
-        let span = |source: Option<SyntaxAnchor>| source_span(source.unwrap_or_else(|| key.source()));
-
-        let (_, broken) =
-            self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
-                self.with_proofs_when(analysis, key, used, cancellation, |proofs| {
-                    let endless = proofs
-                        .obligations
-                        .endless_element(&sizes, remaining.as_ref())
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    if let Some(call) = endless {
-                        return Ok(Some(BrokenCursorPromise::Ends(span(call.source()))));
-                    }
-
-                    let Some(remaining) = &remaining else {
-                        return Ok(None);
-                    };
-
-                    let inexact = proofs
-                        .obligations
-                        .inexact_remaining(remaining)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    let Some(returned) = inexact else {
-                        return Ok(None);
-                    };
-
-                    let declared = self
-                        .declared_unit_key(remaining.callable.definition().symbol(), BoundUnitKind::CallableBody)?
-                        .expect("an implementation of `remaining` in this package has a body");
-
-                    Ok(Some(BrokenCursorPromise::Counts(
-                        span(Some(returned)),
-                        source_span(declared.source()),
-                    )))
-                })
-            })?;
-
-        Ok(broken)
+        Ok(Some(BrokenCursorPromise::Counts(
+            span(Some(returned)),
+            source_span(declared.source()),
+        )))
     }
 
-    /// Returns the calls of a cursor's `next` that take an element from another cursor whose type implements
+    /// Returns the calls of a function that moves a cursor which take elements from another cursor whose type implements
     /// `FiniteIterator`.
     fn finite_steps_of_promise(
         &self,
@@ -242,7 +280,7 @@ impl Compilation {
         Ok(steps)
     }
 
-    /// Returns the calls of a body that take an element from a cursor whose type implements `FiniteIterator`, as far as
+    /// Returns the calls of a body that take elements from a cursor whose type implements `FiniteIterator`, as far as
     /// the constraints around the body show.
     pub(in crate::compilation::lowering) fn finite_steps(
         &self,
@@ -274,7 +312,7 @@ impl Compilation {
         Ok(steps)
     }
 
-    /// Returns the calls of a body that take an element from a cursor, with the type of the cursor.
+    /// Returns the calls of a body that take elements from a cursor, with the type of the cursor.
     fn cursor_steps(
         &self,
         unit: &MirUnit,
@@ -282,7 +320,7 @@ impl Compilation {
     ) -> Result<Vec<(MirOperationId, TypeId)>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
-        let next = self.iteration_protocol()?.iterator_next();
+        let protocol = self.iteration_protocol()?;
         let mut steps = Vec::new();
 
         for (id, operation) in unit.operations_with_ids() {
@@ -300,7 +338,7 @@ impl Compilation {
                 _ => None,
             };
 
-            if member != Some(next) {
+            if !member.is_some_and(|member| [protocol.iterator_next(), protocol.iterator_advance()].contains(&member)) {
                 continue;
             }
 

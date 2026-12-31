@@ -59,6 +59,7 @@ Compiler libraries and installed Bray tools.
 
 - `bray-standard-library`
     - Standard library identities, source authority, bundle manifests, and artifact validation.
+    - The signatures of the official standard library and runtime.
 
 - `bray-binder`
     - Name resolution, semantic reference binding, local symbol construction, and immutable bound-unit construction.
@@ -148,8 +149,8 @@ Compiler libraries and installed Bray tools.
       MIR bodies in compilation queries.
 
 - `bray-tooling`
-    - Shared diagnostic presentation, message locale options, compiler inspection, source-request, and product-request
-      tooling for command drivers.
+    - Shared diagnostic presentation, message locale and toolchain options, compiler inspection, source-request, and
+      product-request tooling for command drivers.
 
 - `bray-lsp`
     - The Bray language-server executable and incremental editor protocol handling over immutable compilation snapshots.

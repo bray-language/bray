@@ -150,7 +150,7 @@ start of each pass with values at the next start. It can be built from:
 - the difference `b - a` of a condition `a < b` or `a <= b` that holds on each pass that makes the difference smaller,
 - a part of a value, which is smaller than the value that contains it,
 - the number of elements left in a value whose type implements `FiniteIterator`, which gets smaller with each call to
-  `next` that returns an element.
+  `next` that returns an element, and with each call to `advance` that returns more than zero.
 
 The values in a measure can be parameters, locals, literals, and lengths of slices, and the cycle can change them. A
 binary search ends because each pass moves one end of the difference `high - low` towards the other:

@@ -1,0 +1,167 @@
+@target(target.platform.native_threads && target.identity.SYSTEM == "windows")
+trusted module bray.standard_library_tests.socket_pair;
+
+using std.memory;
+using internal std.memory;
+using std.os.windows;
+
+/// One end of a connection. It doesn't block.
+struct Socket
+{
+    handle: usize;
+
+    trusted destruct()
+        uses(foreign_call)
+    {
+        assert(trusted std.os.windows.close_socket(self.handle) == 0);
+    }
+
+    /// Sends one byte. Returns false when there is no room at the moment.
+    trusted func send(pos value: u8) -> bool
+        uses(foreign_call)
+    {
+        let content: [u8; 1] = [value];
+
+        let count = trusted std.os.windows.send_socket(
+            self.handle,
+            source = internal std.memory.slice_pointer<u8>(&content[..], count = 1),
+            length = 1,
+            flags = 0
+        );
+
+        return count == 1;
+    }
+
+    /// Takes the next byte. Zero stands for the end of the connection.
+    trusted func receive() -> u8?
+        uses(foreign_call)
+    {
+        let mut content: [u8; 1] = [0];
+
+        let count = trusted std.os.windows.receive_socket(
+            self.handle,
+            destination = internal std.memory.slice_pointer_mut<u8>(&mut content[..], count = 1),
+            length = 1,
+            flags = 0
+        );
+
+        return if count < 0
+        {
+            yield none;
+        }
+        else
+        {
+            yield content[0];
+        };
+    }
+}
+
+/// Windows has no pair of connected sockets, so this connects two over the loopback address.
+trusted func pair() -> (Socket, Socket)
+    uses(foreign_call)
+{
+    let mut library: [usize; 64] = [0; 64];
+
+    assert(trusted std.os.windows.wsa_startup(0x202, data = std.memory.address_of_mut<usize>(&mut library[0])) == 0);
+
+    // The family, a port that the system chooses, and the address 127.0.0.1 in network order.
+    let mut address: [u32; 4] = [std.os.windows.AF_INET.truncate_to<u32>(), 0x0100007F, 0, 0];
+
+    let mut length: [i32; 1] = [16];
+
+    let listener: Socket =
+    {
+        handle = create()
+    };
+
+    assert(
+        trusted std.os.windows.bind_socket(
+            listener.handle,
+            address = std.memory.address_of<u32>(&address[0]),
+            length = 16
+        ) == 0
+    );
+
+    assert(trusted std.os.windows.listen_socket(listener.handle, backlog = 1) == 0);
+
+    assert(
+        trusted std.os.windows.get_socket_name(
+            listener.handle,
+            address = std.memory.address_of_mut<u32>(&mut address[0]),
+            length = std.memory.address_of_mut<i32>(&mut length[0])
+        ) == 0
+    );
+
+    let near: Socket =
+    {
+        handle = create()
+    };
+
+    assert(
+        trusted std.os.windows.connect_socket(
+            near.handle,
+            address = std.memory.address_of<u32>(&address[0]),
+            length = 16
+        ) == 0
+    );
+
+    let far: Socket =
+    {
+        handle = trusted std.os.windows.accept_socket(
+            listener.handle,
+            address = std.memory.null<u32>(),
+            length = std.memory.null<i32>()
+        )
+    };
+
+    assert(far.handle != usize.MAX);
+
+    set_non_blocking(&near);
+    set_non_blocking(&far);
+
+    return (near, far);
+}
+
+trusted func create() -> usize
+    uses(foreign_call)
+{
+    let handle = trusted std.os.windows.create_socket(
+        std.os.windows.AF_INET,
+        kind = std.os.windows.SOCK_STREAM,
+        protocol = 0
+    );
+
+    assert(handle != usize.MAX);
+
+    // The usual buffers take so much that a test needs seconds to fill them byte by byte.
+    let size: [i32; 1] = [4096];
+
+    for option in [std.os.windows.SO_SNDBUF, std.os.windows.SO_RCVBUF]
+    {
+        assert(
+            trusted std.os.windows.set_socket_option(
+                handle,
+                level = std.os.windows.SOL_SOCKET,
+                option = option,
+                value = std.memory.address_of<i32>(&size[0]),
+                length = 4
+            ) == 0
+        );
+    }
+
+    return handle;
+}
+
+trusted func set_non_blocking(pos socket: &Socket)
+    uses(foreign_call)
+{
+    let mut enabled: [u32; 1] = [1];
+
+    assert(
+        trusted std.os.windows.control_socket(
+            socket.handle,
+            command = std.os.windows.FIONBIO,
+            value = std.memory.address_of_mut<u32>(&mut enabled[0])
+        ) == 0
+    );
+}

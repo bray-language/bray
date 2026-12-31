@@ -9,11 +9,14 @@ is active.
 With expressions use `with`.
 
 ```bray
-with file = File.open(path)
+try with mut file = try std.fs.File.open(path)
 {
-    file.write(bytes);
-}
+    try file.write_all(bytes);
+};
 ```
+
+The inner `try` returns the error of the call that opens the file. The outer `try` returns the error of the `exit` of the
+file.
 
 A with expression has the form:
 
@@ -27,10 +30,10 @@ with pattern = initializer
 The binding side can include a type annotation:
 
 ```bray
-with file: File = File.open(path)
+try with mut file: std.fs.File = try std.fs.File.open(path)
 {
-    file.write(bytes);
-}
+    try file.write_all(bytes);
+};
 ```
 
 The binding side is an irrefutable pattern.
@@ -46,9 +49,9 @@ with (file, metadata) = open_with_metadata(path)
 body results, and exit behavior. For example, a value-producing body supplies its result with `yield`.
 
 ```bray
-let count: usize = with file = File.open(path)
+let size: u64 = try with mut file = try std.fs.File.open(path)
 {
-    yield file.count_lines();
+    yield (try file.metadata()).bytes;
 };
 ```
 

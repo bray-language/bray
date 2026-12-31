@@ -119,6 +119,19 @@ struct File
         return seek_file(&mut self, offset = offset, origin = origin);
     }
 
+    /// Gives the file to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the file at the end of a `with` expression, which gets the error when that fails.
+    exit(pos mut file: Self) -> Result<unit, std.io.IoError>
+    {
+        return file.close();
+    }
+
     /// Closes the file and returns an error when that fails.
     consume mut func close() -> Result<unit, std.io.IoError>
     {

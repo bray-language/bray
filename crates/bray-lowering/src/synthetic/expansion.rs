@@ -108,12 +108,12 @@ impl IterationLowerer<'_> {
         call: &MirCall,
         hook: ImplementationHook,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let [argument] = call.arguments() else {
-            panic!("a cursor operation has its receiver as its only input");
-        };
+        let inputs = call
+            .arguments()
+            .iter()
+            .map(|argument| self.operand_place(block, argument.value()))
+            .collect::<Result<_, _>>()?;
 
-        let input = self.operand_place(block, argument.value())?;
-
-        self.cursor_operation(block, input, hook, call.result().ty())
+        self.cursor_operation(block, inputs, hook, call.result().ty())
     }
 }

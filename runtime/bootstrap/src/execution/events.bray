@@ -28,10 +28,10 @@ trusted internal func task_event_creation() -> usize
 }
 
 @abi(c)
-trusted internal func task_event_reset(pos identity: usize) -> u32
+trusted internal func task_event_reset(pos identity: usize, pos seen: usize) -> usize
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    return trusted bray.runtime.bootstrap.event.reset(identity);
+    return trusted bray.runtime.bootstrap.event.reset(identity, seen = seen);
 }
 
 @abi(c)

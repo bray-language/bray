@@ -275,11 +275,11 @@ macro_rules! runtime_role_catalog {
                 effects: [SignalTaskEvent, EstablishVisibility]
             }
             TaskEventReset {
-                "Make one signaled task event usable for another signal.", "task_event_reset",
-                native: (TASK_EVENT_RESET_SYMBOL = "bray_runtime_task_event_reset", [Usize] -> U32),
+                "Open one task event again unless it had another signal, and count its signals.", "task_event_reset",
+                native: (TASK_EVENT_RESET_SYMBOL = "bray_runtime_task_event_reset", [Usize, Usize] -> Usize),
                 service: Execution,
                 call_hook: (TaskEventReset),
-                compiler: Bray [Usize] -> U32,
+                compiler: Bray [Usize, Usize] -> Usize,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_reset"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []

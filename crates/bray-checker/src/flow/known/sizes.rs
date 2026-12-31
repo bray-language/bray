@@ -4,7 +4,7 @@ use bray_bound_tree::BoundOperator;
 use bray_ir::MirOperand;
 use bray_symbols::{SemanticValueStoreError, SizeChange};
 
-use super::cycles::{CalculatedFrom, Distances, is_part};
+use super::cycles::{CalculatedFrom, Distances, amount_changes, is_part};
 use super::find::{BodyPremises, KnownFacts};
 use super::operations::StartedCall;
 use super::promises::compare;
@@ -198,7 +198,9 @@ impl BodyPremises<'_> {
                     return SizeChange::Unknown;
                 };
 
-                self.ordered(facts, |operator| vec![vec![compare(operator, next.clone(), start.clone())]])
+                let change = self.ordered(facts, |operator| amount_changes(operator, &next, &start, results));
+
+                kept_at_least(change, start == next)
             }
             (InputSize::Distance { from, to }, InputSize::Distance { from: next_from, to: next_to })
                 if !inside && from.representation == next_from.representation =>
@@ -215,6 +217,7 @@ impl BodyPremises<'_> {
                 };
 
                 let is_left = compare(BoundOperator::LessEqual, from.clone(), to.clone());
+                let is_same = from == next_from && to == next_to;
                 let distances = Distances { from: [from, next_from], to: [to, next_to] };
 
                 let change = self.ordered(facts, |operator| {
@@ -232,7 +235,7 @@ impl BodyPremises<'_> {
                 if change == SizeChange::Smaller && !self.prove(facts, &is_left) {
                     SizeChange::NotLarger
                 } else {
-                    change
+                    kept_at_least(change, is_same)
                 }
             }
             _ => SizeChange::Unknown,
@@ -287,6 +290,16 @@ pub(super) struct PassedInputs<'a> {
     /// Whether the called declaration gets something inside of the value that it is passed.
     pub(super) inside: bool,
     pub(super) results: &'a CalculatedFrom,
+}
+
+/// Returns how a size compares to an earlier one that is known to be the same or not. The rules for values don't cover a
+/// number that the body never names.
+fn kept_at_least(change: SizeChange, is_same: bool) -> SizeChange {
+    if change == SizeChange::Unknown && is_same {
+        SizeChange::NotLarger
+    } else {
+        change
+    }
 }
 
 /// Returns how what a value contains compares to what another one contained. `inside` says that something inside of it

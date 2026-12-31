@@ -58,6 +58,7 @@ pub(super) fn current(output: &Path, metadata_path: &Path, input: &str) -> Resul
             purpose,
             metadata.contract().target(),
             metadata.contract().abi_version(),
+            None,
         )
         .is_ok()
     }))

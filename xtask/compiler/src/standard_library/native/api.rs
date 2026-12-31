@@ -203,6 +203,7 @@ fn validate_api_report(plan: &str, report: &NativeTestReport) -> Result<(), Buil
 fn cleanup_reports(identity: &str) -> usize {
     match identity {
         "std/api::bray.standard_library_tests.concurrent.first_ends_the_values_of_the_losers_before_it_returns"
+        | "std/api::bray.standard_library_tests.scoped_use.an_error_in_a_scope_is_not_replaced_by_one_at_its_end"
         | "std/api::bray.standard_library_tests.sync.cancelled_changes_interrupt_a_mutex"
         | "std/api::bray.standard_library_tests.sync.unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair" => {
             1

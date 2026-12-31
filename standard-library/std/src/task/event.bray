@@ -84,7 +84,7 @@ extern internal func create_task_event() -> usize;
 
 extern internal func signal_task_event(pos event: usize) -> u32;
 
-extern internal func reset_task_event(pos event: usize) -> u32;
+extern internal func reset_task_event(pos event: usize, seen: usize) -> usize;
 
 extern internal func destroy_task_event(pos event: usize) -> u32;
 

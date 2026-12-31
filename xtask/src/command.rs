@@ -9,6 +9,12 @@ pub fn reject_trailing_argument(mut arguments: impl Iterator<Item = String>) -> 
     }
 }
 
+/// Returns `path` as a command argument that another task can read.
+pub(crate) fn utf8_argument(path: &std::path::Path) -> Result<&str, String> {
+    path.to_str()
+        .ok_or_else(|| format!("the path is not valid UTF-8: {}", path.display()))
+}
+
 /// Runs a command to completion and returns its output, or a failure that includes its output.
 pub fn require_success(mut command: Command, operation: &str) -> Result<Output, String> {
     let output = command
@@ -110,10 +116,10 @@ pub fn failure(operation: &str, output: &Output) -> String {
     format!("{operation} failed with status {}{details}", output.status)
 }
 
-const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | language-server | message-catalogs | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test> ...";
+const USAGE: &str = "usage: cargo xtask <compiler-known | composition | editor | format | install | language-server | message-catalogs | package-interface | performance | pull-request | readiness | runtime-artifact | standard-library | style | test | toolchain> ...";
 
 /// Tasks that link the compiler run in the `xtask-compiler` executable.
-const COMPILER_TASKS: [&str; 8] = [
+const COMPILER_TASKS: [&str; 9] = [
     "compiler-known",
     "composition",
     "message-catalogs",
@@ -122,6 +128,7 @@ const COMPILER_TASKS: [&str; 8] = [
     "readiness",
     "runtime-artifact",
     "standard-library",
+    "toolchain",
 ];
 
 /// Runs the repository task command selected by process arguments.
@@ -131,6 +138,7 @@ pub fn run() -> ExitCode {
     match arguments.next().as_deref() {
         Some("editor") => crate::editor::run(arguments),
         Some("format") => crate::source_format::run(arguments),
+        Some("install") => crate::install::run(arguments),
         Some("language-server") => crate::language_server::run(arguments),
         Some("pull-request") => crate::pull_request::run(arguments),
         Some("style") => crate::style::run(arguments),

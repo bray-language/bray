@@ -38,14 +38,18 @@ trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness,
     );
 }
 
-/// Suspends after a try that the system refused for now, until the next one can succeed. `event` is the one for the
-/// direction of the try.
-// The reset comes before the next try. A change after it signals the event again, and that try sees every earlier one.
-trusted internal async func wait_for_socket(pos event: usize)
+/// Counts the signals of a direction before a try. The number only means something to `wait_for_socket`.
+trusted internal func count_signals(pos event: usize) -> usize
 {
+    // No event has had zero signals, so this resets nothing.
+    return reset_task_event(event, seen = 0);
+}
+
+/// Suspends after a try that the system refused for now, until the next one can succeed. `event` is the one for the
+/// direction of the try, and `seen` is its number of signals before the try.
+trusted internal async func wait_for_socket(pos event: usize, seen: usize)
+{
+    _ = reset_task_event(event, seen = seen);
+
     wait_for_task_event(event);
-
-    let status: u32 = reset_task_event(event);
-
-    assert(status == 0, "the event of a socket could not be reset");
 }

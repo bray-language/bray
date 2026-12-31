@@ -42,6 +42,18 @@ For pull requests, follow the title and description format in [Work on Bray Issu
 
 Before you create, update or merge a pull request whose branch is based on another unmerged branch, read [Stack pull requests](.agents/skills/stack-pull-requests/SKILL.md).
 
+## Hard limits
+
+Arbitrary hard limits are almost never allowed. Do not cap a size, depth, count or number of steps because no program needs more today, or because an algorithm gets too slow or too deep above it. Fix the algorithm instead. Such a limit hides a flaw from our own tests and shows it to users with larger programs.
+
+A limit is acceptable only for one of these reasons, and a comment beside it states which one applies:
+
+- A specification, file format, target or operating system sets it.
+- It only chooses between two correct ways to do the work, such as whether to inline a function. Measure it on more than the programs that led to it. Programs beyond it must stay correct, and their cost must not jump.
+- Work or memory would have no bound without it. Set it far above what real programs need, and report an error that names the limit when a program reaches it.
+
+Test the behavior at the limit and beyond it. When you find a limit that meets none of these conditions, treat it as a bug.
+
 ## Compiler invariants and failures
 
 Treat compiler crashes from violated internal invariants as bug catchers. Validate user source and external inputs at their owning boundaries, and report legitimate input and operational failures through typed errors and structured diagnostics. Once a compiler phase has established a contract, downstream code should rely on it. Represent guarantees by construction where practical, and use assertions or contextual `expect()`/`panic!()` calls for impossible states.

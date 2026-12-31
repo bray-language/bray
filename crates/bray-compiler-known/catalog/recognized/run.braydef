@@ -61,7 +61,7 @@ scope StandardTask at std.task {
         identity name reset_task_event;
         implementation TaskEventReset;
 
-        surface { internal func reset_task_event(pos event: usize) -> u32; }
+        surface { internal func reset_task_event(pos event: usize, seen: usize) -> usize; }
     }
 
     declaration StandardTaskEventDestruction {

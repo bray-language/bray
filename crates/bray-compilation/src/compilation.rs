@@ -22,7 +22,7 @@ mod generic_constraint;
 mod implementation;
 mod imported;
 mod trusted_contracts;
-pub use imported::diagnostic_native_artifact_cause;
+pub use imported::{diagnostic_native_artifact_cause, toolchain_signature_diagnostic};
 mod basic_types;
 mod input;
 mod iteration;

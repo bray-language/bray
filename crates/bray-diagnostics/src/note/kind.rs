@@ -7,6 +7,8 @@ define_diagnostic_categories! {
     DocumentFailureLocation,
     /// Recover an expired or cleaned retained product.
     RebuildRetainedProduct,
+    /// The LLVM library belongs in the folder of the compiler.
+    CopyLlvmLibraryToCompiler,
     /// Source file readability requirement.
     SourceFileMustBeReadable,
     /// Source UTF-8 requirement.
@@ -159,6 +161,12 @@ define_diagnostic_categories! {
     RemoveTrustedFromModule,
     /// Accept the trusted code of a package in the build.
     AcceptTrustedCode,
+    /// Accept a standard library and a runtime that are not official.
+    AcceptUnofficialToolchain,
+    /// Restore the official standard library and runtime.
+    ReinstallToolchain,
+    /// An unofficial standard library or runtime can run any code in the program.
+    UnofficialToolchainIsTrusted,
     /// Stop accepting trusted code from a package that has none.
     RemoveTrustedFromPackageEntry,
     /// Recovery guidance for a type that contains ever larger versions of a type.
@@ -506,6 +514,7 @@ impl DiagnosticNoteKind {
         match self {
             Self::DocumentFailureLocation => "document_failure_location",
             Self::RebuildRetainedProduct => "rebuild_retained_product",
+            Self::CopyLlvmLibraryToCompiler => "copy_llvm_library_to_compiler",
             Self::SourceFileMustBeReadable => "source_file_must_be_readable",
             Self::SourceMustBeUtf8 => "source_must_be_utf8",
             Self::SourceMustMatchFormatterOutput => "source_must_match_formatter_output",
@@ -582,6 +591,9 @@ impl DiagnosticNoteKind {
             Self::AddTrustedToModule => "add_trusted_to_module",
             Self::RemoveTrustedFromModule => "remove_trusted_from_module",
             Self::AcceptTrustedCode => "accept_trusted_code",
+            Self::AcceptUnofficialToolchain => "accept_unofficial_toolchain",
+            Self::ReinstallToolchain => "reinstall_toolchain",
+            Self::UnofficialToolchainIsTrusted => "unofficial_toolchain_is_trusted",
             Self::RemoveTrustedFromPackageEntry => "remove_trusted_from_package_entry",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::DropTotalOrTakeAnotherType => "drop_total_or_take_another_type",

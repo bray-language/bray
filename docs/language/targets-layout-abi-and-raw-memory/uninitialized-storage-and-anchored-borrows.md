@@ -60,6 +60,11 @@ result the dependency that its [result contract](../ownership-and-borrowing/depe
 states. The input that the result depends on is semantic authority, and the declaration vouches that the target lives
 while that input does.
 
+A trusted declaration can return a mutable borrow that depends on a shared one only if the type behind the shared borrow
+holds a mutable borrow, a raw pointer, atomic storage or guarded storage. Callers rely on this: without one of them, they
+treat a shared borrow as one that
+[never becomes a mutable borrow](../ownership-and-borrowing/dependency-contracts.md#stored-dependencies).
+
 The dependency follows the result through generic calls, aggregate fields, returned products, package interfaces,
 and suspended async frames. Moving the owner moves the root. Invalidating the allocation, mapping, guard, epoch,
 movement guarantee, or finalization state invalidates the borrow. A mutable borrow that the result keeps can't be

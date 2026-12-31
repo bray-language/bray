@@ -242,7 +242,7 @@ define_catalog_enum! {
         TaskEventCreation => "TaskEventCreation",
         /// Signals one runtime-owned task event.
         TaskEventSignal => "TaskEventSignal",
-        /// Makes one signaled task event usable for another signal.
+        /// Opens one task event again unless it had another signal, and counts its signals.
         TaskEventReset => "TaskEventReset",
         /// Releases one runtime-owned task event.
         TaskEventDestruction => "TaskEventDestruction",
@@ -458,12 +458,16 @@ define_catalog_enum! {
         TypeParts => "TypeParts",
         /// Converts an integer to another integer type, giving an error when the value doesn't fit.
         IntegerCheckedConvert => "IntegerCheckedConvert",
+        /// Passes elements of an iterator one by one. A function of the standard library runs in its place.
+        IteratorAdvance => "IteratorAdvance",
         /// Copies a shared range into its iteration cursor.
         RangeSharedIterate => "RangeSharedIterate",
         /// Returns an iterator, which is its own cursor.
         IteratorIterate => "IteratorIterate",
         /// Advances a range cursor by one element.
         RangeNext => "RangeNext",
+        /// Passes several elements of a range cursor in one step.
+        RangeAdvance => "RangeAdvance",
         /// Counts the elements that a range cursor still gives, when the number fits.
         RangeRemaining => "RangeRemaining",
         /// Returns `none` for a cursor that doesn't say how many elements it still gives.
@@ -480,6 +484,8 @@ define_catalog_enum! {
         SequenceIterate => "SequenceIterate",
         /// Borrows the next element of an array or a slice.
         SequenceNext => "SequenceNext",
+        /// Passes several elements of an array or a slice in one step.
+        SequenceAdvance => "SequenceAdvance",
         /// Counts the elements that a cursor over borrowed elements still gives.
         SequenceRemaining => "SequenceRemaining",
         /// Moves an array into its consuming cursor.

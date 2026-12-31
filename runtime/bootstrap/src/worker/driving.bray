@@ -8,6 +8,10 @@ using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.readiness;
 
+// While tasks are ready no worker sleeps, so the workers themselves look which sockets are ready. A look costs a system
+// call. More looks shorten the median wait, but the tasks they make ready delay the ones that already wait.
+const TURNS_PER_LOOK: usize = 8;
+
 // Runs tasks until the pool ends.
 trusted internal func run(
     pos scope: &Scope,
@@ -28,6 +32,7 @@ trusted internal func run(
 
     let mut next: bray.runtime.bootstrap.scheduler.Observation? = none;
     let mut active = false;
+    let mut turns: usize = 0;
 
     loop
     {
@@ -37,6 +42,14 @@ trusted internal func run(
             let takes = core.atomic.load<u32, 0>(&row.detach) == 0 && !trusted stopping(pool);
 
             next = trusted bray.runtime.bootstrap.execution.run_worker_task(scope, ready, takes = takes);
+            turns += 1;
+
+            if turns == TURNS_PER_LOOK
+            {
+                turns = 0;
+
+                bray.runtime.bootstrap.readiness.look();
+            }
 
             continue;
         }
@@ -113,6 +126,7 @@ trusted internal func watch(
 
         // While all workers run long turns, no other thread notices that a deadline has expired or a socket is ready.
         trusted bray.runtime.bootstrap.execution.poll_worker_deadlines(scope);
+
         bray.runtime.bootstrap.readiness.look();
 
         let next = trusted bray.runtime.bootstrap.scheduler.watch(trusted scheduler_reference(pool), rested = rested);

@@ -74,6 +74,7 @@ Range<T>(Iterator)
 
 `Range<T>(Iterator).Element` is `T`. Calling `next` yields the current value and advances the cursor by one while the
 current value is less than the end bound. At exhaustion, `next` returns `none` and the cursor remains exhausted.
+`advance` moves the current value by its count, or to the end bound when fewer values are left, in constant time.
 
 `&Range<T>(Iterable)` copies the range value into its cursor, so its `Cursor` is `Range<T>`. A consumed range is its own
 cursor, as [every iterator](../types/implementations.md#iteration-traits) is. Both produce elements in ascending order,

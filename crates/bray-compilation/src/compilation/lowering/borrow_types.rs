@@ -45,6 +45,10 @@ pub(super) struct BodyBorrowTypes {
     /// The same without raw pointers. Only for the types in a body where a declaration says that a result can lead outside
     /// the program.
     pub(super) changing_references: TypeContents,
+    /// Which types have a place for a shared borrow, in a value or behind its mutable borrows.
+    pub(super) shared_places: TypeContents,
+    /// Which types show a way to a mutable borrow for code that gets only a shared borrow of a value.
+    pub(super) mutable_access: TypeContents,
     /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
     pub(super) unknown_takes_borrows: bool,
 }
@@ -157,6 +161,14 @@ impl Compilation {
             stored_named = stored.clone();
         }
 
+        let mut shared_places = TypeContents::shared_places().with_premises(&premises);
+        let mut mutable_access = TypeContents::mutable_access().with_premises(&premises);
+
+        for ty in asked {
+            self.may_contain(ty, &mut shared_places)?;
+            self.may_contain(ty, &mut mutable_access)?;
+        }
+
         Ok(BodyBorrowTypes {
             any,
             references,
@@ -171,6 +183,8 @@ impl Compilation {
             shared,
             changing,
             changing_references,
+            shared_places,
+            mutable_access,
             unknown_takes_borrows,
         })
     }

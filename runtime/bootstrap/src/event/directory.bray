@@ -347,28 +347,30 @@ trusted internal func signal(pos identity: usize) -> u32
     return 0;
 }
 
-// The caller tries what it waited for again after this, so a signal that comes earlier isn't lost.
-trusted internal func reset(pos identity: usize) -> u32
+// Opens the event again when it has had `seen` signals, and returns how many it has had. Zero stands for an unknown
+// event. A task counts the signals before it tries what the event is about. Another signal since then stays, so neither
+// this task nor another one that waits for the event misses it.
+trusted internal func reset(pos identity: usize, seen: usize) -> usize
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
     if identity == 0
     {
-        return 3;
+        return 0;
     }
 
     let acquired = lookup(EVERY_RUNTIME, identity = identity, remove = false);
 
     if acquired matches none
     {
-        return 3;
+        return 0;
     }
 
     let owner = trusted take_optional_reference(acquired);
+    let signals = trusted open(&owner, seen = seen);
 
-    trusted open(&owner);
     trusted release_event(owner);
 
-    return 0;
+    return signals;
 }
 
 trusted internal func destruction(pos runtime: u64, identity: usize) -> u32

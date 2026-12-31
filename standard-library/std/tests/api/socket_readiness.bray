@@ -1,4 +1,4 @@
-@target(target.platform.native_threads && (target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin"))
+@target(target.platform.native_threads)
 trusted module bray.standard_library_tests.socket_readiness;
 
 using core.target;
@@ -29,12 +29,8 @@ trusted async func both_directions_of_a_socket_wait_on_their_own()
 {
     let (near, far) = bray.standard_library_tests.socket_pair.pair();
     let watched = watch(&near);
-    let mut sent: usize = 0;
 
-    while near.send(0)
-    {
-        sent += 1;
-    }
+    while near.send(0) {}
 
     let writer: Task<unit> = send_watched(&near, &watched).start();
     let reader: Task<u8> = receive_watched(&near, &watched).start();
@@ -46,14 +42,22 @@ trusted async func both_directions_of_a_socket_wait_on_their_own()
     std.testing.assert_equal(&try await reader.join(), &9);
 
     // Only the other end makes room, so the writer still waits.
-    for _ in 0..sent
+    loop
     {
-        std.testing.assert_equal(&std.testing.assert_present<u8>(far.receive()), &0);
+        if let ?value = far.receive()
+        {
+            if value == 1
+            {
+                break;
+            }
+        }
+        else
+        {
+            await pause(1);
+        }
     }
 
     try await writer.join();
-
-    std.testing.assert_equal(&std.testing.assert_present<u8>(far.receive()), &1);
 }
 
 @test
@@ -86,6 +90,30 @@ trusted async func a_cancelled_wait_leaves_the_data_for_the_next_one()
 
         std.testing.assert_equal(&await receive_watched(&near, &watched), &round);
     }
+}
+
+// Both bytes can arrive with one signal. The task that takes the first one must not hide the second one from a task
+// that has just found nothing.
+@test
+trusted async func a_task_that_takes_one_byte_leaves_the_signal_for_the_next()
+{
+    let (near, far) = bray.standard_library_tests.socket_pair.pair();
+    let watched = watch(&near);
+    let first: Task<u8> = receive_watched(&near, &watched).start();
+
+    await pause(20);
+
+    let seen: usize = internal std.task.count_signals(watched.readable);
+
+    assert(near.receive() matches none);
+    assert(far.send(1) && far.send(2));
+
+    std.testing.assert_equal(&try await first.join(), &1);
+
+    await internal std.task.wait_for_socket(watched.readable, seen = seen);
+
+    // The second byte can arrive later on Windows.
+    std.testing.assert_equal(&await receive_watched(&near, &watched), &2);
 }
 
 // More sockets than one look at the system takes.
@@ -137,12 +165,20 @@ trusted async func an_ended_registration_reaches_no_later_socket()
     }
 }
 
-// The thread that waited for the sockets runs this task. Another group of threads waits for its socket at that time.
+// The main thread waited for the sockets and now runs this task. No worker of its group runs, so no watcher is awake.
+// Another group of threads waits for its socket at that time.
 @test
 trusted async func a_busy_thread_leaves_no_other_group_without_its_sockets() -> Result<unit, std.thread.ThreadError>
+    requires(main_thread_execution())
 {
     let (near, far) = bray.standard_library_tests.socket_pair.pair();
+
+    // Without a socket to watch, this thread would sleep elsewhere.
+    let (own, _) = bray.standard_library_tests.socket_pair.pair();
+
+    let watched = watch(&own);
     let start = now();
+
     let mut waiting: std.thread.Thread<std.time.Instant> = try std.thread.start<
         bray.standard_library_tests.socket_pair.Socket,
         std.time.Instant
@@ -197,7 +233,10 @@ func clean_up_with_a_socket(pos state: bray.standard_library_tests.socket_pair.S
 
 func fail_with(pos socket: bray.standard_library_tests.socket_pair.Socket)
 {
-    let session: Session = { socket = socket };
+    let session: Session =
+    {
+        socket = socket
+    };
 
     panic("the session ends");
 }
@@ -244,12 +283,14 @@ internal async func receive_watched(
 {
     loop
     {
+        let seen: usize = internal std.task.count_signals(watched.readable);
+
         if let ?value = socket.receive()
         {
             return value;
         }
 
-        await internal std.task.wait_for_socket(watched.readable);
+        await internal std.task.wait_for_socket(watched.readable, seen = seen);
     }
 }
 
@@ -258,8 +299,15 @@ internal async func send_watched(
     pos watched: &std.task.SocketReadiness
 )
 {
-    while !socket.send(1)
+    loop
     {
-        await internal std.task.wait_for_socket(watched.writable);
+        let seen: usize = internal std.task.count_signals(watched.writable);
+
+        if socket.send(1)
+        {
+            return;
+        }
+
+        await internal std.task.wait_for_socket(watched.writable, seen = seen);
     }
 }

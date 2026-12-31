@@ -82,10 +82,7 @@ trusted internal func prepare_socket_wait(pos owner: &Reference)
     )
     ensures(trusted retained(owner = owner))
 {
-    if bray.runtime.bootstrap.readiness.is_open()
-    {
-        _ = trusted ensure_socket_watcher(owner);
-    }
+    _ = trusted ensure_socket_watcher(owner);
 }
 
 trusted internal func ensure_socket_watcher(pos owner: &Reference) -> bray.runtime.bootstrap.worker.Failure

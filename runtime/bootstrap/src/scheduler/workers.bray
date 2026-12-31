@@ -142,7 +142,7 @@ trusted internal func take_work(pos owner: &Reference, thread: u64, lanes: u32, 
 
     if wakes_watcher
     {
-        wake(&value.watcher);
+        _ = wake(&value.watcher);
     }
 
     return (next, front);
@@ -195,7 +195,7 @@ trusted internal func resume_work(pos owner: &Reference, thread: u64)
 
     if slept
     {
-        wake(&value.watcher);
+        _ = wake(&value.watcher);
     }
 }
 
@@ -290,7 +290,7 @@ trusted internal func wake_watcher(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    wake(&(trusted domain(owner)).watcher);
+    _ = wake(&(trusted domain(owner)).watcher);
 }
 
 trusted internal func needs_watcher(pos owner: &Reference) -> bool

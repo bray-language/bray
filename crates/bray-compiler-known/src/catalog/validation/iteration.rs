@@ -69,6 +69,7 @@ pub(super) fn validate_iteration_protocol(declarations: &[RawDeclaration], diagn
         [
             CompilerKnownIterationRole::IteratorElement,
             CompilerKnownIterationRole::IteratorNext,
+            CompilerKnownIterationRole::IteratorAdvance,
         ],
         diagnostics,
     );
@@ -109,7 +110,9 @@ const fn role_accepts(role: CompilerKnownIterationRole, kind: CatalogDeclaration
         | CompilerKnownIterationRole::IteratorElement => {
             matches!(kind, CatalogDeclarationKind::TraitTypeMember)
         }
-        CompilerKnownIterationRole::IterableIterate | CompilerKnownIterationRole::IteratorNext => {
+        CompilerKnownIterationRole::IterableIterate
+        | CompilerKnownIterationRole::IteratorNext
+        | CompilerKnownIterationRole::IteratorAdvance => {
             matches!(kind, CatalogDeclarationKind::TraitCallableMember)
         }
     }

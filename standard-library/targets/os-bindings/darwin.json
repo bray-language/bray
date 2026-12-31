@@ -186,6 +186,48 @@
           "native": "O_NONBLOCK",
           "type": "i32",
           "value": 4
+        },
+        {
+          "name": "EVFILT_READ",
+          "native": "EVFILT_READ",
+          "type": "i16",
+          "value": -1
+        },
+        {
+          "name": "EVFILT_USER",
+          "native": "EVFILT_USER",
+          "type": "i16",
+          "value": -10
+        },
+        {
+          "name": "EVFILT_WRITE",
+          "native": "EVFILT_WRITE",
+          "type": "i16",
+          "value": -2
+        },
+        {
+          "name": "EV_ADD",
+          "native": "EV_ADD",
+          "type": "u16",
+          "value": 1
+        },
+        {
+          "name": "EV_CLEAR",
+          "native": "EV_CLEAR",
+          "type": "u16",
+          "value": 32
+        },
+        {
+          "name": "EV_DELETE",
+          "native": "EV_DELETE",
+          "type": "u16",
+          "value": 2
+        },
+        {
+          "name": "NOTE_TRIGGER",
+          "native": "NOTE_TRIGGER",
+          "type": "u32",
+          "value": 16777216
         }
       ],
       "functions": [
@@ -489,6 +531,21 @@
           "link": "c",
           "error_state": "returns minus one for an unknown name or value",
           "ownership": "no resource transfer",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "kqueue",
+          "native": "kqueue",
+          "abi": "c",
+          "parameters": [],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "success returns one caller-owned descriptor",
           "initialization": "no output storage",
           "dependencies": [
             "foreign_call"

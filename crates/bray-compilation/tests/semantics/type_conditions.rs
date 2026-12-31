@@ -192,6 +192,18 @@ fn a_copyable_type_parameter_is_disposable() {
 }
 
 #[test]
+fn a_condition_about_a_type_says_the_same_about_what_it_needs() {
+    let declarations = "struct Pair<T> { first: T; second: u32; }
+        func tuple<T>(pos value: T) with(disposable<(u32, T)>()) { drop(value); }
+        func array<T>(pos value: T) with(disposable<[T; 2]>()) { let kept: T = value; }
+        func nested<T>(pos value: T) with(transferable<Pair<T?>>(), disposable<T>()) { send(value); }
+        func borrow<T>(pos value: T) with(disposable<&T>()) { drop(value); }
+        func other<T>(pos value: T) with(transferable<Pair<T>>()) { drop(value); }";
+
+    assert_unsatisfied_calls(declarations, &[5, 6]);
+}
+
+#[test]
 fn a_struct_or_union_that_states_a_condition_about_itself_is_checked_against_its_parts() {
     let declarations = "struct Order with(transferable<Self>()) { id: u64; lines: [Plain; 4]; }
         struct Pointing with(transferable<Self>()) { id: u64; address: DataPointer<u8>; }

@@ -492,11 +492,11 @@ mod tests {
         };
 
         assert_eq!(catalog.compiler_known_scopes().len(), 15);
-        assert_eq!(catalog.compiler_known_declarations().len(), 750);
+        assert_eq!(catalog.compiler_known_declarations().len(), 754);
         assert_eq!(catalog.compiler_known_values().len(), 4);
-        assert_eq!(catalog.recognized_standard_library_scopes().len(), 23);
+        assert_eq!(catalog.recognized_standard_library_scopes().len(), 24);
 
-        assert_eq!(catalog.recognized_standard_library_declarations().len(), 298);
+        assert_eq!(catalog.recognized_standard_library_declarations().len(), 299);
 
         let raw_pointer = declaration(&catalog, "DataPointer");
         let element = declaration(&catalog, "DataPointerElement");

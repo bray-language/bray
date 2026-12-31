@@ -387,6 +387,90 @@
           "native": "ALL_PROCESSOR_GROUPS",
           "type": "u16",
           "value": 65535
+        },
+        {
+          "name": "SOCK_NOTIFY_EVENT_ERR",
+          "native": "SOCK_NOTIFY_EVENT_ERR",
+          "type": "u32",
+          "value": 64
+        },
+        {
+          "name": "SOCK_NOTIFY_OP_ENABLE",
+          "native": "SOCK_NOTIFY_OP_ENABLE",
+          "type": "u8",
+          "value": 1
+        },
+        {
+          "name": "SOCK_NOTIFY_OP_REMOVE",
+          "native": "SOCK_NOTIFY_OP_REMOVE",
+          "type": "u8",
+          "value": 4
+        },
+        {
+          "name": "SOCK_NOTIFY_REGISTER_EVENT_HANGUP",
+          "native": "SOCK_NOTIFY_REGISTER_EVENT_HANGUP",
+          "type": "u16",
+          "value": 4
+        },
+        {
+          "name": "SOCK_NOTIFY_REGISTER_EVENT_IN",
+          "native": "SOCK_NOTIFY_REGISTER_EVENT_IN",
+          "type": "u16",
+          "value": 1
+        },
+        {
+          "name": "SOCK_NOTIFY_REGISTER_EVENT_OUT",
+          "native": "SOCK_NOTIFY_REGISTER_EVENT_OUT",
+          "type": "u16",
+          "value": 2
+        },
+        {
+          "name": "SOCK_NOTIFY_TRIGGER_EDGE",
+          "native": "SOCK_NOTIFY_TRIGGER_EDGE",
+          "type": "u8",
+          "value": 8
+        },
+        {
+          "name": "SOCK_NOTIFY_TRIGGER_PERSISTENT",
+          "native": "SOCK_NOTIFY_TRIGGER_PERSISTENT",
+          "type": "u8",
+          "value": 2
+        },
+        {
+          "name": "AF_INET",
+          "native": "AF_INET",
+          "type": "i32",
+          "value": 2
+        },
+        {
+          "name": "SOCK_STREAM",
+          "native": "SOCK_STREAM",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "FIONBIO",
+          "native": "FIONBIO",
+          "type": "i32",
+          "value": -2147195266
+        },
+        {
+          "name": "SOL_SOCKET",
+          "native": "SOL_SOCKET",
+          "type": "i32",
+          "value": 65535
+        },
+        {
+          "name": "SO_SNDBUF",
+          "native": "SO_SNDBUF",
+          "type": "i32",
+          "value": 4097
+        },
+        {
+          "name": "SO_RCVBUF",
+          "native": "SO_RCVBUF",
+          "type": "i32",
+          "value": 4098
         }
       ],
       "functions": [
@@ -1618,6 +1702,511 @@
             "pure",
             "total"
           ],
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "create_io_completion_port",
+          "native": "CreateIoCompletionPort",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "file",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "existing",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "key",
+              "type": "usize",
+              "native_type": "ULONG_PTR"
+            },
+            {
+              "name": "threads",
+              "type": "u32",
+              "native_type": "DWORD"
+            }
+          ],
+          "result": "DataPointer<u8>",
+          "native_result": "HANDLE",
+          "link": "Kernel32",
+          "error_state": "returns null and records GetLastError state",
+          "ownership": "success returns one caller-owned handle",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "post_queued_completion_status",
+          "native": "PostQueuedCompletionStatus",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "port",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "transferred",
+              "type": "u32",
+              "native_type": "DWORD"
+            },
+            {
+              "name": "key",
+              "type": "usize",
+              "native_type": "ULONG_PTR"
+            },
+            {
+              "name": "overlapped",
+              "type": "DataPointer<u8>",
+              "native_type": "LPOVERLAPPED"
+            }
+          ],
+          "result": "i32",
+          "native_result": "BOOL",
+          "link": "Kernel32",
+          "error_state": "returns zero and records GetLastError state",
+          "ownership": "the caller retains the port",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "process_socket_notifications",
+          "native": "ProcessSocketNotifications",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "port",
+              "type": "DataPointer<u8>",
+              "native_type": "HANDLE"
+            },
+            {
+              "name": "registration_count",
+              "type": "u32",
+              "native_type": "UINT32"
+            },
+            {
+              "name": "registrations",
+              "type": "DataPointer<SocketRegistration>",
+              "native_type": "SOCK_NOTIFY_REGISTRATION *"
+            },
+            {
+              "name": "milliseconds",
+              "type": "u32",
+              "native_type": "UINT32"
+            },
+            {
+              "name": "capacity",
+              "type": "u32",
+              "native_type": "ULONG"
+            },
+            {
+              "name": "entries",
+              "type": "DataPointer<CompletionEntry>",
+              "native_type": "OVERLAPPED_ENTRY *"
+            },
+            {
+              "name": "received",
+              "type": "DataPointer<u32>",
+              "native_type": "UINT32 *"
+            }
+          ],
+          "result": "u32",
+          "native_result": "DWORD",
+          "link": "Ws2_32",
+          "error_state": "returns the error code",
+          "ownership": "the caller retains the port and every socket",
+          "initialization": "success initializes the returned number of entries and every registration result",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "wsa_startup",
+          "native": "WSAStartup",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "version",
+              "type": "u16",
+              "native_type": "WORD"
+            },
+            {
+              "name": "data",
+              "type": "DataPointer<usize>",
+              "native_type": "LPWSADATA"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns the error code",
+          "ownership": "success adds one use of the socket library to the process",
+          "initialization": "success initializes the WSADATA record",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "create_socket",
+          "native": "socket",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "family",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "kind",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "protocol",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "usize",
+          "native_result": "SOCKET",
+          "link": "Ws2_32",
+          "error_state": "returns INVALID_SOCKET and records WSAGetLastError state",
+          "ownership": "success returns one caller-owned socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "close_socket",
+          "native": "closesocket",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "success releases one caller-owned socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "bind_socket",
+          "native": "bind",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "const struct sockaddr *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "listen_socket",
+          "native": "listen",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "backlog",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "connect_socket",
+          "native": "connect",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "const struct sockaddr *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "accept_socket",
+          "native": "accept",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "struct sockaddr *"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<i32>",
+              "native_type": "int *"
+            }
+          ],
+          "result": "usize",
+          "native_result": "SOCKET",
+          "link": "Ws2_32",
+          "error_state": "returns INVALID_SOCKET and records WSAGetLastError state",
+          "ownership": "success returns one caller-owned socket",
+          "initialization": "success initializes the address and its length when they are present",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_socket_name",
+          "native": "getsockname",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "struct sockaddr *"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<i32>",
+              "native_type": "int *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the address and its length",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "control_socket",
+          "native": "ioctlsocket",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "command",
+              "type": "i32",
+              "native_type": "long"
+            },
+            {
+              "name": "value",
+              "type": "DataPointer<u32>",
+              "native_type": "u_long *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the value of a reading command",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "receive_socket",
+          "native": "recv",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "destination",
+              "type": "DataPointer<u8>",
+              "native_type": "char *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the returned number of bytes",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "send_socket",
+          "native": "send",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "source",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "set_socket_option",
+          "native": "setsockopt",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "usize",
+              "native_type": "SOCKET"
+            },
+            {
+              "name": "level",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "option",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "value",
+              "type": "DataPointer<i32>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "length",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "Ws2_32",
+          "error_state": "returns SOCKET_ERROR and records WSAGetLastError state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"

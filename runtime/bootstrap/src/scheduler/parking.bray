@@ -154,30 +154,23 @@ internal func withdraw_place(pos changes: &core.atomic.Atomic<u32>)
 // Reports a change to the threads that can act on it. The caller has made it visible and released the lock.
 internal func announce(pos value: &Domain, pos audience: Audience)
 {
-    match audience
+    let previous = match audience
     {
-        case Nobody {}
-        case Front { wake(&value.workers); }
-        case Workers
-        {
-            wake(&value.workers);
-            wake(&value.spares);
-        }
-        case Waits
-        {
-            wake(&value.workers);
-            wake(&value.others);
-        }
-        case Everyone
-        {
-            wake(&value.workers);
-            wake(&value.spares);
-            wake(&value.others);
-        }
+        case Nobody { return; }
+        case Front { yield wake(&value.workers); }
+        case Workers { yield wake(&value.workers) | wake(&value.spares); }
+        case Waits { yield wake(&value.workers) | wake(&value.others); }
+        case Everyone { yield wake(&value.workers) | wake(&value.spares) | wake(&value.others); }
+    };
+
+    if previous & WAITS_FOR_SOCKETS != 0
+    {
+        bray.runtime.bootstrap.readiness.interrupt_wait();
     }
 }
 
-internal func wake(pos threads: &Idle)
+// Returns what the number of changes said about the sleeping threads. The caller wakes the one that waits for sockets.
+internal func wake(pos threads: &Idle) -> u32
 {
     let previous = core.atomic.fetch_add<u32, 2>(&threads.changes, ONE_CHANGE);
 
@@ -190,12 +183,9 @@ internal func wake(pos threads: &Idle)
         {
             core.atomic.notify_all<u32>(&threads.changes);
         }
-
-        if previous & WAITS_FOR_SOCKETS != 0
-        {
-            bray.runtime.bootstrap.readiness.interrupt_wait();
-        }
     }
+
+    return previous;
 }
 
 trusted internal func notify(pos owner: &Reference, pos audience: Audience)
@@ -218,7 +208,8 @@ trusted internal func notify_pool(pos owner: &Reference)
     ensures(trusted retained(owner = owner))
 {
     trusted notify(owner, Audience.Everyone);
-    wake(&(trusted domain(owner)).watcher);
+
+    _ = wake(&(trusted domain(owner)).watcher);
 }
 
 // The threads that have to look for a task that became ready in `lane`. A task that is bound to the thread which made

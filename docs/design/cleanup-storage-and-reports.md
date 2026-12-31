@@ -146,7 +146,7 @@ foreign entries. Compiler result-place and liveness analysis can reuse non-overl
 
 Provider dependencies preserve code and product statics through final use, including message access and release callbacks.
 The resident caller releases the last provider lease only after image code and body-local destruction return.
-Source `with` exit occurs before body-local destruction, so it alone is insufficient. Teardown incidents are internal
+Source `with` exit occurs before the scoped capability itself ends, so it alone is insufficient. Teardown incidents are internal
 terminal work and are drained before their dependencies become unavailable, without blocking their own domain as external
 roots. Runtime and bootstrap adapters share report construction, movement, suppression and destruction.
 

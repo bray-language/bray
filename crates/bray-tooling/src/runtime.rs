@@ -6,6 +6,7 @@ use bray_runtime_interface::{
     RuntimeAbiVersion, RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadata,
     RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose,
 };
+use bray_standard_library::{ToolchainKey, ToolchainSignatureError};
 use bray_target::{NativeTarget, TargetIdentity};
 
 /// A failure to load the exact runtime artifact selected for one compilation.
@@ -18,6 +19,8 @@ pub enum RuntimeArtifactLoadError {
         /// Stable host I/O failure category.
         kind: io::ErrorKind,
     },
+    /// The selected metadata has no official signature.
+    Signature(ToolchainSignatureError),
     /// The selected metadata document is malformed or unsupported.
     InvalidMetadata {
         /// Exact selected metadata path.
@@ -60,17 +63,24 @@ pub enum RuntimeArtifactLoadError {
 }
 
 /// Loads and validates one target-compatible runtime artifact from its metadata path.
-/// Only the native index for the given product category is read.
+/// Only the native index for the given product category is read. `required_key` must have signed the metadata, unless
+/// it is `None`.
 pub fn load_runtime_artifact(
     metadata_path: &Path,
     purpose: RuntimeArtifactPurpose,
     expected_target: &TargetIdentity,
     expected_runtime_abi: RuntimeAbiVersion,
+    required_key: Option<ToolchainKey>,
 ) -> Result<RuntimeArtifact, RuntimeArtifactLoadError> {
     let metadata_bytes = std::fs::read(metadata_path).map_err(|error| RuntimeArtifactLoadError::MetadataRead {
         path: metadata_path.to_path_buf(),
         kind: error.kind(),
     })?;
+
+    if let Some(key) = required_key {
+        key.verify(metadata_path, &metadata_bytes)
+            .map_err(RuntimeArtifactLoadError::Signature)?;
+    }
 
     let metadata = RuntimeArtifactMetadata::decode_json(&metadata_bytes)
         .map_err(|source| RuntimeArtifactLoadError::InvalidMetadata { path: metadata_path.to_path_buf(), source })?;
@@ -129,6 +139,7 @@ mod tests {
         RuntimeArtifactDigest, RuntimeArtifactId, RuntimeArtifactMetadata, RuntimeArtifactPurpose, RuntimeCapability,
         RuntimeContract, RuntimeIdentity, RuntimeNativeIndexMetadata,
     };
+    use bray_standard_library::{ToolchainSignatureError, ToolchainSigningKey};
     use bray_target::TargetIdentity;
 
     use super::{RuntimeArtifactLoadError, load_runtime_artifact};
@@ -144,6 +155,7 @@ mod tests {
                 RuntimeArtifactPurpose::Product,
                 &target("x86_64-unknown-linux-gnu"),
                 RuntimeAbiVersion::new(1, 0),
+                None,
             ),
             Err(RuntimeArtifactLoadError::MetadataRead { path: missing, kind: std::io::ErrorKind::NotFound })
         );
@@ -159,6 +171,7 @@ mod tests {
                 RuntimeArtifactPurpose::Product,
                 &target("x86_64-unknown-linux-gnu"),
                 RuntimeAbiVersion::new(1, 0),
+                None,
             ),
             Err(RuntimeArtifactLoadError::InvalidMetadata { path, .. }) if path == malformed
         ));
@@ -184,6 +197,7 @@ mod tests {
                 RuntimeArtifactPurpose::Product,
                 &target("x86_64-unknown-linux-gnu"),
                 RuntimeAbiVersion::new(1, 0),
+                None,
             ),
             Err(RuntimeArtifactLoadError::IncompatibleTarget {
                 path: metadata_path.clone(),
@@ -198,12 +212,53 @@ mod tests {
                 RuntimeArtifactPurpose::Product,
                 &target("x86_64-pc-windows-msvc"),
                 RuntimeAbiVersion::new(2, 0),
+                None,
             ),
             Err(RuntimeArtifactLoadError::IncompatibleRuntimeAbi {
                 path: metadata_path,
                 expected: RuntimeAbiVersion::new(2, 0),
                 actual: RuntimeAbiVersion::new(1, 0),
             })
+        );
+    }
+
+    #[test]
+    fn loader_accepts_only_metadata_with_a_signature_of_the_required_key() {
+        let directory = bray_testing::temporary_directory();
+        let path = directory.path().join("bray-runtime.brayrt");
+        let key = ToolchainSigningKey::from_hex(&"1".repeat(64)).expect("the test key must decode");
+
+        let load = || {
+            load_runtime_artifact(
+                &path,
+                RuntimeArtifactPurpose::Product,
+                &target("x86_64-unknown-linux-gnu"),
+                RuntimeAbiVersion::new(1, 0),
+                Some(key.public_key()),
+            )
+        };
+
+        std::fs::write(&path, b"official").expect("the metadata must be written");
+
+        assert_eq!(
+            load(),
+            Err(RuntimeArtifactLoadError::Signature(ToolchainSignatureError::Missing {
+                path: path.clone()
+            }))
+        );
+
+        key.sign(&path).expect("the metadata must be signed");
+
+        // The signature is right, so the loader goes on to the contents.
+        assert!(matches!(load(), Err(RuntimeArtifactLoadError::InvalidMetadata { .. })));
+
+        std::fs::write(&path, b"changed").expect("the metadata must be written");
+
+        assert_eq!(
+            load(),
+            Err(RuntimeArtifactLoadError::Signature(ToolchainSignatureError::Wrong {
+                path: path.clone()
+            }))
         );
     }
 
@@ -259,6 +314,7 @@ mod tests {
                 purpose,
                 &target("x86_64-pc-windows-msvc"),
                 RuntimeAbiVersion::new(1, 0),
+                None,
             )
             .expect("fixture `load_runtime_artifact` call must succeed");
 

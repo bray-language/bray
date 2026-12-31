@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
-using std.memory.function;
 using internal std.memory;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.heap;
@@ -95,11 +94,11 @@ trusted internal func end_events(pos watched: Watched)
 
 // Opens the queue of the process, unless another thread has done that. Returns it.
 trusted internal func open_place() -> Result<usize, u32>
-    uses(intrinsic, layout_reinterpret)
+    uses(intrinsic)
 {
     let value = place();
 
-    if core.atomic.load<usize, 1>(&value.drive) == 0
+    if core.atomic.load<usize, 1>(&value.service) == 0
     {
         let (queue, interrupt) = try open_queue();
 
@@ -112,19 +111,17 @@ trusted internal func open_place() -> Result<usize, u32>
                 trusted core.target.abort();
             }
 
-            let first = core.atomic.load<usize, 0>(&value.drive) == 0;
+            let first = core.atomic.load<usize, 0>(&value.service) == 0;
 
             if first
             {
-                let operation: Drive = drive_place;
-
-                let address = trusted std.memory.function.to_data<Drive>(
-                    trusted std.memory.function_address<Drive>(operation)
-                );
-
                 core.atomic.store<usize, 0>(&value.queue, queue);
                 core.atomic.store<usize, 0>(&value.interrupt, interrupt);
-                core.atomic.store<usize, 2>(&value.drive, trusted core.target.expose_address<u8>(address));
+
+                core.atomic.store<usize, 2>(
+                    &value.service,
+                    trusted core.target.expose_address<Service>(std.memory.address_of<Service>(&SERVICE))
+                );
             }
 
             yield first;

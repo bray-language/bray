@@ -231,6 +231,9 @@ Every native target profile listed above has `target.platform.native_threads = t
 The `x86_64-apple-darwin` and `aarch64-apple-darwin` native profiles require macOS 14.4 or later. The target contract
 records that deployment floor in linked products.
 
+The `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc` native profiles require Windows 10 or later. A linked
+product in which a task waits for a socket requires Windows 11 or Windows Server 2022.
+
 Exactly one of `target.endian.LITTLE` and `target.endian.BIG` is true.
 
 Scalar availability properties for required scalar types must be true for every conforming target profile.

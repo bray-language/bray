@@ -33,6 +33,7 @@ pub(super) fn bray_reuse_evidence(
         RuntimeArtifactPurpose::Product,
         selected.profile().identity(),
         selected.runtime_abi(),
+        None,
     )
     .map_err(|error| format!("could not resolve matched runtime artifacts: {error:?}"))?;
 

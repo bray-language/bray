@@ -13,6 +13,7 @@ use bray_runtime_interface::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
     RuntimeArtifactPurpose, RuntimeContractBuildError,
 };
+use bray_standard_library::ToolchainKey;
 use bray_symbols::ProductKind;
 use bray_tooling::{RuntimeArtifactLoadError, load_runtime_artifact};
 
@@ -25,11 +26,12 @@ pub(super) fn spawn_runtime_resolution(
     selection: Option<&DriverRuntimeSelection>,
     target: &SelectedTarget,
     product_kind: ProductKind,
+    required_key: Option<ToolchainKey>,
 ) -> std::thread::JoinHandle<RuntimeResolution> {
     let selection = selection.cloned();
     let target = target.clone();
 
-    std::thread::spawn(move || resolve_runtime(selection.as_ref(), &target, product_kind))
+    std::thread::spawn(move || resolve_runtime(selection.as_ref(), &target, product_kind, required_key))
 }
 
 /// Waits for a started runtime load, or resolves no runtime when none was started.
@@ -83,6 +85,7 @@ fn resolve_runtime(
     selection: Option<&DriverRuntimeSelection>,
     target: &SelectedTarget,
     product_kind: ProductKind,
+    required_key: Option<ToolchainKey>,
 ) -> Result<Option<RuntimeArtifact>, DiagnosticBag> {
     let Some(selection) = selection else {
         return Ok(None);
@@ -104,6 +107,7 @@ fn resolve_runtime(
         product_kind.into(),
         target.profile().identity(),
         target.runtime_abi(),
+        required_key,
     )
     .map(Some)
     .map_err(runtime_load_diagnostics)
@@ -116,6 +120,7 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
                 .with_arg(DiagnosticArg::artifact_path(path))
                 .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
         }
+        RuntimeArtifactLoadError::Signature(error) => bray_compilation::toolchain_signature_diagnostic(error),
         RuntimeArtifactLoadError::InvalidMetadata { path, source } => {
             let diagnostic = { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
                 .with_arg(DiagnosticArg::artifact_path(path))
@@ -338,6 +343,7 @@ mod tests {
         RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError, RuntimeArtifactPurpose,
         RuntimeCapability, RuntimeContractBuildError,
     };
+    use bray_standard_library::ToolchainSigningKey;
     use bray_symbols::ProductKind;
     use bray_target::TargetIdentity;
     use bray_tooling::RuntimeArtifactLoadError;
@@ -346,16 +352,35 @@ mod tests {
     use crate::command::DriverRuntimeSelection;
 
     #[test]
+    fn a_runtime_without_a_required_signature_is_rejected() {
+        let directory = bray_testing::temporary_directory();
+        let metadata = directory.path().join("bray-runtime.brayrt");
+        let key = ToolchainSigningKey::from_hex(&"1".repeat(64)).expect("the test key must decode");
+
+        std::fs::write(&metadata, b"unofficial").expect("the metadata must be written");
+
+        let diagnostics = resolve_runtime(
+            Some(&DriverRuntimeSelection::Artifact(metadata)),
+            &SelectedTarget::baseline(),
+            ProductKind::Executable,
+            Some(key.public_key()),
+        )
+        .expect_err("the runtime must be rejected");
+
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ToolchainSignatureMissing);
+    }
+
+    #[test]
     fn explicit_missing_runtime_preserves_path_and_io_category() {
         let directory = bray_testing::temporary_directory();
         let metadata = directory.path().join("missing-runtime.brayrt");
         let selection = DriverRuntimeSelection::Artifact(metadata.clone());
 
-        let diagnostics = match resolve_runtime(Some(&selection), &SelectedTarget::baseline(), ProductKind::Executable)
-        {
-            Ok(_) => panic!("missing runtime metadata must fail"),
-            Err(diagnostics) => diagnostics,
-        };
+        let diagnostics =
+            match resolve_runtime(Some(&selection), &SelectedTarget::baseline(), ProductKind::Executable, None) {
+                Ok(_) => panic!("missing runtime metadata must fail"),
+                Err(diagnostics) => diagnostics,
+            };
 
         assert_eq!(
             diagnostics.by_kind(DiagnosticKind::RuntimeArtifactMetadataReadFailed).count(),

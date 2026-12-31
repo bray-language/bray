@@ -1,0 +1,196 @@
+@target(target.identity.NAME == "x86_64-pc-windows-msvc" || target.identity.NAME == "aarch64-pc-windows-msvc")
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.memory;
+using core.target;
+using std.memory;
+using std.os.windows;
+
+internal const OUT_OF_MEMORY: u32 = std.os.windows.ERROR_NOT_ENOUGH_MEMORY;
+
+// A closed or broken connection makes both directions ready, so a task that waits learns of it from its next try. The
+// system always reports errors.
+const CHANGES: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT |
+    std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP;
+
+const ENDED: u32 = std.os.windows.SOCK_NOTIFY_EVENT_ERR | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP.truncate_to<
+    u32
+>();
+
+// The system tells about a change only once.
+const TRIGGER: u8 = std.os.windows.SOCK_NOTIFY_TRIGGER_PERSISTENT | std.os.windows.SOCK_NOTIFY_TRIGGER_EDGE;
+
+// Returns the queue and what interrupts a wait for it. The queue does that itself.
+trusted internal func open_queue() -> Result<(usize, usize), u32>
+    uses(foreign_call, intrinsic)
+{
+    let port = trusted std.os.windows.create_io_completion_port(
+        // An invalid handle stands for a port without a file.
+        trusted core.target.from_exposed_address<u8>(address = usize.MAX),
+        existing = core.memory.null<u8>(),
+        key = 0,
+        threads = 0
+    );
+
+    if core.memory.is_null<u8>(port)
+    {
+        return Error(trusted std.os.windows.get_last_error());
+    }
+
+    let handle = trusted core.target.expose_address<u8>(port);
+
+    return Ok((handle, handle));
+}
+
+trusted internal func close_queue(pos queue: usize, interrupt: usize)
+    uses(foreign_call, intrinsic)
+{
+    // It is the queue.
+    _ = interrupt;
+
+    _ = trusted std.os.windows.close_handle(trusted core.target.from_exposed_address<u8>(address = queue));
+}
+
+trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
+{
+    return change(
+        queue,
+        handle = handle,
+        registration = registration,
+        events = CHANGES,
+        operation = std.os.windows.SOCK_NOTIFY_OP_ENABLE,
+        trigger = TRIGGER
+    );
+}
+
+trusted internal func unwatch_handle(pos queue: usize, handle: usize)
+{
+    _ = change(
+        queue,
+        handle = handle,
+        registration = 0,
+        events = 0,
+        operation = std.os.windows.SOCK_NOTIFY_OP_REMOVE,
+        trigger = 0
+    );
+}
+
+trusted internal func change(
+    pos queue: usize,
+    handle: usize,
+    registration: usize,
+    events: u16,
+    operation: u8,
+    trigger: u8
+) -> Result<unit, u32>
+    uses(foreign_call, intrinsic)
+{
+    let mut changes: [std.os.windows.SocketRegistration; 1] = [
+        {
+            socket = handle,
+            key = trusted core.target.from_exposed_address<u8>(address = registration),
+            events = events,
+            operation = operation,
+            trigger = trigger,
+            failure = 0
+        }
+    ];
+
+    let code = trusted std.os.windows.process_socket_notifications(
+        trusted core.target.from_exposed_address<u8>(address = queue),
+        registration_count = 1,
+        registrations = std.memory.address_of_mut<std.os.windows.SocketRegistration>(&mut changes[0]),
+        milliseconds = 0,
+        capacity = 0,
+        entries = core.memory.null<std.os.windows.CompletionEntry>(),
+        received = core.memory.null<u32>()
+    );
+
+    // The call can succeed although the system refuses this socket.
+    let failure = if code == 0
+    {
+        yield changes[0].failure;
+    }
+    else
+    {
+        yield code;
+    };
+
+    return if failure == 0
+    {
+        yield Ok(unit);
+    }
+    else
+    {
+        yield Error(failure);
+    };
+}
+
+// No record has the registration zero.
+trusted internal func interrupt_queue(pos interrupt: usize)
+    uses(foreign_call, intrinsic)
+{
+    _ = trusted std.os.windows.post_queued_completion_status(
+        trusted core.target.from_exposed_address<u8>(address = interrupt),
+        transferred = 0,
+        key = 0,
+        overlapped = core.memory.null<u8>()
+    );
+}
+
+// Waits for `milliseconds` at most and returns the number of notices. An interruption can lead to none.
+trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices: &mut [Notice]) -> usize
+    uses(foreign_call, intrinsic)
+{
+    let mut entries: [std.os.windows.CompletionEntry; BATCH] = [no_entry(); BATCH];
+    let mut received: [u32; 1] = [0];
+
+    let code = trusted std.os.windows.process_socket_notifications(
+        trusted core.target.from_exposed_address<u8>(address = queue),
+        registration_count = 0,
+        registrations = core.memory.null<std.os.windows.SocketRegistration>(),
+        milliseconds = milliseconds,
+        capacity = BATCH.truncate_to<u32>(),
+        entries = std.memory.address_of_mut<std.os.windows.CompletionEntry>(&mut entries[0]),
+        received = std.memory.address_of_mut<u32>(&mut received[0])
+    );
+
+    // The end of the time counts as none.
+    if code != 0
+    {
+        return 0;
+    }
+
+    let mut taken: usize = 0;
+
+    for index in 0..received[0].truncate_to<usize>()
+    {
+        let entry = &entries[index];
+        let changes = entry.transferred;
+
+        if entry.key != 0
+        {
+            notices[taken] =
+            {
+                registration = entry.key,
+                readable = changes & (std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN.truncate_to<u32>() | ENDED) != 0,
+                writable = changes & (std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT.truncate_to<u32>() | ENDED) != 0
+            };
+
+            taken += 1;
+        }
+    }
+
+    return taken;
+}
+
+func no_entry() -> std.os.windows.CompletionEntry
+{
+    return
+    {
+        key = 0,
+        overlapped = core.memory.null<u8>(),
+        internal_status = 0,
+        transferred = 0
+    };
+}

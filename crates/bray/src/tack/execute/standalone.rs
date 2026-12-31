@@ -23,6 +23,7 @@ pub(super) fn run_language_server(
     workspace_root: PathBuf,
     graph: &ProjectGraph,
     standard_library: &StandardLibraryRoot,
+    accepts_unofficial_toolchain: bool,
     worker_count: usize,
     messages: &MessageCatalogSelection,
     target: Option<&CommandLineText>,
@@ -57,6 +58,10 @@ pub(super) fn run_language_server(
         .arg("--standard-library-root")
         .arg(standard_library.path())
         .args(messages.arguments());
+
+    if accepts_unofficial_toolchain {
+        request.arg("--accept-unofficial-toolchain");
+    }
 
     if graph.source_authority().is_standard_library() {
         request.arg("--standard-library-source");

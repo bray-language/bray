@@ -272,6 +272,32 @@ impl DiagnosticKind {
                 &[TargetTriple, ExpectedRuntimeAbi, ActualRuntimeAbi],
                 interface_components!(&[TargetTriple, ExpectedRuntimeAbi, ActualRuntimeAbi]),
             ),
+            Self::ToolchainSignatureReadFailed => Self::quality_artifact(
+                &[FilePath, IoErrorKind],
+                note_components!(
+                    &[FilePath, IoErrorKind],
+                    [
+                        DiagnosticNoteKind::ReinstallToolchain,
+                        DiagnosticNoteKind::AcceptUnofficialToolchain
+                    ]
+                ),
+            ),
+            Self::ToolchainSignatureMissing | Self::ToolchainSignatureWrong => Self::quality_artifact(
+                &[FilePath],
+                note_components!(
+                    &[FilePath],
+                    [
+                        DiagnosticNoteKind::ReinstallToolchain,
+                        DiagnosticNoteKind::AcceptUnofficialToolchain
+                    ]
+                ),
+            ),
+            Self::UnofficialStandardLibraryNotAccepted => {
+                Self::quality_external(&[], note_components!(&[], [DiagnosticNoteKind::AcceptUnofficialToolchain]))
+            }
+            Self::UnofficialToolchainAccepted => {
+                Self::quality_external(&[], note_components!(&[], [DiagnosticNoteKind::UnofficialToolchainIsTrusted]))
+            }
             Self::InspectionReportWriteFailed | Self::CompilerProfileWriteFailed => {
                 Self::quality_external(&[ProjectCommandFailure], primary_components!(&[ProjectCommandFailure]))
             }

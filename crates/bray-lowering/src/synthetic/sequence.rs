@@ -288,6 +288,29 @@ impl IterationLowerer<'_> {
         cursor: &MirPlace,
         result: TypeId,
     ) -> Result<MirOperand, LoweringError> {
+        let (_, count) = self.sequence_left(block, cursor)?;
+
+        self.push_nullable_present(block, self.source.clone(), count, result)
+    }
+
+    /// Passes up to `count` elements of a cursor over borrowed elements. Returns how many it passed.
+    pub(super) fn sequence_advance(
+        &mut self,
+        block: MirBlockId,
+        cursor: &MirPlace,
+        count: MirOperand,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let (index, left) = self.sequence_left(block, cursor)?;
+
+        let (block, passed) = self.smaller(block, [count, left], index.ty())?;
+
+        self.move_by(block, &index, passed.clone())?;
+
+        Ok((block, passed))
+    }
+
+    /// Returns the position of a cursor over borrowed elements and how many elements it still gives.
+    fn sequence_left(&mut self, block: MirBlockId, cursor: &MirPlace) -> Result<(MirPlace, MirOperand), LoweringError> {
         let TypeData::Named { definition, substitution } = *self.values.type_data(cursor.ty()) else {
             panic!("the cursor over a sequence is a built-in struct");
         };
@@ -322,7 +345,9 @@ impl IterationLowerer<'_> {
         let index = self.cursor_part(cursor, index, integer);
         let length = self.sequence_length(block, &values, integer)?;
 
-        self.elements_after(block, index, length, result)
+        let left = self.elements_after(block, index.clone(), length)?;
+
+        Ok((index, left))
     }
 
     /// Counts the elements that a cursor which owns the elements of an array still gives, as a present value of type
@@ -338,32 +363,21 @@ impl IterationLowerer<'_> {
 
         let length = MirOperand::ConstantTerm { term: self.cursor_length(cursor), ty: integer };
 
-        self.elements_after(block, index, length, result)
+        let count = self.elements_after(block, index, length)?;
+
+        self.push_nullable_present(block, self.source.clone(), count, result)
     }
 
-    /// Counts the elements from the position of a cursor on. The position never passes the length. The declarations say
-    /// `usize`, so the function presents the number as the `usize?` of `FiniteIterator`.
+    /// Counts the elements from the position of a cursor on. The position never passes the length.
     fn elements_after(
         &mut self,
         block: MirBlockId,
         index: MirPlace,
         length: MirOperand,
-        result: TypeId,
     ) -> Result<MirOperand, LoweringError> {
         let integer = index.ty();
 
-        let count = self.push_typed_value_operation(
-            block,
-            self.source.clone(),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Subtract,
-                left: length,
-                right: MirOperand::Copy(index),
-            },
-            integer,
-        )?;
-
-        self.push_nullable_present(block, self.source.clone(), count, result)
+        self.binary(block, MirBinaryOperator::Subtract, [length, MirOperand::Copy(index)], integer)
     }
 
     /// Returns the length of the array whose elements a cursor owns.

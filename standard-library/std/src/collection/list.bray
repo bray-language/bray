@@ -266,6 +266,7 @@ struct List<T>
         ensures(
             old.self.length() > 0 || result matches none,
             old.self.length() == 0 || result matches ?_,
+            old.self.length() > 0 || self.length() == 0,
             old.self.length() == 0 || self.length() == old.self.length() - 1,
         )
     {

@@ -63,7 +63,11 @@ trusted func pair() -> (Socket, Socket)
     }
 
     return (
-        { handle = descriptors[0].truncate_to<usize>() },
-        { handle = descriptors[1].truncate_to<usize>() }
+        {
+            handle = descriptors[0].truncate_to<usize>()
+        },
+        {
+            handle = descriptors[1].truncate_to<usize>()
+        }
     );
 }

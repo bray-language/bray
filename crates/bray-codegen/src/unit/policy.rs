@@ -210,8 +210,9 @@ impl CodegenPartitionPolicy {
     /// Policy for native compilation that the backend optimizes. It copies small functions into units that call them.
     pub const NATIVE_OPTIMIZED: Self = Self {
         identity: 3,
-        revision: 3,
-        copied_path_bound: CodegenWork::new(100),
+        revision: 4,
+        // The element access of a list has a path of 111.
+        copied_path_bound: CodegenWork::new(130),
         ..Self::NATIVE_BALANCED
     };
 

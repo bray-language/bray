@@ -770,6 +770,32 @@ const STANDARD_LIBRARY_MANIFEST_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StandardLibraryManifestProblem),
 ];
 
+const TOOLCHAIN_SIGNATURE_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read the signature "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
+const TOOLCHAIN_SIGNATURE_MISSING: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" has no signature, so it does not belong to this version of Bray"),
+];
+
+const TOOLCHAIN_SIGNATURE_WRONG: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the signature of "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" is wrong, so the file does not belong to this version of Bray"),
+];
+
+const UNOFFICIAL_STANDARD_LIBRARY_NOT_ACCEPTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this compiler accepts only the official standard library, and another package takes its name",
+)];
+
+const UNOFFICIAL_TOOLCHAIN_ACCEPTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this command accepts an unofficial standard library and runtime",
+)];
+
 const STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("standard library artifact "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
@@ -2671,10 +2697,10 @@ const NOTE_END_VALUE_BEFORE_AWAIT: &[MessageTemplatePart] = &[MessageTemplatePar
     "End the value before the `await`, or state `requires(same_thread_execution())` on this body so that it stays on one thread.",
 )];
 const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Before `next` returns an element, bring the cursor closer to its end. Make an unsigned field smaller, make a slice \
-     shorter, add to an index that is below a limit, or take an element from a field whose type implements \
-     `FiniteIterator`. When the fields don't show how many elements are left, implement `remaining` as a `const` \
-     function that returns that number.",
+    "Before `next` or `advance` gives an element, bring the cursor closer to its end. Make an unsigned field smaller, \
+     make a slice shorter, add to an index that is below a limit, or take an element from a field whose type implements \
+     `FiniteIterator`. A return without an element must not move the cursor away from its end. When the fields don't \
+     show how many elements are left, implement `remaining` as a `const` function that returns that number.",
 )];
 const NOTE_KEEP_REMAINING_EXACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "When `remaining` returns a number, it must be exact. At zero, `next` must return `none`. Above zero, `next` must \
@@ -2841,6 +2867,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::StandardLibraryRuntimeAbiMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_RUNTIME_ABI_MISMATCH)
         }
+        DiagnosticKind::ToolchainSignatureReadFailed => MessageTemplate::new(TOOLCHAIN_SIGNATURE_READ_FAILED),
+        DiagnosticKind::ToolchainSignatureMissing => MessageTemplate::new(TOOLCHAIN_SIGNATURE_MISSING),
+        DiagnosticKind::ToolchainSignatureWrong => MessageTemplate::new(TOOLCHAIN_SIGNATURE_WRONG),
+        DiagnosticKind::UnofficialStandardLibraryNotAccepted => {
+            MessageTemplate::new(UNOFFICIAL_STANDARD_LIBRARY_NOT_ACCEPTED)
+        }
+        DiagnosticKind::UnofficialToolchainAccepted => MessageTemplate::new(UNOFFICIAL_TOOLCHAIN_ACCEPTED),
         DiagnosticKind::RequestDuplicateSourceInput => MessageTemplate::new(REQUEST_DUPLICATE_SOURCE_INPUT),
         DiagnosticKind::RequestInvalidWorkerBudget => MessageTemplate::new(REQUEST_INVALID_WORKER_BUDGET),
         DiagnosticKind::RequestUnsupportedProductEmission => MessageTemplate::new(REQUEST_UNSUPPORTED_PRODUCT_EMISSION),
@@ -3072,7 +3105,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             "this body keeps a borrow of a thread-local static across an `await`, but it can continue on another thread",
         )]),
         DiagnosticKind::CheckingUnendingFiniteIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this cursor implements `FiniteIterator`, but its `next` can return elements forever",
+            "this cursor implements `FiniteIterator`, but it can give elements forever",
         )]),
         DiagnosticKind::CheckingInexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`next` of this cursor doesn't follow the number of elements that `remaining` returns",
@@ -3839,6 +3872,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::AddTrustedToModule
         | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::AcceptTrustedCode
+        | DiagnosticNoteKind::AcceptUnofficialToolchain
+        | DiagnosticNoteKind::ReinstallToolchain
+        | DiagnosticNoteKind::UnofficialToolchainIsTrusted
         | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
         | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::NameByFullPath
@@ -3954,7 +3990,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
         | DiagnosticNoteKind::DocumentFailureLocation
-        | DiagnosticNoteKind::RebuildRetainedProduct => product_note_template(kind),
+        | DiagnosticNoteKind::RebuildRetainedProduct
+        | DiagnosticNoteKind::CopyLlvmLibraryToCompiler => product_note_template(kind),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
@@ -4112,6 +4149,9 @@ const fn product_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
             "build the selected product again before requesting a no-build run",
         )]),
+        DiagnosticNoteKind::CopyLlvmLibraryToCompiler => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The compiler loads LLVM from `LLVM-C.dll`. Copy that file from the `bin` folder of the LLVM installation that `brayc` was built with to the folder that contains `brayc.exe`.",
+        )]),
         _ => panic!("only a note about a product has a template here"),
     }
 }
@@ -4221,6 +4261,15 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::AcceptTrustedCode => MessageTemplate::new(&[MessageTemplatePart::Text(
             "if you trust this package, add `\"trusted\": true` to its entry in `bray-workspace.json`, or pass `--accept-trusted-code` to `brayc`",
+        )]),
+        DiagnosticNoteKind::AcceptUnofficialToolchain => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "if you trust where the standard library and the runtime come from, pass `--accept-unofficial-toolchain`",
+        )]),
+        DiagnosticNoteKind::ReinstallToolchain => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "install this version of Bray again to restore the official files",
+        )]),
+        DiagnosticNoteKind::UnofficialToolchainIsTrusted => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "they can run any code in the program, so use them only if you trust where they come from",
         )]),
         DiagnosticNoteKind::RemoveTrustedFromPackageEntry => MessageTemplate::new(&[MessageTemplatePart::Text(
             "remove `\"trusted\": true` from the entry of this package",

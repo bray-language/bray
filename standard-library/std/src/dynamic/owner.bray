@@ -81,6 +81,19 @@ struct DynamicLibrary
         }
     }
 
+    /// Gives the library to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the library at the end of a `with` expression, which gets the error when that fails.
+    exit(pos mut library: Self) -> Result<unit, std.ffi.ForeignError>
+    {
+        return library.close();
+    }
+
     /// Unloads the library and returns an error when that fails.
     consume mut func close() -> Result<unit, std.ffi.ForeignError>
     {

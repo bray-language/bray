@@ -6,9 +6,10 @@ use bray_compilation::{CompilationProfileConfiguration, CompilationProfileMode, 
 use bray_diagnostics::DiagnosticBag;
 use bray_messages::DiagnosticRenderer;
 use bray_messages::command_help as help;
+use bray_standard_library::is_reserved_standard_library_package;
 use bray_tooling::{
-    InspectionTarget, MessageCatalogArguments, OutputFormat, clap_styles, exit_code_from_diagnostics,
-    render_styled_text,
+    InspectionTarget, MessageCatalogArguments, OutputFormat, ToolchainArguments, clap_styles,
+    exit_code_from_diagnostics, render_styled_text,
 };
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -206,8 +207,8 @@ struct CliOptions {
         help = help::TOOLCHAIN_ROOT
     )]
     standard_library_root: Option<PathBuf>,
-    #[arg(long = "standard-library-source", global = true, hide = true)]
-    standard_library_source: bool,
+    #[command(flatten)]
+    toolchain: ToolchainArguments,
     #[arg(
         long = "expected-source-digest",
         global = true,
@@ -246,23 +247,26 @@ impl CliOptions {
 
         let compilation = self.compilation.into_configuration()?;
 
+        let source_authority = self.toolchain.source_authority()?;
+
+        // An explicit dependency takes precedence over the library in the toolchain.
+        if compilation
+            .dependencies()
+            .iter()
+            .any(|dependency| is_reserved_standard_library_package(dependency.package()))
+        {
+            self.toolchain.check_replaced_standard_library()?;
+        }
+
         let standard_library_root = self
             .standard_library_root
             .as_deref()
-            .map(bray_tooling::standard_library_root_argument)
+            .map(|root| self.toolchain.standard_library_root(root))
             .transpose()?;
 
-        let options = DriverOptions::new(
-            worker_budget,
-            self.format,
-            compilation,
-            standard_library_root,
-            if self.standard_library_source {
-                bray_compilation::PackageSourceAuthority::StandardLibrary
-            } else {
-                bray_compilation::PackageSourceAuthority::Ordinary
-            },
-        );
+        let options =
+            DriverOptions::new(worker_budget, self.format, compilation, standard_library_root, source_authority)
+                .with_accepted_unofficial_toolchain(self.toolchain.accepts_unofficial_toolchain());
 
         let options = match self.profile {
             Some(mode) => options.with_profile(CompilationProfileConfiguration::new(mode.into()), self.profile_output),
