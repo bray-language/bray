@@ -588,6 +588,7 @@ trusted internal func descriptor_write(
     source: DataPointer<u8>,
     length: u64,
     transferred: DataPointer<u64>,
+    is_socket: bool = false,
 ) -> PlatformStatus
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
@@ -606,6 +607,7 @@ trusted internal func descriptor_write(
         source = source,
         length = length,
         transferred = transferred,
+        is_socket = is_socket,
     );
 
     trusted std.memory.write<u64>(transferred, value = observed.1);
@@ -618,6 +620,7 @@ trusted internal func prepare_descriptor_write(
     source: DataPointer<u8>,
     length: u64,
     transferred: DataPointer<u64>,
+    is_socket: bool = false,
 ) -> (PlatformStatus, u64)
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
@@ -639,7 +642,15 @@ trusted internal func prepare_descriptor_write(
 
     loop
     {
-        let count: isize = trusted std.os.unix.write(descriptor, source = source, length = requested);
+        // A write to a closed socket would end the program.
+        let count: isize = if is_socket
+        {
+            yield trusted std.os.unix.send(descriptor, source = source, length = requested);
+        }
+        else
+        {
+            yield trusted std.os.unix.write(descriptor, source = source, length = requested);
+        };
 
         if count >= 0
         {
