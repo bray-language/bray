@@ -212,8 +212,9 @@ fn execute_invocation_with_progress(
     protocol_output: &mut dyn Write,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
-    // The parts below do not include the message languages, which child tools need after the invocation is taken apart.
+    // The parts below do not include these, which child tools need after the invocation is taken apart.
     let messages = invocation.messages().clone();
+    let accepts_unofficial_toolchain = invocation.accepts_unofficial_toolchain();
 
     let (workspace_root, toolchain_root, source_authority, worker_count, output_format, profile, command) =
         invocation.into_parts();
@@ -300,6 +301,7 @@ fn execute_invocation_with_progress(
             workspace_root,
             &graph,
             &toolchain.standard_library_root(),
+            accepts_unofficial_toolchain,
             worker_count,
             &messages,
             target.as_ref(),
@@ -325,7 +327,8 @@ fn execute_invocation_with_progress(
         profile.as_ref(),
         executor,
     )
-    .with_messages(messages);
+    .with_messages(messages)
+    .with_accepted_unofficial_toolchain(accepts_unofficial_toolchain);
 
     match command {
         TackCommand::Check(selection) => run_check(compiler, &selection),
@@ -742,6 +745,35 @@ mod tests {
         );
 
         assert!(executor.requests().is_empty());
+    }
+
+    #[test]
+    fn child_tools_accept_an_unofficial_toolchain_only_with_the_option() {
+        let workspace = ProjectWorkspace::basic();
+
+        for command in ["check", "lsp"] {
+            for options in [&[][..], &["--accept-unofficial-toolchain"]] {
+                let executor = RecordingExecutor::default();
+
+                run_tack_result_with_input(
+                    ["bray", command].iter().chain(options).map(OsString::from).chain([
+                        "--workspace".into(),
+                        workspace.path().as_os_str().to_os_string(),
+                    ]),
+                    &executor,
+                    Cursor::new(Vec::new()),
+                );
+
+                let requests = executor.requests();
+
+                let accepts = requests
+                    .iter()
+                    .map(|request| request.arguments.contains(&"--accept-unofficial-toolchain".into()))
+                    .collect::<Vec<_>>();
+
+                assert_eq!(accepts, [!options.is_empty()], "{command}: {requests:#?}");
+            }
+        }
     }
 
     #[test]

@@ -1,11 +1,8 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use bray_compilation::{CompilationOptions, CompilationRequest, PackageSourceAuthority};
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
-};
+use bray_diagnostics::DiagnosticBag;
 use bray_project::{ProjectGraph, ProjectProduct, load_project_graph, load_standard_library_project_graph};
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_source::SourceInput;
@@ -200,32 +197,6 @@ pub fn direct_product_dependencies(
                 .cloned(),
         )
         .collect()
-}
-
-/// Resolves a standard library bundle directory that a command argument selected.
-pub fn standard_library_root_argument(root: &Path) -> Result<StandardLibraryRoot, DiagnosticBag> {
-    let root = std::path::absolute(root).map_err(|error| {
-        DiagnosticBag::single(
-            DiagnosticProjectCommandFailure::Io {
-                operation: DiagnosticProjectOperation::ToolchainRoot,
-                path: root.to_path_buf(),
-                error: DiagnosticIoErrorKind::from(error.kind()),
-            }
-            .diagnostic(),
-        )
-    })?;
-
-    StandardLibraryRoot::try_new(&root).ok_or_else(|| invalid_standard_library_root(root))
-}
-
-fn invalid_standard_library_root(path: PathBuf) -> DiagnosticBag {
-    DiagnosticBag::single(
-        Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
-            DiagnosticArg::project_selection_problem(DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot {
-                path,
-            }),
-        ),
-    )
 }
 
 /// A test product compiles its sources as a package of their own beside the library it tests.

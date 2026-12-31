@@ -16,15 +16,28 @@ pub fn is_lowercase_hex(text: &str) -> bool {
 }
 
 /// Decodes exact-width lowercase hexadecimal text.
-pub fn decode_lowercase_hex<const BYTE_COUNT: usize>(text: &str) -> Option<[u8; BYTE_COUNT]> {
-    if text.len() != BYTE_COUNT.checked_mul(2)? || !is_lowercase_hex(text) {
+pub const fn decode_lowercase_hex<const BYTE_COUNT: usize>(text: &str) -> Option<[u8; BYTE_COUNT]> {
+    let (digits, []) = text.as_bytes().as_chunks::<2>() else {
+        return None;
+    };
+
+    if digits.len() != BYTE_COUNT {
         return None;
     }
 
     let mut bytes = [0_u8; BYTE_COUNT];
+    let mut index = 0;
 
-    for (destination, [high, low]) in bytes.iter_mut().zip(text.as_bytes().as_chunks::<2>().0) {
-        *destination = decode_hex_digit(*high)? << 4 | decode_hex_digit(*low)?;
+    // Constant evaluation supports no iterators and no `?`.
+    while index < BYTE_COUNT {
+        let [high, low] = digits[index];
+
+        let (Some(high), Some(low)) = (decode_hex_digit(high), decode_hex_digit(low)) else {
+            return None;
+        };
+
+        bytes[index] = high << 4 | low;
+        index += 1;
     }
 
     Some(bytes)

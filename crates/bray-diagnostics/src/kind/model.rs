@@ -46,6 +46,16 @@ define_diagnostic_categories! {
     StandardLibraryTargetUnavailable,
     /// A configured standard library target requires another runtime ABI.
     StandardLibraryRuntimeAbiMismatch,
+    /// A signature of the selected standard library or runtime could not be read.
+    ToolchainSignatureReadFailed,
+    /// The selected standard library or runtime has no official signature.
+    ToolchainSignatureMissing,
+    /// The signature of the selected standard library or runtime is wrong.
+    ToolchainSignatureWrong,
+    /// A package takes a reserved standard library name in a compiler that accepts only the official library.
+    UnofficialStandardLibraryNotAccepted,
+    /// The command accepts an unofficial standard library and runtime.
+    UnofficialToolchainAccepted,
     /// A compilation request selects one logical source more than once.
     RequestDuplicateSourceInput,
     /// The requested worker budget is not valid.
@@ -951,6 +961,11 @@ impl DiagnosticKind {
             Self::StandardLibraryArtifactDigestMismatch => 1112,
             Self::StandardLibraryTargetUnavailable => 1113,
             Self::StandardLibraryRuntimeAbiMismatch => 1114,
+            Self::ToolchainSignatureReadFailed => 1121,
+            Self::ToolchainSignatureMissing => 1122,
+            Self::ToolchainSignatureWrong => 1123,
+            Self::UnofficialStandardLibraryNotAccepted => 1124,
+            Self::UnofficialToolchainAccepted => 1125,
             Self::ProjectManifestReadFailed => 1201,
             Self::ProjectGeneratorFailed => 1238,
             Self::ProjectManifestParseFailed => 1202,
@@ -1403,6 +1418,11 @@ impl DiagnosticKind {
             Self::StandardLibraryArtifactDigestMismatch => "standard_library_artifact_digest_mismatch",
             Self::StandardLibraryTargetUnavailable => "standard_library_target_unavailable",
             Self::StandardLibraryRuntimeAbiMismatch => "standard_library_runtime_abi_mismatch",
+            Self::ToolchainSignatureReadFailed => "toolchain_signature_read_failed",
+            Self::ToolchainSignatureMissing => "toolchain_signature_missing",
+            Self::ToolchainSignatureWrong => "toolchain_signature_wrong",
+            Self::UnofficialStandardLibraryNotAccepted => "unofficial_standard_library_not_accepted",
+            Self::UnofficialToolchainAccepted => "unofficial_toolchain_accepted",
             Self::RequestInvalidWorkerBudget => "request_invalid_worker_budget",
             Self::RequestUnsupportedProductEmission => REQUEST_PRODUCT_EMISSION_KEY,
             Self::RequestDuplicateSourceInput => "request_duplicate_source_input",
