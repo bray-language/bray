@@ -579,6 +579,7 @@ pub(super) fn native_links(package: &Package) -> Result<Vec<NativeLinkRequiremen
         bray_runtime_interface::RuntimeArtifactPurpose::Product,
         metadata.contract().target(),
         metadata.contract().abi_version(),
+        None,
     )
     .map_err(|error| format!("could not load runtime native units: {error:?}"))?;
 

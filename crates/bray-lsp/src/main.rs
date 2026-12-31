@@ -13,11 +13,10 @@ use bray_diagnostics::{
 use bray_lsp::LanguageServer;
 use bray_messages::DiagnosticRenderer;
 use bray_project::ProjectGraph;
-use bray_standard_library::PackageSourceAuthority;
 use bray_target::BuildTarget;
 use bray_tooling::{
-    CommandLineText, MessageCatalogArguments, OutputFormat, clap_styles, load_workspace_graph,
-    standard_library_root_argument, write_diagnostics,
+    CommandLineText, MessageCatalogArguments, OutputFormat, ToolchainArguments, clap_styles, load_workspace_graph,
+    write_diagnostics,
 };
 use clap::Parser;
 
@@ -49,10 +48,9 @@ fn main() -> ExitCode {
         Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
-    let source_authority = if cli.standard_library_source {
-        PackageSourceAuthority::StandardLibrary
-    } else {
-        PackageSourceAuthority::Ordinary
+    let source_authority = match cli.toolchain.source_authority() {
+        Ok(source_authority) => source_authority,
+        Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
     let graph = match load_workspace_graph(&workspace_root, source_authority) {
@@ -76,7 +74,7 @@ fn main() -> ExitCode {
     let standard_library = match cli
         .standard_library_root
         .as_deref()
-        .map(standard_library_root_argument)
+        .map(|root| cli.toolchain.standard_library_root(root))
         .transpose()
     {
         Ok(standard_library) => standard_library,
@@ -175,8 +173,8 @@ struct Cli {
     cpu_count: Option<usize>,
     #[arg(long = "standard-library-root", value_name = "DIRECTORY")]
     standard_library_root: Option<PathBuf>,
-    #[arg(long = "standard-library-source", hide = true)]
-    standard_library_source: bool,
+    #[command(flatten)]
+    toolchain: ToolchainArguments,
     #[command(flatten)]
     messages: MessageCatalogArguments,
 }

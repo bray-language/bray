@@ -9,7 +9,8 @@ use bray_target::TargetIdentity;
 
 use crate::{
     STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactDigest,
-    StandardLibraryBundleManifest, StandardLibraryManifestError, StandardLibraryRoot, decode_standard_library_manifest,
+    StandardLibraryBundleManifest, StandardLibraryManifestError, StandardLibraryRoot, ToolchainSignatureError,
+    decode_standard_library_manifest,
 };
 
 /// One digest-validated standard library artifact selected from a bundle.
@@ -193,6 +194,10 @@ fn load_manifest(root: &StandardLibraryRoot) -> Result<Arc<StandardLibraryBundle
         }
     })?;
 
+    if let Some(key) = root.required_key() {
+        key.verify(&path, &bytes).map_err(StandardLibraryLoadError::Signature)?;
+    }
+
     decode_standard_library_manifest(&bytes)
         .map(Arc::new)
         .map_err(|error| StandardLibraryLoadError::Manifest { path, error })
@@ -248,6 +253,8 @@ pub enum StandardLibraryLoadError {
         /// Host I/O error category.
         kind: ErrorKind,
     },
+    /// The manifest has no official signature.
+    Signature(ToolchainSignatureError),
     /// The root manifest is malformed or violates its canonical contract.
     Manifest {
         /// Exact selected manifest path.
@@ -305,7 +312,8 @@ mod tests {
     use super::{StandardLibraryLoadError, StandardLibraryResolver};
     use crate::{
         StandardLibraryArtifact, StandardLibraryArtifactKind, StandardLibraryBundleManifest, StandardLibraryRoot,
-        StandardLibraryTargetArtifacts, encode_standard_library_manifest, target_artifacts_for_test,
+        StandardLibraryTargetArtifacts, ToolchainSignatureError, ToolchainSigningKey, encode_standard_library_manifest,
+        target_artifacts_for_test,
     };
 
     #[test]
@@ -362,6 +370,41 @@ mod tests {
             resolver.target_artifacts(&missing, RuntimeAbiVersion::new(1, 0)),
             Err(StandardLibraryLoadError::TargetUnavailable(missing))
         );
+    }
+
+    #[test]
+    fn a_required_key_rejects_a_changed_bundle_with_a_matching_manifest() {
+        let mut fixture = Fixture::new();
+        let key = ToolchainSigningKey::from_hex(&"1".repeat(64)).expect("the test key must decode");
+        let path = fixture.manifest_path();
+
+        fixture.write();
+
+        let load = |fixture: &Fixture, key| {
+            StandardLibraryResolver::new(fixture.root().with_required_key(key))
+                .target_artifacts(&fixture.target(), RuntimeAbiVersion::new(1, 0))
+                .map(|artifacts| artifacts.len())
+        };
+
+        assert_eq!(
+            load(&fixture, Some(key.public_key())),
+            Err(StandardLibraryLoadError::Signature(ToolchainSignatureError::Missing {
+                path: path.clone()
+            }))
+        );
+
+        key.sign(&path).expect("the manifest must be signed");
+
+        assert_eq!(load(&fixture, Some(key.public_key())), Ok(3));
+
+        fixture.change_archive(b"changed");
+
+        assert_eq!(
+            load(&fixture, Some(key.public_key())),
+            Err(StandardLibraryLoadError::Signature(ToolchainSignatureError::Wrong { path }))
+        );
+
+        assert_eq!(load(&fixture, None), Ok(3));
     }
 
     #[test]
@@ -468,13 +511,29 @@ mod tests {
 
     struct Fixture {
         directory: TempDir,
+        archive: &'static [u8],
         manifest: StandardLibraryBundleManifest,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let directory = bray_testing::temporary_directory();
+            let archive = b"archive";
 
+            Self {
+                directory: bray_testing::temporary_directory(),
+                archive,
+                manifest: Self::manifest(archive),
+            }
+        }
+
+        fn change_archive(&mut self, archive: &'static [u8]) {
+            self.archive = archive;
+            self.manifest = Self::manifest(archive);
+
+            self.write();
+        }
+
+        fn manifest(archive: &[u8]) -> StandardLibraryBundleManifest {
             let interface = StandardLibraryArtifact::try_for_bytes(
                 StandardLibraryArtifactKind::PackageInterface,
                 "targets/x86_64-unknown-linux-gnu/1.0/std.brayi",
@@ -492,7 +551,7 @@ mod tests {
             let archive = StandardLibraryArtifact::try_for_bytes(
                 StandardLibraryArtifactKind::StaticLibrary,
                 "targets/x86_64-unknown-linux-gnu/1.0/libstd.a",
-                b"archive",
+                archive,
             )
             .unwrap_or_else(|error| panic!("archive metadata must be valid: {error:?}"));
 
@@ -506,10 +565,8 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("target metadata must be valid: {error:?}"));
 
-            let manifest = StandardLibraryBundleManifest::try_new([target])
-                .unwrap_or_else(|error| panic!("manifest must be valid: {error:?}"));
-
-            Self { directory, manifest }
+            StandardLibraryBundleManifest::try_new([target])
+                .unwrap_or_else(|error| panic!("manifest must be valid: {error:?}"))
         }
 
         fn root(&self) -> StandardLibraryRoot {
@@ -553,7 +610,7 @@ mod tests {
             fs::write(implementation, b"implementation")
                 .unwrap_or_else(|error| panic!("implementation must be written: {error}"));
 
-            fs::write(archive, b"archive").unwrap_or_else(|error| panic!("archive must be written: {error}"));
+            fs::write(archive, self.archive).unwrap_or_else(|error| panic!("archive must be written: {error}"));
 
             let bytes = encode_standard_library_manifest(&self.manifest);
 

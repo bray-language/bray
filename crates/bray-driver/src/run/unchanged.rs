@@ -45,6 +45,7 @@ pub(super) fn build_fingerprint(
     sources.hash(&mut hasher);
     options.compilation().hash(&mut hasher);
     options.package_source_authority().hash(&mut hasher);
+    options.accepts_unofficial_toolchain().hash(&mut hasher);
     configuration.hash(&mut hasher);
 
     for dependency in options.compilation().dependencies() {
@@ -114,6 +115,7 @@ mod tests {
     use std::path::Path;
     use std::process::ExitCode;
 
+    use bray_diagnostics::DiagnosticKind;
     use bray_testing::TemporaryFile;
 
     use crate::run::{DriverRunResult, run_result};
@@ -130,6 +132,26 @@ mod tests {
         assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{:?}", result.diagnostics());
 
         result
+    }
+
+    #[test]
+    fn unchanged_builds_still_warn_about_an_unofficial_toolchain() {
+        let source = TemporaryFile::write("library.bray", b"module app;");
+        let output = bray_testing::temporary_directory();
+
+        for _ in 0..2 {
+            let result = build(source.path(), output.path(), &["--accept-unofficial-toolchain"]);
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                result.diagnostics(),
+                DiagnosticKind::UnofficialToolchainAccepted,
+            );
+        }
+
+        let strict = build(source.path(), output.path(), &[]);
+
+        assert!(strict.diagnostics().is_empty(), "{:?}", strict.diagnostics());
+        assert!(strict.sources().is_some(), "a build without the option must compile again");
     }
 
     #[test]

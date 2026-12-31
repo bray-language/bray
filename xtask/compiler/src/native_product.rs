@@ -169,8 +169,14 @@ fn emit_with_configuration(
     let linker = native_linker(target, map_output, destination.root(), host)
         .map_err(|error| format!("native linker is unavailable for {}: {error:?}", target.as_str()))?;
 
-    let runtime = load_runtime_artifact(runtime, kind.into(), selected.profile().identity(), selected.runtime_abi())
-        .map_err(|error| format!("native runtime artifact is invalid: {error:?}"))?;
+    let runtime = load_runtime_artifact(
+        runtime,
+        kind.into(),
+        selected.profile().identity(),
+        selected.runtime_abi(),
+        None,
+    )
+    .map_err(|error| format!("native runtime artifact is invalid: {error:?}"))?;
 
     let native = compilation
         .native_product_plan(

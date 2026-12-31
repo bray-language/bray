@@ -260,6 +260,7 @@ impl TackCommand {
 pub struct TackInvocation {
     workspace_root: PathBuf,
     toolchain_root: Option<PathBuf>,
+    accepts_unofficial_toolchain: bool,
     source_authority: PackageSourceAuthority,
     worker_count: usize,
     output_format: OutputFormat,
@@ -288,6 +289,7 @@ impl TackInvocation {
         Self {
             workspace_root,
             toolchain_root,
+            accepts_unofficial_toolchain: false,
             source_authority,
             worker_count,
             output_format,
@@ -305,6 +307,18 @@ impl TackInvocation {
         self.renderer = renderer;
 
         self
+    }
+
+    /// Decides whether child tools accept a standard library and a runtime that are not official.
+    pub(crate) const fn with_accepted_unofficial_toolchain(mut self, accepts_unofficial_toolchain: bool) -> Self {
+        self.accepts_unofficial_toolchain = accepts_unofficial_toolchain;
+
+        self
+    }
+
+    /// Returns whether child tools accept a standard library and a runtime that are not official.
+    pub const fn accepts_unofficial_toolchain(&self) -> bool {
+        self.accepts_unofficial_toolchain
     }
 
     /// Returns the exact workspace root selected by this invocation.

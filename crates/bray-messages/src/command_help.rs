@@ -143,6 +143,8 @@ pub const REPORT_OUTPUT: &str = "Write the inspection report to PATH instead of 
 pub const PACKAGE_VERSION: &str = "Compile package IDENTITY at semantic VERSION";
 /// Describes the acceptance of trusted code.
 pub const ACCEPT_TRUSTED_CODE: &str = "Accept trusted modules in the compiled package";
+/// Describes the acceptance of an unofficial standard library and runtime.
+pub const ACCEPT_UNOFFICIAL_TOOLCHAIN: &str = "Accept a standard library and a runtime that are not official";
 /// Describes source package authority selection.
 pub const SOURCE_PACKAGE: &str = "Treat source declarations as owned by package IDENTITY";
 /// Describes product kind selection.

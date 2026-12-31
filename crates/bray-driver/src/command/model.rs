@@ -19,6 +19,7 @@ pub struct DriverOptions {
     profile: Option<CompilationProfileConfiguration>,
     profile_output: Option<PathBuf>,
     expected_source_digest: Option<[u8; 32]>,
+    accepts_unofficial_toolchain: bool,
 }
 
 impl DriverOptions {
@@ -40,6 +41,7 @@ impl DriverOptions {
             profile: None,
             profile_output: None,
             expected_source_digest: None,
+            accepts_unofficial_toolchain: false,
         }
     }
 
@@ -63,6 +65,18 @@ impl DriverOptions {
         self.expected_source_digest = Some(digest);
 
         self
+    }
+
+    /// Decides whether the build uses a runtime that is not official, and warns about it.
+    pub const fn with_accepted_unofficial_toolchain(mut self, accepts_unofficial_toolchain: bool) -> Self {
+        self.accepts_unofficial_toolchain = accepts_unofficial_toolchain;
+
+        self
+    }
+
+    /// Returns whether the build accepts a standard library and a runtime that are not official.
+    pub const fn accepts_unofficial_toolchain(&self) -> bool {
+        self.accepts_unofficial_toolchain
     }
 
     /// Returns the compiler-owned CPU worker budget.

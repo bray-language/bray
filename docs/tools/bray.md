@@ -252,6 +252,20 @@ publish this layout. Normal Bray Tack commands only consume it and never compile
 The selected artifacts must match the requested target and runtime contracts. Missing or incompatible inputs fail the
 command.
 
+### Unofficial standard libraries and runtimes
+
+The code of the standard library and the runtime becomes part of every program. A released compiler therefore accepts
+only the files that were released with it. It checks the signature of the standard library manifest and of the runtime
+metadata. Their digests protect all other files that the compiler uses. If a signature is missing or wrong, the build
+fails with an error that names the file.
+
+`--accept-unofficial-toolchain` skips this check, for example for a standard library that you built yourself. `bray`,
+`brayc` and `bray-lsp` accept it. A released compiler also needs it for a package that replaces the standard library.
+Every compilation then prints a warning. No environment variable and no project file can turn the option on, because
+they could come with a downloaded project.
+
+A compiler that you built from source contains no key and accepts every standard library and runtime.
+
 ## Dependency acquisition
 
 Check, build, run, test, inspection, formatting, and language tooling never invoke Git or any network operation. Only
