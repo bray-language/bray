@@ -1,0 +1,164 @@
+module bray.standard_library_tests.child_waiting;
+
+using std.collection;
+using std.io;
+using std.path;
+using std.process;
+using std.task;
+using std.testing;
+using std.time;
+
+@test(serial)
+async func a_task_waits_until_its_child_ends()
+{
+    let (child, input) = waiting_child();
+    let waiter: Task<std.process.ExitStatus> = required_wait(child).start();
+
+    await pause(20);
+
+    end_input(input);
+
+    assert((try await waiter.join()) matches Code(0));
+}
+
+@test(serial)
+async func a_child_that_has_ended_ends_the_wait_at_once()
+{
+    let (child, input) = waiting_child();
+
+    end_input(input);
+
+    await pause(200);
+
+    assert((await required_wait(child)) matches Code(0));
+}
+
+@test(serial)
+async func a_cancelled_wait_leaves_the_child_running()
+{
+    let (mut child, input) = waiting_child();
+
+    for _ in 0..20
+    {
+        let waiter: Task<Result<std.process.ExitStatus, std.process.ChildError>> = child.wait_async().start();
+
+        await std.task.yield_now();
+
+        assert((await waiter.cancel()) matches Cancelled);
+        assert(!child.is_complete());
+    }
+
+    // A child that was ended by force would have another status.
+    end_input(input);
+
+    assert((await required_wait(child)) matches Code(0));
+}
+
+@test(serial)
+async func a_child_can_be_ended_after_a_cancelled_wait()
+{
+    let (mut child, input) = waiting_child();
+    let waiter: Task<Result<std.process.ExitStatus, std.process.ChildError>> = child.wait_async().start();
+
+    await pause(20);
+
+    assert((await waiter.cancel()) matches Cancelled);
+
+    _ = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(child.force_termination());
+
+    assert(child.is_complete());
+    end_input(input);
+}
+
+@test(serial)
+async func many_tasks_wait_for_their_children()
+{
+    let mut inputs = std.collection.List<std.process.ChildInput>();
+    let mut waiters = std.collection.List<Task<std.process.ExitStatus>>();
+
+    for _ in 0..80
+    {
+        let (child, input) = waiting_child();
+
+        waiters.push(required_wait(child).start());
+        inputs.push(input);
+    }
+
+    await pause(20);
+
+    // The last child ends first, so no wait depends on the order.
+    while let ?input = inputs.pop()
+    {
+        end_input(input);
+    }
+
+    while let ?waiter = waiters.pop()
+    {
+        assert((try await waiter.join()) matches Code(0));
+    }
+}
+
+@test(serial)
+async func a_reaped_child_has_nothing_to_wait_for()
+{
+    let (mut child, input) = waiting_child();
+
+    end_input(input);
+
+    _ = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(await child.wait_async());
+    _ = std.testing.assert_error<std.process.ExitStatus, std.process.ChildError>(await child.wait_async());
+}
+
+async func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitStatus
+{
+    let status = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(await child.wait_async());
+
+    assert(child.is_complete());
+
+    return status;
+}
+
+/// Starts a program that runs until its input ends.
+func waiting_child() -> (std.process.ChildProcess, std.process.ChildInput)
+{
+    let mut command: std.process.ChildCommand = std.process.ChildCommand(reading_program());
+
+    command.set_standard_input(policy = Piped);
+    command.set_standard_output(policy = Null);
+    command.set_standard_error(policy = Null);
+
+    let mut child = std.testing.assert_ok<std.process.ChildProcess, std.process.ChildError>(command.spawn());
+    let input = std.testing.assert_present<std.process.ChildInput>(child.take_standard_input());
+
+    return (child, input);
+}
+
+func reading_program() -> std.path.Path
+{
+    let root = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
+        std.process.environment_value(&std.path.NativeText.from_string(&"SystemRoot"))
+    );
+
+    // Only Windows sets this variable.
+    let path: string = match root
+    {
+        case ?directory { yield f"{directory}\\System32\\sort.exe".to_string(); }
+        case none { yield "/bin/cat"; }
+    };
+
+    return std.testing.assert_present<std.path.Path>(
+        std.path.Path.from_native(std.path.NativeText.from_string(&path))
+    );
+}
+
+func end_input(pos mut input: std.process.ChildInput)
+{
+    std.testing.assert_ok<unit, std.io.IoError>(input.close());
+}
+
+async func pause(pos milliseconds: i64)
+{
+    std.testing.assert_ok<unit, std.time.ClockError>(
+        await std.time.sleep_async(std.time.Duration.milliseconds(milliseconds))
+    );
+}
