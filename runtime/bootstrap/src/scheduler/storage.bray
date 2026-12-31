@@ -34,6 +34,7 @@ internal func create(pos capabilities: u32, main: u64, processors: usize) -> Ref
                 head = 0,
                 tail = 0,
                 movable = 0,
+                bound = 0,
                 readied = 0,
                 walks = 0,
                 selective = false,

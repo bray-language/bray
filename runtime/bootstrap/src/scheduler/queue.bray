@@ -360,11 +360,9 @@ trusted internal func vacate(pos state: &mut State, pos index: usize, receiver: 
     leave_family(state, index, receiver = receiver);
 
     let row = entry(state, index);
+    let lane = row.lane;
 
     row.registration = 0;
 
-    if row.lane.placement == 0
-    {
-        state.movable -= 1;
-    }
+    discount_task(state, lane);
 }

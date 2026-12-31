@@ -258,11 +258,11 @@ internal func movable_audience(pos state: &State) -> Audience
     };
 }
 
-// A worker in a long turn can't notice that another task waits. The second movable task therefore needs a watcher. The
-// caller that gets true forms it.
+// A worker in a long turn can't notice that another task waits. A movable task therefore needs a watcher once
+// there is another task that a worker can run. The caller that gets true forms it.
 internal func claim_watcher(pos state: &mut State) -> bool
 {
-    let claimed = !state.has_watcher && state.movable > 1 && state.processors > 1;
+    let claimed = !state.has_watcher && state.movable != 0 && state.movable + state.bound > 1 && state.processors > 1;
 
     if claimed
     {

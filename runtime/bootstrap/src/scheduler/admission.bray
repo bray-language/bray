@@ -191,10 +191,7 @@ trusted internal func register(
 
         set_parent(state, index, parent = started_by);
 
-        if lane.placement == 0
-        {
-            state.movable += 1;
-        }
+        count_task(state, lane);
 
         enqueue(state, index);
 
