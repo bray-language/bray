@@ -273,7 +273,7 @@ func run_pipe_parent() -> Result<unit, std.io.IoError>
 {
     let executable_key: std.path.NativeText = std.path.NativeText.from_string(&"BRAY_PERFORMANCE_EXECUTABLE");
 
-    let current_executable: std.path.NativeText? = match consume std.process.current_environment_value(&executable_key)
+    let current_executable: std.path.NativeText? = match consume std.process.environment_value(&executable_key)
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("performance executable path must be readable"); }
@@ -293,11 +293,11 @@ func run_pipe_parent() -> Result<unit, std.io.IoError>
 
     let mut command: std.process.ChildCommand = std.process.ChildCommand(executable);
 
-    command.environment_policy(policy = std.process.EnvironmentPolicy.Empty);
-    command.argument(std.path.NativeText.from_string(&"pipe-child"));
-    command.standard_input(policy = std.process.ChildStreamPolicy.Piped);
-    command.standard_output(policy = std.process.ChildStreamPolicy.Null);
-    command.standard_error(policy = std.process.ChildStreamPolicy.Null);
+    command.set_environment_policy(policy = std.process.EnvironmentPolicy.Empty);
+    command.add_argument(std.path.NativeText.from_string(&"pipe-child"));
+    command.set_standard_input(policy = std.process.ChildStreamPolicy.Piped);
+    command.set_standard_output(policy = std.process.ChildStreamPolicy.Null);
+    command.set_standard_error(policy = std.process.ChildStreamPolicy.Null);
 
     let mut child: std.process.ChildProcess = match consume command.spawn()
     {

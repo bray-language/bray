@@ -58,7 +58,7 @@ internal func environment_from(pos storage: &std.memory.RawBuffer<u8>) -> std.co
     {
         if let ?(key, value) = internal environment_parts(text)
         {
-            if internal environment_value(entries.as_slice(), key = key) matches none
+            if internal stored_environment_value(entries.as_slice(), key = key) matches none
             {
                 entries.push(
                     {

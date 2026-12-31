@@ -99,14 +99,14 @@ async func change(pos shared: &Shared, pos seed: u64, rounds: u64) -> u64
             guard.keep();
         }
 
-        shared.permits.acquire();
+        with _ = shared.permits.acquire()
+        {
+            assert(shared.inside.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) < 2);
+            computed ^= compute(seed);
 
-        assert(shared.inside.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) < 2);
-        computed ^= compute(seed);
+            _ = shared.inside.fetch_subtract(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
+        }
 
-        _ = shared.inside.fetch_sub(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
-
-        shared.permits.release();
         await std.task.yield_now();
     }
 
@@ -135,7 +135,7 @@ async func locks_keep_computing_tasks_apart()
     {
         guarded = std.sync.Mutex<(u64, u64)>((0, 0)),
         published = std.sync.RwLock<(u64, u64)>((0, 0)),
-        permits = std.sync.Semaphore(initial = 2, maximum = 2),
+        permits = std.sync.Semaphore(places = 2),
         inside = std.atomic.Atomic<usize>(0)
     };
 

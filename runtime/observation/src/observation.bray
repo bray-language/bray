@@ -68,7 +68,7 @@ trusted internal func observation_path() -> std.path.Path
 {
     let key: std.path.NativeText = std.path.NativeText.from_string(&"BRAY_PERFORMANCE_OBSERVATION_PATH");
 
-    let current: std.path.NativeText? = match consume std.process.current_environment_value(&key)
+    let current: std.path.NativeText? = match consume std.process.environment_value(&key)
     {
         case Ok(value) { yield value; }
         case Error(_) { return internal fatal("performance observation environment lookup failed\n"); }

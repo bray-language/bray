@@ -2,73 +2,71 @@ trusted module std.sync;
 
 using core.atomic;
 
-/// Limits how many threads do something at the same time. Each of them takes a permit and gives it back.
+/// Limits how many threads and tasks do something at the same time. Each of them holds a guard while it does.
 struct Semaphore
 {
-    internal permits: core.atomic.Atomic<usize>;
+    internal places: core.atomic.Atomic<usize>;
     internal generation: core.atomic.Atomic<u32>;
     internal waiting: core.atomic.Atomic<u32>;
-    internal maximum: usize;
 
-    /// Creates a semaphore with `initial` permits, which never has more than `maximum`.
-    const construct(initial: usize, maximum: usize) -> Self
-        requires(
-            assert(maximum > 0, "a semaphore has room for at least one permit"),
-            assert(initial <= maximum, "a semaphore starts with at most its maximum of permits")
-        )
+    /// Creates a semaphore with room for `places` guards.
+    const construct(places: usize) -> Self
+        requires(assert(places > 0, "a semaphore has at least one place"))
     {
         return
         {
-            permits = core.atomic.initialize<usize>(initial),
+            places = core.atomic.initialize<usize>(places),
             generation = core.atomic.initialize<u32>(0),
             waiting = core.atomic.initialize<u32>(0),
-            maximum = maximum,
         };
     }
 
-    /// Takes a permit, and blocks the thread until there is one.
-    func acquire()
+    /// Takes a place, and blocks the thread until there is one. The end of the guard gives the place back.
+    func acquire() -> SemaphoreGuard
     {
-        if self.try_acquire() matches ?_
+        if let ?guard = self.try_acquire()
         {
-            return;
+            return guard;
         }
 
-        // `release` adds its permit before it looks for waiting threads. Either it sees this one, or this one sees the
-        // permit.
+        // The end of a guard gives its place back before it looks for waiting threads. Either it sees this one, or this
+        // one sees the place.
         _ = core.atomic.fetch_add<u32, 3>(&self.waiting, 1);
 
         while true
         {
             let generation: u32 = core.atomic.load<u32, 1>(&self.generation);
 
-            if self.try_acquire() matches ?_
+            if let ?guard = self.try_acquire()
             {
-                break;
+                _ = core.atomic.fetch_sub<u32, 0>(&self.waiting, 1);
+
+                return guard;
             }
 
             internal wait_for_change(&self.generation, expected = generation);
         }
-
-        _ = core.atomic.fetch_sub<u32, 0>(&self.waiting, 1);
     }
 
-    /// Takes a permit if there is one right now.
-    func try_acquire() -> unit?
+    /// Takes a place if there is one right now.
+    func try_acquire() -> SemaphoreGuard?
     {
-        let mut available: usize = core.atomic.load<usize, 0>(&self.permits);
+        let mut available: usize = core.atomic.load<usize, 0>(&self.places);
 
         while available > 0
         {
             let (observed, acquired) = core.atomic.compare_exchange<usize, 1, 0>(
-                &self.permits,
+                &self.places,
                 expected = available,
                 desired = available - 1,
             );
 
             if acquired
             {
-                return unit;
+                return SemaphoreGuard
+                {
+                    semaphore = &self
+                };
             }
 
             available = observed;
@@ -77,55 +75,37 @@ struct Semaphore
         return none;
     }
 
-    /// Gives back permits. Panics when the semaphore would then have more than its maximum.
-    func release(count: usize = 1)
-    {
-        if count == 0
-        {
-            return unit;
-        }
-
-        let mut available: usize = core.atomic.load<usize, 0>(&self.permits);
-
-        while true
-        {
-            assert(count <= self.maximum - available, "a semaphore has at most its maximum of permits after a release");
-
-            let (observed, released) = core.atomic.compare_exchange<usize, 2, 0>(
-                &self.permits,
-                expected = available,
-                desired = available + count,
-            );
-
-            if released
-            {
-                // A change reads the newest number, where a load could still return an older one.
-                if core.atomic.fetch_add<u32, 3>(&self.waiting, 0) == 0
-                {
-                    return unit;
-                }
-
-                _ = core.atomic.fetch_add<u32, 2>(&self.generation, 1);
-
-                if count == 1
-                {
-                    core.atomic.notify_one<u32>(&self.generation);
-                }
-                else
-                {
-                    core.atomic.notify_all<u32>(&self.generation);
-                }
-
-                return unit;
-            }
-
-            available = observed;
-        }
-    }
-
-    /// Returns how many permits there are. Another thread can take them before the caller does.
+    /// Returns how many places are free. Another thread can take them before the caller does.
     func available() -> usize
     {
-        return core.atomic.load<usize, 1>(&self.permits);
+        return core.atomic.load<usize, 1>(&self.places);
+    }
+}
+
+/// A place in a `Semaphore`. The end of the guard gives it back, also when another task or thread ends it.
+struct SemaphoreGuard
+{
+    internal semaphore: &Semaphore;
+
+    /// Gives the guard to the body of a `with` expression.
+    consume enter() -> Self
+    {
+        return self;
+    }
+
+    /// Gives the place back when the body ends.
+    exit(pos guard: Self) {}
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 2>(&self.semaphore.places, 1);
+
+        // A change reads the newest number, where a load could still return an older one.
+        if core.atomic.fetch_add<u32, 3>(&self.semaphore.waiting, 0) != 0
+        {
+            _ = core.atomic.fetch_add<u32, 2>(&self.semaphore.generation, 1);
+
+            core.atomic.notify_one<u32>(&self.semaphore.generation);
+        }
     }
 }

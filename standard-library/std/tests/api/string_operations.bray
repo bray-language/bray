@@ -484,12 +484,9 @@ func a_text_slice_prints_like_a_text()
 {
     let part: std.string.TextSlice = "a\"b c".slice(start = 0, end = 3);
 
-    std.testing.assert_equal(&std.format.to_string(&part, options = std.format.Options(width = 5)), &"  a\"b");
+    std.testing.assert_equal(&f"{part: width = 5}".to_string(), &"  a\"b");
 
-    std.testing.assert_equal(
-        &std.format.to_string(&part, options = std.format.Options(escaping = std.format.Escaping.Quoted)),
-        &"\"a\\\"b\""
-    );
+    std.testing.assert_equal(&f"{part: escaping = std.format.Escaping.Quoted}".to_string(), &"\"a\\\"b\"");
 }
 
 @test

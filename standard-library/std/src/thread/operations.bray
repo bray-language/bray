@@ -313,7 +313,7 @@ trusted internal func native_thread_control(pos operation: u32) -> u32
         }
         case 2
         {
-            _ = control.shield.fetch_sub(1, order = std.atomic.ReadModifyWriteOrder.Relaxed);
+            _ = control.shield.fetch_subtract(1, order = std.atomic.ReadModifyWriteOrder.Relaxed);
         }
         case _ {}
     }

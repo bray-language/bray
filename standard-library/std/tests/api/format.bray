@@ -199,9 +199,7 @@ trusted func escaped_string_formatting()
 
 internal func assert_quoted(pos text: string, pos expected: string, width: usize = 0)
 {
-    let options: std.format.Options = std.format.Options(width = width, escaping = std.format.Escaping.Quoted);
-
-    std.testing.assert_equal(&std.format.to_string(&text, options = options), &expected);
+    std.testing.assert_equal(&f"{text: width = width, escaping = std.format.Escaping.Quoted}".to_string(), &expected);
 }
 
 @test
@@ -226,8 +224,6 @@ func a_quoted_text_contains_no_character_that_changes_the_text_around_it()
 @test
 func a_quoted_character_is_escaped_like_a_text()
 {
-    let options: std.format.Options = std.format.Options(escaping = std.format.Escaping.Quoted);
-
     for (value, expected) in [
         ('a', "'a'"),
         ('é', "'é'"),
@@ -238,19 +234,17 @@ func a_quoted_character_is_escaped_like_a_text()
         ('\u{202e}', "'\\u{202e}'"),
     ]
     {
-        std.testing.assert_equal(&std.format.to_string(&value, options = options), &expected);
+        std.testing.assert_equal(&f"{value: escaping = std.format.Escaping.Quoted}".to_string(), &expected);
     }
 }
 
 @test
 func the_width_counts_characters()
 {
-    let options: std.format.Options = std.format.Options(width = 4);
-
-    std.testing.assert_equal(&std.format.to_string(&"é", options = options), &"   é");
-    std.testing.assert_equal(&std.format.to_string(&"日本", options = options), &"  日本");
-    std.testing.assert_equal(&std.format.to_string(&"日本語日本", options = options), &"日本語日本");
-    std.testing.assert_equal(&std.format.to_string(&'é', options = options), &"   é");
+    std.testing.assert_equal(&f"{"é": width = 4}".to_string(), &"   é");
+    std.testing.assert_equal(&f"{"日本": width = 4}".to_string(), &"  日本");
+    std.testing.assert_equal(&f"{"日本語日本": width = 4}".to_string(), &"日本語日本");
+    std.testing.assert_equal(&f"{'é': width = 4}".to_string(), &"   é");
 
     assert_quoted("é", "   \"é\"", width = 6);
     assert_quoted("é\u{1b}", " \"é\\u{1b}\"", width = 10);

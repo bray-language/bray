@@ -149,41 +149,19 @@ func synchronization_signals_cover_immediate_progress()
 
     automatic.wait();
 
-    let semaphore: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 2);
-
-    std.testing.assert_present<unit>(semaphore.try_acquire());
-    std.testing.assert_absent<unit>(semaphore.try_acquire());
-    semaphore.release();
-    std.testing.assert_present<unit>(semaphore.try_acquire());
-
     let barrier: std.sync.Barrier = std.sync.Barrier(participants = 1);
 
     std.testing.assert_equal(&barrier.wait(), &std.sync.BarrierWait.Leader);
 }
 
 @test
-func impossible_permits_and_participants_panic()
+func impossible_places_and_participants_panic()
 {
     let zero: usize = 0;
-    let semaphore: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 1);
 
-    let without_permits: Result<unit, PanicReport> = catch
+    let without_places: Result<unit, PanicReport> = catch
     {
-        _ = std.sync.Semaphore(initial = zero, maximum = zero);
-
-        yield unit;
-    };
-
-    let with_too_many_permits: Result<unit, PanicReport> = catch
-    {
-        _ = std.sync.Semaphore(initial = zero + 2, maximum = 1);
-
-        yield unit;
-    };
-
-    let released_too_often: Result<unit, PanicReport> = catch
-    {
-        semaphore.release();
+        _ = std.sync.Semaphore(places = zero);
 
         yield unit;
     };
@@ -195,10 +173,56 @@ func impossible_permits_and_participants_panic()
         yield unit;
     };
 
-    _ = std.testing.assert_error<unit, PanicReport>(without_permits);
-    _ = std.testing.assert_error<unit, PanicReport>(with_too_many_permits);
-    _ = std.testing.assert_error<unit, PanicReport>(released_too_often);
+    _ = std.testing.assert_error<unit, PanicReport>(without_places);
     _ = std.testing.assert_error<unit, PanicReport>(without_participants);
+}
+
+internal async func hold(pos guard: std.sync.SemaphoreGuard, semaphore: &std.sync.Semaphore)
+{
+    await std.task.yield_now();
+
+    assert(semaphore.try_acquire() matches none);
+}
+
+@test
+async func a_place_of_a_semaphore_returns_when_its_guard_ends()
+{
+    let semaphore: std.sync.Semaphore = std.sync.Semaphore(places = 2);
+
+    {
+        let first = semaphore.acquire();
+        let second = semaphore.try_acquire();
+
+        assert(second matches ?_);
+        assert(semaphore.try_acquire() matches none);
+    }
+
+    std.testing.assert_equal(&semaphore.available(), &2);
+
+    with _ = semaphore.acquire()
+    {
+        std.testing.assert_equal(&semaphore.available(), &1);
+    }
+
+    let panicked: Result<unit, PanicReport> = catch
+    {
+        let guard = semaphore.acquire();
+
+        panic("the place must return");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(panicked);
+
+    std.testing.assert_equal(&semaphore.available(), &2);
+}
+
+@test
+async func a_guard_of_a_semaphore_moves_into_another_task()
+{
+    let semaphore: std.sync.Semaphore = std.sync.Semaphore(places = 1);
+    let holder: Task<unit> = hold(semaphore.acquire(), semaphore = &semaphore).start();
+
+    try await holder.join();
 
     std.testing.assert_equal(&semaphore.available(), &1);
 }

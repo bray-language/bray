@@ -41,7 +41,7 @@ static OPEN: std.sync.ManualResetEvent = std.sync.ManualResetEvent(set = true);
 
 static TURN: std.sync.AutoResetEvent = std.sync.AutoResetEvent(set = true);
 
-static PERMITS: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 2);
+static PERMITS: std.sync.Semaphore = std.sync.Semaphore(places = 1);
 
 static MEETING: std.sync.Barrier = std.sync.Barrier(participants = 1);
 
@@ -210,7 +210,10 @@ func static_signals_start_in_their_chosen_state()
     assert(OPEN.is_set());
     TURN.wait();
 
-    std.testing.assert_present<unit>(PERMITS.try_acquire());
-    std.testing.assert_absent<unit>(PERMITS.try_acquire());
+    with _ = PERMITS.acquire()
+    {
+        assert(PERMITS.try_acquire() matches none);
+    }
+
     assert(MEETING.wait() matches Leader);
 }
