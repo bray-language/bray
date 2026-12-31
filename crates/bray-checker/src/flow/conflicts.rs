@@ -8,7 +8,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, TypeId};
 
-use super::accesses::{BodyOwnership, planned_access};
+use super::accesses::BodyOwnership;
 use super::apart::{Overlap, overlap_by_shape};
 use super::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward};
 use super::facts::BodyFacts;
@@ -227,7 +227,7 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
         // A call gets an argument that a later default borrows from. The borrow may last as long as the call.
         operation.kind().for_each_operand(|operand| {
             if let MirOperand::Move(place) = operand
-                && planned_access(unit, BodyLocation::Operation(*id), place.storage(), place.projections()).is_none()
+                && place.access().is_none()
             {
                 handed_over.push((Point::Before(index + 1), place.storage()));
             }

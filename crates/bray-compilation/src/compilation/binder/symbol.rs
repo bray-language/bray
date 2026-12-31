@@ -8,6 +8,7 @@ mod contract;
 mod declaration_body;
 mod directive;
 mod environment;
+mod implementation_coherence;
 mod implementation_subject;
 mod imported;
 mod initializer;
@@ -17,6 +18,7 @@ pub(in crate::compilation) use module_surface::using_path_candidates;
 mod surface;
 pub(in crate::compilation) use clause_path::ClauseInputs;
 pub(in crate::compilation) use compute::guarded_access_clauses;
+pub(in crate::compilation) use implementation_coherence::implemented_source_trait;
 pub(in crate::compilation) use surface::with_declaration_root;
 mod template;
 

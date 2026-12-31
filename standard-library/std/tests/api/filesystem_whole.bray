@@ -115,7 +115,7 @@ func entries_of_a_directory_are_ordered_by_name()
         std.testing.assert_equal(&entry.name, &test_path(expected[index]));
         assert(entry.metadata.kind matches std.fs.FileKind.File);
         std.testing.assert_equal(&entry.metadata.bytes, &(expected[index].as_bytes().length() as u64));
-        std.testing.assert_equal(&std.format.to_string(entry), &expected[index]);
+        std.testing.assert_equal(&f"{entry}".to_string(), &expected[index]);
         std.testing.assert_equal(entry, entry);
 
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
@@ -136,8 +136,8 @@ func file_descriptions_print_and_compare()
         creation = std.fs.FileCreation.CreateOrTruncate,
     );
 
-    std.testing.assert_equal(&std.format.to_string(&reading), &"read, open existing");
-    std.testing.assert_equal(&std.format.to_string(&replacing), &"write, create or truncate");
+    std.testing.assert_equal(&f"{reading}".to_string(), &"read, open existing");
+    std.testing.assert_equal(&f"{replacing}".to_string(), &"write, create or truncate");
     std.testing.assert_equal(&reading, &std.fs.OpenOptions(access = std.fs.FileAccess.Read));
     assert(reading != replacing);
 
@@ -155,8 +155,8 @@ func file_descriptions_print_and_compare()
         modified = std.time.Timestamp(0),
     };
 
-    std.testing.assert_equal(&std.format.to_string(&unknown_time), &"directory, 0 bytes");
-    std.testing.assert_equal(&std.format.to_string(&known_time), &"file, 12 bytes, modified 1970-01-01T00:00:00Z");
+    std.testing.assert_equal(&f"{unknown_time}".to_string(), &"directory, 0 bytes");
+    std.testing.assert_equal(&f"{known_time}".to_string(), &"file, 12 bytes, modified 1970-01-01T00:00:00Z");
     std.testing.assert_equal(&known_time, &known_time);
     assert(known_time != unknown_time);
 }
@@ -194,7 +194,7 @@ func run_tool(pos executable: std.path.Path, pos arguments: &[string])
 
     for argument in arguments.*
     {
-        command.argument(std.path.NativeText.from_string(argument));
+        command.add_argument(std.path.NativeText.from_string(argument));
     }
 
     let mut child: std.process.ChildProcess = std.testing.assert_ok<std.process.ChildProcess, std.process.ChildError>(

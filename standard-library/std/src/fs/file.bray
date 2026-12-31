@@ -113,6 +113,12 @@ struct File
         return flush_file(&mut self);
     }
 
+    /// Does the same as `sync` in async code.
+    mut async func sync_async() -> Result<unit, std.io.IoError>
+    {
+        return sync_file(&mut self);
+    }
+
     /// Does the same as `seek` in async code.
     mut async func seek_async(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {

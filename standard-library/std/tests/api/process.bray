@@ -44,7 +44,7 @@ func direct_environment_lookup_matches_the_process_snapshot()
     let snapshot: &std.path.NativeText = std.testing.assert_present<&std.path.NativeText>(environment.get(&key));
 
     let direct: std.path.NativeText? = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
-        std.process.current_environment_value(&key)
+        std.process.environment_value(&key)
     );
 
     let direct_value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(direct);
@@ -143,10 +143,10 @@ func piped_command() -> std.process.ChildCommand
 {
     let mut command: std.process.ChildCommand = std.process.ChildCommand(required_child_executable());
 
-    command.argument(required_native_text("--help"));
-    command.standard_input(policy = Null);
-    command.standard_output(policy = Piped);
-    command.standard_error(policy = Null);
+    command.add_argument(required_native_text("--help"));
+    command.set_standard_input(policy = Null);
+    command.set_standard_output(policy = Piped);
+    command.set_standard_error(policy = Null);
 
     return command;
 }
@@ -156,7 +156,7 @@ func required_child_executable() -> std.path.Path
     let key: std.path.NativeText = required_native_text("BRAY_STANDARD_LIBRARY_TEST_EXECUTABLE");
 
     let value: std.path.NativeText? = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
-        std.process.current_environment_value(&key)
+        std.process.environment_value(&key)
     );
 
     return std.testing.assert_present<std.path.Path>(
@@ -293,7 +293,7 @@ func environment_entries_are_ordered_and_the_first_of_a_repeated_key_counts()
 
     for index in 0..entries.length()
     {
-        std.testing.assert_equal(&std.format.to_string(&entries[index]), &expected[index]);
+        std.testing.assert_equal(&f"{entries[index]}".to_string(), &expected[index]);
     }
 
     std.testing.assert_equal(&entries[1].value, &required_native_text(""));
@@ -314,13 +314,13 @@ func keys_that_differ_only_in_case_are_one_key_on_windows()
     if internal std.path.native_unit_bytes() == 2
     {
         std.testing.assert_equal(&entries.length(), &1);
-        std.testing.assert_equal(&std.format.to_string(&entries[0]), &"Path=first");
+        std.testing.assert_equal(&f"{entries[0]}".to_string(), &"Path=first");
     }
     else
     {
         std.testing.assert_equal(&entries.length(), &2);
-        std.testing.assert_equal(&std.format.to_string(&entries[0]), &"PATH=second");
-        std.testing.assert_equal(&std.format.to_string(&entries[1]), &"Path=first");
+        std.testing.assert_equal(&f"{entries[0]}".to_string(), &"PATH=second");
+        std.testing.assert_equal(&f"{entries[1]}".to_string(), &"Path=first");
     }
 }
 
@@ -333,7 +333,7 @@ func process_values_print_and_compare()
         value = required_native_text("/home/bray"),
     };
 
-    std.testing.assert_equal(&std.format.to_string(&entry), &"HOME=/home/bray");
+    std.testing.assert_equal(&f"{entry}".to_string(), &"HOME=/home/bray");
     std.testing.assert_equal(&entry, &entry.clone());
 
     let other: std.process.EnvironmentEntry =
@@ -344,23 +344,17 @@ func process_values_print_and_compare()
 
     assert(entry != other);
 
-    std.testing.assert_equal(
-        &std.format.to_string(&other, options = std.format.Options(escaping = std.format.Escaping.Quoted)),
-        &"\"HOME=a\\nb\""
-    );
+    std.testing.assert_equal(&f"{other: escaping = std.format.Escaping.Quoted}".to_string(), &"\"HOME=a\\nb\"");
 
     let success: std.process.ExitStatus = .Code(0);
     let killed: std.process.ExitStatus = .TargetTermination(9);
 
-    std.testing.assert_equal(&std.format.to_string(&success), &"exit code 0");
-    std.testing.assert_equal(&std.format.to_string(&killed), &"ended by the system with code 9");
+    std.testing.assert_equal(&f"{success}".to_string(), &"exit code 0");
+    std.testing.assert_equal(&f"{killed}".to_string(), &"ended by the system with code 9");
     std.testing.assert_equal(&success, &std.process.ExitStatus.Code(0));
     assert(success != std.process.ExitStatus.TargetTermination(0));
 
-    std.testing.assert_equal(
-        &std.format.to_string(&success, options = std.format.Options(width = 13)),
-        &"  exit code 0"
-    );
+    std.testing.assert_equal(&f"{success: width = 13}".to_string(), &"  exit code 0");
 
     assert(
         std.hash.stable_hash<std.process.ExitStatus>(&success) != std.hash.stable_hash<std.process.ExitStatus>(&killed)
@@ -372,12 +366,9 @@ func process_values_print_and_compare()
         io = std.io.IoError(NotFound, native_code = 2),
     };
 
-    std.testing.assert_equal(
-        &std.format.to_string(&error),
-        &"the child process couldn't be created: not found (error 2)"
-    );
+    std.testing.assert_equal(&f"{error}".to_string(), &"the child process couldn't be created: not found (error 2)");
 
-    std.testing.assert_equal(&std.format.to_string(&error.io), &"not found (error 2)");
+    std.testing.assert_equal(&f"{error.io}".to_string(), &"not found (error 2)");
     std.testing.assert_equal(&error, &error);
 
     let other_kind: std.process.ChildError =
@@ -397,8 +388,8 @@ func process_values_print_and_compare()
 
     let id: std.process.Id = std.process.current_id();
 
-    std.testing.assert_equal(&std.format.to_string(&id), &std.format.to_string(&std.process.current_id()));
-    assert(std.format.to_string(&id) != "0");
+    std.testing.assert_equal(&f"{id}".to_string(), &f"{std.process.current_id()}".to_string());
+    assert(f"{id}".to_string() != "0");
 
     std.testing.assert_equal(
         &std.hash.stable_hash<std.process.Id>(&id),

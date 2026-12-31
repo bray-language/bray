@@ -389,6 +389,10 @@ impl Lowerer<'_> {
         let mut operands = Vec::with_capacity(expressions.len());
         let ty = self.expression_type(aggregate);
 
+        let last_change = expressions
+            .iter()
+            .rposition(|expression| self.later_evaluation_may_change_block([*expression]));
+
         for (index, expression) in expressions.iter().enumerate() {
             let lowered = self.lower_expression(*expression, current)?;
 
@@ -417,7 +421,7 @@ impl Lowerer<'_> {
                 place,
             )?;
 
-            let value = if self.later_evaluation_may_change_block(expressions[index + 1..].iter().copied()) {
+            let value = if last_change.is_some_and(|last_change| index < last_change) {
                 let ty = self.builder.operand_type(&value);
 
                 self.materialize_owned_input(current, &lowered.source, value, ty)?

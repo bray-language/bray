@@ -20,7 +20,7 @@ use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{TermStep, overlay, part_of, with_elements, with_part};
 use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
 use crate::flow::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis};
-use crate::flow::dense::{DenseIndex, DenseSet};
+use crate::flow::dense::{DenseIndex, SharedSet};
 use crate::flow::facts::BodyFacts;
 use crate::flow::initialization::starts_initialized;
 use crate::flow::loans::BodyLoans;
@@ -98,7 +98,7 @@ pub struct TermAnalysis<'body> {
     /// Found when the solver first needs it, because most bodies need no terms.
     reach: Rc<OnceCell<Reach>>,
     /// The storages whose values something can still speak of after each block starts.
-    needed: Rc<OnceCell<BackwardResults<DenseSet<MovePathId>>>>,
+    needed: Rc<OnceCell<BackwardResults<SharedSet<MovePathId>>>>,
 }
 
 impl<'body> TermAnalysis<'body> {

@@ -1688,7 +1688,10 @@ fn imported_reported_scoped_exit_errors_end_with_their_continuation() {
                 -> Result<unit, example.package.api.Failure>
                 requires(same_thread_execution())
             {
-                _ = with lease = resource { return Ok(unit); };
+                _ = with lease = resource
+                {
+                    return Error(example.package.api.Failure { child = example.package.api.pending() });
+                };
 
                 return Ok(unit);
             }

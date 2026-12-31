@@ -1637,6 +1637,14 @@ impl DiagnosticKind {
             | Self::CheckingExecutionGuaranteeNotProven => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
+            Self::CheckingScopedExitErrorLost => Self::quality_source(
+                &[ActualType],
+                related_note_components!(
+                    &[ActualType],
+                    DiagnosticRelatedLocationKind::ScopedBinding,
+                    DiagnosticNoteKind::YieldFromScopedBody
+                ),
+            ),
             Self::CheckingUnresolvedFinalization => Self::quality_source(
                 &[ActualType],
                 note_components!(

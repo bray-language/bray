@@ -1,23 +1,33 @@
 use std::collections::BTreeMap;
 
+use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_declarations::{DeclarationKind, DeclarationRecord, SyntaxAnchor};
 use bray_source::{SourceId, SourceSnapshot};
-use bray_symbols::{AnySymbolId, PredicateDefinitionSymbolId, SymbolGraph, SymbolKey};
+use bray_symbols::{
+    AnySymbolId, GenericConstraintTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
+    PredicateDefinitionSymbolId, SymbolGraph, SymbolKey, SymbolQueryRequest,
+};
 use bray_syntax::{
-    LambdaExpressionSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
+    LambdaExpressionSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, WithClauseSyntax,
+    walk_direct_child_nodes, walk_source_unit,
 };
 
 use super::syntax_index::{ClauseSource, SemanticSyntaxIndex};
+use crate::compilation::binder::{binding_query_error, with_declaration_root};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
 use crate::fact::{CompilationFactKey, FactCell, FactQueryError};
 
 /// The units that the surface of one source declares. An edit inside a body keeps them.
+///
+/// The index says nothing about what a name denotes, because finding that out can take the value of a constant that this
+/// index locates.
 #[derive(Hash)]
 pub(in crate::compilation) struct DeclaredUnitIndex {
-    keys: Box<[BoundUnitKey]>,
+    /// The units in source order. Every item of a `with(...)` clause has one, also an item that is no predicate.
+    items: Box<[BoundUnitKey]>,
     primary: BTreeMap<(SymbolKey, BoundUnitKind), BoundUnitKey>,
 }
 
@@ -52,7 +62,7 @@ impl DeclaredUnitIndex {
             }
         }
 
-        Ok(Self { keys: keys.into_boxed_slice(), primary })
+        Ok(Self { items: keys.into_boxed_slice(), primary })
     }
 }
 
@@ -88,12 +98,18 @@ impl Compilation {
             return Ok(Vec::new());
         }
 
-        // The list shares the Arc-backed keys of the lists that it joins.
-        Ok([
-            &*self.declared_units(source_id)?.keys,
-            &*self.source_bodies(source_id)?.units,
-        ]
-        .concat())
+        let mut keys = Vec::new();
+
+        for key in &self.declared_units(source_id)?.items {
+            if key.kind() != BoundUnitKind::Constraint || self.is_predicate(key)? {
+                // The list shares the Arc-backed keys of the lists that it joins.
+                keys.push(key.clone());
+            }
+        }
+
+        keys.extend_from_slice(&self.source_bodies(source_id)?.units);
+
+        Ok(keys)
     }
 
     fn declared_units(&self, source_id: SourceId) -> Result<&DeclaredUnitIndex, FactQueryError> {
@@ -307,26 +323,12 @@ impl Compilation {
                 .iter()
                 .any(|anchor| anchor.syntax_kind() == SyntaxKind::WithClause)
         {
-            use bray_binder::SymbolQueryProvider;
-
-            let generic = self
-                .binding_context(&self.state.cancellation)?
-                .resolve_symbol_query(
-                    bray_symbols::SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
-                        bray_symbols::GenericOwnerId::try_new(symbol)
-                            .expect("static constraints belong to a generic owner"),
-                    ),
-                )
-                .map_err(crate::compilation::binder::binding_query_error)?;
-
-            for constraint in generic.value().constraints() {
-                if let bray_symbols::GenericConstraintTemplate::Source { unit, .. } = constraint {
-                    push_key(
-                        keys,
-                        BoundUnitKey::constraint(owner.clone(), *unit),
-                        SemanticQueryContext::SymbolKey(owner.clone()),
-                    )?;
-                }
+            for expression in self.constraint_expressions(symbol)? {
+                push_key(
+                    keys,
+                    BoundUnitKey::constraint(owner.clone(), expression),
+                    SemanticQueryContext::SymbolKey(owner.clone()),
+                )?;
             }
         }
 
@@ -362,6 +364,47 @@ impl Compilation {
         let context = SemanticQueryContext::SymbolKey(provider.clone());
 
         push_key(keys, BoundUnitKey::runtime_default(provider, expression), context)
+    }
+
+    /// Returns the items of the `with(...)` clauses of a declaration, in source order.
+    fn constraint_expressions(&self, symbol: AnySymbolId) -> Result<Vec<SyntaxAnchor>, FactQueryError> {
+        let context = self.binding_context(&self.state.cancellation)?;
+
+        with_declaration_root(&context, symbol, |root| {
+            let mut expressions = Vec::new();
+
+            walk_direct_child_nodes(&root, |node| {
+                if let Some(clause) = node.cast::<WithClauseSyntax>() {
+                    expressions.extend(clause.expressions().map(|expression| SyntaxAnchor::from_node(&expression)));
+                }
+
+                SyntaxWalkControl::SkipChildren
+            });
+
+            Ok(expressions)
+        })
+        .map_err(binding_query_error)
+    }
+
+    /// Whether an item of a `with(...)` clause is a predicate. The other items say something about types, and their
+    /// declaration checks those.
+    fn is_predicate(&self, constraint: &BoundUnitKey) -> Result<bool, FactQueryError> {
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(constraint.declared_owner())
+            .and_then(GenericOwnerId::try_new)
+            .expect("static constraints belong to a generic owner");
+
+        let declaration = self
+            .binding_context(&self.state.cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
+            .map_err(binding_query_error)?;
+
+        Ok(declaration
+            .value()
+            .constraints()
+            .iter()
+            .any(|item| matches!(item, GenericConstraintTemplate::Source { unit, .. } if *unit == constraint.source())))
     }
 
     fn push_clause_keys<'clause>(
@@ -460,18 +503,21 @@ mod tests {
             .expect("fixture declarations must bind their units");
 
         let constraints = index
-            .keys
+            .items
             .iter()
             .filter(|key| key.kind() == BoundUnitKind::Constraint)
             .collect::<Vec<_>>();
 
-        assert_eq!(constraints.len(), 1);
+        // `T: Copyable` is an item too, but no predicate.
+        assert_eq!(constraints.len(), 2);
+        assert!(!compilation.is_predicate(constraints[0]).expect("the fixture must bind"));
+        assert!(compilation.is_predicate(constraints[1]).expect("the fixture must bind"));
 
         assert_eq!(constraints[0].source().syntax_kind(), bray_syntax::SyntaxKind::Expression);
 
         assert_eq!(
             index
-                .keys
+                .items
                 .iter()
                 .filter(|key| key.kind() == BoundUnitKind::ContractClause)
                 .count(),
@@ -506,7 +552,7 @@ mod tests {
             .expect("fixture compilation must build its symbol graph");
 
         assert_eq!(index.primary.len(), 5);
-        assert_eq!(index.keys.len(), 7);
+        assert_eq!(index.items.len(), 7);
 
         for key in index.primary.values() {
             let owner = symbols
@@ -522,7 +568,7 @@ mod tests {
         }
 
         let callable = index
-            .keys
+            .items
             .iter()
             .find(|key| key.kind() == BoundUnitKind::CallableBody)
             .expect("fixture lookup must find its expected value");
@@ -556,7 +602,7 @@ mod tests {
             compilation
                 .declared_unit_keys()
                 .expect("fixture `declared_unit_keys` call must succeed"),
-            *index.keys,
+            *index.items,
         );
     }
 

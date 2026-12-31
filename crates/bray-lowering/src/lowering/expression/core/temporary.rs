@@ -238,6 +238,15 @@ impl Lowerer<'_> {
         };
 
         self.storages.remove(&slot);
+
+        if let Some(owners) = self
+            .input
+            .owner_scope(slot)
+            .and_then(|scope| self.started_owners.get_mut(&scope))
+        {
+            owners.remove(&slot);
+        }
+
         self.initialized_temporaries.remove(&slot);
 
         stored

@@ -27,7 +27,12 @@ trait Sink
     }
 }
 
-struct TextSink {}
+struct TextSink
+{
+    construct(capacity: usize) -> Self { return {}; }
+
+    func to_string() -> string { return ""; }
+}
 
 impl TextSinkFormatting = TextSink(Sink)
 {
@@ -37,12 +42,6 @@ impl TextSinkFormatting = TextSink(Sink)
     {
         return Ok(unit);
     }
-}
-
-func to_string<T>(pos value: &T) -> string
-    with(T: Format<TextSink>)
-{
-    return "";
 }
 
 impl I32Format = i32(Format<Destination>)

@@ -262,8 +262,6 @@ fn retain_callable_value_sources(
         return;
     }
 
-    let initializers = unit.tree().immutable_initializers();
-
     for entry in entries {
         let SemanticSelection::Call(call) = &mut entry.selection else {
             continue;
@@ -293,11 +291,11 @@ fn retain_callable_value_sources(
                             break;
                         };
 
-                        let Some(initializer) = initializers.get(&binding) else {
+                        let Some(initializer) = unit.tree().immutable_initializer(binding) else {
                             break;
                         };
 
-                        origin = *initializer;
+                        origin = initializer;
                     }
                     Some(BoundExpression::Structured(borrow))
                         if borrow.kind() == BoundStructuredExpressionKind::Borrow =>
@@ -330,11 +328,11 @@ fn retain_callable_value_sources(
                 break;
             };
 
-            let Some(initializer) = initializers.get(&binding) else {
+            let Some(initializer) = unit.tree().immutable_initializer(binding) else {
                 break;
             };
 
-            origin = *initializer;
+            origin = initializer;
         }
 
         if let Some(reference) = references.get(&origin) {

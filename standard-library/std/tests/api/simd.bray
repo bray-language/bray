@@ -296,6 +296,6 @@ func vectors_and_masks_print_like_arrays()
     let values: std.simd.Simd<i32, 4> = std.simd.Simd<i32, 4>([1, -2, 3, 4]);
     let mask: std.simd.SimdMask<2> = std.simd.SimdMask<2>([true, false]);
 
-    std.testing.assert_equal(&std.format.to_string(&values), &"[1, -2, 3, 4]");
-    std.testing.assert_equal(&std.format.to_string(&mask), &"[true, false]");
+    std.testing.assert_equal(&f"{values}".to_string(), &"[1, -2, 3, 4]");
+    std.testing.assert_equal(&f"{mask}".to_string(), &"[true, false]");
 }

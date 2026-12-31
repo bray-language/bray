@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     BoundExecutionSite, BoundExpression, BoundExpressionId, IterationSourceMode, SelectedCall, SemanticSelection,
-    StorageAccessPurpose, StorageIdentity,
+    StorageAccessPurpose,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
@@ -201,11 +201,8 @@ impl Lowerer<'_> {
         };
 
         // The cursor comes from what the loop walks, so its storage points there.
-        let cursor = self.iteration_place(
-            source_expression,
-            StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(id)),
-            selection.cursor_type(),
-        )?;
+        let cursor =
+            self.iteration_place(source_expression, BoundExecutionSite::Iterate(id), selection.cursor_type())?;
 
         let step_type = self
             .input
@@ -215,8 +212,7 @@ impl Lowerer<'_> {
             .expect("checked next invocation owns its nullable result")
             .reached_type();
 
-        let step =
-            self.iteration_place(id, StorageIdentity::InvocationResult(BoundExecutionSite::Next(id)), step_type)?;
+        let step = self.iteration_place(id, BoundExecutionSite::Next(id), step_type)?;
 
         let element = MirPlace::new(
             step.storage(),
@@ -456,18 +452,18 @@ impl Lowerer<'_> {
             })
     }
 
-    /// Returns the place of a storage that a loop makes, with the origin of `expression`.
+    /// Returns the place of what an operation of a loop gives, with the origin of `expression`.
     fn iteration_place(
         &mut self,
         expression: BoundExpressionId,
-        identity: StorageIdentity,
+        site: BoundExecutionSite,
         ty: bray_symbols::TypeId,
     ) -> Result<MirPlace, LoweringError> {
-        let (id, _) = self
-            .input
-            .storage_plan()
-            .identity_entries()
-            .find(|(_, candidate)| *candidate == identity)
+        let plan = self.input.storage_plan();
+
+        let id = plan
+            .invocation_result(site)
+            .and_then(|access| plan.root_identity(access))
             .unwrap_or_else(|| {
                 panic!(
                     "lowering contract violation: MissingIterationStorage {value:?}",

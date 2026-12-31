@@ -636,6 +636,11 @@ fn native_platform_normal_return_consumes_retained_cleanup_incidents() {
                     return Error(Incident {});
                 }
             }
+
+            func refuse() -> Result<unit, Incident>
+            {
+                return Error(Incident {});
+            }
         "#,
         r#"
             destruct()
@@ -644,7 +649,7 @@ fn native_platform_normal_return_consumes_retained_cleanup_incidents() {
 
                 _ = with capability = scope
                 {
-                    return;
+                    try refuse();
                 };
             }
         "#,

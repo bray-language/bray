@@ -12,14 +12,10 @@ func assert_equal<T>(pos actual: &T, pos expected: &T)
         return;
     }
 
-    let options: std.format.Options = std.format.Options(escaping = std.format.Escaping.Quoted);
+    let first: string = f"{expected: escaping = std.format.Escaping.Quoted}".to_string();
+    let second: string = f"{actual: escaping = std.format.Escaping.Quoted}".to_string();
 
-    fail_with_text(
-        &"expected ",
-        &std.format.to_string<T>(expected, options = options),
-        &", but found ",
-        &std.format.to_string<T>(actual, options = options)
-    );
+    fail_with_text(&"expected ", &first, &", but found ", &second);
 }
 
 /// Returns the successful value. When the result is an error, fails the current test and shows the error.
@@ -37,7 +33,7 @@ func assert_ok<T, E>(pos result: Result<T, E>) -> T
         case Ok(value) { return value; }
         case Error(error)
         {
-            fail_with_text(&"expected Result.Ok, but the error is: ", &std.format.to_string<E>(&error), &"", &"");
+            fail_with_text(&"expected Result.Ok, but the error is: ", &f"{error}".to_string(), &"", &"");
         }
     }
 }

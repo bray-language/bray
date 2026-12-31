@@ -121,7 +121,7 @@ pub fn escaping_borrows(
 
         held.replay(&analysis, unit, *block, |location, state| {
             if let BodyLocation::Terminator(_) = location {
-                stored.union_with(state.stored_outside());
+                state.stored_outside().iter().for_each(|loan| stored.insert(loan));
                 divided |= state.stored_outside().iter().any(|loan| state.split().contains(loan));
             }
 
@@ -479,7 +479,7 @@ fn kept_at_ends(ownership: &BodyOwnership<'_>, loans: &Loans<'_>) -> (DenseSet<L
     for block in facts.order() {
         held.replay(&analysis, unit, *block, |location, state| {
             if let BodyLocation::Terminator(_) = location {
-                outside.union_with(state.stored_outside());
+                state.stored_outside().iter().for_each(|loan| outside.insert(loan));
             }
 
             if let Some(Completion { result: Some(result) }) = completion_at(unit, location) {

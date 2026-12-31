@@ -7,7 +7,7 @@ use hashbrown::HashSet;
 
 use super::accesses::BodyOwnership;
 use super::dataflow::{BackwardAnalysis, BodyLocation, solve_backward};
-use super::dense::DenseSet;
+use super::dense::SharedSet;
 use super::facts::BodyFacts;
 use super::paths::{MovePathId, PathReach};
 
@@ -192,7 +192,7 @@ impl UseAnalysis<'_> {
     /// after the operation.
     fn for_each_last_copy<'operation>(
         &self,
-        state: &mut DenseSet<MovePathId>,
+        state: &mut SharedSet<MovePathId>,
         operation: &'operation MirOperationKind,
         mut visit: impl FnMut(&'operation MirPlace, MovePathId),
     ) {
@@ -227,9 +227,9 @@ impl UseAnalysis<'_> {
     /// Applies effects in reverse evaluation order, and shows each read what is used after it.
     fn apply_effects(
         &self,
-        state: &mut DenseSet<MovePathId>,
+        state: &mut SharedSet<MovePathId>,
         visit: impl FnOnce(&mut dyn FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)),
-        mut read: impl FnMut(&DenseSet<MovePathId>, MirStorageId, &[MirProjection]),
+        mut read: impl FnMut(&SharedSet<MovePathId>, MirStorageId, &[MirProjection]),
     ) {
         let paths = self.facts.move_paths();
         let mut effects = Vec::new();
@@ -269,10 +269,10 @@ impl UseAnalysis<'_> {
 }
 
 impl BackwardAnalysis for UseAnalysis<'_> {
-    type State = DenseSet<MovePathId>;
+    type State = SharedSet<MovePathId>;
 
     fn unreached(&self) -> Self::State {
-        DenseSet::empty(self.facts.move_paths().len())
+        SharedSet::empty(self.facts.move_paths().len())
     }
 
     fn exit(&self) -> Self::State {

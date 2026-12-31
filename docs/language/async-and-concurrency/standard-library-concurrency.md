@@ -159,7 +159,7 @@ impl Atomic<T>
     func fetch_add(pos value: T, order: ReadModifyWriteOrder) -> T
         with(integer<T>());
 
-    func fetch_sub(pos value: T, order: ReadModifyWriteOrder) -> T
+    func fetch_subtract(pos value: T, order: ReadModifyWriteOrder) -> T
         with(integer<T>());
 
     func fetch_and(pos value: T, order: ReadModifyWriteOrder) -> T
@@ -359,14 +359,19 @@ impl AutoResetEvent
 
 impl Semaphore
 {
-    const construct(initial: usize, maximum: usize) -> Self
-        requires(assert(maximum > 0), assert(initial <= maximum));
+    const construct(places: usize) -> Self
+        requires(assert(places > 0));
 
-    func acquire();
+    func acquire() -> SemaphoreGuard;
 
-    func try_acquire() -> unit?;
-    func release(count: usize = 1);
+    func try_acquire() -> SemaphoreGuard?;
     func available() -> usize;
+}
+
+impl SemaphoreGuard
+{
+    consume enter() -> Self;
+    exit(pos guard: Self);
 }
 
 union BarrierWait
@@ -388,10 +393,10 @@ A manual-reset event releases every waiter while set and remains set until `rese
 waiter for an available signal and consumes that signal when the waiter proceeds. Repeated `set` calls coalesce while an
 auto-reset signal is already available. Events do not guarantee waiter order.
 
-A semaphore tracks at most its declared maximum. `acquire` consumes one permit and waits until there is one.
-`try_acquire` consumes a permit only if one is available right now, and returns `none` otherwise. `release` publishes the
-requested count. It panics without changing the count when the semaphore would then have more permits than its maximum.
-Contending acquirers have no specified order. `available` is an observation and does not reserve permits.
+A semaphore has a fixed number of places. `acquire` takes one and waits until there is one. `try_acquire` takes a place
+only if one is free right now, and returns `none` otherwise. Both return a `SemaphoreGuard`, whose end gives the place
+back. The guard can move into another task or thread, and it can stand in a `with` expression. Contending acquirers
+have no specified order. `available` is an observation and does not reserve a place.
 
 A barrier accepts a positive fixed participant count and is reusable across generations. The last arrival advances the
 generation and receives `BarrierWait.Leader`, while the other arrivals receive `BarrierWait.Follower`. A synchronous

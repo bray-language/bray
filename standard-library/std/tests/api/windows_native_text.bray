@@ -18,7 +18,7 @@ internal func accepted<T>(pos result: Result<T, std.platform.PlatformStatus>) ->
     match consume result
     {
         case Ok(value) { return value; }
-        case Error(status) { std.testing.fail(&std.format.to_string(&status.native_code)); }
+        case Error(status) { std.testing.fail(&f"{status.native_code}".to_string()); }
     }
 }
 

@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use bray_symbols::LocalBindingSymbolId;
+
 use crate::{
     BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundCallableBodyKind,
     BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId, BoundStructuredExpressionKind, BoundUnitId,
@@ -15,6 +17,8 @@ pub struct BoundTree {
     patterns: Arc<[BoundPattern]>,
     blocks: Arc<[BoundBlock]>,
     callable_bodies: Arc<[BoundCallableBody]>,
+    /// The initializer of each immutable binding that takes its whole value, in binding order.
+    immutable_initializers: Arc<[(LocalBindingSymbolId, BoundExpressionId)]>,
 }
 
 impl BoundTree {
@@ -27,14 +31,19 @@ impl BoundTree {
     ) -> Self {
         let expression_parents = expression_parents(unit, &expressions);
 
-        Self {
+        let mut tree = Self {
             unit,
             expressions: expressions.into(),
             expression_parents: expression_parents.into(),
             patterns: patterns.into(),
             blocks: blocks.into(),
             callable_bodies: callable_bodies.into(),
-        }
+            immutable_initializers: Arc::default(),
+        };
+
+        tree.immutable_initializers = tree.find_immutable_initializers().into();
+
+        tree
     }
 
     /// Returns the semantic unit owning every node in this tree.
@@ -90,7 +99,7 @@ impl BoundTree {
     }
 
     /// Returns each binding pattern and the expression supplying its subject.
-    fn binding_subjects(&self) -> Vec<(crate::BoundPatternId, BoundExpressionId)> {
+    fn binding_subjects(&self) -> Vec<(BoundPatternId, BoundExpressionId)> {
         let mut subjects = Vec::new();
 
         for (_, block) in self.blocks() {
@@ -120,11 +129,18 @@ impl BoundTree {
         subjects
     }
 
+    /// Returns the expression whose exact value an immutable binding holds.
+    pub fn immutable_initializer(&self, binding: LocalBindingSymbolId) -> Option<BoundExpressionId> {
+        self.immutable_initializers
+            .binary_search_by_key(&binding, |(binding, _)| *binding)
+            .ok()
+            .map(|index| self.immutable_initializers[index].1)
+    }
+
     /// Only whole immutable declaration bindings preserve their initializer's exact value.
-    pub fn immutable_initializers(
-        &self,
-    ) -> std::collections::BTreeMap<bray_symbols::LocalBindingSymbolId, crate::BoundExpressionId> {
-        self.binding_subjects()
+    fn find_immutable_initializers(&self) -> Vec<(LocalBindingSymbolId, BoundExpressionId)> {
+        let mut initializers = self
+            .binding_subjects()
             .into_iter()
             .filter_map(|(id, initializer)| {
                 let pattern = self.pattern(id).expect("bound subject retains its pattern");
@@ -142,7 +158,11 @@ impl BoundTree {
 
                 Some((*binding, initializer))
             })
-            .collect()
+            .collect::<Vec<_>>();
+
+        initializers.sort_unstable();
+
+        initializers
     }
 
     /// Returns the callable body identified within this tree, when present.

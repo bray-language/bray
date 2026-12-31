@@ -402,7 +402,7 @@ impl Lowerer<'_> {
 
                 // Only an ordinary exit carries its exit node, and only there does a failed
                 // exit call replace the pending result.
-                let error = if let Some(exit) = exit
+                let (error, lost) = if let Some(exit) = exit
                     && bray_bound_tree::scoped_exit_completes_result(
                         lowerer.input.unit().view(),
                         expression,
@@ -410,8 +410,15 @@ impl Lowerer<'_> {
                     ) {
                     let pending = pending.expect("normal fallible with completion retains its pending result storage");
 
-                    lowerer.replace_scoped_result(error, source, pending, failure, expression)?
+                    (
+                        lowerer.replace_scoped_result(error, source, pending, failure, expression)?,
+                        None,
+                    )
                 } else {
+                    let lost = exit
+                        .and_then(|_| lowerer.lost_exit_error(expression))
+                        .map(|proof| (error, proof));
+
                     // The nested incident shares the enclosing outcome's storage paths.
                     let outcome = lowerer
                         .cleanup_outcome
@@ -431,13 +438,15 @@ impl Lowerer<'_> {
 
                     let outcome = outcome.with_retention(retention);
 
-                    outcome.report_incident(
+                    let reported = outcome.report_incident(
                         &mut lowerer.builder,
                         error,
                         source,
                         failure,
                         callable.instance().definition(),
-                    )?
+                    )?;
+
+                    (reported, lost)
                 };
 
                 lowerer.builder.set_terminator(
@@ -445,6 +454,10 @@ impl Lowerer<'_> {
                     Self::retained_source(source),
                     bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(joined, [])),
                 );
+
+                if let Some((failed, proof)) = lost {
+                    lowerer.builder.require_proof(failed, proof);
+                }
 
                 block = joined;
             }
@@ -471,6 +484,45 @@ impl Lowerer<'_> {
 
         self.discharge_scoped_exit(block, source, expression, None)
             .map(|(block, _)| block)
+    }
+
+    /// Returns what the flow checker has to prove where an ordinary exit only reports the error of a `with` expression,
+    /// unless the exit is known to fail.
+    fn lost_exit_error(&self, expression: BoundExpressionId) -> Option<bray_ir::MirRequiredProof> {
+        let returned = match self.cleanup_exit {
+            bray_ir::MirCleanupExit::Successful => None,
+            bray_ir::MirCleanupExit::Returning(storage) => self
+                .input
+                .available_compiler_known_symbols()
+                .result_payloads(self.input.semantic_values(), self.builder.storage(storage).ty())
+                .map(|(_, result)| (storage, result.error_variant())),
+            bray_ir::MirCleanupExit::Failing | bray_ir::MirCleanupExit::Enclosing => return None,
+        };
+
+        let view = self.input.unit().view();
+
+        let Some(bray_bound_tree::BoundExpression::Structured(scoped)) = view.expression(expression) else {
+            panic!("scoped cleanup {expression:?} belongs to a with expression");
+        };
+
+        let [pattern] = scoped.patterns() else {
+            panic!("with expression {expression:?} binds its capability with one pattern");
+        };
+
+        let Some(SemanticSelection::ScopedUse(selected)) = self.input.semantic_selections().expression(expression)
+        else {
+            panic!("scoped cleanup {expression:?} retains its selected lifecycle pair");
+        };
+
+        Some(bray_ir::MirRequiredProof::NoLostExitError {
+            binding: view
+                .pattern(*pattern)
+                .expect("a pattern belongs to its unit")
+                .origin()
+                .source_anchor(),
+            capability: selected.capability_type(),
+            returned,
+        })
     }
 
     fn replace_scoped_result(

@@ -6,7 +6,7 @@ use bray_ir::{
 use bray_symbols::TypeId;
 
 use crate::flow::dataflow::{BackwardAnalysis, BackwardResults, solve_backward};
-use crate::flow::dense::DenseSet;
+use crate::flow::dense::SharedSet;
 use crate::flow::facts::BodyFacts;
 use crate::flow::paths::MovePathId;
 
@@ -17,7 +17,7 @@ use crate::flow::paths::MovePathId;
 struct NeededStorages<'body> {
     facts: &'body BodyFacts,
     /// The storages that stay needed in the whole body.
-    always: DenseSet<MovePathId>,
+    always: SharedSet<MovePathId>,
 }
 
 /// Returns the storages whose values something can still speak of after each block starts. `can_have_requirements` says
@@ -26,9 +26,9 @@ pub(super) fn needed_storages(
     unit: &MirUnit,
     facts: &BodyFacts,
     can_have_requirements: &dyn Fn(TypeId) -> bool,
-) -> BackwardResults<DenseSet<MovePathId>> {
+) -> BackwardResults<SharedSet<MovePathId>> {
     let paths = facts.move_paths();
-    let mut always = DenseSet::empty(paths.len());
+    let mut always = SharedSet::empty(paths.len());
 
     // Promises speak of the inputs, the result and the statics where the body completes. There, a value also has to meet
     // what its type requires, even when nothing used it after its last change.
@@ -60,7 +60,7 @@ impl NeededStorages<'_> {
     /// Applies the effects of one step: a storage that it writes whole isn't needed before it, unless it reads it too.
     fn apply(
         &self,
-        state: &mut DenseSet<MovePathId>,
+        state: &mut SharedSet<MovePathId>,
         effects: impl Fn(&mut dyn FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)),
     ) {
         let paths = self.facts.move_paths();
@@ -85,7 +85,7 @@ impl NeededStorages<'_> {
 }
 
 impl BackwardAnalysis for NeededStorages<'_> {
-    type State = DenseSet<MovePathId>;
+    type State = SharedSet<MovePathId>;
 
     fn unreached(&self) -> Self::State {
         self.always.clone()

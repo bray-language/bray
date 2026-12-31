@@ -72,6 +72,9 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::FirstDirective => FIRST_DIRECTIVE,
         DiagnosticRelatedLocationKind::ConflictingDeclaration => CONFLICTING_DECLARATION,
         DiagnosticRelatedLocationKind::RequirementOrigin => REQUIREMENT_ORIGIN,
+        DiagnosticRelatedLocationKind::ScopedBinding => &[MessageTemplatePart::Text(
+            "the end of this value can return an error",
+        )],
         DiagnosticRelatedLocationKind::FirstValue => FIRST_VALUE,
         DiagnosticRelatedLocationKind::FirstTraitName => &[MessageTemplatePart::Text("first named here")],
         DiagnosticRelatedLocationKind::BorrowOrigin => BORROW_ORIGIN,

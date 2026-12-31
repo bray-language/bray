@@ -59,12 +59,10 @@ func write_lines(pos path: &std.path.Path, count: u32) -> Result<u32, std.io.IoE
         {
             try writer.write_all("first\n".as_bytes());
 
-            if count == 1
+            if count > 1
             {
-                return Ok(1);
+                try writer.write_all("second\n".as_bytes());
             }
-
-            try writer.write_all("second\n".as_bytes());
         };
 
         yield count;
@@ -81,7 +79,6 @@ func leaving_a_scope_writes_and_closes_a_file() -> Result<unit, std.io.IoError>
     std.testing.assert_equal(&(try write_lines(&path, count = 2)), &2);
     std.testing.assert_equal(&try std.fs.read(&path), &std.bytes.Buffer.from("first\nsecond\n".as_bytes()));
 
-    // An early return leaves both scopes too.
     std.testing.assert_equal(&(try write_lines(&path, count = 1)), &1);
 
     std.testing.assert_equal(&try std.fs.read(&path), &std.bytes.Buffer.from("first\n".as_bytes()));

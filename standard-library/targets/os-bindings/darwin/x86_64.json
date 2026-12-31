@@ -26,7 +26,6 @@
           "sys/event.h",
           "sys/socket.h",
           "sys/stat.h",
-          "sys/sysctl.h",
           "sys/wait.h",
           "time.h",
           "unistd.h"

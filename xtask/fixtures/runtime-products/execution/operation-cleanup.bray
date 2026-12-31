@@ -50,6 +50,16 @@ struct Resource
     }
 }
 
+func refuse() -> Result<unit, Incident>
+{
+    return Error(
+        Incident
+        {
+            value = 619
+        }
+    );
+}
+
 struct Source
 {
     value: usize;
@@ -83,10 +93,7 @@ impl SourceConversion = Source(ConvertTo<Target>)
 
         _ = with lease = resource
         {
-            return Target
-            {
-                value = self.value
-            };
+            try refuse();
         };
 
         return Target
@@ -137,7 +144,7 @@ func default_value() -> usize
 
     _ = with lease = resource
     {
-        return 619;
+        try refuse();
     };
 
     return 619;
@@ -155,10 +162,7 @@ struct Constructed
 
         _ = with lease = resource
         {
-            return
-            {
-                value = value
-            };
+            try refuse();
         };
 
         return
@@ -198,7 +202,7 @@ impl ElementAccess = Indexed(ElementIndex<usize>)
 
         _ = with lease = resource
         {
-            return &self.value;
+            try refuse();
         };
 
         return &self.value;
@@ -215,7 +219,7 @@ impl SliceAccess = Indexed(SliceIndex<usize>)
 
         _ = with lease = resource
         {
-            return &self.value;
+            try refuse();
         };
 
         return &self.value;
@@ -342,7 +346,7 @@ trusted func main() -> i32
             let bounded = indexed[default_value()..default_value()];
 
             assert(core.atomic.load<usize, 1>(&SOURCES) == 6, "conversion failed to consume each source once");
-            assert(core.atomic.load<usize, 1>(&INCIDENTS) == 17, "an operation exit error was not reported at once");
+            assert(core.atomic.load<usize, 1>(&INCIDENTS) == 34, "an operation exit error was not reported at once");
             assert(core.atomic.load<usize, 1>(&EXITS) == 17, "an operation skipped its selected exit");
             assert(element == 619 && complete == 619 && lower == 619 && upper == 619 && bounded == 619);
             assert(defaulted.value == 619 && constructed.value == 619, "construction lost its result");
@@ -374,7 +378,7 @@ trusted func main() -> i32
     assert(core.atomic.load<usize, 1>(&SOURCES) == 6, "conversion destroyed a source twice");
     assert(core.atomic.load<usize, 1>(&TARGETS) == 7, "conversion or construction lost a target owner");
 
-    assert(core.atomic.load<usize, 1>(&INCIDENTS) == 17, "operation composition lost an exit error");
+    assert(core.atomic.load<usize, 1>(&INCIDENTS) == 34, "operation composition lost an exit error");
 
     {
         _ = catch
@@ -611,7 +615,7 @@ func assert_cleanup_counts(pos sources: usize, pos targets: usize, pos incidents
     assert(core.atomic.load<usize, 1>(&SOURCES) == sources, "failed conversion lost or repeated source destruction");
     assert(core.atomic.load<usize, 1>(&TARGETS) == targets, "failed conversion lost or repeated target destruction");
     assert(core.atomic.load<usize, 1>(&EXITS) == incidents, "failed conversion ran an unexpected exit");
-    assert(core.atomic.load<usize, 1>(&INCIDENTS) == incidents, "failed conversion lost an exit error");
+    assert(core.atomic.load<usize, 1>(&INCIDENTS) == incidents * 2, "failed conversion lost an exit error");
 }
 
 func verify_generator_iteration()

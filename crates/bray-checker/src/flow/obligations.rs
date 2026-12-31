@@ -553,6 +553,26 @@ impl<'body> Obligations<'body> {
                 MirRequiredProof::NoElseBody | MirRequiredProof::NoResult | MirRequiredProof::NoBreak { .. } => {
                     (ExecutionCondition::boolean(false), SourceElements::Unproven)
                 }
+                MirRequiredProof::NoLostExitError { returned, .. } => {
+                    let fails = returned.and_then(|(storage, error)| {
+                        let ty = self
+                            .premises
+                            .unit
+                            .storage(storage)
+                            .expect("a returned value belongs to its body")
+                            .ty();
+
+                        let returned = MirOperand::Copy(MirPlace::new(storage, [], ty));
+
+                        self.premises
+                            .pattern_test(location, &returned, MirPatternPredicate::ActiveUnionVariant(error))
+                    });
+
+                    (
+                        fails.unwrap_or_else(|| ExecutionCondition::boolean(false)),
+                        SourceElements::Unproven,
+                    )
+                }
                 MirRequiredProof::OneYield { yields, .. } => {
                     (self.premises.yields_once(location, *yields), SourceElements::Unproven)
                 }

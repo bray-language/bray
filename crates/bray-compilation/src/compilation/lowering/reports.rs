@@ -7,8 +7,8 @@ use std::sync::Arc;
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedStorageCleanup};
 use bray_checker::flow::{EndChanges, EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
-use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirProjectionKind, MirUnit};
-use bray_lowering::EndCalls;
+use bray_ir::{MirCleanupReport, MirOperationKind, MirOutgoingOwner, MirProjectionKind, MirUnit};
+use bray_lowering::{EndCalls, QuietEnds};
 use bray_symbols::{
     CallableExecution, CallableInstanceData, CallableSignature, ExecutionProperty, TypeAssociatedLifecycleSlot,
     TypeData, TypeId,
@@ -141,30 +141,70 @@ impl Compilation {
         bray_lowering::prune_cleanup(mir, &report).map_err(super::query::lowering_error)
     }
 
-    /// Removes the admissions of capacity for ends that report nothing, with their discharges and failure routes.
+    /// Returns which of the types that lowering ends need no capacity for cleanup that leaves the body.
+    pub(super) fn quiet_ends(
+        &self,
+        checked: &CheckedStorageCleanup,
+        cancellation: &CancellationToken,
+    ) -> Result<QuietEnds, FactQueryError> {
+        let known = KnownConditions::default();
+        let mut quiet = QuietEnds::default();
+
+        for shape in checked.types() {
+            if shape.cleanup() == AsyncStorageCleanupRequirement::None {
+                continue;
+            }
+
+            let ty = shape.ty();
+
+            if self.own_report(ty, checked, &known, cancellation)? == MirCleanupReport::Nothing {
+                quiet.own.insert(ty);
+            }
+
+            let whole = self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?;
+
+            if whole.report == MirCleanupReport::Nothing {
+                quiet.whole.insert(ty);
+            }
+        }
+
+        Ok(quiet)
+    }
+
+    /// Returns what the end of a value of `ty` may report by itself. What a value contains keeps the capacity that it got
+    /// when it was made. A value that holds its contents in memory of its own ends them in a frame of its own when their
+    /// ends can suspend, so its capacity covers that frame. Only an end that may report can suspend.
+    fn own_report(
+        &self,
+        ty: TypeId,
+        checked: &CheckedStorageCleanup,
+        known: &KnownConditions,
+        cancellation: &CancellationToken,
+    ) -> Result<MirCleanupReport, FactQueryError> {
+        let mut reached = ReachedByEnd::default();
+
+        let mut report = self
+            .own_end_effects(ty, ValueEnding::Whole, &mut reached, known, cancellation)?
+            .report;
+
+        if report == MirCleanupReport::Nothing && self.holds_contents_apart(ty, cancellation)? {
+            for content in reached.contents {
+                let effects = self.end_effects(content, ValueEnding::Whole, checked, known, cancellation)?;
+
+                report = report.max(effects.report);
+            }
+        }
+
+        Ok(report)
+    }
+
+    /// Removes the admissions of capacity for calls that report nothing, with their discharges and failure routes. Lowering
+    /// admits none for the end of a value that reports nothing.
     pub(super) fn remove_empty_admissions(
         &self,
         mir: MirUnit,
-        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
-        let empty = self.empty_admissions(&mir, checked, cancellation)?;
-        let resolved = bray_lowering::remove_empty_operations(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
-
-        Ok(resolved.unwrap_or(mir))
-    }
-
-    /// Returns the admissions of capacity for ends that report nothing, and their discharges. What a value contains keeps
-    /// the capacity that it got when it was made. A value that holds its contents in memory of its own ends them in a
-    /// frame of its own when their ends can suspend, so its capacity covers that frame. Only an end that may report can
-    /// suspend.
-    fn empty_admissions(
-        &self,
-        mir: &MirUnit,
-        checked: &CheckedStorageCleanup,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
-        let known = KnownConditions::default();
         let mut empty = BTreeSet::new();
 
         for (id, operation) in mir.operations_with_ids() {
@@ -174,47 +214,20 @@ impl Compilation {
                 continue;
             };
 
-            let report = match owner {
-                // This is the report of the whole value, so it covers everything that the value contains.
-                MirOutgoingOwner::Contents(ty) => {
-                    self.end_effects(*ty, ValueEnding::Whole, checked, &known, cancellation)?.report
-                }
-                MirOutgoingOwner::Held(value) | MirOutgoingOwner::Unused(value) => {
-                    let ty = mir.operand_type(value).expect("a discharged value has a type");
-
-                    self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report
-                }
-                MirOutgoingOwner::Value(ty) => {
-                    let mut reached = ReachedByEnd::default();
-
-                    let mut report = self
-                        .own_end_effects(*ty, ValueEnding::Whole, &mut reached, &known, cancellation)?
-                        .report;
-
-                    if report == MirCleanupReport::Nothing && self.holds_contents_apart(*ty, cancellation)? {
-                        for content in reached.contents {
-                            let effects =
-                                self.end_effects(content, ValueEnding::Whole, checked, &known, cancellation)?;
-
-                            report = report.max(effects.report);
-                        }
-                    }
-
-                    report
-                }
-                MirOutgoingOwner::Invocation { selection, .. } => {
-                    self.invocation_effects(selection.reference().instance(), cancellation)?.report
-                }
-                // The evaluated callable selects the frame that needs the capacity.
-                MirOutgoingOwner::FrameFactory(_) => continue,
+            let MirOutgoingOwner::Invocation { selection, .. } = owner else {
+                continue;
             };
 
-            if report == MirCleanupReport::Nothing {
+            let effects = self.invocation_effects(selection.reference().instance(), cancellation)?;
+
+            if effects.report == MirCleanupReport::Nothing {
                 empty.insert(id);
             }
         }
 
-        Ok(empty)
+        let resolved = bray_lowering::remove_empty_operations(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
+
+        Ok(resolved.unwrap_or(mir))
     }
 
     /// Whether a value of `ty` keeps its contents in memory that it owns, as a generator, a raw buffer, a slot buffer and

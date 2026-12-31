@@ -2,10 +2,11 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_checker::GenericConstraintScope;
 use bray_symbols::{
     AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
     GenericOwnerId, GenericTypeConstraintsQuery, ImplementationSymbolId, SelfTypeContext, SymbolOrdinal,
-    SymbolQueryRequest, TraitApplicationData, TypeData,
+    SymbolQueryRequest, TraitApplicationData, TraitSymbolId, TypeData,
 };
 
 use crate::compilation::binder::{
@@ -13,6 +14,7 @@ use crate::compilation::binder::{
 };
 use crate::compilation::generic_constraint::{
     enclosing_header_constraints, has_constraints_of, implementation_header_constraints,
+    is_in_constrained_callable_type,
 };
 use crate::compilation::substitution::identity_substitution;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
@@ -31,7 +33,13 @@ pub(in crate::compilation) fn unit_generic_constraints(
 
     // A clause can't rely on its own predicates while they are checked.
     let mut result = generic_constraints_of(binding_context, owner, diagnostics, |owner| {
-        has_constraints_of(binding_context, key, owner)
+        Ok(if is_in_constrained_callable_type(binding_context, key, owner)? {
+            GenericConstraintScope::Unavailable
+        } else if has_constraints_of(binding_context, key, owner)? {
+            GenericConstraintScope::Complete
+        } else {
+            GenericConstraintScope::TypeHeader
+        })
     })?;
 
     let (placed, reported) = placement_constraints(binding_context, key, result.len())?.into_parts();
@@ -62,8 +70,11 @@ pub(in crate::compilation) fn placement_constraints(
     };
 
     // The constraints of the trait's own parameters come before anything that implements it.
-    if key.kind() != BoundUnitKind::Constraint {
-        found.extend(own_trait(binding_context, owner)?);
+    if key.kind() != BoundUnitKind::Constraint
+        && let Some(definition) = enclosing_trait(binding_context, owner)
+        && !is_in_constrained_callable_type(binding_context, key, generic_owner(definition))?
+    {
+        found.push(own_trait(binding_context, definition)?);
     }
 
     Ok(enclosing_header_constraints(binding_context, owner)?.map(|header| {
@@ -79,7 +90,11 @@ pub(in crate::compilation) fn declaration_placement_constraints(
     binding_context: &CompilationBindingContext<'_>,
     declaration: AnySymbolId,
 ) -> Result<DiagnosticResult<Vec<CheckedConstraint>>, FactQueryError> {
-    let mut found = Vec::from_iter(own_trait(binding_context, declaration)?);
+    let mut found = enclosing_trait(binding_context, declaration)
+        .map(|definition| own_trait(binding_context, definition))
+        .transpose()?
+        .into_iter()
+        .collect::<Vec<_>>();
 
     let header = match ImplementationSymbolId::try_from_any(declaration) {
         Some(implementation) => implementation_header_constraints(binding_context, implementation)?,
@@ -105,22 +120,26 @@ fn numbered(constraints: Vec<CheckedConstraintKind>, first: usize) -> Vec<Checke
         .collect()
 }
 
-/// Says that `Self` implements the trait around a declaration, for the trait's own generic parameters.
+fn enclosing_trait(binding_context: &CompilationBindingContext<'_>, owner: AnySymbolId) -> Option<TraitSymbolId> {
+    symbol_ancestry(binding_context.symbols(), owner)
+        .into_iter()
+        .find_map(|symbol| match symbol {
+            AnySymbolId::Trait(definition) => Some(definition),
+            _ => None,
+        })
+}
+
+fn generic_owner(definition: TraitSymbolId) -> GenericOwnerId {
+    GenericOwnerId::try_new(definition.into()).expect("a trait owns generic parameters")
+}
+
+/// Says that `Self` implements a trait, for the trait's own generic parameters.
 fn own_trait(
     binding_context: &CompilationBindingContext<'_>,
-    owner: AnySymbolId,
-) -> Result<Option<CheckedConstraintKind>, FactQueryError> {
-    let symbols = binding_context.symbols();
-
-    let Some(definition) = symbol_ancestry(symbols, owner).into_iter().find_map(|symbol| match symbol {
-        AnySymbolId::Trait(definition) => Some(definition),
-        _ => None,
-    }) else {
-        return Ok(None);
-    };
-
+    definition: TraitSymbolId,
+) -> Result<CheckedConstraintKind, FactQueryError> {
     let values = binding_context.semantic_values();
-    let owner = GenericOwnerId::try_new(definition.into()).expect("a trait owns generic parameters");
+    let owner = generic_owner(definition);
 
     let declaration = binding_context
         .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
@@ -138,7 +157,7 @@ fn own_trait(
 
     let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
 
-    Ok(Some(CheckedConstraintKind::TraitSatisfaction { subject, application }))
+    Ok(CheckedConstraintKind::TraitSatisfaction { subject, application })
 }
 
 /// Returns the constraints of a declaration and of the declarations around it, with the types that they make equal
@@ -148,7 +167,8 @@ pub(in crate::compilation) fn enclosing_generic_constraints(
     owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
-    let mut result = generic_constraints_of(binding_context, owner, diagnostics, |_| Ok(false))?;
+    let mut result =
+        generic_constraints_of(binding_context, owner, diagnostics, |_| Ok(GenericConstraintScope::TypeHeader))?;
 
     let (header, reported) = enclosing_header_constraints(binding_context, owner)?.into_parts();
 
@@ -158,29 +178,37 @@ pub(in crate::compilation) fn enclosing_generic_constraints(
     normalized(binding_context, result, diagnostics)
 }
 
-/// Returns the constraints of a declaration and of the declarations around it, as they state them. Constant predicates
-/// are among them for the declarations that `has_predicates` accepts.
+/// Returns the constraints of a declaration and of the declarations around it, as they state them, as far as `scope`
+/// lets the caller rely on them.
 fn generic_constraints_of(
     binding_context: &CompilationBindingContext<'_>,
     mut owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
-    has_predicates: impl Fn(GenericOwnerId) -> Result<bool, FactQueryError>,
+    scope: impl Fn(GenericOwnerId) -> Result<GenericConstraintScope, FactQueryError>,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
     let mut result = Vec::new();
 
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
-            let constraints = if has_predicates(generic_owner)? {
-                binding_context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))
-            } else {
-                binding_context
-                    .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))
+            let constraints = match scope(generic_owner)? {
+                GenericConstraintScope::Unavailable => None,
+                GenericConstraintScope::TypeHeader => Some(binding_context.resolve_symbol_query(SymbolQueryRequest::<
+                    GenericTypeConstraintsQuery,
+                >::new(
+                    generic_owner
+                ))),
+                GenericConstraintScope::Complete => Some(binding_context.resolve_symbol_query(SymbolQueryRequest::<
+                    GenericConstraintsQuery,
+                >::new(
+                    generic_owner
+                ))),
+            };
+
+            if let Some(constraints) = constraints.transpose().map_err(binding_query_error)? {
+                *diagnostics = diagnostics.merged(constraints.diagnostics());
+
+                result.extend(constraints.value().constraints());
             }
-            .map_err(binding_query_error)?;
-
-            *diagnostics = diagnostics.merged(constraints.diagnostics());
-
-            result.extend(constraints.value().constraints());
         }
 
         let Some(container) = binding_context.symbols().containing_symbol(owner) else {

@@ -53,6 +53,8 @@ define_diagnostic_categories! {
     ConflictingDeclaration,
     /// The source that introduced a dependency or requirement.
     RequirementOrigin,
+    /// The pattern of a `with` expression, whose value ends with the body.
+    ScopedBinding,
     /// The first of several values that need one type.
     FirstValue,
     /// The place that names a trait for the first time.
@@ -110,6 +112,7 @@ impl DiagnosticRelatedLocationKind {
             Self::FirstDirective => "first_directive",
             Self::ConflictingDeclaration => "conflicting_declaration",
             Self::RequirementOrigin => "requirement_origin",
+            Self::ScopedBinding => "scoped_binding",
             Self::FirstValue => "first_value",
             Self::FirstTraitName => "first_trait_name",
             Self::BorrowOrigin => "borrow_origin",

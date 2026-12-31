@@ -31,17 +31,33 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &mut self,
         syntax: &TraitApplicationSyntax,
     ) -> BindingQueryResult<Option<TraitApplicationTemplate>, Upstream> {
-        let definition = self.bind_trait_path(&syntax.path())?;
-
-        let MemberLookupResult::Found(definition) = definition else {
+        let Some(definition) = self.bind_applied_trait(syntax)? else {
             return Ok(None);
         };
 
         let arguments = syntax.generic_argument_lists().next();
 
+        self.bind_trait_arguments(definition, arguments.as_ref()).map(Some)
+    }
+
+    /// Binds which trait an application names, or nothing when the application has the wrong number of arguments. The
+    /// arguments themselves stay unbound.
+    pub(super) fn bind_applied_trait(
+        &mut self,
+        syntax: &TraitApplicationSyntax,
+    ) -> BindingQueryResult<Option<TraitSymbolId>, Upstream> {
         let path = syntax.path();
 
-        self.bind_trait_arguments(definition, path.source(), path.range(), arguments.as_ref())
+        let MemberLookupResult::Found(definition) = self.bind_trait_path(&path)? else {
+            return Ok(None);
+        };
+
+        let arguments = syntax.generic_argument_lists().next();
+        let count = self.trait_parameters(definition)?.len();
+
+        let is_valid = self.validate_generic_argument_count(path.source(), path.range(), arguments.as_ref(), count)?;
+
+        Ok(is_valid.then_some(definition))
     }
 
     /// Binds generic arguments for a trait whose name has already been resolved.
@@ -56,7 +72,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<DiagnosticResult<Option<TraitApplicationTemplate>>, Upstream> {
         self.check_cancellation()?;
 
-        let application = self.bind_trait_arguments(definition, source, reference, arguments)?;
+        let count = self.trait_parameters(definition)?.len();
+
+        let application = self
+            .validate_generic_argument_count(source, reference, arguments, count)?
+            .then(|| self.bind_trait_arguments(definition, arguments))
+            .transpose()?;
 
         Ok(DiagnosticResult::new(application, self.diagnostics))
     }
@@ -64,19 +85,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     fn bind_trait_arguments(
         &mut self,
         definition: TraitSymbolId,
-        source: &SourceSnapshot,
-        reference: TextRange,
         arguments: Option<&GenericArgumentListSyntax>,
-    ) -> BindingQueryResult<Option<TraitApplicationTemplate>, Upstream> {
+    ) -> BindingQueryResult<TraitApplicationTemplate, Upstream> {
         let parameters = self.trait_parameters(definition)?;
-
-        if !self.validate_generic_argument_count(source, reference, arguments, parameters.len())? {
-            return Ok(None);
-        }
-
         let arguments = self.bind_generic_arguments(arguments, &parameters)?;
 
-        Ok(Some(TraitApplicationTemplate::new(definition, parameters, arguments)))
+        Ok(TraitApplicationTemplate::new(definition, parameters, arguments))
     }
 
     /// Produces a canonical trait application when every argument is already resolved.

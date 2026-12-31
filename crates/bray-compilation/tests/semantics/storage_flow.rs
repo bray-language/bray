@@ -687,7 +687,6 @@ fn non_cancelling_calls_keep_panicking_reports_inside_the_catch_owner() {
                 {
                     panic("");
                 }
-                return;
             };
         }
         func caller()

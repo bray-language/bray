@@ -22,7 +22,7 @@ impl IdHashable = Id(std.hash.Hashable<Sink>)
     func contribute(pos sink: &mut Sink) -> unit
     {
         self.identity.number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.identity.started(std.hash.Hashable<Sink>).contribute(sink);
+        self.identity.child(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -99,7 +99,7 @@ struct Environment
     internal func get_stored(pos key: &std.path.NativeText) -> (&std.path.NativeText)?
         borrows(self)
     {
-        return internal environment_value(self.values, key = internal std.path.native_bytes(key));
+        return internal stored_environment_value(self.values, key = internal std.path.native_bytes(key));
     }
 
     internal func get_stored_or(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText
@@ -121,7 +121,7 @@ struct Environment
     }
 }
 
-internal func environment_value(pos entries: &[EnvironmentEntry], key: &[u8]) -> (&std.path.NativeText)?
+internal func stored_environment_value(pos entries: &[EnvironmentEntry], key: &[u8]) -> (&std.path.NativeText)?
     borrows(entries)
 {
     for entry in entries.*
@@ -137,9 +137,10 @@ internal func environment_value(pos entries: &[EnvironmentEntry], key: &[u8]) ->
     return none;
 }
 
-/// Reads one current native environment value without initializing the cached process-context snapshot.
-/// Returns an I/O error when the target cannot retrieve the current environment.
-func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeText?, std.io.IoError>
+/// Returns the value that the environment variable `key` has right now, or `none` when there is none.
+///
+/// `environment` returns the variables that the process had at its start.
+func environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeText?, std.io.IoError>
 {
     let expected: &[u8] = internal std.path.native_bytes(key);
 
@@ -177,7 +178,11 @@ func current_id() -> Id
 {
     return
     {
-        identity = internal identity_context(),
+        identity =
+        {
+            number = internal std.platform.process_number(),
+            child = 0,
+        },
     };
 }
 

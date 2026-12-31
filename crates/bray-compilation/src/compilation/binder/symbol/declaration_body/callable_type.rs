@@ -491,7 +491,6 @@ pub(super) fn bind_callable_clause_unit(
         .map(|(parameter, syntax)| {
             (
                 SymbolName::try_new(parameter.name().as_str()).expect("checked callable parameter has a nonempty name"),
-                parameter.ty(),
                 SyntaxAnchor::from_node(&syntax),
             )
         })
@@ -534,7 +533,7 @@ pub(super) fn bind_callable_clause_unit(
         clause.guards.into_iter().chain(clause.conditions).collect()
     };
 
-    let bound = bind_callable_type_clause(context, unit, key, &inputs, Some(header.value().result()), expressions)?;
+    let bound = bind_callable_type_clause(context, unit, key, inputs, expressions)?;
 
     Ok(with_errors(bound, &errors))
 }

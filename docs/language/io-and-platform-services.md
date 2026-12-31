@@ -334,14 +334,14 @@ impl ChildOutput
 impl ChildCommand
 {
     construct(pos executable: std.path.Path) -> Self;
-    mut func argument(pos value: std.path.NativeText);
-    mut func environment_policy(policy: EnvironmentPolicy);
+    mut func add_argument(pos value: std.path.NativeText);
+    mut func set_environment_policy(policy: EnvironmentPolicy);
     mut func set_environment(pos key: std.path.NativeText, pos value: std.path.NativeText);
     mut func remove_environment(pos key: &std.path.NativeText) -> unit;
-    mut func working_directory(pos path: std.path.Path) -> unit;
-    mut func standard_input(policy: ChildStreamPolicy) -> unit;
-    mut func standard_output(policy: ChildStreamPolicy) -> unit;
-    mut func standard_error(policy: ChildStreamPolicy) -> unit;
+    mut func set_working_directory(pos path: std.path.Path) -> unit;
+    mut func set_standard_input(policy: ChildStreamPolicy) -> unit;
+    mut func set_standard_output(policy: ChildStreamPolicy) -> unit;
+    mut func set_standard_error(policy: ChildStreamPolicy) -> unit;
 
     consume func spawn() -> Result<ChildProcess, ChildError>;
 }

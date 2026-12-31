@@ -722,6 +722,8 @@ define_diagnostic_categories! {
     CheckingConstantWritesOutside,
     /// Normal ownership end retains a possibly fallible finalization obligation.
     CheckingUnresolvedFinalization,
+    /// A successful exit from the body of a `with` expression loses the error that its `exit` can return.
+    CheckingScopedExitErrorLost,
     /// Remaining implicit finalization requires asynchronous execution.
     CheckingAsyncFinalizationOutsideAsyncCallable,
     /// A callable reaches its end without supplying its required result.
@@ -1292,6 +1294,7 @@ impl DiagnosticKind {
             Self::CheckingWriteSetExceeded => 7153,
             Self::CheckingConstantWritesOutside => 7154,
             Self::CheckingUnresolvedFinalization => 7125,
+            Self::CheckingScopedExitErrorLost => 7325,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCallableResultRequired => 7121,
             Self::CheckingElseBodyRequired => 7163,
@@ -1760,6 +1763,7 @@ impl DiagnosticKind {
             Self::CheckingWriteSetExceeded => "checking_write_set_exceeded",
             Self::CheckingConstantWritesOutside => "checking_constant_writes_outside",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
+            Self::CheckingScopedExitErrorLost => "checking_scoped_exit_error_lost",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCallableResultRequired => "checking_callable_result_required",
             Self::CheckingElseBodyRequired => "checking_else_body_required",

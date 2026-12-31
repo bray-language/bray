@@ -1,16 +1,17 @@
 @target(target.scalar.R128)
 trusted module std.format;
 
+using std.memory;
 using std.numeric;
 
 internal func real128_bits(pos value: &r128) -> u128
 {
-    return same_bits<u128, r128>(value.*);
+    return std.memory.same_bits<u128, r128>(value.*);
 }
 
 internal func real128_from_bits(pos bits: u128) -> r128
 {
-    return same_bits<r128, u128>(bits);
+    return std.memory.same_bits<r128, u128>(bits);
 }
 
 internal func read_real128(pos bytes: &[u8]) -> Result<r128, std.numeric.ParseError>

@@ -46,8 +46,8 @@ impl HeaderTypes {
 pub(super) enum HeaderMatch {
     Applies(GenericSubstitutionId),
     Differs,
-    /// Only parts differ that have no value yet: a constant such as `3 + 1`, or a type member of the header such as
-    /// `T(Source).Item`. The other parts give these arguments.
+    /// Only parts differ that have no value yet: a constant such as `3 + 1`, a type member of the header such as
+    /// `T(Source).Item`, or the contract of a callable type. The other parts give these arguments.
     NeedsValues(HeaderArguments),
 }
 
@@ -278,6 +278,7 @@ impl<'values> HeaderMatcher<'values> {
             || pattern.execution() != actual.execution()
             || pattern.trust() != actual.trust()
             || pattern.abi() != actual.abi()
+            || pattern.is_variadic() != actual.is_variadic()
             || pattern.parameters().len() != actual.parameters().len()
         {
             return Ok(false);
@@ -293,7 +294,16 @@ impl<'values> HeaderMatcher<'values> {
             }
         }
 
-        self.match_type(pattern.result(), actual.result())
+        if !self.match_type(pattern.result(), actual.result())? {
+            return Ok(false);
+        }
+
+        // The contract is a part of the type. It can name parameters of the implementation and constants.
+        let differs = pattern.phase_behaviors() != actual.phase_behaviors();
+
+        self.needs_values |= differs && !self.has_values;
+
+        Ok(!differs || !self.has_values)
     }
 
     fn match_types(&mut self, pattern: &[TypeId], actual: &[TypeId]) -> Result<bool, SemanticValueStoreError> {

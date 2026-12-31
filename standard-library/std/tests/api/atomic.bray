@@ -69,7 +69,12 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
 
     std.testing.assert_equal(&counter.load(order = std.atomic.LoadOrder.Relaxed), &previous);
     std.testing.assert_equal(&counter.fetch_add(3, order = std.atomic.ReadModifyWriteOrder.Relaxed), &previous);
-    std.testing.assert_equal(&counter.fetch_sub(1, order = std.atomic.ReadModifyWriteOrder.Acquire), &(previous + 3));
+
+    std.testing.assert_equal(
+        &counter.fetch_subtract(1, order = std.atomic.ReadModifyWriteOrder.Acquire),
+        &(previous + 3)
+    );
+
     std.testing.assert_equal(&counter.fetch_and(15, order = std.atomic.ReadModifyWriteOrder.Release), &(previous + 2));
 
     std.testing.assert_equal(
@@ -144,7 +149,7 @@ func concurrency_model_atomic_operations_preserve_observed_values()
     std.testing.assert_equal(&value.load(order = std.atomic.LoadOrder.Acquire), &10);
 
     std.testing.assert_equal(&value.fetch_add(5, order = std.atomic.ReadModifyWriteOrder.Relaxed), &10);
-    std.testing.assert_equal(&value.fetch_sub(3, order = std.atomic.ReadModifyWriteOrder.Acquire), &15);
+    std.testing.assert_equal(&value.fetch_subtract(3, order = std.atomic.ReadModifyWriteOrder.Acquire), &15);
     std.testing.assert_equal(&value.fetch_and(14, order = std.atomic.ReadModifyWriteOrder.Release), &12);
     std.testing.assert_equal(&value.fetch_or(16, order = std.atomic.ReadModifyWriteOrder.AcquireRelease), &12);
     std.testing.assert_equal(&value.fetch_xor(3, order = std.atomic.ReadModifyWriteOrder.SequentiallyConsistent), &28);

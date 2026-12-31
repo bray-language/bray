@@ -1349,7 +1349,7 @@ fn a_borrow_that_a_loop_stores_is_rejected_where_no_operation_seems_to_store_it(
             }
         }
         "#,
-        DiagnosticKind::CheckingStoredLentBorrow,
+        DiagnosticKind::CheckingCircularBorrow,
         None,
     );
 }

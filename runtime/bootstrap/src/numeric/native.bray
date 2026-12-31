@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.numeric;
 using internal bray.runtime.bootstrap.numeric.format;
 using internal bray.runtime.bootstrap.numeric.complex;
 using internal bray.runtime.bootstrap.numeric.power;
+using internal bray.runtime.bootstrap.numeric.quick_complex;
 using internal bray.runtime.bootstrap.numeric.quick_power;
 
 internal func real_record(pos bits: u128) -> RealBits
@@ -72,6 +73,27 @@ trusted internal func complex_multiply(
 {
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
+
+    let quick: [u128; 2]? = match width
+    {
+        case 32
+        {
+            yield bray.runtime.bootstrap.numeric.quick_complex.quick_multiply<32>(complex_bits(a), complex_bits(b));
+        }
+        case 64
+        {
+            yield bray.runtime.bootstrap.numeric.quick_complex.quick_multiply<64>(complex_bits(a), complex_bits(b));
+        }
+        case _ { yield none; }
+    };
+
+    if let ?bits = quick
+    {
+        trusted write_complex(output, complex_record(bits));
+
+        return;
+    }
+
     let format = bray.runtime.bootstrap.numeric.format.format(width);
     let result = bray.runtime.bootstrap.numeric.complex.multiply(&format, complex_bits(a), complex_bits(b));
 
@@ -89,6 +111,27 @@ trusted internal func complex_divide(
 {
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
+
+    let quick: [u128; 2]? = match width
+    {
+        case 32
+        {
+            yield bray.runtime.bootstrap.numeric.quick_complex.quick_divide<32>(complex_bits(a), complex_bits(b));
+        }
+        case 64
+        {
+            yield bray.runtime.bootstrap.numeric.quick_complex.quick_divide<64>(complex_bits(a), complex_bits(b));
+        }
+        case _ { yield none; }
+    };
+
+    if let ?bits = quick
+    {
+        trusted write_complex(output, complex_record(bits));
+
+        return;
+    }
+
     let format = bray.runtime.bootstrap.numeric.format.format(width);
     let result = bray.runtime.bootstrap.numeric.complex.divide(&format, complex_bits(a), complex_bits(b));
 
@@ -106,6 +149,33 @@ trusted internal func complex_power(
 {
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
+
+    let quick: [u128; 2]? = match width
+    {
+        case 32
+        {
+            yield bray.runtime.bootstrap.numeric.quick_complex.quick_complex_power<32>(
+                complex_bits(a),
+                exponent = complex_bits(b)
+            );
+        }
+        case 64
+        {
+            yield bray.runtime.bootstrap.numeric.quick_complex.quick_complex_power<64>(
+                complex_bits(a),
+                exponent = complex_bits(b)
+            );
+        }
+        case _ { yield none; }
+    };
+
+    if let ?bits = quick
+    {
+        trusted write_complex(output, complex_record(bits));
+
+        return;
+    }
+
     let format = bray.runtime.bootstrap.numeric.format.format(width);
 
     let result = bray.runtime.bootstrap.numeric.power.complex_power(

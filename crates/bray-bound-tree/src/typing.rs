@@ -82,7 +82,9 @@ impl ExpressionTypeEntry {
 pub struct CheckedExpressionTypes {
     unit: BoundUnitId,
     kind: BoundUnitKind,
-    /// The results by the position of their expression.
+    /// The position of the first expression with a type. A check of a part of a unit covers only a few neighbors.
+    first: usize,
+    /// The results by the position of their expression after the first one.
     results: Arc<[Option<ExpressionTypeResult>]>,
     box_views: Arc<[(BoundExpressionId, TypeId)]>,
     flexible_callables: Arc<[BoundExpressionId]>,
@@ -94,23 +96,24 @@ impl CheckedExpressionTypes {
     ///
     /// Panics when an expression belongs to another unit.
     pub fn new(unit: BoundUnitId, kind: BoundUnitKind, entries: impl IntoIterator<Item = ExpressionTypeEntry>) -> Self {
-        let mut results = Vec::new();
+        let entries = entries.into_iter().collect::<Vec<_>>();
+        let positions = || entries.iter().map(|entry| index(entry.expression()));
 
-        for entry in entries {
+        let first = positions().min().unwrap_or(0);
+        let end = positions().max().map_or(0, |last| last + 1);
+
+        let mut results = vec![None; end - first];
+
+        for entry in &entries {
             assert_eq!(entry.expression().unit(), unit, "an expression type belongs to its unit");
 
-            let index = index(entry.expression());
-
-            if results.len() <= index {
-                results.resize(index + 1, None);
-            }
-
-            results[index] = Some(entry.result());
+            results[index(entry.expression()) - first] = Some(entry.result());
         }
 
         Self {
             unit,
             kind,
+            first,
             results: results.into(),
             box_views: shared_slice([]),
             flexible_callables: shared_slice([]),
@@ -160,7 +163,9 @@ impl CheckedExpressionTypes {
 
     /// Returns entries in canonical bound-expression ID order.
     pub fn entries(&self) -> impl Iterator<Item = ExpressionTypeEntry> + '_ {
-        (0..).zip(&*self.results).filter_map(|(slot, result)| {
+        let first = u32::try_from(self.first).expect("the position of an expression fits its slot");
+
+        (first..).zip(&*self.results).filter_map(|(slot, result)| {
             let expression = BoundExpressionId::from_slot(self.unit, slot);
 
             result.map(|result| ExpressionTypeEntry::new(expression, result))
@@ -173,7 +178,9 @@ impl CheckedExpressionTypes {
             return None;
         }
 
-        self.results.get(index(expression)).copied().flatten()
+        let position = index(expression).checked_sub(self.first)?;
+
+        self.results.get(position).copied().flatten()
     }
 
     /// Returns the expressions whose box becomes a box of a trait view in its place, each with the type of that view.
