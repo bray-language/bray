@@ -1,5 +1,7 @@
 use bray_syntax::{ExpressionSyntax, SyntaxKind};
 
+use super::grammar::EXPRESSION_START_KINDS;
+use super::postfix::postfix_operation_start;
 use crate::parser::state::Parser;
 
 const PREFIX_RIGHT_BINDING_POWER: u8 = 20;
@@ -154,6 +156,14 @@ impl Parser {
 
 pub(in crate::parser) fn at_infix_operator(kind: SyntaxKind) -> bool {
     infix_operator(kind).is_some()
+}
+
+/// Whether a token after a complete expression can only continue it. A `.` can also start the name of a variant, but
+/// such a name does nothing as a statement.
+pub(in crate::parser) fn only_continues_expression(kind: SyntaxKind) -> bool {
+    let continues = postfix_operation_start(kind).is_some() || at_infix_operator(kind) || at_assignment_operator(kind);
+
+    continues && (kind == SyntaxKind::DotToken || !EXPRESSION_START_KINDS.contains(&kind))
 }
 
 fn at_assignment_operator(kind: SyntaxKind) -> bool {

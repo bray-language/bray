@@ -2660,6 +2660,10 @@ const NOTE_NAME_OVERLOADED_FUNCTION: &[MessageTemplatePart] = &[MessageTemplateP
 const NOTE_COPY_PACKED_VALUE_BEFORE_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Copy the value to a local variable and borrow that variable. To change the original, assign the variable back afterwards.",
 )];
+const NOTE_PARENTHESIZE_LEADING_BLOCK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A statement that starts with a block, an `if`, a `match`, a loop or a `with` ends at the closing brace. Put it in parentheses to use its value in a longer expression, as in `(match value { ... }).field`.",
+)];
+
 const NOTE_ADD_ELSE_BODY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Add an else body, or establish that nothing needs it. For an `if`, a requirement or a constraint in a `with(...)` clause can establish that its condition holds.",
 )];
@@ -3966,6 +3970,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::CallFinishingMethod => MessageTemplate::new(NOTE_CALL_FINISHING_METHOD),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
+        DiagnosticNoteKind::ParenthesizeLeadingBlock => MessageTemplate::new(NOTE_PARENTHESIZE_LEADING_BLOCK),
         DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
