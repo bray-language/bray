@@ -229,7 +229,8 @@ trusted internal func entry(
             return (bray.runtime.bootstrap.activation.callback.RESOLVE, 3);
         }
 
-        if header.kind < 1 || header.kind > 4
+        // A body that completed enters its cleanup only when its result is abandoned.
+        if header.kind < 2 || header.kind > 4
         {
             trusted core.target.abort();
         }

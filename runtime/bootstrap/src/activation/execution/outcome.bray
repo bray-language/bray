@@ -21,7 +21,7 @@ internal func suspended(pos kind: u32) -> bool
 }
 
 internal func cleanup_exit(pos kind: u32) -> usize
-    requires(kind >= 1 && kind <= 4)
+    requires(kind >= 2 && kind <= 4)
     ensures(result < 4)
     executes(pure, total)
 {
@@ -192,21 +192,9 @@ trusted internal func accept_progress(
         trusted core.target.abort();
     }
 
-    let completed = header.outcome.kind == 1 && header.disposition == 0;
-
     if progress.kind == 3 && header.outcome.kind != 4
     {
         trusted merge_panic(header, progress);
-
-        if completed
-        {
-            // The failed resolver left the completed value owned by this frame.
-            header.disposition = 1;
-
-            header.phase = bray.runtime.bootstrap.activation.CLEANUP;
-
-            return;
-        }
     }
     else
     {

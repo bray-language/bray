@@ -1,0 +1,12 @@
+{
+    "exit": 1,
+    "stderr": [
+        "body...",
+        "second task...",
+        "first task...",
+        "second finalizer...",
+        "first finalizer...",
+        "second destructor...",
+        "first destructor..."
+    ]
+}
