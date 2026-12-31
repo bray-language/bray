@@ -1,7 +1,9 @@
 module bray.standard_library_tests.net_address;
 
 using std.collection;
+using std.format;
 using std.net;
+using std.random;
 using std.testing;
 
 func ipv4(pos text: string) -> std.net.Ipv4Address
@@ -121,7 +123,96 @@ func wrong_ipv6_texts_report_where_they_are_wrong()
     assert_no_ipv6("::1.2.3.4:5", offset = 9);
     assert_no_ipv6("1.2.3.4::", offset = 7);
     assert_no_ipv6("1:2:3:4:5:6:7:1.2.3.4", offset = 15);
+    assert_no_ipv6("1:2:3:4:5:6:7::8", offset = 15);
+    assert_no_ipv6("1:2:3:4:5:6:7::8:9", offset = 15);
+    assert_no_ipv6("1:2:3:4:5:6:7::1.2.3.4", offset = 15);
+    assert_no_ipv6("1:2:3:4:5:6::1.2.3.4", offset = 14);
     assert_no_ipv6("fe80::1%3", offset = 7);
+}
+
+/// Builds texts from random parts, so it is known which of them are addresses and what these mean.
+@test
+func random_ipv6_texts_are_read_as_they_were_built()
+{
+    let mut random = std.random.Generator(seed = [7; 32]);
+
+    for _ in 0..20000
+    {
+        let mut text: string = "";
+        let mut groups = std.collection.List<u16>();
+        let mut gap: usize? = none;
+        let mut is_valid = true;
+        let mut has_ended = false;
+        let parts: usize = random.next_below<usize>(10);
+
+        for index in 0..parts + 1
+        {
+            let is_last = index == parts;
+
+            if random.next_below<u32>(8) == 0
+            {
+                is_valid = is_valid && !has_ended && gap matches none;
+                gap = groups.length();
+                text = f"{text}::".to_string();
+            }
+            else if index > 0 && !is_last
+            {
+                is_valid = is_valid && !has_ended;
+                text = f"{text}:".to_string();
+            }
+
+            if is_last
+            {
+                break;
+            }
+
+            if random.next_below<u32>(16) == 0
+            {
+                groups.append([0x102, 0x304]);
+                has_ended = true;
+                text = f"{text}1.2.3.4".to_string();
+            }
+            else
+            {
+                let group: u16 = random.next_below<u16>(u16.MAX) >> random.next_below<u16>(16);
+
+                groups.push(group);
+                text = f"{text}{group: radix = std.format.Radix.HexadecimalLowercase}".to_string();
+            }
+        }
+
+        let parsed = std.net.Ipv6Address.parse(&text);
+
+        match gap
+        {
+            case ?position
+            {
+                is_valid = is_valid && groups.length() < 8;
+
+                while groups.length() < 8
+                {
+                    groups.insert(position, 0);
+                }
+            }
+            case none { is_valid = is_valid && groups.length() == 8; }
+        }
+
+        let was_read = parsed matches Ok(_);
+
+        std.testing.assert_equal(&f"{text} {was_read}".to_string(), &f"{text} {is_valid}".to_string());
+
+        if let Ok(built) = parsed
+        {
+            let content: bytes<16> = built.to_bytes();
+
+            for index in 0..groups.length()
+            {
+                let group: u16 = content[index * 2] as u16 << 8 | content[index * 2 + 1] as u16;
+
+                std.testing.assert_equal(&group, &groups[index]);
+            }
+        }
+    }
 }
 
 @test

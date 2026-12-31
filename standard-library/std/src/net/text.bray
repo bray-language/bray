@@ -339,12 +339,12 @@ internal struct AddressReader
 
         loop
         {
-            if can_end && self.digit(self.position, base = 16) matches none
+            // `::` stands for at least one group, so it can come last after seven of them.
+            if can_end && (count == IPV6_GROUPS - 1 || self.digit(self.position, base = 16) matches none)
             {
                 break;
             }
 
-            // `::` stands for at least one group.
             let limit: usize = if has_gap
             {
                 yield IPV6_GROUPS - 1;
