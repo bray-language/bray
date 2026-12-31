@@ -1,9 +1,0 @@
-internal module std.sync.tickets;
-
-const MASK: u32 = u16.MAX as u32;
-
-const SHIFT: u32 = 16;
-
-const CAPACITY: u32 = MASK + 1;
-
-const SERVING_MASK: u32 = MASK << SHIFT;

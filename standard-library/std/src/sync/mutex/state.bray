@@ -2,7 +2,6 @@ trusted module std.sync.mutex;
 
 using core.atomic;
 using std.sync;
-using internal std.sync.tickets;
 
 /// A field of this type carries the predicates below, which are about the value around it.
 struct Marker {}
@@ -22,18 +21,5 @@ const func marker<T>(pos guard: &(std.sync.MutexGuard<T>?)) -> &Marker
     {
         case ?held { return &held.acquisition; }
         case none { panic("missing mutex acquisition"); }
-    }
-}
-
-trusted internal func release(pos tickets: &core.atomic.Atomic<u32>)
-    executes(total)
-    writes(tickets)
-{
-    let previous: u32 = core.atomic.fetch_add<u32, 3>(tickets, std.sync.tickets.CAPACITY);
-
-    // A thread only waits while another ticket than its own is taken, so without one nobody has to wake up.
-    if (previous >> std.sync.tickets.SHIFT) + 1 & std.sync.tickets.MASK != previous & std.sync.tickets.MASK
-    {
-        core.atomic.notify_all<u32>(tickets);
     }
 }
