@@ -1,0 +1,12 @@
+catalog recognized_standard_library revision 1;
+
+scope StandardIteration at std.iteration {
+    declaration StandardAdvanceEach {
+        identity name advance_each;
+
+        surface {
+            internal func advance_each<I>(pos cursor: &mut I, pos count: usize) -> usize
+                with(I: Iterator, disposable<I(Iterator).Element>());
+        }
+    }
+}

@@ -217,6 +217,22 @@ fn distances(numbers: &BTreeSet<InputNumber>) -> Vec<InputSize> {
     distances
 }
 
+impl InputSize {
+    /// Whether nothing but the input at a position and constants decides the size.
+    pub(in crate::flow) fn is_of_input(&self, input: u32) -> bool {
+        let is_of_input = |number: &InputNumber| match &number.value {
+            NumberValue::Part(part) | NumberValue::Length(part, _) => part.input == input,
+            NumberValue::Constant(_) => true,
+        };
+
+        match self {
+            Self::Amount(number) => is_of_input(number),
+            Self::Distance { from, to } => is_of_input(from) && is_of_input(to),
+            Self::Contents(position) => *position == input,
+        }
+    }
+}
+
 impl InputNumber {
     const fn is_unsigned(&self) -> bool {
         matches!(

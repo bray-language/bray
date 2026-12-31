@@ -35,6 +35,7 @@ pub(super) use calls::CalleeBodies;
 pub(super) use changes::changes_memory;
 pub(super) use cleanup::CleanupCalls;
 pub use cleanup::cleanups_promise;
+pub use cursors::{CursorMeasures, CursorReturn, EndlessReturn, endless_return};
 pub(super) use established::Established;
 pub(super) use find::{BodyPremises, Decisions, KnownFacts};
 pub(super) use inputs::BodyInput;

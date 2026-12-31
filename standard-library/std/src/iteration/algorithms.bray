@@ -23,11 +23,9 @@ trait IteratorOperations
         with(Self: Iterator, Self(Iterator).Element == Element, disposable<Self(Iterator).Element>())
         borrows(&mut self)
     {
-        for _ in 0..index
+        if self(Iterator).advance(count = index) < index
         {
-            let skipped: Element? = self(Iterator).next();
-
-            _ = skipped?;
+            return none;
         }
 
         let item: Element? = self(Iterator).next();

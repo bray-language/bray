@@ -111,7 +111,9 @@ impl Compilation {
         let substitution = self.own_choices_of(callable, cancellation)?;
         let substitution = self.realize_codegen_substitution(substitution)?;
         let callable = CallableInstanceData::new(callable.definition(), substitution);
-        let callable = self.called_function(callable, cancellation)?;
+
+        let (callable, contextual_self_witness) =
+            self.called_function(callable, contextual_self_witness, cancellation)?;
 
         let template = match default_provider {
             Some(provider) => self.runtime_default_template(

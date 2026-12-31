@@ -315,6 +315,8 @@ impl Limit<I, E>(Iterator)
 }
 ```
 
+`Iterator.advance(count)` passes elements without returning them. By default it calls `next` for each one. Implement it for a cursor that can find a later element without the ones before it, and use it instead of a loop that throws elements away. A result below `count` means that the cursor has reached its end.
+
 A [refinement](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md#trait-refinements) restates members of one trait with stronger contracts. Nothing implements it. A type meets it when its implementation's own member declarations promise at least as much, so state the strong contract on the member itself: `-> Ordering` for a total `compare`, and `borrows(self)` on a `next` whose elements depend only on what the cursor holds. Ask for a refinement in `with(...)`, and pass it on from parts with a `when(...)` guard. A struct or union that compares its parts in their order needs no implementation: write `@parts(Equatable, TotalOrder)` above it, or `Comparable` when a part has no total order. Use the built-in `TotalOrder<T>` for sorting and ordered keys, `IndependentIterator` to keep elements while a cursor advances, and `CountedIterator` when a cursor must always know how many elements are left.
 
 ## Implementations and member selection

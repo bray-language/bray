@@ -2697,10 +2697,10 @@ const NOTE_END_VALUE_BEFORE_AWAIT: &[MessageTemplatePart] = &[MessageTemplatePar
     "End the value before the `await`, or state `requires(same_thread_execution())` on this body so that it stays on one thread.",
 )];
 const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Before `next` returns an element, bring the cursor closer to its end. Make an unsigned field smaller, make a slice \
-     shorter, add to an index that is below a limit, or take an element from a field whose type implements \
-     `FiniteIterator`. When the fields don't show how many elements are left, implement `remaining` as a `const` \
-     function that returns that number.",
+    "Before `next` or `advance` gives an element, bring the cursor closer to its end. Make an unsigned field smaller, \
+     make a slice shorter, add to an index that is below a limit, or take an element from a field whose type implements \
+     `FiniteIterator`. A return without an element must not move the cursor away from its end. When the fields don't \
+     show how many elements are left, implement `remaining` as a `const` function that returns that number.",
 )];
 const NOTE_KEEP_REMAINING_EXACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "When `remaining` returns a number, it must be exact. At zero, `next` must return `none`. Above zero, `next` must \
@@ -3105,7 +3105,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             "this body keeps a borrow of a thread-local static across an `await`, but it can continue on another thread",
         )]),
         DiagnosticKind::CheckingUnendingFiniteIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this cursor implements `FiniteIterator`, but its `next` can return elements forever",
+            "this cursor implements `FiniteIterator`, but it can give elements forever",
         )]),
         DiagnosticKind::CheckingInexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`next` of this cursor doesn't follow the number of elements that `remaining` returns",

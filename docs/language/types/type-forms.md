@@ -829,7 +829,10 @@ equals `length()` of the source. The cursors that produce `&T` and `T` meet
 [`IndependentIterator`](implementations.md#iteration-traits). The cursor types have no name of their own, and
 `S(Iterable).Cursor` names the one of a subject `S`.
 
-`iterate` executes `pure` and `total`, and `next` executes `confined` and `total`.
+The cursors that produce `&T` and `&mut T` implement `advance` in constant time. The one that produces `T` keeps the
+default, because each passed element ends.
+
+`iterate` executes `pure` and `total`, and `next` and the constant-time `advance` execute `confined` and `total`.
 
 ```bray
 let mut counts = [1, 2, 3];
