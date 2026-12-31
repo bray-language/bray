@@ -129,8 +129,15 @@ impl Compilation {
         }
 
         if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-            diagnostics.add(match self.unimported_member_diagnostic(site, subjects, name)? {
-                Some(unimported) => unimported,
+            let innermost = *subjects.last().expect("an access has a subject");
+
+            let missing = match self.unimported_member_diagnostic(site, subjects, name)? {
+                Some(unimported) => Some(unimported),
+                None => self.unfulfilled_member_diagnostic(site, innermost, name)?,
+            };
+
+            diagnostics.add(match missing {
+                Some(missing) => missing,
                 None => super::super::query::member_selection_diagnostic(
                     site.unit,
                     site.expression,

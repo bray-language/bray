@@ -177,7 +177,7 @@ fn numeric_policies_reject_types_that_they_have_no_result_for() {
         let expected = match (policy, source_type) {
             ("wrap_to", "u8") => DiagnosticKind::CheckingTypeConditionNotSatisfied,
             // Only integers have the method.
-            ("wrap_to", _) => DiagnosticKind::BindingUnresolvedName,
+            ("wrap_to", _) => DiagnosticKind::CheckingMissingViewImplementation,
             _ => DiagnosticKind::CheckingNoApplicableCandidate,
         };
 

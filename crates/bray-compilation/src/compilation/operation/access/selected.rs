@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, MemberArm, MemberTarget, SelectedImplementationWitness,
     SelectedOperation,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableSignatureQuery, ExactSymbolId, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, ReceiverMode,
-    SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, ExactSymbolId, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
+    MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, SymbolName, TraitApplicationId,
+    TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -29,16 +29,8 @@ use super::super::signature::{
 };
 
 use super::super::model::OperationSite;
+use super::arms::{ParticipatingMember, keep_matching_arms, would_read_the_borrow};
 use super::member::{member_is_type_qualifier_use, payload_fields};
-
-/// The type that an implementation is selected for, its trait and member, and the selection.
-type ParticipatingMember = (
-    TypeId,
-    TraitApplicationId,
-    TraitCallableMemberSymbolId,
-    ImplementationRequirementKey,
-    ImplementationInstanceId,
-);
 
 /// The callable member that a trait declares under a name, with the headers of the implementations of the trait.
 type TraitMember = (TraitCallableMemberSymbolId, Arc<DiagnosticResult<ImplementationHeaderIndex>>);
@@ -46,7 +38,7 @@ type TraitMember = (TraitCallableMemberSymbolId, Arc<DiagnosticResult<Implementa
 impl Compilation {
     /// Returns the callable member with a name of each trait that a participating implementation implements, with the
     /// headers of its implementations.
-    fn participating_trait_members(
+    pub(in crate::compilation::operation) fn participating_trait_members(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         name: &SymbolName,
@@ -113,6 +105,10 @@ impl Compilation {
                 else {
                     continue;
                 };
+
+                if would_read_the_borrow(binding_context, header.subject(), subject_type, member)? {
+                    continue;
+                }
 
                 let application = values
                     .substitute_trait_application(header.trait_application(), substitution)
@@ -700,62 +696,6 @@ impl Compilation {
             diagnostics,
         )
     }
-}
-
-/// Keeps the members that receiver matching accepts, and each implementation once.
-fn keep_matching_arms(
-    context: &CompilationBindingContext<'_>,
-    candidates: &mut Vec<ParticipatingMember>,
-    receiver: TypeId,
-) -> Result<(), FactQueryError> {
-    let values = context.semantic_values();
-    let mut fitting = Vec::with_capacity(candidates.len());
-
-    // A borrow lends the value it reaches. Where another implementation fits, one that needs more authority over that
-    // value doesn't participate. If none fits, all stay, so that the call can say what is wrong.
-    for candidate in candidates.iter() {
-        let signature = context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(candidate.2.into()))
-            .map_err(binding_query_error)?;
-
-        let mode = signature.value().receiver().map(|receiver| receiver.mode());
-
-        let accepts = match values.implicit_projection(receiver, candidate.0).flatten() {
-            Some(borrow) => match mode {
-                None | Some(ReceiverMode::Shared) => true,
-                Some(ReceiverMode::Mutable) => borrow == BorrowKind::Mutable,
-                Some(ReceiverMode::Consuming | ReceiverMode::ConsumingMutable) => false,
-            },
-            None => true,
-        };
-
-        if accepts {
-            fitting.push(*candidate);
-        }
-    }
-
-    if !fitting.is_empty() {
-        *candidates = fitting;
-    }
-
-    // One implementation that fits several of the types is one arm. The call uses it for the innermost one, which comes
-    // last.
-    let arms = candidates
-        .iter()
-        .map(|candidate| (candidate.0, values.implementation_instance_data(candidate.4).definition()))
-        .collect::<Vec<_>>();
-
-    let mut position = 0;
-
-    candidates.retain(|_| {
-        let (subject, implementation) = arms[position];
-
-        position += 1;
-
-        !arms[position..].iter().any(|arm| arm.0 != subject && arm.1 == implementation)
-    });
-
-    Ok(())
 }
 
 /// Returns the member that one or more implementations provide.
