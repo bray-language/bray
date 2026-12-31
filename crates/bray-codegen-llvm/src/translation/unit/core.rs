@@ -105,6 +105,15 @@ pub(crate) fn translate_instances<'context, 'request>(
     Ok(())
 }
 
+/// Returns the shield transitions of a body that need no runtime call.
+fn unobservable_shields(request: CodegenRequest<'_>, instance: &CodegenInstance) -> BTreeSet<bray_ir::MirOperationId> {
+    let unit = instance.mir();
+
+    bray_ir::unobservable_shields(unit, |operation| {
+        cancellation_free(request.mappings(), instance.key(), unit, operation)
+    })
+}
+
 /// Returns whether no function that an operation runs can observe the cancellation of the current run.
 fn cancellation_free(
     mappings: &bray_codegen::CodegenMappings,
@@ -476,9 +485,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             super::forwarding::local_outcome_aliases(unit, is_report)
         };
 
-        let unobservable_shields = bray_ir::unobservable_shields(unit, |operation| {
-            cancellation_free(request.mappings(), instance.key(), unit, operation)
-        });
+        let unobservable_shields = unobservable_shields(request, instance);
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 
@@ -600,7 +607,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             passed_arguments: Vec::new(),
             local_call_outcome: None,
             local_outcome_aliases: BTreeSet::new(),
-            unobservable_shields: BTreeSet::new(),
+            unobservable_shields: unobservable_shields(request, instance),
             current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
