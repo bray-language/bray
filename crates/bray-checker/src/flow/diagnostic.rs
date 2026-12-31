@@ -539,7 +539,7 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
 
         // The callee evaluates a default itself, so only its name is known. A borrowed argument is named by its place.
         let supplied = match input.expression() {
-            Some(expression) => source_condition(request, borrowed_place(request, expression)),
+            Some(expression) => value_condition(request, borrowed_place(request, expression))?,
             None => declared.clone(),
         };
 
@@ -612,28 +612,20 @@ fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
     Ok((declared, supplied))
 }
 
-/// Shows a value by the name it declares, or else by its source.
+/// Shows a value by its source, or a static by its name. The source of a static at the start of an access such as
+/// `LIMITS.check()` is the whole access.
 fn value_condition<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     value: BoundExpressionId,
 ) -> CheckerQueryResult<DiagnosticCondition, C::UpstreamError> {
-    // A name can share its source with a whole raw place access, so it is shown by the name it declares.
     Ok(match request.view().expression(value) {
-        Some(BoundExpression::Name(name)) if let BoundReferenceTarget::Surface(symbol) = name.target() => {
-            let name = request.member_name(symbol)?.expect("a named value has a name");
+        Some(BoundExpression::Name(name))
+            if let BoundReferenceTarget::Surface(symbol @ (AnySymbolId::Static(_) | AnySymbolId::Constant(_))) =
+                name.target() =>
+        {
+            let name = request.member_name(symbol)?.expect("a static or a constant has a name");
 
             DiagnosticCondition::Named(vec![DiagnosticName::of(name)])
-        }
-        Some(BoundExpression::Name(name))
-            if let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() =>
-        {
-            let binding = request
-                .unit()
-                .local_symbols()
-                .binding(binding)
-                .expect("a named binding belongs to its unit");
-
-            DiagnosticCondition::Named(vec![DiagnosticName::of(binding.name())])
         }
         _ => source_condition(request, value),
     })
