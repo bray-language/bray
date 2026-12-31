@@ -2,7 +2,6 @@ trusted internal module std.order.places;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.order;
 using internal std.order;
 
@@ -96,7 +95,7 @@ internal func one_more_if(pos count: usize, pos condition: bool) -> usize
         yield 0;
     };
 
-    return std.numeric.wrapping_add<usize>(count, more);
+    return count.wrapping_add(more);
 }
 
 /// Counts one less if the condition holds. The count is above zero, so this can't overflow.
@@ -111,7 +110,7 @@ internal func one_less_if(pos count: usize, pos condition: bool) -> usize
         yield 0;
     };
 
-    return std.numeric.wrapping_subtract<usize>(count, less);
+    return count.wrapping_subtract(less);
 }
 
 /// A place whose element was taken out. The element returns to the gap in the end, also when a comparison panics.

@@ -609,12 +609,11 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(supported)))?
         }
         (hook, arguments) if hook.is_integer_bit_operation() => {
-            let representation = bray_symbols::integer_policy_representation(
-                values,
-                context.available_compiler_known_symbols(),
-                callable,
-            )
-            .expect("a checked bit operation satisfies its integer type constraint");
+            let representation = context
+                .available_compiler_known_symbols()
+                .type_representation(values, result_type)
+                .and_then(|representation| representation.integer_representation())
+                .expect("a checked bit operation satisfies its integer type constraint");
 
             let operands = arguments
                 .iter()
@@ -657,13 +656,20 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
         (ImplementationHook::NumericTruncate, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
 
-            let plan = bray_symbols::NumericTruncation::for_instance(
+            let plan = bray_symbols::NumericTruncation::for_types(
                 values,
                 context.available_compiler_known_symbols(),
-                callable,
+                argument.ty(),
+                result_type,
                 budget.pointer_width_bits(context).get(),
             )
-            .expect("checked truncation satisfies its scalar type constraint");
+            .unwrap_or_else(|| {
+                panic!(
+                    "checked truncation has a scalar source and target, actual: {argument:?} {:?} to {:?}",
+                    values.type_data(argument.ty()),
+                    values.type_data(result_type)
+                )
+            });
 
             let kind = match plan {
                 bray_symbols::NumericTruncation::Integer { source, target } => {

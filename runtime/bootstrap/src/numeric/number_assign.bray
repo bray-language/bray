@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.integer;
 
 // Reuse initialized mantissa storage in iterative arithmetic. Common guarded
@@ -70,8 +69,8 @@ trusted internal func store_rounded(
         let shift: usize = bits - precision;
         let index: usize = shift - 1;
 
-        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(&words.*, index / 64) & 1 <<
-            std.numeric.truncate_to<u64>(index % 64) != 0;
+        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(&words.*, index / 64) & 1 << (index %
+            64).truncate_to<u64>() != 0;
 
         let sticky: bool = bray.runtime.bootstrap.numeric.integer.words_below(&words.*, bits = index);
 
@@ -82,7 +81,7 @@ trusted internal func store_rounded(
             let replacement: u64 = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
                 &words.*,
                 ordinal,
-                shift = -std.numeric.truncate_to<i64>(shift)
+                shift = -shift.truncate_to<i64>()
             );
 
             words[ordinal] = replacement;
@@ -97,7 +96,7 @@ trusted internal func store_rounded(
             {
                 let combined: u128 = words[ordinal] as u128 + carry;
 
-                words[ordinal] = std.numeric.truncate_to<u64>(combined);
+                words[ordinal] = combined.truncate_to<u64>();
                 carry = combined >> 64;
                 ordinal += 1;
             }
@@ -109,7 +108,7 @@ trusted internal func store_rounded(
             }
         }
 
-        result_scale += std.numeric.truncate_to<i64>(shift);
+        result_scale += shift.truncate_to<i64>();
     }
 
     bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, &words[0..count]);
@@ -220,7 +219,7 @@ trusted internal func divide_small_assign(pos value: &mut Number, divisor: u64, 
         scratch[0] |= 1;
     }
 
-    let scale: i64 = value.scale - std.numeric.truncate_to<i64>(shift);
+    let scale: i64 = value.scale - shift.truncate_to<i64>();
     let negative: bool = value.negative;
 
     store_rounded(value, &mut scratch[..], scale = scale, negative = negative, precision = precision);
@@ -301,12 +300,12 @@ trusted internal func combine_assign(pos value: &mut Number, pos right: &Number,
         yield right.scale;
     };
 
-    if gap > std.numeric.truncate_to<i64>(precision) + 4
+    if gap > precision.truncate_to<i64>() + 4
     {
-        scale = top - std.numeric.truncate_to<i64>(precision) - 4;
+        scale = top - precision.truncate_to<i64>() - 4;
     }
 
-    let count: usize = std.numeric.truncate_to<usize>(top - scale + 64) / 64;
+    let count: usize = (top - scale + 64).truncate_to<usize>() / 64;
     let mut a: [u64; 32] = [0; 32];
     let mut b: [u64; 32] = [0; 32];
     let mut scratch: [u64; 32] = [0; 32];
@@ -330,7 +329,7 @@ trusted internal func combine_assign(pos value: &mut Number, pos right: &Number,
 
         if left_shift < 0 && bray.runtime.bootstrap.numeric.integer.words_below(
             left_words,
-            bits = std.numeric.truncate_to<usize>(-left_shift)
+            bits = (-left_shift).truncate_to<usize>()
         )
         {
             a[0] |= 1;
@@ -338,7 +337,7 @@ trusted internal func combine_assign(pos value: &mut Number, pos right: &Number,
 
         if right_shift < 0 && bray.runtime.bootstrap.numeric.integer.words_below(
             right_words,
-            bits = std.numeric.truncate_to<usize>(-right_shift)
+            bits = (-right_shift).truncate_to<usize>()
         )
         {
             b[0] |= 1;

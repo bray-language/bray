@@ -3,7 +3,6 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
-using std.numeric;
 using std.os.windows;
 
 trusted internal func prepare_entropy_fill(
@@ -22,7 +21,7 @@ trusted internal func prepare_entropy_fill(
     )
     uses(foreign_call)
 {
-    let count: usize = std.numeric.truncate_to<usize>(length);
+    let count: usize = length.truncate_to<usize>();
 
     if count as u64 != length
     {
@@ -41,12 +40,12 @@ trusted internal func prepare_entropy_fill(
         }
         else
         {
-            yield std.numeric.truncate_to<u32>(remaining);
+            yield remaining.truncate_to<u32>();
         };
 
         let result: i32 = trusted std.os.windows.bcrypt_gen_random(
             std.memory.null<u8>(),
-            destination = std.memory.offset<u8>(destination, elements = std.numeric.truncate_to<isize>(completed)),
+            destination = std.memory.offset<u8>(destination, elements = completed.truncate_to<isize>()),
             length = requested,
             flags = std.os.windows.BCRYPT_USE_SYSTEM_PREFERRED_RNG,
         );

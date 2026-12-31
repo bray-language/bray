@@ -3,7 +3,6 @@ trusted module std.time;
 using std.format;
 using internal std.format;
 using std.hash;
-using std.numeric;
 
 /// Enough room for the longest text, which has a year far outside the calendar and the name of a time zone.
 internal const TEXT_CAPACITY: usize = 128;
@@ -253,11 +252,11 @@ internal struct TemporalText
 
 internal func magnitude(pos value: i64) -> u64
 {
-    let bits: u64 = std.numeric.truncate_to<u64>(value);
+    let bits: u64 = value.truncate_to<u64>();
 
     return if value < 0
     {
-        yield std.numeric.wrapping_subtract<u64>(0, bits);
+        yield (0 as u64).wrapping_subtract(bits);
     }
     else
     {
@@ -399,7 +398,7 @@ internal struct TemporalReader
 
     mut func read_year_digits(width: usize) -> Result<i32, ParseError>
     {
-        return Ok(std.numeric.truncate_to<i32>(try self.read_number(width = width)));
+        return Ok((try self.read_number(width = width)).truncate_to<i32>());
     }
 
     mut func read_date(has_long_years: bool) -> Result<Date, ParseError>
@@ -438,7 +437,7 @@ internal struct TemporalReader
             return Error(self.error(start));
         }
 
-        return Ok(std.numeric.truncate_to<u8>(value));
+        return Ok(value.truncate_to<u8>());
     }
 
     mut func read_time() -> Result<TimeOfDay, ParseError>

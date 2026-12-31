@@ -1,7 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using std.numeric;
-
 // A normalized 128/64 division uses two base-2^32 quotient digits. All scalar
 // divisions have 64-bit operands; double-width products keep correction exact.
 internal func divide_word(pos high: u64, pos low: u64, divisor: u64) -> (u64, u64)
@@ -27,9 +25,7 @@ internal func divide_word(pos high: u64, pos low: u64, divisor: u64) -> (u64, u6
         }
     }
 
-    let middle: u64 = std.numeric.truncate_to<u64>(
-        high as u128 * base as u128 + next as u128 - first as u128 * divisor as u128
-    );
+    let middle: u64 = (high as u128 * base as u128 + next as u128 - first as u128 * divisor as u128).truncate_to<u64>();
 
     let mut second: u64 = middle / upper;
 
@@ -46,8 +42,7 @@ internal func divide_word(pos high: u64, pos low: u64, divisor: u64) -> (u64, u6
         }
     }
 
-    let rest: u64 = std.numeric.truncate_to<u64>(
-        middle as u128 * base as u128 + last as u128 - second as u128 * divisor as u128
+    let rest: u64 = (middle as u128 * base as u128 + last as u128 - second as u128 * divisor as u128).truncate_to<u64>(
     );
 
     return (first << 32 | second, rest);
@@ -67,23 +62,22 @@ internal func divide_preinverted(pos high: u64, pos low: u64, divisor: u64, inve
 {
     let base: u128 = 18446744073709551616;
     let product: u128 = high as u128 * inverse as u128;
-    let sum: u128 = std.numeric.truncate_to<u64>(product) as u128 + low as u128;
-    let mut quotient: u64 = std.numeric.truncate_to<u64>((product >> 64) + high as u128 + 1 + (sum >> 64));
+    let sum: u128 = product.truncate_to<u64>() as u128 + low as u128;
+    let mut quotient: u64 = ((product >> 64) + high as u128 + 1 + (sum >> 64)).truncate_to<u64>();
 
-    let mut remainder: u64 = std.numeric.truncate_to<u64>(
-        low as u128 + base - std.numeric.truncate_to<u64>(quotient as u128 * divisor as u128) as u128
-    );
+    let mut remainder: u64 = (low as u128 + base - (quotient as u128 * divisor as u128).truncate_to<u64>(
+    ) as u128).truncate_to<u64>();
 
-    if remainder > std.numeric.truncate_to<u64>(sum)
+    if remainder > sum.truncate_to<u64>()
     {
-        quotient = std.numeric.truncate_to<u64>(quotient as u128 + base - 1);
-        remainder = std.numeric.truncate_to<u64>(remainder as u128 + divisor as u128);
+        quotient = (quotient as u128 + base - 1).truncate_to<u64>();
+        remainder = (remainder as u128 + divisor as u128).truncate_to<u64>();
     }
 
     if remainder >= divisor
     {
         remainder -= divisor;
-        quotient = std.numeric.truncate_to<u64>(quotient as u128 + 1);
+        quotient = (quotient as u128 + 1).truncate_to<u64>();
     }
 
     return (quotient, remainder);
@@ -104,7 +98,7 @@ trusted internal func divide_small(pos value: &Natural, divisor: u64) -> (Natura
 internal func divide_word_slice(pos source: &[u64], source_shift: usize, divisor: u64, destination: &mut [u64]) -> bool
     ensures(isolated(storage = source.*, from = destination))
 {
-    let shift: u64 = std.numeric.truncate_to<u64>(64 - significant_bits(divisor));
+    let shift: u64 = (64 - significant_bits(divisor)).truncate_to<u64>();
     let normalized: u64 = divisor << shift;
     let inverse: u64 = reciprocal_word(normalized);
     let mut count: usize = destination.length();
@@ -114,12 +108,12 @@ internal func divide_word_slice(pos source: &[u64], source_shift: usize, divisor
     {
         count -= 1;
 
-        let digit: u64 = shifted_slice_word(source, count, shift = std.numeric.truncate_to<i64>(source_shift));
+        let digit: u64 = shifted_slice_word(source, count, shift = source_shift.truncate_to<i64>());
         let combined: u128 = (remainder as u128 << 64 | digit as u128) << shift as u128;
 
         let (quotient, rest) = divide_preinverted(
-            std.numeric.truncate_to<u64>(combined >> 64),
-            std.numeric.truncate_to<u64>(combined),
+            (combined >> 64).truncate_to<u64>(),
+            combined.truncate_to<u64>(),
             divisor = normalized,
             inverse = inverse
         );
@@ -232,10 +226,10 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], q: &mut [u64])
         for index in 0..b_count
         {
             let product: u128 = estimate as u128 * v[index] as u128 + borrow;
-            let low: u64 = std.numeric.truncate_to<u64>(product);
+            let low: u64 = product.truncate_to<u64>();
             let current: u64 = u[position + index];
 
-            u[position + index] = std.numeric.truncate_to<u64>(current as u128 + base - low as u128);
+            u[position + index] = (current as u128 + base - low as u128).truncate_to<u64>();
             borrow = product >> 64;
 
             if current < low
@@ -246,7 +240,7 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], q: &mut [u64])
 
         let current: u128 = u[position + b_count] as u128;
 
-        u[position + b_count] = std.numeric.truncate_to<u64>(current + base - borrow);
+        u[position + b_count] = (current + base - borrow).truncate_to<u64>();
 
         if current < borrow
         {
@@ -258,11 +252,11 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], q: &mut [u64])
             {
                 let sum: u128 = u[position + index] as u128 + v[index] as u128 + carry;
 
-                u[position + index] = std.numeric.truncate_to<u64>(sum);
+                u[position + index] = sum.truncate_to<u64>();
                 carry = sum >> 64;
             }
 
-            u[position + b_count] = std.numeric.truncate_to<u64>(u[position + b_count] as u128 + carry);
+            u[position + b_count] = (u[position + b_count] as u128 + carry).truncate_to<u64>();
         }
 
         q[position] = estimate;

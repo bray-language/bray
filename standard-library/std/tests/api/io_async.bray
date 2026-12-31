@@ -2,7 +2,6 @@ module bray.standard_library_tests.io_async;
 
 using std.bytes;
 using std.io;
-using std.numeric;
 using std.testing;
 
 struct AsyncCountingWriter
@@ -77,7 +76,7 @@ impl AsyncCountingReaderIo = AsyncCountingReader(std.io.AsyncReader)
 
         for index in 0..transferred
         {
-            destination[index] = std.numeric.truncate_to<u8>(self.remaining - index);
+            destination[index] = (self.remaining - index).truncate_to<u8>();
         }
 
         self.calls += 1;

@@ -1,7 +1,5 @@
 trusted module std.format;
 
-using std.numeric;
-
 // The number of 64-bit words that hold the fraction of every finite value. The integer part needs fewer. One word would
 // hold the fraction of an `r16`, but its integer part follows in the next words.
 internal const REAL_16_WORDS: usize = 3;
@@ -39,12 +37,12 @@ internal func place_real_bits(pos words: &mut [u64], pos value: u128, position: 
     let mut index: usize = position / 64;
     let mut rest: u128 = value >> 64 - shift as u128;
 
-    words[index] = std.numeric.truncate_to<u64>(value) << shift;
+    words[index] = value.truncate_to<u64>() << shift;
 
     while rest != 0
     {
         index += 1;
-        words[index] = std.numeric.truncate_to<u64>(rest);
+        words[index] = rest.truncate_to<u64>();
         rest >>= 64;
     }
 }
@@ -58,8 +56,8 @@ internal func multiply_real_fraction(pos words: &mut [u64], factor: u64) -> u64
     {
         let part: u128 = words[index] as u128 * factor as u128 + carry as u128;
 
-        words[index] = std.numeric.truncate_to<u64>(part);
-        carry = std.numeric.truncate_to<u64>(part >> 64);
+        words[index] = part.truncate_to<u64>();
+        carry = (part >> 64).truncate_to<u64>();
     }
 
     return carry;
@@ -75,20 +73,20 @@ internal func render_real_fraction(pos digits: &mut [u8], start: usize, end: usi
     while rest != 0 && end - position >= 2
     {
         let product: u128 = rest as u128 * 100;
-        let pair: usize = std.numeric.truncate_to<usize>(product >> 64) * 2;
+        let pair: usize = (product >> 64).truncate_to<usize>() * 2;
 
         digits[position + 1] = DIGIT_PAIRS[pair + 1];
         digits[position] = DIGIT_PAIRS[pair];
         position += 2;
-        rest = std.numeric.truncate_to<u64>(product);
+        rest = product.truncate_to<u64>();
     }
 
     if rest != 0 && position != end
     {
         let product: u128 = rest as u128 * 10;
 
-        digits[position] = b"0"[0] + std.numeric.truncate_to<u8>(product >> 64);
-        rest = std.numeric.truncate_to<u64>(product);
+        digits[position] = b"0"[0] + (product >> 64).truncate_to<u8>();
+        rest = product.truncate_to<u64>();
     }
 
     return rest;
@@ -155,7 +153,7 @@ internal func fixed_real_text<const WORDS: usize>(
 
     if exponent >= 0
     {
-        let shift: u128 = std.numeric.truncate_to<u128>(exponent);
+        let shift: u128 = exponent.truncate_to<u128>();
 
         let start: usize = if shift < 128 && significand <= u128.MAX >> shift
         {
@@ -163,7 +161,7 @@ internal func fixed_real_text<const WORDS: usize>(
         }
         else
         {
-            place_real_bits(&mut words[..], significand, position = std.numeric.truncate_to<usize>(exponent));
+            place_real_bits(&mut words[..], significand, position = exponent.truncate_to<usize>());
 
             yield render_real_integer(storage, end = point, words = &mut words[..]);
         };
@@ -171,7 +169,7 @@ internal func fixed_real_text<const WORDS: usize>(
         return finish_fixed_real_text(storage, start = start, point = point, precision = precision);
     }
 
-    let fraction_bits: usize = std.numeric.truncate_to<usize>(-exponent);
+    let fraction_bits: usize = (-exponent).truncate_to<usize>();
     let count: usize = (fraction_bits + 63) / 64;
     let mut whole: u128 = 0;
 

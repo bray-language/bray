@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted module bray.runtime.bootstrap.tests.scheduler;
 
-using std.numeric;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
 
@@ -883,7 +882,7 @@ trusted func start_in(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
-    let row = std.numeric.truncate_to<usize, u64>(task & 0xffffffff);
+    let row = (task & 0xffffffff).truncate_to<usize>();
 
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.cover(owner, rows = row));
 

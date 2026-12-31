@@ -1,7 +1,6 @@
 trusted module std.memory;
 
 using core.memory;
-using std.numeric;
 
 /// Memory for elements that don't have to lie side by side. The occupancy alone says which slots hold one.
 ///
@@ -177,7 +176,7 @@ trusted internal func slot_pointer<T>(pos slots: &RawBuffer<T>, pos index: usize
     )
     executes(pure, total)
 {
-    return offset<T>(slots.pointer.address, elements = std.numeric.truncate_to<isize>(index));
+    return offset<T>(slots.pointer.address, elements = index.truncate_to<isize>());
 }
 
 /// Returns the address of `count` slots. The caller vouches that each of them holds an element.

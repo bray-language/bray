@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.integer;
 
 // Finite values are an unsigned integer times a power of two. Classification
@@ -51,8 +50,7 @@ internal func is_zero(pos value: &Number) -> bool
 
 trusted internal func exponent(pos value: &Number) -> i64
 {
-    return std.numeric.truncate_to<i64>(bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa)) +
-        value.scale;
+    return bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa).truncate_to<i64>() + value.scale;
 }
 
 trusted internal func duplicate(pos value: &Number) -> Number
@@ -115,7 +113,7 @@ trusted internal func round(pos mut value: Number, precision: usize) -> Number
         }
 
         value.mantissa = rounded;
-        value.scale += std.numeric.truncate_to<i64>(shift);
+        value.scale += shift.truncate_to<i64>();
     }
 
     return value;
@@ -175,7 +173,7 @@ trusted internal func magnitude_order(pos left: &Number, pos right: &Number) -> 
         return -bray.runtime.bootstrap.numeric.integer.compare_shifted(
             &right.mantissa,
             &left.mantissa,
-            shift = std.numeric.truncate_to<usize>(left.scale - right.scale),
+            shift = (left.scale - right.scale).truncate_to<usize>(),
             low_one = false
         );
     }
@@ -183,7 +181,7 @@ trusted internal func magnitude_order(pos left: &Number, pos right: &Number) -> 
     return bray.runtime.bootstrap.numeric.integer.compare_shifted(
         &left.mantissa,
         &right.mantissa,
-        shift = std.numeric.truncate_to<usize>(right.scale - left.scale),
+        shift = (right.scale - left.scale).truncate_to<usize>(),
         low_one = false
     );
 }
@@ -257,11 +255,11 @@ trusted internal func aligned(pos value: &Number, scale: i64) -> bray.runtime.bo
     {
         return bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
-            count = std.numeric.truncate_to<usize>(value.scale - scale)
+            count = (value.scale - scale).truncate_to<usize>()
         );
     }
 
-    let shift: usize = std.numeric.truncate_to<usize>(scale - value.scale);
+    let shift: usize = (scale - value.scale).truncate_to<usize>();
     let mut result = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, count = shift);
 
     if bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, count = shift)
@@ -332,7 +330,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, precision: usiz
             yield b - a;
         };
 
-        if gap > std.numeric.truncate_to<i64>(precision) + 4
+        if gap > precision.truncate_to<i64>() + 4
         {
             scale = if a > b
             {
@@ -342,7 +340,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, precision: usiz
             {
                 yield b;
             }
-            - std.numeric.truncate_to<i64>(precision) - 4;
+            - precision.truncate_to<i64>() - 4;
         }
     }
 
@@ -412,14 +410,13 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, precision:
     let a: usize = bray.runtime.bootstrap.numeric.integer.bit_length(&left.mantissa);
     let b: usize = bray.runtime.bootstrap.numeric.integer.bit_length(&right.mantissa);
 
-    let shift: i64 = std.numeric.truncate_to<i64>(precision) + 4 + std.numeric.truncate_to<i64>(b) -
-        std.numeric.truncate_to<i64>(a);
+    let shift: i64 = precision.truncate_to<i64>() + 4 + b.truncate_to<i64>() - a.truncate_to<i64>();
 
     let numerator = bray.runtime.bootstrap.numeric.integer.shift_left(
         &left.mantissa,
         count = if shift > 0
         {
-            yield std.numeric.truncate_to<usize>(shift);
+            yield shift.truncate_to<usize>();
         }
         else
         {
@@ -431,7 +428,7 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, precision:
         &right.mantissa,
         count = if shift < 0
         {
-            yield std.numeric.truncate_to<usize>(-shift);
+            yield (-shift).truncate_to<usize>();
         }
         else
         {
@@ -496,7 +493,7 @@ trusted internal func divide_small(pos value: &Number, divisor: u64, precision: 
             negative = value.negative,
             kind = 0,
             mantissa = magnitude,
-            scale = value.scale - std.numeric.truncate_to<i64>(shift)
+            scale = value.scale - shift.truncate_to<i64>()
         },
         precision = precision
     );
@@ -527,7 +524,7 @@ trusted internal func square_root(pos value: &Number, precision: usize) -> Numbe
         shift = (precision + 4) * 2 - bits;
     }
 
-    if (value.scale - std.numeric.truncate_to<i64>(shift)) % 2 != 0
+    if (value.scale - shift.truncate_to<i64>()) % 2 != 0
     {
         shift += 1;
     }
@@ -547,7 +544,7 @@ trusted internal func square_root(pos value: &Number, precision: usize) -> Numbe
             negative = false,
             kind = 0,
             mantissa = root,
-            scale = (value.scale - std.numeric.truncate_to<i64>(shift)) / 2
+            scale = (value.scale - shift.truncate_to<i64>()) / 2
         },
         precision = precision
     );

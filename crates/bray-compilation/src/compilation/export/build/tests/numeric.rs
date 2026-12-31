@@ -29,10 +29,8 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
             r#"
             module app;
 
-            using std.numeric;
-
             const INPUT: {source_type} = {value};
-            const VALUE: {target_type} = std.numeric.truncate_to<{target_type}>(INPUT);
+            const VALUE: {target_type} = INPUT.truncate_to<{target_type}>();
             const CORRECT: bool = VALUE == {expected};
         "#
         );
@@ -70,10 +68,8 @@ fn numeric_truncation_rejects_invalid_constant_domains_with_requirement_context(
             r#"
             module app;
 
-            using std.numeric;
-
             const INPUT: r64 = {value};
-            const VALUE: {target_type} = std.numeric.truncate_to<{target_type}>(INPUT);
+            const VALUE: {target_type} = INPUT.truncate_to<{target_type}>();
         "#
         );
 
@@ -116,11 +112,9 @@ fn numeric_truncation_rejects_unsupported_types_before_lowering() {
             r#"
             module app;
 
-            using std.numeric;
-
             func invalid(pos value: {source_type}) -> {target_type}
             {{
-                return std.numeric.truncate_to<{target_type}>(value);
+                return value.truncate_to<{target_type}>();
             }}
         "#
         );
@@ -154,17 +148,28 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         callable IntegerNarrow = const func(pos source: u16) -> u8
             requires(std.numeric.in_truncation_domain<u8>(source));
 
+        const func narrow(pos source: r64) -> i8
+            requires(std.numeric.in_truncation_domain<i8>(source))
+        {
+            return source.truncate_to<i8>();
+        }
+
+        const func narrow_integer(pos source: u16) -> u8
+        {
+            return source.truncate_to<u8>();
+        }
+
         const func queried_convert(pos value: r64) -> i8
             requires(value > -129.0, value < 128.0)
         {
-            let selected: QueriedNarrow = std.numeric.truncate_to<i8, r64>;
+            let selected: QueriedNarrow = narrow;
 
             return selected(value);
         }
 
         func runtime_integer(pos value: u16) -> u8
         {
-            let selected: IntegerNarrow = std.numeric.truncate_to<u8, u16>;
+            let selected: IntegerNarrow = narrow_integer;
 
             return selected(value);
         }
@@ -172,14 +177,14 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         const func convert(pos value: r64) -> i8
             requires(value > -129.0, value < 128.0)
         {
-            let selected: Narrow = std.numeric.truncate_to<i8, r64>;
+            let selected: Narrow = narrow;
 
             return selected(value);
         }
 
         predicate guarded(value: r64) = if value > -129.0 && value < 128.0
         {
-            yield std.numeric.truncate_to<i8>(value) >= i8.MIN;
+            yield value.truncate_to<i8>() >= i8.MIN;
         }
         else
         {
@@ -192,7 +197,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         func runtime(pos value: r64) -> i8
             requires(value > -129.0 && value < 128.0)
         {
-            let selected: Narrow = std.numeric.truncate_to<i8, r64>;
+            let selected: Narrow = narrow;
 
             return selected(value);
         }
@@ -216,7 +221,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
 
         assert!(
             compilation
-                .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::CompilerProvidedCallable(_)))
+                .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Bound(_)))
                 .expect("fixture `codegen_instance_count_for_test` call must succeed")
                 > 0
         );
@@ -230,9 +235,7 @@ fn numeric_truncation_keeps_unproved_real_domains_out_of_predicates() {
     let source = r#"
         module app;
 
-        using std.numeric;
-
-        predicate invalid(value: r64) = std.numeric.truncate_to<i8>(value) >= 0;
+        predicate invalid(value: r64) = value.truncate_to<i8>() >= 0;
     "#;
 
     let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
@@ -251,11 +254,9 @@ fn integer_truncation_has_no_runtime_requirement_helper_before_llvm() {
     let source = r#"
         module app;
 
-        using std.numeric;
-
         func narrow(pos value: u128) -> u8
         {
-            return std.numeric.truncate_to<u8>(value);
+            return value.truncate_to<u8>();
         }
     "#;
 
@@ -286,18 +287,18 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
 
         using std.numeric;
 
-        func convert<Target, Source>(pos source: Source) -> Target
+        const func convert<Target, Source>(pos source: Source) -> Target
             with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
             requires(std.numeric.in_truncation_domain<Target, Source>(source))
         {
-            return std.numeric.truncate_to<Target>(source);
+            return source.truncate_to<Target>();
         }
 
         func checked_convert<Target, Source>(pos source: Source) -> Target
             with(Target: Copyable, Source: Copyable, std.numeric.supports_truncation<Target, Source>())
             requires(std.numeric.in_truncation_domain<Target, Source>(source))
         {
-            return std.numeric.truncate_to<Target>(source);
+            return source.truncate_to<Target>();
         }
 
         func indirect<Target, Source>(pos source: Source) -> Target
@@ -306,7 +307,7 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
         {
             let selected: const func(pos source: Source) -> Target
                 requires(std.numeric.in_truncation_domain<Target, Source>(source)) =
-                std.numeric.truncate_to<Target, Source>;
+                convert<Target, Source>;
 
             return selected(source);
         }
@@ -365,7 +366,7 @@ fn numeric_truncation_does_not_invent_a_different_generic_type_domain() {
         func invalid<Target, Source, Other>(pos source: Source) -> Other
             with(Target: Copyable, Source: Copyable, std.numeric.supports_truncation<Target, Source>())
         {
-            return std.numeric.truncate_to<Other>(source);
+            return source.truncate_to<Other>();
         }
     "#;
 
@@ -416,11 +417,9 @@ fn numeric_truncation_respects_optional_target_formats() {
             r#"
             module app;
 
-            using std.numeric;
-
             func unavailable(pos value: {source_type}) -> i32
             {{
-                return std.numeric.truncate_to<i32>(value);
+                return value.truncate_to<i32>();
             }}
         "#
         );
@@ -447,9 +446,15 @@ fn numeric_truncation_callable_values_cannot_erase_the_input_domain() {
 
         callable Erased = const func(pos source: r64) -> i8;
 
+        const func narrow(pos source: r64) -> i8
+            requires(std.numeric.in_truncation_domain<i8>(source))
+        {
+            return source.truncate_to<i8>();
+        }
+
         func invalid()
         {
-            let selected: Erased = std.numeric.truncate_to<i8, r64>;
+            let selected: Erased = narrow;
         }
     "#;
 
@@ -586,7 +591,7 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
                 with (T == U)
                 requires(std.numeric.in_truncation_domain<usize, U>(self.value))
             {
-                return std.numeric.truncate_to<usize>(self.value);
+                return self.value.truncate_to<usize>();
             }
         }
 
@@ -622,8 +627,6 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
     let source = r#"
         module app;
 
-        using std.numeric;
-
         func doubled(pos length: i32) -> u64
             ensures(result <= 4294967294)
             executes(total)
@@ -633,7 +636,27 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
                 return 0;
             }
 
-            return std.numeric.truncate_to<u64>(length) * 2;
+            return length.truncate_to<u64>() * 2;
+        }
+
+        struct Header
+        {
+            length: u32;
+        }
+
+        func low(pos header: &Header) -> u8
+            ensures(result < 16)
+            executes(total)
+        {
+            return (header.length & 15).truncate_to<u8>();
+        }
+
+        func borrowed(pos value: &u64) -> u8
+            requires(value < 256)
+            ensures(result as u64 == value)
+            executes(total)
+        {
+            return value.truncate_to<u8>();
         }
     "#;
 
@@ -647,17 +670,15 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
 }
 
 #[test]
-fn an_integer_policy_with_another_type_says_that_it_takes_integer_types() {
+fn only_an_integer_has_the_integer_policies() {
     for (ty, result, call) in [
-        ("bool", "bool?", "std.numeric.checked_add(left, right)"),
-        ("r64", "r64", "std.numeric.wrapping_multiply(left, right)"),
-        ("char", "char", "std.numeric.saturating_subtract<char>(left, right)"),
+        ("bool", "bool?", "left.checked_add(right)"),
+        ("r64", "r64", "left.wrapping_multiply(right)"),
+        ("char", "char", "left.saturating_subtract(right)"),
     ] {
         let source = format!(
             r#"
             module app;
-
-            using std.numeric;
 
             func invalid(pos left: {ty}, pos right: {ty}) -> {result}
             {{
@@ -670,13 +691,13 @@ fn an_integer_policy_with_another_type_says_that_it_takes_integer_types() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
-            DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            DiagnosticKind::BindingUnresolvedName,
         );
     }
 }
 
 #[test]
-fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
+fn integer_policies_are_one_operation_or_have_a_body_for_each_integer_type() {
     let operations = [
         ("wrapping_add", ""),
         ("wrapping_subtract", ""),
@@ -718,7 +739,7 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
                     "
             func {operation}_{ty}(pos left: {ty}, pos right: {ty}) -> {ty}{nullable}
             {{
-                return std.numeric.{operation}(left, {name}right);
+                return left.{operation}({name}right);
             }}
         "
                 )
@@ -730,7 +751,7 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
                     "
             func {operation}_{ty}(pos value: {ty}) -> {ty}
             {{
-                return std.numeric.{operation}(value);
+                return value.{operation}();
             }}
         "
                 )
@@ -743,12 +764,10 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         r#"
         module app;
 
-        using std.numeric;
-
         func either<T>(pos left: T, pos right: T) -> T?
-            with(integer<T>())
+            with(T: Copyable, integer<T>())
         {{
-            return std.numeric.checked_add(left, right);
+            return left.checked_add(right);
         }}
 
         func generic_caller(pos left: u16, pos right: u16) -> u16?
@@ -767,12 +786,20 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         compilation.check_diagnostics()
     );
 
-    // One body for each operation and type, and one for the generic caller's `u16`. Every body is valid MIR.
+    let single_operations = operations
+        .iter()
+        .map(|(operation, _)| *operation)
+        .chain(bit_operations)
+        .filter(|operation| !operation.starts_with("checked") && !operation.starts_with("saturating"))
+        .count();
+
+    // One body for each type and each operation that isn't a single one of the machine, and one for the generic
+    // caller's `u16`. Every body is valid MIR.
     assert_eq!(
         compilation
             .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::CompilerProvidedCallable(_)))
             .expect("the program must reach code generation"),
-        (operations.len() + bit_operations.len()) * types.len() + 1
+        (operations.len() + bit_operations.len() - single_operations) * types.len() + 1
     );
 }
 
@@ -874,4 +901,28 @@ fn compilation_integer(compilation: &crate::Compilation, value: bray_symbols::Co
         bray_symbols::IntegerSign::Negative => format!("-{magnitude}"),
         bray_symbols::IntegerSign::NonNegative => magnitude.to_string(),
     }
+}
+
+#[test]
+fn a_constant_of_another_package_converts_a_calculated_number() {
+    let provider = standard_library_compilation(NUMERIC_SOURCES);
+
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+        module app;
+
+        const LARGEST: isize = isize.MAX;
+    "#,
+    );
+
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
+
+    let value = source_constant_value(&consumer, "LARGEST");
+
+    assert!(matches!(value.kind(), ConstantValueKind::Integer(integer) if integer.to_u64() == Some(i64::MAX as u64)));
 }

@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.power;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.integer;
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.format;
@@ -27,13 +26,12 @@ trusted internal func integer_modulo_four(pos value: &bray.runtime.bootstrap.num
 
     if value.scale >= 0
     {
-        quadrant = (bray.runtime.bootstrap.numeric.integer.word(&value.mantissa, 0) << std.numeric.truncate_to<u64>(
-            value.scale
-        )) & 3;
+        quadrant = (bray.runtime.bootstrap.numeric.integer.word(&value.mantissa, 0) << value.scale.truncate_to<u64>()) &
+            3;
     }
     else
     {
-        let shift: usize = std.numeric.truncate_to<usize>(-value.scale);
+        let shift: usize = (-value.scale).truncate_to<usize>();
 
         if bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, count = shift)
         {
@@ -56,7 +54,7 @@ trusted internal func integer_modulo_four(pos value: &bray.runtime.bootstrap.num
         quadrant = (4 - quadrant) % 4;
     }
 
-    return std.numeric.truncate_to<i64>(quadrant);
+    return quadrant.truncate_to<i64>();
 }
 
 trusted internal func bounded_exponent(
@@ -77,14 +75,14 @@ trusted internal func bounded_exponent(
     {
         whole = bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
-            count = std.numeric.truncate_to<usize>(value.scale)
+            count = value.scale.truncate_to<usize>()
         );
     }
     else
     {
         whole = bray.runtime.bootstrap.numeric.integer.shift_right(
             &value.mantissa,
-            count = std.numeric.truncate_to<usize>(-value.scale)
+            count = (-value.scale).truncate_to<usize>()
         );
     }
 
@@ -104,7 +102,7 @@ trusted internal func bounded_exponent(
         magnitude = 1;
     }
 
-    if count > 536870911 / std.numeric.truncate_to<u64>(magnitude)
+    if count > 536870911 / magnitude.truncate_to<u64>()
     {
         return 0;
     }
@@ -116,7 +114,7 @@ internal func working_precision(pos format: &bray.runtime.bootstrap.numeric.form
 {
     let extra: usize = if growth > 0
     {
-        yield std.numeric.truncate_to<usize>(growth);
+        yield growth.truncate_to<usize>();
     }
     else
     {
@@ -340,7 +338,7 @@ trusted internal func real_power(
     // A finite IEEE base other than one has |ln(base)| > 2^(-fraction-2).
     // Here the product exceeds 2^15, beyond every supported format's finite
     // and subnormal logarithmic range. Its sign determines the rounded result.
-    if growth >= std.numeric.truncate_to<i64>(format.fraction_bits) + 18
+    if growth >= format.fraction_bits.truncate_to<i64>() + 18
     {
         return sign | if (magnitude > format.one) != negative_exponent
         {

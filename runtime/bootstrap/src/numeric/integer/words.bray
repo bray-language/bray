@@ -1,7 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using std.numeric;
-
 internal func slice_word(pos words: &[u64], pos index: usize) -> u64
 {
     return if index < words.length()
@@ -48,7 +46,7 @@ internal func words_below(pos words: &[u64], bits: usize) -> bool
         index += 1;
     }
 
-    let remainder: u64 = std.numeric.truncate_to<u64>(bits % 64);
+    let remainder: u64 = (bits % 64).truncate_to<u64>();
     let one: u64 = 1;
 
     return remainder != 0 && slice_word(words, whole) & (one << remainder) - 1 != 0;
@@ -58,9 +56,9 @@ internal func shifted_slice_word(pos words: &[u64], pos index: usize, shift: i64
 {
     if shift >= 0
     {
-        let count: usize = std.numeric.truncate_to<usize>(shift);
+        let count: usize = shift.truncate_to<usize>();
         let whole: usize = count / 64;
-        let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
+        let remainder: u64 = (count % 64).truncate_to<u64>();
 
         if index < whole
         {
@@ -77,9 +75,9 @@ internal func shifted_slice_word(pos words: &[u64], pos index: usize, shift: i64
         return result;
     }
 
-    let count: usize = std.numeric.truncate_to<usize>(-shift);
+    let count: usize = (-shift).truncate_to<usize>();
     let whole: usize = count / 64;
-    let remainder: u64 = std.numeric.truncate_to<u64>(count % 64);
+    let remainder: u64 = (count % 64).truncate_to<u64>();
     let mut result: u64 = slice_word(words, index + whole) >> remainder;
 
     if remainder != 0
@@ -149,7 +147,7 @@ internal func combine_words(
             yield b - a + carry;
         };
 
-        destination[index] = std.numeric.truncate_to<u64>(combined);
+        destination[index] = combined.truncate_to<u64>();
         carry = combined >> 64;
     }
 

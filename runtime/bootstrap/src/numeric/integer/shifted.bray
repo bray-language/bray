@@ -1,7 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using std.numeric;
-
 // Scratch buffers keep their initialized extent while arithmetic changes their significant words.
 trusted internal func shift_in_place(pos value: &mut Natural, pos count: u128)
 {
@@ -11,7 +9,7 @@ trusted internal func shift_in_place(pos value: &mut Natural, pos count: u128)
     {
         let combined: u128 = (word(&value.*, index) as u128) << count | carry;
 
-        put(value, index, replacement = std.numeric.truncate_to<u64>(combined));
+        put(value, index, replacement = combined.truncate_to<u64>());
         carry = combined >> 64;
     }
 
@@ -21,7 +19,7 @@ trusted internal func shift_in_place(pos value: &mut Natural, pos count: u128)
 trusted internal func shifted_word(pos value: &Natural, pos index: usize, shift: usize, low_one: bool) -> u64
 {
     let whole: usize = shift / 64;
-    let remainder: u128 = std.numeric.truncate_to<u128>(shift % 64);
+    let remainder: u128 = (shift % 64).truncate_to<u128>();
     let mut combined: u128 = 0;
 
     if index >= whole
@@ -39,7 +37,7 @@ trusted internal func shifted_word(pos value: &Natural, pos index: usize, shift:
         combined |= 1;
     }
 
-    return std.numeric.truncate_to<u64>(combined);
+    return combined.truncate_to<u64>();
 }
 
 trusted internal func compare_shifted(pos left: &Natural, pos right: &Natural, shift: usize, low_one: bool) -> i64
@@ -116,7 +114,7 @@ trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural
             yield base + a - b;
         };
 
-        left[index] = std.numeric.truncate_to<u64>(difference);
+        left[index] = difference.truncate_to<u64>();
     }
 
     assert(borrow == 0);

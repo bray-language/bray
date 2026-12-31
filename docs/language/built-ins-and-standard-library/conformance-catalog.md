@@ -222,7 +222,6 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `RoundingRule.TowardNegativeInfinity`,
 - `RoundingRule.TowardPositiveInfinity`,
 - `RoundingRule.AwayFromZero`,
-- `round_to<Target, Source>(source, rule = RoundingRule.NearestEven)`,
 - `supports_rounding<Target, Source>()`,
 - `in_rounding_domain<Target, Source>(source)`,
 - the internal primitives `round_nearest_even`, `round_toward_zero`, `round_toward_negative_infinity`,
@@ -230,21 +229,23 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `converts_losslessly<Target, Source>()`,
 - `supports_truncation<Target, Source>()`,
 - `in_truncation_domain<Target, Source>(source)`,
-- `truncate_to<Target, Source>(source)`,
 - `supports_saturation<Target, Source>()`,
 - `in_saturation_domain<Target, Source>(source)`,
-- `saturate_to<Target, Source>(source)`,
-- `wrap_to<Target, Source>(source)`,
-- `wrapping_add<T>(left, right)`, `wrapping_subtract<T>(left, right)`, and
-  `wrapping_multiply<T>(left, right)`,
-- `saturating_add<T>(left, right)`, `saturating_subtract<T>(left, right)`, and
-  `saturating_multiply<T>(left, right)`,
-- `checked_add<T>(left, right)`, `checked_subtract<T>(left, right)`, `checked_multiply<T>(left, right)`,
-  `checked_divide<T>(left, right)`, `checked_remainder<T>(left, right)`, `checked_shift_left<T>(left, right)`, and
-  `checked_shift_right<T>(left, right)`,
-- `count_ones<T>(value)`, `count_leading_zeros<T>(value)`, and `count_trailing_zeros<T>(value)`,
-- `rotate_left<T>(value, count)` and `rotate_right<T>(value, count)`,
-- `reverse_bytes<T>(value)`.
+- the trait `NumberConversion`, its methods `round_to<Target>(rule = RoundingRule.NearestEven)`,
+  `truncate_to<Target>()` and `saturate_to<Target>()`, and its implementation for every copyable type. The conditions of
+  the methods hold only for numbers,
+- the trait `Integer` and its implementation for every integer type.
+
+The methods of `Integer` are:
+
+- `wrap_to<Target>()`,
+- `wrapping_add(rhs)`, `wrapping_subtract(rhs)`, and `wrapping_multiply(rhs)`,
+- `saturating_add(rhs)`, `saturating_subtract(rhs)`, and `saturating_multiply(rhs)`,
+- `checked_add(rhs)`, `checked_subtract(rhs)`, `checked_multiply(rhs)`, `checked_divide(rhs)`,
+  `checked_remainder(rhs)`, `checked_shift_left(rhs)`, and `checked_shift_right(rhs)`,
+- `count_ones()`, `count_leading_zeros()`, and `count_trailing_zeros()`,
+- `rotate_left(count)` and `rotate_right(count)`,
+- `reverse_bytes()`.
 
 The `RoundingRule` variants have the listed ordinal order from zero through four.
 

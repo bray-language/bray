@@ -1,7 +1,5 @@
 module std.order;
 
-using std.numeric;
-
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {
@@ -537,7 +535,7 @@ internal func split_by_swapping<S>(pos sequence: &mut S, start: usize, end: usiz
         };
 
         // The front never ends behind the element, so this can't overflow.
-        front_end = std.numeric.wrapping_add<usize>(front_end, moved);
+        front_end = front_end.wrapping_add(moved);
     }
 
     return front_end - 1;

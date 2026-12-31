@@ -1,7 +1,6 @@
 trusted module std.collection;
 
 using std.memory;
-using std.numeric;
 using std.order;
 
 /// The number of items that every node except the root holds at least.
@@ -250,7 +249,7 @@ trusted internal func ordered_tree_shorten(pos storage: &mut std.memory.RawBuffe
 
     if node < nodes.length()
     {
-        nodes[node].length = std.numeric.truncate_to<u8>(index % ORDERED_TREE_NODE_CAPACITY);
+        nodes[node].length = (index % ORDERED_TREE_NODE_CAPACITY).truncate_to<u8>();
     }
 }
 
@@ -258,10 +257,7 @@ trusted internal func ordered_tree_shorten(pos storage: &mut std.memory.RawBuffe
 internal func ordered_tree_slot(pos node: usize, position: usize) -> usize
     executes(pure, total)
 {
-    return std.numeric.wrapping_add<usize>(
-        std.numeric.wrapping_multiply<usize>(node, ORDERED_TREE_NODE_CAPACITY),
-        position,
-    );
+    return node.wrapping_multiply(ORDERED_TREE_NODE_CAPACITY).wrapping_add(position);
 }
 
 trusted internal func ordered_tree_item<Item>(pos tree: &OrderedTree<Item>, place: OrderedTreePlace) -> &Item

@@ -17,7 +17,7 @@ internal func read_real16(pos bytes: &[u8]) -> Result<r16, std.numeric.ParseErro
 {
     let bits: u128 = try read_real_bits<10, 5, REAL_16_WORDS>(bytes);
 
-    return Ok(real16_from_bits(std.numeric.truncate_to<u16>(bits)));
+    return Ok(real16_from_bits(bits.truncate_to<u16>()));
 }
 
 impl R16Format = r16(Format<Destination>)

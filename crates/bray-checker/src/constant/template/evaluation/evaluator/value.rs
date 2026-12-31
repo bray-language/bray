@@ -164,10 +164,23 @@ where
 
                 Ok(value)
             }
-            CheckedTemplateInputKind::Receiver => Ok(*self
-                .arguments
-                .first()
-                .expect("checked constant method application supplies its receiver")),
+            CheckedTemplateInputKind::Receiver => {
+                let receiver = *self
+                    .arguments
+                    .first()
+                    .expect("checked constant method application supplies its receiver");
+
+                // The code uses the value of a receiver that it can't change, and a call passes a borrow of it.
+                match *self.context.semantic_values().constant_value_data(receiver).kind() {
+                    ConstantValueKind::Borrowed(value)
+                        if self.instantiate_type(input.ty())?
+                            == self.context.semantic_values().constant_value_data(value).ty() =>
+                    {
+                        Ok(value)
+                    }
+                    _ => Ok(receiver),
+                }
+            }
             CheckedTemplateInputKind::GenericType(_) | CheckedTemplateInputKind::PostconditionResult => {
                 panic!("constant template input kind must be evaluable at compile time, actual: {input:?}")
             }

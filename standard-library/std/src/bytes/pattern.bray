@@ -1,7 +1,6 @@
 trusted module std.bytes;
 
 using std.character;
-using std.numeric;
 using std.simd;
 
 /// What a search in bytes can look for: one byte, or several in a row.
@@ -85,7 +84,7 @@ internal func find_bytes(pos source: &[u8], pos part: &[u8]) -> usize?
 
         while candidates != 0
         {
-            let place: usize = start + std.numeric.count_trailing_zeros(candidates) as usize;
+            let place: usize = start + candidates.count_trailing_zeros() as usize;
 
             if equals(&source[place..place + count], part)
             {

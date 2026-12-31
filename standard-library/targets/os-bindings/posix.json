@@ -3,8 +3,7 @@
     {
       "name": "posix_base",
       "usings": [
-        "core.memory",
-        "std.numeric"
+        "core.memory"
       ],
       "targets": [
         "aarch64-apple-darwin",
@@ -500,9 +499,9 @@
             "length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length)"
           ],
           "ensures": [
-            "result < 0 || std.numeric.truncate_to<usize>(result) <= length",
-            "result < 0 || trusted core.memory.valid_read<u8>(pointer = destination, count = std.numeric.truncate_to<usize>(result))",
-            "result < 0 || trusted core.memory.initialized_range_as<u8>(pointer = destination, count = std.numeric.truncate_to<usize>(result))"
+            "result < 0 || result.truncate_to<usize>() <= length",
+            "result < 0 || trusted core.memory.valid_read<u8>(pointer = destination, count = result.truncate_to<usize>())",
+            "result < 0 || trusted core.memory.initialized_range_as<u8>(pointer = destination, count = result.truncate_to<usize>())"
           ]
         },
         {
@@ -886,7 +885,7 @@
             "length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length)"
           ],
           "ensures": [
-            "result < 0 || std.numeric.truncate_to<usize>(result) <= length"
+            "result < 0 || result.truncate_to<usize>() <= length"
           ]
         },
         {

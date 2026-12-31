@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.math;
 
-using std.numeric;
 using internal bray.runtime.bootstrap.numeric.number;
 using internal bray.runtime.bootstrap.numeric.integer;
 
@@ -33,7 +32,7 @@ trusted internal func atanh_series(
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&term) || bray.runtime.bootstrap.numeric.number.exponent(
             &term
-        ) < bray.runtime.bootstrap.numeric.number.exponent(&total) - std.numeric.truncate_to<i64>(precision) - 8
+        ) < bray.runtime.bootstrap.numeric.number.exponent(&total) - precision.truncate_to<i64>() - 8
         {
             break;
         }
@@ -94,16 +93,15 @@ trusted internal func logarithm(
     if bray.runtime.bootstrap.numeric.number.magnitude_order(&normalized, &one) == 0
     {
         let mut factor = bray.runtime.bootstrap.numeric.number.integer(
-            std.numeric.truncate_to<u64>(
-                if binary_exponent < 0
-                {
-                    yield -binary_exponent;
-                }
-                else
-                {
-                    yield binary_exponent;
-                }
-            )
+            (if binary_exponent < 0
+            {
+                yield -binary_exponent;
+            }
+            else
+            {
+                yield binary_exponent;
+            }
+            ).truncate_to<u64>()
         );
 
         factor.negative = binary_exponent < 0;
@@ -116,7 +114,7 @@ trusted internal func logarithm(
     if precision <= 896
     {
         let index: usize = anchor_index(&normalized);
-        let mut rational = bray.runtime.bootstrap.numeric.number.integer(std.numeric.truncate_to<u64>(index));
+        let mut rational = bray.runtime.bootstrap.numeric.number.integer(index.truncate_to<u64>());
 
         rational.scale -= 4;
 
@@ -137,7 +135,7 @@ trusted internal func logarithm(
         {
             // Brent's AGM logarithm converges quadratically. Scaling makes the
             // omitted elliptic-integral tail smaller than the working ulp.
-            let m: i64 = std.numeric.truncate_to<i64>(work / 2 + 32);
+            let m: i64 = (work / 2 + 32).truncate_to<i64>();
 
             let large = bray.runtime.bootstrap.numeric.number.scale_by(&normalized, amount = m);
             let four = bray.runtime.bootstrap.numeric.number.integer(4);
@@ -145,7 +143,7 @@ trusted internal func logarithm(
             let mean = arithmetic_geometric_mean(&one, &small, precision = work);
             let divisor = bray.runtime.bootstrap.numeric.number.scale_by(&mean, amount = 1);
             let logarithm_scaled = bray.runtime.bootstrap.numeric.number.divide(pi, &divisor, precision = work);
-            let factor = bray.runtime.bootstrap.numeric.number.integer(std.numeric.truncate_to<u64>(m));
+            let factor = bray.runtime.bootstrap.numeric.number.integer(m.truncate_to<u64>());
             let correction = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision = work);
 
             local = bray.runtime.bootstrap.numeric.number.difference(&logarithm_scaled, &correction, precision = work);
@@ -163,16 +161,15 @@ trusted internal func logarithm(
     if binary_exponent != 0
     {
         let mut factor = bray.runtime.bootstrap.numeric.number.integer(
-            std.numeric.truncate_to<u64>(
-                if binary_exponent < 0
-                {
-                    yield -binary_exponent;
-                }
-                else
-                {
-                    yield binary_exponent;
-                }
-            )
+            (if binary_exponent < 0
+            {
+                yield -binary_exponent;
+            }
+            else
+            {
+                yield binary_exponent;
+            }
+            ).truncate_to<u64>()
         );
 
         factor.negative = binary_exponent < 0;
@@ -193,18 +190,18 @@ trusted internal func integer_part(pos value: &bray.runtime.bootstrap.numeric.nu
     {
         magnitude = bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
-            count = std.numeric.truncate_to<usize>(value.scale)
+            count = value.scale.truncate_to<usize>()
         );
     }
     else
     {
         magnitude = bray.runtime.bootstrap.numeric.integer.shift_right(
             &value.mantissa,
-            count = std.numeric.truncate_to<usize>(-value.scale)
+            count = (-value.scale).truncate_to<usize>()
         );
     }
 
-    let result: i64 = std.numeric.truncate_to<i64>(bray.runtime.bootstrap.numeric.integer.word(&magnitude, 0));
+    let result: i64 = bray.runtime.bootstrap.numeric.integer.word(&magnitude, 0).truncate_to<i64>();
 
     return if value.negative
     {
@@ -228,10 +225,7 @@ trusted internal func exponential_series(
         reductions += 1;
     }
 
-    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(
-        value,
-        amount = -std.numeric.truncate_to<i64>(reductions)
-    );
+    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(value, amount = -reductions.truncate_to<i64>());
 
     let mut total = bray.runtime.bootstrap.numeric.number.integer(1);
     let mut term = bray.runtime.bootstrap.numeric.number.integer(1);
@@ -244,7 +238,7 @@ trusted internal func exponential_series(
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&term) || bray.runtime.bootstrap.numeric.number.exponent(
             &term
-        ) < -std.numeric.truncate_to<i64>(precision) - 8
+        ) < -precision.truncate_to<i64>() - 8
         {
             break;
         }
@@ -316,16 +310,15 @@ trusted internal func exponential(
     }
 
     let mut factor = bray.runtime.bootstrap.numeric.number.integer(
-        std.numeric.truncate_to<u64>(
-            if binary_exponent < 0
-            {
-                yield -binary_exponent;
-            }
-            else
-            {
-                yield binary_exponent;
-            }
-        )
+        (if binary_exponent < 0
+        {
+            yield -binary_exponent;
+        }
+        else
+        {
+            yield binary_exponent;
+        }
+        ).truncate_to<u64>()
     );
 
     factor.negative = binary_exponent < 0;

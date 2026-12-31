@@ -1,7 +1,6 @@
 trusted module std.format;
 
 using std.character;
-using std.numeric;
 
 internal func write_padding<Destination>(
     pos destination: &mut Destination,
@@ -54,7 +53,7 @@ internal func write_padded<Destination>(
 {
     let left: usize = left_padding(padding, options);
 
-    try destination.prepare(additional = std.numeric.saturating_add(content.length(), padding));
+    try destination.prepare(additional = content.length().saturating_add(padding));
     try write_padding<Destination>(&mut destination.*, count = left);
     try destination.write(content);
     try write_padding<Destination>(&mut destination.*, count = padding - left);
@@ -137,7 +136,7 @@ internal func sign_length(pos negative: bool, pos options: &Options) -> usize
 
 internal func integer_content_length(pos sign: usize, digits: usize) -> usize
 {
-    return std.numeric.saturating_add(sign, digits);
+    return sign.saturating_add(digits);
 }
 
 internal func maximum(pos left: usize, pos right: usize) -> usize
@@ -271,7 +270,7 @@ internal func render_wide_decimal_digits(pos digits: &mut [u8], end: usize, valu
 
     while remaining > u64.MAX as u128
     {
-        let chunk: u64 = std.numeric.truncate_to<u64>(remaining % DECIMAL_CHUNK);
+        let chunk: u64 = (remaining % DECIMAL_CHUNK).truncate_to<u64>();
         let chunk_start: usize = start - DECIMAL_CHUNK_DIGITS;
 
         fill_decimal_digits(digits, start = chunk_start, end = start, value = chunk);
@@ -280,7 +279,7 @@ internal func render_wide_decimal_digits(pos digits: &mut [u8], end: usize, valu
         remaining /= DECIMAL_CHUNK;
     }
 
-    return render_decimal_digits(digits, end = start, value = std.numeric.truncate_to<u64>(remaining));
+    return render_decimal_digits(digits, end = start, value = remaining.truncate_to<u64>());
 }
 
 internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, value: u128, options: &Options) -> usize
@@ -299,11 +298,11 @@ internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, value: u
     while remaining > u64.MAX as u128
     {
         start -= 1;
-        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase = uppercase);
+        digits[start] = digit_byte(remaining.truncate_to<u8>() & mask, uppercase = uppercase);
         remaining >>= bits;
     }
 
-    return render_native_digits(digits, start, value = std.numeric.truncate_to<u64>(remaining), options = options);
+    return render_native_digits(digits, start, value = remaining.truncate_to<u64>(), options = options);
 }
 
 internal func write_wide_integer<Destination>(
@@ -388,7 +387,7 @@ internal func write_character_value<Destination>(
     // Most characters are ASCII. Writing a known number of bytes is a single store.
     if scalar < 0x80 && options.width == 0 && options.escaping matches Raw
     {
-        let content: bytes<1> = [std.numeric.truncate_to<u8>(scalar)];
+        let content: bytes<1> = [scalar.truncate_to<u8>()];
 
         return destination.write(&content[..]);
     }
@@ -557,11 +556,11 @@ impl I128Format = i128(Format<Destination>)
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
         let negative: bool = self < 0;
-        let mut magnitude: u128 = std.numeric.truncate_to<u128>(self);
+        let mut magnitude: u128 = self.truncate_to<u128>();
 
         if negative
         {
-            magnitude = std.numeric.wrapping_subtract<u128>(0, magnitude);
+            magnitude = (0 as u128).wrapping_subtract(magnitude);
         }
 
         return write_wide_integer<Destination>(

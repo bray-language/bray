@@ -2,7 +2,6 @@
 trusted module std.ffi.c;
 
 using std.convert;
-using std.numeric;
 
 @parts(Copyable)
 @layout(transparent)
@@ -35,7 +34,7 @@ struct UnsignedLong
     {
         return
         {
-            raw = std.numeric.wrap_to<u64>(value),
+            raw = value.wrap_to<u64>(),
         };
     }
 

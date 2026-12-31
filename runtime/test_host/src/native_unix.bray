@@ -9,7 +9,6 @@ using core.target;
 using internal std.platform;
 using internal std.os.unix;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.test_host.session;
 
 // The process has its own standard streams, so these functions reach the inherited ones directly.
@@ -27,7 +26,7 @@ trusted internal func write(
     )
 {
     return trusted internal std.platform.descriptor_write(
-        std.numeric.truncate_to<i32>(stream),
+        stream.truncate_to<i32>(),
         source = source,
         length = length,
         transferred = transferred

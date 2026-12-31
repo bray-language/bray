@@ -28,7 +28,7 @@ func parse_failure(pos text: string) -> std.numeric.ParseError
 
 func bits(pos value: r64) -> u64
 {
-    return std.numeric.truncate_to<u64>(internal std.format.real64_bits(&value));
+    return (internal std.format.real64_bits(&value)).truncate_to<u64>();
 }
 
 @test

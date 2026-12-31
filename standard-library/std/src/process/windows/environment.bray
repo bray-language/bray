@@ -2,7 +2,6 @@
 trusted module std.process;
 
 using std.memory;
-using std.numeric;
 using std.os.windows;
 using internal std.platform;
 using std.order;
@@ -181,9 +180,9 @@ trusted internal func windows_environment_compare(pos left: &[u16], pos right: &
 {
     return trusted std.os.windows.compare_string_ordinal(
         internal std.memory.slice_pointer(left, count = left.length()),
-        left_length = std.numeric.truncate_to<i32>(left.length()),
+        left_length = left.length().truncate_to<i32>(),
         right = internal std.memory.slice_pointer(right, count = right.length()),
-        right_length = std.numeric.truncate_to<i32>(right.length()),
+        right_length = right.length().truncate_to<i32>(),
         ignore_case = 1,
     );
 }

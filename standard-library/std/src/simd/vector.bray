@@ -127,7 +127,7 @@ impl Simd<T, N>
     static const func positions_fit(pos positions: [u8; N]) -> bool
         executes(pure, total)
     {
-        let count: u8 = std.numeric.truncate_to<u8, usize>(N);
+        let count: u8 = N.truncate_to<u8>();
 
         return mask_all<N>(elements_less<u8, N>(positions, [count; N]));
     }
@@ -303,7 +303,7 @@ impl Simd<T, N>
 
 impl Simd<T, N>
 {
-    /// Tests whether `std.numeric.truncate_to` accepts every element for the target.
+    /// Tests whether every element can be converted with `truncate_to`.
     const func in_truncation_domain<Target>() -> bool
         with(std.numeric.supports_truncation<Target, T>())
         executes(pure, total)
@@ -319,7 +319,7 @@ impl Simd<T, N>
         return true;
     }
 
-    /// Converts each element as `std.numeric.truncate_to` does.
+    /// Converts each element as `truncate_to` of a number does.
     const func truncate_to<Target>() -> Simd<Target, N>
         with(Target: Copyable, vector_element<Target>(), std.numeric.supports_truncation<Target, T>())
         requires(assert(self.in_truncation_domain<Target>(), "each element can be converted to the target"))

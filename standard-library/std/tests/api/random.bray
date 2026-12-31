@@ -2,7 +2,6 @@ module bray.standard_library_tests.random;
 
 using std.random;
 using std.bytes;
-using std.numeric;
 using std.testing;
 
 @test
@@ -171,7 +170,7 @@ func counting_generator() -> std.random.Generator
 
     for index in 1..seed.length()
     {
-        seed[index] = std.numeric.truncate_to<u8>(index);
+        seed[index] = index.truncate_to<u8>();
     }
 
     return std.random.Generator(seed = seed);

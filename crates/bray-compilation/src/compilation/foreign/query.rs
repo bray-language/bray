@@ -17,6 +17,7 @@ use super::diagnostic::{duplicate_native_symbol, missing_directive};
 use super::directive::{
     foreign_link_requirements, foreign_symbol_contract, invalid_symbol_policy, validate_foreign_import_requirements,
 };
+use super::member::validate_extern_members;
 use super::platform::platform_service_role;
 use super::runtime::runtime_import_role;
 use super::validation::validate_platform_service_surface;
@@ -358,6 +359,8 @@ impl Compilation {
                 }
             }
         }
+
+        validate_extern_members(self, cancellation, &mut diagnostics)?;
 
         Ok(ForeignBoundaryValidation { diagnostics, functions, statics })
     }

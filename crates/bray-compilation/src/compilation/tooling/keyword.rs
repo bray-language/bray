@@ -80,6 +80,7 @@ pub(super) const TRAIT_BODY: &[&str] = &[
     "destruct",
     "enter",
     "exit",
+    "extern",
     "finalize",
     "func",
     "mut",

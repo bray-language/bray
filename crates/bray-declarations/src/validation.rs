@@ -154,6 +154,12 @@ fn body_form_diagnostics(table: &DeclarationTable, declaration: &DeclarationReco
                 _ => None,
             }
         }
+        DeclarationKind::TraitCallableMember
+            if body == DeclarationBodyKind::Block
+                && declaration.surface().modifiers().contains(&SyntaxKind::ExternKeyword) =>
+        {
+            Some(DiagnosticKind::DeclarationBodyNotAllowed)
+        }
         DeclarationKind::Predicate => predicate_body_diagnostic(trusted, body),
         DeclarationKind::TraitPredicateMember => match container_kind(table, declaration) {
             Some(ContainerKind::Trait) if trusted && body == DeclarationBodyKind::Expression => {

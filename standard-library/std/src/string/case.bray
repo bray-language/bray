@@ -1,7 +1,6 @@
 module std.string;
 
 using std.bytes;
-using std.numeric;
 using internal std.character;
 using internal std.runtime.character;
 using internal std.runtime.text;
@@ -100,7 +99,7 @@ internal func append_ascii(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8], 
     {
         // Bit 5 is the difference between the cases of a letter. The mask instead of a condition around the assignment
         // lets several bytes change at once.
-        let is_letter: bool = std.numeric.wrapping_subtract(byte.*, first) < 26;
+        let is_letter: bool = byte.*.wrapping_subtract(first) < 26;
 
         let mask: u8 = if is_letter
         {

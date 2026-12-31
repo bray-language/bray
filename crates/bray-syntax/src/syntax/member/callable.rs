@@ -283,6 +283,14 @@ define_source_syntax_node! {
         required_tokens: [],
         optional_tokens: [
             {
+                /// Returns the first optional `extern` modifier token.
+                extern_token;
+                /// Appends an `extern` modifier token.
+                push_extern_token;
+                kind: SyntaxKind::ExternKeyword;
+                slot: "trait_callable_member_modifiers.extern_token";
+            },
+            {
                 /// Returns the first optional `async` modifier token.
                 async_token;
                 /// Appends an `async` modifier token.

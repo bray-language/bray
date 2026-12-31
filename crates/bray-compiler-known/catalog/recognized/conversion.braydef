@@ -43,20 +43,6 @@ scope StandardNumeric at std.numeric {
         surface { AwayFromZero; }
     }
 
-    declaration StandardRoundTo {
-        identity name round_to;
-
-        surface {
-            const func round_to<Target, Source>(
-                pos source: Source,
-                rule: RoundingRule = RoundingRule.NearestEven,
-            ) -> Target
-                with(Source: Copyable, supports_rounding<Target, Source>())
-                requires(in_rounding_domain<Target, Source>(source))
-                executes(pure, total);
-        }
-    }
-
     declaration StandardRoundingSupported {
         identity name supports_rounding;
         implementation NumericRoundingSupported;
@@ -169,227 +155,6 @@ scope StandardNumeric at std.numeric {
         }
     }
 
-    declaration StandardTruncateTo {
-        identity name truncate_to;
-        implementation NumericTruncate;
-
-        surface {
-            extern const func truncate_to<Target, Source>(pos source: Source) -> Target
-                with(Source: Copyable, supports_truncation<Target, Source>())
-                requires(in_truncation_domain<Target, Source>(source))
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardWrappingAdd {
-        identity name wrapping_add;
-        implementation IntegerWrappingAdd;
-
-        surface {
-            extern func wrapping_add<T>(pos left: T, pos right: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardWrappingSubtract {
-        identity name wrapping_subtract;
-        implementation IntegerWrappingSubtract;
-
-        surface {
-            extern func wrapping_subtract<T>(pos left: T, pos right: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardWrappingMultiply {
-        identity name wrapping_multiply;
-        implementation IntegerWrappingMultiply;
-
-        surface {
-            extern func wrapping_multiply<T>(pos left: T, pos right: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardSaturatingAdd {
-        identity name saturating_add;
-        implementation IntegerSaturatingAdd;
-
-        surface {
-            extern func saturating_add<T>(pos left: T, pos right: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardSaturatingSubtract {
-        identity name saturating_subtract;
-        implementation IntegerSaturatingSubtract;
-
-        surface {
-            extern func saturating_subtract<T>(pos left: T, pos right: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardSaturatingMultiply {
-        identity name saturating_multiply;
-        implementation IntegerSaturatingMultiply;
-
-        surface {
-            extern func saturating_multiply<T>(pos left: T, pos right: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedAdd {
-        identity name checked_add;
-        implementation IntegerCheckedAdd;
-
-        surface {
-            extern func checked_add<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedSubtract {
-        identity name checked_subtract;
-        implementation IntegerCheckedSubtract;
-
-        surface {
-            extern func checked_subtract<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedMultiply {
-        identity name checked_multiply;
-        implementation IntegerCheckedMultiply;
-
-        surface {
-            extern func checked_multiply<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedDivide {
-        identity name checked_divide;
-        implementation IntegerCheckedDivide;
-
-        surface {
-            extern func checked_divide<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedRemainder {
-        identity name checked_remainder;
-        implementation IntegerCheckedRemainder;
-
-        surface {
-            extern func checked_remainder<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedShiftLeft {
-        identity name checked_shift_left;
-        implementation IntegerCheckedShiftLeft;
-
-        surface {
-            extern func checked_shift_left<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCheckedShiftRight {
-        identity name checked_shift_right;
-        implementation IntegerCheckedShiftRight;
-
-        surface {
-            extern func checked_shift_right<T>(pos left: T, pos right: T) -> T?
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCountOnes {
-        identity name count_ones;
-        implementation IntegerCountOnes;
-
-        surface {
-            extern const func count_ones<T>(pos value: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCountLeadingZeros {
-        identity name count_leading_zeros;
-        implementation IntegerCountLeadingZeros;
-
-        surface {
-            extern const func count_leading_zeros<T>(pos value: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardCountTrailingZeros {
-        identity name count_trailing_zeros;
-        implementation IntegerCountTrailingZeros;
-
-        surface {
-            extern const func count_trailing_zeros<T>(pos value: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardRotateLeft {
-        identity name rotate_left;
-        implementation IntegerRotateLeft;
-
-        surface {
-            extern const func rotate_left<T>(pos value: T, count: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardRotateRight {
-        identity name rotate_right;
-        implementation IntegerRotateRight;
-
-        surface {
-            extern const func rotate_right<T>(pos value: T, count: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
-    declaration StandardReverseBytes {
-        identity name reverse_bytes;
-        implementation IntegerReverseBytes;
-
-        surface {
-            extern const func reverse_bytes<T>(pos value: T) -> T
-                with(integer<T>())
-                executes(pure, total);
-        }
-    }
-
     declaration StandardSaturationSupported {
         identity name supports_saturation;
         implementation NumericSaturationSupported;
@@ -411,25 +176,287 @@ scope StandardNumeric at std.numeric {
         }
     }
 
-    declaration StandardSaturateTo {
-        identity name saturate_to;
-        implementation NumericSaturate;
+    declaration StandardNumberConversion {
+        identity name NumberConversion;
+
+        surface { trait NumberConversion with(Self: Copyable) {} }
+    }
+
+    declaration StandardNumberConversions {
+        identity name NumberConversions;
+
+        surface { impl NumberConversions = T(NumberConversion) with(T: Copyable) {} }
+    }
+
+    declaration StandardNumberConversionRoundTo {
+        owner StandardNumberConversion;
+        identity name round_to;
 
         surface {
-            extern const func saturate_to<Target, Source>(pos source: Source) -> Target
-                with(Source: Copyable, supports_saturation<Target, Source>())
-                requires(in_saturation_domain<Target, Source>(source))
+            const func round_to<Target>(
+                rule: RoundingRule = RoundingRule.NearestEven,
+            ) -> Target
+                with(supports_rounding<Target, Self>())
+                requires(in_rounding_domain<Target, Self>(self))
                 executes(pure, total);
         }
     }
 
-    declaration StandardWrapTo {
+    declaration StandardNumberConversionTruncateTo {
+        owner StandardNumberConversion;
+        identity name truncate_to;
+        implementation NumericTruncate;
+
+        surface {
+            extern const func truncate_to<Target>() -> Target
+                with(supports_truncation<Target, Self>())
+                requires(in_truncation_domain<Target, Self>(self))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardNumberConversionSaturateTo {
+        owner StandardNumberConversion;
+        identity name saturate_to;
+        implementation NumericSaturate;
+
+        surface {
+            extern const func saturate_to<Target>() -> Target
+                with(supports_saturation<Target, Self>())
+                requires(in_saturation_domain<Target, Self>(self))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardInteger {
+        identity name Integer;
+
+        surface { trait Integer with(integer<Self>()) {} }
+    }
+
+    declaration StandardIntegers {
+        identity name Integers;
+
+        surface { impl Integers = T(Integer) with(integer<T>()) {} }
+    }
+
+    declaration StandardIntegerWrappingAdd {
+        owner StandardInteger;
+        identity name wrapping_add;
+        implementation IntegerWrappingAdd;
+
+        surface {
+            extern func wrapping_add(pos rhs: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerWrappingSubtract {
+        owner StandardInteger;
+        identity name wrapping_subtract;
+        implementation IntegerWrappingSubtract;
+
+        surface {
+            extern func wrapping_subtract(pos rhs: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerWrappingMultiply {
+        owner StandardInteger;
+        identity name wrapping_multiply;
+        implementation IntegerWrappingMultiply;
+
+        surface {
+            extern func wrapping_multiply(pos rhs: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerSaturatingAdd {
+        owner StandardInteger;
+        identity name saturating_add;
+        implementation IntegerSaturatingAdd;
+
+        surface {
+            extern func saturating_add(pos rhs: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerSaturatingSubtract {
+        owner StandardInteger;
+        identity name saturating_subtract;
+        implementation IntegerSaturatingSubtract;
+
+        surface {
+            extern func saturating_subtract(pos rhs: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerSaturatingMultiply {
+        owner StandardInteger;
+        identity name saturating_multiply;
+        implementation IntegerSaturatingMultiply;
+
+        surface {
+            extern func saturating_multiply(pos rhs: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedAdd {
+        owner StandardInteger;
+        identity name checked_add;
+        implementation IntegerCheckedAdd;
+
+        surface {
+            extern func checked_add(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedSubtract {
+        owner StandardInteger;
+        identity name checked_subtract;
+        implementation IntegerCheckedSubtract;
+
+        surface {
+            extern func checked_subtract(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedMultiply {
+        owner StandardInteger;
+        identity name checked_multiply;
+        implementation IntegerCheckedMultiply;
+
+        surface {
+            extern func checked_multiply(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedDivide {
+        owner StandardInteger;
+        identity name checked_divide;
+        implementation IntegerCheckedDivide;
+
+        surface {
+            extern func checked_divide(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedRemainder {
+        owner StandardInteger;
+        identity name checked_remainder;
+        implementation IntegerCheckedRemainder;
+
+        surface {
+            extern func checked_remainder(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedShiftLeft {
+        owner StandardInteger;
+        identity name checked_shift_left;
+        implementation IntegerCheckedShiftLeft;
+
+        surface {
+            extern func checked_shift_left(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCheckedShiftRight {
+        owner StandardInteger;
+        identity name checked_shift_right;
+        implementation IntegerCheckedShiftRight;
+
+        surface {
+            extern func checked_shift_right(pos rhs: Self) -> Self?
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCountOnes {
+        owner StandardInteger;
+        identity name count_ones;
+        implementation IntegerCountOnes;
+
+        surface {
+            extern const func count_ones() -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCountLeadingZeros {
+        owner StandardInteger;
+        identity name count_leading_zeros;
+        implementation IntegerCountLeadingZeros;
+
+        surface {
+            extern const func count_leading_zeros() -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerCountTrailingZeros {
+        owner StandardInteger;
+        identity name count_trailing_zeros;
+        implementation IntegerCountTrailingZeros;
+
+        surface {
+            extern const func count_trailing_zeros() -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerRotateLeft {
+        owner StandardInteger;
+        identity name rotate_left;
+        implementation IntegerRotateLeft;
+
+        surface {
+            extern const func rotate_left(count: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerRotateRight {
+        owner StandardInteger;
+        identity name rotate_right;
+        implementation IntegerRotateRight;
+
+        surface {
+            extern const func rotate_right(count: Self) -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerReverseBytes {
+        owner StandardInteger;
+        identity name reverse_bytes;
+        implementation IntegerReverseBytes;
+
+        surface {
+            extern const func reverse_bytes() -> Self
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardIntegerWrapTo {
+        owner StandardInteger;
         identity name wrap_to;
         implementation NumericTruncate;
 
         surface {
-            extern const func wrap_to<Target, Source>(pos source: Source) -> Target
-                with(integer<Target>(), integer<Source>())
+            extern const func wrap_to<Target>() -> Target
+                with(integer<Target>())
                 executes(pure, total);
         }
     }

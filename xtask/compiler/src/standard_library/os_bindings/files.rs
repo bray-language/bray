@@ -297,8 +297,6 @@ mod tests {
             assert_eq!(target.target, rendered.target);
             assert!(target.usings.contains("core.memory"));
 
-            assert_eq!(target.usings.contains("std.numeric"), target.system != "windows");
-
             for dependency in &target.usings {
                 assert!(rendered.bray.contains(&format!("using {dependency};")));
             }

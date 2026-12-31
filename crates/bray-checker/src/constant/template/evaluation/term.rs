@@ -1,7 +1,7 @@
 use crate::constant::operator::binary_operator;
 use bray_compiler_known::IntegerRepresentation;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantBinaryOperation, ConstantInstanceKey, ConstantProjection,
+    AnyConstantDefinitionId, AnySymbolId, BorrowKind, ConstantBinaryOperation, ConstantInstanceKey, ConstantProjection,
     ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
     ImplementationInstanceId, TargetSizedIntegerType, TypeData, TypeId,
 };
@@ -88,7 +88,7 @@ where
         let arguments = arguments
             .iter()
             .zip(contract.inputs())
-            .map(|(argument, ty)| self.evaluate_term(*argument, *ty))
+            .map(|(argument, ty)| self.evaluate_argument(*argument, *ty))
             .collect::<Result<Vec<_>, _>>()?;
 
         let limits = self.nested_limits()?;
@@ -199,6 +199,28 @@ where
         }
 
         Ok(true)
+    }
+
+    /// Evaluates an argument of a call. A shared borrow of a calculated value has no term of its own, so the term gives
+    /// the value.
+    fn evaluate_argument(
+        &mut self,
+        argument: ConstantTermId,
+        ty: TypeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let values = self.context.semantic_values();
+
+        let TypeData::Borrow { kind: BorrowKind::Shared, target } = *values.type_data(ty) else {
+            return self.evaluate_term(argument, ty);
+        };
+
+        let value = self.evaluate_term(argument, target)?;
+
+        if values.constant_value_data(value).ty() == target {
+            self.evaluate_conversion(value, ty)
+        } else {
+            Ok(value)
+        }
     }
 
     pub(super) fn evaluate_term(

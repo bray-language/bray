@@ -252,7 +252,7 @@ impl Compilation {
     ) -> Result<Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
 
-        let Some(self_context) = binding.symbols().enclosing_self_type_context(symbol) else {
+        let Some(self_context) = binding.enclosing_self_type_context(symbol).map_err(binding_query_error)? else {
             return Ok(None);
         };
 

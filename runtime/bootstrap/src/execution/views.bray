@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.heap;
 
@@ -34,7 +33,7 @@ trusted internal func release_view(pos owner: &Current)
     // before freeing, and this frequent destructor performs only its decrement.
     let views = core.atomic.load<usize, 0>(&value.views);
 
-    core.atomic.store<usize, 0>(&value.views, std.numeric.saturating_subtract<usize>(views, 1));
+    core.atomic.store<usize, 0>(&value.views, views.saturating_subtract(1));
 }
 
 // A view with a nonzero status can still pin a driver that has no async domain.

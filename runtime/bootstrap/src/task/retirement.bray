@@ -6,7 +6,6 @@ using core.atomic;
 using core.target;
 using std.memory;
 using internal std.memory;
-using std.numeric;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.domain;
@@ -217,9 +216,9 @@ trusted internal func take_retired_cell(
         case none { yield trusted core.target.abort(); }
     };
 
-    slot.* = empty_slot(std.numeric.wrapping_add<u64>(identity, 1 << 32), next = 0);
+    slot.* = empty_slot(identity.wrapping_add(1 << 32), next = 0);
 
-    return (std.numeric.truncate_to<usize, u64>(identity & 0xffffffff), retired);
+    return ((identity & 0xffffffff).truncate_to<usize>(), retired);
 }
 
 trusted internal func released_slot_access(

@@ -1,7 +1,6 @@
 trusted internal module std.collection.ring;
 
 using std.memory;
-using std.numeric;
 using std.order;
 
 /// The occupied slots of a ring, which begin at `head` and continue at the first slot after the last one.
@@ -28,14 +27,11 @@ internal struct Ring
             return 0;
         }
 
-        return std.numeric.wrapping_add<usize>(
-            index_of(
-                head = self.head,
-                storage_capacity = capacity,
-                logical_index = std.numeric.wrapping_subtract<usize>(left, 1),
-            ),
-            1,
-        );
+        return index_of(
+            head = self.head,
+            storage_capacity = capacity,
+            logical_index = left.wrapping_subtract(1),
+        ).wrapping_add(1);
     }
 
     mut func vacate(pos index: usize)
@@ -43,7 +39,7 @@ internal struct Ring
     {
         _ = index;
 
-        self.count = std.numeric.wrapping_subtract<usize>(self.count, 1);
+        self.count = self.count.wrapping_subtract(1);
     }
 }
 
@@ -51,34 +47,34 @@ internal struct Ring
 internal func index_of(head: usize, storage_capacity: usize, logical_index: usize) -> usize
     executes(pure, total)
 {
-    let contiguous: usize = std.numeric.wrapping_subtract<usize>(storage_capacity, head);
+    let contiguous: usize = storage_capacity.wrapping_subtract(head);
 
     if logical_index < contiguous
     {
-        return std.numeric.wrapping_add<usize>(head, logical_index);
+        return head.wrapping_add(logical_index);
     }
 
-    return std.numeric.wrapping_subtract<usize>(logical_index, contiguous);
+    return logical_index.wrapping_subtract(contiguous);
 }
 
 /// Returns the logical index of the value in the slot at `index`.
 internal func offset_of(head: usize, storage_capacity: usize, index: usize) -> usize
     executes(pure, total)
 {
-    let distance: usize = std.numeric.wrapping_subtract<usize>(index, head);
+    let distance: usize = index.wrapping_subtract(head);
 
     if index >= head
     {
         return distance;
     }
 
-    return std.numeric.wrapping_add<usize>(distance, storage_capacity);
+    return distance.wrapping_add(storage_capacity);
 }
 
 /// Returns the slot after `index`, which must identify a slot of the storage.
 internal func index_after(index: usize, storage_capacity: usize) -> usize
 {
-    let next: usize = std.numeric.wrapping_add<usize>(index, 1);
+    let next: usize = index.wrapping_add(1);
 
     return if next == storage_capacity
     {
@@ -141,11 +137,11 @@ trusted internal func store_front<T>(pos storage: &mut std.memory.SlotBuffer<T, 
         yield storage.occupancy.head;
     };
 
-    let index: usize = std.numeric.wrapping_subtract<usize>(following, 1);
+    let index: usize = following.wrapping_subtract(1);
 
     internal std.memory.write_slot<T>(&mut storage.slots, value, index = index);
     storage.occupancy.head = index;
-    storage.occupancy.count = std.numeric.wrapping_add<usize>(storage.occupancy.count, 1);
+    storage.occupancy.count = storage.occupancy.count.wrapping_add(1);
 }
 
 /// Stores a value after the last one. The ring must have room for it.
@@ -154,7 +150,7 @@ trusted internal func store_back<T>(pos storage: &mut std.memory.SlotBuffer<T, R
     let index: usize = slot_of<T>(&storage.*, logical_index = storage.occupancy.count);
 
     internal std.memory.write_slot<T>(&mut storage.slots, value, index = index);
-    storage.occupancy.count = std.numeric.wrapping_add<usize>(storage.occupancy.count, 1);
+    storage.occupancy.count = storage.occupancy.count.wrapping_add(1);
 }
 
 /// Takes the first value out of a ring that isn't empty.

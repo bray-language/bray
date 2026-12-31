@@ -1,7 +1,5 @@
 trusted module std.format;
 
-using std.numeric;
-
 /// The text of a number within its storage.
 ///
 /// The text has no room for a long run of zeroes, so the run is counted and belongs between `split` and the rest.
@@ -56,7 +54,7 @@ internal func render_real_exponent(pos storage: &mut [u8], start: usize, exponen
 
     let end: usize = digits + real_exponent_digits(magnitude);
 
-    _ = render_decimal_digits(storage, end = end, value = std.numeric.truncate_to<u64>(magnitude));
+    _ = render_decimal_digits(storage, end = end, value = magnitude.truncate_to<u64>());
 
     return end;
 }
@@ -83,11 +81,11 @@ internal func decimal_real_text(pos storage: &mut [u8], pos value: &RealDecimal)
     let mut end: usize = REAL_TEXT_DIGITS_END - 8;
     let mut start: usize = render_wide_decimal_digits(storage, end = end, value = value.coefficient);
     let digits: usize = end - start;
-    let exponent: i32 = value.exponent + std.numeric.truncate_to<i32>(digits) - 1;
+    let exponent: i32 = value.exponent + digits.truncate_to<i32>() - 1;
 
     if value.exponent < 0 && exponent >= 0
     {
-        point_real_digits(storage, start = start, count = std.numeric.truncate_to<usize>(exponent) + 1);
+        point_real_digits(storage, start = start, count = exponent.truncate_to<usize>() + 1);
 
         start -= 1;
     }
@@ -104,11 +102,11 @@ internal func decimal_real_text(pos storage: &mut [u8], pos value: &RealDecimal)
     }
     else if value.exponent >= 0
     {
-        end += std.numeric.truncate_to<usize>(value.exponent);
+        end += value.exponent.truncate_to<usize>();
     }
     else
     {
-        start = end - std.numeric.truncate_to<usize>(-value.exponent) - 2;
+        start = end - (-value.exponent).truncate_to<usize>() - 2;
         storage[start + 1] = b"."[0];
     }
 
@@ -154,10 +152,10 @@ internal func real_plain_length(pos digits: usize, exponent: i32) -> usize
 {
     if exponent < 0
     {
-        return std.numeric.truncate_to<usize>(-exponent) + 2;
+        return (-exponent).truncate_to<usize>() + 2;
     }
 
-    return digits + std.numeric.truncate_to<usize>(exponent);
+    return digits + exponent.truncate_to<usize>();
 }
 
 /// Writes a number with a sign to storage that starts out with zero digits.
@@ -199,16 +197,16 @@ internal func unsigned_real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     let one: u128 = 1;
     let fraction: u128 = bits & (one << FRACTION_BITS as u128) - 1;
     let maximum_exponent: u32 = 2 ** EXPONENT_BITS - 1;
-    let exponent: u32 = std.numeric.truncate_to<u32>(bits >> FRACTION_BITS as u128) & maximum_exponent;
+    let exponent: u32 = (bits >> FRACTION_BITS as u128).truncate_to<u32>() & maximum_exponent;
 
     if exponent == maximum_exponent
     {
         return special_real_text(storage, nan = fraction != 0, options = options);
     }
 
-    let mut binary_exponent: i32 = std.numeric.truncate_to<i32>(exponent) - std.numeric.truncate_to<i32>(
-        maximum_exponent / 2 + FRACTION_BITS
-    );
+    let mut binary_exponent: i32 = exponent.truncate_to<i32>() - (maximum_exponent / 2 + FRACTION_BITS).truncate_to<
+        i32
+    >();
 
     let mut significand: u128 = fraction;
 
@@ -378,7 +376,7 @@ internal func write_wide_real_bits<Destination>(
 /// values. Filling that storage takes longer than everything else.
 internal func fits_real_64_words(pos bits: u128) -> bool
 {
-    let exponent: u32 = std.numeric.truncate_to<u32>(bits >> 112) & 32767;
+    let exponent: u32 = (bits >> 112).truncate_to<u32>() & 32767;
 
     return bits << 1 == 0 || exponent >= 15483 && exponent < 17283;
 }
