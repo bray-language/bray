@@ -1,8 +1,5 @@
-use hashbrown::HashSet;
-
-use bray_declarations::{DeclarationKind, DeclarationRecord, SyntaxAnchor};
+use bray_declarations::DeclarationRecord;
 use bray_diagnostics::DiagnosticBag;
-use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent};
 
 use crate::compilation::{Compilation, ProductSourceGraph};
 
@@ -54,8 +51,6 @@ impl Compilation {
         })?;
 
         checked.into_iter().for_each(|checked| diagnostics.add_range(checked));
-
-        diagnostics.add_range(self.callable_type_guarantee_diagnostics(source_graph, cancellation)?);
 
         Ok(diagnostics)
     }
@@ -218,97 +213,6 @@ impl Compilation {
             .collect::<Vec<_>>();
 
         Ok(self.execution_condition_inputs(owner, &anchors, cancellation)?.into_parts().1)
-    }
-
-    fn callable_type_guarantee_diagnostics(
-        &self,
-        source_graph: &ProductSourceGraph,
-        cancellation: &crate::fact::CancellationToken,
-    ) -> Result<DiagnosticBag, crate::fact::FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-        let symbols = self.symbol_graph()?;
-
-        let anchors = source_graph
-            .declarations()
-            .declarations()
-            .iter()
-            .map(|declaration| declaration.syntax_anchor())
-            .collect::<HashSet<_>>();
-
-        let anchor_kinds = anchors.iter().map(|anchor| anchor.syntax_kind()).collect::<HashSet<_>>();
-
-        let declarations = source_graph
-            .declarations()
-            .declarations()
-            .iter()
-            .filter(|declaration| declaration.kind() != DeclarationKind::Module)
-            .collect::<Vec<_>>();
-
-        let checked = self.check_each(&declarations, cancellation, |declaration| {
-            let mut diagnostics = DiagnosticBag::new();
-
-            let Some(owner) = symbols.symbol_for_declaration(declaration.id()) else {
-                return Ok(diagnostics);
-            };
-
-            let owner = if matches!(
-                declaration.kind(),
-                DeclarationKind::CallableParameter | DeclarationKind::PredicateParameter
-            ) {
-                symbols
-                    .containing_symbol(owner)
-                    .expect("signature parameter retains its callable owner")
-            } else {
-                owner
-            };
-
-            let root = declaration.syntax_anchor();
-            let node = self.execution_declaration_node(root)?;
-            let mut failure = None;
-
-            bray_syntax::walk_syntax_node(&node, |event| {
-                let SyntaxWalkEvent::EnterNode(node) = event else {
-                    return SyntaxWalkControl::Continue;
-                };
-
-                if anchor_kinds.contains(&node.kind()) {
-                    let anchor = SyntaxAnchor::from_node(&node);
-
-                    if anchor != root && anchors.contains(&anchor) {
-                        return SyntaxWalkControl::SkipChildren;
-                    }
-                }
-
-                if node.kind() == bray_syntax::SyntaxKind::TypeExpression
-                    && node.tokens().any(|token| token.kind() == bray_syntax::SyntaxKind::FuncKeyword)
-                {
-                    let syntax = node
-                        .cast::<bray_syntax::TypeExpressionSyntax>()
-                        .expect("callable type has its typed syntax");
-
-                    let result = crate::compilation::binder::type_binder(&context, owner)
-                        .and_then(|binder| binder.bind_type_expression(&syntax));
-
-                    match result {
-                        Ok(checked) => diagnostics.add_range(checked.into_parts().1),
-                        Err(error) => {
-                            failure = Some(crate::compilation::binder::binding_query_error(error));
-
-                            return SyntaxWalkControl::Stop;
-                        }
-                    }
-                }
-
-                SyntaxWalkControl::Continue
-            });
-
-            match failure {
-                Some(error) => Err(error),
-                None => Ok(diagnostics),
-            }
-        })?;
-
-        Ok(checked.into_iter().flatten().collect())
     }
 }
 

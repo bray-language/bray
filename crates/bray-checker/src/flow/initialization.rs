@@ -6,7 +6,7 @@ use bray_ir::{
 };
 
 use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
-use super::dense::DenseSet;
+use super::dense::SharedSet;
 use super::facts::BodyFacts;
 use super::losses::LossState;
 use super::paths::{MovePathId, MovePaths, PathReach};
@@ -25,11 +25,11 @@ pub enum InitializationStatus {
 /// Which move paths may hold a value, and which may not, at one point of a body.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InitializationState {
-    maybe_initialized: DenseSet<MovePathId>,
-    maybe_uninitialized: DenseSet<MovePathId>,
+    maybe_initialized: SharedSet<MovePathId>,
+    maybe_uninitialized: SharedSet<MovePathId>,
     /// The paths that may hold a value while the path directly around them doesn't, or the other way around. Two paths
     /// that may each be initialized and uninitialized can still always agree, which the other sets don't tell.
-    maybe_apart: DenseSet<MovePathId>,
+    maybe_apart: SharedSet<MovePathId>,
     losses: LossState,
 }
 
@@ -38,9 +38,9 @@ impl InitializationState {
         let paths = facts.move_paths();
 
         Self {
-            maybe_initialized: DenseSet::empty(paths.len()),
-            maybe_uninitialized: DenseSet::empty(paths.len()),
-            maybe_apart: DenseSet::empty(paths.len()),
+            maybe_initialized: SharedSet::empty(paths.len()),
+            maybe_uninitialized: SharedSet::empty(paths.len()),
+            maybe_apart: SharedSet::empty(paths.len()),
             losses: LossState::unreached(facts.losses(), paths),
         }
     }

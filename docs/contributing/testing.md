@@ -237,6 +237,9 @@ time is reported separately from the timing targets and operational timeout.
 - Integration test targets under `crates/bray-compilation/tests/` drive compiler behavior only through the public API.
   They link the normal compiler library, so an edit to one of their tests rebuilds only that target. The `semantics`
   target covers semantic query behavior, such as typing, patterns, storage flow, and published semantic facts.
+  The `growth` target checks that the memory for a check grows in proportion to the program. It counts what the whole
+  process allocates, so it needs a process of its own. Add a test there when an algorithm looks at all parts of a body,
+  a type or a module.
 
 Put a new public-API scenario in the integration target that matches its behavior. Shared public-API fixtures live in
 `crates/bray-compilation/tests/support/fixtures.rs`. The library's test support includes the same file, so unit tests and

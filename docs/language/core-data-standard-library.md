@@ -211,7 +211,10 @@ func with_total(pos prices: &std.collection.List<u64>, pos total: u64) -> std.co
 Formatting options retain typed radix, precision, width, alignment, sign, and escaping choices. Ordinary construction
 uses defaults, and named options override them. Omitted precision differs from an explicit zero. Formatting streams to a
 sink, while convenience operations returning a string make allocation explicit. Equal values and options produce equal
-output when the value's ordering contract is defined. `std.format.to_string` returns the text of any printable value.
+output when the value's ordering contract is defined.
+
+A [template literal](expressions/literal-expressions.md#template-literals) makes a `string` of any printable value, as in
+`f"{value}".to_string()`.
 
 A `Result` is written like the variant that it is, such as `Ok(3)`, and a `Range` like its literal, such as `0..3`. The
 values in them follow the same options as the elements of a sequence.

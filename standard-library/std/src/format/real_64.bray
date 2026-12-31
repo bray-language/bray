@@ -1,15 +1,16 @@
 trusted module std.format;
 
+using std.memory;
 using std.numeric;
 
 internal func real64_bits(pos value: &r64) -> u128
 {
-    return same_bits<u64, r64>(value.*) as u128;
+    return std.memory.same_bits<u64, r64>(value.*) as u128;
 }
 
 internal func real64_from_bits(pos bits: u64) -> r64
 {
-    return same_bits<r64, u64>(bits);
+    return std.memory.same_bits<r64, u64>(bits);
 }
 
 internal func read_real64(pos bytes: &[u8]) -> Result<r64, std.numeric.ParseError>

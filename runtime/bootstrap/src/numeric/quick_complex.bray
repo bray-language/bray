@@ -1,0 +1,514 @@
+internal module bray.runtime.bootstrap.numeric.quick_complex;
+
+using std.memory;
+using std.numeric;
+
+/// A number as the sum of two, where the second one is small next to the first unless a function says otherwise.
+@parts(Copyable)
+internal struct Pair
+{
+    high: r64;
+    low: r64;
+}
+
+/// A number that differs from the exact one by at most `error`.
+@parts(Copyable)
+internal struct Estimate
+{
+    value: Pair;
+    error: r64;
+}
+
+/// The two components of a complex number.
+@parts(Copyable)
+internal struct Components
+{
+    real: Pair;
+    imaginary: Pair;
+}
+
+// Each error below is at least twice the largest one that the operations before it can make. The bounds count these
+// operations, each of which changes a result by at most `2^-53` of it.
+//
+// 2^-51, 2^-99 and 2^-96.
+internal const SUM_ERROR: r64 = 4.440892098500626e-16;
+
+internal const QUOTIENT_ERROR: r64 = 1.5777218104420236e-30;
+
+internal const FACTOR_ERROR: r64 = 1.262177448353619e-29;
+
+/// Returns the closest components to a product in a format of 32 or 64 bits, or nothing where that needs more work.
+///
+/// Like the other functions here, it gives nothing for infinities, NaN, very large and very small numbers, and for
+/// results that are too close to the middle between two values. So it never gives another value than the computation
+/// with more digits. It uses only operations that every target rounds in the same way.
+internal func quick_multiply<const WIDTH: u32>(pos left: [u128; 2], pos right: [u128; 2]) -> [u128; 2]?
+{
+    let [a, b] = operands<WIDTH>(left)?;
+    let [c, d] = operands<WIDTH>(right)?;
+
+    let real: Estimate = sum(product<WIDTH>(a, c), negated(product<WIDTH>(b, d)));
+    let imaginary: Estimate = sum(product<WIDTH>(a, d), product<WIDTH>(b, c));
+
+    return [rounded<WIDTH>(real)?, rounded<WIDTH>(imaginary)?];
+}
+
+/// Returns the closest components to a quotient, or nothing where that needs more work.
+internal func quick_divide<const WIDTH: u32>(pos left: [u128; 2], pos right: [u128; 2]) -> [u128; 2]?
+{
+    let [a, b] = operands<WIDTH>(left)?;
+    let [c, d] = operands<WIDTH>(right)?;
+
+    let divisor: Estimate = sum(product<WIDTH>(c, c), product<WIDTH>(d, d));
+
+    if divisor.value.high == 0.0
+    {
+        return none;
+    }
+
+    let real: Estimate = sum(product<WIDTH>(a, c), product<WIDTH>(b, d));
+    let imaginary: Estimate = sum(product<WIDTH>(b, c), negated(product<WIDTH>(a, d)));
+
+    return [rounded<WIDTH>(quotient(real, divisor))?, rounded<WIDTH>(quotient(imaginary, divisor))?];
+}
+
+/// Returns the closest components to a power whose exponent is a real integer or a half, or nothing where that needs
+/// more work.
+internal func quick_complex_power<const WIDTH: u32>(pos base: [u128; 2], exponent: [u128; 2]) -> [u128; 2]?
+{
+    let [a, b] = operands<WIDTH>(base)?;
+    let [power, rotation] = operands<WIDTH>(exponent)?;
+
+    if rotation != 0.0
+    {
+        return none;
+    }
+
+    if power == 0.5
+    {
+        return square_root<WIDTH>(a, b);
+    }
+
+    // The error grows with the exponent. Above this one it would often leave the rounding open.
+    if !(power > -1073741824.0 && power < 1073741824.0)
+    {
+        return none;
+    }
+
+    let whole: i32 = power.truncate_to<i32>();
+
+    if whole as r64 != power
+    {
+        return none;
+    }
+
+    return integer_power<WIDTH>(a, b, exponent = whole);
+}
+
+internal func bits_of(pos value: r64) -> u64
+{
+    return internal std.memory.same_bits<u64, r64>(value);
+}
+
+internal func magnitude(pos value: r64) -> r64
+{
+    return internal std.memory.same_bits<r64, u64>(bits_of(value) & 0x7fffffffffffffff);
+}
+
+/// Returns two components whose products and quotients stay far from the largest and the smallest numbers.
+internal func operands<const WIDTH: u32>(pos bits: [u128; 2]) -> [r64; 2]?
+{
+    let first: r64 = operand<WIDTH>(bits[0]);
+    let second: r64 = operand<WIDTH>(bits[1]);
+
+    if !is_moderate(first) || !is_moderate(second)
+    {
+        return none;
+    }
+
+    return [first, second];
+}
+
+internal func operand<const WIDTH: u32>(pos bits: u128) -> r64
+{
+    if WIDTH == 32
+    {
+        return internal std.memory.same_bits<r32, u32>(bits.truncate_to<u32>()) as r64;
+    }
+
+    return internal std.memory.same_bits<r64, u64>(bits.truncate_to<u64>());
+}
+
+/// Returns whether a number is zero or has a magnitude from `2^-250` to `2^250`.
+internal func is_moderate(pos value: r64) -> bool
+{
+    let field: u64 = bits_of(value) >> 52 & 0x7ff;
+
+    return value == 0.0 || field >= 1023 - 250 && field < 1023 + 250;
+}
+
+/// Returns the exact sum of two numbers.
+internal func exact_sum(pos left: r64, pos right: r64) -> Pair
+{
+    let high: r64 = left + right;
+    let added: r64 = high - left;
+
+    return
+    {
+        high = high,
+        low = left - (high - added) + (right - added)
+    };
+}
+
+/// Splits a number into two whose products with other such halves are exact.
+internal func halves(pos value: r64) -> Pair
+{
+    let scaled: r64 = value * 134217729.0;
+    let high: r64 = scaled - (scaled - value);
+
+    return
+    {
+        high = high,
+        low = value - high
+    };
+}
+
+/// Returns the exact product of two numbers.
+internal func exact_product(pos left: r64, pos right: r64) -> Pair
+{
+    let high: r64 = left * right;
+    let a: Pair = halves(left);
+    let b: Pair = halves(right);
+
+    return
+    {
+        high = high,
+        low = a.high * b.high - high + a.high * b.low + a.low * b.high + a.low * b.low
+    };
+}
+
+/// Returns the exact product of two components of a format.
+internal func product<const WIDTH: u32>(pos left: r64, pos right: r64) -> Pair
+{
+    if WIDTH == 32
+    {
+        return
+        {
+            high = left * right,
+            low = 0.0
+        };
+    }
+
+    return exact_product(left, right);
+}
+
+/// Adds two exact products. The second number of the sum can be large next to the first where the products cancel.
+internal func sum(pos left: Pair, pos right: Pair) -> Estimate
+{
+    let high: Pair = exact_sum(left.high, right.high);
+
+    if left.low == 0.0 && right.low == 0.0
+    {
+        return
+        {
+            value = high,
+            error = 0.0
+        };
+    }
+
+    let low: r64 = high.low + (left.low + right.low);
+
+    return
+    {
+        value =
+        {
+            high = high.high,
+            low = low
+        },
+        error = (magnitude(high.low) + magnitude(left.low) + magnitude(right.low)) * SUM_ERROR
+    };
+}
+
+/// Divides by a positive number.
+internal func quotient(pos dividend: Estimate, pos divisor: Estimate) -> Estimate
+{
+    if dividend.value.high == 0.0 && dividend.error == 0.0
+    {
+        return dividend;
+    }
+
+    let whole: Pair = exact_sum(dividend.value.high, dividend.value.low);
+    let factor: r64 = divisor.value.high;
+    let high: r64 = whole.high / factor;
+    let taken: Pair = exact_product(high, factor);
+    let rest: r64 = whole.high - taken.high - taken.low + (whole.low - high * divisor.value.low);
+
+    return
+    {
+        value =
+        {
+            high = high,
+            low = rest / factor
+        },
+        error = magnitude(high) * QUOTIENT_ERROR + (dividend.error + magnitude(high) * divisor.error) / factor * 2.0
+    };
+}
+
+/// Rounds a number to a component of a format, or returns nothing if its error can change that component.
+internal func rounded<const WIDTH: u32>(pos estimate: Estimate) -> u128?
+{
+    let Estimate { value, error } = estimate;
+
+    if value.high == 0.0 && value.low == 0.0 && error == 0.0
+    {
+        // The sum has the sign of its zero.
+        return operand_bits<WIDTH>(value.high);
+    }
+
+    let result: r64 = value.high + (value.low - error);
+    let size: r64 = magnitude(result);
+
+    if result != value.high + (value.low + error)
+    {
+        return none;
+    }
+
+    if WIDTH == 32
+    {
+        // A number in the middle between two components can stand for one on either side of it. The bounds are the
+        // smallest normal number and the largest number.
+        let is_middle: bool = bits_of(result) & 0x1fffffff == 0x10000000;
+
+        if is_middle || !(size >= 1.1754943508222875e-38 && size <= 3.4028234663852886e38)
+        {
+            return none;
+        }
+    }
+    else if !(size >= 1.0e-270 && size <= 1.0e270)
+    {
+        return none;
+    }
+
+    return operand_bits<WIDTH>(result);
+}
+
+internal func operand_bits<const WIDTH: u32>(pos value: r64) -> u128
+{
+    if WIDTH == 32
+    {
+        return internal std.memory.same_bits<u32, r32>(value.round_to<r32>()) as u128;
+    }
+
+    return bits_of(value) as u128;
+}
+
+internal func pair_product(pos left: Pair, pos right: Pair) -> Pair
+{
+    let exact: Pair = exact_product(left.high, right.high);
+
+    return exact_sum(exact.high, exact.low + (left.high * right.low + left.low * right.high));
+}
+
+internal func pair_sum(pos left: Pair, pos right: Pair) -> Pair
+{
+    let exact: Pair = exact_sum(left.high, right.high);
+
+    return exact_sum(exact.high, exact.low + (left.low + right.low));
+}
+
+internal func negated(pos value: Pair) -> Pair
+{
+    return
+    {
+        high = -value.high,
+        low = -value.low
+    };
+}
+
+internal func components_product(pos left: Components, pos right: Components) -> Components
+{
+    return
+    {
+        real = pair_sum(pair_product(left.real, right.real), negated(pair_product(left.imaginary, right.imaginary))),
+        imaginary = pair_sum(pair_product(left.real, right.imaginary), pair_product(left.imaginary, right.real))
+    };
+}
+
+/// Multiplies a number as often with itself as an integer says.
+///
+/// Each product of two powers adds at most `2^-97` of the size of the result to its error. That makes the error of a
+/// power less than the exponent times that.
+internal func integer_power<const WIDTH: u32>(pos real: r64, pos imaginary: r64, exponent: i32) -> [u128; 2]?
+{
+    let mut count: u32 = if exponent < 0
+    {
+        yield (-exponent).truncate_to<u32>();
+    }
+    else
+    {
+        yield exponent.truncate_to<u32>();
+    };
+
+    let error: r64 = count as r64 * FACTOR_ERROR;
+
+    let mut factor: Components =
+    {
+        real =
+        {
+            high = real,
+            low = 0.0
+        },
+        imaginary =
+        {
+            high = imaginary,
+            low = 0.0
+        }
+    };
+
+    let mut result: Components =
+    {
+        real =
+        {
+            high = 1.0,
+            low = 0.0
+        },
+        imaginary =
+        {
+            high = 0.0,
+            low = 0.0
+        }
+    };
+
+    while count != 0
+    {
+        if count & 1 != 0
+        {
+            result = components_product(result, factor);
+        }
+
+        count >>= 1;
+
+        if count != 0
+        {
+            factor = components_product(factor, factor);
+        }
+    }
+
+    let size: r64 = magnitude(result.real.high) + magnitude(result.imaginary.high);
+
+    // The square of the size has to be a number of the format too, and the errors have to be ones.
+    if !(size >= 1.0e-140 && size <= 1.0e140)
+    {
+        return none;
+    }
+
+    let real_part: Estimate =
+    {
+        value = result.real,
+        error = size * error
+    };
+
+    let imaginary_part: Estimate =
+    {
+        value = result.imaginary,
+        error = size * error
+    };
+
+    if exponent >= 0
+    {
+        return [rounded<WIDTH>(real_part)?, rounded<WIDTH>(imaginary_part)?];
+    }
+
+    let divisor: Estimate =
+    {
+        value = pair_sum(pair_product(result.real, result.real), pair_product(result.imaginary, result.imaginary)),
+        error = size * size * error * 4.0
+    };
+
+    let conjugate: Estimate =
+    {
+        value = negated(result.imaginary),
+        error = imaginary_part.error
+    };
+
+    return [rounded<WIDTH>(quotient(real_part, divisor))?, rounded<WIDTH>(quotient(conjugate, divisor))?];
+}
+
+/// Returns the square root of a positive number.
+///
+/// Its error is less than `2^-100` of it beyond half of the error of the number.
+internal func pair_square_root(pos value: Pair) -> Pair
+{
+    let high: r64 = value.high ** 0.5;
+    let square: Pair = exact_product(high, high);
+    let rest: r64 = value.high - square.high - square.low + value.low;
+
+    return exact_sum(high, rest / (high * 2.0));
+}
+
+/// Returns the square root whose real component isn't negative.
+internal func square_root<const WIDTH: u32>(pos real: r64, pos imaginary: r64) -> [u128; 2]?
+{
+    // A power of one loses the sign of the imaginary zero, and zero has no quotient below.
+    if imaginary == 0.0 && (real == 1.0 || real == 0.0)
+    {
+        return none;
+    }
+
+    let radius: Pair = pair_square_root(sum(exact_product(real, real), exact_product(imaginary, imaginary)).value);
+
+    let doubled: Pair = pair_sum(
+        radius,
+        {
+            high = magnitude(real),
+            low = 0.0
+        }
+    );
+
+    let large: Pair = pair_square_root(
+        {
+            high = doubled.high * 0.5,
+            low = doubled.low * 0.5
+        }
+    );
+
+    let larger: Estimate =
+    {
+        value = large,
+        error = large.high * QUOTIENT_ERROR
+    };
+
+    let divisor: Estimate =
+    {
+        value =
+        {
+            high = large.high * 2.0,
+            low = large.low * 2.0
+        },
+        error = larger.error * 2.0
+    };
+
+    let dividend: Estimate =
+    {
+        value =
+        {
+            high = imaginary,
+            low = 0.0
+        },
+        error = 0.0
+    };
+
+    let smaller: Estimate = quotient(dividend, divisor);
+
+    if real >= 0.0
+    {
+        return [rounded<WIDTH>(larger)?, rounded<WIDTH>(smaller)?];
+    }
+
+    let first: u128 = rounded<WIDTH>(smaller)?;
+    let second: u128 = rounded<WIDTH>(larger)?;
+    let sign: u128 = 1 << (WIDTH - 1) as u128;
+
+    // The larger component takes the sign of the imaginary one.
+    return [first & ~sign, second | first & sign];
+}

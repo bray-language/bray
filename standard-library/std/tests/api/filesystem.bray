@@ -206,6 +206,7 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
     std.testing.assert_ok<unit, std.io.IoError>(await file.write_all_async(&bytes[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(await file.flush_async());
+    std.testing.assert_ok<unit, std.io.IoError>(await file.sync_async());
 
     let position: u64 = std.testing.assert_ok<u64, std.io.IoError>(
         await file.seek_async(offset = 0, origin = std.io.SeekOrigin.Start),

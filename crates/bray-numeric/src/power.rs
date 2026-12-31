@@ -254,7 +254,7 @@ fn axis_power(
         magnitude.set_sign(Sign::Pos);
 
         (magnitude, exponent.clone()) // Retain the exponent while selecting its quadrant.
-    } else if real.abs_cmp(imaginary) == Some(0) {
+    } else if real.abs().cmp(&imaginary.abs()) == Some(0) {
         let magnitude = sum(&product(real, real), &product(imaginary, imaginary)).sqrt(precision, ROUND);
 
         let numerator = BigFloat::from_u8(
@@ -535,6 +535,9 @@ mod tests {
 
             assert_eq!(power(format, [one, one], [two, zero]), [zero, two]);
             assert_eq!(power(format, [three, four], [half, zero]), [two, one]);
+
+            // The angle is three half turns, so the imaginary zero is positive.
+            assert_eq!(power(format, [one | negative, one], [four, zero]), [four | negative, zero]);
 
             assert_eq!(power(format, [one | negative, zero], [half, zero]), [zero, one]);
 

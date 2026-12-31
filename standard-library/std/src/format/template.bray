@@ -1,5 +1,8 @@
 trusted module std.format;
 
+// Most texts of one value or line fit, so their bytes never move to a larger allocation.
+internal const FIRST_TEXT_CAPACITY: usize = 64;
+
 /// What a template literal such as `f"{count} files"` makes: fixed text and the values between it.
 ///
 /// It is written like any other value, and `to_string` makes a text of it. A `TemplateReceiver` gets the text and the
@@ -20,10 +23,16 @@ struct Template<Parts>
     }
 
     /// Returns the text with every value written into it.
+    ///
+    /// Panics when the `Format` implementation of a value writes bytes that aren't valid UTF-8.
     func to_string() -> string
         with(Parts: TemplateParts<TextSink>)
     {
-        return std.format.to_string(&self);
+        let mut sink: TextSink = TextSink(capacity = FIRST_TEXT_CAPACITY);
+
+        _ = self.send(&mut sink);
+
+        return sink.to_string();
     }
 }
 

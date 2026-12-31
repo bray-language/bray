@@ -112,6 +112,8 @@ pub(super) struct Lowerer<'unit> {
     pub(super) postcondition_guards: Vec<Option<MirPlace>>,
     pub(super) active_scopes: Vec<bray_bound_tree::StorageScope>,
     pub(super) scope_owners: crate::input::ScopeOwners,
+    /// The owners that can hold a value so far: those that hold one at entry, and those whose storage lowering reached.
+    pub(super) started_owners: crate::input::ScopeOwners,
     pub(super) scope_ends: super::cleanup::ScopeEnds,
     /// The with expression whose body each scope is.
     pub(super) scoped_uses: BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId>,
@@ -181,6 +183,17 @@ impl<'unit> Lowerer<'unit> {
         let builder = input.mir_builder();
         let parameter_positions = parameter_positions(input.storage_plan());
         let scope_owners = input.scope_owners();
+        let mut started_owners = scope_owners.clone();
+
+        for owners in started_owners.values_mut() {
+            owners.retain(|identity, _| {
+                input
+                    .storage_plan()
+                    .identity(*identity)
+                    .is_some_and(|record| record.is_initialized_at_entry())
+            });
+        }
+
         let scope_ends = super::cleanup::ScopeEnds::new(&input);
         let scoped_uses = scoped_uses(&input);
         let consumed_receiver = super::receiver::consumed_receiver(&input);
@@ -196,6 +209,7 @@ impl<'unit> Lowerer<'unit> {
             postcondition_guards: Vec::new(),
             active_scopes: Vec::new(),
             scope_owners,
+            started_owners,
             scope_ends,
             scoped_uses,
             body_locals_finished: false,

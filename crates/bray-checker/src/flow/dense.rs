@@ -100,25 +100,89 @@ impl<I: DenseIndex> DenseSet<I> {
 
     /// Iterates the members in ascending order.
     pub fn iter(&self) -> impl Iterator<Item = I> + '_ {
-        self.words.iter().enumerate().flat_map(|(index, word)| {
-            let mut remaining = *word;
-
-            std::iter::from_fn(move || {
-                (remaining != 0).then(|| {
-                    let bit = remaining.trailing_zeros() as usize;
-
-                    remaining &= remaining - 1;
-
-                    I::from_index(index * Self::WORD_BITS + bit)
-                })
-            })
-        })
+        members(self.words.iter())
     }
 
     fn position(item: I) -> (usize, u64) {
         let index = item.index();
 
         (index / Self::WORD_BITS, 1 << (index % Self::WORD_BITS))
+    }
+}
+
+/// A fixed-size set of dense identities whose copies share the parts in which they are the same.
+///
+/// An analysis keeps one for each block of a body, and most blocks change little. Copies of a [`DenseSet`] would take
+/// memory for each identity in each block.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct SharedSet<I> {
+    words: SharedList<u64>,
+    identity: PhantomData<I>,
+}
+
+impl<I: DenseIndex> SharedSet<I> {
+    /// How many words copies share together.
+    const SHARED_WORDS: usize = 16;
+
+    /// Creates an empty set for identities below `domain`.
+    pub(super) fn empty(domain: usize) -> Self {
+        Self {
+            words: SharedList::filled(0, domain.div_ceil(DenseSet::<I>::WORD_BITS), Self::SHARED_WORDS),
+            identity: PhantomData,
+        }
+    }
+
+    /// Returns whether the set contains `item`.
+    pub(super) fn contains(&self, item: I) -> bool {
+        let (word, bit) = DenseSet::position(item);
+
+        self.words[word] & bit != 0
+    }
+
+    /// Adds `item`.
+    pub(super) fn insert(&mut self, item: I) {
+        self.set(item, true);
+    }
+
+    /// Removes `item`.
+    pub(super) fn remove(&mut self, item: I) {
+        self.set(item, false);
+    }
+
+    /// Adds or removes `item`.
+    pub(super) fn set(&mut self, item: I, contained: bool) {
+        if self.contains(item) != contained {
+            let (word, bit) = DenseSet::position(item);
+
+            self.words[word] ^= bit;
+        }
+    }
+
+    /// Iterates the members in ascending order.
+    pub(super) fn iter(&self) -> impl Iterator<Item = I> + '_ {
+        members(self.words.iter())
+    }
+
+    /// Returns the members as a set of its own, to work with at one point of a body.
+    pub(super) fn to_dense(&self) -> DenseSet<I> {
+        DenseSet {
+            words: self.words.iter().copied().collect(),
+            identity: PhantomData,
+        }
+    }
+
+    /// Adds every member of `added`.
+    pub(super) fn extend(&mut self, added: &DenseSet<I>) {
+        for item in added.iter() {
+            self.insert(item);
+        }
+    }
+
+    /// Adds every member of `other` and returns whether the set changed.
+    pub(super) fn union_with(&mut self, other: &Self) -> bool {
+        self.words.join_with(&other.words, includes_words, |words, added| {
+            union_words(words, added);
+        })
     }
 }
 
@@ -207,6 +271,23 @@ impl<I: DenseIndex> DenseRows<I> {
     }
 }
 
+/// Returns the members of a set in ascending order.
+fn members<'words, I: DenseIndex>(words: impl Iterator<Item = &'words u64>) -> impl Iterator<Item = I> {
+    words.enumerate().flat_map(|(index, word)| {
+        let mut remaining = *word;
+
+        std::iter::from_fn(move || {
+            (remaining != 0).then(|| {
+                let bit = remaining.trailing_zeros() as usize;
+
+                remaining &= remaining - 1;
+
+                I::from_index(index * DenseSet::<I>::WORD_BITS + bit)
+            })
+        })
+    })
+}
+
 /// Whether one set has every member of another one.
 fn includes_words(words: &[u64], other: &[u64]) -> bool {
     assert_eq!(words.len(), other.len(), "dense sets of one body share their domain");
@@ -232,7 +313,7 @@ fn union_words(words: &mut [u64], added: &[u64]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{DenseIndex, DenseSet};
+    use super::{DenseIndex, DenseSet, SharedSet};
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     struct Item(usize);
@@ -272,5 +353,27 @@ mod tests {
         assert!(!joined.union_with(&added));
 
         assert!(joined.contains(Item(66)));
+    }
+
+    #[test]
+    fn a_change_of_one_copy_leaves_the_other_one_as_it_is() {
+        let mut set = SharedSet::empty(5000);
+
+        set.insert(Item(4000));
+
+        let mut changed = set.clone();
+
+        changed.insert(Item(3));
+        changed.remove(Item(4000));
+
+        assert!(set.contains(Item(4000)) && !set.contains(Item(3)));
+
+        assert!(changed.contains(Item(3)) && !changed.contains(Item(4000)));
+
+        assert!(changed.union_with(&set));
+
+        assert!(!changed.union_with(&set));
+
+        assert!(changed.contains(Item(3)) && changed.contains(Item(4000)));
     }
 }

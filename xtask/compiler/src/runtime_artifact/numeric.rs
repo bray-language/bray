@@ -7,6 +7,8 @@ use bray_runtime_abi::NativeComplexBits;
 
 use super::command::CommandError;
 
+const ORDINARY_CASES: usize = 2_000;
+
 // Differential inputs are fixed arithmetic work, independent of machine speed.
 // Include nonfinite recovery, cancellation, subnormal ties and ordinary powers.
 pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
@@ -99,6 +101,55 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
             }
         }
 
+        for index in 0..ORDINARY_CASES {
+            let mut values = [0; 4];
+
+            for value in &mut values {
+                *value = ordinary_component(&mut state, fraction, one, sign);
+            }
+
+            if index % 4 == 0 {
+                // The products of one component almost cancel each other.
+                values[3] = values[0] ^ (advance(&mut state) % 3) as u128;
+                values[2] = values[1] ^ (advance(&mut state) % 3) as u128;
+            }
+
+            for operation in [1, 2] {
+                write_case(
+                    &mut output,
+                    width,
+                    format,
+                    operation,
+                    [values[0], values[1]],
+                    [values[2], values[3]],
+                )
+                .map_err(|error| CommandError::write(&path, error))?;
+            }
+
+            if index % 8 == 0 {
+                let whole = advance(&mut state) % 14;
+
+                // The exponents are a half and the integers from 1 to 12.
+                let exponent = if whole == 0 {
+                    one - (1 << fraction)
+                } else {
+                    let top = whole.ilog2();
+                    let mantissa = u128::from(whole - (1 << top)) << (fraction - top);
+
+                    one + (u128::from(top) << fraction) + mantissa
+                };
+
+                let negative = if advance(&mut state).is_multiple_of(4) {
+                    sign
+                } else {
+                    0
+                };
+
+                write_case(&mut output, width, format, 4, [values[0], values[1]], [exponent | negative, 0])
+                    .map_err(|error| CommandError::write(&path, error))?;
+            }
+        }
+
         for index in 0..1000 {
             let base = if index < 300 {
                 cases[(advance(&mut state) as usize) % cases.len()]
@@ -181,6 +232,30 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
     output.flush().map_err(|error| CommandError::write(&path, error))?;
 
     Ok(path)
+}
+
+/// Returns a component near one, as programs use them, or one near the edges of the range of the short computations.
+/// Many have only a few digits, so that exact results and results in the middle between two values occur.
+fn ordinary_component(state: &mut u64, fraction: u32, one: u128, sign: u128) -> u128 {
+    let choice = advance(state);
+    let bits = u128::from(advance(state)) | (u128::from(advance(state)) << 64);
+    let mantissa = bits & ((1 << fraction) - 1);
+    let distance = u128::from(advance(state) % 7);
+
+    let mantissa = match choice % 4 {
+        0 => mantissa >> (fraction - 3) << (fraction - 3),
+        1 => mantissa >> (fraction / 2) << (fraction / 2),
+        _ => mantissa,
+    };
+
+    let scale = match choice >> 8 & 31 {
+        0 => return bits & sign,
+        1 if fraction == 52 => one + ((247 + distance) << fraction),
+        2 if fraction == 52 => one - ((247 + distance) << fraction),
+        _ => one + (distance << fraction) - (3 << fraction),
+    };
+
+    scale | mantissa | (bits & sign)
 }
 
 fn advance(state: &mut u64) -> u64 {

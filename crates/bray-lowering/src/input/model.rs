@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncTaskOperationKind, BoundExpressionId, BoundUnit,
@@ -14,8 +13,9 @@ use crate::result::CompileTimeUnit;
 
 use super::requirements::{InvokedDeclarations, RestatedMembers, TraitMemberCall};
 
-/// The owners that each scope ends, in declaration order, each with its root access and the cleanup phases its type needs.
-pub(crate) type ScopeOwners = BTreeMap<StorageScope, Arc<[(StorageIdentityId, StorageAccessId, AsyncCleanupPhases)]>>;
+/// Owners that scopes end, in declaration order, each with its root access and the cleanup phases its type needs.
+pub(crate) type ScopeOwners =
+    BTreeMap<StorageScope, BTreeMap<StorageIdentityId, (StorageAccessId, AsyncCleanupPhases)>>;
 
 /// A borrowed view of the checked HIR and direct lookup state required by lowering.
 ///
@@ -32,6 +32,7 @@ pub struct LoweringInput<'unit> {
     memory: &'unit CheckedMemoryOperations,
     storage: &'unit StoragePlan,
     cleanup: &'unit CheckedStorageCleanup,
+    quiet_ends: Option<&'unit super::requirements::QuietEnds>,
     selections: &'unit CheckedSemanticSelections,
     symbols: &'unit AvailableCompilerKnownSymbols,
     execution_requirements: &'unit [bray_symbols::CallableExecutionRequirement],
@@ -143,6 +144,7 @@ impl<'unit> LoweringInput<'unit> {
             memory,
             storage,
             cleanup,
+            quiet_ends: None,
             selections,
             symbols,
             execution_requirements,
@@ -225,7 +227,7 @@ impl<'unit> LoweringInput<'unit> {
     /// Returns the owners that each scope ends. A value that transfers out of the unit ends in no scope of it, and neither
     /// does one that nothing accesses. A call takes the values of its inputs, and until then they end as pending inputs.
     pub(crate) fn scope_owners(&self) -> ScopeOwners {
-        let mut owners = BTreeMap::<_, Vec<_>>::new();
+        let mut owners = ScopeOwners::new();
 
         for requirement in self.cleanup.requirements() {
             if let (Some(scope), false, AsyncStorageCleanupRequirement::Cleanup(phases)) =
@@ -233,11 +235,19 @@ impl<'unit> LoweringInput<'unit> {
                 && let Some(access) = self.storage.root_access(requirement.identity())
                 && !self.leaves_with_call(requirement.identity())
             {
-                owners.entry(scope).or_default().push((requirement.identity(), access, phases));
+                owners
+                    .entry(scope)
+                    .or_default()
+                    .insert(requirement.identity(), (access, phases));
             }
         }
 
-        owners.into_iter().map(|(scope, owners)| (scope, owners.into())).collect()
+        owners
+    }
+
+    /// Returns the scope that ends the value of a storage identity.
+    pub(crate) fn owner_scope(&self, identity: StorageIdentityId) -> Option<StorageScope> {
+        self.cleanup.requirement(identity)?.owner()
     }
 
     /// Whether a storage is the input of a call that takes everything in it.
@@ -386,6 +396,32 @@ impl<'unit> LoweringInput<'unit> {
         self.erased_requirement_reports = reports;
 
         self
+    }
+
+    /// Borrows the types whose values need no capacity for cleanup that leaves this unit.
+    pub const fn with_quiet_ends(mut self, quiet: &'unit super::requirements::QuietEnds) -> Self {
+        self.quiet_ends = Some(quiet);
+
+        self
+    }
+
+    /// Returns whether a value of a type needs capacity for cleanup that leaves this unit. `with_contents` says whether the
+    /// capacity also covers what the value contains.
+    pub(crate) fn needs_outgoing_capacity(&self, ty: TypeId, with_contents: bool) -> bool {
+        let is_quiet = self.quiet_ends.is_some_and(|quiet| {
+            let types = if with_contents {
+                &quiet.whole
+            } else {
+                &quiet.own
+            };
+
+            types.contains(&ty)
+        });
+
+        !is_quiet
+            && self
+                .cleanup_type(ty)
+                .is_none_or(|shape| shape.cleanup() != AsyncStorageCleanupRequirement::None)
     }
 
     /// Borrows the checks of the asserted requirements of the built-in operators that this unit applies.

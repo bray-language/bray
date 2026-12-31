@@ -1,6 +1,5 @@
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, BoundCallableTarget, BoundExpressionId, SelectedArgument,
-    StorageIdentityId,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
@@ -381,22 +380,6 @@ impl Lowerer<'_> {
         self.initialized_temporaries.insert(identity);
 
         Ok(MirOperand::Move(place))
-    }
-
-    /// Whether a pending input ends the value in the storage of `identity`.
-    pub(super) fn input_cleanup_owns(
-        &self,
-        identity: StorageIdentityId,
-        phase: MirCleanupPhase,
-        temporaries: &[InputTemporary],
-    ) -> bool {
-        self.storages.get(&identity).is_some_and(|storage| {
-            temporaries.iter().any(|temporary| {
-                temporary.requires_cleanup(phase)
-                    && temporary.place.storage() == *storage
-                    && temporary.place.projections().is_empty()
-            })
-        })
     }
 
     pub(super) fn materialize_owned_input(

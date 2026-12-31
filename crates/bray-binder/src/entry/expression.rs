@@ -439,13 +439,12 @@ where
     Ok(output.into_bound_unit(BoundUnitRoot::ExpressionSequence(root)))
 }
 
-/// Binds contract type inputs as declaration-local placeholders with stable parameter ordinals.
+/// Binds a clause whose inputs, given as `parameters`, are local symbols of its own unit.
 pub fn bind_callable_type_clause<C>(
     context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-    parameters: &[(bray_symbols::SymbolName, bray_symbols::TypeId, bray_declarations::SyntaxAnchor)],
-    result: Option<bray_symbols::TypeId>,
+    parameters: Vec<(bray_symbols::SymbolName, bray_declarations::SyntaxAnchor)>,
     expressions: Vec<ExpressionSyntax>,
 ) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<C::UpstreamError>>
 where
@@ -460,15 +459,9 @@ where
         true,
         has_result,
         |binder, root| {
-            if let (Some(symbol), Some(result)) = (binder.unit().postcondition_result(root), result) {
-                binder.record_value_type(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), result);
-            }
-
-            for (ordinal, (name, ty, anchor)) in parameters.iter().enumerate() {
-                let reference = super::support::push_contract_parameter(binder, root, ordinal, name.clone(), *anchor)
+            for (ordinal, (name, anchor)) in parameters.into_iter().enumerate() {
+                super::support::push_contract_parameter(binder, root, ordinal, name, anchor)
                     .map_err(map_binding_error)?;
-
-                binder.record_value_type(reference, *ty);
             }
 
             Ok(())

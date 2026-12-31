@@ -133,7 +133,6 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let immutable_initializers = request.unit().tree().immutable_initializers();
     let mut calls = Vec::new();
     let mut built_in_operators = Vec::new();
     let mut deferred = BTreeSet::new();
@@ -258,12 +257,7 @@ where
                         candidates: CallableCandidate::in_canonical_order(resolved),
                         generic_candidates,
                         values,
-                        anonymous_target: nested_callable_target(
-                            request,
-                            *expression,
-                            nested_callables,
-                            &immutable_initializers,
-                        )?,
+                        anonymous_target: nested_callable_target(request, *expression, nested_callables)?,
                         rejections,
                         resolved: RefCell::default(),
                     });

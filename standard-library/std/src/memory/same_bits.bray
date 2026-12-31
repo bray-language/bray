@@ -1,13 +1,9 @@
-trusted module std.format;
+trusted module std.memory;
 
 using core.memory;
-using std.memory;
 
 trusted internal func same_bits_pointer<Target, Source>(pos value: &Source) -> DataPointer<Target>
-    with(
-        std.memory.size_of<Target>() == std.memory.size_of<Source>(),
-        std.memory.align_of<Target>() == std.memory.align_of<Source>()
-    )
+    with(size_of<Target>() == size_of<Source>(), align_of<Target>() == align_of<Source>())
     ensures(
         trusted core.memory.valid_read<Target>(pointer = result, count = 1),
         trusted core.memory.aligned_for<Target>(pointer = result),
@@ -15,7 +11,7 @@ trusted internal func same_bits_pointer<Target, Source>(pos value: &Source) -> D
     )
     uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<Target, Source>(std.memory.address_of<Source>(value));
+    return trusted reinterpret<Target, Source>(address_of<Source>(value));
 }
 
 /// Returns the number that has the same bits. Both types must be numbers, which have no padding.
@@ -23,10 +19,10 @@ trusted internal func same_bits<Target, Source>(pos value: Source) -> Target
     with(
         Target: Copyable,
         Source: Copyable,
-        std.memory.size_of<Target>() == std.memory.size_of<Source>(),
-        std.memory.align_of<Target>() == std.memory.align_of<Source>()
+        size_of<Target>() == size_of<Source>(),
+        align_of<Target>() == align_of<Source>()
     )
     uses(raw_memory)
 {
-    return trusted std.memory.read<Target>(same_bits_pointer<Target, Source>(&value));
+    return trusted read<Target>(same_bits_pointer<Target, Source>(&value));
 }

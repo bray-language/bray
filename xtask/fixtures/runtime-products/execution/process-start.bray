@@ -112,12 +112,12 @@ func run_child(
 {
     let mut command: std.process.ChildCommand = std.process.ChildCommand(path(text(program.as_native())));
 
-    command.argument(native(mode));
-    command.argument(native(text(expected.as_native())));
+    command.add_argument(native(mode));
+    command.add_argument(native(text(expected.as_native())));
 
     if let ?selected = directory
     {
-        command.working_directory(selected);
+        command.set_working_directory(selected);
     }
 
     let mut child: std.process.ChildProcess = std.testing.assert_ok<std.process.ChildProcess, std.process.ChildError>(

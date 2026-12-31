@@ -28,7 +28,8 @@ pub trait ForwardAnalysis {
     /// Applies what happens only on the edge from `block` to one successor.
     fn apply_edge(&self, state: &mut Self::State, block: MirBlockId, successor: &MirSuccessor<'_>);
 
-    /// Joins a state that reaches the entry of `block` and returns whether `state` changed.
+    /// Joins a state that reaches the entry of `block` and returns whether `state` changed. A join with the state of a
+    /// point that no path has reached gives the other state.
     fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool;
 }
 
@@ -167,7 +168,7 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
 
     entries[block_index(unit.entry())] = analysis.entry();
 
-    // The first state to reach a block may join without a change, such as one with no loans yet.
+    // The first state to reach a block becomes its state. A join would compare all of it with what no path has reached.
     let mut reached = vec![false; unit.blocks().len()].into_boxed_slice();
 
     reached[block_index(unit.entry())] = true;
@@ -177,9 +178,17 @@ pub fn solve_forward<A: ForwardAnalysis>(unit: &MirUnit, facts: &BodyFacts, anal
         let state = entries[block_index(block)].clone();
 
         leave_block(unit, facts, analysis, block, state, |target, incoming| {
-            let first = !std::mem::replace(&mut reached[block_index(target)], true);
+            let entry = &mut entries[block_index(target)];
 
-            if analysis.join(&mut entries[block_index(target)], target, incoming) || first {
+            let changed = if std::mem::replace(&mut reached[block_index(target)], true) {
+                analysis.join(entry, target, incoming)
+            } else {
+                entry.clone_from(incoming);
+
+                true
+            };
+
+            if changed {
                 pending.insert(reachable_position(facts, target));
             }
         });

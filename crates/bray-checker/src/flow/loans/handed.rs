@@ -518,7 +518,7 @@ impl LoanState {
                         if loans.is_outside(written) {
                             let takes_named = loans.loan(written).takes_named();
 
-                            self.stored_outside.union_with(&loans.taken_in(&held, takes_named));
+                            self.stored_outside.extend(&loans.taken_in(&held, takes_named));
                         }
 
                         // The callee may have stored a borrow of one part here and one of another part there. What it

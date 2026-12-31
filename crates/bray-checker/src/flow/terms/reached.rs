@@ -27,7 +27,7 @@ impl BodyTerms<'_> {
                 return;
             }
 
-            let mut reached = state.stored_outside().clone();
+            let mut reached = state.stored_outside().to_dense();
 
             if let Some(from) = from {
                 reached.union_with(&analysis.operand(state, from));

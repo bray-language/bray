@@ -2,10 +2,11 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget};
 use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::DefaultValueProvider;
 use bray_symbols::{
-    NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldTypeQuery, SymbolQueryRequest, TypeData, TypeId,
+    DefaultValueProvider, NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldTypeQuery, SymbolQueryRequest,
+    TypeData, TypeId,
 };
+use hashbrown::HashSet;
 
 use super::super::super::Compilation;
 use super::super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -55,13 +56,19 @@ impl Compilation {
             return Ok(None);
         }
 
+        let named = construction
+            .fields()
+            .iter()
+            .filter_map(|field| field.name())
+            .collect::<HashSet<_>>();
+
         for field in record.fields() {
             let name = binding_context
                 .member_name((*field).into())
                 .map_err(binding_query_error)?
                 .expect("struct field has a declaration name");
 
-            if construction.fields().iter().any(|input| input.name() == Some(name))
+            if named.contains(name)
                 && !bray_binder::check_member_access(
                     binding_context,
                     site.0,
