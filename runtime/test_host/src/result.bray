@@ -1,6 +1,7 @@
 internal module bray.runtime.test_host.result;
 
 using std.bytes;
+using std.collection;
 using internal bray.runtime.test_host.command;
 using internal bray.runtime.test_host.outcome;
 using internal bray.runtime.test_host.record;
@@ -28,7 +29,7 @@ internal const LIMIT_BYTES: u8 = 2;
 /// What the test wrote to one of its output streams.
 internal struct Stream
 {
-    mut bytes: std.bytes.Buffer;
+    mut bytes: std.collection.List<u8>;
     mut discarded: u64;
 }
 
@@ -51,7 +52,7 @@ internal func encode_result(
     pos record: &bray.runtime.test_host.record.Record,
     pos output: &Stream,
     pos error: &Stream
-) -> std.bytes.Buffer?
+) -> std.collection.List<u8>?
 {
     let limit = match exceeded(record, output, error)
     {
@@ -95,7 +96,7 @@ internal const func empty_stream() -> Stream
 {
     return
     {
-        bytes = std.bytes.Buffer(),
+        bytes = std.collection.List<u8>(),
         discarded = 0
     };
 }
@@ -113,7 +114,7 @@ internal func begin(pos command: &bray.runtime.test_host.command.Command) -> bra
     return frame;
 }
 
-internal func finish(pos encoded: bray.runtime.test_host.outcome.Encoding) -> std.bytes.Buffer?
+internal func finish(pos encoded: bray.runtime.test_host.outcome.Encoding) -> std.collection.List<u8>?
 {
     if !encoded.complete
     {

@@ -41,8 +41,10 @@ struct List<T>
         )
     {
         let mut result = Self();
+        let cursor = values.iterate();
 
-        result.append(values);
+        result.reserve_exact(additional = internal std.iteration.expected_count(&cursor));
+        result.append_values(cursor);
 
         return result;
     }
@@ -58,8 +60,10 @@ struct List<T>
         )
     {
         let mut result = Self();
+        let cursor = values.iterate();
 
-        result.append(values);
+        result.reserve_exact(additional = internal std.iteration.expected_count(&cursor));
+        result.append_copies(cursor);
 
         return result;
     }
@@ -241,8 +245,8 @@ struct List<T>
 
         let mut length: usize = self.storage.initialized;
 
-        // The list learns its new length after the loop, so that the loop can copy many elements at once. An element that
-        // is only copied needs no cleanup when the cursor panics.
+        // The list learns its new length after the loop, so that the loop can copy many elements at once. An element
+        // that is only copied needs no cleanup when the cursor panics.
         while length < self.storage.capacity
         {
             match cursor.next()
@@ -266,11 +270,50 @@ struct List<T>
         }
     }
 
-    /// Adds all elements that a loop over the argument gives. Borrowed elements are copied.
+    trusted internal mut func append_repeated(pos value: T, count: usize)
+        with(T: Copyable)
+        uses(unchecked_init)
+    {
+        self.reserve(additional = count);
+
+        let start: usize = self.storage.initialized;
+        let end: usize = start + count;
+
+        for index in start..end
+        {
+            internal std.memory.write_slot<T>(&mut self.storage, value, index = index);
+        }
+
+        assert(end <= self.storage.capacity);
+
+        internal std.memory.keep_prefix<T>(self.storage.pointer.address, count = end);
+
+        trusted std.memory.set_initialized_count<T>(buffer = &mut self.storage, count = end);
+    }
+
+    /// Adds one element `count` times, or all elements that a loop over the argument gives. Borrowed elements are
+    /// copied.
     overload append =
     {
+        append_repeated,
         append_values,
         append_copies,
+    }
+
+    /// Changes the length to `new_length` and gives every added element the value `fill`.
+    mut func resize(new_length: usize, fill: T)
+        with(T: Copyable)
+    {
+        let length: usize = self.length();
+
+        if new_length <= length
+        {
+            self.truncate(new_length = new_length);
+
+            return;
+        }
+
+        self.append(fill, count = new_length - length);
     }
 
     /// Removes and returns the last element, or returns `none` for an empty list.

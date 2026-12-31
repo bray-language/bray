@@ -366,13 +366,13 @@ func helper_read()
     #[test]
     fn a_split_module_has_a_thin_root() {
         let part = (
-            "standard-library/std/src/bytes/buffer.bray",
+            "standard-library/std/src/bytes/search.bray",
             "module std.bytes;\n\nfunc grow() {}\n",
         );
 
         let nested = (
-            "standard-library/std/src/bytes/buffer.bray",
-            "module std.bytes.buffer;\n\nfunc grow() {}\n",
+            "standard-library/std/src/bytes/search.bray",
+            "module std.bytes.search;\n\nfunc grow() {}\n",
         );
 
         let root = "standard-library/std/src/bytes.bray";

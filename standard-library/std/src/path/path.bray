@@ -56,14 +56,14 @@ struct Path
         let prefix_length: usize = path_prefix_length(source);
         let rooted: bool = path_has_root(source);
         let anchored: bool = path_is_anchored(source);
-        let mut output: std.bytes.Buffer = std.bytes.Buffer();
+        let mut output: std.collection.List<u8> = std.collection.List<u8>();
         let mut segment_starts: std.collection.List<usize> = std.collection.List<usize>();
         let mut output_length: usize = prefix_length;
         let mut index: usize = prefix_length;
 
         if prefix_length > 0
         {
-            output.append(&source[..prefix_length]);
+            output.append_bytes(&source[..prefix_length]);
         }
 
         if rooted

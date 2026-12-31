@@ -1,6 +1,7 @@
 module bray.standard_library_tests.text_case;
 
 using std.bytes;
+using std.collection;
 using std.string;
 using std.testing;
 
@@ -55,7 +56,7 @@ func a_sigma_has_another_form_at_the_end_of_a_word()
 @test
 func every_character_changes_its_case()
 {
-    let mut encoded = std.bytes.Buffer();
+    let mut encoded = std.collection.List<u8>();
     let mut lowercase: usize = 0;
     let mut uppercase: usize = 0;
 

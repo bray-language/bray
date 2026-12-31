@@ -106,9 +106,9 @@ func assert_invalid_from(pos invalid: &[u8], offset: usize)
 }
 
 /// Returns `sequence` with `before` plain letters in front of it and `after` behind it.
-func surrounded(pos sequence: &[u8], before: usize, after: usize) -> std.bytes.Buffer
+func surrounded(pos sequence: &[u8], before: usize, after: usize) -> std.collection.List<u8>
 {
-    let mut result: std.bytes.Buffer = std.bytes.Buffer();
+    let mut result: std.collection.List<u8> = std.collection.List<u8>();
 
     for _ in 0..before
     {
@@ -137,7 +137,7 @@ func wide_characters_are_found_at_every_position()
 
     for before in 0 as usize..90
     {
-        let buffer: std.bytes.Buffer = surrounded(sequence, before = before, after = 70);
+        let buffer: std.collection.List<u8> = surrounded(sequence, before = before, after = 70);
 
         let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
 
@@ -153,7 +153,7 @@ func wide_characters_are_found_at_every_position()
 @test
 func wide_characters_are_counted_in_long_texts()
 {
-    let buffer: std.bytes.Buffer = surrounded("é日😀".as_bytes(), before = 5000, after = 5000);
+    let buffer: std.collection.List<u8> = surrounded("é日😀".as_bytes(), before = 5000, after = 5000);
     let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
 
     std.testing.assert_equal(&text.length(), &10003);
@@ -168,7 +168,7 @@ func assert_rejected(pos sequence: &[u8])
     {
         for after in &counts_after[..]
         {
-            let buffer: std.bytes.Buffer = surrounded(sequence, before = before, after = after.*);
+            let buffer: std.collection.List<u8> = surrounded(sequence, before = before, after = after.*);
 
             assert(string.from_utf8(buffer.as_slice()) matches Error(_));
         }

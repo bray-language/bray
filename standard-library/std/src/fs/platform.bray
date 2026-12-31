@@ -1,7 +1,7 @@
 trusted module std.fs;
 
 using core.memory;
-using std.bytes;
+using std.collection;
 using std.io;
 using std.path;
 using internal std.platform;
@@ -328,7 +328,7 @@ trusted internal func directory_entry_path(
 
     trusted std.memory.set_initialized_count<u8>(&mut storage, count = initialized);
 
-    let buffer: std.bytes.Buffer =
+    let buffer: std.collection.List<u8> =
     {
         storage = storage
     };

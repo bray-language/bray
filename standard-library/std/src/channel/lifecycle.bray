@@ -3,6 +3,7 @@ trusted module std.channel;
 using core.atomic;
 using core.memory;
 using std.channel.owner;
+using std.collection;
 using std.memory;
 using std.sync.spin_lock;
 using std.task;

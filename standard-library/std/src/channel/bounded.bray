@@ -2,6 +2,7 @@ trusted module std.channel;
 
 using core.atomic;
 using std.channel.owner;
+using std.collection;
 using std.format;
 using std.hash;
 using std.memory;
