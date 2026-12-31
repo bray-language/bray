@@ -5,15 +5,20 @@ using core.target;
 
 /// Acquires a non-reentrant runtime lock represented by an exclusively owned, zero-initialized atomic word.
 trusted internal func acquire_blocking_word_lock(pos lock: &core.atomic.Atomic<u32>)
-    uses(intrinsic)
 {
     let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(lock, expected = 0, desired = 1);
 
-    if acquired
+    if !acquired
     {
-        return;
+        acquire_taken_word_lock(lock);
     }
+}
 
+// Most threads keep a lock for a much shorter time than it takes to sleep and to wake up, so this looks for a while
+// before it announces a sleeping thread. The value 2 stands for a lock that a thread may sleep for.
+trusted internal func acquire_taken_word_lock(pos lock: &core.atomic.Atomic<u32>)
+    uses(intrinsic)
+{
     for _ in 0 as u32..LOOKS
     {
         if core.atomic.load<u32, 0>(lock) == 0
