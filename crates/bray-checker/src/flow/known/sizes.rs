@@ -295,7 +295,11 @@ pub(super) struct PassedInputs<'a> {
 /// Returns how a size compares to an earlier one that is known to be the same or not. The rules for values don't cover a
 /// number that the body never names.
 fn kept_at_least(change: SizeChange, is_same: bool) -> SizeChange {
-    if change == SizeChange::Unknown && is_same { SizeChange::NotLarger } else { change }
+    if change == SizeChange::Unknown && is_same {
+        SizeChange::NotLarger
+    } else {
+        change
+    }
 }
 
 /// Returns how what a value contains compares to what another one contained. `inside` says that something inside of it

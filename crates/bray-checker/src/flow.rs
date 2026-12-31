@@ -81,7 +81,8 @@ pub use filled_arrays::{SourceCount, SourceElements};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use isolation_diagnostic::{unproven_isolation_diagnostics, unproven_isolation_promise_diagnostics};
 pub use known::{
-    CursorMeasures, CursorReturn, EndlessReturn, UnprovenIsolation, cleanups_promise, endless_return, named_facts, names_storage,
+    CursorMeasures, CursorReturn, EndlessReturn, UnprovenIsolation, cleanups_promise, endless_return, named_facts,
+    names_storage,
 };
 pub use last_copies::{CopyRules, last_copies};
 pub use liveness::{LivenessAnalysis, LivenessState};

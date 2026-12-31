@@ -53,6 +53,7 @@ impl IterationLowerer<'_> {
         let (next, available) = self.range_position(block, cursor)?;
 
         let [_, end] = self.range_bounds(cursor, next.ty());
+
         let wide = self.wide_integer(next.ty())?;
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
@@ -81,6 +82,7 @@ impl IterationLowerer<'_> {
             .set_terminator(empty, source.clone(), MirTerminatorKind::Goto(MirEdge::new(join, [none_left])));
 
         let [_, count] = self.wide_range(counted, [next, end], wide)?;
+
         let maximum = crate::operand::integer_constant(self.values, wide, u64::MAX >> (64 - pointer_width))?;
 
         let is_counted = self.push_typed_value_operation(
@@ -132,6 +134,7 @@ impl IterationLowerer<'_> {
         let (next, available) = self.range_position(block, cursor)?;
 
         let [_, end] = self.range_bounds(cursor, next.ty());
+
         let wide = self.wide_integer(next.ty())?;
 
         let passing = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
@@ -151,7 +154,9 @@ impl IterationLowerer<'_> {
         );
 
         let [start, left] = self.wide_range(passing, [next.clone(), end], wide)?;
+
         let count = self.push_typed_value_operation(passing, source.clone(), truncate(count), wide)?;
+
         let (passing, count) = self.smaller(passing, [count, left], wide)?;
 
         let position = self.binary(passing, MirBinaryOperator::Add, [start, count.clone()], wide)?;

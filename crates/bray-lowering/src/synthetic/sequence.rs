@@ -301,6 +301,7 @@ impl IterationLowerer<'_> {
         count: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let (index, left) = self.sequence_left(block, cursor)?;
+
         let (block, passed) = self.smaller(block, [count, left], index.ty())?;
 
         self.move_by(block, &index, passed.clone())?;
@@ -309,11 +310,7 @@ impl IterationLowerer<'_> {
     }
 
     /// Returns the position of a cursor over borrowed elements and how many elements it still gives.
-    fn sequence_left(
-        &mut self,
-        block: MirBlockId,
-        cursor: &MirPlace,
-    ) -> Result<(MirPlace, MirOperand), LoweringError> {
+    fn sequence_left(&mut self, block: MirBlockId, cursor: &MirPlace) -> Result<(MirPlace, MirOperand), LoweringError> {
         let TypeData::Named { definition, substitution } = *self.values.type_data(cursor.ty()) else {
             panic!("the cursor over a sequence is a built-in struct");
         };

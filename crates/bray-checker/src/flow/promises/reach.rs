@@ -184,10 +184,7 @@ pub(in crate::flow) fn cycles_among(edges: &Cycle) -> Vec<Cycle> {
 }
 
 /// Returns the cursor that a call takes elements from, with the operation that lends the cursor to the call.
-pub(in crate::flow) fn stepped_cursor<'unit>(
-    unit: &'unit MirUnit,
-    step: MirOperationId,
-) -> Option<(MirOperationId, &'unit MirPlace)> {
+pub(in crate::flow) fn stepped_cursor(unit: &MirUnit, step: MirOperationId) -> Option<(MirOperationId, &MirPlace)> {
     let MirOperationKind::Call(call) = unit.operation(step).expect("a step belongs to its body").kind() else {
         panic!("a cursor gives its elements through a call");
     };

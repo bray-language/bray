@@ -100,7 +100,11 @@ impl BodyPremises<'_> {
             let gives_nothing = self.gives_nothing(value.clone(), ty);
 
             // A value that isn't known can give elements every time.
-            let cases = if value.contains_unknown() { &[true][..] } else { &[true, false] };
+            let cases = if value.contains_unknown() {
+                &[true][..]
+            } else {
+                &[true, false]
+            };
 
             for gives_elements in cases.iter().copied() {
                 let mut facts = self.at(known, location);
@@ -146,7 +150,11 @@ impl BodyPremises<'_> {
                 ));
 
                 // A cursor may say again and again that it has no more elements.
-                compared.add_own_size(if gives_elements { SizeChange::Unknown } else { SizeChange::Smaller });
+                compared.add_own_size(if gives_elements {
+                    SizeChange::Unknown
+                } else {
+                    SizeChange::Smaller
+                });
 
                 found.push(CursorReturn { sizes: compared, gives_elements });
             }
@@ -172,9 +180,7 @@ impl BodyPremises<'_> {
             let ty = self.unit.operand_type(value).expect("a returned value belongs to its body");
 
             let ways = match value {
-                MirOperand::Copy(_) | MirOperand::Move(_) if !self.changes_places(block) => {
-                    self.facts.predecessors(id)
-                }
+                MirOperand::Copy(_) | MirOperand::Move(_) if !self.changes_places(block) => self.facts.predecessors(id),
                 _ => &[],
             };
 
@@ -293,10 +299,7 @@ impl BodyPremises<'_> {
             .steps
             .iter()
             .map(|(_, step)| {
-                let result = self
-                    .operation(*step)
-                    .result()
-                    .expect("a call that takes elements has a result");
+                let result = self.operation(*step).result().expect("a call that takes elements has a result");
 
                 let ty = self.unit.value(result).expect("a result belongs to its body").ty();
 
@@ -499,10 +502,7 @@ pub fn endless_return(returns: &[CursorReturn]) -> Option<EndlessReturn> {
     }
 
     // Without the returns of nothing the cursor ends, so one of them makes a measure larger.
-    let mut others = returns
-        .iter()
-        .enumerate()
-        .filter(|(_, returned)| !returned.gives_elements);
+    let mut others = returns.iter().enumerate().filter(|(_, returned)| !returned.gives_elements);
 
     let growing = others.clone().find(|(other, _)| {
         endless_call(
@@ -512,9 +512,10 @@ pub fn endless_return(returns: &[CursorReturn]) -> Option<EndlessReturn> {
         .is_some()
     });
 
-    growing
-        .or_else(|| others.next())
-        .map(|(_, returned)| EndlessReturn { source: returned.sizes.source(), gives_elements: false })
+    growing.or_else(|| others.next()).map(|(_, returned)| EndlessReturn {
+        source: returned.sizes.source(),
+        gives_elements: false,
+    })
 }
 
 fn receiver_storage(unit: &MirUnit) -> Option<MirStorageId> {

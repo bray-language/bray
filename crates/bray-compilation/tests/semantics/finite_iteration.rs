@@ -73,9 +73,15 @@ fn a_finite_cursor_gets_closer_to_its_end_before_every_element() {
 #[test]
 fn a_finite_cursor_stays_near_its_end_when_it_gives_no_element() {
     // `while let ?first = cursor.next() { _ = cursor.next(); }` would never end when the second call moves the end away.
-    for (at_end, valid) in [("return none;", true), ("self.left = 11; return none;", false)] {
-        let source = countdown("self.left -= 1; return true;", "impl CountdownFinite = Countdown(FiniteIterator) {}")
-            .replace("return none;", at_end);
+    for (at_end, valid) in [
+        ("return none;", true),
+        ("self.left = 11; return none;", false),
+    ] {
+        let source = countdown(
+            "self.left -= 1; return true;",
+            "impl CountdownFinite = Countdown(FiniteIterator) {}",
+        )
+        .replace("return none;", at_end);
 
         assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
@@ -115,8 +121,14 @@ fn a_finite_cursor_passes_elements_only_towards_its_end() {
             true,
         ),
         ("if count > self.left { return 0; } self.left -= count; return count;", true),
-        ("let passed: usize = count; if passed > self.left { return 0; } self.left -= passed; return passed;", true),
-        ("let before: usize = self.left; if count == 0 || count > before { return 0; } self.left = before - count; return count;", true),
+        (
+            "let passed: usize = count; if passed > self.left { return 0; } self.left -= passed; return passed;",
+            true,
+        ),
+        (
+            "let before: usize = self.left; if count == 0 || count > before { return 0; } self.left = before - count; return count;",
+            true,
+        ),
         ("return count;", false),
         ("self.left = 7; return 0;", false),
         ("self.left += 1; return 1;", false),
@@ -127,9 +139,11 @@ fn a_finite_cursor_passes_elements_only_towards_its_end() {
         )
         .replace(
             "mut func next()",
-            &format!("mut func advance(count: usize) -> usize with(disposable<Element>()) executes(total) {{ {advance} }}
+            &format!(
+                "mut func advance(count: usize) -> usize with(disposable<Element>()) executes(total) {{ {advance} }}
 
-            mut func next()"),
+            mut func next()"
+            ),
         )
         .replace("u32", "usize");
 

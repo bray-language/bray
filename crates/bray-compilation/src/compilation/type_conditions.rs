@@ -450,7 +450,12 @@ impl<'compilation> ConditionSearch<'compilation> {
         condition: TypeCondition,
         ty: TypeId,
     ) -> Result<bool, FactQueryError> {
-        let types = stated.into_iter().filter(|(stated, _)| *stated == condition).map(|(_, ty)| ty).collect();
+        let types = stated
+            .into_iter()
+            .filter(|(stated, _)| *stated == condition)
+            .map(|(_, ty)| ty)
+            .collect();
+
         let needed = Self::for_some_arguments(self.compilation, self.cancellation).needed_by(condition, types)?;
 
         Ok(needed.contains(&ty))
@@ -475,9 +480,9 @@ impl<'compilation> ConditionSearch<'compilation> {
             // Only what the enclosing declarations state is known of an open type.
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => {
-                Ok(holds_alone(self.open_types_satisfy || self.follows_from(self.premises.iter().copied(), condition, ty)?))
-            }
+            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(
+                self.open_types_satisfy || self.follows_from(self.premises.iter().copied(), condition, ty)?,
+            )),
             // Every integer and every atomic type has a name.
             _ if condition.is_about_representation() => Ok(holds_alone(false)),
             TypeData::Callable(_) => Ok(holds_alone(true)),

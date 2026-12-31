@@ -496,9 +496,7 @@ impl Measure {
 
                 alternatives
             }
-            Self::Amount(value) => {
-                amount_changes(BoundOperator::Less, &at(value, &turn.next), value, &turn.results)
-            }
+            Self::Amount(value) => amount_changes(BoundOperator::Less, &at(value, &turn.next), value, &turn.results),
             Self::Whole(value) => is_part(&at(value, &turn.next), value).then(Vec::new).into_iter().collect(),
             Self::Elements(taken) => taken.iter().map(|taken| vec![taken.clone()]).collect(),
         }
@@ -571,7 +569,11 @@ pub(super) fn amount_changes(
 ) -> Vec<Vec<ExecutionCondition>> {
     vec![
         vec![compare(operator, next.clone(), start.clone())],
-        vec![compare(operator, results.follow(next), results.follow(start))],
+        vec![compare(
+            operator,
+            results.follow(next),
+            results.follow(start),
+        )],
     ]
 }
 

@@ -19,16 +19,17 @@ use super::dataflow::BodyLocation;
 use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, CursorMeasures, CursorReturn, Decisions, ImpliedFacts, KnownFacts};
+use super::known::{
+    BodyInput, BodyPremises, CalleeBodies, CleanupCalls, CursorMeasures, CursorReturn, Decisions, ImpliedFacts,
+    KnownFacts,
+};
 use super::loans::{DeclaredIsolation, LoanId, Loans};
 use super::needs::{
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changes_raw_memory,
     gets_trusted_evidence, loses_borrowed_storage, takes_evidence, transfers_values,
 };
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
-use super::recursion::{
-    CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction,
-};
+use super::recursion::{CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction};
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;

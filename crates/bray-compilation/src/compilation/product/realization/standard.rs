@@ -74,7 +74,10 @@ impl Compilation {
             Some(implementation) => {
                 let trait_self = self.trait_self(None, implementation, cancellation)?;
                 let trait_self = values.generic_substitution_data(trait_self);
-                let (_, iterator) = trait_self.contextual_self().expect("the implementation of a trait has a `Self`");
+
+                let (_, iterator) = trait_self
+                    .contextual_self()
+                    .expect("the implementation of a trait has a `Self`");
 
                 // The first constraint of the function says that its cursor is an iterator.
                 let choice = trait_self
