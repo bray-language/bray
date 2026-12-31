@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::partition::PartitionGraph;
-use super::{CodegenDefinitionVisibility, CodegenInstanceDependencyKind, CodegenWork};
+use super::{CodegenInstanceDependencyKind, CodegenWork};
 
 /// Groups the definitions that have to share a unit, and those that gain from it.
 pub(super) fn unit_groups(graph: &PartitionGraph<'_>) -> BTreeMap<usize, Vec<usize>> {
@@ -80,11 +80,11 @@ fn join_callees(
             let groups = (disjoint.find(caller), disjoint.find(callee));
             let joined = work[groups.0].saturating_add(work[groups.1]);
 
-            // Other products can call a public function without its callers here, and must not link those.
+            // Other products can use such a function without its callers here, and must not link those.
             if groups.0 == groups.1
                 || joined > graph.policy.call_group_bound()
                 || callers.iter().any(|&other| disjoint.find(other) != groups.0)
-                || graph.classes[callee].visibility() == CodegenDefinitionVisibility::Public
+                || graph.serves_other_products(callee)
                 || callers.iter().chain([&callee]).any(|&member| graph.publishes_alone(member))
             {
                 continue;
@@ -169,8 +169,12 @@ impl DisjointSet {
 mod tests {
     use std::sync::Arc;
 
+    use bray_ir::MirTargetContract;
+    use bray_runtime_interface::RuntimeAbiVersion;
     use bray_symbols::PackageIdentity;
-    use bray_testing::{test_mir_content_identity, test_mir_unit_with_declaration};
+    use bray_testing::{
+        test_mir_content_identity, test_mir_unit_with_declaration, test_mir_unit_with_declaration_for_target,
+    };
 
     use crate::{
         CodegenDefinitionVisibility, CodegenInstance, CodegenInstanceDependency, CodegenInstanceDependencyKind,
@@ -249,6 +253,35 @@ mod tests {
         });
 
         assert_eq!(unit_of(&units, &exported).instances().len(), 1);
+    }
+
+    #[test]
+    fn functions_that_other_products_can_share_do_not_pull_in_their_only_known_caller() {
+        for target in [
+            bray_target::NativeTarget::X86_64LinuxGnu,
+            bray_target::NativeTarget::X86_64WindowsMsvc,
+        ] {
+            let instance = |ordinal: u32, dependencies: Vec<CodegenInstanceDependency>| {
+                let target = MirTargetContract::new(target.profile(), RuntimeAbiVersion::new(1, 0));
+                let mir = test_mir_unit_with_declaration_for_target(ordinal.saturating_add(1), ordinal, target);
+
+                CodegenInstance::try_new(crate::CodegenInstanceKey::non_generic(&mir), mir, dependencies)
+                    .unwrap_or_else(|error| panic!("test instance must validate: {error:?}"))
+            };
+
+            let shared = instance(1, Vec::new());
+            let caller = instance(2, vec![CodegenInstanceDependency::definition(shared.key().clone())]);
+
+            let units = library_units([caller, shared.clone()], |instance| {
+                if instance.key() == shared.key() {
+                    CodegenLinkage::LinkOnce
+                } else {
+                    CodegenLinkage::Internal
+                }
+            });
+
+            assert_eq!(unit_of(&units, &shared).instances().len(), 1, "{target:?}");
+        }
     }
 
     #[test]

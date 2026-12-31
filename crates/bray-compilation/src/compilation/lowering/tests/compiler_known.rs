@@ -533,7 +533,8 @@ fn standard_task_yield_is_an_asynchronous_computation() {
     let compilation = standard_text_compilation(&[
         include_str!("../../../../../../standard-library/std/src/run.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../standard-library/std/src/task.bray"),
+        include_str!("../../../../../../standard-library/std/src/task/run.bray"),
+        include_str!("../../../../../../standard-library/std/src/task/event.bray"),
     ]);
 
     assert!(
@@ -576,7 +577,8 @@ fn standard_task_events_lower_creation_and_waiting() {
     let compilation = standard_text_compilation(&[
         include_str!("../../../../../../standard-library/std/src/run.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../standard-library/std/src/task.bray"),
+        include_str!("../../../../../../standard-library/std/src/task/run.bray"),
+        include_str!("../../../../../../standard-library/std/src/task/event.bray"),
     ]);
 
     assert!(

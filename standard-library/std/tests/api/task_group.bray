@@ -1,0 +1,186 @@
+module bray.standard_library_tests.task_group;
+
+using std.atomic;
+using std.task;
+using std.testing;
+
+/// Counts for one test.
+struct Count
+{
+    value: std.atomic.Atomic<i32>;
+
+    func add(pos amount: i32)
+    {
+        _ = self.value.fetch_add(amount, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
+    }
+
+    func now() -> i32
+    {
+        return self.value.load(order = std.atomic.LoadOrder.Acquire);
+    }
+}
+
+func zero() -> Count
+{
+    return
+    {
+        value = std.atomic.Atomic<i32>(0)
+    };
+}
+
+async func add_to_total(pos total: &Count, amount: i32, turns: i32)
+{
+    for _ in 0..turns
+    {
+        await std.task.yield_now();
+    }
+
+    total.add(amount);
+}
+
+async func fail()
+{
+    panic("a task of the group failed");
+}
+
+/// Counts as running until it ends, whatever ends it.
+struct Running
+{
+    count: &Count;
+
+    destruct()
+    {
+        self.count.add(-1);
+    }
+}
+
+async func run_forever(pos running: &Count)
+{
+    running.add(1);
+
+    let _: Running =
+    {
+        count = running
+    };
+
+    while true
+    {
+        await std.task.yield_now();
+    }
+}
+
+@test
+async func a_group_waits_for_all_of_its_tasks()
+{
+    let total = zero();
+
+    let mut group = std.task.Group(limit = 3);
+
+    for amount in 1..101
+    {
+        await group.add(add_to_total(&total, amount = amount, turns = amount % 7).start());
+
+        assert(group.length() <= 3);
+    }
+
+    await group.wait();
+
+    std.testing.assert_equal(&group.length(), &0);
+    std.testing.assert_equal(&total.now(), &5050);
+
+    // A group can be used again after a wait.
+    await group.add(add_to_total(&total, amount = 1, turns = 0).start());
+
+    await group.wait();
+
+    std.testing.assert_equal(&total.now(), &5051);
+}
+
+@test
+async func an_empty_group_has_nothing_to_wait_for()
+{
+    let mut group = std.task.Group(limit = 1);
+
+    await group.wait();
+
+    std.testing.assert_equal(&group.length(), &0);
+}
+
+async func leave_running_tasks(pos running: &Count)
+{
+    let mut group = std.task.Group(limit = 10);
+
+    for _ in 0..10
+    {
+        await group.add(run_forever(running).start());
+    }
+
+    while running.now() < 10
+    {
+        await std.task.yield_now();
+    }
+}
+
+@test
+async func a_group_ends_its_running_tasks_with_itself()
+{
+    let running = zero();
+
+    await leave_running_tasks(&running);
+
+    std.testing.assert_equal(&running.now(), &0);
+}
+
+async func wait_for_a_failure(pos running: &Count)
+{
+    let mut group = std.task.Group(limit = 2);
+
+    await group.add(run_forever(running).start());
+    await group.add(fail().start());
+    await group.wait();
+}
+
+async func add_after_a_failure(pos total: &Count)
+{
+    let mut group = std.task.Group(limit = 1);
+
+    await group.add(fail().start());
+    await group.add(add_to_total(total, amount = 1, turns = 0).start());
+}
+
+@test
+async func a_panic_of_a_task_continues_in_the_owner_of_its_group()
+{
+    let running = zero();
+    let total = zero();
+    let waiting: RunResult<unit> = await wait_for_a_failure(&running).start().join();
+    let adding: RunResult<unit> = await add_after_a_failure(&total).start().join();
+
+    _ = std.testing.assert_panicked<unit>(waiting);
+    _ = std.testing.assert_panicked<unit>(adding);
+
+    std.testing.assert_equal(&running.now(), &0);
+}
+
+async func fill_and_add_one_more(pos running: &Count)
+{
+    let mut group = std.task.Group(limit = 1);
+
+    await group.add(run_forever(running).start());
+    await group.add(run_forever(running).start());
+}
+
+@test
+async func cancelling_a_full_group_ends_its_tasks_and_the_one_that_waits_for_room()
+{
+    let running = zero();
+    let filling: Task<unit> = fill_and_add_one_more(&running).start();
+
+    while running.now() < 2
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<unit>(await filling.cancel());
+    std.testing.assert_equal(&running.now(), &0);
+}
