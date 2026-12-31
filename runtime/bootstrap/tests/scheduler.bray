@@ -496,7 +496,7 @@ trusted func a_second_worker_takes_movable_tasks_only_when_the_watcher_permits_i
 @test
 trusted func workers_that_do_not_help_stop_except_for_one()
 {
-    let owner = trusted scheduler_after_a_useless_trial();
+    let owner = scheduler_after_a_useless_trial();
 
     assert(trusted worked_task(&owner, 12, true) == 0);
     assert(trusted worked_task(&owner, 11, true) != 0);
@@ -508,7 +508,7 @@ trusted func workers_that_do_not_help_stop_except_for_one()
 @test
 trusted func a_worker_that_stops_still_runs_the_tasks_bound_to_it()
 {
-    let owner = trusted scheduler_after_a_useless_trial();
+    let owner = scheduler_after_a_useless_trial();
 
     _ = trusted start_in(
         &owner,
@@ -546,7 +546,7 @@ func the_pause_grows_while_trials_do_not_help()
 {
     let mut trial = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_TRIAL;
 
-    for expected in [16, 32, 64, 128, 256, 256]
+    for expected in [16 as u32, 32, 64, 128, 256, 256]
     {
         assert(pause_after_a_useless_trial(&mut trial) == expected);
     }
@@ -562,12 +562,14 @@ func a_trial_that_helps_makes_the_next_pause_shorter()
         _ = pause_after_a_useless_trial(&mut trial);
     }
 
+    // One worker does 100 turns before the next trial.
+    while !judged(&mut trial, 100) {}
+
     bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
     assert(judged(&mut trial, 200));
     assert(judged(&mut trial, 200));
     assert(judged(&mut trial, 200));
 
-    // One worker did 100 turns before this trial.
     assert(!judged(&mut trial, 100));
 
     assert(trial.pause == 32);
@@ -604,7 +606,7 @@ func workers_that_rarely_wait_stay_whatever_their_number_of_turns_is()
     assert(judged(&mut trial, 100));
     bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.begin(&mut trial);
 
-    for turns in [100, 100, 10, 1000, 100]
+    for turns in [100 as u64, 100, 10, 1000, 100]
     {
         assert(
             bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.judge(
@@ -1024,6 +1026,7 @@ trusted func scheduler_after_a_useless_trial() -> bray_runtime_bootstrap.bray.ru
         trusted start(&owner, task, 0);
     }
 
+    assert(trusted worked_task(&owner, 11, false) != 0);
     trusted take_turns(&owner, 80);
     assert(trusted wanted_workers(&owner, true) == 2);
     assert(trusted worked_task(&owner, 12, false) != 0);
@@ -1044,9 +1047,9 @@ trusted func take_turns(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstra
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
-    for turn in 0..count
+    for _ in 0..count
     {
-        assert(trusted worked_task(owner, 11, turn != 0) != 0);
+        assert(trusted worked_task(owner, 11, true) != 0);
     }
 }
 
