@@ -67,6 +67,21 @@ trusted internal func read(
     };
 }
 
+// Selects the frame that calls the runtime about itself.
+trusted internal func select(
+    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
+) -> bray.runtime.bootstrap.activation.run.Cursor
+    requires(trusted owned(pointer = pointer))
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
+    executes(pure, total)
+{
+    return
+    {
+        root = pointer,
+        pointer = pointer
+    };
+}
+
 // Every access borrows the unique dispatch capability. Address copies and
 // reconstructed records cannot create another selected capability.
 trusted internal func access(

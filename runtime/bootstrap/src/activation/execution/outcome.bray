@@ -43,7 +43,6 @@ trusted internal func report_progress(pos progress: &mut bray.runtime.bootstrap.
     }
 }
 
-// Moves the report of a panic into its record. A report without one takes the record of the frame.
 trusted internal func store_panic(
     pos header: &mut bray.runtime.bootstrap.activation.Header,
     pos progress: &mut bray.runtime.bootstrap.activation.Progress,
@@ -54,8 +53,19 @@ trusted internal func store_panic(
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report))
 {
-    let report = trusted take_report(progress);
+    return trusted store_report(header, trusted take_report(progress));
+}
 
+// Moves a report into its record. A panic without one takes the record of the frame.
+trusted internal func store_report(
+    pos header: &mut bray.runtime.bootstrap.activation.Header,
+    pos report: bray.runtime.bootstrap.PanicReportData
+) -> bray.runtime.bootstrap.ReportRecords
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &report),
+    )
+{
     let record = if report.primary_present != 0 && report.reserved == 0
     {
         yield std.memory.replace<usize>(&mut header.record, 0);

@@ -729,6 +729,26 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
+            FrameReportParking {
+                "Move the report of a frame into a record while the frame waits, and return the record.", "frame_report_parking",
+                native: (FRAME_REPORT_PARKING_SYMBOL = "bray_runtime_frame_report_parking", [Pointer, PanicReportPointer] -> Usize),
+                service: Report,
+                call_hook: (),
+                compiler: C [Pointer, Pointer] -> Usize,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.parking.park"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [TransferCleanupIncident]
+            }
+            FrameReportReturn {
+                "Return a report from its record to a frame that continues.", "frame_report_return",
+                native: (FRAME_REPORT_RETURN_SYMBOL = "bray_runtime_frame_report_return", [Pointer, Usize, PanicReportPointer] -> Void),
+                service: Report,
+                call_hook: (),
+                compiler: C [Pointer, Usize, Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.parking.unpark"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [TransferCleanupIncident]
+            }
             PanicReportSuppression {
                 "Attach an owned cleanup incident to the primary panic report in place and empty the incident slot.", "panic_report_suppression",
                 native: (PANIC_REPORT_SUPPRESSION_SYMBOL = "bray_runtime_panic_report_suppression", [PanicReportPointer, PanicReportPointer] -> Void),

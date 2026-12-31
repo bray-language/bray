@@ -30,18 +30,24 @@ impl CleanupOutcome {
         runtime_abi: RuntimeAbiVersion,
         states: (TypeId, [bray_symbols::ConstantValueId; 3]),
     ) -> Result<Self, MirCapacityError> {
+        // Only a frame can suspend while its cleanup carries a report.
+        let report_kind = match builder.kind().protected_frame() {
+            Some(_) => MirStorageKind::CleanupReport,
+            None => MirStorageKind::Temporary,
+        };
+
         // Every generated operation retains the same Arc-backed source provenance.
-        let mut storage = |ty| {
+        let mut storage = |kind, ty| {
             builder
-                .push_storage(source.clone(), MirStorageKind::Temporary, ty)
+                .push_storage(source.clone(), kind, ty)
                 .map(|id| MirPlace::new(id, [], ty))
         };
 
         Ok(Self {
-            state: storage(states.0)?,
+            state: storage(MirStorageKind::Temporary, states.0)?,
             retention: None,
             states: states.1,
-            report: storage(report)?,
+            report: storage(report_kind, report)?,
             incoming_report: Rc::new(Cell::new(None)),
             unit,
             runtime_abi,

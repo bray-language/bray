@@ -314,6 +314,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirStorageKind::Local => (1, None),
             MirStorageKind::Temporary => (2, None),
             MirStorageKind::FrameCompletion => (11, None),
+            MirStorageKind::CleanupReport => (12, None),
             MirStorageKind::Return => (3, None),
             MirStorageKind::InactiveFrame => (4, None),
             MirStorageKind::CurrentFrame => (5, None),

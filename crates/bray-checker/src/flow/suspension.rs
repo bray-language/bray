@@ -128,7 +128,7 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
             }
 
             for (storage, data) in unit.storages_with_ids() {
-                if matches!(data.kind(), MirStorageKind::Local | MirStorageKind::Temporary)
+                if (matches!(data.kind(), MirStorageKind::Local) || data.kind().is_temporary())
                     && !given.contains(&storage)
                     && state.status(paths, paths.root(storage)) != InitializationStatus::Uninitialized
                     && (!loans.can_hold(storage, &[]) || active.is_storage_live(storage))

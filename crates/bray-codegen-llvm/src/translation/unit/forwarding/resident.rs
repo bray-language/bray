@@ -51,9 +51,8 @@ pub(in crate::translation::unit) fn resident_report(
     let mut candidates: Vec<_> = bray_ir::propagated_slots(unit)?
         .into_iter()
         .filter(|storage| {
-            unit.storage(*storage).is_some_and(|declaration| {
-                matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary) && is_report(declaration.ty())
-            })
+            unit.storage(*storage)
+                .is_some_and(|declaration| declaration.kind().is_temporary() && is_report(declaration.ty()))
         })
         .collect();
 
@@ -193,9 +192,8 @@ pub(in crate::translation::unit) fn local_outcome_aliases(
         .into_iter()
         .filter(|(storage, _)| !rejected.contains(storage))
         .filter(|(storage, _)| {
-            unit.storage(*storage).is_some_and(|declaration| {
-                matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary) && is_report(declaration.ty())
-            })
+            unit.storage(*storage)
+                .is_some_and(|declaration| declaration.kind().is_temporary() && is_report(declaration.ty()))
         })
         .filter(|(storage, targets)| targets.iter().all(|target| consumed_before_calls(unit, *target, *storage)))
         .map(|(storage, _)| storage)

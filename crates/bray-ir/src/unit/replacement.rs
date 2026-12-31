@@ -7,6 +7,25 @@ use crate::{
 };
 
 impl MirUnitBuilder {
+    /// Redirects established storage roots into caller-owned places without changing operations.
+    pub fn substitute_places(&mut self, replacements: &BTreeMap<MirStorageId, MirPlace>) {
+        for operation in &mut self.operations {
+            let mut kind = operation.kind().clone();
+
+            kind.substitute_places(replacements);
+            *operation = MirOperation::new(operation.source().clone(), kind, operation.result());
+        }
+
+        for block in &mut self.blocks {
+            if let Some(terminal) = &mut block.terminator {
+                let mut kind = terminal.kind().clone();
+
+                kind.substitute_places(replacements);
+                *terminal = MirTerminator::new(terminal.source().clone(), kind);
+            }
+        }
+    }
+
     /// Takes an operation out of a closed block, so that the caller can put other code in its place.
     ///
     /// What follows the operation moves to a new block, which has the result of the operation as its only parameter. The

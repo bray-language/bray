@@ -111,6 +111,8 @@ mod tests {
             RuntimeAbiRole::WaitingAdmission,
             RuntimeAbiRole::WaitingDischarge,
             RuntimeAbiRole::OutgoingRetention,
+            RuntimeAbiRole::FrameReportParking,
+            RuntimeAbiRole::FrameReportReturn,
             RuntimeAbiRole::PanicReportSuppression,
             RuntimeAbiRole::PanicReportConstruction,
         ] {

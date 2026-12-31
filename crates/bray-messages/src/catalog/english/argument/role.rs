@@ -80,6 +80,8 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::WaitingAdmission => "waiting admission",
         Role::WaitingDischarge => "waiting discharge",
         Role::OutgoingRetention => "outgoing retention",
+        Role::FrameReportParking => "frame report parking",
+        Role::FrameReportReturn => "frame report return",
         Role::PanicReportSuppression => "panic report suppression",
         Role::EntryFailureReporting => "entry failure reporting",
         Role::TestEntrySelection => "test entry selection",

@@ -714,7 +714,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             cases.push((
                 self.types.context().i32_type().const_int(u64::from(state.state().raw()), false),
-                entry,
+                if self.frame_broadcast {
+                    entry
+                } else {
+                    self.return_reports(state.entry(), entry)?
+                },
             ));
         }
 
