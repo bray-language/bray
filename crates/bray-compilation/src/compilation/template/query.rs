@@ -169,9 +169,10 @@ impl Compilation {
         let stating = self.stating_map(declaration, cancellation)?;
 
         let template = match (template, stating) {
-            (Some(SourceTemplate { template, sources }), Some(mut stating)) => {
-                Some(SourceTemplate { template: stating.template(template)?, sources })
-            }
+            (Some(SourceTemplate { template, sources }), Some(mut stating)) => Some(SourceTemplate {
+                template: stating.template(template, &key)?,
+                sources,
+            }),
             (template, _) => template,
         };
 

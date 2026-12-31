@@ -192,17 +192,54 @@ fn code_in_a_predicate_can_use_a_type_member() {
 }
 
 #[test]
-fn code_in_a_constraint_that_needs_the_constraint_is_a_cycle() {
-    let found = errors(
-        "trait Sized<const LARGE: bool> { const SIZE: i32; }
-        const func holds(pos test: const func() -> bool) -> bool { return test(); }
-        func size<T>() with(T: Sized<holds(const lambda() -> bool { return T.SIZE > 0; })>) {}",
-    );
+fn code_in_a_type_constraint_can_read_the_parameters() {
+    let errors = |limit: i32| {
+        errors(&format!(
+            "trait Large<const LARGE: bool> {{}}
+            struct Text {{}}
+            impl Text(Large<true>) {{}}
+            const func holds(pos test: const func() -> bool) -> bool {{ return test(); }}
+            func size<T, const N: i32>() with(T: Large<holds(const lambda() -> bool {{ return N > 5; }})>) {{}}
+            func run() {{ size<Text, {limit}>(); }}"
+        ))
+    };
+
+    assert_eq!(errors(6), []);
+
+    assert!(!errors(5).is_empty());
+}
+
+#[test]
+fn code_in_a_type_constraint_can_rely_on_an_earlier_constraint() {
+    let errors = |constraints: &str| {
+        errors(&format!(
+            "trait Sized {{ const SIZE: i32; }}
+            trait Large<const LARGE: bool> {{ const LENGTH: i32; }}
+            struct Text {{}}
+            impl Text(Sized) {{ const SIZE: i32 = 6; }}
+            impl Text(Large<true>) {{ const LENGTH: i32 = 6; }}
+            const func holds(pos test: const func() -> bool) -> bool {{ return test(); }}
+            func size<T>() with({constraints}) {{}}
+            func run() {{ size<Text>(); }}"
+        ))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>()
+    };
 
     assert_eq!(
-        found.into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
-        [DiagnosticKind::CheckingCyclicConstantDefinition]
+        errors("T: Sized, T: Large<holds(const lambda() -> bool { return T.SIZE > 5; })>"),
+        []
     );
+
+    assert_ne!(
+        errors("T: Sized, T: Large<holds(const lambda() -> bool { return T.SIZE > 6; })>"),
+        []
+    );
+
+    let cycle = errors("T: Large<holds(const lambda() -> bool { return T.LENGTH > 5; })>");
+
+    assert!(cycle.contains(&DiagnosticKind::CheckingCyclicConstantDefinition), "{cycle:?}");
 }
 
 #[test]

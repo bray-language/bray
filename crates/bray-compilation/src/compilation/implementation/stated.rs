@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use bray_bound_tree::CheckedTemplate;
+use bray_bound_tree::{BoundUnitKey, CheckedTemplate};
+use bray_checker::GenericConstraintScope;
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueId, GenericOwnerId,
     GenericSubstitutionId, IdMap, ImplementationInstanceId, ImplementationRequirementKey, SemanticReference,
@@ -12,6 +13,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::generic_constraint_scope;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -34,8 +36,10 @@ impl Compilation {
 
         Ok(Some(StatingMap {
             compilation: self,
+            declaration,
             values: self.semantic_value_store()?,
             scope: self.constraining_scope(declaration, cancellation)?,
+            incomplete: None,
             cancellation,
             types: BTreeMap::new(),
         }))
@@ -45,8 +49,11 @@ impl Compilation {
 /// States what satisfies each requirement of an open value.
 pub(in crate::compilation) struct StatingMap<'a> {
     compilation: &'a Compilation,
+    declaration: AnySymbolId,
     values: &'a SemanticValueStore,
     scope: Option<GenericOwnerId>,
+    /// The declaration that the stated code is a type constraint of. Its constraints aren't known yet.
+    incomplete: Option<GenericOwnerId>,
     cancellation: &'a CancellationToken,
     /// Values share their parts, so walking each occurrence can take exponential time.
     types: BTreeMap<TypeId, TypeId>,
@@ -66,12 +73,20 @@ impl StatingMap<'_> {
         self.substitution(&member)
     }
 
-    /// States what satisfies the requirements of a template, also those of closed uses, because another package can read
-    /// the template.
+    /// States what satisfies the requirements of the template of `unit`, also those of closed uses, because another
+    /// package can read the template.
     pub(in crate::compilation) fn template(
         &mut self,
         template: CheckedTemplate,
+        unit: &BoundUnitKey,
     ) -> Result<CheckedTemplate, FactQueryError> {
+        if let Some(declaration) = GenericOwnerId::try_new(self.declaration) {
+            let context = self.compilation.binding_context(self.cancellation)?;
+            let scope = generic_constraint_scope(&context, unit, declaration)?;
+
+            self.incomplete = (*scope.value() == GenericConstraintScope::Unavailable).then_some(declaration);
+        }
+
         self.compilation
             .stated_member_template(template, self.scope, self.cancellation)?
             .map_ids(self)
@@ -145,8 +160,15 @@ impl IdMap<SymbolIds, SymbolIds> for StatingMap<'_> {
             return Ok(*id);
         }
 
+        let data = self.values.generic_substitution_data(*id);
+
+        // Code in a type constraint can name its declaration, but relies on none of the constraints.
+        if self.incomplete == Some(data.owner()) {
+            return Ok(self.values.intern_generic_substitution(data.map_ids(self)?)?);
+        }
+
         let choices = self.compilation.stated_choices(*id, self.scope, self.cancellation)?;
-        let substitution = self.values.generic_substitution_data(*id).map_ids(self)?;
+        let substitution = data.map_ids(self)?;
 
         Ok(self.values.intern_generic_substitution(substitution.with_choices(choices))?)
     }
