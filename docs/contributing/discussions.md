@@ -1,7 +1,7 @@
 # Bray Discussions
 
-The [official Bray discussion board](https://github.com/lejmer/bray/discussions) hosts questions, ideas, project updates, and BEP discussions.
-Reproducible bugs and tracked work belong in [Issues](https://github.com/lejmer/bray/issues).
+The [official Bray discussion board](https://github.com/bray-language/bray/discussions) hosts questions, ideas, project updates, and BEP discussions.
+Reproducible bugs and tracked work belong in [Issues](https://github.com/bray-language/bray/issues).
 
 ## Categories
 

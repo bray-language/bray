@@ -1,6 +1,6 @@
 # Ownership and Borrowing
 
-**Specification:** [Ownership and borrowing](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing.md)
+**Specification:** [Ownership and borrowing](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing.md)
 
 ## Contents
 
@@ -139,7 +139,7 @@ An owned access path can be uninitialized, partially initialized, fully initiali
 
 ## Borrowing and access paths
 
-An [access path](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/storage-and-access-paths.md) reaches storage through a binding, field, tuple element, active payload, indexed element, slice range, static, borrow, or another type-form projection. Compatibility is decided by reached storage rather than spelling.
+An [access path](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/storage-and-access-paths.md) reaches storage through a binding, field, tuple element, active payload, indexed element, slice range, static, borrow, or another type-form projection. Compatibility is decided by reached storage rather than spelling.
 
 ```bray
 struct Counter
@@ -181,7 +181,7 @@ func borrow_pair(pos mut pair: CounterPair)
 
 Shared borrows can be copied and can coexist when their capabilities are compatible. Mutable borrows are not copyable. The two field borrows coexist because the compiler proves `left` and `right` disjoint. Passing `left` repeatedly to a mutable-borrow parameter reborrows it for each call. Assigning it to `transferred` moves the borrow value and its temporary mutation authority, not the reached `Counter`.
 
-[Borrowing](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/borrow-rules.md) suspends conflicting observation, mutation, movement, replacement, reinitialization, finalization, and destruction of the reached storage until the borrow's last required use. If overlap cannot be proven, Bray treats access paths as conflicting.
+[Borrowing](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/borrow-rules.md) suspends conflicting observation, mutation, movement, replacement, reinitialization, finalization, and destruction of the reached storage until the borrow's last required use. If overlap cannot be proven, Bray treats access paths as conflicting.
 
 ## Reborrowing and nested borrow layers
 
@@ -246,7 +246,7 @@ Field, payload, tuple-element, array-element, and other move-eligible projection
 
 ## Dependency contracts and ownership boundaries
 
-Bray infers [dependency contracts](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/dependency-contracts.md). A contract records storage, initialization, borrow authority, exclusivity, scoped capabilities, lifecycle duties, product roots, exact-thread roots, and other conditions that must remain valid.
+Bray infers [dependency contracts](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/dependency-contracts.md). A contract records storage, initialization, borrow authority, exclusivity, scoped capabilities, lifecycle duties, product roots, exact-thread roots, and other conditions that must remain valid.
 
 ### Returned and stored borrows
 
@@ -334,7 +334,7 @@ An extern static or dynamic-symbol reference produces a raw pointer carrying its
 
 Every provider dependency retains code and product statics together, including a report or typed payload. Closing entry
 preserves existing completion and disposal authority. A blocked shutdown retains unresolved ownership instead of waiting
-on caller-held dependencies. See [product shutdown](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
+on caller-held dependencies. See [product shutdown](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
 
 ### Explicit callable state
 
@@ -356,23 +356,23 @@ Values cross return, yield, call, storage, async, task, trait-view, package, and
 
 ## Choose the ownership operation by intent
 
-The specification contrasts [borrowing with moving](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/moves-copies-and-consumption.md#borrowing-and-moving-example),
-[disjoint with overlapping borrows](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/borrow-rules.md#disjoint-and-overlapping-borrows-example),
-and [copied values with invalidated source conditions](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/contract-and-borrow-validity.md#invalidation-and-copied-values-example).
+The specification contrasts [borrowing with moving](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/moves-copies-and-consumption.md#borrowing-and-moving-example),
+[disjoint with overlapping borrows](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/borrow-rules.md#disjoint-and-overlapping-borrows-example),
+and [copied values with invalidated source conditions](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/contract-and-borrow-validity.md#invalidation-and-copied-values-example).
 Each contrast states the required context and the resulting ownership or guarantee state.
 
 | Intent                              | Bray surface                                                                                                                                                                                                         | Decisive rule                                                                                                |
 |-------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| Transfer an owned value             | [Use it in an owned destination or parameter](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/moves-copies-and-consumption.md)                                                     | The context moves a non-copyable value and every obligation it carries.                                      |
-| Duplicate an ordinary value         | Use a type with a [copy contract](https://github.com/lejmer/bray/blob/develop/docs/language/types/copy-contracts.md) in a copy-selecting context                                                                     | Copying is implicit, infallible, and unavailable without the exact type's copy contract.                     |
-| Observe existing storage            | [`&path`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/borrow-expressions.md) or a shared-borrow parameter                                                                                  | Compatible shared borrows can coexist and copy without transferring storage ownership.                       |
-| Mutate existing storage temporarily | [`&mut path`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/borrow-expressions.md) or a mutable-borrow parameter                                                                             | The path needs mutation authority and statically compatible exclusivity for the borrow duration.             |
-| Derive shorter access from a borrow | A [reborrow](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/reborrowing-and-borrow-values.md) through parameter passing, receiver use, projection, or another borrow              | The reborrow cannot exceed its source authority and suspends incompatible source use while active.           |
-| Consume by structural case          | [`match consume value`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/match-expressions.md)                                                                                                  | Guards observe first, then the selected arm may move matched parts.                                          |
-| Iterate without consuming           | [`for pattern in source` or `for pattern in mut source`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/iteration-source-resolution.md)                                                       | Shared and mutable iteration borrow the source until the cursor ends.                                        |
-| Consume an iterable source          | [`for pattern in move source`, or `for pattern in make()`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/iteration-source-resolution.md)                                                     | A source that is no access path, such as a call, is consumed without `move`.                                 |
-| Move selected stored parts          | A field, payload, tuple, array, index, or [destructuring partial move](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/partial-moves.md)                                           | The containing value becomes partial until every moved part is restored or the remaining parts are resolved. |
-| Return or store a borrow            | A borrow-bearing result or field whose [dependency contract](https://github.com/lejmer/bray/blob/develop/docs/language/ownership-and-borrowing/scope-exits-and-ownership-boundaries.md) reaches valid source storage | Storing a borrow never extends its source lifetime or scoped capability.                                     |
-| Share ambient persistent storage    | A borrow from [`static` or `@thread_local static`](https://github.com/lejmer/bray/blob/develop/docs/language/declarations/static-storage-declarations.md)                                                            | The result carries product identity and, for thread-local storage, exact attachment identity.                |
+| Transfer an owned value             | [Use it in an owned destination or parameter](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/moves-copies-and-consumption.md)                                                     | The context moves a non-copyable value and every obligation it carries.                                      |
+| Duplicate an ordinary value         | Use a type with a [copy contract](https://github.com/bray-language/bray/blob/develop/docs/language/types/copy-contracts.md) in a copy-selecting context                                                                     | Copying is implicit, infallible, and unavailable without the exact type's copy contract.                     |
+| Observe existing storage            | [`&path`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/borrow-expressions.md) or a shared-borrow parameter                                                                                  | Compatible shared borrows can coexist and copy without transferring storage ownership.                       |
+| Mutate existing storage temporarily | [`&mut path`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/borrow-expressions.md) or a mutable-borrow parameter                                                                             | The path needs mutation authority and statically compatible exclusivity for the borrow duration.             |
+| Derive shorter access from a borrow | A [reborrow](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/reborrowing-and-borrow-values.md) through parameter passing, receiver use, projection, or another borrow              | The reborrow cannot exceed its source authority and suspends incompatible source use while active.           |
+| Consume by structural case          | [`match consume value`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/match-expressions.md)                                                                                                  | Guards observe first, then the selected arm may move matched parts.                                          |
+| Iterate without consuming           | [`for pattern in source` or `for pattern in mut source`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/iteration-source-resolution.md)                                                       | Shared and mutable iteration borrow the source until the cursor ends.                                        |
+| Consume an iterable source          | [`for pattern in move source`, or `for pattern in make()`](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/iteration-source-resolution.md)                                                     | A source that is no access path, such as a call, is consumed without `move`.                                 |
+| Move selected stored parts          | A field, payload, tuple, array, index, or [destructuring partial move](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/partial-moves.md)                                           | The containing value becomes partial until every moved part is restored or the remaining parts are resolved. |
+| Return or store a borrow            | A borrow-bearing result or field whose [dependency contract](https://github.com/bray-language/bray/blob/develop/docs/language/ownership-and-borrowing/scope-exits-and-ownership-boundaries.md) reaches valid source storage | Storing a borrow never extends its source lifetime or scoped capability.                                     |
+| Share ambient persistent storage    | A borrow from [`static` or `@thread_local static`](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/static-storage-declarations.md)                                                            | The result carries product identity and, for thread-local storage, exact attachment identity.                |
 
 **Remember:** Moves transfer obligations, copies require a copy contract, mutable borrows carry exclusive temporary authority, shared borrows are copyable, and every returned, stored, or transferred value must preserve its inferred storage and capability dependencies.

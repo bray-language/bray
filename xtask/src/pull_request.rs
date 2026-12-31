@@ -384,7 +384,7 @@ Prose rules were enforced only by review.
 ## Related Issues
 
 - [BRA-755](https://linear.app/bray-lang/issue/BRA-755)
-- [#123](https://github.com/lejmer/bray/issues/123)
+- [#123](https://github.com/bray-language/bray/issues/123)
 
 ## LLM Contributions
 
@@ -405,8 +405,8 @@ Prose rules were enforced only by review.
             title: title.to_owned(),
             body: Some(body.to_owned()),
             labels: labels(&[BUG, DOCUMENTATION, ENHANCEMENT]),
-            base: branch("develop", "lejmer/bray"),
-            head: branch("feature", "lejmer/bray"),
+            base: branch("develop", "bray-language/bray"),
+            head: branch("feature", "bray-language/bray"),
         }
     }
 
@@ -423,7 +423,7 @@ Prose rules were enforced only by review.
         assert_eq!(problems_with("feat: check prose", BODY), Vec::<String>::new());
 
         assert_eq!(
-            problems_with("fix!: address the parser", &BODY.replace("## Related Issues\n\n- [BRA-755](https://linear.app/bray-lang/issue/BRA-755)\n- [#123](https://github.com/lejmer/bray/issues/123)\n\n", "")),
+            problems_with("fix!: address the parser", &BODY.replace("## Related Issues\n\n- [BRA-755](https://linear.app/bray-lang/issue/BRA-755)\n- [#123](https://github.com/bray-language/bray/issues/123)\n\n", "")),
             Vec::<String>::new()
         );
     }
@@ -573,11 +573,11 @@ Prose rules were enforced only by review.
     fn the_base_is_develop_or_a_stacked_head_branch() {
         let mut stacked = pull_request("feat: check prose", BODY);
 
-        stacked.base = branch("bra-755-prose", "lejmer/bray");
+        stacked.base = branch("bra-755-prose", "bray-language/bray");
 
         assert!(check(&stacked, &[]).is_empty());
 
-        for (name, repository) in [("main", "lejmer/bray"), ("feature", "someone/fork")] {
+        for (name, repository) in [("main", "bray-language/bray"), ("feature", "someone/fork")] {
             let mut pull_request = pull_request("feat: check prose", BODY);
 
             pull_request.base = branch(name, repository);
