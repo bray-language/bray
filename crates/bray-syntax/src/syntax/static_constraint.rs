@@ -1,5 +1,6 @@
 //! Syntax forms of static constraints whose meaning needs no name resolution to recognize.
 
+use super::contract::StaticTypeOperandSyntax;
 use crate::{
     AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, CallOperationSyntax, ExpressionSyntax,
     ExpressionSyntaxBuilder, GroupedExpressionSyntax, MemberAccessOperationSyntax, PathSyntax, PrimaryExpressionSyntax,
@@ -168,6 +169,21 @@ impl ExpressionSyntax {
     /// type.
     pub fn static_type_expression(&self) -> Option<TypeExpressionSyntax> {
         static_type_expression_syntax(self)
+    }
+
+    /// Whether an item of a `with(...)` clause has the form of a requirement on types: that a type implements a trait,
+    /// has a type condition or equals another type. What its names denote decides whether it is one.
+    pub fn has_type_constraint_form(&self) -> bool {
+        let can_be_type = |operand: &StaticTypeOperandSyntax| match operand {
+            StaticTypeOperandSyntax::Type(_) => true,
+            StaticTypeOperandSyntax::Expression(expression) => expression.static_type_expression().is_some(),
+        };
+
+        self.trait_satisfaction_constraint().is_some()
+            || self.type_condition_constraint().is_some()
+            || self
+                .type_equality_constraint()
+                .is_some_and(|equality| can_be_type(equality.left()) && can_be_type(equality.right()))
     }
 }
 

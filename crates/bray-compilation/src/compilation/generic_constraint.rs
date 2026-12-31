@@ -19,7 +19,9 @@ mod tests;
 
 pub(super) use candidate::ConstraintEvidence;
 pub(super) use condition::KnownConditions;
-pub(super) use context::{generic_constraint_scope, has_constraints_of, lexical_type_equalities};
+pub(super) use context::{
+    generic_constraint_scope, has_constraints_of, is_in_constrained_callable_type, lexical_type_equalities,
+};
 pub(super) use failed_uses::selected_callables;
 pub(super) use generic_needs::WrittenNeeds;
 pub(super) use header::{

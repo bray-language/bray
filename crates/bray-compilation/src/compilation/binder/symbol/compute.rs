@@ -4,11 +4,10 @@ use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableConstness, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
     ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId,
-    ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery,
-    StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
-    UnionPayloadFieldTypeQuery,
+    ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery,
+    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract,
+    SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery,
+    TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
@@ -184,19 +183,28 @@ fn inferred_constant_parameter_type(
     let owner = ImplementationSymbolId::try_from_any(record.owner().symbol())
         .expect("inferred constant parameter belongs to an implementation");
 
-    let subject = context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
+    let symbol = owner.into_any();
 
-    let application =
-        context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(owner))?;
+    // A contract in the header can use the parameter, so its type comes from the shape of the header.
+    let binder = || type_binder(context, symbol).map(bray_binder::TypeExpressionBinder::without_contracts);
 
-    let diagnostics = subject.diagnostics().merged(application.diagnostics());
+    let subject = binder()?.bind_implementation_subject(&declaration_child(context, symbol)?)?;
 
-    let occurrences = subject.value().ty().constant_expressions().into_iter().chain(
-        application
-            .value()
-            .iter()
-            .flat_map(|application| application.constant_expressions()),
-    );
+    let application = match owner {
+        ImplementationSymbolId::Inherent(_) => None,
+        _ => Some(binder()?.bind_trait_application(&declaration_child(context, symbol)?)?),
+    };
+
+    let (subject, mut diagnostics) = subject.into_parts();
+
+    let mut occurrences = subject.constant_expressions();
+
+    if let Some(application) = application {
+        let (application, found) = application.into_parts();
+
+        occurrences.extend(application.iter().flat_map(|application| application.constant_expressions()));
+        diagnostics.add_range(found);
+    }
 
     for occurrence in occurrences {
         if !infers_constant_parameter(context, record, occurrence.key().syntax()) {
@@ -472,143 +480,6 @@ impl CompilationSymbolQueryEvaluator<RefinedTraitApplicationQuery> for Compilati
         };
 
         type_binder(context, symbol)?.bind_trait_application(&syntax)
-    }
-}
-
-impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for CompilationSymbolSemantics {
-    fn cache(&self) -> &SymbolQueryCache<ImplementationCoherenceQuery> {
-        &self.implementation_coherence
-    }
-
-    fn bind(
-        &self,
-        context: &CompilationBindingContext<'_>,
-        request: SymbolQueryRequest<ImplementationCoherenceQuery>,
-    ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<<ImplementationCoherenceQuery as bray_symbols::SymbolQueryContract>::Value>,
-    > {
-        let owner = request.owner();
-
-        if let Some(address) = context.imported_semantic_address(owner.into_any())? {
-            let imported = super::imported::imported_implementation(context, address)?;
-
-            return Ok(imported.map(|implementation| {
-                ImplementationCoherenceKey::new(implementation.subject().ty(), implementation.trait_application())
-            }));
-        }
-
-        let subject = context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
-
-        let trait_application =
-            context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(owner))?;
-
-        let checked = context
-            .compilation()
-            .checked_constant_terms_for_occurrences(
-                subject.value().ty().constant_expressions().into_iter().chain(
-                    trait_application
-                        .value()
-                        .iter()
-                        .flat_map(|application| application.constant_expressions()),
-                ),
-                context.cancellation(),
-            )
-            .map_err(bray_binder::BindingQueryError::Upstream)?;
-
-        let mut diagnostics = subject
-            .diagnostics()
-            .merged(trait_application.diagnostics())
-            .merged(checked.diagnostics());
-
-        let subject = bray_checker::resolve_type_expression_template(
-            context.semantic_values(),
-            subject.value().ty(),
-            checked.value(),
-        )
-        .ok_or_else(|| {
-            query_contract(
-                owner.into_any(),
-                ImplementationCoherenceQuery::KIND,
-                SemanticQueryViolation::Missing(SemanticDataKind::Type),
-            )
-        })?;
-
-        let trait_application = match trait_application.value() {
-            Some(application) => {
-                let application = bray_checker::resolve_trait_application_template(
-                    context.semantic_values(),
-                    application,
-                    checked.value(),
-                )
-                .expect("checked implementation retains its trait application");
-
-                let checker = crate::compilation::checker::CompilationCheckerContext::new(*context);
-
-                // Finding the values of type members needs the headers of all implementations.
-                let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None).keeping_type_members();
-
-                let application = normalizer.normalize_trait_application(application).map_err(|error| {
-                    bray_binder::BindingQueryError::Upstream(crate::fact::FactQueryError::from(error))
-                })?;
-
-                diagnostics.extend(normalizer.take_diagnostics());
-
-                Some(application)
-            }
-            None => None,
-        };
-
-        // Nothing implements a refinement or the copy contract. Without its trait the implementation takes no part in
-        // selection.
-        let problem = match trait_application {
-            Some(application) => {
-                let definition = context.semantic_values().trait_application_data(application).definition();
-
-                if crate::compilation::trait_refinement::refined_trait_application(context, definition)?.is_some() {
-                    Some((
-                        bray_diagnostics::DiagnosticKind::CheckingRefinementImplemented,
-                        bray_diagnostics::DiagnosticLabelKind::NamedRefinement,
-                        bray_diagnostics::DiagnosticNoteKind::ImplementRefinedTrait,
-                    ))
-                } else if context
-                    .compilation()
-                    .is_copyable_trait(definition)
-                    .map_err(bray_binder::BindingQueryError::Upstream)?
-                {
-                    Some((
-                        bray_diagnostics::DiagnosticKind::CheckingCopyContractImplemented,
-                        bray_diagnostics::DiagnosticLabelKind::CopyContractFromParts,
-                        bray_diagnostics::DiagnosticNoteKind::DeclareCopyableParts,
-                    ))
-                } else {
-                    None
-                }
-            }
-            None => None,
-        };
-
-        let trait_application = match problem {
-            Some((kind, label, note)) => {
-                let syntax = declaration_child::<TraitApplicationSyntax>(context, owner.into_any())?;
-
-                let source = bray_syntax::SourceSyntaxNode::source(&syntax).span(syntax.range());
-
-                diagnostics.add(
-                    bray_diagnostics::Diagnostic::new(kind, bray_diagnostics::SeverityKind::Error)
-                        .with_primary_span(source)
-                        .with_label(bray_diagnostics::DiagnosticLabel::primary(label, source))
-                        .with_note(bray_diagnostics::DiagnosticNote::new(note)),
-                );
-
-                None
-            }
-            None => trait_application,
-        };
-
-        Ok(DiagnosticResult::new(
-            ImplementationCoherenceKey::new(subject, trait_application),
-            diagnostics,
-        ))
     }
 }
 
