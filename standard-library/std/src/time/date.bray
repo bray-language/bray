@@ -59,7 +59,7 @@ impl DateAdjustmentFormat = DateAdjustment(std.format.Format<Destination>)
 /// A day of the Gregorian calendar, which also counts for the time before its introduction.
 ///
 /// The years go from -32767 to 32767. Year 0 is the year before year 1.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, TotalOrder)
 struct Date
 {
     internal calendar_year: i32;
@@ -166,16 +166,6 @@ struct Date
         text.append_date(self);
 
         return text.to_string();
-    }
-}
-
-impl DateComparable = Date(Comparable<Date>)
-{
-    func compare(pos rhs: &Date) -> Ordering
-    {
-        return self.calendar_year.compare(&rhs.calendar_year).then(self.month_of_year.compare(&rhs.month_of_year)).then(
-            self.day_of_month.compare(&rhs.day_of_month)
-        );
     }
 }
 

@@ -15,10 +15,9 @@ use bray_lowering::{
     OperatorChecks, RestatedMembers, TraitMemberCall,
 };
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableConstness, CallableDefinitionId, CallableInstanceData,
-    CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId,
-    GenericOwnerId, ImplementationRequirementKey, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest,
-    TypeData, TypeId,
+    BorrowKind, CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
+    CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId,
+    ImplementationRequirementKey, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -151,15 +150,6 @@ impl Compilation {
 
                         (callable_type.constness(), callable_type.phase_behaviors().clone())
                     }
-                };
-
-                // A built-in implementation for a type form is `const` when the implementations of its parts are.
-                let constness = if constness != CallableConstness::Constant
-                    && self.is_constant_callable(*callable, cancellation)?
-                {
-                    CallableConstness::Constant
-                } else {
-                    constness
                 };
 
                 declarations.insert(

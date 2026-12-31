@@ -370,4 +370,57 @@ fn an_implementation_can_repeat_a_predicate_about_its_own_members() {
 
         assert_eq!(found.collect::<Vec<_>>(), expected, "{member}");
     }
+
+    // Which of two equal types stands for both doesn't depend on the side where it is written.
+    let turned = declarations(
+        "impl Pile<T>(Cut) with(T: Fixed) {
+            type Item = T;
+            const LIMIT: i32 = T.SIZE;
+            func cut<U>() with(Self(Cut).LIMIT > 0, T == U) {}
+        }",
+    )
+    .replace("T == Item", "Item == T");
+
+    assert_eq!(errors(&turned), []);
+}
+
+#[test]
+fn equal_type_parameters_leave_a_written_receiver_its_implementation() {
+    let declarations = "module app;
+
+trait Cut { const LIMIT: i32; static func limit() -> i32; }
+trait Fixed { const SIZE: i32; }
+
+struct Pile<T> { value: T; }
+
+impl Pile<T>(Cut) with(T: Fixed)
+{
+    const LIMIT: i32 = T.SIZE;
+    static func limit() -> i32 { return T.SIZE; }
+}
+";
+
+    // Either parameter can stand for both, so each use is there for both of them and in both orders.
+    for constraints in [
+        "A == B, A: Fixed",
+        "A == B, B: Fixed",
+        "B == A, A: Fixed",
+        "B == A, B: Fixed",
+    ] {
+        for receiver in ["A", "B"] {
+            for body in [
+                format!("return Pile<{receiver}>(Cut).LIMIT;"),
+                format!("return Pile<{receiver}>(Cut).limit();"),
+                format!("return {receiver}(Fixed).SIZE;"),
+                format!("return {receiver}.SIZE;"),
+            ] {
+                let source = format!("{declarations}\nfunc read<A, B>() -> i32 with({constraints}) {{ {body} }}\n");
+
+                let found = compilation(&source);
+                let found = found.check_diagnostics().iter().map(|diagnostic| diagnostic.kind());
+
+                assert_eq!(found.collect::<Vec<_>>(), [], "{constraints}: {body}");
+            }
+        }
+    }
 }

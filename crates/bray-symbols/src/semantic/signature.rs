@@ -526,6 +526,19 @@ impl CallableSignature {
         Ok(self)
     }
 
+    /// Makes the callable `const`.
+    pub fn into_constant(mut self, values: &SemanticValueStore) -> Result<Self, crate::SemanticValueStoreError> {
+        let TypeData::Callable(callable) = values.type_data(self.callable_type) else {
+            panic!("checked callable signature must retain its callable type");
+        };
+
+        let callable = callable.clone().with_constness(CallableConstness::Constant);
+
+        self.callable_type = values.intern_type(TypeData::Callable(callable))?;
+
+        Ok(self)
+    }
+
     /// Retains the access clauses of the declaration on an exposed callable value.
     pub fn with_clauses(
         mut self,

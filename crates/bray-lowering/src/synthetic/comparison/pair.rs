@@ -186,33 +186,47 @@ impl Body<'_> {
         };
 
         let order = self.store(block, value, self.result)?;
-        let present = self.block()?;
+        let present_order = order.project(MirProjectionKind::NullableValue, ordering_type);
         let next = self.block()?;
         let decided = self.block()?;
 
-        self.builder.set_terminator(
-            block,
-            self.source.clone(),
-            MirTerminatorKind::PatternBranch {
-                subject: MirOperand::Copy(order.clone()),
-                predicate: MirPatternPredicate::NullablePresent,
-                matched: MirEdge::new(present, []),
-                unmatched: MirEdge::new(decided, []),
-            },
-        );
+        let present = if self.is_total {
+            block
+        } else {
+            let present = self.block()?;
+
+            self.builder.set_terminator(
+                block,
+                self.source.clone(),
+                MirTerminatorKind::PatternBranch {
+                    subject: MirOperand::Copy(order.clone()),
+                    predicate: MirPatternPredicate::NullablePresent,
+                    matched: MirEdge::new(present, []),
+                    unmatched: MirEdge::new(decided, []),
+                },
+            );
+
+            present
+        };
 
         self.builder.set_terminator(
             present,
             self.source.clone(),
             MirTerminatorKind::PatternBranch {
-                subject: MirOperand::Copy(order.project(MirProjectionKind::NullableValue, ordering_type)),
+                subject: MirOperand::Copy(present_order.clone()),
                 predicate: MirPatternPredicate::ActiveUnionVariant(ordering.equal_variant()),
                 matched: MirEdge::new(next, []),
                 unmatched: MirEdge::new(decided, []),
             },
         );
 
-        self.ret(decided, MirOperand::Copy(order));
+        let decisive = if self.is_total {
+            present_order
+        } else {
+            order
+        };
+
+        self.ret(decided, MirOperand::Copy(decisive));
 
         Ok(next)
     }

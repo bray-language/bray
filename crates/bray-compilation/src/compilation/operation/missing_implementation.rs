@@ -13,8 +13,8 @@ use bray_diagnostics::{
 };
 use bray_symbols::{
     AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericParameterSymbolId,
-    GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId, SemanticValueStore, SymbolName,
-    TraitApplicationId, TypeData, TypeId,
+    GenericSubstitutionId, ImplementationCandidate, ImplementationRequirementKey, ImplementationSymbolId,
+    SemanticValueStore, SymbolName, TraitApplicationId, TypeData, TypeId,
 };
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
@@ -366,13 +366,29 @@ impl Compilation {
     }
 
     /// Returns the substitutions under which the constraints of the only implementation whose header fits `requirement`
-    /// have to hold, one for each part when the implementation is for types with parts. An implementation for every type only
-    /// counts when no other one fits.
+    /// have to hold, one for each part when the implementation is for types with parts.
     pub(in crate::compilation) fn fitting_implementation(
         &self,
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<Vec<GenericSubstitutionId>, FactQueryError> {
+        match self.fitting_candidate(requirement, cancellation)? {
+            Some(candidate) => self.element_substitutions(
+                candidate.implementation().into_any(),
+                candidate.substitution(),
+                cancellation,
+            ),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Returns the only implementation whose header fits `requirement`. An implementation for every type only counts when no
+    /// other one fits.
+    pub(in crate::compilation) fn fitting_candidate(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ImplementationCandidate>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let definition = values.trait_application_data(requirement.trait_application()).definition();
         let headers = self.implementation_header_index(definition, cancellation)?;
@@ -391,10 +407,11 @@ impl Compilation {
         };
 
         let [candidate] = fitting[..] else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
 
-        self.element_substitutions(candidate.implementation().into_any(), candidate.substitution(), cancellation)
+        // The constraints of a candidate are shared.
+        Ok(Some(candidate.clone()))
     }
 
     /// Returns the first type with an implementation that a `using` declaration has to bring in, so that each of the

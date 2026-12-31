@@ -32,6 +32,7 @@ use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
 use crate::compilation::implementation::PartTraits;
+use crate::compilation::trait_refinement::refined_trait_application;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
 
@@ -293,9 +294,15 @@ pub(in crate::compilation) fn bind_part_traits(
         };
 
         let span = path.source().span(path.range());
-        let first = named.iter().find(|(known, _)| *known == definition).map(|(_, first)| *first);
 
-        named.push((definition, span));
+        // The name of a refinement gives the type the trait that it refines.
+        let implemented = refined_trait_application(context, definition)?.map_or(definition, |refined| {
+            context.semantic_values.trait_application_data(refined).definition()
+        });
+
+        let first = named.iter().find(|(known, _)| *known == implemented).map(|(_, first)| *first);
+
+        named.push((implemented, span));
 
         if let Some(first) = first {
             diagnostics.add(

@@ -3147,9 +3147,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" from its parts"),
         ]),
         DiagnosticKind::CheckingRepeatedPartsTrait => MessageTemplate::new(&[
-            MessageTemplatePart::Text("this directive names "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
-            MessageTemplatePart::Text(" more than once"),
+            MessageTemplatePart::Text(" repeats an implementation that this directive already gives the type"),
         ]),
         DiagnosticKind::CheckingPartLacksTrait => MessageTemplate::new(&[
             MessageTemplatePart::Text("a part of type "),
@@ -4375,9 +4374,9 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ImplementTraitNotFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Write an implementation of the trait for your type, and remove the trait from the directive.",
         )]),
-        DiagnosticNoteKind::NamePartsTraitOnce => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("Remove the repeated name.")])
-        }
+        DiagnosticNoteKind::NamePartsTraitOnce => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Name only one of them. A refinement such as `TotalOrder` includes the trait that it refines.",
+        )]),
         DiagnosticNoteKind::ImplementTraitForPart => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Implement the trait for the type of this part. Or remove the trait from the directive, and write an implementation for the whole type.",
         )]),

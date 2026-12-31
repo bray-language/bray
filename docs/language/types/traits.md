@@ -899,7 +899,9 @@ type-valued, constant-valued and predicate members.
 A refinement can be generic, and its `with(...)` clause can constrain its own parameters, but not `Self`. Its visibility
 follows the rules for [trait visibility](#trait-visibility).
 
-A refinement has no implementations. An implementation that names a refinement is rejected.
+A refinement has no implementations. An implementation that names a refinement is rejected. The
+[`@parts(...)` directive](../declarations/directives.md#traits-from-the-parts-of-a-type) can name one, and the type then
+gets an implementation of the refined trait that meets it.
 
 A type **meets** a refinement when it implements the refined application, and the selected declaration of each
 restated member promises at least what the restated member promises. The comparison reads the selected declaration

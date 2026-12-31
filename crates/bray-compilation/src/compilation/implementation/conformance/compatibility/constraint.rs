@@ -1,8 +1,13 @@
 use bray_binder::BindingQueryContext;
+use bray_checker::TypeNormalizer;
+use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CheckedConstraintKind, ConstantTermId, GenericConstraintSet, GenericSubstitutionId, ProofOutcome, SelfTypeContext,
+    CheckedConstraint, CheckedConstraintKind, ConstantTermId, GenericConstraintSet, GenericSubstitutionId,
+    ProofOutcome, SelfTypeContext,
 };
 
+use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::operation::enclosing_generic_constraints;
 use crate::fact::FactQueryError;
 
 use super::check::CompatibilityContext;
@@ -17,10 +22,12 @@ pub(super) fn constraints_are_compatible(
     requirement: &GenericConstraintSet,
     fulfillment: &GenericConstraintSet,
 ) -> Result<Option<GenericConstraintMismatch>, FactQueryError> {
-    if requirement.constraints().len() != fulfillment.constraints().len() {
+    let provided = fulfillment.constraints();
+
+    if requirement.constraints().len() != provided.len() {
         return Ok(Some(GenericConstraintMismatch::Count {
             required: requirement.constraints().len(),
-            provided: fulfillment.constraints().len(),
+            provided: provided.len(),
         }));
     }
 
@@ -30,9 +37,7 @@ pub(super) fn constraints_are_compatible(
 
     let members = bound_members(context, fulfillment_context)?;
 
-    for (index, (requirement, fulfillment)) in
-        requirement.constraints().iter().zip(fulfillment.constraints()).enumerate()
-    {
+    for (index, (requirement, fulfillment)) in requirement.constraints().iter().zip(provided).enumerate() {
         if requirement.ordinal() != fulfillment.ordinal() {
             return Ok(Some(GenericConstraintMismatch::Ordinal { index }));
         }
@@ -63,6 +68,12 @@ pub(super) fn constraints_are_compatible(
 
         let requirement = with_bound_members(requirement)?;
         let fulfillment = with_bound_members(fulfillment)?;
+
+        let [requirement, fulfillment] = if requirement == fulfillment {
+            [requirement, fulfillment]
+        } else {
+            with_equal_types(context, fulfillment_context, provided, [requirement, fulfillment])?
+        };
 
         let mismatch = match (requirement, fulfillment) {
             (CheckedConstraintKind::Predicate(required), CheckedConstraintKind::Predicate(provided)) => {
@@ -99,6 +110,42 @@ pub(super) fn constraints_are_compatible(
     }
 
     Ok(None)
+}
+
+/// Names types that the constraints of the implementation and its member make equal in one way. Two equalities stay as they
+/// are, because each of them would make the other one hold.
+fn with_equal_types(
+    context: &CompatibilityContext<'_, '_>,
+    fulfillment_context: Option<SelfTypeContext>,
+    provided: &[CheckedConstraint],
+    constraints: [CheckedConstraintKind; 2],
+) -> Result<[CheckedConstraintKind; 2], FactQueryError> {
+    if constraints
+        .iter()
+        .any(|constraint| matches!(constraint, CheckedConstraintKind::TypeEquality { .. }))
+    {
+        return Ok(constraints);
+    }
+
+    // The declaration around the member reports the errors in its constraints.
+    let mut known = match fulfillment_context {
+        Some(owner) => {
+            enclosing_generic_constraints(context.binding_context, owner.symbol(), &mut DiagnosticBag::new())?
+        }
+        None => Vec::new(),
+    };
+
+    known.extend(provided);
+
+    let checker = CompilationCheckerContext::new(*context.binding_context).with_type_constraints(&known);
+    let mut normalizer = TypeNormalizer::new(&checker, None);
+
+    let [requirement, fulfillment] = constraints;
+
+    Ok([
+        normalizer.normalize_constraint_types(requirement)?,
+        normalizer.normalize_constraint_types(fulfillment)?,
+    ])
 }
 
 /// Whether two conditions depend on nothing and both hold or both fail. The condition of an implementation for one type
