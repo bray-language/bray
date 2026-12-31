@@ -3873,6 +3873,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
+        | DiagnosticNoteKind::KeepCallableTypeClauses
         | DiagnosticNoteKind::MakeStringOfTemplate
         | DiagnosticNoteKind::StateEndInCallableType
         | DiagnosticNoteKind::UseSameImplementation
@@ -4469,6 +4470,9 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "The callable ends a condition from its `requires(...)`, and callers through this type would still rely on it. State the same in the `ensures(...)` of the callable type.",
         )]),
         DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
+        DiagnosticNoteKind::KeepCallableTypeClauses => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The two types differ only in their clauses. The function requires more, changes more or promises less than the expected type states. Use a function that keeps to these clauses, or change the clauses of the expected type.",
+        )]),
         DiagnosticNoteKind::MakeStringOfTemplate => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A template literal keeps its text and values apart. Call `.to_string()` on it to make a `string`.",
         )]),

@@ -576,15 +576,12 @@ impl ReferenceSelector<'_, '_> {
             actual.callable_type(),
         )?));
 
-        self.diagnostics.add(
-            if bray_checker::conversion_hides_end(checker_context, actual.callable_type(), expected) {
-                diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(
-                    bray_diagnostics::DiagnosticNoteKind::StateEndInCallableType,
-                ))
-            } else {
-                diagnostic
-            },
-        );
+        let note = bray_checker::callable_contract_note(checker_context, actual.callable_type(), expected)?;
+
+        self.diagnostics.add(match note {
+            Some(note) => diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(note)),
+            None => diagnostic,
+        });
 
         Ok(())
     }

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
     CheckedConstraintKind, ExecutionProperty, PredicateSemanticSummary, ProofOutcome, SymbolOrdinal, TypeData, TypeId,
@@ -115,16 +116,33 @@ where
     access_clauses_are_compatible(request, source, target)
 }
 
-/// Whether a conversion of a callable is wrong because callers through the target couldn't know that the source ends a
-/// trusted condition which the target requires.
-pub fn conversion_hides_end<C: CheckerRequestContext + ?Sized>(request: &C, source: TypeId, target: TypeId) -> bool {
+/// Explains why a callable doesn't have the callable type that its place needs, when the two types differ only in their
+/// contracts. A message shows both types the same way, because it leaves out their clauses.
+pub fn callable_contract_note<C>(
+    request: &C,
+    source: TypeId,
+    target: TypeId,
+) -> CheckerQueryResult<Option<DiagnosticNoteKind>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
     let values = request.semantic_values();
 
-    matches!(
-        (values.type_data(source), values.type_data(target)),
-        (TypeData::Callable(source), TypeData::Callable(target))
-            if has_same_shape(source, target) && hides_end(request, source, target)
-    )
+    let (TypeData::Callable(source_callable), TypeData::Callable(target_callable)) =
+        (values.type_data(source), values.type_data(target))
+    else {
+        return Ok(None);
+    };
+
+    Ok(if !has_same_shape(source_callable, target_callable) {
+        None
+    } else if callable_contract_conversion_is_valid(request, source, target)? {
+        Some(DiagnosticNoteKind::ConvertCallableContract)
+    } else if hides_end(request, source_callable, target_callable) {
+        Some(DiagnosticNoteKind::StateEndInCallableType)
+    } else {
+        Some(DiagnosticNoteKind::KeepCallableTypeClauses)
+    })
 }
 
 /// Whether the source ends a trusted condition that the target requires and the target doesn't say so. Callers through the
