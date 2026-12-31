@@ -172,7 +172,8 @@ fewer than eight bytes. The last block always has fewer than 15 bytes. It is emp
 
 A slice, a sequence collection or an ordered collection contributes its length and then its elements in order. An entry
 of a map contributes its key and then its value. Arrays and tuples contribute only their elements, because their type
-gives their number. A nullable value contributes `true` and then its value, or only `false` for `none`.
+gives their number. A nullable value contributes `true` and then its value, or only `false` for `none`. An `Ordering`
+contributes `0` for `Less`, `1` for `Equal` and `2` for `Greater`.
 
 Stable and unstable sorting are distinct policies. Comparisons must use one consistent ordering with transitive results.
 Reversing a comparison must reverse `Less` and `Greater` and preserve `Equal`. Algorithms do not repair inconsistent
@@ -184,6 +185,9 @@ Formatting options retain typed radix, precision, width, alignment, sign, and es
 uses defaults, and named options override them. Omitted precision differs from an explicit zero. Formatting streams to a
 sink, while convenience operations returning a string make allocation explicit. Equal values and options produce equal
 output when the value's ordering contract is defined. `std.format.to_string` returns the text of any printable value.
+
+A `Result` is written like the variant that it is, such as `Ok(3)`, and a `Range` like its literal, such as `0..3`. The
+values in them follow the same options as the elements of a sequence.
 
 The width of a text or a character is its number of Unicode scalar values. A quoted text or character is written like a
 literal. In place of the quote, the backslash, a control character, a line separator or a mark for the reading direction

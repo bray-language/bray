@@ -17,7 +17,7 @@ struct BorrowedWideString
     {
         let count: usize = self.units_value.length();
 
-        return &self.units_value[0..count - 1];
+        return &self.units_value[..count - 1];
     }
 
     /// Borrows the target-width wide units including the terminating NUL.
@@ -50,9 +50,9 @@ internal func borrow_wide_string(pos units: &[WideChar]) -> Result<BorrowedWideS
         return Error(StringError.MissingTerminator);
     }
 
-    for index in 0..count - 1
+    for character in &units[..count - 1]
     {
-        if wide_unit_is_nul(&units[index])
+        if wide_unit_is_nul(character)
         {
             return Error(StringError.InteriorNul);
         }

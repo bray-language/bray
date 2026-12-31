@@ -132,7 +132,7 @@ internal func write_escape<Destination>(
 
     escape[3 + count] = b"}"[0];
 
-    return destination.write(&escape[0..count + 4]);
+    return destination.write(&escape[..count + 4]);
 }
 
 /// Returns the number of characters of a text.

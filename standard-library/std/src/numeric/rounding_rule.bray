@@ -1,19 +1,35 @@
 module std.numeric;
 
 using std.format;
+using std.hash;
+
+/// Returns a number that tells the cases apart.
+internal func rule_number(pos value: &RoundingRule) -> u8
+{
+    return match value
+    {
+        case RoundingRule.NearestEven { yield 0; }
+        case RoundingRule.TowardZero { yield 1; }
+        case RoundingRule.TowardNegativeInfinity { yield 2; }
+        case RoundingRule.TowardPositiveInfinity { yield 3; }
+        case RoundingRule.AwayFromZero { yield 4; }
+    };
+}
 
 impl RoundingRuleEquatable = RoundingRule(Equatable<RoundingRule>)
 {
     func equals(pos rhs: &RoundingRule) -> bool
     {
-        return match self
-        {
-            case RoundingRule.NearestEven { yield rhs matches RoundingRule.NearestEven; }
-            case RoundingRule.TowardZero { yield rhs matches RoundingRule.TowardZero; }
-            case RoundingRule.TowardNegativeInfinity { yield rhs matches RoundingRule.TowardNegativeInfinity; }
-            case RoundingRule.TowardPositiveInfinity { yield rhs matches RoundingRule.TowardPositiveInfinity; }
-            case RoundingRule.AwayFromZero { yield rhs matches RoundingRule.AwayFromZero; }
-        };
+        return rule_number(&self) == rule_number(rhs);
+    }
+}
+
+impl RoundingRuleHashable = RoundingRule(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write(rule_number(&self) as u128);
     }
 }
 

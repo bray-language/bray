@@ -50,7 +50,7 @@ trait Sink
                 yield 64;
             };
 
-            try self.write(&chunk[0..chunk_length]);
+            try self.write(&chunk[..chunk_length]);
 
             written += chunk_length;
         }
