@@ -2111,12 +2111,13 @@ fn a_group_changes_only_the_elements_that_the_outer_clause_names() {
         ("items[0..2]", "items[1]", "items[1].count = 1", &[]),
         ("items[1]", "items[0..2]", "items[1].count = 1", &[]),
         ("items", "items[index]", "items[index].count = 1", &[]),
+        ("items[index]", "items[other]", "items[other].count = 1", &["items[other].count = 1"]),
     ] {
         assert_exceeded(
             &format!(
                 r#"{ELEMENTS}
-                func change(pos items: &mut [Item; 4], pos index: usize, now: bool)
-                    requires(index < 4)
+                func change(pos items: &mut [Item; 4], pos index: usize, pos other: usize, now: bool)
+                    requires(index < 4, other < 4)
                     writes({outer})
                     when(now) {{ writes({inner}) }}
                 {{
@@ -2127,6 +2128,19 @@ fn a_group_changes_only_the_elements_that_the_outer_clause_names() {
             expected,
         );
     }
+}
+
+#[test]
+fn two_clauses_name_only_the_elements_that_both_name() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                func apart(pos items: &mut [Item; 4]) writes(items[0]) writes(items[1]) {{ items[1].count = 1; }}
+                func within(pos items: &mut [Item; 4]) writes(items[0..2]) writes(items[1]) {{ items[1].count = 2; }}
+            "#
+        ),
+        &["items[1].count = 1"],
+    );
 }
 
 #[test]
