@@ -864,6 +864,29 @@ trait Labeled
 Code that names the trait doesn't have to prove the constraint. Generic code that needs the constraint for its own type
 parameter states it as well, as in `with(S: Labeled, S: Numbered)`.
 
+A trait member can have a type that needs the constraint, because the `with(...)` clause of that type asks for it. Generic
+code that uses the member needs the constraint too:
+
+```bray
+struct Ranking<T>
+    with(T: Numbered)
+{
+    position: u32;
+}
+
+trait Ranked
+    with(Self: Numbered)
+{
+    func ranking() -> Ranking<Self>;
+}
+
+func position_of<S>(pos value: &S) -> u32
+    with(S: Ranked, S: Numbered)
+{
+    return value.ranking().position;
+}
+```
+
 ## Trait refinements
 
 A **trait refinement** names a trait application together with stronger contracts for some of its callable members.

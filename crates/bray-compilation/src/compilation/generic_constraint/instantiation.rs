@@ -4,7 +4,7 @@ use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundBlockItem, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundReferenceTarget,
     BoundStructuredExpressionKind, BoundUnit, BoundUnitRoot, CheckedExpressionSemantics, DeclaredValueTypeTemplates,
-    DeclaredValueTypeTerm, SemanticSelection,
+    DeclaredValueTypeTerm, SelectedOperation, SemanticSelection,
 };
 use bray_checker::CheckerUnitView;
 use bray_declarations::SyntaxAnchor;
@@ -56,8 +56,8 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Returns the types that an expression applies to arguments: the type it constructs or names, and the type
-    /// arguments and the result of a call to a generic function.
+    /// Returns the types that an expression applies to arguments: the type it constructs or names, the type arguments and
+    /// the result of a call to a generic function, and the type of a trait's member that a constraint provides.
     pub(super) fn applied_expression_types(
         &self,
         bound: &BoundUnit,
@@ -126,6 +126,14 @@ impl Compilation {
                     })
                     .chain(result())
                     .collect())
+            }
+            // The members of a trait can rely on what the trait asks of its `Self`, but code that uses them can't.
+            _ if semantics
+                .selections()
+                .expression(expression)
+                .is_some_and(constraint_provides_member) =>
+            {
+                Ok(result().into_iter().collect())
             }
             _ => Ok(Vec::new()),
         }
@@ -506,6 +514,20 @@ impl Compilation {
 
         Ok(())
     }
+}
+
+/// Whether an expression uses the member of a trait that a generic constraint provides, not a known implementation.
+fn constraint_provides_member(selection: &SemanticSelection) -> bool {
+    let requirement = match selection {
+        SemanticSelection::Call(call) => call.resolution().trait_dispatch(),
+        // The call of a method has the type of its result.
+        SemanticSelection::Operation(SelectedOperation::Member(member)) if !member.is_callable_declaration() => {
+            member.trait_dispatch()
+        }
+        _ => None,
+    };
+
+    requirement.is_some()
 }
 
 /// Returns the fields of a struct or of the variants of a union, with their types.
