@@ -8,8 +8,9 @@ using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.readiness;
 
-// While tasks are ready no worker sleeps, so the workers themselves look which sockets are ready. A look costs a system
-// call. More looks shorten the median wait, but the tasks they make ready delay the ones that already wait.
+// While tasks are ready no worker sleeps, so the workers themselves look which sockets are ready. They share that work,
+// so a worker only looks when no other thread has done it since its last turn to look. More looks shorten the median
+// wait. They also keep a lone worker busy, though, and then a burst waits until the watcher lets another worker join.
 const TURNS_PER_LOOK: usize = 8;
 
 // Runs tasks until the pool ends.
@@ -33,6 +34,7 @@ trusted internal func run(
     let mut next: bray.runtime.bootstrap.scheduler.Observation? = none;
     let mut active = false;
     let mut turns: usize = 0;
+    let mut looks: usize = 0;
 
     loop
     {
@@ -47,8 +49,7 @@ trusted internal func run(
             if turns == TURNS_PER_LOOK
             {
                 turns = 0;
-
-                bray.runtime.bootstrap.readiness.look();
+                looks = bray.runtime.bootstrap.readiness.look_after(looks);
             }
 
             continue;

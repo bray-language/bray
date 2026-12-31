@@ -37,7 +37,7 @@ trusted internal func open_queue() -> Result<(usize, usize), u32>
     }
 
     // No record has the registration zero.
-    if let Error(code) = change(handle, identity = 0, filter = std.os.darwin.EVFILT_USER, flags = WATCH)
+    if let Error(code) = change_filter(handle, identity = 0, filter = std.os.darwin.EVFILT_USER, flags = WATCH)
     {
         close_queue(handle, interrupt = handle);
 
@@ -58,7 +58,7 @@ trusted internal func close_queue(pos queue: usize, interrupt: usize)
 
 trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
 {
-    try change(
+    try change_filter(
         queue,
         identity = handle,
         filter = std.os.darwin.EVFILT_READ,
@@ -66,7 +66,7 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, registration
         registration = registration
     );
 
-    let second = change(
+    let second = change_filter(
         queue,
         identity = handle,
         filter = std.os.darwin.EVFILT_WRITE,
@@ -76,7 +76,12 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, registration
 
     if second matches Error(_)
     {
-        _ = change(queue, identity = handle, filter = std.os.darwin.EVFILT_READ, flags = std.os.darwin.EV_DELETE);
+        _ = change_filter(
+            queue,
+            identity = handle,
+            filter = std.os.darwin.EVFILT_READ,
+            flags = std.os.darwin.EV_DELETE
+        );
     }
 
     return second;
@@ -86,13 +91,13 @@ trusted internal func unwatch_handle(pos queue: usize, handle: usize)
 {
     for filter in [std.os.darwin.EVFILT_READ, std.os.darwin.EVFILT_WRITE]
     {
-        _ = change(queue, identity = handle, filter = filter, flags = std.os.darwin.EV_DELETE);
+        _ = change_filter(queue, identity = handle, filter = filter, flags = std.os.darwin.EV_DELETE);
     }
 }
 
 trusted internal func interrupt_queue(pos interrupt: usize)
 {
-    _ = change(
+    _ = change_filter(
         interrupt,
         identity = 0,
         filter = std.os.darwin.EVFILT_USER,
@@ -101,7 +106,7 @@ trusted internal func interrupt_queue(pos interrupt: usize)
     );
 }
 
-trusted internal func change(
+trusted internal func change_filter(
     pos queue: usize,
     identity: usize,
     filter: i16,

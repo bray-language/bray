@@ -10,8 +10,8 @@ internal const OUT_OF_MEMORY: u32 = std.os.windows.ERROR_NOT_ENOUGH_MEMORY;
 
 // A closed or broken connection makes both directions ready, so a task that waits learns of it from its next try. The
 // system always reports errors.
-const CHANGES: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT |
-    std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP;
+const REGISTERED_EVENTS: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN |
+    std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP;
 
 const ENDED: u32 = std.os.windows.SOCK_NOTIFY_EVENT_ERR | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP.truncate_to<
     u32
@@ -53,11 +53,11 @@ trusted internal func close_queue(pos queue: usize, interrupt: usize)
 
 trusted internal func watch_handle(pos queue: usize, handle: usize, registration: usize) -> Result<unit, u32>
 {
-    return change(
+    return change_registration(
         queue,
         handle = handle,
         registration = registration,
-        events = CHANGES,
+        events = REGISTERED_EVENTS,
         operation = std.os.windows.SOCK_NOTIFY_OP_ENABLE,
         trigger = TRIGGER
     );
@@ -65,7 +65,7 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, registration
 
 trusted internal func unwatch_handle(pos queue: usize, handle: usize)
 {
-    _ = change(
+    _ = change_registration(
         queue,
         handle = handle,
         registration = 0,
@@ -75,7 +75,7 @@ trusted internal func unwatch_handle(pos queue: usize, handle: usize)
     );
 }
 
-trusted internal func change(
+trusted internal func change_registration(
     pos queue: usize,
     handle: usize,
     registration: usize,

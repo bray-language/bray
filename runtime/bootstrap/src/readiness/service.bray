@@ -84,6 +84,19 @@ trusted internal func look()
     }
 }
 
+// Looks unless another thread has done that since the number of looks was `seen`. Returns the number now.
+trusted internal func look_after(pos seen: usize) -> usize
+{
+    let looks = &(place()).looks;
+
+    if core.atomic.load<usize, 0>(looks) == seen
+    {
+        look();
+    }
+
+    return core.atomic.load<usize, 0>(looks);
+}
+
 trusted internal func interrupt_wait()
 {
     if let ?operations = service()

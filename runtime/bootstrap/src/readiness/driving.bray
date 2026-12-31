@@ -58,6 +58,7 @@ trusted internal func drive_place(pos changes: (&core.atomic.Atomic<u32>)?, seen
         yield take_notices(queue, milliseconds = 0, notices = &mut notices[..]);
     };
 
+    core.atomic.store<usize, 0>(&value.looks, core.atomic.load<usize, 0>(&value.looks) + 1);
     core.atomic.store<u32, 4>(&value.use, FREE);
 
     deliver(&notices[..count]);
