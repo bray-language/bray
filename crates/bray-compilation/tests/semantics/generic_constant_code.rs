@@ -243,6 +243,25 @@ fn code_in_a_type_constraint_can_rely_on_an_earlier_constraint() {
 }
 
 #[test]
+fn an_error_in_code_of_a_type_is_reported_without_a_use() {
+    for declaration in [
+        "func run<const N: usize>(pos bytes: &[u8; { let get = const lambda() -> usize { return unknown; }; yield get(); }]) {}",
+        "struct Bytes<const N: usize> { bytes: [u8; { let get = const lambda() -> usize { return unknown; }; yield get(); }]; }",
+        "trait Large<const LARGE: bool> {}
+        const func holds(pos test: const func() -> bool) -> bool { return test(); }
+        func run<T>() with(T: Large<holds(const lambda() -> bool { return unknown; })>) {}",
+    ] {
+        let found = errors(declaration).into_iter().map(|(kind, _)| kind);
+
+        assert_eq!(
+            found.collect::<Vec<_>>(),
+            [DiagnosticKind::BindingUnresolvedName],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
 fn code_in_a_constant_of_a_trait_runs_with_the_implementation() {
     let found = errors(
         "trait Size

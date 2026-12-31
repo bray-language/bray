@@ -77,7 +77,7 @@ impl Compilation {
         ))
     }
 
-    pub(super) fn semantic_unit_diagnostic_sources(
+    pub(in crate::compilation) fn semantic_unit_diagnostic_sources(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
