@@ -158,7 +158,7 @@ where
 }
 
 /// Describes a trait with its type arguments as the type that names it.
-pub(crate) fn diagnostic_applied_trait<C>(
+pub fn diagnostic_applied_trait<C>(
     context: &C,
     application: TraitApplicationId,
 ) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>

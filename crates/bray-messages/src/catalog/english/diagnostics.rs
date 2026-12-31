@@ -1263,7 +1263,7 @@ const CHECKING_DUPLICATE_TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[
 
 const CHECKING_OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("implementation of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
     MessageTemplatePart::Text(" for "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
     MessageTemplatePart::Text(" overlaps another implementation for "),
@@ -1272,7 +1272,7 @@ const CHECKING_OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] = &[
 
 const CHECKING_UNGROUPED_IMPLEMENTATION_OVERLOADS: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("implementation of "),
-    MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
     MessageTemplatePart::Text(" for "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
     MessageTemplatePart::Text(" conflicts with the implementation for "),
@@ -1864,11 +1864,10 @@ const CHECKING_UNITERABLE_SOURCE: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_TYPE_LACKS_TRAIT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("this call needs a type that implements "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
-    MessageTemplatePart::Text(", but "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
-    MessageTemplatePart::Text(" doesn't implement it"),
+    MessageTemplatePart::Text(" doesn't implement "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(", which is needed here"),
 ];
 
 const CHECKING_UNMET_VIEW_REFINEMENT: &[MessageTemplatePart] = &[
@@ -4034,7 +4033,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
-        | DiagnosticNoteKind::ImplementTraitForCall
+        | DiagnosticNoteKind::ImplementLackedTrait
+        | DiagnosticNoteKind::TakeTraitFromParts
+        | DiagnosticNoteKind::JoinTextsWithTemplate
+        | DiagnosticNoteKind::UsePresentValue
         | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
@@ -4336,11 +4338,20 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::MoveIterationSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a loop borrows a value that has a name, and a loop can only consume a value of this type. Write `move` before the source",
         )]),
-        DiagnosticNoteKind::ImplementTraitForCall => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Implement the trait for this type, or do without the call. An implementation with a `with(...)` clause only counts where its conditions hold.",
+        DiagnosticNoteKind::TakeTraitFromParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Name the trait in `@parts(...)` above the declaration of your type when all of its parts have the trait. Otherwise write an implementation of it.",
+        )]),
+        DiagnosticNoteKind::JoinTextsWithTemplate => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Put the values into a template literal to join them, as in `f\"{first}{second}\".to_string()`.",
+        )]),
+        DiagnosticNoteKind::UsePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The value can be absent. Use the present one, as in `if let ?present = value { ... }`.",
+        )]),
+        DiagnosticNoteKind::ImplementLackedTrait => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Implement the trait for this type. An implementation with a `with(...)` clause only counts where its conditions hold.",
         )]),
         DiagnosticNoteKind::ConstrainTypeParameter => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Ask for the trait in the `with(...)` clause of the function that makes the call, or of the declaration around it.",
+            "Ask for the trait in the `with(...)` clause of this function, or of the declaration around it.",
         )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),

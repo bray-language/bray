@@ -111,7 +111,7 @@ where
 /// A trait view or a callable on the left has no equality or order. A nullable value on the left of a plain value of its
 /// contents, as in `first == other` for `first: Version?` and `other: Version`, adapts the plain value to `Version?`
 /// only through a copy, so the hint suggests comparing the present value when the type can't be copied.
-fn failed_operator_note<C>(
+pub(crate) fn failed_operator_note<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
