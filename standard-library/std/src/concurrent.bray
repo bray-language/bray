@@ -2,6 +2,7 @@ module std.concurrent;
 
 using std.channel;
 using std.memory;
+using std.time;
 
 /// Waits until the first of several tasks ends, and returns how it ended.
 ///
@@ -59,6 +60,44 @@ async func all<T, const N: usize>(pos tasks: [Task<T>; N]) -> [RunResult<T>; N]
             yield await task.join();
         }
     ];
+}
+
+/// Waits for a task until a time limit passes. Returns the value of the task, or none when the limit passes first.
+///
+/// A task that is too late is cancelled and has ended when this returns. A panic or a cancellation of the task
+/// continues in the caller.
+async func within<T>(pos task: Task<T>, limit: std.time.Duration) -> T?
+{
+    let ended = try await first<Limited<T>, 2>([finish<T>(task).start(), expire<T>(limit).start()]);
+
+    return match consume ended
+    {
+        case Finished(value) { yield value; }
+        case Late { yield none; }
+    };
+}
+
+/// What ends first, a task or its time limit. The value of a task can be none too, so this is no nullable value.
+internal union Limited<T>
+{
+    Finished(pos value: T);
+    Late;
+}
+
+internal async func finish<T>(pos task: Task<T>) -> Limited<T>
+    borrows(task)
+{
+    return Limited<T>.Finished(try await task.join());
+}
+
+internal async func expire<T>(pos limit: std.time.Duration) -> Limited<T>
+{
+    if (await std.time.sleep_async(limit)) matches Error(_)
+    {
+        panic("a time limit needs a clock");
+    }
+
+    return Limited<T>.Late;
 }
 
 /// Announces the end of a task when it ends itself.

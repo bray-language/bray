@@ -419,21 +419,7 @@ async func race(pos left: Request, pos right: Request) -> RunResult<Response>
 
 async func fetch_within(pos request: Request, limit: std.time.Duration) -> Response?
 {
-    return try await std.concurrent.first<Response?, 2>([respond(request).start(), expire(limit).start()]);
-}
-
-async func respond(pos request: Request) -> Response?
-{
-    return await fetch(request);
-}
-
-async func expire(pos limit: std.time.Duration) -> Response?
-{
-    return match await std.time.sleep_async(limit)
-    {
-        case Ok(_) { yield none; }
-        case Error(_) { panic("the clock is not available"); }
-    };
+    return await std.concurrent.within<Response>(fetch(request).start(), limit = limit);
 }
 
 async func collect(pos left: Request, pos right: Request) -> [RunResult<Response>; 2]
@@ -475,7 +461,7 @@ async func budgeted(pos budget: &Budget<TaskDomain>) -> RunResult<Report>
 
 `Mutex<T>` uses ticket ordering and `SpinLock<T>` has no specified order, while `RwLock<T>` gives waiting writers priority over new readers. Guards carry access authority and release it through `unlock()` or lifecycle resolution. On a mutex guard and a write guard, `get()` reads the value, `get_mut()` starts a change and `keep()` finishes it. Such a guard can't end on a successful exit during a change. A failing exit during a change is reported and marks the lock, and later acquisitions panic until `lock_for_repair()` or `write_for_repair()` takes over. A spin lock doesn't track changes. Condition waits return with their mutex reacquired and may wake spuriously. Events, semaphores, and barriers follow target waiter scheduling. Their blocking operations and `Once<T>` accessors announce that they block and defer pending cancellation to the next checkpoint.
 
-`Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. Both take started tasks. A timeout is a race against a task that waits: `fetch_within` returns `none` when the limit passes first. `sleep_async` suspends its task, so the race cancels it and returns as soon as the response comes. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
+`Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. Both take started tasks. `within` returns the value of a task, or `none` when the time limit passes first, and ends the late task. A panic or cancellation of the task continues in the caller. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
 
 See [standard-library concurrency](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/standard-library-concurrency.md) and [low-level runtime](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/low-level-runtime.md).
 
@@ -485,6 +471,7 @@ See [standard-library concurrency](https://github.com/lejmer/bray/blob/develop/d
 |--------------------------------------------------------|------------------------------------------------|--------------------------------------------------------------|
 | Continue one async computation directly                | `await future`                                 | `T`                                                          |
 | Run async work independently within a structured owner | `future.start()`                               | `Task<T>`                                                    |
+| Wait for a task for a limited time                     | `std.concurrent.within`                        | `Future<T?>`                                                 |
 | Observe or cancel a task                               | `task.join()` or `task.cancel()`               | `Future<RunResult<T>>`                                       |
 | Wait for several tasks                                 | `std.concurrent.first` or `std.concurrent.all` | `Future<RunResult<T>>` or ordered run results                |
 | Run blocking or thread-affine native work              | `std.thread`                                   | `Result<T, ThreadError>` or `Future<Result<T, ThreadError>>` |
