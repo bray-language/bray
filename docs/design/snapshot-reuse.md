@@ -103,9 +103,14 @@ Correct reuse takes priority over more reuse. A result without a complete depend
 
 ## Retention
 
-A snapshot holds the results that were valid when it was created and those that it computed. Results that an edit
-invalidates are dropped with the last snapshot that uses them. The new snapshot keeps no reference to the previous one.
-Unit numbers of units that no longer exist are dropped in the same step.
+A snapshot holds the results that were valid when it was created and those that it computed. The new snapshot keeps no
+reference to the previous one. Unit numbers of units that no longer exist are dropped in the same step.
+
+Most results survive an edit, so the snapshots of a chain share them. Each snapshot only adds what it computes and marks
+what an edit invalidates. The cost of an update therefore follows the edit, not the number of results that survive it. An
+invalidated result stays in memory while other results are shared with it. When the changes since then reach a fixed share
+of the shared results, the next snapshot arranges the valid ones again and drops the others. So the invalidated results
+take a bounded part of the memory, and the cost of arranging is spread over many edits.
 
 The semantic value store grows by interning and is shared along a chain, so values stay in it after the results that
 created them are dropped. A chain therefore ends when its updates have dropped many times more results than it holds.

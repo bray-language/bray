@@ -6,7 +6,7 @@ use std::fmt;
 
 use super::{
     CancellationToken, CancellationWaker, CompilationFactKey, FactNumber, FactQueryError, FactRuntime,
-    FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation, SynchronizationComponent,
+    FactTaskIdentity, QueryPriority, QueryPriorityDemand, SharedCancellation, Survivors, SynchronizationComponent,
 };
 use crate::profile::CompilationProfileOutcome;
 
@@ -165,16 +165,25 @@ impl<T> FactCell<T> {
         Arc::strong_count(&self.storage)
     }
 
-    pub(crate) fn updated(
-        &self,
-        key: &CompilationFactKey,
-        reusable: &std::collections::BTreeSet<CompilationFactKey>,
-    ) -> Self {
-        if !reusable.contains(key) {
-            return Self::new();
+    /// Returns the cell of the next snapshot, which shares the storage of a fact that still holds.
+    pub(crate) fn updated(&self, survivors: &Survivors) -> Self {
+        if self.is_survivor(survivors) {
+            // The snapshots share one immutable publication.
+            self.clone()
+        } else {
+            Self::new()
         }
+    }
 
-        self.reused(key).unwrap_or_default()
+    pub(crate) fn is_survivor(&self, survivors: &Survivors) -> bool {
+        // Acquire pairs with final Release publication after the dependency record commits.
+        self.storage.published.load(Ordering::Acquire)
+            && self
+                .storage
+                .publication
+                .get()
+                .and_then(|publication| publication.fact)
+                .is_some_and(|fact| survivors.hold(fact))
     }
 
     /// Describes the results of two snapshots for one fact if both have computed it and the results differ.
@@ -188,15 +197,6 @@ impl<T> FactCell<T> {
         {
             different.push(format!("{key:?}\n  {left:?}\n  {right:?}"));
         }
-    }
-
-    pub(super) fn reused(&self, key: &CompilationFactKey) -> Option<Self> {
-        // Reused cells share one immutable publication allocation across snapshots.
-        self.is_ready_for(key).then(|| self.clone())
-    }
-
-    pub(super) fn is_ready_for(&self, key: &CompilationFactKey) -> bool {
-        self.get_if_published(key).is_some()
     }
 
     #[cfg(test)]

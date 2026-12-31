@@ -96,6 +96,7 @@ impl RecordedDependencies {
         dependencies
     }
 
+    #[cfg(test)]
     pub(crate) fn of_fact(fact: FactNumber) -> Self {
         Self {
             facts: DependencyList(vec![fact]),

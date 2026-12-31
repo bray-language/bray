@@ -21,16 +21,9 @@ use super::super::task::{
 };
 use super::super::{
     CapacityResource, ChangedTables, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactNumber,
-    FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand, Read, SourceEdit, SynchronizationComponent,
+    FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand, Read, SourceEdit, Survivors,
+    SynchronizationComponent,
 };
-
-/// The facts of a snapshot after an update.
-#[derive(Debug)]
-pub(crate) struct Survivors {
-    /// The facts whose results the updated snapshot takes over.
-    pub(crate) retained: BTreeSet<CompilationFactKey>,
-    invalidated: BTreeSet<CompilationFactKey>,
-}
 
 #[derive(Debug)]
 pub(crate) struct FactRuntime {
@@ -107,18 +100,13 @@ impl FactRuntime {
         inputs: CompilationInputs,
         profile: Option<Arc<ProfileSession>>,
         edits: &[SourceEdit],
-    ) -> (Self, Survivors) {
-        let (records, invalidated) = self
+    ) -> Self {
+        let records = self
             .records(None)
             .expect("a runtime that an update reuses has records")
-            .retained(&self.inputs, &inputs, edits);
+            .updated(&self.inputs, &inputs, edits);
 
-        let survivors = Survivors {
-            retained: records.keys().cloned().collect(),
-            invalidated,
-        };
-
-        let runtime = Self {
+        Self {
             next_task: AtomicU64::new(0),
             records: Some(Mutex::new(records)),
             waits: Mutex::default(),
@@ -127,28 +115,47 @@ impl FactRuntime {
             profile,
             #[cfg(test)]
             observer: Mutex::new(None),
-        };
-
-        (runtime, survivors)
+        }
     }
 
     /// Drops the survivors that have read a changed piece, or all with a read if the numbers of the pieces mean nothing
     /// any more. Facts that the snapshot has computed itself stay.
-    pub(crate) fn drop_readers(&mut self, survivors: &mut Survivors, changed: ChangedTables<'_>) {
-        let records = self.records.as_mut().expect("the runtime of an update has records");
-
-        let records = records
-            .get_mut()
-            .unwrap_or_else(|_| panic!("no thread panics while it holds the records of a new snapshot"));
-
-        for key in records.drop_readers(changed, |key| survivors.retained.contains(key)) {
-            survivors.retained.remove(&key);
-            survivors.invalidated.insert(key);
-        }
+    pub(crate) fn drop_readers(&mut self, changed: ChangedTables<'_>) {
+        self.updated_records().drop_readers(changed);
     }
 
-    pub(crate) fn record_survivors(&self, survivors: &Survivors) {
-        record_snapshot_profile(self.profile(), &survivors.retained, &survivors.invalidated);
+    /// Returns which facts of the snapshots before hold in the snapshot of this runtime, which an update still makes.
+    pub(crate) fn survivors(&mut self) -> &Survivors {
+        self.updated_records().survivors()
+    }
+
+    fn updated_records(&mut self) -> &mut FactRecords {
+        let records = self.records.as_mut().expect("the runtime of an update has records");
+
+        records
+            .get_mut()
+            .unwrap_or_else(|_| panic!("no thread panics while it holds the records of a new snapshot"))
+    }
+
+    /// Tells the profile which facts of the previous snapshot this one reuses.
+    pub(crate) fn profile_reuse(&self, previous: &Self) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+
+        let (Some(records), Some(previous)) = (self.records(None), previous.records(None)) else {
+            return;
+        };
+
+        for (fact, key) in previous.keys() {
+            let query = profile_query_kind(key);
+
+            if records.survivors().hold(fact) {
+                profile.record_cross_snapshot_reuse(query);
+            } else {
+                profile.record_invalidation(query);
+            }
+        }
     }
 
     /// Stops recording what facts depend on. An update can't reuse their values then.
@@ -440,24 +447,6 @@ impl FactRuntime {
     }
 }
 
-fn record_snapshot_profile(
-    profile: Option<&ProfileSession>,
-    reusable: &BTreeSet<CompilationFactKey>,
-    invalidated: &BTreeSet<CompilationFactKey>,
-) {
-    let Some(profile) = profile else {
-        return;
-    };
-
-    for fact in reusable {
-        profile.record_cross_snapshot_reuse(profile_query_kind(fact));
-    }
-
-    for fact in invalidated {
-        profile.record_invalidation(profile_query_kind(fact));
-    }
-}
-
 #[cfg(test)]
 impl Default for FactRuntime {
     fn default() -> Self {
@@ -590,17 +579,17 @@ mod tests {
 
         assert_eq!(result, Ok(&13));
 
-        let (_, unchanged) = runtime.updated(WorkerBudget::serial(), inputs, None, &[]);
+        let unchanged = survivors(&runtime.updated(WorkerBudget::serial(), inputs, None, &[]));
 
-        assert_eq!(unchanged.retained, BTreeSet::from([source_key.clone(), consumer_key.clone()]));
+        assert_eq!(unchanged, BTreeSet::from([source_key.clone(), consumer_key.clone()]));
 
         let mut changed_inputs = CompilationInputs::default();
 
         changed_inputs.insert(input_key, &8_u8);
 
-        let (_, changed) = runtime.updated(WorkerBudget::serial(), changed_inputs, None, &[]);
+        let changed = survivors(&runtime.updated(WorkerBudget::serial(), changed_inputs, None, &[]));
 
-        assert!(changed.retained.is_empty());
+        assert!(changed.is_empty());
     }
 
     #[test]
@@ -618,9 +607,9 @@ mod tests {
 
         updated_inputs.insert(CompilationInputKey::SourceSet, &[2_u8]);
 
-        let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]);
+        let reusable = survivors(&runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]));
 
-        assert!(reusable.retained.is_empty());
+        assert!(reusable.is_empty());
     }
 
     #[test]
@@ -708,13 +697,19 @@ mod tests {
         updated_inputs.insert(CompilationInputKey::SourceDiagnostics, &1_u8);
         updated_inputs.insert(CompilationInputKey::ProductKind, &1_u8);
 
-        let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]);
+        let reusable = survivors(&runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]));
 
-        assert_eq!(reusable.retained, BTreeSet::from([unrelated]));
-        assert!(!reusable.retained.contains(&deep_root));
-        assert!(!reusable.retained.contains(&wide_root));
-        assert!(!reusable.retained.contains(&source_syntax_key(DEPTH - 1)));
-        assert!(!reusable.retained.contains(&declaration_chunk_key(WIDTH - 1)));
+        assert_eq!(reusable, BTreeSet::from([unrelated]));
+        assert!(!reusable.contains(&deep_root));
+        assert!(!reusable.contains(&wide_root));
+        assert!(!reusable.contains(&source_syntax_key(DEPTH - 1)));
+        assert!(!reusable.contains(&declaration_chunk_key(WIDTH - 1)));
+    }
+
+    fn survivors(runtime: &FactRuntime) -> BTreeSet<CompilationFactKey> {
+        let records = runtime.records(None).expect("the runtime keeps records");
+
+        records.keys().map(|(_, key)| key.clone()).collect()
     }
 
     #[test]
