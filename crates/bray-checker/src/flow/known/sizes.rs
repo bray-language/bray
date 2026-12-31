@@ -7,6 +7,7 @@ use bray_symbols::{SemanticValueStoreError, SizeChange};
 use super::cycles::{CalculatedFrom, Distances, amount_changes, is_part};
 use super::find::{BodyPremises, KnownFacts};
 use super::operations::StartedCall;
+use super::point_facts::PointFacts;
 use super::promises::compare;
 use crate::ExecutionCondition;
 use crate::execution_guarantees::Facts;
@@ -72,7 +73,7 @@ impl BodyPremises<'_> {
         known: &KnownFacts,
         location: BodyLocation,
         inputs: &[ExecutionCondition],
-    ) -> Result<Vec<Facts>, SemanticValueStoreError> {
+    ) -> Result<Vec<PointFacts<'_>>, SemanticValueStoreError> {
         let mut found = Vec::new();
 
         for promise in self.clauses.promises {

@@ -11,8 +11,8 @@ use num_bigint::BigInt;
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::merges::replace;
 use super::paths::MetValues;
+use super::point_facts::PointFacts;
 use super::promises::compare;
-use crate::execution_guarantees::Facts;
 use crate::flow::promises::{Cycle, cycles_among};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -36,10 +36,10 @@ enum Measure {
 }
 
 /// A way around a cycle, from its start back to it.
-struct Turn {
+struct Turn<'a> {
     /// The last edge, and an edge on the way when the turn takes a certain one.
     edges: Vec<Edge>,
-    facts: Facts,
+    facts: PointFacts<'a>,
     /// What the names at the start stand for when the next turn starts.
     next: Vec<(ExecutionCondition, ExecutionCondition)>,
     /// What the values that the turn calculates were calculated from.
@@ -145,7 +145,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
 
     /// Returns the last edges of some turns, and the edges that they take on the way, where every turn makes a measure
     /// smaller.
-    fn shrinking(&mut self, turns: &mut [Turn], measure: &Measure) -> BTreeSet<Edge> {
+    fn shrinking(&mut self, turns: &mut [Turn<'_>], measure: &Measure) -> BTreeSet<Edge> {
         let mut edges = turns
             .iter()
             .flat_map(|turn| turn.edges.iter().copied())
@@ -245,7 +245,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
         cycle: &Cycle,
         choices: &BTreeMap<MirBlockId, Vec<MirBlockId>>,
         through: Option<Edge>,
-    ) -> Vec<Turn> {
+    ) -> Vec<Turn<'a>> {
         let facts = self.premises.facts;
 
         let Some(met) = self.premises.met_edges(start) else {
@@ -333,7 +333,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             .all(|term| is_met(term) || self.premises.exists_before(term, start))
     }
 
-    fn turn(&mut self, last: Edge, values: &MetValues, taken: &[Edge], through: Option<Edge>) -> Turn {
+    fn turn(&mut self, last: Edge, values: &MetValues, taken: &[Edge], through: Option<Edge>) -> Turn<'a> {
         let premises = self.premises;
         let mut facts = premises.after_edge(self.known, last.0, last.1);
         let mut next = values.to_vec();
@@ -378,7 +378,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
 
     /// Returns what could get smaller in some turns: the elements that cursors have left, what the conditions of the
     /// cycle compare, and the values that the turns change.
-    fn measures(&self, start: MirBlockId, cycle: &Cycle, turns: &[Turn]) -> Vec<Measure> {
+    fn measures(&self, start: MirBlockId, cycle: &Cycle, turns: &[Turn<'_>]) -> Vec<Measure> {
         let premises = self.premises;
         let mut names = Vec::new();
 

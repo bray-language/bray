@@ -13,6 +13,7 @@ use bray_symbols::{BorrowKind, SemanticValueStore, SizeChange, TypeData, TypeId}
 use num_bigint::BigInt;
 
 use super::find::{BodyPremises, KnownFacts};
+use super::point_facts::PointFacts;
 use super::promises::{compare, integer};
 use super::sizes::PassedInputs;
 use crate::ExecutionCondition;
@@ -322,7 +323,7 @@ impl BodyPremises<'_> {
     /// return of an element, so an unknown number counts as one that has no elements after it.
     fn remaining_change(
         &self,
-        mut facts: Facts,
+        mut facts: PointFacts<'_>,
         remaining: Option<&RemainingFunction>,
         cursors: [&ExecutionCondition; 2],
         gives_elements: bool,

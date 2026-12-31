@@ -20,8 +20,8 @@ use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
 use super::known::{
-    BodyInput, BodyPremises, CalleeBodies, CleanupCalls, CursorMeasures, CursorReturn, Decisions, ImpliedFacts,
-    KnownFacts,
+    BodyInput, BodyPremises, CalleeBodies, CleanupCalls, CursorMeasures, CursorReturn, Decisions, EarlierPoints,
+    ImpliedFacts, KnownFacts, PointFacts,
 };
 use super::loans::{DeclaredIsolation, LoanId, Loans};
 use super::needs::{
@@ -36,7 +36,7 @@ use super::types::BodyTypes;
 use super::unproven::{MissingProof, UnprovenClauses};
 use super::values::{TypeRequirement, TypeRequirements, changed_types};
 use crate::ExecutionCondition;
-use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, denied_predicates};
+use crate::execution_guarantees::{ConditionEncoder, FactGroups, denied_predicates};
 
 /// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
@@ -212,6 +212,7 @@ impl<'body> Obligations<'body> {
                 source_counts: types.source_counts,
                 callees: CalleeBodies::new(constants, callees, values),
                 implied: ImpliedFacts::default(),
+                earlier: EarlierPoints::default(),
                 cleanups: CleanupCalls::new(unit, facts, constants),
                 awaited: crate::flow::suspension::awaited_frames(unit),
                 observed: crate::flow::suspension::observed_tasks(unit),
@@ -237,7 +238,7 @@ impl<'body> Obligations<'body> {
     }
 
     /// Returns what is known before a location.
-    pub(super) fn facts_at(&self, location: BodyLocation) -> Result<Facts, SemanticValueStoreError> {
+    pub(super) fn facts_at(&self, location: BodyLocation) -> Result<PointFacts<'_>, SemanticValueStoreError> {
         Ok(self.premises.at(self.known()?, location))
     }
 
@@ -366,7 +367,9 @@ impl<'body> Obligations<'body> {
         location: BodyLocation,
         goal: &ExecutionCondition,
     ) -> Result<Option<bool>, SemanticValueStoreError> {
-        Ok(self.premises.decide(&mut self.facts_at(location)?, goal))
+        let mut facts = self.facts_at(location)?;
+
+        Ok(self.premises.decide(&mut facts, goal))
     }
 
     /// Returns whether trusted evidence before a location applies `predicate` to the values in `places`.
@@ -510,7 +513,9 @@ impl<'body> Obligations<'body> {
             return Ok(true);
         }
 
-        if self.premises.prove(&mut self.facts_at(location)?, goal) {
+        let mut facts = self.facts_at(location)?;
+
+        if self.premises.prove(&mut facts, goal) {
             return Ok(true);
         }
 

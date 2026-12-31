@@ -249,6 +249,43 @@ fn going_back_to_fewer_facts_forgets_the_others() {
 }
 
 #[test]
+fn facts_that_are_removed_say_nothing() {
+    let mut choices = Choices(4);
+
+    for _ in 0..200 {
+        let [cache, new_cache] = [(), ()].map(|()| super::FactGroups::new(types()));
+
+        let mut facts = super::Facts::new([]);
+        let mut held = Vec::new();
+
+        for _ in 0..12 {
+            // Questions about the facts before and after others were removed.
+            let kept = usize::try_from(choices.next(4)).expect("the choice is small").min(held.len());
+
+            if let Some((_, mark)) = held.get(kept) {
+                facts.undo(*mark);
+                held.truncate(kept);
+            }
+
+            for _ in 0..=choices.next(3) {
+                let fact = (choices.condition(), true);
+
+                held.push((fact.clone(), facts.mark()));
+                facts.add(&fact);
+            }
+
+            let new = super::Facts::new(held.iter().map(|(fact, _)| fact));
+
+            for goal in [(); 3].map(|()| choices.condition()) {
+                assert_eq!(facts.decide(&goal, &cache), new.decide(&goal, &new_cache), "{held:?} {goal:?}");
+            }
+
+            assert_eq!(facts.contradict(&cache), new.contradict(&new_cache), "{held:?}");
+        }
+    }
+}
+
+#[test]
 fn a_run_of_operations_calculates_each_range_once() {
     const LENGTH: usize = 8;
 

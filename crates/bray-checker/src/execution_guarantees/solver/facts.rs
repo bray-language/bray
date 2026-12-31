@@ -24,11 +24,15 @@ type SharedGroup = Arc<Mutex<Group>>;
 pub(crate) struct FactGroups {
     types: Arc<ValueTypes>,
     names: Arc<NameLevels>,
-    groups: Mutex<HashMap<Vec<usize>, SharedGroup>>,
+    /// The number of each list of facts, by the number of the list without its last fact and by that fact. The empty list
+    /// has the number zero.
+    lists: Mutex<HashMap<(usize, usize), usize>>,
+    /// Groups by the number of their facts.
+    groups: Mutex<HashMap<usize, SharedGroup>>,
     /// Graphs by their first fact. One group mostly has a few facts more than the group that was asked before it, so its
     /// graph only learns those.
     graphs: Mutex<HashMap<usize, Graph>>,
-    /// Keeps each condition in the keys, so that no other condition gets its address.
+    /// Keeps each condition in the lists, so that no other condition gets its address.
     conditions: Mutex<HashMap<usize, ExecutionCondition>>,
 }
 
@@ -64,24 +68,29 @@ impl FactGroups {
         self.graphs.lock().expect(POISONED).values().map(Graph::compared_pairs).sum()
     }
 
-    fn group(&self, facts: &[Fact]) -> SharedGroup {
-        let mut key = facts.iter().map(fact_key).collect::<Vec<_>>();
+    /// Returns the group of some facts. `numbers` has the numbers of the lists that are the start of `facts`, as far as
+    /// something needed them, and gets the others.
+    fn group(&self, facts: &[Fact], numbers: &mut Vec<usize>) -> SharedGroup {
+        let mut number = numbers.last().copied().unwrap_or(0);
 
-        key.sort_unstable();
+        if numbers.len() < facts.len() {
+            let mut lists = self.lists.lock().expect(POISONED);
+            let mut conditions = self.conditions.lock().expect(POISONED);
 
-        let mut groups = self.groups.lock().expect(POISONED);
+            for fact in &facts[numbers.len()..] {
+                let next = lists.len() + 1;
 
-        if let Some(group) = groups.get(&key) {
-            return Arc::clone(group);
+                number = *lists.entry((number, fact_key(fact))).or_insert_with(|| {
+                    conditions.entry(fact.0.address()).or_insert_with(|| fact.0.clone());
+
+                    next
+                });
+
+                numbers.push(number);
+            }
         }
 
-        let mut conditions = self.conditions.lock().expect(POISONED);
-
-        for (condition, _) in facts {
-            conditions.entry(condition.address()).or_insert_with(|| condition.clone());
-        }
-
-        Arc::clone(groups.entry(key).or_default())
+        Arc::clone(self.groups.lock().expect(POISONED).entry(number).or_default())
     }
 
     /// Asks the graph of some facts.
@@ -110,13 +119,25 @@ const POISONED: &str = "no thread panics while it decides a condition";
 struct ConnectedFacts {
     /// The facts of the largest group that became a part of this one come first, so that its graph can go on.
     facts: Vec<Fact>,
+    /// The number of the list that ends with each fact, as far as a question needed them.
+    numbers: Mutex<Vec<usize>>,
     /// What the facts say together, once a question needed it.
     solved: OnceLock<SharedGroup>,
 }
 
 impl ConnectedFacts {
     fn solved(&self, cache: &FactGroups) -> MutexGuard<'_, Group> {
-        self.solved.get_or_init(|| cache.group(&self.facts)).lock().expect(POISONED)
+        self.solved
+            .get_or_init(|| cache.group(&self.facts, &mut self.numbers.lock().expect(POISONED)))
+            .lock()
+            .expect(POISONED)
+    }
+
+    /// Removes and returns the facts after the first `count` ones.
+    fn split_off(&mut self, count: usize) -> Vec<Fact> {
+        self.numbers.get_mut().expect(POISONED).truncate(count);
+
+        self.facts.split_off(count)
     }
 
     fn decide(&self, goal: &ExecutionCondition, cache: &FactGroups) -> Option<bool> {
@@ -143,10 +164,29 @@ impl ConnectedFacts {
     }
 }
 
+/// A step of adding a fact, which can be taken back.
+enum Step {
+    /// A new fact got a group of its own.
+    Seen(usize),
+    /// A value got an owner.
+    Owned(u64),
+    /// A group with `count` facts got those of another one.
+    Joined {
+        kept: usize,
+        count: usize,
+        emptied: usize,
+    },
+    /// The new fact came to the others of its group, which said something together before.
+    Added {
+        group: usize,
+        solved: OnceLock<SharedGroup>,
+    },
+}
+
 /// The facts of one state. Facts without a common value say nothing about each other, so a question
 /// only looks at the groups that it shares values with.
 pub(crate) struct Facts {
-    seen: HashSet<(usize, bool)>,
+    seen: HashSet<usize>,
     /// The first group has no facts and answers questions about other values.
     groups: Vec<ConnectedFacts>,
     /// The group that each group became a part of, or itself.
@@ -154,6 +194,7 @@ pub(crate) struct Facts {
     owners: HashMap<u64, usize>,
     /// Groups that a question combined.
     combined: Mutex<HashMap<Vec<usize>, Arc<ConnectedFacts>>>,
+    steps: Vec<Step>,
 }
 
 impl Facts {
@@ -164,6 +205,7 @@ impl Facts {
             parents: vec![0],
             owners: HashMap::new(),
             combined: Mutex::default(),
+            steps: Vec::new(),
         };
 
         for fact in facts {
@@ -175,21 +217,27 @@ impl Facts {
 
     /// Adds a fact, which joins the groups that it shares values with. Returns whether it is new.
     pub(crate) fn add(&mut self, fact: &Fact) -> bool {
-        let (condition, holds) = fact;
-
         // The groups keep the conditions, so no other condition gets their addresses.
-        if !self.seen.insert((condition.address(), *holds)) {
+        let key = fact_key(fact);
+
+        if !self.seen.insert(key) {
             return false;
         }
+
+        self.steps.push(Step::Seen(key));
 
         let mut group = self.groups.len();
 
         self.groups.push(Default::default());
         self.parents.push(group);
 
-        for value in condition.values() {
-            let owner = *self.owners.entry(*value).or_insert(group);
-            let other = find(&mut self.parents, owner);
+        for value in fact.0.values() {
+            let Some(other) = self.owner(*value) else {
+                self.owners.insert(*value, group);
+                self.steps.push(Step::Owned(*value));
+
+                continue;
+            };
 
             if other == group {
                 continue;
@@ -201,22 +249,64 @@ impl Facts {
                 (other, group)
             };
 
-            let moved = std::mem::take(&mut self.groups[emptied]).facts;
+            let count = self.groups[kept].facts.len();
+            let moved = self.groups[emptied].split_off(0);
 
             self.groups[kept].facts.extend(moved);
             self.parents[emptied] = kept;
+            self.steps.push(Step::Joined { kept, count, emptied });
 
             group = kept;
         }
 
+        let solved = std::mem::take(&mut self.groups[group].solved);
+
         self.groups[group].facts.push(fact.clone());
-        self.groups[group].solved = OnceLock::new();
+        self.steps.push(Step::Added { group, solved });
 
         self.combined.get_mut().expect(POISONED).clear();
 
         true
     }
 
+    /// Returns a mark of what holds now, to go back to it later.
+    pub(crate) const fn mark(&self) -> usize {
+        self.steps.len()
+    }
+
+    /// Removes the facts that were added after a mark.
+    pub(crate) fn undo(&mut self, mark: usize) {
+        if self.steps.len() == mark {
+            return;
+        }
+
+        while self.steps.len() > mark {
+            match self.steps.pop().expect("the steps after a mark can be taken back") {
+                Step::Added { group, solved } => {
+                    let group = &mut self.groups[group];
+
+                    group.split_off(group.facts.len() - 1);
+                    group.solved = solved;
+                }
+                Step::Joined { kept, count, emptied } => {
+                    self.groups[emptied].facts = self.groups[kept].split_off(count);
+                    self.parents[emptied] = emptied;
+                }
+                Step::Owned(value) => {
+                    self.owners.remove(&value);
+                }
+                Step::Seen(key) => {
+                    self.seen.remove(&key);
+                    self.groups.pop();
+                    self.parents.pop();
+                }
+            }
+        }
+
+        self.combined.get_mut().expect(POISONED).clear();
+    }
+
+    /// Returns the group of a value. A group became a part of one with at least as many facts, so the way to it is short.
     fn owner(&self, value: u64) -> Option<usize> {
         let mut group = *self.owners.get(&value)?;
 
@@ -252,7 +342,14 @@ impl Facts {
                 .or_insert_with_key(|groups| {
                     let facts = groups.iter().flat_map(|group| &self.groups[*group].facts).cloned().collect();
 
-                    Arc::new(ConnectedFacts { facts, solved: OnceLock::new() })
+                    // The first group is the start of these facts.
+                    let numbers = self.groups[groups[0]].numbers.lock().expect(POISONED).clone();
+
+                    Arc::new(ConnectedFacts {
+                        facts,
+                        numbers: Mutex::new(numbers),
+                        solved: OnceLock::new(),
+                    })
                 }),
         );
 
@@ -264,7 +361,7 @@ impl Facts {
         if !goal.contains_unknown()
             && let Some(holds) = [true, false]
                 .into_iter()
-                .find(|holds| self.seen.contains(&(goal.address(), *holds)))
+                .find(|holds| self.seen.contains(&(goal.address() + usize::from(*holds))))
         {
             return Some(holds);
         }
@@ -282,13 +379,4 @@ impl Facts {
     pub(crate) fn contradict(&self, cache: &FactGroups) -> bool {
         self.groups.iter().any(|group| group.contradicts(cache))
     }
-}
-
-fn find(parents: &mut [usize], mut index: usize) -> usize {
-    while parents[index] != index {
-        parents[index] = parents[parents[index]];
-        index = parents[index];
-    }
-
-    index
 }
