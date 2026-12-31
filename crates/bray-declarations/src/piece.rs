@@ -1,3 +1,4 @@
+use std::fmt;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
@@ -32,8 +33,8 @@ pub enum TablePieceKind {
     ModulePart,
     /// The declarations in a module part, by its ID.
     ModulePartMembers,
-    /// The using declarations in a module part, by its ID.
-    ModulePartUsings,
+    /// The `using` and `export` declarations in a module part, by its ID.
+    ModulePartLinks,
     /// Every module part of a table.
     ModuleParts,
     /// The record of a symbol, by its ID. The record of a module does not contain its members.
@@ -46,6 +47,8 @@ pub enum TablePieceKind {
     ModulePath,
     /// Every symbol of a kind.
     SymbolsOfKind,
+    /// The diagnostics about the declarations of a table.
+    Diagnostics,
 }
 
 impl TablePiece {
@@ -143,7 +146,7 @@ impl ChangedPieces {
 }
 
 /// A part of a record that is a piece of its own, so a reader of the rest does not depend on it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ObservedPart<T> {
     value: T,
     piece: TablePiece,
@@ -167,6 +170,13 @@ impl<T> ObservedPart<T> {
         self.reader.read(|| self.piece);
 
         &self.value
+    }
+}
+
+// Whoever prints a record reads all of it.
+impl<T: fmt::Debug> fmt::Debug for ObservedPart<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.read().fmt(formatter)
     }
 }
 

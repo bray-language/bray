@@ -10,10 +10,13 @@ Most edits change one body and leave every declaration as it was. Such an edit c
 source, the positions of everything behind the edit, and the meaning of one body. Only the last one is relevant to
 semantic results.
 
+Other edits add, remove or change a declaration. They change the names in one module or type and the meaning of what
+uses them.
+
 Reuse therefore rests on two rules:
 
 - A semantic result never contains a text offset or a source version.
-- A semantic result depends on the pieces of syntax that it read, not on the source that contains them.
+- A semantic result depends on the pieces of syntax and the symbols that it read, not on the source that contains them.
 
 ## Surface and bodies
 
@@ -24,21 +27,19 @@ expressions, default values and contract clauses.
 Bodies do not nest. A lambda, or a declaration inside a block, belongs to the body around it. The number of bodies in a
 source therefore changes only when its surface changes.
 
-The surface and each body are the inputs of semantic work. An edit in one body changes the content of that body alone.
-Comments and spaces between declarations belong to no input. Inside a signature or a body they count, because a message
-can quote the text there.
-
-An input with a syntax error never moves to the next snapshot, because the error names a place in the text.
-
 Consumers of the surface receive a tree in which every body is hollow. A hollow body keeps its kind and its extent but
-has no children. A consumer cannot read a body by accident, so the recorded dependencies are complete by construction
-and not by review.
+has no children. A consumer cannot read a body by accident.
 
 ## Positions
 
 A stable position names a region of a source and an offset in that region. Each declaration of a module or a type has
 regions of its own: its body, and the parts of its surface around its body and around the declarations in it. The offset
 counts the tokens and the token text before the position and skips trivia.
+
+The regions are also the inputs of semantic work. An edit in a body changes the content of its region alone. Comments
+and spaces between declarations belong to no region. Inside a signature or a body they count, because a message can
+quote the text there. A region with a syntax error always counts as changed, because the error names a place in the
+text.
 
 Regions have numbers in source order, with gaps between them. A new declaration takes numbers from the gap at its place.
 A declaration is found again by its container, its kind and its name, and keeps its numbers. So an edit of one
@@ -63,14 +64,28 @@ for one argument. Compact unit numbers are local to a chain of snapshots.
 A revised snapshot inherits the numbers of the units that still exist and gives new numbers to new ones. A number is
 never given to a second unit in the same chain.
 
-Numeric symbol and declaration identities are valid as long as the surface of every source and the imported interfaces
-stay the same. A change to a surface starts a new identity namespace. Results whose keys use such numbers do not cross
-that boundary. Imported symbols have a range of numbers of their own, which depends on the imported interfaces alone.
+## Symbol identity
+
+Declarations and source symbols have numbers in source order, with gaps between them. A declaration that is still there
+after an edit keeps its number, and so does its symbol. A new one takes a number from the gap at its place. When a gap
+is full, the numbers around it move apart, and an edit counts these declarations as changed. Moving them costs time in
+proportion to the declarations that move, so a full gap is never more than a slow edit.
+
+The declaration table and the symbol graph are built again after each edit of a surface, as continuations of the
+previous ones. This is cheap compared with the semantic work that depends on them. Imported symbols have a range of
+numbers of their own, which depends on the imported interfaces alone.
 
 ## Invalidation
 
-Creating a snapshot parses the changed sources and compares the content of their surfaces and bodies with the previous
-snapshot. Parsing is cheap compared with the semantic work that this comparison saves.
+Creating a snapshot parses the changed sources and compares the content of their regions with the previous snapshot.
+Then it builds the declarations and the symbols again and compares them too. Parsing and comparing are cheap compared
+with the semantic work that they save.
+
+A result can depend on three kinds of input: a range of regions, a piece of the declarations or the symbols, and
+another result. A piece is what one question reads, such as the record of a symbol, the meaning of one name in a module,
+or all symbols of a kind. The tables record the piece at the place where they answer, so no consumer can forget it. A
+question without an answer depends on its piece too, because a new declaration can answer it. A result that comes from
+most of a table depends on the whole table.
 
 A changed input invalidates the results that read it and everything that depends on them. All other results move to the
 new snapshot and share their storage. A result that reads positions, such as syntax lookup by offset, depends on the
@@ -80,9 +95,9 @@ Imported interfaces are inputs of their own. A decoded interface depends on no s
 source edit. So do the imported symbols and their decoded semantics, because their numbers do not depend on the source
 symbols. This matters for a small product, where the imported packages are much larger than the product itself.
 
-A result that covers the whole product must not become the only way to a narrow answer. A lookup of one declaration's body
-unit depends on the surface. The inventory of all units also depends on bodies, because a lambda can have contract
-clauses. These are separate results.
+A result that covers the whole product must not become the only way to a narrow answer. A lookup of one declaration's
+body unit depends on the surface of that declaration. The inventory of all units also depends on bodies, because a
+lambda can have contract clauses. These are separate results.
 
 Correct reuse takes priority over more reuse. A result without a complete dependency record is recomputed.
 
@@ -93,16 +108,17 @@ invalidates are dropped with the last snapshot that uses them. The new snapshot 
 Unit numbers of units that no longer exist are dropped in the same step.
 
 The semantic value store grows by interning and is shared along a chain, so values stay in it after the results that
-created them are dropped. A chain therefore ends when its updates have dropped many times more results than it holds. The
-next snapshot starts without reused results. The work of the edits before it is much larger than the work of this fresh
+created them are dropped. A chain therefore ends when its updates have dropped many times more results than it holds.
+The next snapshot starts without reused results. The work of the edits before it is much larger than the work of this fresh
 start. Memory is bounded by the size of the product, not by the number of edits.
 
 ## Evidence
 
-Reuse is an optimization, so it must not be observable in results. A test applies sequences of edits, including
-changed declarations, renames and deletions, and compares the diagnostics of each updated snapshot with a fresh load of
-the same sources. Tests for shared storage state which results survive an edit. A measured replay of edits against the
-standard library guards the latency.
+Reuse is an optimization, so it must not be observable in results. A test applies sequences of edits, including changed
+declarations, renames and deletions, and compares the diagnostics of each updated snapshot with a fresh load of the same
+sources. A second test computes every result of an updated snapshot again and compares it with the kept one. It finds a
+missing dependency before that dependency leads to a wrong message. Tests for shared storage state which results survive
+an edit. A measured replay of edits against the standard library guards the latency.
 
 ## Related documents
 

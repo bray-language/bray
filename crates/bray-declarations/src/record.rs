@@ -85,6 +85,11 @@ pub enum DeclarationKind {
 }
 
 impl DeclarationKind {
+    /// Returns whether the declaration only names other declarations, as `using` and `export` do.
+    pub const fn is_link(self) -> bool {
+        matches!(self, Self::Using | Self::Export)
+    }
+
     /// Returns this declaration kind's stable machine-readable name.
     pub const fn as_str(self) -> &'static str {
         match self {

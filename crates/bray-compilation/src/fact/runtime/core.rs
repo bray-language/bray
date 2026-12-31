@@ -2,6 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use bray_declarations::PieceReader;
+use bray_source::SourceId;
+
 use crate::WorkerBudget;
 use crate::profile::{
     CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileReport, ProfileSession,
@@ -14,12 +17,20 @@ use super::super::records::{FactRecord, FactRecords};
 use super::super::scheduler::FactScheduler;
 use super::super::task::{
     FactTaskContext, FactTaskIdentity, RecordedDependencies, RuntimeIdentity, active_facts, capture_evaluations,
-    current_context, record_completed_request, record_frozen_fact, record_input, request_cycle,
+    current_context, record_completed_request, record_frozen_fact, record_input, record_read, request_cycle,
 };
 use super::super::{
-    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactNumber, FactQueryError,
-    FactRuntimeFailure, QueryPriority, QueryPriorityDemand, SourceEdit, SynchronizationComponent,
+    CapacityResource, ChangedTables, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactNumber,
+    FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand, Read, SourceEdit, SynchronizationComponent,
 };
+
+/// The facts of a snapshot after an update.
+#[derive(Debug)]
+pub(crate) struct Survivors {
+    /// The facts whose results the updated snapshot takes over.
+    pub(crate) retained: BTreeSet<CompilationFactKey>,
+    invalidated: BTreeSet<CompilationFactKey>,
+}
 
 #[derive(Debug)]
 pub(crate) struct FactRuntime {
@@ -96,19 +107,16 @@ impl FactRuntime {
         inputs: CompilationInputs,
         profile: Option<Arc<ProfileSession>>,
         edits: &[SourceEdit],
-    ) -> (Self, BTreeSet<CompilationFactKey>) {
-        let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs, |source| {
-            edits.iter().any(|edit| edit.source == source && edit.keeps_surface())
-        });
-
+    ) -> (Self, Survivors) {
         let (records, invalidated) = self
             .records(None)
             .expect("a runtime that an update reuses has records")
-            .retained(&self.inputs, &inputs, identity_namespace_matches, edits);
+            .retained(&self.inputs, &inputs, edits);
 
-        let reusable = records.keys().cloned().collect();
-
-        record_snapshot_profile(profile.as_deref(), &reusable, &invalidated);
+        let survivors = Survivors {
+            retained: records.keys().cloned().collect(),
+            invalidated,
+        };
 
         let runtime = Self {
             next_task: AtomicU64::new(0),
@@ -121,7 +129,26 @@ impl FactRuntime {
             observer: Mutex::new(None),
         };
 
-        (runtime, reusable)
+        (runtime, survivors)
+    }
+
+    /// Drops the survivors that have read a changed piece, or all with a read if the numbers of the pieces mean nothing
+    /// any more. Facts that the snapshot has computed itself stay.
+    pub(crate) fn drop_readers(&mut self, survivors: &mut Survivors, changed: ChangedTables<'_>) {
+        let records = self.records.as_mut().expect("the runtime of an update has records");
+
+        let records = records
+            .get_mut()
+            .unwrap_or_else(|_| panic!("no thread panics while it holds the records of a new snapshot"));
+
+        for key in records.drop_readers(changed, |key| survivors.retained.contains(key)) {
+            survivors.retained.remove(&key);
+            survivors.invalidated.insert(key);
+        }
+    }
+
+    pub(crate) fn record_survivors(&self, survivors: &Survivors) {
+        record_snapshot_profile(self.profile(), &survivors.retained, &survivors.invalidated);
     }
 
     /// Stops recording what facts depend on. An update can't reuse their values then.
@@ -250,8 +277,25 @@ impl FactRuntime {
         Err(FactQueryError::Cycle(cycle))
     }
 
-    pub(crate) fn record_completed_request(&self, fact: Option<FactNumber>) -> Result<(), FactQueryError> {
-        record_completed_request(self.identity(), || fact)
+    /// Records a request for a published fact. The readers of a table depend on the pieces that they read instead.
+    pub(crate) fn record_completed_request(
+        &self,
+        key: &CompilationFactKey,
+        fact: Option<FactNumber>,
+    ) -> Result<(), FactQueryError> {
+        record_completed_request(self.identity(), || fact.filter(|_| !key.is_table()))
+    }
+
+    /// Returns what learns the pieces that are read from a table, or nothing without records.
+    pub(crate) fn piece_reader(&self, reader: PieceReader) -> PieceReader {
+        self.records.as_ref().map_or_else(PieceReader::default, |_| reader)
+    }
+
+    /// Records that the current evaluation reads the surface from one region to another, or one body.
+    pub(crate) fn record_syntax(&self, source: SourceId, first: u32, last: u32) {
+        if self.records.is_some() {
+            record_read(Read::syntax(source, first, last));
+        }
     }
 
     /// Records a request for `key` whose answer came with the value of another published fact.
@@ -548,7 +592,7 @@ mod tests {
 
         let (_, unchanged) = runtime.updated(WorkerBudget::serial(), inputs, None, &[]);
 
-        assert_eq!(unchanged, BTreeSet::from([source_key.clone(), consumer_key.clone()]));
+        assert_eq!(unchanged.retained, BTreeSet::from([source_key.clone(), consumer_key.clone()]));
 
         let mut changed_inputs = CompilationInputs::default();
 
@@ -556,7 +600,7 @@ mod tests {
 
         let (_, changed) = runtime.updated(WorkerBudget::serial(), changed_inputs, None, &[]);
 
-        assert!(changed.is_empty());
+        assert!(changed.retained.is_empty());
     }
 
     #[test]
@@ -576,7 +620,7 @@ mod tests {
 
         let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]);
 
-        assert!(reusable.is_empty());
+        assert!(reusable.retained.is_empty());
     }
 
     #[test]
@@ -666,11 +710,11 @@ mod tests {
 
         let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]);
 
-        assert_eq!(reusable, BTreeSet::from([unrelated]));
-        assert!(!reusable.contains(&deep_root));
-        assert!(!reusable.contains(&wide_root));
-        assert!(!reusable.contains(&source_syntax_key(DEPTH - 1)));
-        assert!(!reusable.contains(&declaration_chunk_key(WIDTH - 1)));
+        assert_eq!(reusable.retained, BTreeSet::from([unrelated]));
+        assert!(!reusable.retained.contains(&deep_root));
+        assert!(!reusable.retained.contains(&wide_root));
+        assert!(!reusable.retained.contains(&source_syntax_key(DEPTH - 1)));
+        assert!(!reusable.retained.contains(&declaration_chunk_key(WIDTH - 1)));
     }
 
     #[test]
@@ -678,7 +722,7 @@ mod tests {
         let runtime = FactRuntime::default();
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            runtime.record_frozen_fact(&CompilationFactKey::DeclarationTable)
+            runtime.record_frozen_fact(&CompilationFactKey::CheckDiagnostics)
         }))
         .expect_err("compiler invariant must panic");
 

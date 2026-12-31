@@ -16,7 +16,6 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
     let kind = match key {
         CompilationFactKey::SourceUnitSyntax(_)
         | CompilationFactKey::SurfaceSyntax(_)
-        | CompilationFactKey::BodySyntax(..)
         | CompilationFactKey::DeclaredUnits(_)
         | CompilationFactKey::SourceBodies(_)
         | CompilationFactKey::SourceReferenceIndex(_)
@@ -43,10 +42,6 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
         | CompilationFactKey::SourceBodies(source)
         | CompilationFactKey::SourceReferenceIndex(source)
         | CompilationFactKey::DeclarationChunk(source) => encoder.write_u32(source.raw()),
-        CompilationFactKey::BodySyntax(source, region) => {
-            encoder.write_u32(source.raw());
-            encoder.write_u32(*region);
-        }
         CompilationFactKey::CodegenArtifact(key) => {
             encoder.write_bytes(&key.unit().content_identity());
         }

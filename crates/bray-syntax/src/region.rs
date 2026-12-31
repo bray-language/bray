@@ -32,14 +32,13 @@ impl ChangedRegions {
         self.surface.is_empty()
     }
 
-    /// Returns whether the surface between two regions, including these, is the same as before.
-    pub fn keeps_surface_between(&self, first: u32, last: u32) -> bool {
-        self.surface.range(first..=last).next().is_none()
-    }
-
-    /// Returns whether a body is still there and has the same content.
-    pub fn keeps_body(&self, region: u32) -> bool {
-        !self.bodies.contains(&region)
+    /// Returns whether a body, or the surface from one region to another, is the same as before.
+    pub fn keeps(&self, first: u32, last: u32) -> bool {
+        if SourceRegions::is_body(first) {
+            !self.bodies.contains(&first)
+        } else {
+            self.surface.range(first..=last).next().is_none()
+        }
     }
 }
 

@@ -19,7 +19,7 @@ pub struct DeclarationTable {
     containers: Box<[ContainerRecord]>,
     module_parts: Box<[ModulePartRecord]>,
     module_index: BTreeMap<ModulePath, ContainerId>,
-    using_index: Box<[Box<[DeclarationId]>]>,
+    link_index: Box<[Box<[DeclarationId]>]>,
     reader: PieceReader,
 }
 
@@ -40,7 +40,7 @@ impl DeclarationTable {
         module_parts: Box<[ModulePartRecord]>,
         module_index: BTreeMap<ModulePath, ContainerId>,
     ) -> Self {
-        let using_index = module_parts
+        let link_index = module_parts
             .iter()
             .map(|part| {
                 part.declarations()
@@ -49,7 +49,7 @@ impl DeclarationTable {
                     .filter(|id| {
                         numbers
                             .position(id.raw())
-                            .is_none_or(|position| declarations[position].kind() == DeclarationKind::Using)
+                            .is_none_or(|position| declarations[position].kind().is_link())
                     })
                     .collect()
             })
@@ -61,7 +61,7 @@ impl DeclarationTable {
             containers,
             module_parts,
             module_index,
-            using_index,
+            link_index,
             reader: PieceReader::default(),
         }
     }
@@ -139,8 +139,8 @@ impl DeclarationTable {
                     changes.insert(TablePiece::new(TablePieceKind::ModulePart, id.raw()));
                 }
 
-                if previous.find_usings(id) != self.find_usings(id) {
-                    changes.insert(TablePiece::new(TablePieceKind::ModulePartUsings, id.raw()));
+                if previous.find_links(id) != self.find_links(id) {
+                    changes.insert(TablePiece::new(TablePieceKind::ModulePartLinks, id.raw()));
                 }
 
                 changes.insert(TablePiece::new(TablePieceKind::ModulePartMembers, id.raw()));
@@ -258,18 +258,18 @@ impl DeclarationTable {
         self.module_parts.get(self.module_part_position(id)?)
     }
 
-    /// Returns using declarations in source order for one module part.
+    /// Returns the `using` and `export` declarations of one module part in source order.
     ///
     /// Unresolved declaration references remain visible for caller validation.
-    pub fn using_declarations(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
+    pub fn link_declarations(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
         self.reader
-            .read(|| TablePiece::new(TablePieceKind::ModulePartUsings, part.raw()));
+            .read(|| TablePiece::new(TablePieceKind::ModulePartLinks, part.raw()));
 
-        self.find_usings(part)
+        self.find_links(part)
     }
 
-    fn find_usings(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
-        self.using_index.get(self.module_part_position(part)?).map(AsRef::as_ref)
+    fn find_links(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
+        self.link_index.get(self.module_part_position(part)?).map(AsRef::as_ref)
     }
 
     fn module_part_position(&self, id: ModulePartId) -> Option<usize> {
@@ -390,17 +390,16 @@ mod tests {
                 .iter()
                 .copied()
                 .filter(|id| {
-                    table.declaration(*id).expect("fixture `declaration` call must succeed").kind()
-                        == DeclarationKind::Using
+                    table.declaration(*id).expect("fixture `declaration` call must succeed").kind().is_link()
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(table.using_declarations(part.id()), Some(expected.as_slice()));
+            assert_eq!(table.link_declarations(part.id()), Some(expected.as_slice()));
         }
 
-        assert_eq!(table.using_declarations(ModulePartId::new(u32::MAX)), None);
+        assert_eq!(table.link_declarations(ModulePartId::new(u32::MAX)), None);
 
-        assert_eq!(table.using_declarations(table.module_parts()[2].id()), Some([].as_slice()));
+        assert_eq!(table.link_declarations(table.module_parts()[2].id()), Some([].as_slice()));
     }
 
     #[test]
@@ -447,8 +446,8 @@ mod tests {
         assert_eq!(table.module_parts().len(), 1);
 
         let imports = table
-            .using_declarations(table.module_parts()[0].id())
-            .expect("fixture `using_declarations` call must succeed");
+            .link_declarations(table.module_parts()[0].id())
+            .expect("fixture `link_declarations` call must succeed");
 
         assert_eq!(imports.len(), 1);
 
@@ -480,8 +479,8 @@ mod tests {
         let part = &table.module_parts()[0];
 
         let imports = table
-            .using_declarations(part.id())
-            .expect("fixture `using_declarations` call must succeed");
+            .link_declarations(part.id())
+            .expect("fixture `link_declarations` call must succeed");
 
         let unresolved = DeclarationId::new(u32::MAX);
         let candidates = vec![imports[0], unresolved, imports[1]];
@@ -504,11 +503,11 @@ mod tests {
             table.module_index,
         );
 
-        assert_eq!(table.using_declarations(table.module_parts()[0].id()), Some(candidates.as_slice()));
+        assert_eq!(table.link_declarations(table.module_parts()[0].id()), Some(candidates.as_slice()));
     }
 
     #[test]
-    fn using_index_preserves_the_logical_table_hash() {
+    fn link_index_preserves_the_logical_table_hash() {
         let table = discovered_table(&[r#"
         module app;
 

@@ -189,8 +189,8 @@ fn a_new_or_removed_declaration_changes_what_is_around_it() {
         .map(|(kind, full, _, recovered)| (kind, full.start().region(), full.end().region(), recovered))
         .expect("the source has a struct");
 
-    assert!(!edited.changed_regions(&source).keeps_surface_between(start, end));
-    assert!(!source.changed_regions(&edited).keeps_surface_between(start, end));
+    assert!(!edited.changed_regions(&source).keeps(start, end));
+    assert!(!source.changed_regions(&edited).keeps(start, end));
 }
 
 #[test]
@@ -239,10 +239,7 @@ fn assert_nodes_stay(before: &str, after: &str, changed: &[&str]) {
             assert_eq!(Some(&nodes), after_edit.get(&declaration), "{declaration} in\n{after}");
 
             for region in nodes.iter().map(|(_, full, _)| full.start().region()) {
-                assert!(
-                    regions.keeps_surface_between(region, region) && regions.keeps_body(region),
-                    "{declaration} in\n{after}"
-                );
+                assert!(regions.keeps(region, region), "{declaration} in\n{after}");
             }
         }
     }
@@ -303,7 +300,7 @@ fn changed_bodies(edited: &str) -> Vec<usize> {
     let bodies = source.source().layout().regions().bodies().enumerate();
 
     bodies
-        .filter(|(_, region)| !changed.keeps_body(*region))
+        .filter(|(_, region)| !changed.keeps(*region, *region))
         .map(|(place, _)| place)
         .collect()
 }

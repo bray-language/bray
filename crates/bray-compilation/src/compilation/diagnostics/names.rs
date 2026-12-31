@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bray_declarations::DeclarationKind;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind,
 };
@@ -146,9 +147,10 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
 
         for part in module_record.module_parts() {
-            for using in declarations.using_declarations(*part).unwrap_or_default() {
+            for link in declarations.link_declarations(*part).unwrap_or_default() {
                 let path = declarations
-                    .declaration(*using)
+                    .declaration(*link)
+                    .filter(|link| link.kind() == DeclarationKind::Using)
                     .and_then(|using| using.name())
                     .and_then(|name| name.as_path());
 

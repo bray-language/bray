@@ -6,13 +6,12 @@ use bray_bound_tree::BoundUnitKey;
 use bray_checker::RepresentationTypes;
 use bray_codegen::CodegenConfiguration;
 use bray_declarations::{
-    DeclarationChunkResult, DeclarationTable, DeclarationTableResult, SyntaxAnchor, discover_source_unit_declarations,
-    merge_declaration_chunks,
+    DeclarationChunkResult, SyntaxAnchor, discover_source_unit_declarations,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceId, SourceInput, SourceLoadError, SourceSnapshot, SourceStore};
-use bray_symbols::{PackageIdentity, SemanticValueStore, SymbolGraph};
+use bray_symbols::{PackageIdentity, SemanticValueStore};
 use bray_syntax::SyntaxTree;
 
 use crate::fact::{
@@ -199,7 +198,6 @@ impl Compilation {
                 cancellation: CancellationToken::new(),
                 source_unit_syntax: empty_query_caches(source_count),
                 surface_syntax: empty_query_caches(source_count),
-                body_syntax: (0..source_count).map(|_| OnceLock::new()).collect(),
                 syntax_tree_result: FactCell::new(),
                 declaration_chunks: empty_query_caches(source_count),
                 source_reference_indexes: empty_query_caches(source_count),
@@ -254,8 +252,8 @@ impl Compilation {
                 iteration_sources: FactCellMap::new(),
                 semantic_diagnostics: FactCell::new(),
                 execution_guarantee_diagnostics: FactCell::new(),
-                symbol_semantics: CompilationSymbolSemantics::new(),
-                discovery_symbol_semantics: CompilationSymbolSemantics::new(),
+                symbol_semantics: CompilationSymbolSemantics::new(CompilationFactKey::Symbol),
+                discovery_symbol_semantics: CompilationSymbolSemantics::new(CompilationFactKey::DiscoverySymbol),
                 bound_units: UnitQueryCache::new(),
                 declared_value_type_templates: UnitQueryCache::new(),
                 expression_semantics: UnitQueryCache::new(),
@@ -331,8 +329,7 @@ impl Compilation {
 
     /// Returns the syntax that holds the node of `anchor`.
     ///
-    /// A result that reads it depends on the body around the node or on the surface of the source, not on the rest of the
-    /// text.
+    /// A result that reads it depends on the text of the node, not on the rest of the source.
     pub(in crate::compilation) fn syntax(&self, anchor: SyntaxAnchor) -> &SyntaxTree {
         let source_id = anchor.source_id();
 
@@ -340,47 +337,29 @@ impl Compilation {
             return super::inputs::shared_catalog_tree();
         }
 
-        match anchor.body_region() {
-            Some(region) => self.body_syntax(source_id, region),
-            None => self.expect_surface_syntax(source_id),
+        let index = source_id.to_index().expect("a loaded source has an index");
+        let (first, last) = (anchor.full_range().start().region(), anchor.full_range().end().region());
+
+        self.state.fact_runtime.record_syntax(source_id, first, last);
+
+        // An anchor comes from syntax that is there already. If it is not, the result depends on the whole source.
+        if anchor.body_region().is_some() {
+            let source = self.state.source_unit_syntax[index].get();
+
+            source
+                .or_else(|| self.parsed_source(source_id))
+                .map(ParsedSource::tree)
+                .unwrap_or_else(|| panic!("bodies belong to loaded sources, not {source_id:?}"))
+        } else {
+            self.state.surface_syntax[index]
+                .get()
+                .unwrap_or_else(|| self.expect_surface_syntax(source_id))
         }
     }
 
-    fn expect_surface_syntax(&self, source_id: SourceId) -> &SyntaxTree {
+    pub(in crate::compilation) fn expect_surface_syntax(&self, source_id: SourceId) -> &SyntaxTree {
         self.surface_syntax(source_id)
             .unwrap_or_else(|| panic!("declarations come from loaded sources, not {source_id:?}"))
-    }
-
-    fn body_syntax(&self, source_id: SourceId, region: u32) -> &SyntaxTree {
-        let (Some(source), Some(cells)) = (
-            source_id.to_index().and_then(|index| self.state.source_unit_syntax.get(index)),
-            source_id.to_index().and_then(|index| self.state.body_syntax.get(index)),
-        ) else {
-            panic!("bodies belong to loaded sources, not {source_id:?}");
-        };
-
-        let cells = cells.get_or_init(|| {
-            // Reading the layout is no dependency. A body fact that is missing here panics below.
-            let source = self.state.sources.get(source_id).expect("the caches match the sources");
-
-            source
-                .layout()
-                .regions()
-                .bodies()
-                .map(|region| (region, FactCell::new()))
-                .collect()
-        });
-
-        let cell = cells
-            .get(&region)
-            .unwrap_or_else(|| panic!("{source_id:?} has no body in region {region}"));
-
-        self.evaluate_query(CompilationFactKey::BodySyntax(source_id, region), cell, || {
-            self.parsed_source(source_id);
-        });
-
-        // The tree also holds the other bodies. The fact above records the only one that `region` allows to read.
-        source.get().expect("a body is recorded after its source is parsed").tree()
     }
 
     /// Returns the syntax tree result for all loaded source units.
@@ -420,15 +399,6 @@ impl Compilation {
         }))
     }
 
-    /// Returns the merged declaration-discovery result for this compilation.
-    pub fn declaration_table_result(&self) -> &DeclarationTableResult {
-        self.evaluate_query(
-            CompilationFactKey::DeclarationTable,
-            &self.state.declaration_table_result,
-            || merge_declaration_chunks(self.declaration_chunks(), None),
-        )
-    }
-
     pub(in crate::compilation) fn map_queries<T>(
         &self,
         len: usize,
@@ -441,56 +411,6 @@ impl Compilation {
             "map_queries",
             self.state.fact_runtime.map_indexed(len, operation),
         )
-    }
-
-    /// Returns the merged declaration table for this compilation.
-    pub fn declaration_table(&self) -> &DeclarationTable {
-        self.declaration_table_result().table()
-    }
-
-    /// Returns diagnostics produced by declaration discovery and merge.
-    pub fn declaration_diagnostics(&self) -> &DiagnosticBag {
-        self.declaration_table_result().diagnostics()
-    }
-
-    /// Returns the compilation-wide symbol graph.
-    pub fn symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
-        self.evaluate_frozen_query(CompilationFactKey::SymbolGraph, &self.state.symbol_graph, || {
-            let provider = Arc::clone(self.compiler_known_provider());
-
-            // The graph owns the Arc-backed package identity after compilation retains its input.
-            SymbolGraph::build_source_with_provider(
-                self.package_identity().clone(),
-                self.product_source_graph()?.declarations(),
-                |source| self.expect_surface_syntax(source),
-                provider,
-                None,
-            )
-            .map_err(FactQueryError::from)
-        })
-        .as_ref()
-        .map_err(Clone::clone)
-    }
-
-    pub(in crate::compilation) fn discovery_symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
-        self.evaluate_frozen_query(
-            CompilationFactKey::DiscoverySymbolGraph,
-            &self.state.discovery_symbol_graph,
-            || {
-                let provider = Arc::clone(self.compiler_known_provider());
-
-                SymbolGraph::build_source_with_provider(
-                    self.package_identity().clone(),
-                    self.declaration_table(),
-                    |source| self.expect_surface_syntax(source),
-                    provider,
-                    None,
-                )
-                .map_err(FactQueryError::from)
-            },
-        )
-        .as_ref()
-        .map_err(Clone::clone)
     }
 
     /// Returns the canonical semantic value store for this compilation snapshot.

@@ -25,7 +25,7 @@ enum ImplementationOrigin {
     Package(ImportedInterfaceId),
 }
 
-#[derive(Debug, Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(super) struct TraitImplementation {
     pub(super) key: SymbolKey,
     pub(super) implementation: ImplementationSymbolId,
@@ -34,7 +34,7 @@ pub(super) struct TraitImplementation {
 
 /// Which trait each participating implementation implements. It answers which headers a question needs, so that nothing
 /// reads the others.
-#[derive(Debug, Default, Hash)]
+#[derive(Debug, Default, Hash, PartialEq)]
 pub(in crate::compilation) struct ImplementedTraits {
     /// The implementations of each trait in key order.
     implementations: BTreeMap<TraitSymbolId, Vec<TraitImplementation>>,

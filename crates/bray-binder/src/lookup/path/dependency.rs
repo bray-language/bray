@@ -1,4 +1,4 @@
-use bray_declarations::{DeclarationRecord, DeclarationTable};
+use bray_declarations::{DeclarationKind, DeclarationRecord, DeclarationTable};
 use bray_symbols::{AnySymbolId, MemberLookupResult, ModulePathKey, ModuleSymbolId, SymbolGraph};
 use bray_syntax::{AccessExpressionSyntax, SyntaxKind, SyntaxToken, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -59,12 +59,16 @@ pub(crate) fn module_using_access(
 
     for part in module.module_parts() {
         for declaration in declarations
-            .using_declarations(*part)
+            .link_declarations(*part)
             .expect("source module part belongs to the declaration table")
         {
             let declaration = declarations
                 .declaration(*declaration)
-                .expect("using index references an existing declaration");
+                .expect("link index references an existing declaration");
+
+            if declaration.kind() != DeclarationKind::Using {
+                continue;
+            }
 
             let Some(path) = declaration.name().and_then(|name| name.as_path()) else {
                 continue;

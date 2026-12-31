@@ -1,13 +1,15 @@
 use hashbrown::HashMap;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use bray_base::ContentHashBuilder;
+use bray_declarations::ChangedPieces;
 use bray_source::SourceId;
+use bray_syntax::ChangedRegions;
 
 use super::task::RecordedDependencies;
-use super::{CompilationFactKey, CompilationInputKey, CompilationInputs};
+use super::{CompilationFactKey, CompilationInputKey, CompilationInputs, Read};
 
 /// How many facts a chain of snapshots can drop for each one that it holds, before a snapshot starts without results.
 ///
@@ -54,13 +56,25 @@ impl FactRecord {
 #[derive(Debug)]
 pub(crate) struct SourceEdit {
     pub(crate) source: SourceId,
-    /// The recorded surface and bodies whose content is the same as before.
-    pub(crate) kept: Vec<CompilationFactKey>,
+    pub(crate) changed: ChangedRegions,
 }
 
-impl SourceEdit {
-    pub(crate) fn keeps_surface(&self) -> bool {
-        self.kept.contains(&CompilationFactKey::SurfaceSyntax(self.source))
+/// The pieces of the tables of one kind that an update changes. Without a list, the new pieces have nothing to do with
+/// the ones before.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ChangedTables<'pieces> {
+    Product(Option<&'pieces ChangedPieces>),
+    Discovery(Option<&'pieces ChangedPieces>),
+}
+
+impl ChangedTables<'_> {
+    fn affect(self, record: &FactRecord) -> bool {
+        record.dependencies.reads.iter().any(|read| match (self, read) {
+            (Self::Product(changed), Read::Product(piece)) | (Self::Discovery(changed), Read::Discovery(piece)) => {
+                changed.is_none_or(|changed| changed.contains(piece))
+            }
+            _ => false,
+        })
     }
 }
 
@@ -130,23 +144,21 @@ impl FactRecords {
     /// Splits the facts, which hold with the inputs `before`, into the ones that still hold with the inputs `after` and
     /// the keys of the ones that don't.
     ///
-    /// `edits` name the sources that are parsed already. The surface or a body of such a source keeps its number when its
-    /// content is still the same, so what depends on nothing else of the source holds too.
+    /// `edits` name the sources that are parsed already. What has read only unchanged regions of them holds. The surface of
+    /// such a source keeps its number when its content is still the same.
     pub(super) fn retained(
         &self,
         before: &CompilationInputs,
         after: &CompilationInputs,
-        identity_namespace_matches: bool,
         edits: &[SourceEdit],
     ) -> (Self, BTreeSet<CompilationFactKey>) {
+        let numbers_match = before.has_same_identity_namespace(after);
+
         let kept = edits
             .iter()
-            .flat_map(|edit| &edit.kept)
-            .filter_map(|key| self.number(key))
+            .filter(|edit| edit.changed.keeps_surface())
+            .filter_map(|edit| self.number(&CompilationFactKey::SurfaceSyntax(edit.source)))
             .collect::<BTreeSet<_>>();
-
-        let dependents = self.dependents();
-        let mut is_invalid = vec![false; self.records.len()];
 
         // What read an input that has no known value may not hold.
         let has_changed =
@@ -158,62 +170,111 @@ impl FactRecords {
             .filter_map(CompilationInputKey::fixed_bit)
             .fold(0, |changed, bit| changed | bit);
 
+        let edits_by_source = edits
+            .iter()
+            .map(|edit| (edit.source, &edit.changed))
+            .collect::<BTreeMap<_, _>>();
+
+        let is_changed = |read: Read| match read {
+            Read::Product(_) | Read::Discovery(_) => !numbers_match,
+            Read::Syntax { source, first, last } => match edits_by_source.get(&source) {
+                Some(changed) => !changed.keeps(first, last),
+                None => has_changed(&CompilationInputKey::Source(source)),
+            },
+        };
+
         // The key of a fact can mean something else with new inputs.
         let is_outdated = |record: &FactRecord| {
             !record.is_published
-                || (!identity_namespace_matches && !record.key.has_stable_snapshot_identity())
+                || (!numbers_match && !record.key.has_stable_snapshot_identity())
                 || record.dependencies.fixed_inputs & changed_fixed_inputs != 0
                 || record.dependencies.inputs.iter().any(has_changed)
+                || record.dependencies.reads.iter().any(is_changed)
         };
 
+        let mut retained = self.clone();
+        let invalidated = retained.drop_outdated(is_outdated, |number| kept.contains(&number));
+
+        // The update has already made the syntax of an edited source.
+        for edit in edits {
+            let surface = Arc::new(CompilationFactKey::SurfaceSyntax(edit.source));
+            let has_surface = self.number(&surface).is_some();
+
+            let syntax = retained.insert(FactRecord::published(
+                Arc::new(CompilationFactKey::SourceUnitSyntax(edit.source)),
+                RecordedDependencies::of_input(CompilationInputKey::Source(edit.source)),
+            ));
+
+            if has_surface {
+                retained.insert(FactRecord::published(surface, RecordedDependencies::of_fact(syntax)));
+            }
+        }
+
+        (retained, invalidated)
+    }
+
+    /// Drops the facts among the survivors of an update that have read a changed piece, with everything that depends on
+    /// them, and returns their keys.
+    pub(super) fn drop_readers(
+        &mut self,
+        changed: ChangedTables<'_>,
+        is_survivor: impl Fn(&CompilationFactKey) -> bool,
+    ) -> BTreeSet<CompilationFactKey> {
+        let invalidated = self.drop_outdated(
+            |record| changed.affect(record) && is_survivor(&record.key),
+            |_| false,
+        );
+
+        // The tables come from nothing that reads them.
+        assert!(
+            !invalidated.iter().any(CompilationFactKey::is_table),
+            "a table depends on its own pieces: {changed:?}"
+        );
+
+        invalidated
+    }
+
+    /// Drops the outdated facts with everything that depends on them, and returns their keys. A kept fact holds for the
+    /// ones that depend on it, whatever happens to its own dependencies.
+    fn drop_outdated(
+        &mut self,
+        is_outdated: impl Fn(&FactRecord) -> bool,
+        is_kept: impl Fn(FactNumber) -> bool,
+    ) -> BTreeSet<CompilationFactKey> {
         let mut pending = self
             .records()
             .filter(|(_, record)| is_outdated(record))
             .map(|(number, _)| number)
             .collect::<Vec<_>>();
 
+        let mut invalidated = BTreeSet::new();
+
+        if pending.is_empty() {
+            return invalidated;
+        }
+
+        let dependents = self.dependents();
+
         while let Some(number) = pending.pop() {
-            if !kept.contains(&number) && !std::mem::replace(&mut is_invalid[number.index()], true) {
+            if is_kept(number) {
+                continue;
+            }
+
+            // No retained fact depends on an invalidated one and no reused cell names it, so its number is free again.
+            if let Some(record) = self.records[number.index()].take() {
+                self.numbers.remove(&record.key);
+                self.unused.push(number);
+
+                // The snapshot before still has the record.
+                invalidated.insert(record.key().clone());
+
                 pending.extend_from_slice(&dependents[number.index()]);
             }
         }
 
-        let mut retained = self.clone();
-        let mut invalidated = BTreeSet::new();
+        self.dropped += invalidated.len();
 
-        for (index, _) in is_invalid.iter().enumerate().filter(|(_, is_invalid)| **is_invalid) {
-            // No retained fact depends on an invalidated one and no reused cell names it, so its number is free again.
-            if let Some(record) = retained.records[index].take() {
-                retained.numbers.remove(&record.key);
-                retained.unused.push(FactNumber::at(index));
-
-                // The snapshot before still has the record.
-                invalidated.insert(record.key().clone());
-            }
-        }
-
-        retained.dropped += invalidated.len();
-
-        for edit in edits {
-            retained.insert_edit(edit);
-        }
-
-        (retained, invalidated)
-    }
-
-    /// Records the syntax that the update has already made for an edited source.
-    fn insert_edit(&mut self, edit: &SourceEdit) {
-        let syntax = self.insert(FactRecord::published(
-            Arc::new(CompilationFactKey::SourceUnitSyntax(edit.source)),
-            RecordedDependencies::of_input(CompilationInputKey::Source(edit.source)),
-        ));
-
-        for key in &edit.kept {
-            // The record owns its key.
-            let key = Arc::new(key.clone());
-
-            self.insert(FactRecord::published(key, RecordedDependencies::of_fact(syntax)));
-        }
+        invalidated
     }
 
     #[cfg(test)]
@@ -224,7 +285,7 @@ impl FactRecords {
             .dependencies
             .facts
             .iter()
-            .filter_map(|fact| self.record(*fact))
+            .filter_map(|fact| self.record(fact))
             .map(|record| record.key().clone())
             .chain(record.dependencies.frozen_facts().cloned())
             .collect::<Box<[_]>>();
@@ -268,7 +329,7 @@ impl FactRecords {
                     .unwrap_or_else(|| panic!("fact {:?}: completed dependency {fact:?} has no record", record.key))
             });
 
-            for fact in record.dependencies.facts.iter().copied().chain(frozen) {
+            for fact in record.dependencies.facts.iter().chain(frozen) {
                 dependents[fact.index()].push(number);
             }
         }
@@ -283,6 +344,7 @@ mod tests {
     use std::sync::Arc;
 
     use bray_source::SourceId;
+    use bray_syntax::ChangedRegions;
 
     use super::{FactNumber, FactRecord, FactRecords, SourceEdit};
     use crate::fact::task::RecordedDependencies;
@@ -305,7 +367,7 @@ mod tests {
             RecordedDependencies::of_input(source),
         );
 
-        let (mut updated, invalidated) = records.retained(&inputs, &CompilationInputs::default(), true, &[]);
+        let (mut updated, invalidated) = records.retained(&inputs, &CompilationInputs::default(), &[]);
 
         assert_eq!(invalidated, BTreeSet::from([CompilationFactKey::CheckDiagnostics]));
         assert_eq!(updated.number(&CompilationFactKey::CheckDiagnostics), None);
@@ -334,7 +396,7 @@ mod tests {
 
         let inputs = CompilationInputs::default();
 
-        let (_, invalidated) = records.retained(&inputs, &inputs, true, &[]);
+        let (_, invalidated) = records.retained(&inputs, &inputs, &[]);
 
         assert_eq!(
             invalidated,
@@ -408,12 +470,13 @@ mod tests {
             RecordedDependencies::of_fact(surface),
         );
 
-        let kept = keeps_surface
-            .then_some(CompilationFactKey::SurfaceSyntax(source))
-            .into_iter()
-            .collect();
+        let mut changed = ChangedRegions::default();
 
-        let (updated, invalidated) = records.retained(&before, &after, true, &[SourceEdit { source, kept }]);
+        if !keeps_surface {
+            changed.insert(0);
+        }
+
+        let (updated, invalidated) = records.retained(&before, &after, &[SourceEdit { source, changed }]);
 
         // The update replaces the syntax of the source, so its record is there again.
         assert!(updated.number(&CompilationFactKey::SourceUnitSyntax(source)).is_some());
@@ -455,7 +518,7 @@ mod tests {
             RecordedDependencies::of_input(CompilationInputKey::ProductKind),
         );
 
-        let (updated, invalidated) = records.retained(&before, &after, true, &[]);
+        let (updated, invalidated) = records.retained(&before, &after, &[]);
 
         assert_eq!(invalidated, BTreeSet::from([frozen, CompilationFactKey::CheckDiagnostics]));
         assert!(updated.number(&CompilationFactKey::SemanticDiagnostics).is_some());

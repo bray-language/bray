@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_declarations::{
-    DeclarationChunkResult, DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, SyntaxAnchor,
+    ChangedPieces, DeclarationChunkResult, DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, ObservedPart, PieceReader,
+    SyntaxAnchor, TablePiece, TablePieceKind,
     merge_selected_declaration_chunks, trusted_module_diagnostics, unaccepted_trusted_module_diagnostics,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticName};
@@ -9,7 +10,9 @@ use bray_source::SourceSnapshot;
 use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph};
 
 use super::Compilation;
-use crate::fact::{CompilationFactKey, FactQueryError};
+use crate::fact::{FactQueryError, PRODUCT_READER};
+
+const DIAGNOSTICS_PIECE: TablePiece = TablePiece::new(TablePieceKind::Diagnostics, 0);
 
 /// Enabled source declarations for one selected package product and target.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -19,7 +22,7 @@ pub struct ProductSourceGraph {
     contribution_gates: BTreeMap<SyntaxAnchor, ModuleContributionGate>,
     /// The module part that contributes each declaration.
     module_parts: BTreeMap<DeclarationId, ModulePartId>,
-    diagnostics: DiagnosticBag,
+    diagnostics: ObservedPart<DiagnosticBag>,
 }
 
 impl ProductSourceGraph {
@@ -40,7 +43,7 @@ impl ProductSourceGraph {
             declarations,
             contribution_gates,
             module_parts,
-            diagnostics,
+            diagnostics: ObservedPart::new(diagnostics, DIAGNOSTICS_PIECE),
         }
     }
 
@@ -55,12 +58,50 @@ impl ProductSourceGraph {
     }
 
     /// Returns diagnostics produced while selecting and merging contributions.
-    pub const fn diagnostics(&self) -> &DiagnosticBag {
-        &self.diagnostics
+    pub fn diagnostics(&self) -> &DiagnosticBag {
+        self.diagnostics.read()
     }
 
     pub(super) fn contribution_gate(&self, syntax: SyntaxAnchor) -> Option<&ModuleContributionGate> {
+        // A gate belongs to a module part.
+        self.declarations.module_parts();
+
         self.contribution_gates.get(&syntax)
+    }
+
+    fn observed(mut self, reader: PieceReader) -> Self {
+        self.declarations = self.declarations.observed(reader);
+        self.diagnostics.observe(reader);
+
+        self
+    }
+
+    /// Adds the pieces that differ from `previous`, the graph that this one continues, to `changes`.
+    pub(super) fn compare(&self, previous: &Self, changes: &mut ChangedPieces) {
+        self.declarations.compare(&previous.declarations, changes);
+
+        if self.diagnostics != previous.diagnostics {
+            changes.insert(DIAGNOSTICS_PIECE);
+        }
+
+        if self.contribution_gates != previous.contribution_gates {
+            changes.insert(TablePiece::new(TablePieceKind::ModuleParts, 0));
+        }
+
+        for part in self.declarations.module_parts() {
+            let gate = part.syntax_anchor();
+
+            if self.contribution_gates.get(&gate) != previous.contribution_gates.get(&gate) {
+                changes.insert(TablePiece::new(TablePieceKind::ModulePart, part.id().raw()));
+            }
+        }
+
+        // A declaration can move to another part of the same module.
+        for (declaration, part) in &self.module_parts {
+            if previous.module_parts.get(declaration) != Some(part) {
+                changes.insert(TablePiece::new(TablePieceKind::Declaration, declaration.raw()));
+            }
+        }
     }
 
     /// Returns the gate of the module part that contributes a source symbol.
@@ -70,23 +111,20 @@ impl ProductSourceGraph {
         symbol: AnySymbolId,
     ) -> Option<&ModuleContributionGate> {
         let declaration = symbols.symbol_key(symbol)?.source_declaration_id()?;
+        self.declarations.declaration(declaration)?;
+
         let part = self.declarations.module_part(*self.module_parts.get(&declaration)?)?;
 
-        self.contribution_gate(part.syntax_anchor())
+        self.contribution_gates.get(&part.syntax_anchor())
     }
 }
 
 impl Compilation {
-    /// Returns enabled source declarations for the selected product and target.
-    pub fn product_source_graph(&self) -> Result<&ProductSourceGraph, FactQueryError> {
-        self.evaluate_frozen_query(CompilationFactKey::ProductSourceGraph, &self.state.product_source_graph, || {
-            self.compute_product_source_graph()
-        })
-        .as_ref()
-        .map_err(Clone::clone)
-    }
-
-    fn compute_product_source_graph(&self) -> Result<ProductSourceGraph, FactQueryError> {
+    /// Selects the declarations of the product. They continue the numbers of `previous`.
+    pub(super) fn build_product_source_graph(
+        &self,
+        previous: Option<&ProductSourceGraph>,
+    ) -> Result<ProductSourceGraph, FactQueryError> {
         let chunks = self.declaration_chunks();
         let mut contribution_gates = BTreeMap::new();
         let mut gate_diagnostics = DiagnosticBag::new();
@@ -124,7 +162,7 @@ impl Compilation {
                         .iter()
                         .any(|directive| directive.syntax_kind() == bray_syntax::SyntaxKind::TestDirective)
             },
-            None,
+            previous.map(ProductSourceGraph::declarations),
         );
 
         let (declarations, declaration_diagnostics) = selected.into_parts();
@@ -143,7 +181,8 @@ impl Compilation {
             declarations,
             contribution_gates,
             diagnostics,
-        ))
+        )
+        .observed(self.table_reader(PRODUCT_READER)))
     }
 
     /// Reports each module whose headers and trusted code disagree about `trusted`, and each trusted module that this

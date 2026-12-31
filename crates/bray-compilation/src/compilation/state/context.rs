@@ -65,8 +65,6 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) source_unit_syntax: Vec<FactCell<ParsedSource>>,
     /// The syntax of each source unit with every body hidden.
     pub(in crate::compilation) surface_syntax: Vec<FactCell<SyntaxTree>>,
-    /// Whether each body of a source unit has been read. The bodies have the odd regions of their source.
-    pub(in crate::compilation) body_syntax: Vec<OnceLock<BTreeMap<u32, FactCell<()>>>>,
     pub(in crate::compilation) syntax_tree_result: FactCell<SyntaxTreeResult>,
     pub(in crate::compilation) declaration_chunks: Vec<FactCell<DeclarationChunkResult>>,
     pub(in crate::compilation) source_reference_indexes:

@@ -38,7 +38,7 @@ enum SubjectForm {
     Callable,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct ImplementationHeader {
     key: SymbolKey,
     implementation: ImplementationSymbolId,
@@ -137,7 +137,7 @@ impl ImplementationHeader {
 }
 
 /// The headers of the participating implementations of one trait.
-#[derive(Debug, Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct ImplementationHeaderIndex {
     headers: Vec<ImplementationHeader>,
     /// The positions of the headers for each form of a subject.

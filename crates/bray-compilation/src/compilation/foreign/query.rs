@@ -27,7 +27,7 @@ use crate::compilation::directive::first_directive;
 use crate::compilation::{ForeignDataKind, ForeignQueryContext, ForeignQueryFailure};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
-#[derive(Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct ForeignBoundaryValidation {
     diagnostics: DiagnosticBag,
     pub(super) functions: BTreeMap<FunctionSymbolId, Arc<DiagnosticResult<Option<ForeignCallableContract>>>>,

@@ -196,7 +196,7 @@ impl Compilation {
             default_provider,
         };
 
-        let callee = self.state.codegen_selections.callee(call, || {
+        let callee = self.codegen_selections()?.callee(call, || {
             self.concrete_codegen_selected_callee(owner, demand, default_provider, cancellation)
         })?;
 

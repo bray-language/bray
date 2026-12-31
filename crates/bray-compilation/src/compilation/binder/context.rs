@@ -25,7 +25,7 @@ use bray_syntax::{PathSyntax, SyntaxKind, SyntaxTree};
 
 use super::super::Compilation;
 use super::CompilationSymbolSemantics;
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 #[derive(Clone, Copy)]
 pub(in crate::compilation) struct CompilationBindingContext<'compilation> {
@@ -77,6 +77,13 @@ impl<'compilation> CompilationBindingContext<'compilation> {
         &self,
         recognize: impl FnOnce(&SymbolGraph) -> BTreeMap<AnySymbolId, ImplementationHookResolution>,
     ) -> &'compilation BTreeMap<AnySymbolId, ImplementationHookResolution> {
+        // Most requests find the hooks there already, so they have not read the symbols that these come from.
+        self.compilation.depend_on_table(if self.is_discovery {
+            &CompilationFactKey::DiscoverySymbolGraph
+        } else {
+            &CompilationFactKey::SymbolGraph
+        });
+
         self.symbol_semantics
             .source_implementation_hooks
             .get_or_init(|| recognize(self.symbols))

@@ -11,6 +11,7 @@ mod generic_use;
 mod key;
 mod priority;
 mod records;
+mod read;
 mod runtime;
 mod scheduler;
 mod stack;
@@ -49,15 +50,16 @@ pub(crate) use key::{
     SymbolQueryKey,
 };
 pub(crate) use priority::QueryPriorityDemand;
-pub(crate) use records::{FactNumber, SourceEdit};
+pub(crate) use read::{DISCOVERY_READER, PRODUCT_READER, Read};
+pub(crate) use records::{ChangedTables, FactNumber, SourceEdit};
 #[cfg(test)]
 pub(crate) use runtime::FactEvaluationTestObserver;
-pub(crate) use runtime::FactRuntime;
+pub(crate) use runtime::{FactRuntime, Survivors};
 pub(crate) use runtime::{
     CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
     SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation,
 };
 pub(crate) use stack::continue_on_new_stack;
-pub(crate) use symbol::SymbolQueryCache;
+pub(crate) use symbol::{SymbolFact, SymbolQueryCache};
 pub(crate) use task::FactTaskIdentity;
 pub(crate) use unit::{BoundUnitIdentityMap, UnitQueryCache};

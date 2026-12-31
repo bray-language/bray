@@ -24,7 +24,7 @@ use crate::fact::{CompilationFactKey, FactCell, FactQueryError};
 ///
 /// The index says nothing about what a name denotes, because finding that out can take the value of a constant that this
 /// index locates.
-#[derive(Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct DeclaredUnitIndex {
     /// The units in source order. Every item of a `with(...)` clause has one, also an item that is no predicate.
     items: Box<[BoundUnitKey]>,
@@ -67,7 +67,7 @@ impl DeclaredUnitIndex {
 }
 
 /// The parts of one source that an edit inside a body can change.
-#[derive(Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct SourceBodies {
     /// The units of the clauses in the bodies. A lambda there can have clauses of its own.
     units: Box<[BoundUnitKey]>,

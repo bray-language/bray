@@ -669,7 +669,6 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::SemanticDiagnostics => "semantic diagnostics",
         ProfileQueryKind::SourceUnitSyntax => "source unit syntax",
         ProfileQueryKind::SurfaceSyntax => "surface syntax",
-        ProfileQueryKind::BodySyntax => "body syntax",
         ProfileQueryKind::SourceBodies => "source bodies",
         ProfileQueryKind::SourceReferenceIndex => "source reference index",
         ProfileQueryKind::SymbolGraph => "symbol graph",

@@ -31,6 +31,18 @@ where
     }
 
     #[cfg(test)]
+    pub(crate) fn compare(
+        &self,
+        other: &Self,
+        semantic_key: impl Fn(&BoundUnitKey) -> CompilationFactKey,
+        different: &mut Vec<String>,
+    ) where
+        T: std::fmt::Debug + PartialEq,
+    {
+        self.cells.compare(&other.cells, semantic_key, different);
+    }
+
+    #[cfg(test)]
     pub(crate) fn get_or_compute(
         &self,
         runtime: &FactRuntime,

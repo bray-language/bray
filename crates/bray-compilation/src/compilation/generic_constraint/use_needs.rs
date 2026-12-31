@@ -26,7 +26,7 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Generic
 /// Why a generic declaration can't work with the generic arguments that a use gives it.
 ///
 /// `written_at` is the code of the generic declaration that needs something else, unless another package has it.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum FailedUse {
     /// It depends on something that has an error of its own.
     Reported,
@@ -43,6 +43,7 @@ pub(super) enum FailedUse {
 }
 
 /// What one use needs, in the order in which a search follows it.
+#[derive(Debug, PartialEq)]
 pub(in crate::compilation) struct UseNeeds {
     uses: Box<[NeededUse]>,
     /// What fails in the declaration itself, after everything in `uses`.
@@ -60,7 +61,7 @@ impl UseNeeds {
 }
 
 /// Another use that a use needs.
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct NeededUse {
     pub(super) used: GenericUse,
     /// Whether this is a type as the declaration writes it, which has its own error there when it fails.

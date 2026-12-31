@@ -19,7 +19,7 @@ use super::type_cycles::TELLING_VERSIONS;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// One part of a value of a struct or union.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::compilation) struct TypePart {
     /// The field that holds the part, when the part is a field.
     pub(in crate::compilation) field: Option<AnySymbolId>,
@@ -30,7 +30,7 @@ pub(in crate::compilation) struct TypePart {
 }
 
 /// What the declaration of a struct or union shows of its fields.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::compilation) enum TypeFields {
     /// The fields, with their types in one application.
     Shown(Arc<[TypePart]>),
