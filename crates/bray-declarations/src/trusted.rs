@@ -401,7 +401,7 @@ mod tests {
 
         let declarations = merge_selected_declaration_chunks(&chunks, is_enabled, |declaration| {
             declaration.kind() != DeclarationKind::Function || declaration.surface().directives().is_empty()
-        });
+        }, None);
 
         let trusted_modules =
             trusted_module_diagnostics(chunks.iter().map(|result| (result.chunk(), [].as_slice())), is_enabled);

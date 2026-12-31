@@ -4,6 +4,7 @@ use std::sync::Arc;
 use bray_declarations::{DeclarationId, ModulePartId, SyntaxAnchor};
 use bray_syntax::SyntaxTree;
 
+use crate::allocator::SourceSymbolIds;
 use crate::collection::RecordPositions;
 use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::{
@@ -78,7 +79,6 @@ macro_rules! define_symbol_graph {
         #[derive(Clone, Debug, Eq, PartialEq)]
         pub struct SymbolGraph {
             pub(super) roots: SymbolGraphRoots,
-            pub(super) next_symbol_index: usize,
             pub(super) compiler_known: Arc<CompilerKnownSymbolProvider>,
             pub(super) positions: RecordPositions,
             pub(super) packages: Box<[PackageSymbol]>,
@@ -87,8 +87,6 @@ macro_rules! define_symbol_graph {
                 BTreeMap<ModuleOwnerId, BTreeMap<ModulePathKey, ModuleSymbolId>>,
             pub(super) module_part_index: BTreeMap<ModulePartId, ModuleSymbolId>,
             pub(super) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
-            /// The symbol of each declaration, at the position of the declaration ID.
-            pub(super) declaration_index: Vec<Option<AnySymbolId>>,
             pub(super) completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
             pub(super) callable_parameter_default_providers: Box<[CallableParameterDefaultProviderSymbol]>,
             pub(super) struct_field_default_providers: Box<[StructFieldDefaultProviderSymbol]>,
@@ -116,35 +114,38 @@ macro_rules! define_symbol_graph {
                     declarations,
                     |_| syntax,
                     compiler_known,
+                    None,
                 )
             }
 
             /// Constructs one source symbol graph from a canonical compiler-known provider.
             ///
             /// `syntax` returns the tree that resolves the declarations of a source. It must describe the same source
-            /// snapshot as `declarations`.
+            /// snapshot as `declarations`. A symbol that `previous` has too keeps its ID, when `declarations` continues
+            /// the declarations of `previous`.
             pub fn build_source_with_provider<'syntax>(
                 package_identity: PackageIdentity,
                 declarations: &bray_declarations::DeclarationTable,
                 syntax: impl Fn(bray_source::SourceId) -> &'syntax SyntaxTree,
                 compiler_known: Arc<CompilerKnownSymbolProvider>,
+                previous: Option<&Self>,
             ) -> Result<Self, SymbolGraphBuildError> {
                 crate::build::build_source_symbol_graph(
                     package_identity,
                     declarations,
                     syntax,
                     compiler_known,
+                    previous,
                 )
+            }
+
+            pub(crate) const fn source_ids(&self) -> &SourceSymbolIds {
+                self.positions.source_ids()
             }
 
             /// Returns the forest roots.
             pub const fn roots(&self) -> &SymbolGraphRoots {
                 &self.roots
-            }
-
-            /// Returns the first compact symbol index not occupied by this graph.
-            pub const fn next_symbol_index(&self) -> usize {
-                self.next_symbol_index
             }
 
             /// Returns the single compiler-known environment record.
@@ -266,7 +267,7 @@ macro_rules! define_symbol_graph {
 
             /// Returns the semantic identity introduced by a declaration when it creates one.
             pub fn symbol_for_declaration(&self, declaration: DeclarationId) -> Option<AnySymbolId> {
-                self.declaration_index.get(declaration.to_index()?).copied().flatten()
+                self.positions.symbol_for_declaration(declaration)
             }
 
             /// Returns the source syntax anchor that introduced one exact symbol.

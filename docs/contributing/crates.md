@@ -10,7 +10,7 @@ Compiler libraries and installed Bray tools.
 
 - `bray-base`
     - Small foundational types and helpers shared across otherwise unrelated compiler crates,
-      including persistent ordered collections and private same-filesystem staging for atomic file publication.
+      including persistent ordered collections, numbers that a list keeps across its versions, and private same-filesystem staging for atomic file publication.
 
 - `bray-source`
     - Source identities, snapshots, text ranges, spans, and source-location utilities.

@@ -8,7 +8,7 @@ use bray_source::SourceId;
 use bray_syntax::SyntaxKind;
 use bray_syntax::SyntaxTree;
 
-use crate::allocator::SymbolIdAllocator;
+use crate::allocator::{SourceSymbolIds, SymbolRole};
 use crate::graph::{DefaultProviderRecord, SymbolGraphBuilder, SymbolGraphRoots};
 use crate::record::{
     CallableParameterDefaultProviderSymbol, DeclarationSymbolIdentity, ModuleSymbol, ModuleSymbolInput, PackageSymbol,
@@ -29,21 +29,23 @@ pub(crate) fn build_source_symbol_graph<'syntax>(
     declarations: &DeclarationTable,
     syntax: impl Fn(SourceId) -> &'syntax SyntaxTree,
     compiler_known: Arc<CompilerKnownSymbolProvider>,
+    previous: Option<&SymbolGraph>,
 ) -> Result<SymbolGraph, SymbolGraphBuildError> {
-    let mut allocator = SymbolIdAllocator::starting_at(compiler_known.next_symbol_index());
+    let ids = SourceSymbolIds::new(compiler_known.symbol_end(), declarations)?;
 
-    let roots = build_roots_and_modules(package_identity, declarations, &compiler_known, &mut allocator)?;
+    let roots = build_roots_and_modules(package_identity, declarations, &compiler_known, &ids)?;
 
     let container_declarations = containing_declarations(declarations);
 
-    let mut graph = SymbolGraphBuilder::new(roots.roots, compiler_known, vec![roots.package], roots.modules);
+    // The builder and the IDs share the numbers of the declarations.
+    let mut graph = SymbolGraphBuilder::new(roots.roots, compiler_known, ids.clone(), vec![roots.package], roots.modules);
 
     let source_identities = push_source_symbols(
         &mut graph,
         declarations,
         &roots.module_owners,
         &container_declarations,
-        &mut allocator,
+        &ids,
     )?;
 
     crate::inference::push_inferred_implementation_parameters(
@@ -52,10 +54,11 @@ pub(crate) fn build_source_symbol_graph<'syntax>(
         &syntax,
         &roots.module_owners,
         &source_identities,
-        &mut allocator,
+        ids,
+        previous.map(SymbolGraph::source_ids),
     )?;
 
-    match graph.finish(allocator.next_index()) {
+    match graph.finish() {
         Ok(graph) => Ok(graph),
         Err((declaration_id, symbol_kind)) => {
             let declaration_kind = declarations
@@ -82,10 +85,10 @@ fn build_roots_and_modules(
     package_identity: PackageIdentity,
     declarations: &DeclarationTable,
     compiler_known: &CompilerKnownSymbolProvider,
-    allocator: &mut SymbolIdAllocator,
+    ids: &SourceSymbolIds,
 ) -> Result<RootSkeleton, SymbolGraphBuildError> {
     let compiler_known_id = compiler_known.environment().id();
-    let package_id = PackageSymbolId::from_symbol_id(allocator.next()?);
+    let package_id = PackageSymbolId::from_symbol_id(ids.package());
 
     // Package identities and root keys share immutable text storage across graph records.
     let package_root_key = SymbolRootKey::Package(package_identity.clone());
@@ -99,7 +102,7 @@ fn build_roots_and_modules(
     let mut module_owners = BTreeMap::new();
 
     for container in declarations.module_containers() {
-        let id = ModuleSymbolId::from_symbol_id(allocator.next()?);
+        let id = ModuleSymbolId::from_symbol_id(ids.module(container.id()));
         let path = module_path_key(declarations, container.id())?;
 
         // Structured keys share immutable owner and path storage with their records and indexes.
@@ -149,7 +152,7 @@ fn push_source_symbols(
     declarations: &DeclarationTable,
     module_owners: &BTreeMap<ContainerId, OwnerIdentity>,
     container_declarations: &BTreeMap<ContainerId, DeclarationId>,
-    allocator: &mut SymbolIdAllocator,
+    ids: &SourceSymbolIds,
 ) -> Result<BTreeMap<DeclarationId, OwnerIdentity>, SymbolGraphBuildError> {
     let mut source_identities = BTreeMap::new();
 
@@ -172,7 +175,7 @@ fn push_source_symbols(
 
         let symbol_kind = declaration_symbol_kind(surface_kind, owner.id.kind());
 
-        let raw_id = allocator.next()?;
+        let raw_id = ids.of_declaration(declaration.id(), SymbolRole::Declared);
 
         let id = match declaration_symbol_id(raw_id, symbol_kind) {
             Some(id) => id,
@@ -199,8 +202,6 @@ fn push_source_symbols(
 
         // Child identities need the same structured key after the record takes ownership.
         source_identities.insert(declaration.id(), OwnerIdentity { id, key: key.clone() });
-
-        graph.map_declaration(declaration.id(), id);
 
         // Synthesized children retain the same Arc-backed subject key after identity publication.
         let synthesized_subject_key = key.clone();
@@ -240,7 +241,7 @@ fn push_source_symbols(
         }
 
         if let Some(owner) = receiver_owner(id, declaration.surface().has_static_modifier()) {
-            let receiver_id = ReceiverParameterSymbolId::from_symbol_id(allocator.next()?);
+            let receiver_id = ReceiverParameterSymbolId::from_symbol_id(ids.of_declaration(declaration.id(), SymbolRole::Receiver));
 
             let receiver_key =
                 SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(synthesized_subject_key.clone()));
@@ -251,7 +252,9 @@ fn push_source_symbols(
         if let Some(default) = declaration.surface().runtime_default() {
             graph.add_runtime_default(id, default);
 
-            if let Some(provider) = default_provider_record(id, synthesized_subject_key, allocator)? {
+            let provider_id = ids.of_declaration(declaration.id(), SymbolRole::DefaultProvider);
+
+            if let Some(provider) = default_provider_record(id, synthesized_subject_key, provider_id) {
                 graph.push_default_provider(provider);
             }
         }
@@ -297,10 +300,8 @@ pub(crate) fn receiver_owner(symbol: AnySymbolId, is_static: bool) -> Option<Cal
 fn default_provider_record(
     subject: AnySymbolId,
     subject_key: SymbolKey,
-    allocator: &mut SymbolIdAllocator,
-) -> Result<Option<DefaultProviderRecord>, SymbolGraphBuildError> {
-    let raw_id = allocator.next()?;
-
+    raw_id: SymbolId,
+) -> Option<DefaultProviderRecord> {
     let provider = match subject {
         AnySymbolId::CallableParameter(subject) => {
             let id = CallableParameterDefaultProviderSymbolId::from_symbol_id(raw_id);
@@ -333,10 +334,10 @@ fn default_provider_record(
                 subject,
             ))
         }
-        _ => return Ok(None),
+        _ => return None,
     };
 
-    Ok(Some(provider))
+    Some(provider)
 }
 
 #[derive(Clone)]
@@ -550,20 +551,14 @@ mod tests {
         assert_eq!(graph.roots().compiler_known().symbol_id().raw(), 0);
         assert_eq!(graph.roots().packages().len(), 1);
 
-        let source_symbol_start = graph.compiler_known_provider().next_symbol_index();
-
-        let Some(source_symbol_start) = u32::try_from(source_symbol_start).ok() else {
-            panic!("compiler-known symbol count should fit compact symbol IDs");
-        };
-
-        assert_eq!(graph.roots().packages()[0].symbol_id().raw(), source_symbol_start);
+        assert_eq!(graph.roots().packages()[0].symbol_id(), graph.compiler_known_provider().symbol_end());
 
         assert_eq!(graph.modules().len(), graph.compiler_known_provider().modules().len() + 1);
 
         let package = &graph.packages()[0];
         let module = source_module(&graph);
 
-        assert_eq!(module.id().symbol_id().raw(), source_symbol_start + 1);
+        assert!(module.id().symbol_id() > package.id().symbol_id());
         assert_eq!(package.modules(), [module.id()]);
         assert_eq!(module.owner(), ModuleOwnerId::from(package.id()));
         assert_eq!(module.origin(), SymbolOrigin::Source);
@@ -1001,8 +996,8 @@ mod tests {
         let first = declaration_chunk(&sources, 0);
         let second = declaration_chunk(&sources, 1);
 
-        let forward = merge_declaration_chunks([&first, &second]);
-        let reverse = merge_declaration_chunks([&second, &first]);
+        let forward = merge_declaration_chunks([&first, &second], None);
+        let reverse = merge_declaration_chunks([&second, &first], None);
 
         let forward_graph = build_graph(forward.table());
         let reverse_graph = build_graph(reverse.table());

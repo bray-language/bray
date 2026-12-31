@@ -340,11 +340,7 @@ mod tests {
     fn completion_rejects_symbols_outside_the_graph() {
         let graph = graph(&["module app; func main() {}"]);
 
-        let Some(unknown) = SymbolId::try_from_index(graph.next_symbol_index()) else {
-            panic!("test symbol graph must leave one representable symbol ID unused");
-        };
-
-        let unknown = AnySymbolId::Function(crate::FunctionSymbolId::from_symbol_id(unknown));
+        let unknown = AnySymbolId::Function(crate::FunctionSymbolId::from_symbol_id(SymbolId::new(u32::MAX)));
 
         assert_eq!(
             graph.completion_plan(unknown, SymbolCompletionLevel::DeclarationSurface, &NeverCancelSymbolCompletion,),

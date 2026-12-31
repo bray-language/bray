@@ -124,6 +124,7 @@ impl Compilation {
                         .iter()
                         .any(|directive| directive.syntax_kind() == bray_syntax::SyntaxKind::TestDirective)
             },
+            None,
         );
 
         let (declarations, declaration_diagnostics) = selected.into_parts();

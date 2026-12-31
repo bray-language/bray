@@ -1,16 +1,19 @@
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
-use bray_source::SourceId;
+use bray_base::SpacedNumbers;
+use bray_source::{SourceId, StablePosition};
 
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::ModulePath;
 use crate::record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord};
+use crate::surface::SyntaxAnchor;
 
 /// Immutable declaration discovery table for one compilation input set.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclarationTable {
-    root_container: ContainerId,
+    /// The raw IDs of the declarations.
+    numbers: SpacedNumbers,
     declarations: Box<[DeclarationRecord]>,
     containers: Box<[ContainerRecord]>,
     module_parts: Box<[ModulePartRecord]>,
@@ -20,7 +23,6 @@ pub struct DeclarationTable {
 
 impl Hash for DeclarationTable {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.root_container.hash(state);
         self.declarations.hash(state);
         self.containers.hash(state);
         self.module_parts.hash(state);
@@ -30,7 +32,7 @@ impl Hash for DeclarationTable {
 
 impl DeclarationTable {
     pub(crate) fn new(
-        root_container: ContainerId,
+        numbers: SpacedNumbers,
         declarations: Box<[DeclarationRecord]>,
         containers: Box<[ContainerRecord]>,
         module_parts: Box<[ModulePartRecord]>,
@@ -43,16 +45,16 @@ impl DeclarationTable {
                     .iter()
                     .copied()
                     .filter(|id| {
-                        id.to_index()
-                            .and_then(|index| declarations.get(index))
-                            .is_none_or(|declaration| declaration.kind() == DeclarationKind::Using)
+                        numbers
+                            .position(id.raw())
+                            .is_none_or(|position| declarations[position].kind() == DeclarationKind::Using)
                     })
                     .collect()
             })
             .collect();
 
         Self {
-            root_container,
+            numbers,
             declarations,
             containers,
             module_parts,
@@ -61,9 +63,43 @@ impl DeclarationTable {
         }
     }
 
+    /// Numbers declarations in source order. A declaration that `previous` has too keeps its number.
+    ///
+    /// A place names one declaration in every version of a source, so it finds the declaration again.
+    pub(crate) fn numbers(
+        declarations: impl ExactSizeIterator<Item = (DeclarationKind, SyntaxAnchor)>,
+        previous: Option<&Self>,
+    ) -> SpacedNumbers {
+        let count = declarations.len();
+
+        // A table that has more declarations than that is still complete. Its symbol graph reports the error.
+        let bits = if count < 1 << DeclarationId::BITS { DeclarationId::BITS } else { u32::BITS - 1 };
+
+        let key = |kind: DeclarationKind, syntax: SyntaxAnchor| (kind, syntax.source_id(), syntax.full_range().start());
+
+        let Some(previous) = previous else {
+            return SpacedNumbers::new(count, bits);
+        };
+
+        SpacedNumbers::continued::<(DeclarationKind, SourceId, StablePosition)>(
+            previous
+                .declarations
+                .iter()
+                .map(|declaration| key(declaration.kind(), declaration.syntax_anchor()))
+                .zip(previous.numbers.iter()),
+            declarations.map(|(kind, syntax)| key(kind, syntax)),
+            bits,
+        )
+    }
+
+    /// Returns the raw values of the declaration IDs.
+    pub const fn declaration_numbers(&self) -> &SpacedNumbers {
+        &self.numbers
+    }
+
     /// Returns the root declaration container.
     pub const fn root_container(&self) -> ContainerId {
-        self.root_container
+        ContainerId::ROOT
     }
 
     /// Returns all declaration records in stable ID order.
@@ -96,24 +132,31 @@ impl DeclarationTable {
 
     /// Returns a declaration record by ID.
     pub fn declaration(&self, id: DeclarationId) -> Option<&DeclarationRecord> {
-        self.declarations.get(id.to_index()?)
+        self.declarations.get(self.numbers.position(id.raw())?)
     }
 
     /// Returns a container record by ID.
     pub fn container(&self, id: ContainerId) -> Option<&ContainerRecord> {
-        self.containers.get(id.to_index()?)
+        // The declarations that introduce the containers have the same order.
+        let position = self.containers.binary_search_by_key(&id, ContainerRecord::id).ok()?;
+
+        self.containers.get(position)
     }
 
     /// Returns a module-part record by ID.
     pub fn module_part(&self, id: ModulePartId) -> Option<&ModulePartRecord> {
-        self.module_parts.get(id.to_index()?)
+        self.module_parts.get(self.module_part_position(id)?)
     }
 
     /// Returns using declarations in source order for one module part.
     ///
     /// Unresolved declaration references remain visible for caller validation.
     pub fn using_declarations(&self, part: ModulePartId) -> Option<&[DeclarationId]> {
-        self.using_index.get(part.to_index()?).map(AsRef::as_ref)
+        self.using_index.get(self.module_part_position(part)?).map(AsRef::as_ref)
+    }
+
+    fn module_part_position(&self, id: ModulePartId) -> Option<usize> {
+        self.module_parts.binary_search_by_key(&id, ModulePartRecord::id).ok()
     }
 
     /// Returns module containers in stable container ID order.
@@ -161,7 +204,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        crate::merge_declaration_chunks(chunks.iter()).into_parts().0
+        crate::merge_declaration_chunks(chunks.iter(), None).into_parts().0
     }
 
     #[test]
@@ -237,7 +280,7 @@ mod tests {
 
         assert_eq!(table.using_declarations(ModulePartId::new(u32::MAX)), None);
 
-        assert_eq!(table.using_declarations(ModulePartId::new(2)), Some([].as_slice()));
+        assert_eq!(table.using_declarations(table.module_parts()[2].id()), Some([].as_slice()));
     }
 
     #[test]
@@ -276,6 +319,7 @@ mod tests {
             chunks.iter(),
             |part| part.path().dotted() == "app.enabled",
             |_| true,
+            None,
         );
 
         let table = result.table();
@@ -283,7 +327,7 @@ mod tests {
         assert_eq!(table.module_parts().len(), 1);
 
         let imports = table
-            .using_declarations(ModulePartId::new(0))
+            .using_declarations(table.module_parts()[0].id())
             .expect("fixture `using_declarations` call must succeed");
 
         assert_eq!(imports.len(), 1);
@@ -333,14 +377,14 @@ mod tests {
         });
 
         let table = DeclarationTable::new(
-            table.root_container,
+            table.numbers,
             table.declarations,
             table.containers,
             vec![malformed].into_boxed_slice(),
             table.module_index,
         );
 
-        assert_eq!(table.using_declarations(ModulePartId::new(0)), Some(candidates.as_slice()));
+        assert_eq!(table.using_declarations(table.module_parts()[0].id()), Some(candidates.as_slice()));
     }
 
     #[test]
@@ -357,7 +401,6 @@ mod tests {
 
         let mut original = DefaultHasher::new();
 
-        table.root_container.hash(&mut original);
         table.declarations.hash(&mut original);
         table.containers.hash(&mut original);
         table.module_parts.hash(&mut original);

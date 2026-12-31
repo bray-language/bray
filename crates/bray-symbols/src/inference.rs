@@ -9,7 +9,7 @@ use bray_syntax::{
     UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
 };
 
-use crate::allocator::SymbolIdAllocator;
+use crate::allocator::SourceSymbolIds;
 use crate::build::OwnerIdentity;
 use crate::graph::SymbolGraphBuilder;
 use crate::record::DeclarationSymbolIdentity;
@@ -36,8 +36,11 @@ pub(crate) fn push_inferred_implementation_parameters<'syntax>(
     syntax: &impl Fn(SourceId) -> &'syntax SyntaxTree,
     module_owners: &BTreeMap<ContainerId, OwnerIdentity>,
     source_identities: &BTreeMap<DeclarationId, OwnerIdentity>,
-    allocator: &mut SymbolIdAllocator,
+    mut ids: SourceSymbolIds,
+    previous: Option<&SourceSymbolIds>,
 ) -> Result<(), SymbolGraphBuildError> {
+    let mut inferred = Vec::new();
+
     for declaration in declarations.declarations() {
         if !is_implementation(declaration.kind()) {
             continue;
@@ -58,12 +61,28 @@ pub(crate) fn push_inferred_implementation_parameters<'syntax>(
         let lookup = HeaderLookup::new(graph, module.id);
         let parameters = infer_parameters(declaration, syntax(declaration.syntax_anchor().source_id()), &lookup);
 
+        inferred.push((declaration, owner, parameters));
+    }
+
+    let owners = inferred
+        .iter()
+        .flat_map(|(_, owner, parameters)| std::iter::repeat_n(owner.id.symbol_id(), parameters.len()))
+        .collect();
+
+    ids.add_inferred(owners, previous)?;
+
+    // The builder needs the places of the new symbols, and the IDs share their numbers with it.
+    graph.add_inferred_ids(ids.clone());
+
+    let mut positions = 0..;
+
+    for (declaration, owner, parameters) in inferred {
         for (ordinal, parameter) in parameters.into_iter().enumerate() {
             let ordinal = SymbolOrdinal::new(
                 u32::try_from(ordinal).map_err(|_| SymbolGraphBuildError::SymbolCapacityExceeded { index: ordinal })?,
             );
 
-            let raw_id = allocator.next()?;
+            let raw_id = ids.inferred(positions.next().expect("a range without an end has another position"));
 
             // Synthesized keys share the implementation's immutable key storage.
             let (id, synthesized_key) = match parameter.kind {

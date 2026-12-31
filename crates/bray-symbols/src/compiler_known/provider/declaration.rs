@@ -4,8 +4,7 @@ use bray_compiler_known::{
     CompilerKnownDeclarationOwner,
 };
 
-use super::implementation::next_symbol_id;
-use crate::allocator::SymbolIdAllocator;
+use crate::allocator::CompilerKnownSymbolIds;
 use crate::build::declaration_symbol_id;
 use crate::surface_kind::declaration_symbol_kind;
 use crate::{AnySymbolId, SymbolKey, SymbolKind, SymbolOrigin};
@@ -21,14 +20,14 @@ pub(in crate::compiler_known) struct CatalogSymbols {
 }
 
 impl CatalogSymbols {
-    pub(super) fn allocate(catalog: &'static CompilerKnownCatalog, allocator: &mut SymbolIdAllocator) -> Self {
+    pub(super) fn allocate(catalog: &'static CompilerKnownCatalog, ids: &mut CompilerKnownSymbolIds) -> Self {
         let symbols = catalog
             .compiler_known_declarations()
             .iter()
             .map(|descriptor| {
                 let kind = symbol_kind(catalog, descriptor);
 
-                declaration_symbol_id(next_symbol_id(allocator), kind)
+                declaration_symbol_id(ids.next(), kind)
                     .unwrap_or_else(|| panic!("a catalog declaration has a symbol of its own: {descriptor:?}"))
             })
             .collect();

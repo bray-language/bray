@@ -36,7 +36,7 @@ impl StablePosition {
     }
 }
 
-const fn is_body(region: u32) -> bool {
+pub(crate) const fn is_body(region: u32) -> bool {
     region % 2 == 1
 }
 

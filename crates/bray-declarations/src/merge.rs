@@ -14,26 +14,31 @@ use crate::result::{DeclarationChunkResult, DeclarationTableResult};
 use crate::table::DeclarationTable;
 
 /// Merges borrowed source-unit declaration results into one deterministic table result.
+///
+/// A declaration that `previous` has too keeps its ID.
 pub fn merge_declaration_chunks<'chunk>(
     chunks: impl IntoIterator<Item = &'chunk DeclarationChunkResult>,
+    previous: Option<&DeclarationTable>,
 ) -> DeclarationTableResult {
-    merge_declaration_chunks_with_selection(chunks, |_| true, |_| true, DirectiveDiagnostics::Indeterminate)
+    merge_declaration_chunks_with_selection(chunks, |_| true, |_| true, DirectiveDiagnostics::Indeterminate, previous)
 }
 
 /// Merges selected module contributions into one deterministic table result.
 ///
 /// Diagnostics produced while discovering source units are retained even when
-/// none of their module contributions are selected.
+/// none of their module contributions are selected. A declaration that `previous` has too keeps its ID.
 pub fn merge_selected_declaration_chunks<'chunk>(
     chunks: impl IntoIterator<Item = &'chunk DeclarationChunkResult>,
     include_module_part: impl FnMut(&DiscoveredModulePart) -> bool,
     include_declaration: impl FnMut(&DiscoveredDeclaration) -> bool,
+    previous: Option<&DeclarationTable>,
 ) -> DeclarationTableResult {
     merge_declaration_chunks_with_selection(
         chunks,
         include_module_part,
         include_declaration,
         DirectiveDiagnostics::Selected,
+        previous,
     )
 }
 
@@ -42,6 +47,7 @@ fn merge_declaration_chunks_with_selection<'chunk>(
     mut include_module_part: impl FnMut(&DiscoveredModulePart) -> bool,
     mut include_declaration: impl FnMut(&DiscoveredDeclaration) -> bool,
     directives: DirectiveDiagnostics,
+    previous: Option<&DeclarationTable>,
 ) -> DeclarationTableResult {
     let mut builder = TableBuilder::new();
     let ordered_chunks = source_order_chunks(chunks);
@@ -54,7 +60,7 @@ fn merge_declaration_chunks_with_selection<'chunk>(
 
     let chunk_diagnostics = DiagnosticBag::merged_all(ordered_chunks.iter().map(|result| result.diagnostics()));
 
-    let table = builder.finish();
+    let table = builder.finish(previous);
 
     let table_diagnostics = declaration_diagnostics(&table, directives);
     let diagnostics = chunk_diagnostics.merged(&table_diagnostics);
@@ -72,16 +78,17 @@ fn source_order_chunks<'chunk>(
     indexed_chunks.into_iter().map(|(_, chunk)| chunk).collect()
 }
 
+/// Collects the records of a table. Until [`Self::finish`] the IDs in them are positions in the lists.
 struct TableBuilder {
-    declarations: Vec<DeclarationRecord>,
+    declarations: Vec<DeclarationRecordInput>,
     containers: Vec<ContainerBuilder>,
-    module_parts: Vec<ModulePartRecord>,
+    module_parts: Vec<ModulePartRecordInput>,
     module_index: BTreeMap<ModulePath, ContainerId>,
 }
 
 impl TableBuilder {
     fn new() -> Self {
-        let root_container = ContainerBuilder::new(ContainerId::from_index(0), ContainerKind::Root, None, None);
+        let root_container = ContainerBuilder::new(None, ContainerKind::Root, None, None);
 
         Self {
             declarations: Vec::new(),
@@ -133,14 +140,14 @@ impl TableBuilder {
 
         let module_part_id = self.next_module_part_id();
 
-        self.module_parts.push(ModulePartRecord::new(ModulePartRecordInput {
+        self.module_parts.push(ModulePartRecordInput {
             id: module_part_id,
             module_container,
             declaration: module_declaration,
             syntax: part.syntax,
             surface: module_part_surface,
             declarations: part_declarations.into_boxed_slice(),
-        }));
+        });
 
         self.container_mut(module_container).module_parts.push(module_part_id);
     }
@@ -183,7 +190,7 @@ impl TableBuilder {
     fn push_declaration_record(&mut self, input: DeclarationRecordInput) -> DeclarationId {
         let id = input.id;
 
-        self.declarations.push(DeclarationRecord::new(input));
+        self.declarations.push(input);
 
         id
     }
@@ -201,7 +208,7 @@ impl TableBuilder {
         self.module_index.insert(path.clone(), container_id);
 
         self.containers.push(ContainerBuilder::new(
-            container_id,
+            Some(self.next_declaration_id()),
             ContainerKind::Module,
             Some(self.root_container_id()),
             Some(container_path),
@@ -215,8 +222,12 @@ impl TableBuilder {
 
         let container_id = self.next_container_id();
 
-        self.containers
-            .push(ContainerBuilder::new(container_id, container_kind, Some(parent), None));
+        self.containers.push(ContainerBuilder::new(
+            Some(self.next_declaration_id()),
+            container_kind,
+            Some(parent),
+            None,
+        ));
 
         Some(container_id)
     }
@@ -248,23 +259,93 @@ impl TableBuilder {
         }
     }
 
-    fn finish(self) -> DeclarationTable {
-        DeclarationTable::new(
-            self.root_container_id(),
-            self.declarations.into_boxed_slice(),
-            self.containers
-                .into_iter()
-                .map(ContainerBuilder::finish)
-                .collect::<Vec<_>>()
-                .into_boxed_slice(),
-            self.module_parts.into_boxed_slice(),
-            self.module_index,
-        )
+    /// Gives the records the numbers of their declarations. A declaration that `previous` has too keeps its number.
+    fn finish(self, previous: Option<&DeclarationTable>) -> DeclarationTable {
+        let numbers = DeclarationTable::numbers(
+            self.declarations
+                .iter()
+                .map(|declaration| (declaration.kind, declaration.syntax)),
+            previous,
+        );
+
+        let declaration_id = |position: DeclarationId| {
+            DeclarationId::new(numbers.number(position.to_index().expect("a position fits in usize")))
+        };
+
+        let container_ids = self
+            .containers
+            .iter()
+            .map(|container| container.declaration.map_or(ContainerId::ROOT, |id| ContainerId::of(declaration_id(id))))
+            .collect::<Vec<_>>();
+
+        let container_id = |position: ContainerId| container_ids[position.to_index().expect("a position fits in usize")];
+
+        let part_ids = self
+            .module_parts
+            .iter()
+            .map(|part| ModulePartId::of(declaration_id(part.declaration)))
+            .collect::<Vec<_>>();
+
+        let declarations = self
+            .declarations
+            .into_iter()
+            .map(|declaration| {
+                DeclarationRecord::new(DeclarationRecordInput {
+                    id: declaration_id(declaration.id),
+                    owning_container: container_id(declaration.owning_container),
+                    child_container: declaration.child_container.map(container_id),
+                    ..declaration
+                })
+            })
+            .collect();
+
+        let containers = self
+            .containers
+            .into_iter()
+            .zip(&container_ids)
+            .map(|(container, id)| {
+                ContainerRecord::new(ContainerRecordInput {
+                    id: *id,
+                    kind: container.kind,
+                    parent: container.parent.map(container_id),
+                    module_path: container.module_path,
+                    declarations: container.declarations.into_iter().map(declaration_id).collect(),
+                    module_parts: container
+                        .module_parts
+                        .into_iter()
+                        .map(|part| part_ids[part.to_index().expect("a position fits in usize")])
+                        .collect(),
+                })
+            })
+            .collect();
+
+        let module_parts = self
+            .module_parts
+            .into_iter()
+            .map(|part| {
+                ModulePartRecord::new(ModulePartRecordInput {
+                    id: ModulePartId::of(declaration_id(part.declaration)),
+                    module_container: container_id(part.module_container),
+                    declaration: declaration_id(part.declaration),
+                    declarations: part.declarations.into_iter().map(declaration_id).collect(),
+                    ..part
+                })
+            })
+            .collect();
+
+        let module_index = self
+            .module_index
+            .into_iter()
+            .map(|(path, container)| (path, container_id(container)))
+            .collect();
+
+        DeclarationTable::new(numbers, declarations, containers, module_parts, module_index)
     }
 }
 
 struct ContainerBuilder {
-    id: ContainerId,
+    /// The declaration that introduces the container, which comes right after it. The root has none.
+    declaration: Option<DeclarationId>,
     kind: ContainerKind,
     parent: Option<ContainerId>,
     module_path: Option<ModulePath>,
@@ -273,9 +354,14 @@ struct ContainerBuilder {
 }
 
 impl ContainerBuilder {
-    fn new(id: ContainerId, kind: ContainerKind, parent: Option<ContainerId>, module_path: Option<ModulePath>) -> Self {
+    fn new(
+        declaration: Option<DeclarationId>,
+        kind: ContainerKind,
+        parent: Option<ContainerId>,
+        module_path: Option<ModulePath>,
+    ) -> Self {
         Self {
-            id,
+            declaration,
             kind,
             parent,
             module_path,
@@ -283,21 +369,11 @@ impl ContainerBuilder {
             module_parts: Vec::new(),
         }
     }
-
-    fn finish(self) -> ContainerRecord {
-        ContainerRecord::new(ContainerRecordInput {
-            id: self.id,
-            kind: self.kind,
-            parent: self.parent,
-            module_path: self.module_path,
-            declarations: self.declarations.into_boxed_slice(),
-            module_parts: self.module_parts.into_boxed_slice(),
-        })
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::{ContainerRecord, DeclarationRecord, DeclarationTable, ModulePartRecord};
     use bray_diagnostics::DiagnosticKind;
     use bray_source::{TextRange, TextSize};
     use bray_syntax::SyntaxKind;
@@ -373,6 +449,7 @@ mod tests {
             [&disabled, &enabled],
             |part| part.path().dotted() == "app.enabled",
             |_| true,
+            None,
         );
 
         assert!(result.diagnostics().is_empty());
@@ -402,7 +479,7 @@ mod tests {
 
         let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
+        let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true, None);
 
         assert_eq!(
             result
@@ -432,7 +509,7 @@ mod tests {
 
         assert_eq!(
             module.module_parts(),
-            [crate::ModulePartId::new(0), crate::ModulePartId::new(1)]
+            table.module_parts().iter().map(ModulePartRecord::id).collect::<Vec<_>>()
         );
 
         assert_eq!(
@@ -520,20 +597,36 @@ mod tests {
 
         assert_eq!(forward, reverse);
 
+        // Every ID follows from the place of a declaration in the source. The root has the number zero.
+        let place = |raw: u32| match raw {
+            0 => 0,
+            raw => 1 + forward
+                .declarations()
+                .iter()
+                .position(|declaration| declaration.id().raw() == raw)
+                .expect("every ID has the number of a declaration"),
+        };
+
         assert_eq!(
             forward
                 .declarations()
                 .iter()
-                .map(|declaration| (declaration.id().raw(), declaration.kind(), declaration.owning_container().raw()))
+                .map(|declaration| {
+                    (
+                        place(declaration.id().raw()),
+                        declaration.kind(),
+                        place(declaration.owning_container().raw()),
+                    )
+                })
                 .collect::<Vec<_>>(),
             [
-                (0, DeclarationKind::Module, 0),
-                (1, DeclarationKind::Struct, 1),
-                (2, DeclarationKind::StructField, 2),
-                (3, DeclarationKind::Module, 0),
-                (4, DeclarationKind::Union, 1),
-                (5, DeclarationKind::UnionVariant, 3),
-                (6, DeclarationKind::UnionPayloadField, 4),
+                (1, DeclarationKind::Module, 0),
+                (2, DeclarationKind::Struct, 1),
+                (3, DeclarationKind::StructField, 2),
+                (4, DeclarationKind::Module, 0),
+                (5, DeclarationKind::Union, 1),
+                (6, DeclarationKind::UnionVariant, 5),
+                (7, DeclarationKind::UnionPayloadField, 6),
             ]
         );
 
@@ -543,9 +636,9 @@ mod tests {
                 .iter()
                 .map(|container| {
                     (
-                        container.id().raw(),
+                        place(container.id().raw()),
                         container.kind(),
-                        container.parent().map(crate::ContainerId::raw),
+                        container.parent().map(|parent| place(parent.raw())),
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -553,8 +646,8 @@ mod tests {
                 (0, ContainerKind::Root, None),
                 (1, ContainerKind::Module, Some(0)),
                 (2, ContainerKind::Type, Some(1)),
-                (3, ContainerKind::Type, Some(1)),
-                (4, ContainerKind::Variant, Some(3)),
+                (5, ContainerKind::Type, Some(1)),
+                (6, ContainerKind::Variant, Some(5)),
             ]
         );
 
@@ -562,13 +655,67 @@ mod tests {
             forward
                 .module_parts()
                 .iter()
-                .map(|part| { (part.id().raw(), part.syntax_kind(), part.module_container().raw(),) })
+                .map(|part| {
+                    (
+                        place(part.id().raw()),
+                        part.syntax_kind(),
+                        place(part.module_container().raw()),
+                    )
+                })
                 .collect::<Vec<_>>(),
             [
-                (0, SyntaxKind::SourceUnitModuleDeclaration, 1),
-                (1, SyntaxKind::BlockModuleDeclaration, 1),
+                (1, SyntaxKind::SourceUnitModuleDeclaration, 1),
+                (4, SyntaxKind::BlockModuleDeclaration, 1),
             ]
         );
+    }
+
+    #[test]
+    fn declarations_keep_their_ids_when_others_change() {
+        let before = "module core; struct Point { x: Int; } func first() {} func last() {}";
+        let after = "module core; const NEW: Int = 1; struct Point { x: Int; y: Int; } func last() {} func added() {}";
+
+        let previous_sources = source_store([before]);
+        let previous_source = source(&previous_sources, 0);
+        let previous_chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(previous_source));
+        let previous = merge_table_for_test([&previous_chunk]);
+
+        let sources = source_store([after]);
+        let source = source(&sources, 0);
+
+        source.continue_regions(previous_source);
+
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source));
+        let table = merge_declaration_chunks([&chunk], Some(&previous)).into_parts().0;
+
+        let ids = |table: &DeclarationTable, name: &str| {
+            table
+                .declarations()
+                .iter()
+                .filter(|declaration| {
+                    declaration.name().is_some_and(|found| {
+                        found.as_identifier() == Some(name) || found.as_path().is_some_and(|path| path.dotted() == name)
+                    })
+                })
+                .map(DeclarationRecord::id)
+                .collect::<Vec<_>>()
+        };
+
+        for name in ["core", "Point", "x", "last"] {
+            assert_eq!(ids(&table, name), ids(&previous, name), "{name}");
+        }
+
+        assert_eq!(table.containers()[1].id(), previous.containers()[1].id());
+        assert!(table.declarations().is_sorted_by_key(DeclarationRecord::id));
+        assert!(table.containers().is_sorted_by_key(ContainerRecord::id));
+
+        for name in ["NEW", "y", "added"] {
+            let [id] = ids(&table, name)[..] else {
+                panic!("the source declares {name} once");
+            };
+
+            assert!(table.declaration(id).is_some());
+        }
     }
 
     #[test]
@@ -989,7 +1136,7 @@ mod tests {
     fn merge_table_for_test<'chunk>(
         chunks: impl IntoIterator<Item = &'chunk crate::DeclarationChunkResult>,
     ) -> crate::DeclarationTable {
-        let result = merge_declaration_chunks(chunks);
+        let result = merge_declaration_chunks(chunks, None);
 
         assert!(result.diagnostics().is_empty());
 

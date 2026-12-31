@@ -226,7 +226,7 @@ impl TestFixture {
 
         let (syntax, _) = SyntaxTreeResult::from_source_unit_results([source_syntax]).into_parts();
 
-        let (declarations, _) = merge_declaration_chunks([&declaration_chunk]).into_parts();
+        let (declarations, _) = merge_declaration_chunks([&declaration_chunk], None).into_parts();
 
         let package = match PackageIdentity::try_new("test.package") {
             Some(package) => package,

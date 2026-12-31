@@ -1,6 +1,6 @@
 use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, ModulePartId};
 
-use crate::{SymbolKind, allocator::SymbolIdCapacityError};
+use crate::SymbolKind;
 
 /// A structural failure while constructing an immutable symbol identity graph.
 ///
@@ -127,9 +127,3 @@ impl std::fmt::Display for SymbolGraphBuildError {
 }
 
 impl std::error::Error for SymbolGraphBuildError {}
-
-impl From<SymbolIdCapacityError> for SymbolGraphBuildError {
-    fn from(error: SymbolIdCapacityError) -> Self {
-        Self::SymbolCapacityExceeded { index: error.index }
-    }
-}

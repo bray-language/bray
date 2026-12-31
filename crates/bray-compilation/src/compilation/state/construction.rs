@@ -425,7 +425,7 @@ impl Compilation {
         self.evaluate_query(
             CompilationFactKey::DeclarationTable,
             &self.state.declaration_table_result,
-            || merge_declaration_chunks(self.declaration_chunks()),
+            || merge_declaration_chunks(self.declaration_chunks(), None),
         )
     }
 
@@ -464,6 +464,7 @@ impl Compilation {
                 self.product_source_graph()?.declarations(),
                 |source| self.expect_surface_syntax(source),
                 provider,
+                None,
             )
             .map_err(FactQueryError::from)
         })
@@ -483,6 +484,7 @@ impl Compilation {
                     self.declaration_table(),
                     |source| self.expect_surface_syntax(source),
                     provider,
+                    None,
                 )
                 .map_err(FactQueryError::from)
             },
