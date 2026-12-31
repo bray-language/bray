@@ -94,7 +94,6 @@ impl Loans<'_> {
         }
 
         let mut came_in = self.came_in.grown(loans.len());
-        let vouched = self.vouched.grown(loans.len());
 
         (self.len()..loans.len()).for_each(|loan| came_in.insert(LoanId::from_index(loan)));
 
@@ -102,7 +101,6 @@ impl Loans<'_> {
 
         separated.loans = loans.into_boxed_slice();
         separated.came_in = came_in;
-        separated.vouched = vouched;
         separated.behind = behind;
         separated.separate = separate.into_boxed_slice();
 

@@ -1,31 +1,9 @@
 //! How a body uses its borrows.
 
-use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{MirOperand, MirOperationKind, MirUnit, MirValueId};
 use hashbrown::{HashMap, HashSet};
 
-use super::super::dense::DenseSet;
 use super::model::LoanId;
-
-/// Returns the borrows of pointers that borrows of raw places hold.
-pub(super) fn vouched_borrows(unit: &MirUnit, created: &HashMap<MirValueId, LoanId>, loans: usize) -> DenseSet<LoanId> {
-    let mut vouched = DenseSet::empty(loans);
-
-    for operation in unit.operations() {
-        if let MirOperationKind::Memory(memory) = operation.kind()
-            && matches!(
-                memory.kind(),
-                CheckedMemoryOperationKind::BorrowFrom { .. } | CheckedMemoryOperationKind::BorrowRangeFrom { .. }
-            )
-            && let Some(MirOperand::Value(owner)) = memory.operands().first()
-            && let Some(loan) = created.get(owner)
-        {
-            vouched.insert(*loan);
-        }
-    }
-
-    vouched
-}
 
 /// Returns those of `borrows` that go only into the calls that end what they borrow.
 pub(super) fn ending_borrows(unit: &MirUnit, borrows: HashMap<MirValueId, LoanId>) -> HashSet<LoanId> {

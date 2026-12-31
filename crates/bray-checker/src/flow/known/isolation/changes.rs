@@ -122,7 +122,7 @@ impl Isolations<'_, '_> {
     fn stores_raw_borrows(&self, location: BodyLocation) -> bool {
         self.may_run(location, |operation| {
             self.changes_behind(operation, |projections, ty, _| {
-                self.is_raw(projections) && self.loans().carries_borrows(ty)
+                projections.iter().any(|projection| self.is_raw(projection)) && self.loans().carries_borrows(ty)
             })
         }) || self.may_run(location, |operation| {
             self.premises.terms.other_code(operation).includes_external()
@@ -190,11 +190,9 @@ impl Isolations<'_, '_> {
         }
     }
 
-    fn is_raw(&self, projections: &[MirProjection]) -> bool {
-        projections.iter().any(|projection| {
-            *projection.kind() == MirProjectionKind::Dereference
-                && self.loans().is_raw_pointer(projection.source_type())
-        })
+    /// Whether a step leads to what a raw pointer addresses.
+    pub(super) fn is_raw(&self, projection: &MirProjection) -> bool {
+        *projection.kind() == MirProjectionKind::Dereference && self.loans().is_raw_pointer(projection.source_type())
     }
 
     /// Whether the body may have run an operation that `is_relevant` accepts when it gets to a location on the paths that

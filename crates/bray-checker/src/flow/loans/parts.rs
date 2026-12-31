@@ -383,6 +383,9 @@ impl Loans<'_> {
                 part.loan.is_none() || !part.written.is_empty() && ty.is_some_and(|ty| self.carries_borrows(ty))
             });
 
+        // A borrow of a raw place changes what its pointer leads to, and not what the pointer depends on.
+        let without_pointers = self.without_raw_pointers();
+
         if !is_needed {
             // The loan of an input says nothing about the elements that a borrow has.
             let names_elements = self
@@ -391,10 +394,14 @@ impl Loans<'_> {
                 .iter()
                 .any(|part| !part.written.is_empty() && !part.is_fully_written());
 
-            return names_elements.then(|| self.clone().following_borrows(facts));
+            if !names_elements {
+                return without_pointers;
+            }
+
+            return Some(without_pointers.unwrap_or_else(|| self.clone()).following_borrows(facts));
         }
 
-        let mut loans = self.clone();
+        let mut loans = without_pointers.unwrap_or_else(|| self.clone());
 
         loans.reassigned = reassigned;
         loans.add_unnamed_parts();
@@ -425,7 +432,6 @@ impl Loans<'_> {
 
         added.iter().for_each(|loan| came_in.insert(*loan));
 
-        self.vouched = self.vouched.grown(loans.len());
         self.loans = loans.into_boxed_slice();
         self.came_in = came_in;
         self.unnamed = added;

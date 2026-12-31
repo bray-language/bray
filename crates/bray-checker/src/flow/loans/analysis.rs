@@ -627,7 +627,7 @@ impl<'body> LoanAnalysis<'body> {
                 let mut reached = self.nothing();
 
                 self.add_operand(state, pointer, &mut reached);
-                given.result.intersect_with(&self.loans.vouched);
+                self.loans.keep_raw_borrows(&mut given.result);
                 given.result_leads_to = reached.behind_pointer();
             }
         }

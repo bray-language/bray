@@ -156,6 +156,17 @@ fn changed_in_storage(
     }
 }
 
+/// Returns the raw memory that a memory operation reaches through a pointer, with the way from there.
+fn changed_in_memory(operation: MirOperationId, pointer: &MirOperand, within: &[MirProjection]) -> ChangedPlace {
+    ChangedPlace {
+        at: BodyLocation::Operation(operation),
+        from: PlaceStart::Memory(pointer.clone()),
+        path: within.into(),
+        selected: Box::default(),
+        reaches_further: false,
+    }
+}
+
 /// The search for what a body changes outside one write set.
 struct WriteScan<'scan> {
     scan: &'scan PromiseScan<'scan>,
@@ -214,9 +225,22 @@ impl WriteScan<'_> {
                 // What a default value gets are the arguments themselves, through borrows that nothing declares.
                 let is_default = loans.rules.defaults.contains_key(&id);
 
+                let mut changes_argument = false;
                 let is_changing = |loan: &Loan| loan.kind() == BorrowKind::Mutable || changes_shared(loan.place().ty());
 
                 writes.for_each_operand(kind, |operand, position| {
+                    let (in_memory, by_terms) = match self.awaited_call(kind) {
+                        Some(call) => self.changed_by_awaited(call),
+                        None => self.changed_through(id, writes, operand, position),
+                    }
+                    .into_iter()
+                    .partition::<Vec<_>, _>(|place| matches!(place.from, PlaceStart::Memory(_)));
+
+                    // The loans don't tell which memory a raw pointer leads to.
+                    if !in_memory.is_empty() {
+                        unnamed.push(OpenChange { by_loans: None, by_terms: in_memory });
+                    }
+
                     if !is_default && self.only_reads(writes, operand) {
                         return;
                     }
@@ -242,16 +266,12 @@ impl WriteScan<'_> {
                     let by_loans = self.changed_through_loans(state, &given, &[], true, is_changing);
 
                     if !by_loans.as_ref().is_some_and(Vec::is_empty) {
-                        let by_terms = match self.awaited_call(kind) {
-                            Some(call) => self.changed_by_awaited(call),
-                            None => self.changed_through(id, operand, position),
-                        };
-
+                        changes_argument = true;
                         unnamed.push(OpenChange { by_loans, by_terms });
                     }
                 });
 
-                if is_default && !unnamed.is_empty() {
+                if is_default && changes_argument {
                     return Some((Cause::InputMutation, Excuse::Unreached));
                 }
 
@@ -304,17 +324,21 @@ impl WriteScan<'_> {
         let mut changed = Vec::new();
 
         writes.for_each_operand(kind, |operand, position| {
-            if !self.only_reads(&writes, operand) {
-                changed.extend(self.changed_through(call, operand, position));
-            }
+            changed.extend(self.changed_through(call, &writes, operand, position));
         });
 
         changed
     }
 
     /// Returns the places that a call changes through an operand: the parts that its declaration names when it names
-    /// some, and otherwise all that the operand leads to.
-    fn changed_through(&self, call: MirOperationId, operand: &MirOperand, position: Option<u32>) -> Vec<ChangedPlace> {
+    /// some, and otherwise all that the operand leads to. What raw pointers in the operand lead to counts on its own.
+    fn changed_through(
+        &self,
+        call: MirOperationId,
+        writes: &WriteSet,
+        operand: &MirOperand,
+        position: Option<u32>,
+    ) -> Vec<ChangedPlace> {
         let at = BodyLocation::Operation(call);
 
         let parts = self
@@ -325,26 +349,40 @@ impl WriteScan<'_> {
             .find(|(operation, _)| *operation == call)
             .map_or(&[][..], |(_, parts)| parts);
 
+        // Code without a declared write set can change all the memory that it can find.
+        let has_pointers = writes.is_listed()
+            && self
+                .loans
+                .given_type(self.scan.unit, operand)
+                .is_some_and(|ty| (self.loans.rules.leads_to_pointers)(ty));
+
+        let starts = [
+            (!self.only_reads(writes, operand)).then(|| PlaceStart::Value(operand.clone())),
+            has_pointers.then(|| PlaceStart::Memory(operand.clone())),
+        ];
+
         let mut named = parts.iter().filter(|part| Some(part.position) == position).peekable();
 
-        if named.peek().is_none() {
-            return vec![ChangedPlace {
-                at,
-                from: PlaceStart::Value(operand.clone()),
-                path: Box::default(),
-                selected: Box::default(),
-                reaches_further: true,
-            }];
-        }
+        let ways = if named.peek().is_none() {
+            vec![(&[][..], &[][..])]
+        } else {
+            named
+                .filter(|part| part.written)
+                .map(|part| (&*part.path.way, &*part.path.selected))
+                .collect()
+        };
 
-        named
-            .filter(|part| part.written)
-            .map(|part| ChangedPlace {
-                at,
-                from: PlaceStart::Value(operand.clone()),
-                path: part.path.way.clone(),
-                selected: part.path.selected.clone(),
-                reaches_further: true,
+        starts
+            .into_iter()
+            .flatten()
+            .flat_map(|from| {
+                ways.iter().map(move |(way, selected)| ChangedPlace {
+                    at,
+                    from: from.clone(),
+                    path: (*way).into(),
+                    selected: (*selected).into(),
+                    reaches_further: true,
+                })
             })
             .collect()
     }
@@ -352,13 +390,22 @@ impl WriteScan<'_> {
     /// Returns the places that a memory operation changes through borrows and that the loans don't show in the write set.
     fn unnamed_in_memory(&self, id: MirOperationId, memory: &MirMemoryOperation, state: &LoanState) -> Vec<OpenChange> {
         changed_operands(memory)
-            .filter_map(|(operand, ty)| {
+            .flat_map(|(operand, ty)| {
                 let mut given = DenseSet::empty(self.loans.len());
 
                 self.analysis.add_operand_loans(state, operand, &mut given);
 
                 let TypeData::Borrow { kind, .. } = self.loans.values().type_data(ty) else {
-                    return self.unnamed_behind_pointer(id, operand, &given);
+                    let mut changed = self.unnamed_behind_pointer(id, operand, &given);
+
+                    if self.loans.is_raw_pointer(ty) {
+                        changed.push(OpenChange {
+                            by_loans: None,
+                            by_terms: vec![changed_in_memory(id, operand, &[])],
+                        });
+                    }
+
+                    return changed;
                 };
 
                 let reaches_further = *kind == BorrowKind::Mutable;
@@ -368,16 +415,21 @@ impl WriteScan<'_> {
                     !reaches_further || loan.kind() == BorrowKind::Mutable
                 });
 
-                (!by_loans.as_ref().is_some_and(Vec::is_empty)).then(|| OpenChange {
-                    by_loans,
-                    by_terms: vec![ChangedPlace {
-                        at: BodyLocation::Operation(id),
-                        from: PlaceStart::Value(operand.clone()),
-                        path: Box::default(),
-                        selected: Box::default(),
-                        reaches_further,
-                    }],
-                })
+                let is_open = !by_loans.as_ref().is_some_and(Vec::is_empty);
+
+                is_open
+                    .then(|| OpenChange {
+                        by_loans,
+                        by_terms: vec![ChangedPlace {
+                            at: BodyLocation::Operation(id),
+                            from: PlaceStart::Value(operand.clone()),
+                            path: Box::default(),
+                            selected: Box::default(),
+                            reaches_further,
+                        }],
+                    })
+                    .into_iter()
+                    .collect()
             })
             .collect()
     }
@@ -389,7 +441,7 @@ impl WriteScan<'_> {
         id: MirOperationId,
         pointer: &MirOperand,
         given: &DenseSet<LoanId>,
-    ) -> Option<OpenChange> {
+    ) -> Vec<OpenChange> {
         let elements = given
             .iter()
             .filter_map(|id| {
@@ -412,7 +464,11 @@ impl WriteScan<'_> {
             })
             .collect::<Vec<_>>();
 
-        (!elements.is_empty()).then(|| OpenChange {
+        if elements.is_empty() {
+            return Vec::new();
+        }
+
+        vec![OpenChange {
             by_loans: Some(elements),
             by_terms: vec![ChangedPlace {
                 at: BodyLocation::Operation(id),
@@ -421,7 +477,7 @@ impl WriteScan<'_> {
                 selected: Box::default(),
                 reaches_further: false,
             }],
-        })
+        }]
     }
 
     /// Returns the places that a change of a place behind a reference changes, by the loans, without those that the write
@@ -480,7 +536,7 @@ impl WriteScan<'_> {
 
             return self
                 .changed_through_loans(state, &held, &[], true, is_mutable)
-                .filter(Vec::is_empty);
+                .filter(|changed| changed.iter().all(|place| matches!(place.from, PlaceStart::Memory(_))));
         }
 
         // The change reaches what the reference itself borrows, not what that storage leads to.
@@ -514,7 +570,21 @@ impl WriteScan<'_> {
         while let Some(id) = pending.pop() {
             let loan = loans.loan(id);
 
-            if seen.contains(id) || !follows(loan) {
+            if seen.contains(id) {
+                continue;
+            }
+
+            if let Some((raw, borrow, memory)) = loans.raw_borrow(id) {
+                seen.insert(id);
+
+                if follows(&raw) {
+                    changed.push(changed_in_memory(borrow, &memory.operands()[1], within));
+                }
+
+                continue;
+            }
+
+            if !follows(loan) {
                 continue;
             }
 

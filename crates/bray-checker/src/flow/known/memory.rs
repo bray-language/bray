@@ -5,7 +5,7 @@ use std::rc::Rc;
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
-    MirPlaceEffect, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueOrigin,
+    MirPlaceEffect, MirProjectionKind, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -19,7 +19,7 @@ use crate::flow::dataflow::BodyLocation;
 use crate::flow::loans::{is_behind_reference, reference_depth};
 use crate::flow::paths::MovePathId;
 use crate::flow::terms::{BodyTerms, BodyValueName, MetEdge, TermsAt, created_parts};
-use crate::flow::writes::{Inclusion, WriteSet, changed_operands};
+use crate::flow::writes::WriteSet;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The origins of the pointers in a body.
@@ -37,7 +37,7 @@ pub(super) struct MemoryOrigins<'find, 'body> {
     /// What each location does to raw memory.
     pub(super) changes: HashMap<BodyLocation, Vec<MemoryChange>>,
     /// The raw memory that each call can change through what it gets.
-    given: HashMap<MirOperationId, Origins>,
+    pub(super) given: HashMap<MirOperationId, Origins>,
     /// What the names that paths meet with stand for on each of the paths, by the block where they meet.
     merges: HashMap<MirBlockId, Rc<[MetEdge]>>,
     /// Whether the search has seen every name that it can follow.
@@ -347,6 +347,14 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation) => {
                 let place = self.premises.terms.borrowed_place(operation);
 
+                if self.holder(place).is_some() {
+                    let borrow = self.premises.operation(operation).result();
+
+                    self.add_name(BodyValueName::Value(borrow.expect("a borrow has a result")), into);
+
+                    return;
+                }
+
                 let (storage, projections) = paths.named(place.storage(), place.projections());
 
                 into.insert(match self.reached(paths.root(storage)) {
@@ -362,6 +370,26 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 into.insert(Origin::Outside);
             }
         }
+    }
+
+    /// Returns the place with the only reference on the way to another place, when it lies in storage of the body and not
+    /// in an input or a static.
+    fn holder(&self, place: &MirPlace) -> Option<MirPlace> {
+        let (storage, projections) = self.premises.facts.move_paths().named(place.storage(), place.projections());
+
+        let kind = self.premises.unit.storage(storage).expect("a place belongs to its body").kind();
+
+        let is_held =
+            matches!(kind, MirStorageKind::Local | MirStorageKind::Temporary) && reference_depth(&projections) == 1;
+
+        let reference = projections
+            .iter()
+            .position(|projection| *projection.kind() == MirProjectionKind::Dereference)
+            .filter(|_| is_held)?;
+
+        let ty = projections[reference].source_type();
+
+        Some(MirPlace::new(storage, projections[..reference].iter().cloned(), ty))
     }
 
     /// Returns the origin of what a path of the body leads to.
@@ -497,6 +525,13 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 &lent_operands(self.premises.terms, kind, |declared, kept| declared.lists_borrows && !kept),
                 terms,
             );
+
+            // A borrow behind a reference that the body holds leads where the reference leads.
+            if let MirOperationKind::Borrow { place, .. } = kind
+                && let Some(holder) = self.holder(place)
+            {
+                result = self.of_term(&terms.place(&holder));
+            }
 
             // A borrow of a place of the body leads to its storage, also where an index chosen at run time leaves the
             // borrow without a name of its own.
@@ -734,37 +769,6 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         };
 
         self.premises.awaited.get(&resume.target()).copied()
-    }
-
-    /// Whether the raw memory that an operation changes belongs to the body or to what a write set has.
-    pub(super) fn stays_within(&self, permitted: &WriteSet, id: MirOperationId) -> bool {
-        let kind = self.premises.operation(id).kind();
-
-        let changed = self.premises.terms.at(BodyLocation::Operation(id), |terms| match kind {
-            // The loans tell what an operation changes through a borrow.
-            MirOperationKind::Memory(memory) => changed_operands(memory)
-                .filter(|(_, ty)| self.borrow_kind(*ty).is_none())
-                .flat_map(|(operand, _)| self.of_operand(operand, terms))
-                .collect(),
-            _ => self.given.get(&id).cloned().unwrap_or_default(),
-        });
-
-        changed.iter().all(|origin| match origin {
-            Origin::Allocation(_) | Origin::Storage(_) => true,
-            Origin::Reached(path) => {
-                let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), *path);
-
-                match self.premises.unit.storage(place.storage()).map(MirStorage::kind) {
-                    Some(MirStorageKind::Parameter(position)) => permitted.includes(*position),
-                    Some(kind) => kind.static_reference().is_some_and(|reference| {
-                        permitted.includes_static(reference, place.projections()) != Inclusion::Nothing
-                    }),
-                    None => false,
-                }
-            }
-            Origin::Given(_) | Origin::Outside => permitted.includes_external(),
-            Origin::Anywhere => false,
-        })
     }
 }
 

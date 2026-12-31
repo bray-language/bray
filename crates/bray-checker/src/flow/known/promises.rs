@@ -22,7 +22,8 @@ use crate::execution_guarantees::{
 use crate::flow::accesses::{for_each_planned_place, locations, source};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::promises::{
-    Breach, BrokenPromise, ChangedPlace, EndingGuard, Excuse, MissingElement, PromisedEffect, selects, selects_element,
+    Breach, BrokenPromise, ChangedPlace, EndingGuard, Excuse, MissingElement, PlaceStart, PromisedEffect, selects,
+    selects_element,
 };
 use crate::flow::terms::{TermsAt, calculates_exactly};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -224,11 +225,10 @@ impl<'body> BodyPremises<'body> {
 
         if let PromisedEffect::Writes(permitted) = &open.breach.effect {
             // The other places that the location changes lie in memory that raw pointers lead to.
+            let memory = || origins.memory.get_or_init(|| MemoryOrigins::find(self));
+
             let stays_in_memory = |location| match location {
-                BodyLocation::Operation(id) => origins
-                    .memory
-                    .get_or_init(|| MemoryOrigins::find(self))
-                    .stays_within(permitted, id),
+                BodyLocation::Operation(id) => memory().stays_within(permitted, id),
                 BodyLocation::Terminator(_) => true,
             };
 
@@ -242,8 +242,13 @@ impl<'body> BodyPremises<'body> {
                     let stays = |place: &ChangedPlace| {
                         // The indices on the way to the place have the values from there.
                         self.at_with_entry(known, place.at, &open.entry).is_none_or(|mut facts| {
-                            places.stays_in_written_parts(permitted, location, place, &mut |condition| {
+                            let stays = places.stays_in_written_parts(permitted, location, place, &mut |condition| {
                                 self.prove(&mut facts, condition)
+                            });
+
+                            stays.unwrap_or_else(|| match &place.from {
+                                PlaceStart::Memory(pointer) => memory().leads_within(permitted, place.at, pointer),
+                                PlaceStart::Value(_) | PlaceStart::Storage(_) => false,
                             })
                         })
                     };

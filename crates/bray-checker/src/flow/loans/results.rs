@@ -12,9 +12,16 @@ use super::parts::lies_within;
 use super::places::{Loans, is_shared_reference};
 
 impl Loans<'_> {
-    /// Whether the body's declaration lets the result keep only some elements of a sequence somewhere.
+    /// Whether the body's declaration lets the result keep only some elements of a sequence somewhere, or only a part of
+    /// an input when the body borrows what raw pointers address.
     pub(in crate::flow) fn keeps_elements(&self) -> bool {
-        let is_kept = |storage| self.parts.kept(storage).any(|(_, kept)| !kept.selected.is_empty());
+        let borrows_raw_places = !self.raw_borrows.is_empty();
+
+        let is_kept = |storage| {
+            self.parts
+                .kept(storage)
+                .any(|(_, kept)| borrows_raw_places || !kept.selected.is_empty())
+        };
 
         self.rules.body_statics.iter().any(|named| named.borrow.is_some())
             || self.inputs.iter().any(|(storage, ..)| is_kept(*storage))
@@ -22,9 +29,11 @@ impl Loans<'_> {
 
     /// Whether the body's declaration, and not the end of the body, keeps a borrow that the body made out of the result.
     pub(in crate::flow) fn is_limited_by_declaration(&self, loan: LoanId) -> bool {
-        let loan = self.loan(loan);
+        let borrowed = self.loan(loan);
 
-        loan.is_behind_reference() && self.parts.kept(loan.place().storage()).next().is_some()
+        // Trusted code vouches that the target of a raw pointer outlives the body.
+        self.borrows_raw_place(loan)
+            || borrowed.is_behind_reference() && self.parts.kept(borrowed.place().storage()).next().is_some()
     }
 
     /// Returns these loans for an analysis that tells which elements of the inputs a result borrows.
@@ -78,7 +87,6 @@ impl Loans<'_> {
         }
 
         follows.came_in = self.came_in.grown(loans.len());
-        follows.vouched = self.vouched.grown(loans.len());
         follows.loans = loans.into_boxed_slice();
 
         follows.following_borrows(facts)
@@ -127,7 +135,7 @@ impl Loans<'_> {
         let loan = self.loan(id);
         let place = loan.place();
 
-        if self.vouched.contains(id) {
+        if self.borrows_raw_place(id) {
             return None;
         }
 

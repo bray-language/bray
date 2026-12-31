@@ -16,10 +16,11 @@ use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::ends::EmptyEnds;
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
+use super::raw::raw_borrows;
 use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 use super::statics::{CallStatic, add_call_statics, add_outside};
-use super::uses::{ending_borrows, vouched_borrows};
+use super::uses::ending_borrows;
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
 ///
@@ -39,15 +40,15 @@ pub struct Loans<'body> {
     pub(super) loans: Box<[Loan]>,
     /// The loans that the body can't name, because they were inside its inputs or inside a static.
     pub(super) came_in: DenseSet<LoanId>,
-    /// The borrows of pointers that borrows of raw places hold. A borrow of a raw place depends on the root of its
+    /// The borrows of pointers that borrows of raw places hold, with the operation that borrows each raw place. A borrow of a raw place depends on the root of its
     /// pointer, and the trusted declaration that returns or stores it vouches that its target lives as long as the
     /// declaration says.
-    pub(super) vouched: DenseSet<LoanId>,
+    pub(super) raw_borrows: HashMap<LoanId, MirOperationId>,
     /// The borrows that go only into the calls that end what they borrow. Nothing can keep a raw pointer from such a
     /// borrow of an element, because the element is gone after the call.
     ending: HashSet<LoanId>,
     /// Whether borrows of raw places leave out what their pointers depend on.
-    leaves_out_pointers: bool,
+    pub(super) leaves_out_pointers: bool,
     pub(super) created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
     pub(super) parts: Parts,
@@ -277,7 +278,7 @@ impl<'body> Loans<'body> {
             }
         }
 
-        let vouched = vouched_borrows(unit, &created, loans.len());
+        let raw_borrows = raw_borrows(unit, &created);
 
         let elements = created
             .iter()
@@ -293,7 +294,7 @@ impl<'body> Loans<'body> {
             rules,
             loans: loans.into_boxed_slice(),
             came_in,
-            vouched,
+            raw_borrows,
             ending,
             leaves_out_pointers: false,
             created,
@@ -534,16 +535,6 @@ impl<'body> Loans<'body> {
         Cow::Owned(taken_in)
     }
 
-    /// Returns these loans for an analysis in which borrows of raw places leave out what their pointers depend on, or
-    /// nothing when the body makes no such borrow.
-    pub(in crate::flow) fn without_raw_pointers(&self) -> Option<Self> {
-        self.vouched
-            .iter()
-            .next()
-            .is_some()
-            .then(|| Self { leaves_out_pointers: true, ..self.clone() })
-    }
-
     /// Returns the rows of the storage that a loan borrows, or of the first reference on the way to it.
     ///
     /// A raw pointer made from a borrow of one element of an array can reach the other elements, so such a borrow counts
@@ -576,21 +567,11 @@ impl<'body> Loans<'body> {
         element_position(self.loan(loan).place().projections()).filter(|_| !self.ending.contains(&loan))
     }
 
-    /// Returns whether borrows of raw places leave out what their pointers depend on.
-    pub(super) const fn leaves_out_pointers(&self) -> bool {
-        self.leaves_out_pointers
-    }
-
-    /// Returns whether a loan belongs to a borrow of a raw place that leaves out what its pointer depends on.
-    pub(super) fn leaves_out_pointer(&self, loan: LoanId) -> bool {
-        self.leaves_out_pointers && self.vouched.contains(loan)
-    }
-
     /// Returns whether the result of the body may hold a loan.
     pub(in crate::flow) fn may_return(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
             LoanOrigin::Borrow(_) => {
-                (self.vouched.contains(loan) || self.can_leave_body(loan)) && !self.mutably_borrows_shared_part(loan)
+                (self.borrows_raw_place(loan) || self.can_leave_body(loan)) && !self.mutably_borrows_shared_part(loan)
             }
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
@@ -644,7 +625,7 @@ impl<'body> Loans<'body> {
         match self.loan(loan).origin() {
             // An input that the caller keeps is only there for this body to look at.
             LoanOrigin::Borrow(_) => {
-                self.vouched.contains(loan) || (self.can_leave_body(loan) && !self.borrows_lent_storage(loan))
+                self.borrows_raw_place(loan) || (self.can_leave_body(loan) && !self.borrows_lent_storage(loan))
             }
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
@@ -742,7 +723,7 @@ impl<'body> Loans<'body> {
         let storage = self.loan(loan).place().storage();
 
         matches!(self.loan(loan).origin(), LoanOrigin::Default(_))
-            || self.vouched.contains(loan)
+            || self.borrows_raw_place(loan)
                 && self.is_raw_pointer(self.unit.storage(storage).expect("a borrowed storage belongs to its body").ty())
     }
 
