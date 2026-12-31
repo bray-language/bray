@@ -4,6 +4,7 @@ using std.atomic;
 using std.concurrent;
 using std.task;
 using std.testing;
+using std.time;
 
 /// Counts what the tasks of one test do.
 struct Counts
@@ -340,4 +341,36 @@ async func cancelling_before_the_start_ends_values_whose_finalizers_fail()
 
     std.testing.assert_equal(&counted(&counts.finalized), &4);
     std.testing.assert_equal(&counted(&counts.destroyed), &4);
+}
+
+/// A limit that no test reaches.
+const NEVER_REACHED: std.time.Duration = std.time.Duration(3600);
+
+@test
+async func within_returns_the_value_of_a_task_that_ends_in_time()
+{
+    let answer: i32? = await std.concurrent.within<i32>(late_value(31, turns = 50).start(), limit = NEVER_REACHED);
+
+    assert(answer matches ?31);
+}
+
+@test
+async func within_ends_a_task_that_is_too_late()
+{
+    let limit = std.time.Duration.milliseconds(1);
+
+    let answer: i32? = await std.concurrent.within<i32>(endless().start(), limit = limit);
+
+    assert(answer matches none);
+}
+
+@test
+async func within_continues_the_panic_and_the_cancellation_of_its_task()
+{
+    let panicked: Task<i32?> = std.concurrent.within<i32>(panicking().start(), limit = NEVER_REACHED).start();
+    let ended: Task<i32?> = std.concurrent.within<i32>(cancelled().start(), limit = NEVER_REACHED).start();
+
+    _ = std.testing.assert_panicked<i32?>(await panicked.join());
+
+    std.testing.assert_cancelled<i32?>(await ended.join());
 }
