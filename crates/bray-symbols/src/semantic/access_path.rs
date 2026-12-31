@@ -97,9 +97,18 @@ impl<I: SemanticIds> AccessPathStep<I> {
 
     /// Whether this step may select something that another one selects, for some values of the indexes and the bounds.
     fn may_cover(&self, other: &Self) -> bool {
-        let selects_elements = |step: &Self| matches!(step, Self::Element(_) | Self::Range(..));
+        self == other || self.selects_elements() && other.selects_elements()
+    }
 
-        self == other || selects_elements(self) && selects_elements(other)
+    /// Whether this step selects elements of a sequence.
+    pub const fn selects_elements(&self) -> bool {
+        matches!(self, Self::Element(_) | Self::Range(..))
+    }
+
+    /// Whether what `other` names from the same storage lies within what `steps` name, whatever values the indexes and the
+    /// bounds have.
+    pub fn leads_to(steps: &[Self], other: &[Self]) -> bool {
+        steps.len() <= other.len() && steps.iter().zip(other).all(|(step, other)| step.covers(other))
     }
 
     /// Whether what `other` names from the same storage may lie within what `steps` name.
@@ -164,6 +173,11 @@ impl<I: SemanticIds> AccessPath<I> {
         &self.steps
     }
 
+    /// Whether a step selects only some elements of a sequence.
+    pub fn selects_elements(&self) -> bool {
+        self.steps.iter().any(AccessPathStep::selects_elements)
+    }
+
     /// Returns the paths of the indexes and the bounds of the steps, without those inside them.
     pub fn bounds(&self) -> impl Iterator<Item = &Self> {
         self.steps
@@ -183,9 +197,7 @@ impl<I: SemanticIds> AccessPath<I> {
     /// Whether what another entry of the same callable names lies within what this one names, whatever values the inputs
     /// have.
     pub fn covers(&self, other: &Self) -> bool {
-        self.covers_root(other)
-            && self.steps.len() <= other.steps.len()
-            && self.steps.iter().zip(&*other.steps).all(|(step, other)| step.covers(other))
+        self.covers_root(other) && AccessPathStep::leads_to(&self.steps, &other.steps)
     }
 
     /// Whether what another entry of the same callable names may lie within what this one names, for some values of the

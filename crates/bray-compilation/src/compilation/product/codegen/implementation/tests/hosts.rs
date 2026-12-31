@@ -201,6 +201,24 @@ fn asynchronous_unit_and_result_error_roots_emit_native_hosts() {
 }
 
 #[test]
+#[ignore = "tier:native"]
+fn only_hosts_that_report_entry_failures_demand_the_consumer_of_their_reports() {
+    for (body, reports) in [("check(3);", true), ("", false)] {
+        let (_, plan) = runtime_native_plan(&format!(
+            "module application; func check(pos value: u32) {{ assert(value < 9); }} func main() {{ {body} }}"
+        ));
+
+        let demands_consumer = plan
+            .units()
+            .iter()
+            .flat_map(bray_codegen::demanded_runtime_references)
+            .any(|reference| reference.role() == RuntimeAbiRole::ReportConsumer);
+
+        assert_eq!(demands_consumer, reports, "{body}");
+    }
+}
+
+#[test]
 #[ignore = "tier:exhaustive"]
 fn synchronous_panics_emit_a_runtime_owned_host_boundary() {
     for target in [

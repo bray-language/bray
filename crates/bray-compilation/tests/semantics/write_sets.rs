@@ -1966,6 +1966,104 @@ fn a_body_passes_on_the_elements_that_its_clause_names() {
 }
 
 #[test]
+fn an_element_behind_a_box_is_not_another_one() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                struct Crate {{ mut items: box ([Item; 2]); }}
+
+                func named(pos crate_: &mut Crate) writes(crate_.items.*[0]) {{ crate_.items.*[0].count = 1; }}
+                func other(pos crate_: &mut Crate) writes(crate_.items.*[0]) {{ crate_.items.*[1].count = 1; }}
+            "#
+        ),
+        &["crate_.items.*[1].count = 1"],
+    );
+}
+
+#[test]
+fn a_change_through_a_returned_borrow_counts_for_the_elements_that_the_call_borrowed() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                func lend(pos items: &mut [Item; 4], pos index: usize) -> &mut Item
+                    requires(index < 4)
+                    borrows(&mut items[index])
+                    writes()
+                {{
+                    return &mut items[index];
+                }}
+
+                func named(pos items: &mut [Item; 4], pos index: usize) requires(index < 4) writes(items[index])
+                {{
+                    let item = lend(items, index);
+
+                    item.count = 1;
+                }}
+
+                func other(pos items: &mut [Item; 4], pos index: usize) requires(index < 4) writes(items[index])
+                {{
+                    let item = lend(items, 1);
+
+                    item.count = 2;
+                }}
+            "#
+        ),
+        &["item.count = 2"],
+    );
+}
+
+#[test]
+fn a_raw_pointer_to_an_element_changes_only_that_element() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                using core.memory;
+
+                trusted func ready(pos pointer: DataPointer<Item>) executes(pure, total)
+                    ensures(
+                        trusted core.memory.valid_write<Item>(pointer = pointer, count = 1),
+                        trusted core.memory.aligned_for<Item>(pointer = pointer),
+                    )
+                {{
+                }}
+
+                trusted func literal(pos items: &mut [Item; 4]) writes(items[1]) uses(raw_memory, unchecked_init)
+                {{
+                    let named = core.memory.address_of_mut<Item>(&mut items[1]);
+                    let other = core.memory.address_of_mut<Item>(&mut items[2]);
+
+                    ready(named);
+                    ready(other);
+
+                    trusted core.memory.write<Item>(named, {{ count = 1, size = 1 }});
+                    trusted core.memory.write<Item>(other, {{ count = 2, size = 1 }});
+                }}
+
+                trusted func input(pos items: &mut [Item; 4], pos index: usize, pos next: usize)
+                    requires(index < 4, next < 4)
+                    writes(items[index])
+                    uses(raw_memory, unchecked_init)
+                {{
+                    let named = core.memory.address_of_mut<Item>(&mut items[index]);
+
+                    ready(named);
+                    trusted core.memory.write<Item>(named, {{ count = 3, size = 1 }});
+
+                    let other = core.memory.address_of_mut<Item>(&mut items[next]);
+
+                    ready(other);
+                    trusted core.memory.write<Item>(other, {{ count = 4, size = 1 }});
+                }}
+            "#
+        ),
+        &[
+            "core.memory.write<Item>(other, { count = 2, size = 1 })",
+            "core.memory.write<Item>(other, { count = 4, size = 1 })",
+        ],
+    );
+}
+
+#[test]
 fn an_implementation_changes_only_the_elements_that_its_trait_names() {
     for (contract, own, body, expected) in [
         ("items[0]", "items[1]", "items[1].count = 1", &["items[1].count = 1"][..]),
@@ -2013,12 +2111,18 @@ fn a_group_changes_only_the_elements_that_the_outer_clause_names() {
         ("items[0..2]", "items[1]", "items[1].count = 1", &[]),
         ("items[1]", "items[0..2]", "items[1].count = 1", &[]),
         ("items", "items[index]", "items[index].count = 1", &[]),
+        (
+            "items[index]",
+            "items[other]",
+            "items[other].count = 1",
+            &["items[other].count = 1"],
+        ),
     ] {
         assert_exceeded(
             &format!(
                 r#"{ELEMENTS}
-                func change(pos items: &mut [Item; 4], pos index: usize, now: bool)
-                    requires(index < 4)
+                func change(pos items: &mut [Item; 4], pos index: usize, pos other: usize, now: bool)
+                    requires(index < 4, other < 4)
                     writes({outer})
                     when(now) {{ writes({inner}) }}
                 {{
@@ -2029,6 +2133,19 @@ fn a_group_changes_only_the_elements_that_the_outer_clause_names() {
             expected,
         );
     }
+}
+
+#[test]
+fn two_clauses_name_only_the_elements_that_both_name() {
+    assert_exceeded(
+        &format!(
+            r#"{ELEMENTS}
+                func apart(pos items: &mut [Item; 4]) writes(items[0]) writes(items[1]) {{ items[1].count = 1; }}
+                func within(pos items: &mut [Item; 4]) writes(items[0..2]) writes(items[1]) {{ items[1].count = 2; }}
+            "#
+        ),
+        &["items[1].count = 1"],
+    );
 }
 
 #[test]
@@ -2115,4 +2232,56 @@ fn an_input_can_select_the_element_of_a_static_that_a_clause_names() {
         ),
         &["bump(&COUNT)"],
     );
+}
+
+#[test]
+fn a_body_changes_only_the_elements_of_statics_that_its_clause_names() {
+    const CELLS: &str = r#"
+        struct Table { cells: [core.atomic.Atomic<usize>; 2]; }
+
+        static CELLS: [core.atomic.Atomic<usize>; 2] =
+            [core.atomic.initialize<usize>(0), core.atomic.initialize<usize>(0)];
+        static TABLE: Table = { cells = [core.atomic.initialize<usize>(0), core.atomic.initialize<usize>(0)] };
+
+        func at(pos index: usize) requires(index < 2) writes(CELLS[index]) { bump(&CELLS[index]); }
+    "#;
+
+    for (clause, call, valid) in [
+        ("CELLS[0]", "bump(&CELLS[0])", true),
+        ("CELLS[0]", "bump(&CELLS[1])", false),
+        ("CELLS[index]", "bump(&CELLS[index])", true),
+        ("CELLS[index]", "bump(&CELLS[other])", false),
+        ("CELLS[1..]", "bump(&CELLS[1])", true),
+        ("CELLS[1..]", "bump(&CELLS[0])", false),
+        ("TABLE.cells[1]", "bump(&TABLE.cells[1])", true),
+        ("TABLE.cells[1]", "bump(&TABLE.cells[0])", false),
+        ("CELLS", "bump(&CELLS[other])", true),
+        ("static", "bump(&CELLS[other])", true),
+        // What a call changes there follows from its own clause.
+        ("CELLS[index]", "at(index)", true),
+        ("CELLS[index]", "at(other)", false),
+        ("CELLS[1]", "at(1)", true),
+        ("CELLS[1]", "at(0)", false),
+        ("CELLS[1..]", "at(1)", true),
+    ] {
+        let source = format!(
+            r#"{STATICS}{CELLS}
+                func body(pos index: usize, pos other: usize)
+                    requires(index < 2, other < 2)
+                    writes({clause})
+                {{
+                    {call};
+                }}
+            "#
+        );
+
+        assert_exceeded(
+            &source,
+            if valid {
+                &[]
+            } else {
+                std::slice::from_ref(&call)
+            },
+        );
+    }
 }

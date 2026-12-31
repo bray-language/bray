@@ -86,7 +86,8 @@ pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, ClosedStorage, DeclaredInputs, DeclaredIsolation, DefaultBorrow, ElementBound, EndChanges,
     InputBorrows, InputPart, InputPath, KeptParts, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
-    OutsideResult, PlacedPart, PlacedPath, PlacedStep, SharedChanges, StaticPart, StoredBorrows, is_behind_reference,
+    OutsideResult, PlacedPart, PlacedPath, PlacedStatic, PlacedStep, SharedChanges, StaticPart, StoredBorrows,
+    is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use needs::{

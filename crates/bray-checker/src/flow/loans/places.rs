@@ -48,13 +48,16 @@ pub struct Loans<'body> {
     ending: HashSet<LoanId>,
     /// Whether borrows of raw places leave out what their pointers depend on.
     leaves_out_pointers: bool,
-    created: HashMap<MirValueId, LoanId>,
+    pub(super) created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
     pub(super) parts: Parts,
     /// Whether the loan of a part of an input also stands for what the references in the part lead to.
     pub(super) parts_lead_on: bool,
     /// The loans of what the body copies from parts of an input that its declaration doesn't name.
     pub(super) unnamed: Box<[LoanId]>,
+    /// The loans that the body makes of places in inputs that lie where they lay when the body started, when those loans
+    /// stand for what they were made from.
+    pub(super) follows_borrows: Option<DenseSet<LoanId>>,
     /// The inputs whose own storage gets another reference in the body, so that a place in it says nothing about the parts
     /// of what the caller gave.
     pub(super) reassigned: Box<[MirStorageId]>,
@@ -297,6 +300,7 @@ impl<'body> Loans<'body> {
             parts,
             parts_lead_on: false,
             unnamed: Box::default(),
+            follows_borrows: None,
             reassigned: Box::default(),
             call_statics,
             inputs: inputs.into_boxed_slice(),

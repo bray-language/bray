@@ -20,7 +20,7 @@ use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, Decisions, ImpliedFacts, KnownFacts};
-use super::loans::DeclaredIsolation;
+use super::loans::{DeclaredIsolation, LoanId, Loans};
 use super::needs::{
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changes_raw_memory,
     gets_trusted_evidence, loses_borrowed_storage, takes_evidence, transfers_values,
@@ -238,6 +238,18 @@ impl<'body> Obligations<'body> {
     /// Returns what is known before a location.
     pub(super) fn facts_at(&self, location: BodyLocation) -> Result<Facts, SemanticValueStoreError> {
         Ok(self.premises.at(self.known()?, location))
+    }
+
+    /// Returns which of the loans that a result holds at a location reach elements that the body's declaration doesn't name,
+    /// where `loans` tell which elements each borrow has.
+    pub(super) fn unnamed_elements(
+        &self,
+        loans: &Loans<'_>,
+        location: BodyLocation,
+        result: &MirOperand,
+        held: impl Iterator<Item = LoanId>,
+    ) -> Result<Vec<LoanId>, SemanticValueStoreError> {
+        Ok(self.premises.unnamed_elements(self.known()?, loans, location, result, held))
     }
 
     /// Returns the `isolated(...)` postconditions of the body's declaration that nothing proves on some paths.

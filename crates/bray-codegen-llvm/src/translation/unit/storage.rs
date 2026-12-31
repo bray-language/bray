@@ -101,6 +101,18 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 continue;
             }
 
+            // The function owns the storage that such a parameter arrives in, so it stays there.
+            if let MirStorageKind::Parameter(position) = storage.kind()
+                && matches!(
+                    self.signature
+                        .parameters()
+                        .get(usize::try_from(*position).expect("a parameter position fits usize")),
+                    Some(CodegenParameterMapping::Indirect { .. })
+                )
+            {
+                continue;
+            }
+
             let ty = self.types.map(storage.ty())?;
 
             // Resident reports and local outcome aliases rest in an outcome's report slot.
@@ -250,12 +262,16 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                         .and_then(pointer_value)
                         .expect("checked MIR translation requires an established mapping or value");
 
-                    let value = self.place_value(source, *pointee, "parameter.indirect")?;
+                    match storage.map(|storage| (storage, self.storages.get(&storage).copied())) {
+                        Some((_, Some(destination))) => {
+                            let value = self.place_value(source, *pointee, "parameter.indirect")?;
 
-                    if let Some(storage) = storage {
-                        let destination = self.storage(storage)?;
-
-                        self.store_value(destination, value, *pointee)?;
+                            self.store_value(destination, value, *pointee)?;
+                        }
+                        Some((storage, None)) => {
+                            self.storages.insert(storage, source);
+                        }
+                        None => {}
                     }
 
                     llvm_index += 1;

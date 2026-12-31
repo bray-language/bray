@@ -19,7 +19,7 @@ use crate::flow::dataflow::BodyLocation;
 use crate::flow::loans::{is_behind_reference, reference_depth};
 use crate::flow::paths::MovePathId;
 use crate::flow::terms::{BodyTerms, BodyValueName, MetEdge, TermsAt, created_parts};
-use crate::flow::writes::{WriteSet, changed_operands};
+use crate::flow::writes::{Inclusion, WriteSet, changed_operands};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The origins of the pointers in a body.
@@ -756,9 +756,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
                 match self.premises.unit.storage(place.storage()).map(MirStorage::kind) {
                     Some(MirStorageKind::Parameter(position)) => permitted.includes(*position),
-                    Some(kind) => kind
-                        .static_reference()
-                        .is_some_and(|reference| permitted.includes_static(reference, place.projections())),
+                    Some(kind) => kind.static_reference().is_some_and(|reference| {
+                        permitted.includes_static(reference, place.projections()) != Inclusion::Nothing
+                    }),
                     None => false,
                 }
             }

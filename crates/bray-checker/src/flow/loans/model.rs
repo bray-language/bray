@@ -160,9 +160,10 @@ impl<'body> BodyLoans<'body> {
             .collect()
     }
 
-    /// Returns whether the body's declaration has an `isolated(...)` postcondition.
-    pub fn states_isolation(&self) -> bool {
-        self.loans.rules.body.is_some_and(|declared| !declared.isolated.is_empty())
+    /// Returns whether only a proof shows that the body keeps what its declaration says about borrows: an `isolated(...)`
+    /// postcondition, or which elements a result may borrow.
+    pub fn need_proofs(&self) -> bool {
+        self.loans.keeps_elements() || self.loans.rules.body.is_some_and(|declared| !declared.isolated.is_empty())
     }
 
     /// Returns what the body may change, when a clause of its declaration says it.

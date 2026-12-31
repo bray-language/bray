@@ -437,6 +437,14 @@ fn a_caller_knows_which_elements_a_function_of_another_package_changes() {
                 items[index].count = 1;
             }
 
+            func lend(pos items: &mut [Item; 4], pos index: usize) -> &mut Item
+                requires(index < 4)
+                borrows(&mut items[index])
+                writes()
+            {
+                return &mut items[index];
+            }
+
             func some(pos items: &mut [Item], pos start: usize, pos end: usize)
                 requires(start < end, end <= items.length())
                 writes(items[start..end])
@@ -510,6 +518,16 @@ fn a_caller_knows_which_elements_a_function_of_another_package_changes() {
         (
             "writes(items[1..3])",
             "example.package.api.some(&mut items[..], 1, 4);",
+            Some(exceeded),
+        ),
+        (
+            "writes(items[index])",
+            "let item = example.package.api.lend(items, index); item.count = 1;",
+            None,
+        ),
+        (
+            "writes(items[index])",
+            "let item = example.package.api.lend(items, other); item.count = 1;",
             Some(exceeded),
         ),
     ] {

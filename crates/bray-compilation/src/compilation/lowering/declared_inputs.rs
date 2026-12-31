@@ -13,5 +13,6 @@ mod whole;
 
 pub(super) use callable::{Callee, CalleeInputs, CalleeSource, input_position};
 pub(super) use hidden::paired_parts;
+pub(super) use statics::NamedElements;
 pub(super) use stored::raw_pointer_target;
 pub(super) use values::{called_value, indirect_callee, produced_by};

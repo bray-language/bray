@@ -1,6 +1,8 @@
+use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallReportEdge, MirCallTarget, MirEdge, MirOperand, MirOperationKind,
+    MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -13,6 +15,86 @@ pub(in crate::translation::unit) struct Fixture {
     pub(in crate::translation::unit) cancelled: MirBlockId,
     pub(in crate::translation::unit) report: MirPlace,
     pub(in crate::translation::unit) primary: MirPlace,
+}
+
+impl Fixture {
+    pub(in crate::translation::unit) fn block(&mut self) -> MirBlockId {
+        self.builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .expect("fixture block must fit its identity space")
+    }
+
+    pub(in crate::translation::unit) fn local(&mut self) -> MirPlace {
+        let ty = self.report.ty();
+
+        let storage = self
+            .builder
+            .push_storage(self.source.clone(), MirStorageKind::Local, ty)
+            .expect("fixture storage must fit its identity space");
+
+        MirPlace::new(storage, [], ty)
+    }
+
+    pub(in crate::translation::unit) fn parameter(&mut self, block: MirBlockId) -> MirValueId {
+        self.builder
+            .push_block_parameter(block, self.source.clone(), self.report.ty())
+            .expect("fixture parameter must fit its identity space")
+    }
+
+    pub(in crate::translation::unit) fn call(
+        &mut self,
+        block: MirBlockId,
+        arguments: impl IntoIterator<Item = MirOperand>,
+    ) -> MirValueId {
+        let ty = self.report.ty();
+        let abi = self.builder.target().runtime_abi();
+
+        let call = MirCall::protocol(
+            MirCallTarget::Runtime(MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, abi)),
+            BoundCallResult::Immediate(ty),
+            arguments,
+            [],
+        );
+
+        self.builder
+            .push_operation(block, self.source.clone(), MirOperationKind::Call(Box::new(call)), Some(ty))
+            .expect("fixture operation must fit its identity space")
+            .result()
+            .expect("the fixture call has a result")
+    }
+
+    pub(in crate::translation::unit) fn store(&mut self, block: MirBlockId, destination: &MirPlace, value: MirOperand) {
+        self.builder
+            .push_operation(
+                block,
+                self.source.clone(),
+                MirOperationKind::Store {
+                    kind: MirStoreKind::Initialize,
+                    destination: destination.clone(),
+                    value,
+                },
+                None,
+            )
+            .expect("fixture operation must fit its identity space");
+    }
+
+    pub(in crate::translation::unit) fn end(&mut self, block: MirBlockId, terminator: MirTerminatorKind) {
+        self.builder.set_terminator(block, self.source.clone(), terminator);
+    }
+
+    pub(in crate::translation::unit) fn branch(&mut self, block: MirBlockId, then_edge: MirEdge, else_edge: MirEdge) {
+        let condition = MirOperand::Copy(self.report.clone());
+
+        self.end(block, MirTerminatorKind::Branch { condition, then_edge, else_edge });
+    }
+
+    pub(in crate::translation::unit) fn returning(&mut self, block: MirBlockId, value: MirOperand) {
+        self.end(block, MirTerminatorKind::Return { value: Some(value) });
+    }
+
+    pub(in crate::translation::unit) fn finish(self) -> MirUnit {
+        self.builder.finish(self.entry)
+    }
 }
 
 /// A checked call whose panic route moves its report into a primary slot and propagates it.

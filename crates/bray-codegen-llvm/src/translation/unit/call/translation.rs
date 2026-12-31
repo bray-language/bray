@@ -47,7 +47,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .unit
             .operation(operation)
             .and_then(bray_ir::MirOperation::result)
-            .and_then(|result| self.returned_value_storage(result));
+            .and_then(|result| self.value_destination(result));
 
         let retains_call_outcome = checks_call_panic || keeps_record;
 
@@ -107,6 +107,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .transpose()?;
 
                 self.call_result = result_storage;
+                self.passed_arguments = self.passed_storages(call);
 
                 let result =
                     self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)?;
@@ -145,6 +146,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirCallTarget::Runtime(runtime) => self.invoke_runtime(*runtime, semantic_arguments),
             MirCallTarget::Indirect { callee, .. } => {
                 self.call_result = result_storage;
+                self.passed_arguments = self.passed_storages(call);
 
                 self.invoke_call_indirect(operation, call, retains_call_outcome, callee, semantic_arguments)
             }

@@ -8,6 +8,8 @@ mod isolations;
 mod model;
 mod parts;
 mod places;
+mod replaced;
+mod results;
 mod rows;
 mod separate;
 mod split;
@@ -18,11 +20,12 @@ mod uses;
 pub use analysis::LoanAnalysis;
 pub use declared::{
     BorrowRules, ClosedStorage, DeclaredInputs, DeclaredIsolation, DefaultBorrow, ElementBound, EndChanges,
-    InputBorrows, InputPart, InputPath, KeptParts, OutsideResult, PlacedPart, PlacedPath, PlacedStep, SharedChanges,
-    StaticPart, StoredBorrows,
+    InputBorrows, InputPart, InputPath, KeptParts, OutsideResult, PlacedPart, PlacedPath, PlacedStatic, PlacedStep,
+    SharedChanges, StaticPart, StoredBorrows,
 };
 pub(super) use model::Holder;
 pub use model::{BodyLoans, Loan, LoanId, LoanOrigin};
 pub use places::Loans;
+pub(super) use replaced::ReplacedPlace;
 pub use state::{LoanState, is_behind_reference};
 pub(super) use state::{UnseenStores, before_reference, reference_depth};

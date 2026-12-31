@@ -278,3 +278,151 @@ fn an_entry_cannot_borrow_a_static_mutably() {
         DiagnosticKind::CheckingBorrowsEntryMutableThroughShared,
     );
 }
+
+#[test]
+fn a_result_borrows_only_the_elements_that_an_entry_names() {
+    const ELEMENTS: &str = r#"
+        struct Rows { mut rows: &mut [Inner; 3]; }
+
+        func trade(pos holder: &mut Rows) {}
+        func keeps(pos holder: &mut Rows) -> &mut Inner borrows(&mut holder.rows[0]) { return &mut holder.rows[0]; }
+        func first(pos items: &mut [Inner; 3]) -> &mut Inner borrows(&mut items[0]) { return &mut items[0]; }
+    "#;
+
+    let mutable = "pos items: &mut [Inner; 3]";
+    let shared = "pos items: &[Inner; 3]";
+    let indexed = "pos items: &mut [Inner; 3], pos index: usize, pos other: usize";
+    let nested = "pos holder: &mut Rows";
+
+    for (inputs, result, entries, body, valid) in [
+        (mutable, "&mut Inner", "&mut items[0]", "return &mut items[0];", true),
+        (mutable, "&mut Inner", "&mut items[0]", "return &mut items[1];", false),
+        (shared, "&Inner", "&items[0]", "return &items[0];", true),
+        (shared, "&Inner", "&items[0]", "return &items[1];", false),
+        (indexed, "&mut Inner", "&mut items[index]", "return &mut items[index];", true),
+        (indexed, "&mut Inner", "&mut items[index]", "return &mut items[other];", false),
+        (mutable, "&mut [Inner]", "&mut items[1..]", "return &mut items[1..];", true),
+        (mutable, "&mut [Inner]", "&mut items[1..]", "return &mut items[0..];", false),
+        (mutable, "&mut Inner", "&mut items[1..]", "return &mut items[2];", true),
+        (mutable, "&mut i32", "&mut items[1].id", "return &mut items[1].id;", true),
+        (mutable, "&mut i32", "&mut items[1].id", "return &mut items[2].id;", false),
+        (nested, "&mut Inner", "&mut holder.rows[1]", "return &mut holder.rows[1];", true),
+        (
+            nested,
+            "&mut Inner",
+            "&mut holder.rows[1]",
+            "return &mut holder.rows[0];",
+            false,
+        ),
+        // Any entry can have the element, but only with the kind of borrow that it names.
+        (
+            indexed,
+            "&mut Inner",
+            "&mut items[0], &mut items[2]",
+            "if index < other { return &mut items[0]; } return &mut items[2];",
+            true,
+        ),
+        (
+            indexed,
+            "&mut Inner",
+            "&mut items[0], &mut items[2]",
+            "if index < other { return &mut items[0]; } return &mut items[1];",
+            false,
+        ),
+        (
+            mutable,
+            "&mut Inner",
+            "&items[0], &mut items[1]",
+            "return &mut items[0];",
+            false,
+        ),
+        (mutable, "&mut Inner", "items", "return &mut items[1];", true),
+        // The borrow can go through a variable, a nullable value or another call.
+        (
+            mutable,
+            "&mut Inner",
+            "&mut items[1]",
+            "let whole = items; return &mut whole[1];",
+            true,
+        ),
+        (
+            mutable,
+            "&mut Inner",
+            "&mut items[1]",
+            "let whole = items; return &mut whole[0];",
+            false,
+        ),
+        (shared, "&Inner", "&items[1]", "let whole = items; return &whole[0];", false),
+        (
+            indexed,
+            "(&mut Inner)?",
+            "&mut items[1]",
+            "if index < other { return &mut items[1]; } return none;",
+            true,
+        ),
+        (
+            indexed,
+            "(&mut Inner)?",
+            "&mut items[1]",
+            "if index < other { return &mut items[0]; } return none;",
+            false,
+        ),
+        (mutable, "&mut Inner", "&mut items[0]", "return first(items);", true),
+        // Only a change before the borrow can put another reference on the way to it.
+        (
+            nested,
+            "&mut Inner",
+            "&mut holder.rows[0]",
+            "let item = keeps(holder); item.id = 1; return item;",
+            true,
+        ),
+        (
+            nested,
+            "&mut Inner",
+            "&mut holder.rows[0]",
+            "trade(holder); return &mut holder.rows[0];",
+            false,
+        ),
+        (mutable, "&mut Inner", "&mut items[1]", "return first(items);", false),
+    ] {
+        let requires = if inputs == indexed {
+            "requires(index < 3, other < 3)"
+        } else {
+            ""
+        };
+
+        let source = format!("{ELEMENTS} func body({inputs}) -> {result} {requires} borrows({entries}) {{ {body} }}");
+
+        if valid {
+            assert_accepted(&source);
+        } else {
+            assert_goal_state_diagnostic_kind(
+                checked(&source).check_diagnostics(),
+                DiagnosticKind::CheckingUndeclaredResultBorrow,
+            );
+        }
+    }
+}
+
+#[test]
+fn a_result_borrows_only_the_element_of_a_static_that_an_entry_names() {
+    let source = |result: &str| {
+        format!(
+            r#"
+                using core.atomic;
+
+                static CELLS: [core.atomic.Atomic<usize>; 2] =
+                    [core.atomic.initialize<usize>(0), core.atomic.initialize<usize>(0)];
+
+                func cell() -> &core.atomic.Atomic<usize> borrows(&CELLS[1]) {{ return &CELLS[{result}]; }}
+            "#
+        )
+    };
+
+    assert_accepted(&source("1"));
+
+    assert_goal_state_diagnostic_kind(
+        checked(&source("0")).check_diagnostics(),
+        DiagnosticKind::CheckingUnnamedStaticInResult,
+    );
+}

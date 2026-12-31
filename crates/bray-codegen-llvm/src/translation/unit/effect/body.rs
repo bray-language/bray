@@ -290,6 +290,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let ty = destination.ty();
         let destination = self.located_place(destination)?;
+
+        if self.store_absent_operand(destination, value, ty)? {
+            return Ok(());
+        }
+
         let value = self.operand(value)?;
 
         // Report transfer installs the native empty representation before a possibly

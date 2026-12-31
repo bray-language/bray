@@ -182,12 +182,25 @@ impl Compilation {
 
         self.codegen_type(pointer, realization)?;
 
+        let mut attributes = vec![CodegenValueAttribute::NonNull];
+
+        // Each call of a Bray function gives it storage that nothing else reads or writes until the call returns.
+        if abi == CallableAbi::Bray {
+            attributes.extend([
+                CodegenValueAttribute::NoAlias,
+                CodegenValueAttribute::NoUndef,
+                CodegenValueAttribute::Dereferenceable(
+                    NonZeroU64::new(layout.size()).expect("an indirect parameter has bytes"),
+                ),
+            ]);
+        }
+
         Ok(CodegenParameterMapping::indirect(
             pointer,
             ty,
             indirect_parameter_kind(abi, realization.target),
             alignment,
-            [CodegenValueAttribute::NonNull],
+            attributes,
         ))
     }
 
@@ -801,6 +814,37 @@ mod tests {
         );
 
         assert!(matches!(signature.result(), CodegenResultMapping::Indirect { alignment, .. } if alignment.get() == 1));
+    }
+
+    #[test]
+    fn large_bray_parameters_arrive_by_address_in_storage_of_the_function_on_every_target() {
+        let compilation = compilation("module app;");
+
+        let (scalar, _) = pair_types(&compilation);
+
+        let values = compilation.semantic_value_store().expect("semantic values must be available");
+        let large = intern_type(values, TypeData::tuple([scalar; 5]));
+
+        for native in [
+            NativeTarget::X86_64LinuxGnu,
+            NativeTarget::Aarch64LinuxGnu,
+            NativeTarget::X86_64WindowsMsvc,
+        ] {
+            let signature = classify(
+                &compilation,
+                &CodegenTarget::for_native(native),
+                CallableAbi::Bray,
+                [large],
+                scalar,
+            );
+
+            let [CodegenParameterMapping::Indirect { kind, attributes, .. }] = signature.parameters() else {
+                panic!("a large parameter has an address: {signature:?}");
+            };
+
+            assert_eq!(*kind, CodegenIndirectParameterKind::Reference);
+            assert!(attributes.contains(&CodegenValueAttribute::NoAlias));
+        }
     }
 
     #[test]
