@@ -30,17 +30,6 @@ trusted internal func take_inactive(pos frame: DataPointer<Header>) -> Producer
     };
 }
 
-internal const func producer_reference(pos owner: &(Producer?)) -> &Producer
-    requires(owner matches ?_)
-    executes(pure, total)
-{
-    return match owner
-    {
-        case ?value { yield &value; }
-        case none { panic("missing inactive producer"); }
-    };
-}
-
 // Reaches the header of a frame that has not started through its only owner.
 trusted internal func select_inactive(pos owner: &Producer) -> bray.runtime.bootstrap.activation.run.Cursor
     requires(trusted producer_owned(owner = &owner.acquisition))

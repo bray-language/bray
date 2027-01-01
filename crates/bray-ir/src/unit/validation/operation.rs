@@ -47,6 +47,7 @@ pub(super) fn validate_operation(
 
             let role = match runtime.role() {
                 RuntimeAbiRole::WaitingAdmission => RuntimeAbiRole::WaitingAdmission,
+                RuntimeAbiRole::FrameAdmission => RuntimeAbiRole::FrameAdmission,
                 _ => RuntimeAbiRole::OutgoingAdmission,
             };
 

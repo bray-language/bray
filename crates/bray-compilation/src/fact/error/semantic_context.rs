@@ -468,6 +468,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
         Fact::ImportedSymbolSkeleton => "imported_symbol_skeleton",
         Fact::PackageInterfaceExportBundle => "package_interface_export_bundle",
         Fact::SemanticDiagnostics => "semantic_diagnostics",
+        Fact::SourceCheck(source, _) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "source_check"
+        }
         Fact::SourceUnitSyntax(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 

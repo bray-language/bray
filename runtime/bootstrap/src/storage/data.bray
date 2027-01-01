@@ -17,6 +17,8 @@ internal struct Claim
 {
     address: usize;
     record: usize;
+    // One if a reservation expects both back in the pool, otherwise zero.
+    secured: u32;
 }
 
 // The blocks of one size. Each free block starts with the address of the next one.

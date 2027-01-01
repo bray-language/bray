@@ -18,6 +18,7 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
         | CompilationFactKey::SurfaceSyntax(_)
         | CompilationFactKey::DeclaredUnits(_)
         | CompilationFactKey::SourceBodies(_)
+        | CompilationFactKey::SourceCheck(..)
         | CompilationFactKey::SourceReferenceIndex(_)
         | CompilationFactKey::DeclarationChunk(_) => CompilationProfileSubjectKind::SourceUnit,
         CompilationFactKey::CodegenArtifact(_) => CompilationProfileSubjectKind::CodegenUnit,
@@ -40,6 +41,7 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
         | CompilationFactKey::SurfaceSyntax(source)
         | CompilationFactKey::DeclaredUnits(source)
         | CompilationFactKey::SourceBodies(source)
+        | CompilationFactKey::SourceCheck(source, _)
         | CompilationFactKey::SourceReferenceIndex(source)
         | CompilationFactKey::DeclarationChunk(source) => encoder.write_u32(source.raw()),
         CompilationFactKey::CodegenArtifact(key) => {

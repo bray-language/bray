@@ -2225,21 +2225,16 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
             MirOperationKind::AdmitOutgoing {
                 owner: bray_ir::MirOutgoingOwner::Invocation { selection, .. },
                 ..
-            }
-            | MirOperationKind::DischargeOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Invocation { selection, .. },
-                ..
             } => Some(selection),
             _ => None,
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(owners.len(), 2);
-    assert!(owners.iter().all(|selection| **selection == selections[0]));
+    assert_eq!(owners, [&selections[0]]);
 
     let demands = bray_codegen::demanded_callable_instances_for_mir(mir);
 
-    assert_eq!(demands.iter().filter(|demand| demand.trait_dispatch().is_some()).count(), 3);
+    assert_eq!(demands.iter().filter(|demand| demand.trait_dispatch().is_some()).count(), 2);
 }
 
 #[test]

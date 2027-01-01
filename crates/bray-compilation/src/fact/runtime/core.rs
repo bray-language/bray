@@ -418,13 +418,13 @@ impl FactRuntime {
         RuntimeIdentity(std::ptr::from_ref(self).addr())
     }
 
-    /// Records what the value of `key` depends on. Returns the number of the fact, or none when the runtime keeps no
-    /// records.
+    /// Records what the value of `key` depends on. Returns the number of the fact and whether it had no value before, or
+    /// none when the runtime keeps no records.
     pub(crate) fn record(
         &self,
         key: Arc<CompilationFactKey>,
         dependencies: RecordedDependencies,
-    ) -> Option<FactNumber> {
+    ) -> Option<(FactNumber, bool)> {
         let mut records = self.records(Some(&key))?;
 
         Some(records.insert(FactRecord::published(key, dependencies)))
@@ -666,6 +666,7 @@ mod tests {
             runtime
                 .record(Arc::new(key), dependencies)
                 .expect("a new runtime keeps records")
+                .0
         };
 
         let mut deepest = record(

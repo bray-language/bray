@@ -24,8 +24,6 @@ internal struct Slot
     mut next: usize;
     mut control: Uninit<std.sync.SpinLock<Control>>?;
     cancellation: core.atomic.Atomic<usize>;
-    // The frame whose callback the dispatching thread runs, or zero. Only that thread uses it. See `enter_callback`.
-    producer: core.atomic.Atomic<usize>;
     // The pin of the execution, which exists while the cell is in use.
     mut execution_owner: core.memory.Guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>;
     // The wait for an event. The lock of the event guards it.
@@ -44,7 +42,6 @@ internal func empty_slot(pos identity: u64, next: usize) -> Slot
         next = next,
         control = none,
         cancellation = core.atomic.initialize<usize>(0),
-        producer = core.atomic.initialize<usize>(0),
         execution_owner = core.memory.guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>(
             std.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
         ),

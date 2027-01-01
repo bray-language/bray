@@ -476,9 +476,8 @@ fn frame_constructors_claim_admitted_backing() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    assert!(ir.contains("bray_runtime_frame_claim"));
+    assert!(ir.contains("bray_runtime_frame_admission"));
     assert!(ir.contains("frame.report.record"));
-    assert!(ir.contains("bray_runtime_outgoing_admission"));
     assert!(!ir.contains("@calloc("));
     assert!(!ir.contains("@free("));
 }
@@ -510,7 +509,7 @@ fn erased_async_factories_preserve_constructor_backing() {
 
     assert!(ir.contains("frame.factory.member"));
     assert!(ir.contains("frame_factory"));
-    assert!(ir.contains("bray_runtime_outgoing_admission"));
+    assert!(ir.contains("bray_runtime_frame_admission"));
 }
 
 #[test]

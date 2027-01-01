@@ -4,6 +4,7 @@ trusted internal module std.net.system;
 using core.target;
 using std.memory;
 using internal std.memory;
+using std.order;
 using std.os.darwin;
 using internal std.os.unix;
 using internal std.platform;
@@ -216,14 +217,23 @@ trusted internal func receive_datagram(
 {
     let length: usize = destination.length();
     let bytes: DataPointer<u8> = internal std.memory.slice_pointer_mut<u8>(destination, count = length);
-    let mut buffer: [usize; 2] = [trusted core.target.expose_address<u8>(bytes), length];
+    let mut extra: [u8; 1] = [0];
 
-    // The address and its length, the only buffer, no control data, and room for the flags of the answer.
+    // A longer datagram reaches the extra byte. Without any room, the system would also leave the datagram in its
+    // queue.
+    let mut buffers: [usize; 4] = [
+        trusted core.target.expose_address<u8>(bytes),
+        length,
+        trusted core.target.expose_address<u8>(std.memory.address_of_mut<u8>(&mut extra[0])),
+        1
+    ];
+
+    // The address and its length, the two buffers, no control data, and room for the flags of the answer.
     let mut message: [usize; 6] = [
         trusted core.target.expose_address<u32>(std.memory.address_of_mut<u32>(&mut from.words[0])),
         from.length as usize,
-        trusted core.target.expose_address<usize>(std.memory.address_of_mut<usize>(&mut buffer[0])),
-        1,
+        trusted core.target.expose_address<usize>(std.memory.address_of_mut<usize>(&mut buffers[0])),
+        2,
         0,
         0
     ];
@@ -241,10 +251,9 @@ trusted internal func receive_datagram(
 
     from.length = message[1].truncate_to<u32>();
 
-    // The flags are the upper half of the last word.
-    let flags: i32 = (message[5] >> 32).truncate_to<i32>();
+    let received: usize = count.truncate_to<usize>();
 
-    return (count.truncate_to<usize>(), flags & std.os.darwin.MSG_TRUNC != 0);
+    return (std.order.minimum(received, length), received > length);
 }
 
 /// Sends one datagram to an address. Returns false when it failed.

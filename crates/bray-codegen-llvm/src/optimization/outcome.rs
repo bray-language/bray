@@ -55,7 +55,7 @@ pub(super) fn settle_outcomes<'context>(
             };
 
             if accesses.values().any(|access| access.loads()) {
-                OutcomeStates::of(blocks(), &accesses, State::Unknown).replace_known_loads();
+                OutcomeStates::for_loads(blocks(), &accesses).replace_known_loads();
             }
         }
 
@@ -109,7 +109,7 @@ fn settle_received<'context>(
     accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
 ) -> Result<(), CodegenFailure> {
     let context = module.get_context();
-    let states = OutcomeStates::of(blocks, accesses, State::empty(&context));
+    let states = OutcomeStates::from_start(blocks, accesses, State::empty(&context));
 
     states.replace_known_loads();
 
@@ -151,6 +151,11 @@ enum Access<'context> {
 impl Access<'_> {
     fn loads(self) -> bool {
         matches!(self, Self::Reads | Self::States)
+    }
+
+    /// Whether what is known afterward doesn't depend on what was known before.
+    fn settles(self) -> bool {
+        !matches!(self, Self::Reads)
     }
 }
 
@@ -271,14 +276,14 @@ impl<'context> Blocks<'context> {
     }
 }
 
-/// What is known about the state of an outcome throughout a function.
+/// What is known about the state of an outcome in the blocks of a function that need it.
 struct OutcomeStates<'blocks, 'context> {
     blocks: &'blocks Blocks<'context>,
     empty: State<'context>,
     /// The instructions that access the state, by the position of their block and in the order in which it runs them.
     accesses: HashMap<usize, Vec<(InstructionValue<'context>, Access<'context>)>>,
-    /// What is known in each block, by its position. Only a block that wasn't followed yet has no entry.
-    known: Vec<Option<BlockStates<'context>>>,
+    /// What is known in each block, by its position. A block that needs nothing or wasn't followed yet has no entry.
+    known: HashMap<usize, BlockStates<'context>>,
 }
 
 /// What is known about the state of an outcome in one block.
@@ -290,38 +295,106 @@ struct BlockStates<'context> {
 }
 
 impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
-    /// Follows the outcome from its state at the start of the function.
-    fn of(
+    /// Follows the outcome through the whole function from its state at the start.
+    fn from_start(
         blocks: &'blocks Blocks<'context>,
         accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
         start: State<'context>,
     ) -> Self {
-        let mut states = Self {
-            blocks,
-            empty: State::empty(&blocks.order[0].get_context()),
-            accesses: in_blocks(accesses, blocks),
-            known: blocks.order.iter().map(|_| None).collect(),
-        };
+        let mut states = Self::new(blocks, accesses);
+        let first = states.following(0, start);
 
-        states.known[0] = Some(states.following(0, start));
-
-        let mut pending = BTreeSet::from([0]);
-
-        // A block runs after the blocks before it unless a loop repeats it, so most states are final when they are used.
-        while let Some(position) = pending.pop_first() {
-            for successor in &blocks.successors[position] {
-                if states.update(*successor) {
-                    pending.insert(*successor);
-                }
-            }
-        }
+        states.known.insert(0, first);
+        states.follow(BTreeSet::from([0]), |_| true);
 
         states
     }
 
+    /// Follows the outcome only to the loads of its state.
+    ///
+    /// A function has an outcome for each of many calls and uses it in a few blocks, so most blocks don't matter.
+    fn for_loads(
+        blocks: &'blocks Blocks<'context>,
+        accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
+    ) -> Self {
+        let mut states = Self::new(blocks, accesses);
+        let needed = states.blocks_before_loads();
+
+        // The state is unknown at the start of the function. Any other block that doesn't need what was known before it
+        // settles the state itself.
+        let origins = states
+            .accesses
+            .keys()
+            .copied()
+            .chain([0])
+            .filter(|position| *position == 0 || !needed.contains(position))
+            .collect::<BTreeSet<_>>();
+
+        for position in &origins {
+            let known = states.following(*position, State::Unknown);
+
+            states.known.insert(*position, known);
+        }
+
+        states.follow(origins, |position| needed.contains(&position));
+
+        states
+    }
+
+    fn new(
+        blocks: &'blocks Blocks<'context>,
+        accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
+    ) -> Self {
+        Self {
+            blocks,
+            empty: State::empty(&blocks.order[0].get_context()),
+            accesses: in_blocks(accesses, blocks),
+            known: HashMap::new(),
+        }
+    }
+
+    /// Returns the blocks that can run before a load without anything that settles the state in between.
+    fn blocks_before_loads(&self) -> HashSet<usize> {
+        let mut pending = self
+            .accesses
+            .iter()
+            .filter(|(_, accesses)| matches!(accesses.first(), Some((_, Access::Reads))))
+            .map(|(position, _)| *position)
+            .collect::<Vec<_>>();
+
+        let mut needed = pending.iter().copied().collect::<HashSet<_>>();
+
+        while let Some(position) = pending.pop() {
+            for (before, _) in &self.blocks.predecessors[position] {
+                let settles = self
+                    .accesses
+                    .get(before)
+                    .is_some_and(|accesses| accesses.iter().any(|(_, access)| access.settles()));
+
+                if !settles && needed.insert(*before) {
+                    pending.push(*before);
+                }
+            }
+        }
+
+        needed
+    }
+
+    /// Follows the outcome from blocks whose states are known to the blocks after them that need it.
+    fn follow(&mut self, mut pending: BTreeSet<usize>, needs: impl Fn(usize) -> bool) {
+        // A block runs after the blocks before it unless a loop repeats it, so most states are final when they are used.
+        while let Some(position) = pending.pop_first() {
+            for successor in &self.blocks.successors[position] {
+                if needs(*successor) && self.update(*successor) {
+                    pending.insert(*successor);
+                }
+            }
+        }
+    }
+
     /// Finds out again what is known in a block, and returns whether that has changed.
     fn update(&mut self, position: usize) -> bool {
-        let known = self.known[position].as_ref().map(|known| known.start);
+        let known = self.known.get(&position).map(|known| known.start);
         let state = self.joined(position);
 
         // Only a loop can change what several paths have in common. It then has to get less, so that this ends.
@@ -340,7 +413,9 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
             return false;
         }
 
-        self.known[position] = Some(self.following(position, state));
+        let following = self.following(position, state);
+
+        self.known.insert(position, following);
 
         true
     }
@@ -349,7 +424,7 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
     fn joined(&self, position: usize) -> State<'context> {
         let mut states = self.blocks.predecessors[position]
             .iter()
-            .filter_map(|(before, branch)| Some(self.known[*before].as_ref()?.continued[*branch]));
+            .filter_map(|(before, branch)| Some(self.known.get(before)?.continued[*branch]));
 
         let first = states.next().expect("a block that runs has a block before it");
 
@@ -369,7 +444,7 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
                 phi.get_incomings().all(|(value, before)| {
                     let before = self.blocks.positions.get(&before).copied();
 
-                    let Some((before, known)) = before.and_then(|before| Some((before, self.known[before].as_ref()?)))
+                    let Some((before, known)) = before.and_then(|before| Some((before, self.known.get(&before)?)))
                     else {
                         return true;
                     };
@@ -473,9 +548,9 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
     }
 
     fn known_in(&self, position: usize) -> &BlockStates<'context> {
-        self.known[position]
-            .as_ref()
-            .expect("every block that the function can reach was followed")
+        self.known
+            .get(&position)
+            .expect("every block that needs the state was followed")
     }
 }
 
@@ -709,7 +784,7 @@ pub(super) fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_
 
 #[cfg(test)]
 mod tests {
-    use super::{Blocks, OutcomeStates, State, accesses, local_outcomes, settle_received, share_outcome};
+    use super::{Blocks, OutcomeStates, accesses, local_outcomes, settle_received, share_outcome};
     use crate::optimization::fixture;
 
     const STATEMENT: [&str; 3] = [
@@ -929,7 +1004,7 @@ mod tests {
 
                 let accesses = accesses(outcome).expect("the function only uses the outcome directly");
 
-                OutcomeStates::of(&Blocks::starting_at(entry), &accesses, State::Unknown).replace_known_loads();
+                OutcomeStates::for_loads(&Blocks::starting_at(entry), &accesses).replace_known_loads();
 
                 Ok(())
             },

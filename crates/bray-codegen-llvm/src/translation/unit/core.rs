@@ -269,6 +269,10 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) frame_broadcast: bool,
     pub(super) frame_layout: Option<&'types FrameLayout<'context>>,
     pub(super) frame_dispatch: Option<BasicBlock<'context>>,
+    /// Whether the frame that the current block awaits has completed already. The suspension of the block takes it.
+    pub(super) awaited_completion: Option<inkwell::values::IntValue<'context>>,
+    /// Holds the storage of a new frame between its admission and its creation, which follows at once.
+    pub(super) frame_claim: Option<PointerValue<'context>>,
 }
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -534,6 +538,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame_broadcast: false,
             frame_layout: None,
             frame_dispatch: None,
+            awaited_completion: None,
+            frame_claim: None,
         })
     }
 
@@ -630,6 +636,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame_broadcast,
             frame_layout: Some(frame_layout),
             frame_dispatch: Some(dispatch),
+            awaited_completion: None,
+            frame_claim: None,
         })
     }
 

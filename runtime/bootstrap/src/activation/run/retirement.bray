@@ -6,7 +6,7 @@ using internal bray.runtime.bootstrap;
 using std.memory;
 
 // Ends a committed child and gives its outcome to its parent.
-trusted internal func retire(pos mut cursor: Cursor)
+trusted internal func retire(pos mut cursor: Cursor, invocation: &mut bray.runtime.bootstrap.activation.Invocation)
     requires(
         trusted selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -17,7 +17,8 @@ trusted internal func retire(pos mut cursor: Cursor)
 
     let consuming = trusted lambda(
         pos mut cursor: Cursor,
-        pos parent: usize
+        pos parent: usize,
+        pos invocation: &mut bray.runtime.bootstrap.activation.Invocation
     ) -> (Cursor, bray.runtime.bootstrap.activation.Outcome)
         requires(trusted selected(cursor = &cursor), trusted bray.runtime.bootstrap.pool.protocol_access())
         ensures(trusted selected(cursor = &result.0), trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -39,7 +40,7 @@ trusted internal func retire(pos mut cursor: Cursor)
             executes(pure, total) {};
 
         trusted permit(&mut cursor);
-        trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor);
+        trusted bray.runtime.bootstrap.activation.execution.recycle(&mut cursor, kept = &mut invocation.kept);
 
         cursor.pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(
             address = parent
@@ -48,7 +49,7 @@ trusted internal func retire(pos mut cursor: Cursor)
         return (cursor, outcome);
     };
 
-    let (ancestor, outcome) = trusted consuming(cursor, before.parent);
+    let (ancestor, outcome) = trusted consuming(cursor, before.parent, invocation);
     let unreceived = trusted deliver(ancestor, disposition = before.disposition, incoming = outcome);
 
     // All header access has ended before report disposal can invoke native code.

@@ -87,11 +87,12 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
             provider.check_diagnostics()
         );
 
-        let core = core_library_dependency(options.selected_target());
-
         let consumer = Compilation::load(
             CompilationRequest::with_options(package_identity(), vec![source_input(CONSUMER, 0)], options)
-                .with_dependency_interfaces([core, implementation_dependency(export(&provider))]),
+                .with_dependency_interfaces([
+                    core_library_dependency(&SelectedTarget::for_native(target)),
+                    implementation_dependency(export(&provider)),
+                ]),
         );
 
         assert_boolean_constants(
