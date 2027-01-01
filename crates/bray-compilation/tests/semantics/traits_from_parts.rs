@@ -183,6 +183,70 @@ fn every_part_needs_the_trait_of_a_marked_implementation() {
 }
 
 #[test]
+fn a_type_has_to_meet_the_other_constraints_of_a_marked_implementation() {
+    let uses = |declaration: &str| {
+        errors(&format!(
+            r#"
+            struct Silent {{}}
+
+            {declaration}
+
+            func run(pos value: &Subject, pos silent: &mut Silent)
+            {{
+                value(Summed<Silent>).add_to(silent);
+            }}
+            "#
+        ))
+        .len()
+    };
+
+    // No argument decides a part of these types, and `Silent` still is no sink.
+    assert_eq!(uses("@parts(Summed) struct Subject { left: u32; right: u32; }"), 1);
+    assert_eq!(uses("@parts(Summed) struct Subject {}"), 1);
+    assert_eq!(uses("@parts(Summed) union Subject { None; Some(pos value: u32); }"), 1);
+
+    let compares = |parts: &str| {
+        source_errors(&format!(
+            r#"
+            module app;
+
+            trait Unchanged
+            {{
+                func is_unchanged(other: &Self) -> bool;
+            }}
+
+            impl NumberUnchanged = u32(Unchanged)
+            {{
+                func is_unchanged(other: &u32) -> bool {{ return self == other.*; }}
+            }}
+
+            @parts
+            impl UnchangedParts = T(Unchanged)
+                with(T: Equatable<T>)
+            {{
+                func is_unchanged(other: &T) -> bool {{ return self == other.*; }}
+            }}
+
+            @parts({parts})
+            struct Pair
+            {{
+                left: u32;
+                right: u32;
+            }}
+
+            func run(pos pair: &Pair) -> bool
+            {{
+                return pair.is_unchanged(other = pair);
+            }}
+            "#
+        ))
+    };
+
+    assert_eq!(compares("Equatable, Unchanged"), []);
+    assert_ne!(compares("Unchanged"), []);
+}
+
+#[test]
 fn a_loop_over_the_parts_needs_a_marked_implementation() {
     let misplaced = |text: &str| [(DiagnosticKind::BindingMisplacedParts, text.to_owned())];
 
@@ -598,4 +662,57 @@ fn a_constant_uses_a_marked_implementation() {
 
     // 1 * 2 * 2 + 100 * 2 + 3 and 207 * 2 + 5
     assert_eq!(values, [Some(207), Some(0), Some(419)]);
+}
+
+#[test]
+fn a_constant_knows_which_variant_a_union_has() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        using core;
+
+        union Delivery
+        {
+            Pending;
+            Sent(at: u32);
+        }
+
+        struct Parcel
+        {
+            weight: u32;
+        }
+
+        @layout(c, tag = none)
+        union Native
+        {
+            Whole(value: u32);
+            Half(value: u16);
+        }
+
+        const func index_of<T>(pos value: &T) -> u32
+        {
+            return match core.variant_index(value)
+            {
+                case ?index { yield index; }
+                case none { yield 100; }
+            };
+        }
+
+        const PENDING: u32 = index_of(&Delivery.Pending);
+        const SENT: u32 = index_of(&Delivery.Sent(at = 7));
+        const PARCEL: u32 = index_of(&Parcel { weight = 1 });
+        const NATIVE: u32 = index_of(&Native.Half(value = 1));
+        "#,
+    );
+
+    assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), []);
+
+    let values =
+        ["PENDING", "SENT", "PARCEL", "NATIVE"].map(|name| match source_constant_value(&compilation, name).kind() {
+            ConstantValueKind::Integer(value) => value.to_u64(),
+            value => panic!("{name} is an integer, not {value:?}"),
+        });
+
+    assert_eq!(values, [Some(0), Some(1), Some(100), Some(100)]);
 }

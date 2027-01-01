@@ -8,7 +8,7 @@ using internal std.platform;
 using std.time;
 
 /// What a program does with an open file.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union FileAccess
 {
     Read;
@@ -19,7 +19,7 @@ union FileAccess
 }
 
 /// What opening a file does when the file exists or is missing.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union FileCreation
 {
     /// Fails when the file is missing.
@@ -51,7 +51,7 @@ struct OpenOptions
 }
 
 /// What a path leads to.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union FileKind
 {
     File;

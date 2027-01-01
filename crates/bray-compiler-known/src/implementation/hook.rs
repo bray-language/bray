@@ -494,6 +494,8 @@ define_catalog_enum! {
         PartsOf => "PartsOf",
         /// Borrows the next part of a value. The body of the loop is written again for each part.
         PartsNext => "PartsNext",
+        /// Tells the position of the variant that a union has.
+        VariantIndex => "VariantIndex",
         /// Fails the current test root with one owned message.
         TestingFail => "TestingFail",
     }

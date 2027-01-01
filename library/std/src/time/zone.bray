@@ -15,7 +15,7 @@ const TIME_ZONE_DATABASE_VERSION: string = "2026c";
 internal const ZONE_TEXT_CAPACITY: usize = 64;
 
 /// Why a time zone can't be loaded.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union TimeZoneError
 {
     /// The time zone database has no zone with this name.
@@ -23,17 +23,6 @@ union TimeZoneError
 
     /// The system doesn't say which zone it uses, or the time zone database can't be read.
     Unavailable;
-}
-
-impl TimeZoneErrorHashable = TimeZoneError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let chosen: bool = self matches TimeZoneError.Unchosen;
-
-        chosen(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 impl TimeZoneErrorFormat = TimeZoneError(core.format.Format<Destination>)
@@ -242,7 +231,7 @@ impl ZonedDateTimeFormat = ZonedDateTime(core.format.Format<Destination>)
 }
 
 /// The moments when clocks in a time zone show a date and time.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union LocalTimeResolution
 {
     Unique(pos value: ZonedDateTime);
@@ -252,24 +241,6 @@ union LocalTimeResolution
 
     /// The clocks go forward over the time. The values are the last nanosecond before that and the first moment after.
     Nonexistent(pos before: ZonedDateTime, pos after: ZonedDateTime);
-}
-
-impl LocalTimeResolutionHashable = LocalTimeResolution(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let (kind, first, second): (u8, ZonedDateTime, ZonedDateTime?) = match self
-        {
-            case LocalTimeResolution.Unique(value) { yield (0, value, none); }
-            case LocalTimeResolution.Ambiguous(earlier, later) { yield (1, earlier, later); }
-            case LocalTimeResolution.Nonexistent(before, after) { yield (2, before, after); }
-        };
-
-        kind(std.hash.Hashable<Sink>).contribute(sink);
-        first(std.hash.Hashable<Sink>).contribute(sink);
-        second(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 impl LocalTimeResolutionFormat = LocalTimeResolution(core.format.Format<Destination>)

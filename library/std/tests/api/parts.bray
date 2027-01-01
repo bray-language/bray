@@ -1,0 +1,505 @@
+module bray.standard_library_tests.parts;
+
+using core;
+using core.atomic;
+using std.io;
+
+trait Recorder
+{
+    mut func add(pos value: u32);
+}
+
+trait Recorded<R>
+{
+    func record(pos recorder: &mut R);
+    func first_large() -> u32;
+    func count_twice() -> u32;
+    func name() -> box u32;
+    async func later(pos more: u32) -> u32
+        requires(same_thread_execution());
+    func keep(pos drops: &core.atomic.Atomic<u32>) -> u32;
+}
+
+impl NumberRecorded = u32(Recorded<R>)
+    with(R: Recorder)
+{
+    func record(pos recorder: &mut R)
+    {
+        recorder.add(self);
+    }
+
+    func first_large() -> u32
+    {
+        return self;
+    }
+
+    func count_twice() -> u32
+    {
+        return 1;
+    }
+
+    func name() -> box u32
+    {
+        return box(self);
+    }
+
+    async func later(pos more: u32) -> u32
+        requires(same_thread_execution())
+    {
+        return self + more;
+    }
+
+    func keep(pos drops: &core.atomic.Atomic<u32>) -> u32
+    {
+        return self;
+    }
+}
+
+impl FlagRecorded = bool(Recorded<R>)
+    with(R: Recorder)
+{
+    func record(pos recorder: &mut R)
+    {
+        recorder.add(8);
+    }
+
+    func first_large() -> u32
+    {
+        return 0;
+    }
+
+    func count_twice() -> u32
+    {
+        return 1;
+    }
+
+    func name() -> box u32
+    {
+        return box(8);
+    }
+
+    async func later(pos more: u32) -> u32
+        requires(same_thread_execution())
+    {
+        return more;
+    }
+
+    func keep(pos drops: &core.atomic.Atomic<u32>) -> u32
+    {
+        return 0;
+    }
+}
+
+impl BoxRecorded = box T(Recorded<R>)
+    with(R: Recorder, T: Recorded<R>)
+{
+    func record(pos recorder: &mut R)
+    {
+        (self.*)(Recorded<R>).record(recorder);
+    }
+
+    func first_large() -> u32
+    {
+        return (self.*)(Recorded<R>).first_large();
+    }
+
+    func count_twice() -> u32
+    {
+        return (self.*)(Recorded<R>).count_twice();
+    }
+
+    func name() -> box u32
+    {
+        return (self.*)(Recorded<R>).name();
+    }
+
+    async func later(pos more: u32) -> u32
+        requires(same_thread_execution())
+    {
+        return await (self.*)(Recorded<R>).later(more);
+    }
+
+    func keep(pos drops: &core.atomic.Atomic<u32>) -> u32
+    {
+        return (self.*)(Recorded<R>).keep(drops);
+    }
+}
+
+/// Counts how often it ends.
+struct Counted
+{
+    drops: &core.atomic.Atomic<u32>;
+    value: u32;
+
+    destruct()
+    {
+        let previous = core.atomic.load<u32, 1>(self.drops);
+
+        core.atomic.store<u32, 4>(self.drops, previous + 1);
+    }
+}
+
+@parts
+impl RecordedParts = T(Recorded<R>)
+    with(R: Recorder)
+{
+    func record(pos recorder: &mut R)
+    {
+        if let ?index = core.variant_index(&self)
+        {
+            recorder.add(index);
+        }
+
+        for part in parts self
+        {
+            part.record(recorder);
+        }
+
+        for part in parts self
+        {
+            if part.first_large() == 7
+            {
+                continue;
+            }
+
+            part.record(recorder);
+        }
+    }
+
+    func first_large() -> u32
+    {
+        for part in parts self
+        {
+            let value = part.first_large();
+
+            if value > 5
+            {
+                return value;
+            }
+        }
+
+        return 0;
+    }
+
+    func count_twice() -> u32
+    {
+        let mut total: u32 = 0;
+
+        for _ in 0..2
+        {
+            for part in parts self
+            {
+                if total > 2
+                {
+                    break;
+                }
+
+                total += part.count_twice();
+            }
+            else
+            {
+                total += 100;
+            }
+        }
+
+        return total;
+    }
+
+    func name() -> box u32
+    {
+        let mut joined: u32 = 0;
+
+        for part in parts self
+        {
+            let name = part.name();
+
+            if name.* == 9
+            {
+                return name;
+            }
+
+            joined = joined * 10 + name.*;
+        }
+
+        return box(joined);
+    }
+
+    async func later(pos more: u32) -> u32
+        requires(same_thread_execution())
+    {
+        let mut total: u32 = 0;
+
+        for part in parts self
+        {
+            total += await part.later(more);
+
+            let again = part.later(total);
+
+            if total > 1000
+            {
+                return total;
+            }
+
+            total = await again;
+        }
+
+        return total;
+    }
+
+    func keep(pos drops: &core.atomic.Atomic<u32>) -> u32
+    {
+        let mut total: u32 = 0;
+
+        for part in parts self
+        {
+            let counted = Counted { drops = drops, value = part.keep(drops) };
+
+            if counted.value == 5
+            {
+                return total;
+            }
+
+            if counted.value == 6
+            {
+                break;
+            }
+
+            if counted.value == 7
+            {
+                continue;
+            }
+
+            total += counted.value;
+        }
+
+        return total + 10;
+    }
+}
+
+struct Digits
+{
+    mut value: u64;
+}
+
+impl DigitsRecorder = Digits(Recorder)
+{
+    mut func add(pos value: u32)
+    {
+        self.value = self.value * 10 + value as u64;
+    }
+}
+
+@parts(Recorded)
+struct Pair
+{
+    left: u32;
+    right: u32;
+}
+
+@parts(Recorded)
+struct Empty {}
+
+@parts(Recorded)
+struct Mixed
+{
+    first: u32;
+    second: bool;
+    third: u32;
+}
+
+@parts(Recorded)
+union Amount
+{
+    Nothing;
+    One(pos value: u32);
+    Two(pos pair: Pair, rest: u32);
+    Flagged(pos flag: bool, pos value: u32);
+}
+
+@parts(Recorded)
+union Tree
+{
+    Leaf(pos value: u32);
+    Node(pos left: box Tree, pos right: box Tree);
+}
+
+@parts(Recorded)
+union Single
+{
+    Only(pos value: u32);
+}
+
+@parts(Recorded)
+struct Holder<T>
+{
+    value: T;
+    flag: bool;
+}
+
+func record<T>(pos value: &T) -> u64
+    with(T: Recorded<Digits>)
+{
+    let mut digits = Digits { value = 0 };
+
+    value.record(&mut digits);
+
+    return digits.value;
+}
+
+func first_large<T>(pos value: &T) -> u32
+    with(T: Recorded<Digits>)
+{
+    return value.first_large();
+}
+
+func count_twice<T>(pos value: &T) -> u32
+    with(T: Recorded<Digits>)
+{
+    return value.count_twice();
+}
+
+func joined_name<T>(pos value: &T) -> u32
+    with(T: Recorded<Digits>)
+{
+    return value.name().*;
+}
+
+async func later<T>(pos value: &T, more: u32) -> u32
+    with(T: Recorded<Digits>)
+    requires(same_thread_execution())
+{
+    return await value.later(more);
+}
+
+/// Returns the result of `keep` and how many values ended meanwhile.
+func keep<T>(pos value: &T) -> (u32, u32)
+    with(T: Recorded<Digits>)
+{
+    let drops = core.atomic.initialize<u32>(0);
+    let kept = value.keep(&drops);
+
+    return (kept, core.atomic.load<u32, 1>(&drops));
+}
+
+@test
+func loops_visit_the_parts_of_structs_and_tuples()
+{
+    assert(record(&Pair { left = 1, right = 2 }) == 1212);
+    assert(record(&Pair { left = 1, right = 7 }) == 171);
+    assert(record(&Empty {}) == 0);
+
+    let tuple: (Pair, u32) = (Pair { left = 1, right = 7 }, 4);
+
+    // The first large part of the pair is 7, so the second loop passes over the pair.
+    assert(record(&tuple) == 17144);
+    assert(record(&Holder<u32> { value = 3, flag = true }) == 3838);
+}
+
+@test
+func loops_visit_the_payload_of_the_variant_that_a_union_has()
+{
+    assert(record(&Amount.Nothing) == 0);
+    assert(record(&Amount.One(3)) == 133);
+    assert(record(&Amount.Two(Pair { left = 1, right = 7 }, rest = 4)) == 217144);
+    assert(record(&Amount.Flagged(true, 5)) == 38585);
+    assert(record(&Single.Only(4)) == 44);
+
+    let tree = Tree.Node(box(Tree.Leaf(2)), box(Tree.Leaf(3)));
+
+    assert(record(&tree) == 1022033022033);
+}
+
+@test
+func loops_over_parts_can_end_early()
+{
+    assert(first_large(&Pair { left = 1, right = 7 }) == 7);
+    assert(first_large(&Amount.Two(Pair { left = 1, right = 2 }, rest = 9)) == 9);
+    assert(first_large(&Amount.Nothing) == 0);
+
+    // The else body runs when no `break` ends the loop.
+    assert(count_twice(&Pair { left = 1, right = 2 }) == 102);
+    assert(count_twice(&Empty {}) == 200);
+    assert(count_twice(&Amount.One(1)) == 101);
+}
+
+@test
+func loops_over_parts_move_and_end_what_their_body_owns()
+{
+    assert(joined_name(&Mixed { first = 1, second = true, third = 3 }) == 183);
+    assert(joined_name(&Mixed { first = 9, second = true, third = 3 }) == 9);
+    assert(joined_name(&Amount.Flagged(true, 9)) == 9);
+
+    assert(keep(&Mixed { first = 1, second = true, third = 3 }) == (14, 3));
+    assert(keep(&Mixed { first = 5, second = true, third = 3 }) == (0, 1));
+    assert(keep(&Mixed { first = 6, second = true, third = 3 }) == (10, 1));
+    assert(keep(&Mixed { first = 7, second = true, third = 3 }) == (13, 3));
+    assert(keep(&Amount.Flagged(true, 5)) == (0, 2));
+}
+
+@test
+async func loops_over_parts_can_await()
+    requires(same_thread_execution())
+{
+    // The steps are 0 + 11, 1 + 11, 12 + 10, 22, 22 + 13 and 3 + 35.
+    assert((await later(&Mixed { first = 1, second = true, third = 3 }, more = 10)) == 38);
+
+    // The steps are 0 + 10, 10, 10 + 15 and 5 + 25.
+    assert((await later(&Amount.Flagged(true, 5), more = 10)) == 30);
+    assert((await later(&Amount.Nothing, more = 10)) == 0);
+    assert((await later(&Mixed { first = 1, second = true, third = 3 }, more = 1000)) == 1001);
+}
+
+union Delivery
+{
+    Pending;
+    Sent(at: u64);
+    Lost(pos reason: string, at: u64);
+}
+
+@layout(c, tag = u8)
+union Coded
+{
+    @tag(20)
+    Late(value: u32);
+
+    @tag(10)
+    Early(value: u32);
+}
+
+@layout(c, tag = none)
+union Native
+{
+    Whole(value: u32);
+    Half(value: u16);
+}
+
+func variant_index<T>(pos value: &T) -> u32?
+{
+    return core.variant_index(value);
+}
+
+@test
+func the_variant_index_follows_the_declaration()
+{
+    assert(core.variant_index(&Delivery.Pending) == 0);
+    assert(core.variant_index(&Delivery.Sent(at = 3)) == 1);
+    assert(core.variant_index(&Delivery.Lost("storm", at = 3)) == 2);
+
+    assert(variant_index(&Delivery.Lost("storm", at = 3)) == 2);
+    assert(variant_index(&Single.Only(3)) == 0);
+    assert(variant_index(&Ordering.Greater) == 2);
+    assert(variant_index(&std.io.SeekOrigin.Current) == 1);
+
+    // The tags have another order.
+    assert(variant_index(&Coded.Late(value = 1)) == 0);
+    assert(variant_index(&Coded.Early(value = 1)) == 1);
+}
+
+@test
+func a_value_without_a_stored_variant_has_no_variant_index()
+{
+    assert(variant_index(&Pair { left = 1, right = 2 }) == none);
+    assert(variant_index(&(1, 2)) == none);
+    assert(variant_index(&5) == none);
+    assert(variant_index(&Native.Half(value = 1)) == none);
+}

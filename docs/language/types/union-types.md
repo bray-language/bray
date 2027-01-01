@@ -107,6 +107,8 @@ A `pos` payload field can be supplied positionally or by name.
 
 A `pos` payload field can be matched positionally or by name.
 
+The `pos` payload fields of a variant come before all others. Another order is rejected.
+
 Payload fields are immutable by default after initialization.
 
 A payload field declared with `mut` permits post-initialization mutation through a mutable access path permitted by
@@ -243,6 +245,40 @@ Active-variant conditions participate at that program point.
 
 Mutation, movement, consumption, destruction, reinitialization, finalization, or capability loss can invalidate
 active-variant conditions when they affect the union value or its storage.
+
+## Variant index
+
+The built-in function `core.variant_index` tells which variant a value has:
+
+```bray
+const func variant_index<T>(pos value: &T) -> u32?
+    executes(pure, total);
+```
+
+The index of a variant is its position among the variants of the union, in the order of their declaration. The first one
+has the index `0`. A `@tag(...)` directive doesn't change the index.
+
+The result is `none` for a type that isn't a union, and for a union whose layout has `tag = none`, because such a value
+doesn't store its variant. So generic code can call the function for every type.
+
+```bray
+using core;
+
+union Delivery
+{
+    Pending;
+    Sent(at: u64);
+}
+
+func is_sent(pos delivery: &Delivery) -> bool
+{
+    return core.variant_index(delivery) == 1;
+}
+```
+
+The index tells variants apart where code doesn't know the union, such as in a
+[marked implementation](../declarations/directives.md#marked-implementations). Code that knows the union matches the value
+instead. The index gives no [active-variant fact](#active-variant), so it allows no access to a payload field.
 
 ## Union access paths
 

@@ -194,8 +194,15 @@ The subject of a marked implementation is a name that stands for the whole type,
 can use other names, which each use of the trait decides, and a `with(...)` clause can constrain them.
 
 A [loop over the parts](../expressions/for-expressions.md#loops-over-the-parts-of-a-value) gives each part of a value.
-Every part has to implement the trait with the same trait arguments. This is all that the body of the loop knows about the
-type of a part.
+The loop skips which variant a union has. An implementation that depends on it calls
+[`core.variant_index`](../types/union-types.md#variant-index) before the loop.
+
+Every part has to implement the trait as the header of the marked implementation says it, where the name of the whole type
+stands for the type of the part. The other trait arguments stay the same. So `@parts impl SameParts = T(Same<T>)` needs
+`u32(Same<u32>)` for a field of type `u32`. This is all that the body of the loop knows about the type of a part.
+
+Every other constraint of the marked implementation applies to the type as a whole. It also has to hold for a type without
+parts.
 
 A trait has at most one marked implementation. Another one overlaps with it, which
 [coherence](../types/implementations.md#trait-coherence) forbids. A marked implementation overlaps with no implementation
@@ -207,7 +214,7 @@ A marked implementation of another package has to be
 directive can name the trait only where its marked implementation participates.
 
 The loop borrows the parts, so a type whose layout is packed can't get a trait from a marked implementation. A type
-without a body can't either.
+without a body and a union whose layout has `tag = none` can't either.
 
 ## Navigation
 

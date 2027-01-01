@@ -1,5 +1,6 @@
 module std.hash;
 
+using core;
 using core.bytes;
 using core.memory;
 
@@ -69,12 +70,25 @@ impl BoxHashable = box T(Hashable<Sink>)
     }
 }
 
+/// Contributes which variant a union has, and nothing for a value of another type.
+internal func contribute_variant<T, Sink>(pos value: &T, pos sink: &mut Sink) -> unit
+    with(Sink: HashSink)
+{
+    if let ?index = core.variant_index(value)
+    {
+        index(Hashable<Sink>).contribute(sink);
+    }
+}
+
 @parts
 impl HashableParts = T(Hashable<Sink>)
     with(Sink: HashSink)
 {
     func contribute(pos sink: &mut Sink) -> unit
     {
+        // The loop skips which variant a union has.
+        contribute_variant(&self, &mut sink.*);
+
         for part in parts self
         {
             part.contribute(&mut sink.*);
@@ -368,14 +382,7 @@ impl OrderingHashable = Ordering(Hashable<Sink>)
 {
     func contribute(pos sink: &mut Sink) -> unit
     {
-        let number: u128 = match self
-        {
-            case Ordering.Less { yield 0; }
-            case Ordering.Equal { yield 1; }
-            case Ordering.Greater { yield 2; }
-        };
-
-        sink.write(number);
+        contribute_variant(&self, sink);
     }
 }
 

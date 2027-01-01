@@ -90,32 +90,13 @@ impl ThreadFailureFormat = ThreadFailure(core.format.Format<Destination>)
 }
 
 /// The reason why a thread could not start.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union ThreadError
 {
     /// The system has no room for another thread.
     Capacity;
     /// The system refused to create the thread.
     Creation(pos failure: ThreadFailure);
-}
-
-impl ThreadErrorHashable = ThreadError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        thread_error_failure(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-/// Returns what tells two errors apart. Only one of the reasons has no failure of the system.
-internal func thread_error_failure(pos error: &ThreadError) -> ThreadFailure?
-{
-    return match error
-    {
-        case ThreadError.Capacity { yield none; }
-        case ThreadError.Creation(failure) { yield failure; }
-    };
 }
 
 impl ThreadErrorFormat = ThreadError(core.format.Format<Destination>)
@@ -150,32 +131,13 @@ impl ThreadErrorFormat = ThreadError(core.format.Format<Destination>)
 }
 
 /// The reason why a thread could not get its name.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union ThreadNameError
 {
     /// The system can't represent the name.
     Invalid;
     /// The system refused the name.
     Platform(pos failure: ThreadFailure);
-}
-
-impl ThreadNameErrorHashable = ThreadNameError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        thread_name_error_failure(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-/// Returns what tells two errors apart. Only one of the reasons has no failure of the system.
-internal func thread_name_error_failure(pos error: &ThreadNameError) -> ThreadFailure?
-{
-    return match error
-    {
-        case ThreadNameError.Invalid { yield none; }
-        case ThreadNameError.Platform(failure) { yield failure; }
-    };
 }
 
 impl ThreadNameErrorFormat = ThreadNameError(core.format.Format<Destination>)

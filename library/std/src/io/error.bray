@@ -4,7 +4,7 @@ using core.format;
 using std.hash;
 
 /// The reasons why reading or writing fails.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union IoErrorKind
 {
     Unsupported;
@@ -29,38 +29,6 @@ union IoErrorKind
     Other;
     /// A buffered writer ended while it still held staged bytes.
     Unflushed;
-}
-
-impl IoErrorKindHashable = IoErrorKind(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        error_kind_tag(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-internal func error_kind_tag(pos kind: &IoErrorKind) -> u8
-{
-    return match kind
-    {
-        case IoErrorKind.Unsupported { yield 0; }
-        case IoErrorKind.PermissionDenied { yield 1; }
-        case IoErrorKind.NotFound { yield 2; }
-        case IoErrorKind.AlreadyExists { yield 3; }
-        case IoErrorKind.InvalidInput { yield 4; }
-        case IoErrorKind.Interrupted { yield 5; }
-        case IoErrorKind.Exhausted { yield 6; }
-        case IoErrorKind.BrokenStream { yield 7; }
-        case IoErrorKind.TimedOut { yield 8; }
-        case IoErrorKind.ConnectionRefused { yield 9; }
-        case IoErrorKind.ConnectionReset { yield 10; }
-        case IoErrorKind.AddressInUse { yield 11; }
-        case IoErrorKind.AddressNotAvailable { yield 12; }
-        case IoErrorKind.Unreachable { yield 13; }
-        case IoErrorKind.Other { yield 14; }
-        case IoErrorKind.Unflushed { yield 15; }
-    };
 }
 
 internal func error_kind_text(pos kind: &IoErrorKind) -> string

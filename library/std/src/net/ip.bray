@@ -7,7 +7,7 @@ using std.hash;
 using internal std.text;
 
 /// An address of either version of the Internet Protocol. All IPv4 addresses come before all IPv6 addresses.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 union IpAddress
 {
     /// An address of version 4.
@@ -59,23 +59,6 @@ impl IpAddress
             case IpAddress.V4(address) { yield address.is_any(); }
             case IpAddress.V6(address) { yield address.is_any(); }
         };
-    }
-}
-
-impl IpAddressHashable = IpAddress(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let is_ipv6: bool = self matches IpAddress.V6(_);
-
-        is_ipv6(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-
-        match self
-        {
-            case IpAddress.V4(address) { address(std.hash.Hashable<Sink>).contribute(sink); }
-            case IpAddress.V6(address) { address(std.hash.Hashable<Sink>).contribute(sink); }
-        }
     }
 }
 

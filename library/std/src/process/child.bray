@@ -35,33 +35,13 @@ union EnvironmentPolicy
 }
 
 /// What went wrong with a child process.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union ChildErrorKind
 {
     Creation;
     Waiting;
     Termination;
     Reaping;
-}
-
-impl ChildErrorKindHashable = ChildErrorKind(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        child_error_tag(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-internal func child_error_tag(pos kind: &ChildErrorKind) -> u8
-{
-    return match kind
-    {
-        case ChildErrorKind.Creation { yield 0; }
-        case ChildErrorKind.Waiting { yield 1; }
-        case ChildErrorKind.Termination { yield 2; }
-        case ChildErrorKind.Reaping { yield 3; }
-    };
 }
 
 internal func child_error_text(pos kind: &ChildErrorKind) -> string
@@ -114,25 +94,13 @@ impl ChildErrorFormat = ChildError(core.format.Format<Destination>)
 }
 
 /// How a process ended.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union ExitStatus
 {
     /// The process ended by itself with this code, which is usually zero for success.
     Code(pos code: i32);
     /// The system ended the process, for the reason with this number.
     TargetTermination(pos code: i64);
-}
-
-impl ExitStatusHashable = ExitStatus(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let (number, by_itself) = exit_status_parts(&self);
-
-        number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        by_itself(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 /// Returns the number of a status, and whether the process ended by itself.

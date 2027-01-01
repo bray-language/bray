@@ -47,6 +47,7 @@ impl ImplementationHook {
             self,
             Self::NullableIsPresent
                 | Self::NullableIsAbsent
+                | Self::VariantIndex
                 | Self::OrderingReverse
                 | Self::OrderingThen
                 | Self::SequenceLength
@@ -375,6 +376,7 @@ mod tests {
             ImplementationHook::SequenceRemaining,
             ImplementationHook::PartsOf,
             ImplementationHook::PartsNext,
+            ImplementationHook::VariantIndex,
             ImplementationHook::ArrayMoveIterate,
             ImplementationHook::ArrayMoveNext,
             ImplementationHook::ArrayMoveRemaining,

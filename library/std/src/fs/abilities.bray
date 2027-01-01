@@ -1,18 +1,8 @@
 trusted module std.fs;
 
 using core.format;
-using std.hash;
 using std.path;
 using std.time;
-
-impl FileKindHashable = FileKind(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        file_kind_value(self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
 
 internal func file_kind_text(pos value: &FileKind) -> string
 {
@@ -40,15 +30,6 @@ impl FileKindFormat = FileKind(core.format.Format<Destination>)
     }
 }
 
-impl FileAccessHashable = FileAccess(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        file_access_value(self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
 internal func file_access_text(pos value: &FileAccess) -> string
 {
     return match value
@@ -73,15 +54,6 @@ impl FileAccessFormat = FileAccess(core.format.Format<Destination>)
             file_access_text(&self).as_bytes(),
             options = options
         );
-    }
-}
-
-impl FileCreationHashable = FileCreation(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        file_creation_value(self)(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

@@ -16,6 +16,7 @@ mod range;
 mod rounding;
 mod scalar;
 mod sequence;
+mod variant;
 
 pub use comparison::{ComparedForm, TypeFormPart, lower_type_form_comparison};
 pub use context::{DestructionBody, SyntheticLoweringContext};
@@ -32,3 +33,4 @@ pub(crate) use context::SyntheticLowerer;
 pub use expansion::expand_sequence_calls;
 pub use numeric::lower_numeric_callable;
 pub use parts::repeat_for_parts;
+pub use variant::lower_variant_index;

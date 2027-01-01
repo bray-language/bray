@@ -549,7 +549,7 @@ mod tests {
             render_catalog(&COMPILER_KNOWN_CATALOG, output.grammar_revision(), output.source_digest(),)
         );
 
-        assert_eq!(generator_input_inventory().sources().len(), 30);
+        assert_eq!(generator_input_inventory().sources().len(), 31);
 
         let Some(declaration) = COMPILER_KNOWN_CATALOG
             .compiler_known_declarations()

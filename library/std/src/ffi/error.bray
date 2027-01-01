@@ -5,7 +5,7 @@ using std.hash;
 using internal std.platform;
 
 /// The reasons why the use of a foreign library fails.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union ForeignErrorKind
 {
     Unsupported;
@@ -19,33 +19,6 @@ union ForeignErrorKind
     IncompatibleAbi;
     InvalidResource;
     Other;
-}
-
-/// Returns a number that tells the cases apart.
-internal func foreign_error_number(pos value: &ForeignErrorKind) -> u8
-{
-    return match value
-    {
-        case ForeignErrorKind.Unsupported { yield 0; }
-        case ForeignErrorKind.InvalidInput { yield 1; }
-        case ForeignErrorKind.UnavailableSymbol { yield 2; }
-        case ForeignErrorKind.UnavailableLibrary { yield 3; }
-        case ForeignErrorKind.PermissionDenied { yield 4; }
-        case ForeignErrorKind.Exhausted { yield 5; }
-        case ForeignErrorKind.Interrupted { yield 6; }
-        case ForeignErrorKind.IncompatibleAbi { yield 7; }
-        case ForeignErrorKind.InvalidResource { yield 8; }
-        case ForeignErrorKind.Other { yield 9; }
-    };
-}
-
-impl ForeignErrorKindHashable = ForeignErrorKind(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        sink.write(foreign_error_number(&self) as u128);
-    }
 }
 
 impl ForeignErrorKindFormat = ForeignErrorKind(core.format.Format<Destination>)

@@ -184,6 +184,7 @@ where
         | ImplementationHook::SequenceIsEmpty
         | ImplementationHook::NullableIsPresent
         | ImplementationHook::NullableIsAbsent
+        | ImplementationHook::VariantIndex
         | ImplementationHook::OrderingReverse
         | ImplementationHook::OrderingThen
         | ImplementationHook::StringScalarCount

@@ -105,12 +105,19 @@ In a member of a [marked implementation](../declarations/directives.md#marked-im
 expression can be `parts self`:
 
 ```bray
+using core;
+
 @parts
 impl HashableParts = T(Hashable<Sink>)
     with(Sink: HashSink)
 {
     func contribute(pos sink: &mut Sink)
     {
+        if let ?index = core.variant_index(&self)
+        {
+            index(Hashable<Sink>).contribute(sink);
+        }
+
         for part in parts self
         {
             part.contribute(sink);
@@ -120,8 +127,12 @@ impl HashableParts = T(Hashable<Sink>)
 ```
 
 The loop runs once for each part of `self`, in the order of their declaration. The parts of a struct are its fields, and
-the parts of a tuple are its elements. The parts of a union are the payload fields of its active variant. The loop doesn't
-tell which variant that is, and a variant without payload fields has no parts.
+the parts of a tuple are its elements. The parts of a union are the payload fields of its active variant, and a variant
+without payload fields has no parts.
+
+The loop skips which variant a union has. [`core.variant_index`](../types/union-types.md#variant-index) tells it, and is
+`none` for a struct and a tuple. In the example, two variants with equal payloads contribute different values because of
+it.
 
 Each element is a shared borrow of a part. The parts of one value can have different types, and the body is valid for each
 of them. It knows only that the type of the part implements the trait of the implementation. Everything else about the

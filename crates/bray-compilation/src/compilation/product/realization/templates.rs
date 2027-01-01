@@ -1,5 +1,6 @@
 use bray_binder::SymbolQueryProvider;
 use bray_checker::CheckerRequestContext;
+use bray_compiler_known::ImplementationHook;
 use bray_ir::MirUnitKey;
 use bray_lowering::ComparedForm;
 use bray_symbols::{CallableSignatureQuery, DeclaredStorageShape, SymbolQueryRequest};
@@ -67,7 +68,7 @@ impl Compilation {
         &self,
         definition: bray_symbols::CallableDefinitionId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<bray_compiler_known::ImplementationHook>, CodegenPreparationError> {
+    ) -> Result<Option<ImplementationHook>, CodegenPreparationError> {
         let hook = self
             .checker_context(cancellation)?
             .implementation_hook(definition.symbol())
@@ -81,6 +82,7 @@ impl Compilation {
                         || hook.hook().is_string_comparison()
                         || hook.hook().is_ordering_method()
                         || hook.hook().is_type_form_comparison()
+                        || hook.hook() == ImplementationHook::VariantIndex
                         || hook.hook().is_cursor_operation())
             })
             .map(|hook| hook.hook()))
@@ -140,6 +142,23 @@ impl Compilation {
                 instance.key().target(),
                 &self.codegen_type_form_parts(callable, cancellation)?,
                 self.codegen_compared_form(&parameters, cancellation)?,
+            )
+            .map_err(Into::into);
+        }
+
+        if hook == ImplementationHook::VariantIndex {
+            let values = self.semantic_value_store()?;
+
+            let [parameter] = <[_; 1]>::try_from(parameters).expect("only one value has the variant");
+
+            return bray_lowering::lower_variant_index(
+                values,
+                unit,
+                callable,
+                parameter,
+                result,
+                instance.key().target(),
+                &self.union_variants(values.unborrowed_type(parameter), cancellation)?,
             )
             .map_err(Into::into);
         }
@@ -290,11 +309,9 @@ impl Compilation {
 }
 
 /// Returns the source operator of a built-in integer operator implementation, and whether it is the prefix form.
-const fn integer_operator(
-    hook: bray_compiler_known::ImplementationHook,
-) -> Option<(bray_bound_tree::BoundOperator, bool)> {
+const fn integer_operator(hook: ImplementationHook) -> Option<(bray_bound_tree::BoundOperator, bool)> {
+    use ImplementationHook as Hook;
     use bray_bound_tree::BoundOperator as Operator;
-    use bray_compiler_known::ImplementationHook as Hook;
 
     Some(match hook {
         Hook::ScalarAdd => (Operator::Add, false),

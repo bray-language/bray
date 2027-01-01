@@ -167,8 +167,9 @@ API.
 An integer that isn't negative contributes itself. A negative integer `n` contributes `2 ** 128 - 2 + n`, which is
 congruent to `n` for this modulus. Equal integers of different types contribute the same component.
 
-A struct or a tuple that gets `Hashable` [from its parts](declarations/directives.md#traits-from-the-parts-of-a-type)
-contributes each part in order. A borrow and a box contribute the value behind them.
+A struct, a union or a tuple that gets `Hashable`
+[from its parts](declarations/directives.md#traits-from-the-parts-of-a-type) contributes each part in order. A union
+contributes the [index of its variant](types/union-types.md#variant-index) before its parts. A borrow and a box contribute the value behind them.
 
 A string contributes its UTF-8 bytes in blocks of 15. Each component holds the bytes of one block, with the first byte
 in the lowest eight bits. The number of bytes in the block follows from bit 120 on, or from bit 56 on in a block of

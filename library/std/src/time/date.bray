@@ -18,7 +18,7 @@ internal const DAYS_BEFORE_EPOCH: i64 = 719_468;
 internal const DAYS_PER_CYCLE: i64 = 146_097;
 
 /// What to do when a month has no day with the number of the original date.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union DateAdjustment
 {
     /// Give no date.
@@ -26,17 +26,6 @@ union DateAdjustment
 
     /// Use the last day of the month.
     Clamp;
-}
-
-impl DateAdjustmentHashable = DateAdjustment(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let chosen: bool = self matches DateAdjustment.Clamp;
-
-        chosen(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 impl DateAdjustmentFormat = DateAdjustment(core.format.Format<Destination>)

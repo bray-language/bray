@@ -164,6 +164,8 @@ fn symbol_kind(catalog: &CompilerKnownCatalog, descriptor: &CompilerKnownDeclara
 
 #[cfg(test)]
 mod tests {
+    use bray_compiler_known::CatalogDeclarationKind;
+
     use crate::compiler_known::test_support::build_provider;
     use crate::{AnySymbolId, StructSymbolId, UnionSymbolId};
 
@@ -177,6 +179,37 @@ mod tests {
         for (descriptor, symbol) in descriptors.iter().zip(provider.declaration_symbols()) {
             assert_eq!(provider.declaration_id(*symbol), Some(descriptor.id()));
             assert_eq!(provider.untyped_declaration_symbol(descriptor.key()), Some(*symbol));
+        }
+    }
+
+    #[test]
+    fn the_keys_of_variants_have_the_order_of_their_declarations() {
+        let provider = build_provider();
+
+        let variants = provider
+            .catalog()
+            .compiler_known_declarations()
+            .iter()
+            .filter(|descriptor| descriptor.kind() == CatalogDeclarationKind::UnionVariant)
+            .collect::<Vec<_>>();
+
+        assert!(!variants.is_empty());
+
+        for (index, earlier) in variants.iter().enumerate() {
+            let later = variants[index + 1..].iter().find(|later| later.owner() == earlier.owner());
+
+            // The variant index of a value comes from this order.
+            if let Some(later) = later {
+                let [earlier_start, later_start] =
+                    [earlier, later].map(|variant| variant.surface().anchor().range().start());
+
+                assert!(
+                    earlier_start < later_start,
+                    "{:?} comes before {:?}",
+                    later.key(),
+                    earlier.key()
+                );
+            }
         }
     }
 

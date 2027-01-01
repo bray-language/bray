@@ -663,6 +663,14 @@ impl Compilation {
             return self.type_form_constant_call(callable, arguments, result_type, limits, cancellation);
         }
 
+        if hook.hook() == bray_compiler_known::ImplementationHook::VariantIndex {
+            let &[value] = arguments else {
+                panic!("only one value has the variant, not {arguments:?}");
+            };
+
+            return self.variant_index_constant_call(value, result_type, cancellation);
+        }
+
         if bray_bound_tree::MemoryLayoutQueryKind::for_implementation_hook(hook.hook()).is_some() {
             return checker_result(bray_checker::evaluate_constant_layout_intrinsic(
                 &context,
