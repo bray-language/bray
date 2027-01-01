@@ -1,3 +1,4 @@
+use crate::support::fixtures::source_errors;
 use crate::test_support::{compilation, source_function_body_key};
 use bray_bound_tree::{BoundCallableTarget, SemanticSelection};
 use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
@@ -726,5 +727,25 @@ fn a_borrow_of_a_borrow_that_ends_with_the_body_cannot_leave_it() {
     assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
         DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+}
+
+#[test]
+fn a_method_names_itself_when_its_trait_has_an_implementation_for_an_unknown_type() {
+    let errors = source_errors(
+        r#"module app;
+        struct Point {}
+        trait Shown { func shown() -> i32; }
+        impl missing.Point(Shown) { func shown() -> i32 { return 1; } }
+        func size(pos point: &Point) -> i32 { return point.shown(); }
+        "#,
+    );
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::BindingUnresolvedName, "Point".to_owned()),
+            (DiagnosticKind::BindingUnresolvedName, "point.shown".to_owned()),
+        ]
     );
 }

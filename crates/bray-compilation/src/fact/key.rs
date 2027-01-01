@@ -466,7 +466,8 @@ pub(crate) enum CompilationFactKey {
     DependencyImplementation(ImportedInterfaceId),
     /// Diagnostics owned by all selected compiled dependency interfaces.
     ImportedDiagnostics,
-    /// The trait of each participating implementation, and the form of its type when the interface of a package gives it.
+    /// The trait of each participating implementation, and the form of its type when the interface of a package gives
+    /// it.
     ImplementedTraits,
     /// The participating implementations of one trait by the form of the type that each is for.
     ImplementationIndex(TraitSymbolId),

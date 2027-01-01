@@ -82,7 +82,8 @@ pub fn decode_semantics(
     Ok(semantics)
 }
 
-/// Decodes the traits of some implementations with the outermost layers of their subjects, and which implementations overlap apart from a constraint.
+/// Decodes the traits of some implementations with the outermost layers of their subjects, and which implementations
+/// overlap apart from a constraint.
 pub(crate) fn decode_implementation_outline(
     types: ValidatedInterfaceSection<'_>,
     implementations: ValidatedInterfaceSection<'_>,

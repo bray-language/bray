@@ -258,8 +258,8 @@ impl Compilation {
         Ok(DiagnosticResult::new(result, DiagnosticBag::merged_all(&diagnostics)))
     }
 
-    /// Returns the traits and subjects of the given implementations of a package, and which of all its implementations overlap apart
-    /// from a constraint.
+    /// Returns the traits and subjects of the given implementations of a package, and which of all its implementations
+    /// overlap apart from a constraint.
     fn imported_implementation_outline(
         &self,
         interface: ImportedInterfaceId,
@@ -373,12 +373,14 @@ mod tests {
     use std::collections::HashSet;
 
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+    use bray_package_interface::InterfaceSemanticRecordKind;
     use bray_symbols::{
-        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, ProductKind,
-        SymbolQueryRequest,
+        ExactSymbolId, ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId,
+        ProductKind, SymbolQueryRequest,
     };
 
     use super::SubjectBucket;
+    use crate::fact::ImportedSemanticRecordKey;
     use crate::test_support::{compilation, core_library_dependency, package_identity, source_input};
     use crate::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
 
@@ -454,6 +456,29 @@ mod tests {
         let traits = compilation
             .implemented_traits(cancellation)
             .expect("the traits must be available");
+
+        // The index comes from the outline, so it reads no header.
+        for definition in traits.value().implementations.keys() {
+            compilation
+                .implementation_index(*definition, cancellation)
+                .expect("an index must be available");
+        }
+
+        for implementation in traits.value().implementations.values().flatten() {
+            let address = context
+                .imported_semantic_address(implementation.implementation.into_any())
+                .expect("the address must be available");
+
+            if let Some(address) = address {
+                let record = ImportedSemanticRecordKey::new(
+                    address.interface(),
+                    address.symbol(),
+                    InterfaceSemanticRecordKind::Implementation,
+                );
+
+                assert_eq!(compilation.state.imported_semantics.is_published(&record), Ok(false));
+            }
+        }
 
         let mut kinds = HashSet::new();
 
