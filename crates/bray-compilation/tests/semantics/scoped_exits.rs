@@ -1,6 +1,7 @@
 //! Exits from the body of a `with` expression whose `exit` can return an error.
 
 use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind};
+use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
@@ -256,5 +257,36 @@ fn the_error_shows_the_binding_and_says_to_yield() {
             .map(DiagnosticNote::kind)
             .collect::<Vec<_>>(),
         [DiagnosticNoteKind::YieldFromScopedBody]
+    );
+}
+
+#[test]
+fn a_value_that_cant_be_entered_is_reported_with_its_type() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Plain { size: i32; }
+
+        func test(pos plain: Plain)
+        {
+            with value = plain { _ = value; }
+        }
+    "#,
+    );
+
+    let errors = compilation
+        .check_diagnostics()
+        .errors()
+        .map(|error| DiagnosticRenderer::english().render(error))
+        .collect::<Vec<_>>();
+
+    let [error] = errors.as_slice() else {
+        panic!("the `with` expression has one error: {errors:#?}");
+    };
+
+    assert_eq!(
+        error.notes()[0].message(),
+        "`with` uses the `enter` and `exit` of a type, and app.Plain has none"
     );
 }

@@ -379,7 +379,7 @@ fn an_operator_names_the_trait_that_a_type_lacks() {
             }}
             func check<T>(
                 pos plain: &Plain, pos holder: &Holder<Plain>, pos open: &T, pos count: i32, pos maybe: i32?,
-                pos text: string, pos flag: bool, pos pair: (i32, Plain),
+                pos text: string, pos outcome: Result<i32, string>, pos flag: bool, pos pair: (i32, Plain),
             )
             {{
                 _ = {expression};
@@ -411,6 +411,11 @@ fn an_operator_names_the_trait_that_a_type_lacks() {
             "maybe + 1",
             "i32? doesn't implement Add<i32>",
             Some(DiagnosticNoteKind::UsePresentValue),
+        ),
+        (
+            "outcome + 1",
+            "Result<i32, string> doesn't implement Add<i32>",
+            Some(DiagnosticNoteKind::HandleResult),
         ),
         (
             "text + text",

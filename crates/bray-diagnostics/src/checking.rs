@@ -30,9 +30,7 @@ pub use selection::{
     DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
     DiagnosticSelectionCandidatesBuildError, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections,
 };
-pub use storage::{
-    DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
-};
+pub use storage::{DiagnosticStorageAccess, DiagnosticStorageAccessPurpose};
 pub use target_control::{
     DiagnosticInlineAssemblyGroup, DiagnosticTargetControlParameter, DiagnosticTargetControlProblem,
     DiagnosticTargetControlRequirement,
