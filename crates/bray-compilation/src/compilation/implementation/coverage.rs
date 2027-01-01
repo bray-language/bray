@@ -1,12 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, can_access_symbol};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, ImplementationSymbolId, ImportedSymbolSkeleton, ModuleOwnerId, ModuleSurface, ModuleSurfaceQuery,
-    ModuleSymbolId, NameAccess, NamedTraitImplementationSymbolId, SymbolOrigin, SymbolQueryRequest,
-    UnnamedTraitImplementationSymbolId,
+    ModuleSymbolId, NameAccess, SymbolOrigin, SymbolQueryRequest,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -15,19 +14,17 @@ use crate::fact::FactQueryError;
 /// Finds the trait implementations of other packages that a `using` declaration covers.
 pub(super) struct CoveredImplementations<'context, 'compilation> {
     context: &'context CompilationBindingContext<'compilation>,
-    /// The trait implementations of the other packages by the module that declares them, once a path needs them.
-    declared: Option<BTreeMap<AnySymbolId, Vec<ImplementationSymbolId>>>,
 }
 
 impl<'context, 'compilation> CoveredImplementations<'context, 'compilation> {
     pub(super) const fn new(context: &'context CompilationBindingContext<'compilation>) -> Self {
-        Self { context, declared: None }
+        Self { context }
     }
 
     /// Returns the implementations that a path to `target` covers. A module covers what it and its descendants declare
     /// or re-export, and a package covers all its modules. A declaration that is no implementation covers none.
     pub(super) fn by(
-        &mut self,
+        &self,
         target: AnySymbolId,
         access: NameAccess,
     ) -> Result<BTreeSet<ImplementationSymbolId>, FactQueryError> {
@@ -97,49 +94,31 @@ impl<'context, 'compilation> CoveredImplementations<'context, 'compilation> {
             .collect())
     }
 
+    /// Adds the accessible trait implementations that a module of another package declares.
     fn add_declared(
-        &mut self,
+        &self,
         module: ModuleSymbolId,
         access: NameAccess,
         implementations: &mut BTreeSet<ImplementationSymbolId>,
     ) -> Result<(), FactQueryError> {
-        let declared = match self.declared.take() {
-            Some(declared) => declared,
-            None => self.declared_by_module()?,
+        let imported = self.context.imported_symbols().map_err(binding_query_error)?;
+
+        let Some(module) = imported.and_then(|imported| imported.module(module)) else {
+            return Ok(());
         };
 
-        for implementation in declared.get(&module.into()).into_iter().flatten().copied() {
+        let named = module.named_trait_implementations().iter().copied().map(Into::into);
+        let unnamed = module.unnamed_trait_implementations().iter().copied().map(Into::into);
+
+        for implementation in named.chain(unnamed) {
+            let implementation: ImplementationSymbolId = implementation;
+
             if self.is_accessible(implementation.into_any(), access)? {
                 implementations.insert(implementation);
             }
         }
 
-        self.declared = Some(declared);
-
         Ok(())
-    }
-
-    fn declared_by_module(&self) -> Result<BTreeMap<AnySymbolId, Vec<ImplementationSymbolId>>, FactQueryError> {
-        let mut declared = BTreeMap::<_, Vec<_>>::new();
-
-        let Some(imported) = self.context.imported_symbols().map_err(binding_query_error)? else {
-            return Ok(declared);
-        };
-
-        let named = imported.ids::<NamedTraitImplementationSymbolId>().map(Into::into);
-        let unnamed = imported.ids::<UnnamedTraitImplementationSymbolId>().map(Into::into);
-
-        for implementation in named.chain(unnamed) {
-            let implementation: ImplementationSymbolId = implementation;
-
-            let module = imported
-                .containing_symbol(implementation.into_any())
-                .expect("an imported implementation belongs to a module");
-
-            declared.entry(module).or_default().push(implementation);
-        }
-
-        Ok(declared)
     }
 
     /// Returns what a module re-exports to a reference with `access`.

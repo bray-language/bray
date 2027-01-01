@@ -175,7 +175,7 @@ impl Compilation {
         }
 
         let recognized = self.recognized_implementations(cancellation)?;
-        let mut covered = CoveredImplementations::new(&context);
+        let covered = CoveredImplementations::new(&context);
         let mut anchors = BTreeMap::<ImplementationSymbolId, BTreeSet<SyntaxAnchor>>::new();
 
         for ((target, permits_internal), declarations) in usings {
