@@ -325,7 +325,7 @@ trusted func sort_stable_accepts_values_without_a_size()
 
     for _ in 0..100
     {
-        values.push( {});
+        values.push({});
     }
 
     values.sort_stable();
