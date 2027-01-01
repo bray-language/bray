@@ -13,7 +13,7 @@ const RUNTIME: u64 = 1_000_000_007;
 
 const UNKNOWN: u32 = 3;
 
-// The status of a signal that a foreign thread has not sent yet.
+// The status of a request that the foreign thread has not finished yet.
 const UNSENT: u32 = 1000;
 
 // How often a test repeats a race.
@@ -26,9 +26,11 @@ const SIGNAL: u32 = 1;
 
 const STOP: u32 = 2;
 
+const END: u32 = 3;
+
 static REQUEST: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(IDLE);
 
-// The event that the foreign thread has to signal.
+// The event that the foreign thread has to signal or to end.
 static NAME: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 static SIGNAL_STATUS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(UNSENT);
@@ -92,6 +94,43 @@ trusted func many_events_have_different_names()
         assert(signal(names[index]) == 0);
         assert(destroy(RUNTIME, names[index]) == 0);
         assert(signal(names[index]) == UNKNOWN);
+    }
+}
+
+// Each thread prefers the entries that it gave back itself.
+@test
+trusted func a_thread_reuses_the_entries_that_another_one_gave_back()
+{
+    let mut names: [usize; 100] = [0; 100];
+
+    for index in 0..names.length()
+    {
+        names[index] = event();
+    }
+
+    start_signals();
+
+    for index in 0..names.length()
+    {
+        request(END, names[index]);
+
+        assert(signal_status() == 0);
+    }
+
+    stop_signals();
+
+    let entries = created();
+
+    for index in 0..names.length()
+    {
+        names[index] = event();
+    }
+
+    assert(created() == entries);
+
+    for index in 0..names.length()
+    {
+        assert(destroy(RUNTIME, names[index]) == 0);
     }
 }
 
@@ -375,15 +414,20 @@ func stop_signals()
     }
 }
 
+func request(pos operation: u32, pos name: usize)
+{
+    core.atomic.store<u32, 0>(&SIGNAL_STATUS, UNSENT);
+    core.atomic.store<usize, 0>(&NAME, name);
+    core.atomic.store<u32, 2>(&REQUEST, operation);
+    core.atomic.notify_all<u32>(&REQUEST);
+}
+
 // Requests a signal and waits for a time that differs between the rounds, so that the signal meets every step of what
 // the test does next.
 trusted func request_signal(pos name: usize, pos round: usize)
     uses(intrinsic)
 {
-    core.atomic.store<u32, 0>(&SIGNAL_STATUS, UNSENT);
-    core.atomic.store<usize, 0>(&NAME, name);
-    core.atomic.store<u32, 2>(&REQUEST, SIGNAL);
-    core.atomic.notify_all<u32>(&REQUEST);
+    request(SIGNAL, name);
 
     for _ in 0..round % 128
     {
@@ -415,11 +459,13 @@ internal func send_requested_signals()
         {
             case SIGNAL
             {
-                let name = core.atomic.load<usize, 0>(&NAME);
-
                 core.atomic.store<u32, 0>(&REQUEST, IDLE);
-                core.atomic.store<u32, 2>(&SIGNAL_STATUS, signal(name));
-                core.atomic.notify_all<u32>(&SIGNAL_STATUS);
+                finish(signal(core.atomic.load<usize, 0>(&NAME)));
+            }
+            case END
+            {
+                core.atomic.store<u32, 0>(&REQUEST, IDLE);
+                finish(destroy(RUNTIME, core.atomic.load<usize, 0>(&NAME)));
             }
             case STOP
             {
@@ -431,6 +477,17 @@ internal func send_requested_signals()
             case _ { core.atomic.wait<u32, 1>(&REQUEST, IDLE); }
         }
     }
+}
+
+func finish(pos status: u32)
+{
+    core.atomic.store<u32, 2>(&SIGNAL_STATUS, status);
+    core.atomic.notify_all<u32>(&SIGNAL_STATUS);
+}
+
+trusted func created() -> usize
+{
+    return core.atomic.load<usize, 1>(&bray_runtime_bootstrap.bray.runtime.bootstrap.event.table().created);
 }
 
 trusted func event() -> usize
