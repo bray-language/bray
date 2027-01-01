@@ -227,6 +227,8 @@ pub(super) fn splice_calls<'types>(
         values.map_caller(&mut caller_ids, values.continuation.values().copied());
 
         let source = caller.block(splice.block).expect("the call has a block").terminator().source();
+
+        // The splices are borrowed, and the continuation gets the identities of the merged unit below.
         let mut continuation = splice.continuation.clone();
 
         remap_terminator(&mut continuation, &caller_ids);
