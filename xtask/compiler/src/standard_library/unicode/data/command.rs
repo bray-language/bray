@@ -15,8 +15,8 @@ const VERSION: &str = "18.0.0";
 const GENERATOR_REVISION: u32 = 1;
 const INPUT_ROOT: &str = "standard-library/targets/unicode/18.0.0";
 /// The generated sources, below the root of the standard library packages.
-const TABLE_OUTPUT: &str = "std/src/runtime/character/unicode_tables.bray";
-const CASE_OUTPUT: &str = "std/src/character/case_tables.bray";
+const TABLE_OUTPUT: &str = "core/src/runtime/character/unicode_tables.bray";
+const CASE_OUTPUT: &str = "core/src/character/case_tables.bray";
 const PACKAGE_ROOT: &str = "standard-library";
 const METADATA_OUTPUT: &str = "standard-library/targets/unicode/metadata.json";
 
@@ -317,7 +317,7 @@ mod tests {
     fn alternate_source_bundles_cannot_publish_modified_unicode_tables() {
         let directory = xtask::workspace::temporary_directory();
 
-        let path = directory.path().join("std/src/runtime/character/unicode_tables.bray");
+        let path = directory.path().join("core/src/runtime/character/unicode_tables.bray");
 
         std::fs::create_dir_all(path.parent().expect("table has a parent"))
             .expect("scratch source root must be writable");

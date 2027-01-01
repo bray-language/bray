@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardSimd at std.simd {
+scope StandardSimd at core.simd {
     declaration StandardElementsAdd {
         identity name elements_add;
         implementation ElementsAdd;

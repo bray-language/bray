@@ -1,9 +1,9 @@
 trusted module bray.standard_library_tests.ordered_sequence;
 
 using core.atomic;
-using std.bytes;
-using std.collection;
+using core.bytes;
 using core.memory;
+using std.collection;
 using std.order;
 using internal std.order;
 using std.testing;

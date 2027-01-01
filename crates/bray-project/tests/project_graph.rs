@@ -755,13 +755,13 @@ fn standard_library_projects_require_the_public_std_root() {
     replace(
         workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""identity": "example.math""#,
-        r#""identity": "std.runtime""#,
+        r#""identity": "core.runtime""#,
     );
 
     replace(
         workspace.path().join("app").join("bray-package.json"),
         r#""package": "example.math""#,
-        r#""package": "std.runtime""#,
+        r#""package": "core.runtime""#,
     );
 
     let Err(error) = load_standard_library_project_graph(workspace.path()) else {

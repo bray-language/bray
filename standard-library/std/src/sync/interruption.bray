@@ -1,7 +1,7 @@
 trusted module std.sync;
 
 using core.atomic;
-using std.format;
+using core.format;
 using std.hash;
 
 /// The failure that is reported when a guard ends before the code finished its change to the protected value.
@@ -18,15 +18,15 @@ impl LockErrorHashable = LockError(std.hash.Hashable<Sink>)
     func contribute(pos sink: &mut Sink) -> unit {}
 }
 
-impl LockErrorFormat = LockError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl LockErrorFormat = LockError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             "a change to the value behind a lock didn't finish",
             options = options

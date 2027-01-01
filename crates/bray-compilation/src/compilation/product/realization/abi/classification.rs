@@ -268,7 +268,7 @@ mod tests {
     use super::sysv;
     use crate::compilation::CodegenPreparationError;
     use crate::compilation::substitution::named_type;
-    use crate::test_support::{compilation, package_identity, runtime_standard_library_dependency, source_input};
+    use crate::test_support::{compilation, core_library_dependency, package_identity, source_input};
     use crate::{CancellationToken, Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
     #[test]
@@ -1038,7 +1038,7 @@ mod tests {
             vec![source_input(source, 0)],
             CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, selected.clone()),
         )
-        .with_dependency_interfaces([runtime_standard_library_dependency(&selected)]);
+        .with_dependency_interfaces([core_library_dependency(&selected)]);
 
         let compilation = Compilation::load_with_codegen(request, codegen);
 

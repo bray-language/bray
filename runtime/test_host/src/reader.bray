@@ -1,6 +1,6 @@
 internal module bray.runtime.test_host.reader;
 
-using std.bytes;
+using core.bytes;
 
 /// The first thing that is wrong with a message from the runner.
 internal union Fault
@@ -111,7 +111,7 @@ internal struct Reader
 
         if self.fault matches none
         {
-            if !std.bytes.equals(&bytes[start..self.offset], magic)
+            if !core.bytes.equals(&bytes[start..self.offset], magic)
             {
                 self.fail(UnexpectedMagic);
             }

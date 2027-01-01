@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardBytes at std.bytes {
+scope StandardBytes at core.bytes {
     declaration StandardByteBytePattern {
         identity name ByteBytePattern;
 

@@ -1,16 +1,15 @@
 module bray.standard_library_tests.failure_text;
 
+using core.bytes;
+using core.format;
+using core.memory;
 using core.numeric;
-using std.bytes;
+using core.string;
 using std.channel;
 using std.collection;
 using std.ffi;
 using std.ffi.c;
-using std.format;
-using core.memory;
-using std.numeric;
 using std.random;
-using std.string;
 using std.sync;
 using std.testing;
 using std.time;
@@ -20,14 +19,14 @@ internal func assert_text<Value>(
     pos expected: string,
     width: usize = 0
 ) -> Result<unit, core.memory.MemoryLayoutError>
-    with(Value: std.format.Format<std.collection.List<u8>>)
+    with(Value: core.format.Format<std.collection.List<u8>>)
 {
     let mut sink: std.collection.List<u8> = std.collection.List<u8>();
-    let options: std.format.Options = std.format.Options(width = width);
+    let options: core.format.Options = core.format.Options(width = width);
 
     try sink.write_value(value, options = options);
 
-    assert(std.bytes.equals(sink.as_slice(), expected.as_bytes()));
+    assert(core.bytes.equals(sink.as_slice(), expected.as_bytes()));
 
     return Ok(unit);
 }
@@ -52,14 +51,14 @@ func every_concurrency_error_describes_itself() -> Result<unit, core.memory.Memo
 @test
 func numeric_errors_and_rules_describe_themselves() -> Result<unit, core.memory.MemoryLayoutError>
 {
-    let text: std.numeric.ParseError = .InvalidDigit(1);
+    let text: core.numeric.ParseError = .InvalidDigit(1);
     let range: ConversionError = .OutOfRange;
     let rule: core.numeric.RoundingRule = .TowardZero;
 
     std.testing.assert_equal(&rule, &core.numeric.RoundingRule.TowardZero);
     assert(rule != core.numeric.RoundingRule.AwayFromZero);
 
-    try assert_text<std.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
+    try assert_text<core.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
     try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
 
     return assert_text<core.numeric.RoundingRule>(&rule, "toward zero");
@@ -136,7 +135,7 @@ func small_errors_describe_themselves_and_can_be_compared() -> Result<unit, core
     let alignment: core.memory.MemoryLayoutError = .UnsupportedAlignment;
     let entropy: std.random.EntropyError = .Unavailable;
 
-    let encoding: std.string.Utf8Error = std.testing.assert_error<string, std.string.Utf8Error>(
+    let encoding: core.string.Utf8Error = std.testing.assert_error<string, core.string.Utf8Error>(
         string.from_utf8(&b"\xff"[..])
     );
 
@@ -147,15 +146,15 @@ func small_errors_describe_themselves_and_can_be_compared() -> Result<unit, core
 
     try assert_text<core.memory.MemoryLayoutError>(&alignment, "the target can't align memory for the elements");
     try assert_text<std.random.EntropyError>(&entropy, "the system has no source of random bytes");
-    try assert_text<std.string.Utf8Error>(&encoding, "the bytes aren't valid UTF-8 at byte 0");
+    try assert_text<core.string.Utf8Error>(&encoding, "the bytes aren't valid UTF-8 at byte 0");
 
-    try assert_text<std.format.FixedSinkError>(
-        &std.format.FixedSinkError.CapacityExceeded,
+    try assert_text<core.format.FixedSinkError>(
+        &core.format.FixedSinkError.CapacityExceeded,
         "the destination has no room for the text"
     );
 
-    try assert_text<std.format.CountingSinkError>(
-        &std.format.CountingSinkError.SizeOverflow,
+    try assert_text<core.format.CountingSinkError>(
+        &core.format.CountingSinkError.SizeOverflow,
         "the length of the text doesn't fit into a usize"
     );
 

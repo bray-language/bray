@@ -1,0 +1,24 @@
+module core.numeric;
+
+using core.format;
+
+impl RoundingRuleFormat = RoundingRule(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let name: string = match self
+        {
+            case RoundingRule.NearestEven { yield "to nearest, ties to even"; }
+            case RoundingRule.TowardZero { yield "toward zero"; }
+            case RoundingRule.TowardNegativeInfinity { yield "toward negative infinity"; }
+            case RoundingRule.TowardPositiveInfinity { yield "toward positive infinity"; }
+            case RoundingRule.AwayFromZero { yield "away from zero"; }
+        };
+
+        return internal core.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
+    }
+}

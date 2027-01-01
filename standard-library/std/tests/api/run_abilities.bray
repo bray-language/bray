@@ -1,11 +1,11 @@
 module bray.standard_library_tests.run_abilities;
 
-using std.bytes;
+using core.bytes;
+using core.format;
+using core.memory;
 using std.channel;
 using std.collection;
-using std.format;
 using std.hash;
-using core.memory;
 using std.sync;
 using std.testing;
 
@@ -79,13 +79,13 @@ func the_part_in_a_barrier_is_printed() -> Result<unit, core.memory.MemoryLayout
     let leader: std.sync.BarrierWait = .Leader;
     let follower: std.sync.BarrierWait = .Follower;
 
-    let options: std.format.Options = std.format.Options(width = 9);
+    let options: core.format.Options = core.format.Options(width = 9);
 
     try sink.write_value(&leader);
 
     try sink.write_value(&follower, options = options);
 
-    assert(std.bytes.equals(sink.as_slice(), &b"leader follower"[..]));
+    assert(core.bytes.equals(sink.as_slice(), &b"leader follower"[..]));
 
     return Ok(unit);
 }

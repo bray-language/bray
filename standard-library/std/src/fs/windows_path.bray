@@ -2,10 +2,10 @@
 trusted module std.fs;
 
 using core.memory;
+using internal core.runtime.text;
 using std.io;
 using std.os.windows;
 using std.path;
-using internal std.runtime.text;
 using internal std.platform;
 
 // Relative paths belong to the directory in which the product instance started, also after native code changed the
@@ -39,7 +39,7 @@ trusted internal func joined_start_path(pos path: PlatformPath) -> Result<std.pa
         return Ok(none);
     }
 
-    return start_path(trusted internal std.runtime.text.text_bytes(path.address, length = path.length as usize));
+    return start_path(trusted internal core.runtime.text.text_bytes(path.address, length = path.length as usize));
 }
 
 @abi(c)

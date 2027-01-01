@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn public_standard_library_scopes_match_declared_imported_module_paths() {
-        let fixture = interface_fixture_at_module(1, "std", ["std", "character"], "scalar_value");
+        let fixture = interface_fixture_at_module(1, "core", ["core", "character"], "scalar_value");
         let function_key = fixture.function_key.clone();
         let imported = Arc::new(build_skeleton([fixture.input]));
 
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn package_prefix_is_part_of_the_recognized_declared_module_path() {
-        let fixture = interface_fixture_at_module(1, "std", ["character"], "scalar_value");
+        let fixture = interface_fixture_at_module(1, "core", ["character"], "scalar_value");
         let imported = Arc::new(build_skeleton([fixture.input]));
         let recognized = imported.recognize_standard_library(|_| true);
 

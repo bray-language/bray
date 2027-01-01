@@ -1160,9 +1160,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
     let target = SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc);
 
     for imported in [false, true] {
-        let mut dependencies = vec![crate::test_support::runtime_standard_library_dependency(
-            &target,
-        )];
+        let mut dependencies = vec![crate::test_support::core_library_dependency(&target)];
 
         let source = if imported {
             dependencies.push(dependency_from_fixture_for_target(

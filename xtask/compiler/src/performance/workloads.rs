@@ -489,7 +489,7 @@ pub(super) const TEXT_CHARACTERS: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module text_characters;
 
-using std.string;
+using core.string;
 
 func main()
 {
@@ -500,7 +500,7 @@ func main()
 
     while round < 256
     {
-        let mut cursor: std.string.Characters = text.characters();
+        let mut cursor: core.string.Characters = text.characters();
 
         while let ?character = cursor.next()
         {

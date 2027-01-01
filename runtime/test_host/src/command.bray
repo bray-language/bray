@@ -1,8 +1,8 @@
 internal module bray.runtime.test_host.command;
 
-using std.bytes;
-using std.collection;
 using internal bray.runtime.test_host.reader;
+using core.bytes;
+using std.collection;
 
 /// The longest message in either direction.
 internal const FRAME_LIMIT: usize = 16777216;

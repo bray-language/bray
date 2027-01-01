@@ -1,7 +1,7 @@
 module bray.standard_library_tests.template;
 
+using core.format;
 using std.collection;
-using std.format;
 using std.testing;
 
 static SHARED: i32 = 7;
@@ -12,15 +12,15 @@ struct Point
     y: i32;
 }
 
-impl PointFormat = Point(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl PointFormat = Point(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return f"({self.x}, {self.y})"(std.format.Format<Destination>).format(destination, options);
+        return f"({self.x}, {self.y})"(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -83,11 +83,11 @@ struct Query
     mut values: std.collection.List<string> = std.collection.List<string>();
 }
 
-impl QueryReceiver = Query(std.format.TemplateReceiver)
+impl QueryReceiver = Query(core.format.TemplateReceiver)
 {
-    type Failure = std.format.CountingSinkError;
+    type Failure = core.format.CountingSinkError;
 
-    mut func text(pos text: &string) -> Result<unit, std.format.CountingSinkError>
+    mut func text(pos text: &string) -> Result<unit, core.format.CountingSinkError>
     {
         self.text = f"{self.text}{text}".to_string();
 
@@ -95,9 +95,9 @@ impl QueryReceiver = Query(std.format.TemplateReceiver)
     }
 }
 
-impl QueryText = Query(std.format.Receives<string>)
+impl QueryText = Query(core.format.Receives<string>)
 {
-    mut func value(pos value: &string) -> Result<unit, std.format.CountingSinkError>
+    mut func value(pos value: &string) -> Result<unit, core.format.CountingSinkError>
     {
         self.text = f"{self.text}?".to_string();
         self.values.push(f"text {value}".to_string());
@@ -106,13 +106,13 @@ impl QueryText = Query(std.format.Receives<string>)
     }
 }
 
-impl QueryNumber = Query(std.format.Receives<i32>)
+impl QueryNumber = Query(core.format.Receives<i32>)
 {
-    mut func value(pos value: &i32) -> Result<unit, std.format.CountingSinkError>
+    mut func value(pos value: &i32) -> Result<unit, core.format.CountingSinkError>
     {
         if value.* < 0
         {
-            return Error(std.format.CountingSinkError.SizeOverflow);
+            return Error(core.format.CountingSinkError.SizeOverflow);
         }
 
         self.text = f"{self.text}?".to_string();
@@ -122,7 +122,7 @@ impl QueryNumber = Query(std.format.Receives<i32>)
     }
 }
 
-overload Query(std.format.Receives) =
+overload Query(core.format.Receives) =
 {
     QueryText,
     QueryNumber

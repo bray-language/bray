@@ -1,8 +1,8 @@
 trusted module std.random;
 
+using core.format;
 using core.memory;
 using internal core.memory;
-using std.format;
 using std.hash;
 using std.io;
 using internal std.platform;
@@ -36,19 +36,19 @@ internal func entropy_io_error(pos error: &EntropyError) -> std.io.IoError?
     };
 }
 
-impl EntropyErrorFormat = EntropyError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl EntropyErrorFormat = EntropyError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         return match self
         {
             case EntropyError.Unavailable
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system has no source of random bytes",
                     options = options
@@ -56,7 +56,7 @@ impl EntropyErrorFormat = EntropyError(std.format.Format<Destination>)
             }
             case EntropyError.Platform(reported)
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system couldn't give random bytes",
                     code = reported.native_code,

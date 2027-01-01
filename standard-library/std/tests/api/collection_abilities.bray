@@ -1,9 +1,9 @@
 module bray.standard_library_tests.collection_abilities;
 
-using std.collection;
-using std.format;
-using std.hash;
+using core.format;
 using core.memory;
+using std.collection;
+using std.hash;
 using std.testing;
 
 internal func assert_text<Value>(
@@ -11,10 +11,10 @@ internal func assert_text<Value>(
     pos expected: string,
     width: usize = 0
 ) -> Result<unit, core.memory.MemoryLayoutError>
-    with(Value: std.format.Format<std.collection.List<u8>>)
+    with(Value: core.format.Format<std.collection.List<u8>>)
 {
     let mut sink: std.collection.List<u8> = std.collection.List<u8>();
-    let options: std.format.Options = std.format.Options(width = width);
+    let options: core.format.Options = core.format.Options(width = width);
 
     try sink.write_value(value, options = options);
 

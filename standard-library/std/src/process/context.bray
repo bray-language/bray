@@ -1,11 +1,11 @@
 trusted module std.process;
 
+using core.format;
+using core.memory;
 using std.clone;
 using std.collection;
-using std.format;
 using std.hash;
 using std.io;
-using core.memory;
 using std.path;
 using internal std.platform;
 
@@ -27,15 +27,15 @@ impl IdHashable = Id(std.hash.Hashable<Sink>)
 }
 
 /// Prints the number that the system gave to the process.
-impl IdFormat = Id(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl IdFormat = Id(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.identity.number(std.format.Format<Destination>).format(destination, options);
+        return self.identity.number(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -70,17 +70,17 @@ impl EnvironmentEntryHashable = EnvironmentEntry(std.hash.Hashable<Sink>)
 }
 
 /// Prints `key=value`.
-impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl EnvironmentEntryFormat = EnvironmentEntry(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let text = f"{self.key}={self.value}".to_string();
 
-        return text(std.format.Format<Destination>).format(destination, options);
+        return text(core.format.Format<Destination>).format(destination, options);
     }
 }
 

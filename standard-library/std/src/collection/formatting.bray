@@ -1,40 +1,41 @@
 trusted module std.collection;
 
-using std.format;
+using core.format;
+using internal core.format;
 
-impl ListFormat = List<T>(std.format.Format<Destination>)
-    with(T: std.format.Format<Destination>, Destination: std.format.Sink)
+impl ListFormat = List<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.as_slice().*(std.format.Format<Destination>).format(destination, options);
+        return self.as_slice().*(core.format.Format<Destination>).format(destination, options);
     }
 }
 
-impl StackFormat = Stack<T>(std.format.Format<Destination>)
-    with(T: std.format.Format<Destination>, Destination: std.format.Sink)
+impl StackFormat = Stack<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.as_slice().*(std.format.Format<Destination>).format(destination, options);
+        return self.as_slice().*(core.format.Format<Destination>).format(destination, options);
     }
 }
 
-impl DequeFormat = Deque<T>(std.format.Format<Destination>)
-    with(T: std.format.Format<Destination>, Destination: std.format.Sink)
+impl DequeFormat = Deque<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut parts = internal std.format.part_writer<Destination>(destination, options = options);
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
 
         try parts.write_bracket(&b"["[..]);
 
@@ -47,27 +48,27 @@ impl DequeFormat = Deque<T>(std.format.Format<Destination>)
     }
 }
 
-impl QueueFormat = Queue<T>(std.format.Format<Destination>)
-    with(T: std.format.Format<Destination>, Destination: std.format.Sink)
+impl QueueFormat = Queue<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.as_deque().*(std.format.Format<Destination>).format(destination, options);
+        return self.as_deque().*(core.format.Format<Destination>).format(destination, options);
     }
 }
 
-impl HashSetFormat = HashSet<T>(std.format.Format<Destination>)
-    with(T: std.format.Format<Destination>, Destination: std.format.Sink)
+impl HashSetFormat = HashSet<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut parts = internal std.format.part_writer<Destination>(destination, options = options);
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
 
         try parts.write_bracket(&b"{"[..]);
 
@@ -80,15 +81,15 @@ impl HashSetFormat = HashSet<T>(std.format.Format<Destination>)
     }
 }
 
-impl OrderedSetFormat = OrderedSet<T>(std.format.Format<Destination>)
-    with(T: std.format.Format<Destination>, Destination: std.format.Sink)
+impl OrderedSetFormat = OrderedSet<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut parts = internal std.format.part_writer<Destination>(destination, options = options);
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
 
         try parts.write_bracket(&b"{"[..]);
 
@@ -101,15 +102,15 @@ impl OrderedSetFormat = OrderedSet<T>(std.format.Format<Destination>)
     }
 }
 
-impl HashMapFormat = HashMap<Key, Value>(std.format.Format<Destination>)
-    with(Key: std.format.Format<Destination>, Value: std.format.Format<Destination>, Destination: std.format.Sink)
+impl HashMapFormat = HashMap<Key, Value>(core.format.Format<Destination>)
+    with(Key: core.format.Format<Destination>, Value: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut parts = internal std.format.part_writer<Destination>(destination, options = options);
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
 
         try parts.write_bracket(&b"{"[..]);
 
@@ -122,15 +123,15 @@ impl HashMapFormat = HashMap<Key, Value>(std.format.Format<Destination>)
     }
 }
 
-impl OrderedMapFormat = OrderedMap<Key, Value>(std.format.Format<Destination>)
-    with(Key: std.format.Format<Destination>, Value: std.format.Format<Destination>, Destination: std.format.Sink)
+impl OrderedMapFormat = OrderedMap<Key, Value>(core.format.Format<Destination>)
+    with(Key: core.format.Format<Destination>, Value: core.format.Format<Destination>, Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut parts = internal std.format.part_writer<Destination>(destination, options = options);
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
 
         try parts.write_bracket(&b"{"[..]);
 

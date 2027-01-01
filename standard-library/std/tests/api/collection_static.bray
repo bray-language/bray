@@ -1,6 +1,6 @@
 module bray.standard_library_tests.collection_static;
 
-using std.bytes;
+using core.bytes;
 using std.collection;
 using std.sync;
 using std.testing;

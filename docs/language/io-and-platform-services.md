@@ -46,7 +46,7 @@ means that the stream has reached its end. A write can accept fewer bytes than s
 wrappers continue until the requested sequence is committed or a typed failure is returned.
 
 The public I/O surface has three levels. `print` and `print_line` are the ordinary output operations. They take a value
-of any type that has `std.format.Format<PrintSink>` and write its text with ordinary options. Numbers, texts and other
+of any type that has `core.format.Format<PrintSink>` and write its text with ordinary options. Numbers, texts and other
 copyable values need no explicit borrow. A borrow prints like the value that it reaches, so `print_line(&path)` leaves
 `path` with the caller. The text is complete before standard output is acquired, so a value can print something else
 while it is formatted. Both return `unit` on success and panic if acquiring standard output, writing text or the line

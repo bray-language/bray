@@ -1,7 +1,7 @@
 trusted module std.sync;
 
 using core.atomic;
-using std.format;
+using core.format;
 using std.hash;
 
 /// The part that a thread has in one round of a `Barrier`.
@@ -25,13 +25,13 @@ impl BarrierWaitHashable = BarrierWait(std.hash.Hashable<Sink>)
     }
 }
 
-impl BarrierWaitFormat = BarrierWait(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl BarrierWaitFormat = BarrierWait(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let text: string = match self
         {
@@ -39,7 +39,7 @@ impl BarrierWaitFormat = BarrierWait(std.format.Format<Destination>)
             case BarrierWait.Follower { yield "follower"; }
         };
 
-        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+        return internal core.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
     }
 }
 

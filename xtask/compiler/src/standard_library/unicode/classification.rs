@@ -190,7 +190,7 @@ fn source(scalars: &[u32; 16], mask: u8, payloads: &[Vec<u8>]) -> String {
 
     format!(
         r#"trusted module unicode_fixture;
-using std.character;
+using core.character;
 
 @link(name = "bray_unicode", kind = static)
 @symbol(name = "bray_unicode_scalar")

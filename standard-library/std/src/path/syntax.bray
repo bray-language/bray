@@ -1,6 +1,6 @@
 trusted module std.path;
 
-using std.bytes;
+using core.bytes;
 using std.collection;
 
 internal func separator_value() -> u32

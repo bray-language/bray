@@ -1,9 +1,10 @@
 module std.net;
 
-using std.format;
-using internal std.format;
+using core.format;
+using internal core.format;
+using core.string;
 using std.hash;
-using std.string;
+using internal std.text;
 
 /// Where a program can be reached in a network: an IP address and a port, such as `192.0.2.1:80` or `[2001:db8::1]:80`.
 @parts(Copyable, Equatable, TotalOrder)
@@ -37,7 +38,7 @@ struct Address
         return Self.parse_slice(text.as_slice());
     }
 
-    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Address, ParseError>
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<Address, ParseError>
     {
         let mut reader: AddressReader = AddressReader(text.as_bytes());
         let address: Address = try reader.read_address();
@@ -85,15 +86,15 @@ impl AddressHashable = Address(std.hash.Hashable<Sink>)
     }
 }
 
-impl AddressFormat = Address(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl AddressFormat = Address(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_address(self);
 

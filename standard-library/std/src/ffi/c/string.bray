@@ -1,10 +1,10 @@
 trusted module std.ffi.c;
 
+using core.format;
+using core.memory;
 using std.clone;
 using std.collection;
-using std.format;
 using std.hash;
-using core.memory;
 
 /// Why a text can't be a C string, or a C string can't be a text.
 @parts(Copyable, Equatable)
@@ -38,13 +38,13 @@ impl StringErrorHashable = StringError(std.hash.Hashable<Sink>)
     }
 }
 
-impl StringErrorFormat = StringError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl StringErrorFormat = StringError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let description: string = match self
         {
@@ -53,7 +53,7 @@ impl StringErrorFormat = StringError(std.format.Format<Destination>)
             case StringError.InvalidEncoding { yield "the C string isn't valid text"; }
         };
 
-        return internal std.format.write_failure<Destination>(destination, description, options = options);
+        return internal core.format.write_failure<Destination>(destination, description, options = options);
     }
 }
 

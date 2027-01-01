@@ -1,12 +1,12 @@
 trusted module bray.standard_library_tests.path;
 
-using std.bytes;
-using std.format;
-using std.hash;
+using core.bytes;
+using core.format;
 using core.memory;
+using core.string;
+using std.hash;
 using std.path;
 using internal std.platform;
-using std.string;
 using std.testing;
 
 func path(pos text: string) -> std.path.Path
@@ -136,7 +136,7 @@ trusted func paths_keep_parts_that_are_not_unicode()
 
     let kept: std.path.Path = std.testing.assert_present<std.path.Path>(std.path.Path.from_native(native));
 
-    assert(std.bytes.equals(internal std.path.native_bytes(kept.as_native()), bytes));
+    assert(core.bytes.equals(internal std.path.native_bytes(kept.as_native()), bytes));
     assert_terminated(&kept);
 
     assert(kept.to_string() matches none);

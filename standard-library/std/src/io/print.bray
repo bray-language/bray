@@ -1,8 +1,8 @@
 trusted module std.io;
 
-using std.collection;
-using std.format;
+using core.format;
 using core.memory;
+using std.collection;
 
 internal const COLLECTED_BYTES: usize = 256;
 
@@ -49,7 +49,7 @@ struct PrintSink
     }
 }
 
-impl PrintSinkFormatting = PrintSink(std.format.Sink)
+impl PrintSinkFormatting = PrintSink(core.format.Sink)
 {
     type Failure = never;
 
@@ -104,7 +104,7 @@ internal func write_or_panic(pos sink: &mut PrintSink, line_ending: string)
 internal func print_common_types()
 {
     let mut sink = PrintSink();
-    let options = std.format.Options();
+    let options = core.format.Options();
 
     print<string>("");
     print<char>('0');
@@ -138,32 +138,32 @@ internal func print_common_types()
     print_line<r32>(0.0);
     print_line<r64>(0.0);
 
-    _ = ""(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = '0'(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = false(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as i8)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as i16)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = 0(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as i64)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as isize)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as u8)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as u16)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as u32)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as u64)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0 as usize)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = (0.0 as r32)(std.format.Format<PrintSink>).format(&mut sink, &options);
-    _ = 0.0(std.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = ""(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = '0'(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = false(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as i8)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as i16)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = 0(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as i64)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as isize)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as u8)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as u16)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as u32)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as u64)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0 as usize)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = (0.0 as r32)(core.format.Format<PrintSink>).format(&mut sink, &options);
+    _ = 0.0(core.format.Format<PrintSink>).format(&mut sink, &options);
 }
 
 /// Writes a value to standard output and flushes the stream. Panics if output fails.
 ///
 /// Pass a borrow of a value that isn't copied automatically, such as `print(&path)`.
 func print<Value>(pos value: Value)
-    with(Value: std.format.Format<PrintSink>, disposable<Value>())
+    with(Value: core.format.Format<PrintSink>, disposable<Value>())
 {
     let mut sink = PrintSink();
 
-    _ = value.format(&mut sink, &std.format.Options());
+    _ = value.format(&mut sink, &core.format.Options());
 
     write_or_panic(&mut sink, line_ending = "");
 }
@@ -172,11 +172,11 @@ func print<Value>(pos value: Value)
 ///
 /// Pass a borrow of a value that isn't copied automatically, such as `print_line(&path)`.
 func print_line<Value>(pos value: Value)
-    with(Value: std.format.Format<PrintSink>, disposable<Value>())
+    with(Value: core.format.Format<PrintSink>, disposable<Value>())
 {
     let mut sink = PrintSink();
 
-    _ = value.format(&mut sink, &std.format.Options());
+    _ = value.format(&mut sink, &core.format.Options());
 
     write_or_panic(&mut sink, line_ending = "\n");
 }

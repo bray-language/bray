@@ -1,9 +1,10 @@
 module std.net;
 
-using std.format;
-using internal std.format;
+using core.format;
+using internal core.format;
+using core.string;
 using std.hash;
-using std.string;
+using internal std.text;
 
 /// An address of either version of the Internet Protocol. All IPv4 addresses come before all IPv6 addresses.
 @parts(Copyable, Equatable, TotalOrder)
@@ -23,7 +24,7 @@ impl IpAddress
         return Self.parse_slice(text.as_slice());
     }
 
-    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<IpAddress, ParseError>
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<IpAddress, ParseError>
     {
         let mut reader: AddressReader = AddressReader(text.as_bytes());
         let address: IpAddress = try reader.read_ip();
@@ -78,15 +79,15 @@ impl IpAddressHashable = IpAddress(std.hash.Hashable<Sink>)
     }
 }
 
-impl IpAddressFormat = IpAddress(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl IpAddressFormat = IpAddress(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_ip(self);
 
@@ -133,7 +134,7 @@ struct Ipv4Address
         return Self.parse_slice(text.as_slice());
     }
 
-    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Ipv4Address, ParseError>
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<Ipv4Address, ParseError>
     {
         let mut reader: AddressReader = AddressReader(text.as_bytes());
         let address: Ipv4Address = try reader.read_ipv4();
@@ -187,15 +188,15 @@ impl Ipv4AddressHashable = Ipv4Address(std.hash.Hashable<Sink>)
     }
 }
 
-impl Ipv4AddressFormat = Ipv4Address(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl Ipv4AddressFormat = Ipv4Address(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_ipv4(self);
 
@@ -252,7 +253,7 @@ struct Ipv6Address
         return Self.parse_slice(text.as_slice());
     }
 
-    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Ipv6Address, ParseError>
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<Ipv6Address, ParseError>
     {
         let mut reader: AddressReader = AddressReader(text.as_bytes());
         let address: Ipv6Address = try reader.read_ipv6();
@@ -357,15 +358,15 @@ impl Ipv6AddressHashable = Ipv6Address(std.hash.Hashable<Sink>)
     }
 }
 
-impl Ipv6AddressFormat = Ipv6Address(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl Ipv6AddressFormat = Ipv6Address(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_ipv6(self);
 

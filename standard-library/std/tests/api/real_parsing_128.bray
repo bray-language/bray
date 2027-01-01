@@ -1,12 +1,12 @@
 @target(target.scalar.R128)
 module bray.standard_library_tests.real_parsing;
 
-using std.numeric;
+using core.numeric;
 using std.testing;
 
 @test
 func texts_have_their_closest_value_in_r128()
 {
-    std.testing.assert_equal(&std.testing.assert_ok<r128, std.numeric.ParseError>(r128.parse(&"-1.5e2")), &-150.0);
+    std.testing.assert_equal(&std.testing.assert_ok<r128, core.numeric.ParseError>(r128.parse(&"-1.5e2")), &-150.0);
     assert(r128.parse(&"1e5000") matches Error(ParseError.Overflow));
 }

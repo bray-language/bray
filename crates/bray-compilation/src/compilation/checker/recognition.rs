@@ -169,7 +169,7 @@ mod tests {
             assert!(standard_library_compilation(package).is_standard_library_source());
         }
 
-        assert!(!standard_library_compilation("std.runtime").is_standard_library_source());
+        assert!(!standard_library_compilation("core.runtime").is_standard_library_source());
     }
 
     #[test]

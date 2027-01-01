@@ -1,0 +1,68 @@
+module core.string;
+
+using core.bytes;
+using internal core.bytes;
+using core.format;
+using internal core.format;
+
+impl Utf8ErrorFormat = Utf8Error(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_failure<Destination>(
+            destination,
+            "the bytes aren't valid UTF-8",
+            offset = self.invalid_from,
+            options = options
+        );
+    }
+}
+
+impl TextSliceEquatable = TextSlice(Equatable<TextSlice>)
+{
+    func equals(pos rhs: &TextSlice) -> bool
+    {
+        return core.bytes.equals(self.bytes, rhs.bytes);
+    }
+}
+
+/// Compares a part of a text with a whole text.
+impl TextSliceStringEquatable = TextSlice(Equatable<string>)
+{
+    func equals(pos rhs: &string) -> bool
+    {
+        return core.bytes.equals(self.bytes, rhs.as_bytes());
+    }
+}
+
+overload TextSlice(Equatable) =
+{
+    TextSliceEquatable,
+    TextSliceStringEquatable,
+}
+
+impl TextSliceComparable = TextSlice(Comparable<TextSlice>)
+{
+    func compare(pos rhs: &TextSlice) -> Ordering
+    {
+        // UTF-8 bytes in order compare like the characters they encode.
+        return internal core.bytes.compare(self.bytes, rhs.bytes);
+    }
+}
+
+/// Prints like a text with the same characters.
+impl TextSliceFormat = TextSlice(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_text_value<Destination>(destination, self.bytes, options = options);
+    }
+}

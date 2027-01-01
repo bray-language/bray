@@ -1,0 +1,486 @@
+trusted internal module core.runtime.text;
+
+using core.bytes;
+using internal core.bytes;
+using core.memory;
+using core.simd;
+using core.string;
+using internal core.string;
+
+internal struct OwnedText
+{
+    data: DataPointer<u8>;
+    length: usize;
+    owner: DataPointer<u8>;
+}
+
+internal const TEXT_BLOCK: usize = internal core.bytes.BLOCK_BYTES;
+
+// The highest bit of every byte of a word. A byte of an ASCII character doesn't have it.
+internal const TEXT_HIGH_BITS: u64 = 0x8080808080808080;
+
+// The lowest bit of every byte of a word.
+internal const TEXT_LOW_BITS: u64 = 0x0101010101010101;
+
+trusted internal func scalar_count(pos data: DataPointer<u8>, length: usize) -> usize
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+{
+    return count_scalars(trusted text_bytes(data, length = length));
+}
+
+/// Returns how many scalars begin in the bytes of a text.
+internal func count_scalars(pos bytes: &[u8]) -> usize
+{
+    let mut rest: &[u8] = bytes;
+    let mut count: usize = 0;
+
+    while rest.length() >= TEXT_BLOCK
+    {
+        // One byte per position can count 255 blocks.
+        let mut begins = core.simd.Simd<u8, TEXT_BLOCK>.splat(0);
+
+        let mut room: usize = 255;
+
+        while room > 0 && rest.length() >= TEXT_BLOCK
+        {
+            begins = begins.wrapping_add(scalars_in_block(rest, from = 0));
+            rest = &rest[TEXT_BLOCK..];
+            room -= 1;
+        }
+
+        count += scalars_counted(begins);
+    }
+
+    if rest.length() >= 8
+    {
+        count += scalars_in_word(internal core.bytes.u64_from_little_endian(rest, index = 0));
+        rest = &rest[8..];
+    }
+
+    while rest.length() > 0
+    {
+        if !continuation(rest[0])
+        {
+            count += 1;
+        }
+
+        rest = &rest[1..];
+    }
+
+    return count;
+}
+
+/// Returns a one for each byte of the block at `from` that begins a scalar, and a zero for each other byte.
+internal func scalars_in_block(pos bytes: &[u8], from: usize) -> core.simd.Simd<u8, TEXT_BLOCK>
+    requires(from <= bytes.length() && bytes.length() - from >= TEXT_BLOCK)
+{
+    // The bytes that continue a scalar are the lowest ones when their highest bit is a sign.
+    let block = core.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from..]).reinterpret<i8, TEXT_BLOCK>();
+
+    return block.less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(-64)).select(
+        when_true = core.simd.Simd<u8, TEXT_BLOCK>.splat(0),
+        when_false = core.simd.Simd<u8, TEXT_BLOCK>.splat(1),
+    );
+}
+
+internal func scalars_counted(pos begins: core.simd.Simd<u8, TEXT_BLOCK>) -> usize
+{
+    return (begins as core.simd.Simd<usize, TEXT_BLOCK>).wrapping_sum();
+}
+
+/// Returns how many of the eight bytes in `word` begin a scalar.
+internal func scalars_in_word(pos word: u64) -> usize
+{
+    // Only a byte whose highest bits are 10 doesn't begin a scalar. The multiplication adds up all eight bytes.
+    let begins: u64 = (~word >> 7 | word >> 6) & TEXT_LOW_BITS;
+
+    return (begins.wrapping_multiply(TEXT_LOW_BITS) >> 56).truncate_to<usize>();
+}
+
+/// Borrows the bytes of a string. The caller vouches that the string outlives the borrow.
+trusted internal func text_bytes(pos data: DataPointer<u8>, length: usize) -> &[u8]
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+    borrows(data)
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let vouch = trusted lambda(pos data: DataPointer<u8>, pos length: usize)
+        ensures(
+            trusted core.memory.aligned_for<u8>(pointer = data),
+            trusted core.memory.shared_alias_valid<u8>(pointer = data, count = length),
+            trusted core.memory.epoch_current<u8>(pointer = data, count = length),
+            trusted core.memory.synchronized_access<u8>(pointer = data, count = length),
+            trusted core.memory.movement_stable<u8>(pointer = data, count = length),
+            trusted core.memory.finalization_pending<u8>(pointer = data, count = length),
+        )
+        executes(pure, total) {};
+
+    vouch(data, length);
+
+    return trusted &data[0..length];
+}
+
+trusted internal func equals(
+    pos left_data: DataPointer<u8>,
+    left_length: usize,
+    right_data: DataPointer<u8>,
+    right_length: usize,
+) -> bool
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
+    )
+    ensures(
+        trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
+    )
+{
+    return core.bytes.equals(
+        trusted text_bytes(left_data, length = left_length),
+        trusted text_bytes(right_data, length = right_length)
+    );
+}
+
+trusted internal func compare(
+    pos left_data: DataPointer<u8>,
+    left_length: usize,
+    right_data: DataPointer<u8>,
+    right_length: usize,
+) -> Ordering
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
+    )
+    ensures(
+        trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
+    )
+{
+    // UTF-8 bytes in order compare like the code points they encode.
+    return internal core.bytes.compare(
+        trusted text_bytes(left_data, length = left_length),
+        trusted text_bytes(right_data, length = right_length)
+    );
+}
+
+trusted internal func scalar_at(pos data: DataPointer<u8>, length: usize, index: usize) -> u32?
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+{
+    let bytes: &[u8] = trusted text_bytes(data, length = length);
+
+    if let ?offset = scalar_offset(bytes, from = 0, count = index)
+    {
+        let mut cursor: core.string.Characters =
+        {
+            bytes = bytes,
+            offset = offset,
+        };
+
+        if let ?scalar = cursor.next()
+        {
+            return scalar.code_point();
+        }
+    }
+
+    return none;
+}
+
+/// Returns where the scalar begins that comes `count` scalars after the one at `from`, or `none` if the text has fewer
+/// scalars. The end of the text counts as the beginning of a scalar.
+internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usize?
+{
+    let length: usize = bytes.length();
+    let mut offset: usize = from;
+    let mut remaining: usize = count;
+
+    while remaining >= TEXT_BLOCK && length - offset >= TEXT_BLOCK
+    {
+        remaining -= scalars_counted(scalars_in_block(bytes, from = offset));
+        offset += TEXT_BLOCK;
+    }
+
+    while remaining >= 8 && length - offset >= 8
+    {
+        remaining -= scalars_in_word(internal core.bytes.u64_from_little_endian(bytes, index = offset));
+        offset += 8;
+    }
+
+    while offset < length
+    {
+        if !continuation(bytes[offset])
+        {
+            if remaining == 0
+            {
+                return offset;
+            }
+
+            remaining -= 1;
+        }
+
+        offset += 1;
+    }
+
+    return if remaining == 0
+    {
+        yield length;
+    }
+    else
+    {
+        yield none;
+    };
+}
+
+/// Copies the bytes of a text. They have to be valid UTF-8.
+trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> OwnedText
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+{
+    return copy_text(trusted text_bytes(data, length = length));
+}
+
+/// Returns the index of the first byte that doesn't begin a complete, valid character.
+internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
+{
+    let length: usize = bytes.length();
+    let mut offset: usize = 0;
+
+    while offset < length
+    {
+        if bytes[offset] < 0x80
+        {
+            offset = ascii_end(bytes, from = offset);
+
+            continue;
+        }
+
+        let width: usize = wide_scalar_width(bytes, offset = offset);
+
+        if width == 0
+        {
+            return offset;
+        }
+
+        offset += width;
+    }
+
+    return none;
+}
+
+/// Returns where the ASCII characters end that begin at `from`.
+internal func ascii_end(pos bytes: &[u8], from: usize) -> usize
+{
+    // Each step cuts the bytes that it tested off the start of the rest, so one test of the length is enough for it.
+    let mut rest: &[u8] = &bytes[from..];
+
+    // Many texts change between ASCII and other characters every few letters. A word tells that sooner than a vector.
+    if rest.length() >= 8
+    {
+        let others: u64 = internal core.bytes.u64_from_little_endian(rest, index = 0) & TEXT_HIGH_BITS;
+
+        if others != 0
+        {
+            return from + (lowest_bit(others) >> 3);
+        }
+
+        rest = &rest[8..];
+    }
+
+    // A long text is ASCII up to its end more often than not, so this tests four blocks at once. The loop after it
+    // finds the place when one of them has another character.
+    while rest.length() >= 4 * TEXT_BLOCK
+    {
+        let left = core.simd.Simd<u8, TEXT_BLOCK>.load(rest) | core.simd.Simd<u8, TEXT_BLOCK>.load(&rest[TEXT_BLOCK..]);
+
+        let right = core.simd.Simd<u8, TEXT_BLOCK>.load(&rest[2 * TEXT_BLOCK..]) | core.simd.Simd<u8, TEXT_BLOCK>.load(
+            &rest[3 * TEXT_BLOCK..]
+        );
+
+        if high_bits(left | right) != 0
+        {
+            break;
+        }
+
+        rest = &rest[4 * TEXT_BLOCK..];
+    }
+
+    while rest.length() >= TEXT_BLOCK
+    {
+        let others: u64 = high_bits(core.simd.Simd<u8, TEXT_BLOCK>.load(rest));
+
+        if others != 0
+        {
+            return bytes.length() - rest.length() + lowest_bit(others);
+        }
+
+        rest = &rest[TEXT_BLOCK..];
+    }
+
+    while rest.length() > 0 && rest[0] < 0x80
+    {
+        rest = &rest[1..];
+    }
+
+    return bytes.length() - rest.length();
+}
+
+internal func lowest_bit(pos bits: u64) -> usize
+{
+    return bits.count_trailing_zeros().truncate_to<usize>();
+}
+
+/// Returns the highest bit of each byte, from the lowest bit up.
+internal func high_bits(pos block: core.simd.Simd<u8, TEXT_BLOCK>) -> u64
+{
+    return block.reinterpret<i8, TEXT_BLOCK>().less_elements(core.simd.Simd<i8, TEXT_BLOCK>.splat(0)).bits();
+}
+
+/// Returns how many bytes the scalar at `offset` has, or zero if its encoding isn't valid. The scalar isn't ASCII.
+internal func wide_scalar_width(pos bytes: &[u8], offset: usize) -> usize
+    requires(offset < bytes.length())
+{
+    let available: usize = bytes.length() - offset;
+    let first: u8 = bytes[offset];
+
+    if available < 2 || !continuation(bytes[offset + 1])
+    {
+        return 0;
+    }
+
+    if first >= 0xc2 && first <= 0xdf
+    {
+        return 2;
+    }
+
+    if available < 3 || !continuation(bytes[offset + 2])
+    {
+        return 0;
+    }
+
+    let second: u8 = bytes[offset + 1];
+
+    if first >= 0xe0 && first <= 0xef
+    {
+        // These forms are too long for their value or stand for a surrogate.
+        if first == 0xe0 && second < 0xa0 || first == 0xed && second > 0x9f
+        {
+            return 0;
+        }
+
+        return 3;
+    }
+
+    if available < 4 || !continuation(bytes[offset + 3])
+    {
+        return 0;
+    }
+
+    if first >= 0xf0 && first <= 0xf4
+    {
+        // These forms are too long for their value or stand for a value above the last scalar.
+        if first == 0xf0 && second < 0x90 || first == 0xf4 && second > 0x8f
+        {
+            return 0;
+        }
+
+        return 4;
+    }
+
+    return 0;
+}
+
+trusted internal func copy_text(pos bytes: &[u8]) -> OwnedText
+    uses(manual_alloc, raw_memory, unchecked_init)
+{
+    let length: usize = bytes.length();
+    let header_bytes: usize = core.memory.size_of<usize>();
+    let maximum_bytes: usize = ~0;
+
+    assert(header_bytes <= maximum_bytes - length, "string allocation exceeds the target address range");
+
+    let allocation_bytes: usize = header_bytes + length;
+
+    let owner: DataPointer<u8> = trusted core.memory.allocate(
+        bytes = allocation_bytes,
+        align = core.memory.align_of<usize>(),
+    );
+
+    let text: OwnedText =
+    {
+        data = core.memory.offset<u8>(owner, elements = header_bytes.truncate_to<isize>()),
+        length = length,
+        owner = owner,
+    };
+
+    let reference_count: DataPointer<usize> = text_reference_count(&text);
+
+    if length != 0
+    {
+        let destination: DataPointer<u8> = text_destination(&text);
+
+        trusted core.memory.copy_overlapping<u8>(
+            source = internal core.memory.slice_pointer(bytes, count = length),
+            destination = destination,
+            count = length,
+        );
+    }
+
+    trusted core.memory.write<usize>(reference_count, value = 1);
+
+    return text;
+}
+
+trusted internal func text_destination(pos text: &OwnedText) -> DataPointer<u8>
+    ensures(trusted core.memory.valid_write<u8>(pointer = result, count = text.length))
+    executes(pure)
+{
+    return text.data;
+}
+
+trusted internal func text_reference_count(pos text: &OwnedText) -> DataPointer<usize>
+    ensures(
+        trusted core.memory.valid_write<usize>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<usize>(pointer = result),
+    )
+    uses(layout_reinterpret)
+{
+    assert(!core.memory.is_null<u8>(text.owner), "empty string storage has no reference count");
+
+    return trusted core.memory.reinterpret<usize, u8>(text.owner);
+}
+
+trusted internal func empty_text() -> OwnedText
+{
+    let empty: DataPointer<u8> = core.memory.null<u8>();
+
+    return
+    {
+        data = empty,
+        length = 0,
+        owner = empty,
+    };
+}
+
+internal func continuation(pos value: u8) -> bool
+    executes(pure, total)
+{
+    return value & 0xc0 == 0x80;
+}

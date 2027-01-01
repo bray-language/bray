@@ -82,9 +82,9 @@ cargo xtask standard-library unicode generate
 ```
 
 The inputs live under `standard-library/targets/unicode/18.0.0`. The command writes
-`standard-library/std/src/runtime/character/unicode_tables.bray`,
-`standard-library/std/src/character/case_tables.bray` and `standard-library/targets/unicode/metadata.json`. To check that
-all generated files are current without changing them, run:
+`standard-library/core/src/runtime/character/unicode_tables.bray`,
+`standard-library/core/src/character/case_tables.bray` and `standard-library/targets/unicode/metadata.json`. To check
+that all generated files are current without changing them, run:
 
 ```text
 cargo xtask standard-library unicode generate --check

@@ -2,11 +2,11 @@
 trusted module std.thread;
 
 using core.atomic;
-using std.atomic;
-using std.format;
-using std.hash;
+using core.format;
 using core.memory;
 using core.run;
+using std.atomic;
+using std.hash;
 
 // The thread has not published its identity yet.
 internal const THREAD_STARTING: u32 = 0;
@@ -56,15 +56,15 @@ impl IdHashable = Id(std.hash.Hashable<Sink>)
     }
 }
 
-impl IdFormat = Id(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl IdFormat = Id(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.value(std.format.Format<Destination>).format(destination, options);
+        return self.value(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -90,15 +90,15 @@ impl ThreadFailureHashable = ThreadFailure(std.hash.Hashable<Sink>)
     }
 }
 
-impl ThreadFailureFormat = ThreadFailure(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ThreadFailureFormat = ThreadFailure(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             "the system reported a failure",
             code = self.code,
@@ -136,19 +136,19 @@ internal func thread_error_failure(pos error: &ThreadError) -> ThreadFailure?
     };
 }
 
-impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ThreadErrorFormat = ThreadError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         return match self
         {
             case ThreadError.Capacity
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system has no room for another thread",
                     options = options
@@ -156,7 +156,7 @@ impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
             }
             case ThreadError.Creation(failure)
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system couldn't create the thread",
                     code = failure.code,
@@ -196,19 +196,19 @@ internal func thread_name_error_failure(pos error: &ThreadNameError) -> ThreadFa
     };
 }
 
-impl ThreadNameErrorFormat = ThreadNameError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ThreadNameErrorFormat = ThreadNameError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         return match self
         {
             case ThreadNameError.Invalid
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system can't represent the name of the thread",
                     options = options
@@ -216,7 +216,7 @@ impl ThreadNameErrorFormat = ThreadNameError(std.format.Format<Destination>)
             }
             case ThreadNameError.Platform(failure)
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system refused the name of the thread",
                     code = failure.code,

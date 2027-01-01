@@ -2,10 +2,10 @@
 trusted module std.fs;
 
 using core.memory;
+using internal core.runtime.text;
 using std.io;
 using internal std.os.unix;
 using std.path;
-using internal std.runtime.text;
 using internal std.platform;
 using std.time;
 
@@ -151,7 +151,7 @@ trusted internal func prepare_start_path(pos path: PlatformPath) -> Result<Start
     )
 {
     let absolute: bool = path.length > 0 && internal std.path.path_has_root(
-        trusted internal std.runtime.text.text_bytes(path.address, length = path.length as usize)
+        trusted internal core.runtime.text.text_bytes(path.address, length = path.length as usize)
     );
 
     let text: PreparedPath = try trusted internal prepare_native_path(path);

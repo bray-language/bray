@@ -1,12 +1,12 @@
 trusted module std.channel;
 
 using core.atomic;
-using std.channel.owner;
-using std.collection;
-using std.format;
-using std.hash;
+using core.format;
 using core.memory;
 using internal core.memory;
+using std.channel.owner;
+using std.collection;
+using std.hash;
 using std.sync;
 
 /// The reason why a message was not sent. It returns the message.
@@ -34,15 +34,15 @@ internal func unsent_message<T>(pos error: &SendError<T>) -> &T
     }
 }
 
-impl SendErrorFormat = SendError<T>(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl SendErrorFormat = SendError<T>(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             "the receiver of the channel is closed",
             options = options
@@ -82,19 +82,19 @@ internal func send_now_error_parts<T>(pos error: &SendNowError<T>) -> (&T, bool)
     }
 }
 
-impl SendNowErrorFormat = SendNowError<T>(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl SendNowErrorFormat = SendNowError<T>(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         return match self
         {
             case SendNowError.Full(_)
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the channel has no room for another message",
                     options = options
@@ -102,7 +102,7 @@ impl SendNowErrorFormat = SendNowError<T>(std.format.Format<Destination>)
             }
             case SendNowError.Closed(_)
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the receiver of the channel is closed",
                     options = options

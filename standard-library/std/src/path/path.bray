@@ -1,9 +1,9 @@
 trusted module std.path;
 
-using std.bytes;
+using core.bytes;
+using core.format;
 using std.clone;
 using std.collection;
-using std.format;
 using std.hash;
 
 /// A path in the representation of the operating system.
@@ -162,14 +162,14 @@ impl PathHashable = Path(std.hash.Hashable<Sink>)
 }
 
 /// Prints the path with a replacement character for every part that is not valid Unicode.
-impl PathFormat = Path(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl PathFormat = Path(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.native(std.format.Format<Destination>).format(destination, options);
+        return self.native(core.format.Format<Destination>).format(destination, options);
     }
 }

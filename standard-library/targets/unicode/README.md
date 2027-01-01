@@ -1,6 +1,6 @@
 # Unicode data of characters
 
-`std.character` uses the pinned Unicode 18.0.0 `Alphabetic`, `Numeric_Type`, `White_Space`, `Lowercase` and `Uppercase`
+`core.character` uses the pinned Unicode 18.0.0 `Alphabetic`, `Numeric_Type`, `White_Space`, `Lowercase` and `Uppercase`
 properties. The change of case also needs `Cased` and `Case_Ignorable`, which decide the form of a sigma. `is_numeric`
 accepts all three numeric types, Decimal, Digit and Numeric. See the
 [character contract](https://github.com/bray-language/bray/blob/develop/docs/language/core-data-standard-library.md#text-and-characters).

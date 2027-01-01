@@ -1,16 +1,16 @@
 trusted module bray.standard_library_tests.format_reals;
 
+using core.bytes;
+using core.format;
 using core.memory;
-using std.bytes;
-using std.format;
 using std.testing;
 
 trusted func assert_real_format<Value>(
     pos value: &Value,
     pos expected: string,
-    options: std.format.Options = std.format.Options(),
+    options: core.format.Options = core.format.Options(),
 )
-    with(Value: std.format.Format<std.format.FixedSink>)
+    with(Value: core.format.Format<core.format.FixedSink>)
 {
     let parts: [string; 1] = [expected];
 
@@ -20,14 +20,14 @@ trusted func assert_real_format<Value>(
 trusted func assert_real_format_parts<Value>(
     pos value: &Value,
     pos expected: &[string],
-    options: std.format.Options = std.format.Options(),
+    options: core.format.Options = core.format.Options(),
 )
-    with(Value: std.format.Format<std.format.FixedSink>)
+    with(Value: core.format.Format<core.format.FixedSink>)
 {
     let mut storage: bytes<1024> = [0; 1024];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(sink.write_value(value, options = options));
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(value, options = options));
 
     let length: usize = sink.finish();
 
@@ -39,7 +39,7 @@ trusted func assert_real_format_parts<Value>(
         let end: usize = offset + part.length();
 
         assert(end <= length);
-        assert(std.bytes.equals(&storage[offset..end], part));
+        assert(core.bytes.equals(&storage[offset..end], part));
         offset = end;
     }
 
@@ -89,43 +89,43 @@ trusted func real_radices_round_the_fraction_and_preserve_carries()
     let lower_tie: r64 = 1.90625;
     let upper_tie: r64 = 1.96875;
 
-    assert_real_format<r64>(&value, "0b1.1p0", options = std.format.Options(radix = std.format.Radix.Binary));
-    assert_real_format<r64>(&value, "0o1.4p0", options = std.format.Options(radix = std.format.Radix.Octal));
+    assert_real_format<r64>(&value, "0b1.1p0", options = core.format.Options(radix = core.format.Radix.Binary));
+    assert_real_format<r64>(&value, "0o1.4p0", options = core.format.Options(radix = core.format.Radix.Octal));
 
     assert_real_format<r64>(
         &value,
         "0x1.8p0",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase)
     );
 
     assert_real_format<r64>(
         &value,
         "0X1.8P0",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalUppercase)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalUppercase)
     );
 
     assert_real_format<r64>(
         &value,
         "0x1.800p0",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase, precision = 3)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase, precision = 3)
     );
 
     assert_real_format<r64>(
         &value,
         "0b1p1",
-        options = std.format.Options(radix = std.format.Radix.Binary, precision = 0)
+        options = core.format.Options(radix = core.format.Radix.Binary, precision = 0)
     );
 
     assert_real_format<r64>(
         &lower_tie,
         "0x1.ep0",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase, precision = 1)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase, precision = 1)
     );
 
     assert_real_format<r64>(
         &upper_tie,
         "0x1.0p1",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase, precision = 1)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase, precision = 1)
     );
 }
 
@@ -138,16 +138,16 @@ trusted func real_sign_and_alignment_apply_to_the_complete_output()
     assert_real_format<r64>(
         &negative,
         "  -1.25  ",
-        options = std.format.Options(precision = 2, width = 9, alignment = std.format.Alignment.Center)
+        options = core.format.Options(precision = 2, width = 9, alignment = core.format.Alignment.Center)
     );
 
     assert_real_format<r64>(
         &positive,
         "+1.25    ",
-        options = std.format.Options(width = 9, alignment = std.format.Alignment.Left, sign = std.format.Sign.Always)
+        options = core.format.Options(width = 9, alignment = core.format.Alignment.Left, sign = core.format.Sign.Always)
     );
 
-    assert_real_format<r64>(&positive, " 1.25", options = std.format.Options(sign = std.format.Sign.Space));
+    assert_real_format<r64>(&positive, " 1.25", options = core.format.Options(sign = core.format.Sign.Space));
 }
 
 trusted func real64_value_pointer(pos value: &u64) -> DataPointer<r64>
@@ -187,17 +187,17 @@ trusted func real_special_values_preserve_sign_and_canonicalize_nan_payloads()
     assert_real_format<r64>(
         &nan,
         "+NAN",
-        options = std.format.Options(
-            radix = std.format.Radix.HexadecimalUppercase,
+        options = core.format.Options(
+            radix = core.format.Radix.HexadecimalUppercase,
             precision = 100,
-            sign = std.format.Sign.Always
+            sign = core.format.Sign.Always
         )
     );
 
     assert_real_format<r64>(
         &infinity,
         " INF",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalUppercase, sign = std.format.Sign.Space)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalUppercase, sign = core.format.Sign.Space)
     );
 }
 
@@ -219,7 +219,7 @@ trusted func complex_components_reuse_real_policy_and_share_outer_padding()
     assert_real_format<c128>(
         &value,
         "  1.25-2.50i  ",
-        options = std.format.Options(precision = 2, width = 14, alignment = std.format.Alignment.Center)
+        options = core.format.Options(precision = 2, width = 14, alignment = core.format.Alignment.Center)
     );
 
     assert_real_format<c128>(&zero, "-0-0i");
@@ -228,7 +228,7 @@ trusted func complex_components_reuse_real_policy_and_share_outer_padding()
     assert_real_format<c128>(
         &value,
         "+0x1.4p0-0x1.4p1i",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase, sign = std.format.Sign.Always)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase, sign = core.format.Sign.Always)
     );
 }
 
@@ -236,20 +236,20 @@ trusted func complex_components_reuse_real_policy_and_share_outer_padding()
 trusted func huge_real_precision_and_width_use_bulk_sink_operations()
 {
     let value: r64 = 1.5;
-    let mut sink: std.format.CountingSink = std.format.CountingSink();
+    let mut sink: core.format.CountingSink = core.format.CountingSink();
 
-    std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        sink.write_value(&value, options = std.format.Options(precision = 1000000))
+    std.testing.assert_ok<unit, core.format.CountingSinkError>(
+        sink.write_value(&value, options = core.format.Options(precision = 1000000))
     );
 
     std.testing.assert_equal(&sink.length(), &1000002);
 
-    let mut wide: std.format.CountingSink = std.format.CountingSink();
+    let mut wide: core.format.CountingSink = core.format.CountingSink();
     let complex: c128 = 1.25 - 2.5i;
     let maximum: usize = ~0;
 
-    std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        wide.write_value(&complex, options = std.format.Options(width = maximum))
+    std.testing.assert_ok<unit, core.format.CountingSinkError>(
+        wide.write_value(&complex, options = core.format.Options(width = maximum))
     );
 
     std.testing.assert_equal(&wide.length(), &maximum);
@@ -259,16 +259,16 @@ trusted func huge_real_precision_and_width_use_bulk_sink_operations()
 trusted func unrepresentable_real_output_preserves_typed_counting_failure()
 {
     let value: r64 = 1.5;
-    let mut sink: std.format.CountingSink = std.format.CountingSink();
+    let mut sink: core.format.CountingSink = core.format.CountingSink();
 
-    let result: Result<unit, std.format.CountingSinkError> = sink.write_value(
+    let result: Result<unit, core.format.CountingSinkError> = sink.write_value(
         &value,
-        options = std.format.Options(precision = ~0)
+        options = core.format.Options(precision = ~0)
     );
 
     assert(
-        std.testing.assert_error<unit, std.format.CountingSinkError>(result) matches
-            std.format.CountingSinkError.SizeOverflow
+        std.testing.assert_error<unit, core.format.CountingSinkError>(result) matches
+            core.format.CountingSinkError.SizeOverflow
     );
 
     // The digits before the zeroes that don't fit stay counted.
@@ -280,13 +280,13 @@ trusted func fixed_real_capacity_failure_preserves_existing_output()
 {
     let value: r64 = -1.25;
     let mut storage: bytes<3> = [170; 3];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
 
-    let result: Result<unit, std.format.FixedSinkError> = sink.write_value(&value);
+    let result: Result<unit, core.format.FixedSinkError> = sink.write_value(&value);
 
     assert(
-        std.testing.assert_error<unit, std.format.FixedSinkError>(result) matches
-            std.format.FixedSinkError.CapacityExceeded
+        std.testing.assert_error<unit, core.format.FixedSinkError>(result) matches
+            core.format.FixedSinkError.CapacityExceeded
     );
 
     std.testing.assert_equal(&sink.finish(), &0);
@@ -305,7 +305,7 @@ struct PartialRealSink
     limit: usize;
 }
 
-impl PartialRealSinkFormatting = PartialRealSink(std.format.Sink)
+impl PartialRealSinkFormatting = PartialRealSink(core.format.Sink)
 {
     type Failure = RealFormatFailure;
 
@@ -345,7 +345,7 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         case Stopped(accepted) { assert(accepted == 6); }
     }
 
-    assert(std.bytes.equals(&sink.storage[0..6], "1.25-2".as_bytes()));
+    assert(core.bytes.equals(&sink.storage[0..6], "1.25-2".as_bytes()));
 
     let real: r64 = 1.25;
 
@@ -358,7 +358,7 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
 
     let second: Result<unit, RealFormatFailure> = repeated.write_value(
         &real,
-        options = std.format.Options(precision = 1000)
+        options = core.format.Options(precision = 1000)
     );
 
     match consume std.testing.assert_error<unit, RealFormatFailure>(second)
@@ -366,7 +366,7 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         case Stopped(accepted) { assert(accepted == 6); }
     }
 
-    assert(std.bytes.equals(&repeated.storage[0..6], "1.2500".as_bytes()));
+    assert(core.bytes.equals(&repeated.storage[0..6], "1.2500".as_bytes()));
 }
 
 @test
@@ -374,46 +374,46 @@ trusted func real_explicit_precision_rounds_the_exact_binary_value()
 {
     let value_0: r64 = 0.5;
 
-    assert_real_format<r64>(&value_0, "0", options = std.format.Options(precision = 0));
+    assert_real_format<r64>(&value_0, "0", options = core.format.Options(precision = 0));
 
     let value_1: r64 = 1.5;
 
-    assert_real_format<r64>(&value_1, "2", options = std.format.Options(precision = 0));
+    assert_real_format<r64>(&value_1, "2", options = core.format.Options(precision = 0));
 
     let value_2: r64 = 2.5;
 
-    assert_real_format<r64>(&value_2, "2", options = std.format.Options(precision = 0));
+    assert_real_format<r64>(&value_2, "2", options = core.format.Options(precision = 0));
 
     let value_3: r64 = 3.5;
 
-    assert_real_format<r64>(&value_3, "4", options = std.format.Options(precision = 0));
+    assert_real_format<r64>(&value_3, "4", options = core.format.Options(precision = 0));
 
     let value_4: r64 = -2.5;
 
-    assert_real_format<r64>(&value_4, "-2", options = std.format.Options(precision = 0));
+    assert_real_format<r64>(&value_4, "-2", options = core.format.Options(precision = 0));
 
     let value_5: r64 = 9.999;
 
-    assert_real_format<r64>(&value_5, "10.00", options = std.format.Options(precision = 2));
+    assert_real_format<r64>(&value_5, "10.00", options = core.format.Options(precision = 2));
 
     let value_6: r64 = 2.675;
 
-    assert_real_format<r64>(&value_6, "2.67", options = std.format.Options(precision = 2));
+    assert_real_format<r64>(&value_6, "2.67", options = core.format.Options(precision = 2));
 
     let value_7: r64 = -0.0001;
 
-    assert_real_format<r64>(&value_7, "-0.00", options = std.format.Options(precision = 2));
+    assert_real_format<r64>(&value_7, "-0.00", options = core.format.Options(precision = 2));
 
     let value_8: r64 = 1.5;
 
-    assert_real_format<r64>(&value_8, "1.5000", options = std.format.Options(precision = 4));
+    assert_real_format<r64>(&value_8, "1.5000", options = core.format.Options(precision = 4));
 
     let value_9: r64 = 0.1;
 
     assert_real_format<r64>(
         &value_9,
         "0.1000000000000000055511151231257827021182",
-        options = std.format.Options(precision = 40)
+        options = core.format.Options(precision = 40)
     );
 
     let value_10: r64 = 0.1;
@@ -421,7 +421,7 @@ trusted func real_explicit_precision_rounds_the_exact_binary_value()
     assert_real_format<r64>(
         &value_10,
         "0.10000000000000000555111512312578270211815834045410156250000000000000000000000000",
-        options = std.format.Options(precision = 80)
+        options = core.format.Options(precision = 80)
     );
 
     let value_11: r64 = 1.7976931348623157e308;
@@ -434,7 +434,7 @@ trusted func real_explicit_precision_rounds_the_exact_binary_value()
             "49910576551282076245490090389328944075868508455133942304583236903222948165808559",
             "332123348274797826204144723168738177180919299881250404026184124858368",
         ][..],
-        options = std.format.Options(precision = 0)
+        options = core.format.Options(precision = 0)
     );
 
     let value_12: r64 = 2.2250738585072014e-308;
@@ -447,7 +447,7 @@ trusted func real_explicit_precision_rounds_the_exact_binary_value()
             "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
             "000000000000000000000000000000000000000000000000000000000000000000000223",
         ][..],
-        options = std.format.Options(precision = 310)
+        options = core.format.Options(precision = 310)
     );
 }
 
@@ -481,14 +481,14 @@ trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
 {
     let minimum: r64 = 4.9406564584124654e-324;
     let mut storage: bytes<1076> = [0; 1076];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        sink.write_value(&minimum, options = std.format.Options(precision = 1074))
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(
+        sink.write_value(&minimum, options = core.format.Options(precision = 1074))
     );
 
     std.testing.assert_equal(&sink.finish(), &1076);
-    assert(std.bytes.equals(&storage[..3], "0.0".as_bytes()));
-    assert(std.bytes.equals(&storage[323..345], "0049406564584124654417".as_bytes()));
-    assert(std.bytes.equals(&storage[1056..], "19718265533447265625".as_bytes()));
+    assert(core.bytes.equals(&storage[..3], "0.0".as_bytes()));
+    assert(core.bytes.equals(&storage[323..345], "0049406564584124654417".as_bytes()));
+    assert(core.bytes.equals(&storage[1056..], "19718265533447265625".as_bytes()));
 }

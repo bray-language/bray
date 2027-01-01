@@ -1,10 +1,10 @@
 trusted module bray.standard_library_tests.collection;
 
-using std.bytes;
+using core.bytes;
 using std.collection;
 using internal std.collection.ring;
-using std.iteration;
 using std.hash;
+using std.iteration;
 using std.testing;
 
 struct OwnedValue

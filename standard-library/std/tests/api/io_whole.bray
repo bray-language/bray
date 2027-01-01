@@ -1,11 +1,11 @@
 module bray.standard_library_tests.io_whole;
 
-using std.bytes;
+using core.bytes;
+using core.format;
+using core.string;
 using std.collection;
-using std.format;
 using std.io;
 using std.process;
-using std.string;
 using std.testing;
 
 /// Gives out its content in parts of at most `limit` bytes. At the end it fails once if `fails` is set.
@@ -120,7 +120,7 @@ func assert_line(pos line: Result<std.collection.List<u8>?, std.io.IoError>, pos
         std.testing.assert_ok<std.collection.List<u8>?, std.io.IoError>(line)
     );
 
-    assert(std.bytes.equals(bytes.as_slice(), expected.as_bytes()));
+    assert(core.bytes.equals(bytes.as_slice(), expected.as_bytes()));
 }
 
 @test
@@ -177,11 +177,11 @@ func reading_lines_and_bytes_can_be_mixed() -> Result<unit, std.io.IoError>
 
     assert_line(reader.read_line(), "size");
     try reader(std.io.Reader).read_exact(&mut number[..]);
-    assert(std.bytes.equals(&number[..], &b"1234"[..]));
+    assert(core.bytes.equals(&number[..], &b"1234"[..]));
 
     let rest: std.collection.List<u8> = try reader(std.io.Reader).read_all();
 
-    assert(std.bytes.equals(rest.as_slice(), &b"rest"[..]));
+    assert(core.bytes.equals(rest.as_slice(), &b"rest"[..]));
 
     return Ok(unit);
 }
@@ -208,7 +208,7 @@ func pieces_of_every_size_pass_a_small_buffer() -> Result<unit, std.io.IoError>
 
     let written: TextWriter = try writer.into_sink();
 
-    assert(std.bytes.equals(written.content.as_slice(), content));
+    assert(core.bytes.equals(written.content.as_slice(), content));
 
     let source: TextReader =
     {
@@ -224,7 +224,7 @@ func pieces_of_every_size_pass_a_small_buffer() -> Result<unit, std.io.IoError>
     for size in 0 as usize..11
     {
         try reader(std.io.Reader).read_exact(&mut piece[0..size]);
-        assert(std.bytes.equals(&piece[0..size], &content[start..start + size]));
+        assert(core.bytes.equals(&piece[0..size], &content[start..start + size]));
         start += size;
     }
 
@@ -268,7 +268,7 @@ async func everything_that_is_left_is_read() -> Result<unit, std.io.IoError>
 
     let first: std.collection.List<u8> = try reader(std.io.Reader).read_all();
 
-    assert(std.bytes.equals(first.as_slice(), long.as_slice()));
+    assert(core.bytes.equals(first.as_slice(), long.as_slice()));
     std.testing.assert_equal(&(try reader(std.io.Reader).read_all()).length(), &0);
 
     let mut again: TextReader =
@@ -308,7 +308,7 @@ async func copying_moves_everything_and_leaves_the_flush_to_the_caller() -> Resu
     let copied: u64 = try std.io.copy(source = &mut source, destination = &mut destination);
 
     std.testing.assert_equal(&copied, &20_000);
-    assert(std.bytes.equals(destination.content.as_slice(), long.as_slice()));
+    assert(core.bytes.equals(destination.content.as_slice(), long.as_slice()));
     std.testing.assert_equal(&destination.flushes, &0);
 
     source.position = 0;

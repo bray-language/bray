@@ -2,7 +2,6 @@ module bray.standard_library_tests.numeric;
 
 using core.convert;
 using core.numeric;
-using std.numeric;
 using std.testing;
 
 @test
@@ -245,32 +244,32 @@ func texts_are_read_as_integers()
     assert(u128.parse(&"42") matches Ok(42));
 
     assert(
-        std.testing.assert_ok<u128, std.numeric.ParseError>(u128.parse(&"340282366920938463463374607431768211455")) ==
+        std.testing.assert_ok<u128, core.numeric.ParseError>(u128.parse(&"340282366920938463463374607431768211455")) ==
             u128.MAX
     );
 
     assert(u8.parse(&"+7") matches Ok(7));
     assert(u16.parse(&"fF", radix = 16) matches Ok(255));
-    assert(std.testing.assert_ok<i32, std.numeric.ParseError>(i32.parse(&"-42")) == -42);
-    assert(std.testing.assert_ok<i8, std.numeric.ParseError>(i8.parse(&"-128")) == i8.MIN);
-    assert(std.testing.assert_ok<i8, std.numeric.ParseError>(i8.parse(&"-1111", radix = 2)) == -15);
+    assert(std.testing.assert_ok<i32, core.numeric.ParseError>(i32.parse(&"-42")) == -42);
+    assert(std.testing.assert_ok<i8, core.numeric.ParseError>(i8.parse(&"-128")) == i8.MIN);
+    assert(std.testing.assert_ok<i8, core.numeric.ParseError>(i8.parse(&"-1111", radix = 2)) == -15);
     assert(isize.parse(&"zz", radix = 36) matches Ok(1295));
 }
 
 @test
 func the_widest_integers_are_read_up_to_their_limits()
 {
-    let smallest: Result<i128, std.numeric.ParseError> = i128.parse(&"-170141183460469231731687303715884105728");
-    let largest: Result<i128, std.numeric.ParseError> = i128.parse(&"170141183460469231731687303715884105727");
-    let size: Result<isize, std.numeric.ParseError> = isize.parse(&"-9223372036854775808");
-    let unsigned_size: Result<usize, std.numeric.ParseError> = usize.parse(&"18446744073709551615");
+    let smallest: Result<i128, core.numeric.ParseError> = i128.parse(&"-170141183460469231731687303715884105728");
+    let largest: Result<i128, core.numeric.ParseError> = i128.parse(&"170141183460469231731687303715884105727");
+    let size: Result<isize, core.numeric.ParseError> = isize.parse(&"-9223372036854775808");
+    let unsigned_size: Result<usize, core.numeric.ParseError> = usize.parse(&"18446744073709551615");
 
-    std.testing.assert_equal(&std.testing.assert_ok<i128, std.numeric.ParseError>(smallest), &i128.MIN);
-    std.testing.assert_equal(&std.testing.assert_ok<i128, std.numeric.ParseError>(largest), &i128.MAX);
-    std.testing.assert_equal(&std.testing.assert_ok<isize, std.numeric.ParseError>(size), &isize.MIN);
-    std.testing.assert_equal(&std.testing.assert_ok<usize, std.numeric.ParseError>(unsigned_size), &usize.MAX);
-    assert(i128.parse(&"-170141183460469231731687303715884105729") matches Error(std.numeric.ParseError.Overflow));
-    assert(u128.parse(&"340282366920938463463374607431768211456") matches Error(std.numeric.ParseError.Overflow));
+    std.testing.assert_equal(&std.testing.assert_ok<i128, core.numeric.ParseError>(smallest), &i128.MIN);
+    std.testing.assert_equal(&std.testing.assert_ok<i128, core.numeric.ParseError>(largest), &i128.MAX);
+    std.testing.assert_equal(&std.testing.assert_ok<isize, core.numeric.ParseError>(size), &isize.MIN);
+    std.testing.assert_equal(&std.testing.assert_ok<usize, core.numeric.ParseError>(unsigned_size), &usize.MAX);
+    assert(i128.parse(&"-170141183460469231731687303715884105729") matches Error(core.numeric.ParseError.Overflow));
+    assert(u128.parse(&"340282366920938463463374607431768211456") matches Error(core.numeric.ParseError.Overflow));
 }
 
 @test
@@ -299,47 +298,47 @@ func only_digits_and_letters_of_the_radix_are_digits()
     // These bytes are next to the digits and the letters.
     for text in ["1/", "1:", "1@", "1[", "1`", "1{", "1\0", "1é", "1a"]
     {
-        assert(u64.parse(&text) matches Error(std.numeric.ParseError.InvalidDigit(1)));
+        assert(u64.parse(&text) matches Error(core.numeric.ParseError.InvalidDigit(1)));
     }
 
-    assert(u64.parse(&"1g", radix = 16) matches Error(std.numeric.ParseError.InvalidDigit(1)));
-    assert(u64.parse(&"1[", radix = 36) matches Error(std.numeric.ParseError.InvalidDigit(1)));
+    assert(u64.parse(&"1g", radix = 16) matches Error(core.numeric.ParseError.InvalidDigit(1)));
+    assert(u64.parse(&"1[", radix = 36) matches Error(core.numeric.ParseError.InvalidDigit(1)));
 }
 
 @test
 func a_text_that_is_no_integer_names_the_reason()
 {
-    std.testing.assert_equal(&parse_failure(&""), &std.numeric.ParseError.Empty);
-    std.testing.assert_equal(&parse_failure(&"-"), &std.numeric.ParseError.Empty);
-    std.testing.assert_equal(&parse_failure(&"4z"), &std.numeric.ParseError.InvalidDigit(1));
-    std.testing.assert_equal(&parse_failure(&"--4"), &std.numeric.ParseError.InvalidDigit(1));
-    std.testing.assert_equal(&parse_failure(&"128"), &std.numeric.ParseError.Overflow);
-    std.testing.assert_equal(&parse_failure(&"-129"), &std.numeric.ParseError.Overflow);
-    std.testing.assert_equal(&parse_failure(&"999z"), &std.numeric.ParseError.InvalidDigit(3));
-    assert(std.numeric.ParseError.InvalidDigit(1) != std.numeric.ParseError.InvalidDigit(2));
+    std.testing.assert_equal(&parse_failure(&""), &core.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure(&"-"), &core.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure(&"4z"), &core.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure(&"--4"), &core.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure(&"128"), &core.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure(&"-129"), &core.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure(&"999z"), &core.numeric.ParseError.InvalidDigit(3));
+    assert(core.numeric.ParseError.InvalidDigit(1) != core.numeric.ParseError.InvalidDigit(2));
 
     // An unsigned type has no negative numbers, so it doesn't know the sign.
-    assert(u8.parse(&"-1") matches Error(std.numeric.ParseError.InvalidDigit(0)));
+    assert(u8.parse(&"-1") matches Error(core.numeric.ParseError.InvalidDigit(0)));
 }
 
 func reads_u64_limit(pos largest: &string, overflow: &string, radix: u8) -> bool
 {
-    let limit: Result<u64, std.numeric.ParseError> = u64.parse(largest, radix = radix);
+    let limit: Result<u64, core.numeric.ParseError> = u64.parse(largest, radix = radix);
 
-    return std.testing.assert_ok<u64, std.numeric.ParseError>(limit) == u64.MAX && u64.parse(
+    return std.testing.assert_ok<u64, core.numeric.ParseError>(limit) == u64.MAX && u64.parse(
         overflow,
         radix = radix
-    ) matches Error(std.numeric.ParseError.Overflow);
+    ) matches Error(core.numeric.ParseError.Overflow);
 }
 
 func reads_i64_limit(pos smallest: &string, overflow: &string, radix: u8) -> bool
 {
-    let limit: Result<i64, std.numeric.ParseError> = i64.parse(smallest, radix = radix);
+    let limit: Result<i64, core.numeric.ParseError> = i64.parse(smallest, radix = radix);
 
-    return std.testing.assert_ok<i64, std.numeric.ParseError>(limit) == i64.MIN && i64.parse(
+    return std.testing.assert_ok<i64, core.numeric.ParseError>(limit) == i64.MIN && i64.parse(
         overflow,
         radix = radix
-    ) matches Error(std.numeric.ParseError.Overflow);
+    ) matches Error(core.numeric.ParseError.Overflow);
 }
 
 func reads_zero(radix: u8) -> bool
@@ -347,9 +346,9 @@ func reads_zero(radix: u8) -> bool
     return i8.parse(&"0", radix = radix) matches Ok(0);
 }
 
-func parse_failure(pos text: &string) -> std.numeric.ParseError
+func parse_failure(pos text: &string) -> core.numeric.ParseError
 {
-    return std.testing.assert_error<i8, std.numeric.ParseError>(i8.parse(text));
+    return std.testing.assert_error<i8, core.numeric.ParseError>(i8.parse(text));
 }
 
 struct ConvertedNumber

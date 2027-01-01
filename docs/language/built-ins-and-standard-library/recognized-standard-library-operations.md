@@ -78,14 +78,14 @@ public member is never replaced because of its spelling. The member's ordinary B
 primitive.
 
 The public character API consists of `char.code_point()`, `char.from_code_point(value)`, `char.to_utf8()`,
-`char.is_alphabetic()`, `char.is_numeric()`, and `char.is_whitespace()`. `std.character.Utf8Encoding.as_slice()` returns
-a slice of the initialized encoded bytes. Their exact standard-library identities and internal character primitives are
-recognized in the same way.
+`char.is_alphabetic()`, `char.is_numeric()`, and `char.is_whitespace()`. `core.character.Utf8Encoding.as_slice()`
+returns a slice of the initialized encoded bytes. Their exact standard-library identities and internal character
+primitives are recognized in the same way.
 
 The public integer API consists of `T.parse(text, radix)`, `T.MIN` and `T.MAX` for each integer type `T`. The integer
 types with 16 to 128 bits also have `value.to_little_endian_bytes()` and `T.from_little_endian_bytes(bytes)`, which use
 the same byte order on every target. Each real type has `T.parse(text)`. The text is a borrowed string or a
-`std.string.TextSlice`. These are ordinary standard-library implementations over the built-in types.
+`core.string.TextSlice`. These are ordinary standard-library implementations over the built-in types.
 
 The recognized layout and raw-buffer declarations are the exact `core.memory` declarations listed by the conformance
 catalog.
