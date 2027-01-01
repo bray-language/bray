@@ -60,8 +60,7 @@ impl Compilation {
             .chain(
                 imported
                     .into_iter()
-                    .flat_map(|symbols| symbols.inherent_implementations())
-                    .map(|implementation| implementation.id()),
+                    .flat_map(|symbols| symbols.ids::<InherentImplementationSymbolId>()),
             )
             .collect::<Vec<_>>();
 

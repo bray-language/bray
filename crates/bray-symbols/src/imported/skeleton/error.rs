@@ -32,6 +32,4 @@ pub enum ImportedSymbolSkeletonBuildError {
     },
     /// An identity kind cannot be represented by a compilation-wide symbol ID.
     UnsupportedSymbolKind(SymbolKind),
-    /// A typed record could not be built from the supplied relationship graph.
-    InvalidRecordRelationships(AnySymbolId),
 }

@@ -38,10 +38,6 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
                 format_english_interface_symbol_kind(*kind)
             )
         }
-        Problem::InvalidRecordRelationships { symbol, kind } => format!(
-            "relationships for {} symbol {symbol} do not form a valid record",
-            format_english_interface_symbol_kind(*kind)
-        ),
         Problem::SurfaceNonLibraryProduct => "package interface describes a product that is not a library".to_owned(),
         Problem::SurfaceDependencyCountOverflow => {
             "package interface has too many dependencies for compact identities".to_owned()

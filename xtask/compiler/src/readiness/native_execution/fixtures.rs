@@ -36,5 +36,6 @@ pub(super) const ATOMIC_FIXTURE: &str = "xtask/fixtures/native-execution/atomic-
 pub(super) const MEMORY_LAYOUT_FIXTURE: &str = "xtask/fixtures/native-execution/memory-layout.bray";
 pub(super) const TEXT_CURSOR_FIXTURE: &str = "xtask/fixtures/native-execution/standard-text-cursor.bray";
 pub(super) const RAW_BUFFER_FIXTURE: &str = "xtask/fixtures/native-execution/standard-raw-buffer.bray";
+pub(super) const README_FIXTURE: &str = "xtask/fixtures/native-execution/readme.bray";
 pub(super) const FORMAT_FIXTURE: &str = "xtask/fixtures/native-execution/standard-format.bray";
 pub(super) const PRODUCT_NAME: &str = "application";

@@ -134,13 +134,6 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         Problem::UnsupportedSymbolKind(kind) => {
             problem("unsupported_symbol_kind", [problem_text("symbol_kind", kind.as_str())])
         }
-        Problem::InvalidRecordRelationships { symbol, kind } => problem(
-            "invalid_record_relationships",
-            [
-                problem_count("symbol", *symbol),
-                problem_text("symbol_kind", kind.as_str()),
-            ],
-        ),
         Problem::SurfaceNonLibraryProduct => problem("surface_non_library_product", []),
         Problem::SurfaceDependencyCountOverflow => problem("surface_dependency_count_overflow", []),
         Problem::SurfaceDuplicateDependencyPackage(package) => problem(

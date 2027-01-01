@@ -11,17 +11,17 @@ use super::fixtures::{
     CONSTANT_TABLES_FIXTURE, ENTRY_RESULT_FIXTURE, FORMAT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE,
     GUARDED_ROOT_CLEANUP_FIXTURE, HEAP_STORAGE_FIXTURE, IMPLEMENTATION_REQUIREMENTS_FIXTURE, MEMORY_FIXTURE,
     MEMORY_LAYOUT_FIXTURE, METHOD_ARGUMENTS_FIXTURE, PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE,
-    RAW_BUFFER_FIXTURE, REFINED_OPERATIONS_FIXTURE, REFINED_VIEWS_FIXTURE, RETURNED_PANIC_REPORT_FIXTURE,
-    SEQUENCE_ITERATION_FIXTURE, STARTUP_FIXTURE, SUMS_IN_LOOPS_FIXTURE, SYNC_CATCH_PROPAGATION_FIXTURE,
-    SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE, TRAIT_REQUIREMENTS_FIXTURE,
-    VALUE_REPLACEMENT_FIXTURE,
+    RAW_BUFFER_FIXTURE, README_FIXTURE, REFINED_OPERATIONS_FIXTURE, REFINED_VIEWS_FIXTURE,
+    RETURNED_PANIC_REPORT_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STARTUP_FIXTURE, SUMS_IN_LOOPS_FIXTURE,
+    SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE,
+    TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
 use super::index_checks::audit_index_checks;
 use super::libraries::audit_native_libraries;
 use super::nullable::audit_nullable_state_queries;
 use super::rejection::{audit_missing_symbol_version, audit_rejections};
-use super::repeatable::audit_repeatable_fixture;
+use super::repeatable::{RepeatableFixtureAudit, audit_repeatable_fixture, audit_repeatable_fixtures};
 use super::static_storage::audit_static_storage;
 use super::termination::audit_catastrophic_termination;
 
@@ -62,6 +62,15 @@ pub(crate) fn audit(root: &Path, target: NativeTarget) -> Result<(), String> {
 
     xtask::progress::run("Checking standard-library hello world execution", || {
         audit_standard_hello_world(native)
+    })?;
+
+    xtask::progress::run("Checking the sample of the README", || {
+        audit_repeatable_fixtures(
+            native,
+            "bray-native-readme-",
+            RepeatableFixtureAudit::new(&[README_FIXTURE], 0, "the sample of the README", &[])
+                .with_stdout("Loaves left: 3\n"),
+        )
     })?;
 
     xtask::progress::run("Checking standard formatting execution", || {

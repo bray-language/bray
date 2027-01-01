@@ -22,12 +22,12 @@ user-facing commands.
 | Check a pull request event against the PR rules    | `cargo xtask pull-request check <event.json> <changed-files.txt>` |
 
 Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
-the root and `fuzz` workspaces, applies the structural fixes, regenerates the editor TextMate grammar and the grammar in
-the specification pages, and formats Bray source. Bray formatting covers the standard library, its tests, examples,
-runtime sources, and fixtures. It also checks their names and files against the [Bray source style
-guide](bray-style-guide.md). A covered source with syntax errors fails formatting. See [coding
-conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage. Default
-readiness audits exclude native execution.
+the root and `fuzz` workspaces, applies the structural fixes, regenerates the editor TextMate grammar, the grammar in the
+specification pages and the table in the [BEP index](../../beps/README.md), and formats Bray source. Bray formatting
+covers the standard library, its tests, examples, runtime sources, and fixtures. It also checks their names and files
+against the [Bray source style guide](bray-style-guide.md). A covered source with syntax errors fails formatting. See
+[coding conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage.
+Default readiness audits exclude native execution.
 
 ## Tasks with and without the compiler
 

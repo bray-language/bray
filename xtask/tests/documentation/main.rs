@@ -1,3 +1,4 @@
+mod beps;
 mod language_spec;
 mod link;
 mod prose;

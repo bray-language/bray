@@ -545,10 +545,9 @@ impl Missing
             .unwrap_or_else(|| panic!("test dependency must publish imported symbols"));
 
         let subject = skeleton
-            .structures()
-            .first()
+            .ids::<bray_symbols::StructSymbolId>()
+            .next()
             .unwrap_or_else(|| panic!("test dependency must publish an imported structure"))
-            .id()
             .into();
 
         let surface = compilation

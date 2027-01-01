@@ -1,7 +1,8 @@
 use bray_binder::{BindingQueryContext, can_access_symbol};
 use bray_symbols::{
     ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
-    MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, TraitApplicationId, TraitSymbolId, TypeId,
+    MemberLookupResult, NameAccess, NamedTraitImplementationSymbolId, ProofOutcome, SymbolKey, SymbolName,
+    TraitApplicationId, TraitSymbolId, TypeId,
 };
 
 use super::index::ImplementationHeader;
@@ -133,7 +134,7 @@ impl Compilation {
         let participation = self.participating_implementations(cancellation)?;
         let participating = participation.value().identities();
 
-        for record in imported.named_trait_implementations() {
+        for record in imported.records::<NamedTraitImplementationSymbolId>() {
             cancellation.check()?;
 
             let implementation = ImplementationSymbolId::from(record.id());

@@ -29,6 +29,9 @@ The `ebnf` blocks of `syntax-grammar.md` and `lexical-grammar.md` must show ever
 page once and with the same text. Change a rule only in the `.ebnf` file and run `cargo xtask style`, which writes its
 text into the page. For a new rule, first add a line such as `name = ;` to the block where it belongs.
 
+The table in the [BEP index](../../beps/README.md) must match the metadata of the proposals. `cargo xtask style`
+generates it.
+
 The use-bray-language reference checks require specification links to use absolute
 `https://github.com/bray-language/bray/blob/develop/docs/language/` URLs, and each reference to end with a `**Remember:**`
 line. Every `bray` code block must parse and already be formatted. A block without a source module declaration is
@@ -404,7 +407,8 @@ that no longer differs.
 The native execution fixtures live under `xtask/fixtures/native-execution/`. The startup fixture verifies deterministic
 objects and executables, the expected ELF structure and direct-call relocation, and a successful process exit. The ABI
 fixture exports a Bray function under an exact C-compatible symbol. A checked-in target-native host calls that symbol
-and exits with the returned value so the audit observes behavior across the native call boundary.
+and exits with the returned value so the audit observes behavior across the native call boundary. The README shows
+`readme.bray`, and the documentation tests require that both stay the same.
 
 Keep these fixtures independent of standard-library I/O so the compiler-to-process boundary can be validated before a
 target standard library is available.
