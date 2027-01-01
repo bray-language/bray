@@ -32,6 +32,27 @@ fn fixed_array_generators_accept_one_yield_on_every_path_that_can_be_reached() {
 }
 
 #[test]
+fn fixed_array_generators_count_the_yields_of_values_with_cleanup() {
+    let source = "
+        module app;
+
+        struct Text { stored: box u8; }
+
+        func text() -> Text { return Text { stored = box(1) }; }
+        func filled() -> [Text; 2] { return [each index in 0..2 { BODY }]; }
+    ";
+
+    assert_accepted(&source.replace("BODY", "yield text();"));
+
+    for body in ["yield text(); yield text();", "let unused = text();"] {
+        assert_goal_state_diagnostic_kind(
+            compilation(&source.replace("BODY", body)).check_diagnostics(),
+            DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
+        );
+    }
+}
+
+#[test]
 fn fixed_array_generators_reject_paths_without_exactly_one_yield() {
     for (body, place) in [
         ("yield 1; yield 2;", "{ yield 1; yield 2; }"),
