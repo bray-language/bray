@@ -66,8 +66,8 @@ trusted internal func signal(pos identity: usize) -> u32
 
 // Opens the event again when it has had `seen` signals, and returns how many it has had. Zero stands for an unknown
 // event. A task counts the signals before it tries what the event is about. Another signal since then stays, so neither
-// this task nor another one that waits for the event misses it.
-trusted internal func reset(pos identity: usize, seen: usize) -> usize
+// this task nor another one that waits for the event misses it. Without `seen`, the event opens after any number.
+trusted internal func reset(pos identity: usize, seen: usize?) -> usize
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
     if let ?entry = find(identity)
@@ -85,7 +85,13 @@ trusted internal func reset(pos identity: usize, seen: usize) -> usize
 
             let signals = signals_of(word);
 
-            if signals != seen || word & CLOSED == 0
+            let signaled_again = match seen
+            {
+                case ?expected { yield expected != signals; }
+                case none { yield false; }
+            };
+
+            if signaled_again || word & CLOSED == 0
             {
                 return signals;
             }

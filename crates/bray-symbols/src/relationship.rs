@@ -266,6 +266,12 @@ impl RelationshipIndex {
             .map_or(&[], |(_, children)| children.as_slice())
     }
 
+    /// Returns only what each symbol contains.
+    pub(crate) fn into_children(self) -> SymbolTable<Vec<AnySymbolId>> {
+        self.symbols
+            .map(|symbol| symbol.children.map_or_else(Vec::new, |(_, children)| children))
+    }
+
     pub(crate) fn into_completion_children(self) -> BTreeMap<AnySymbolId, Box<[AnySymbolId]>> {
         let mut children: BTreeMap<_, _> = self.symbols.into_values().filter_map(|symbol| symbol.children).collect();
 

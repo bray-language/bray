@@ -57,7 +57,7 @@ impl Compilation {
         let available = self.available_compiler_known_symbols();
 
         let is_whole = match known.content {
-            Content::Whole { ty: whole, .. } => may_be_struct(values, ty, whole),
+            Content::Whole { ty: whole, .. } => ty == whole || may_be_struct(values, ty, whole),
             _ => false,
         };
 
@@ -238,39 +238,10 @@ impl Compilation {
 
                 self.may_contain(ty, targets)?
             }
-            TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => match known.content {
-                Content::SharedChange
-                | Content::OpenStorage
-                | Content::UnknownPart
-                | Content::UnknownPartOrPointer
-                | Content::ChangingBorrow { .. }
-                | Content::Borrow
-                | Content::Reference
-                | Content::MutableBorrow
-                | Content::StoredBorrow
-                | Content::Shared
-                | Content::SharedPlace
-                | Content::MutableAccess
-                | Content::RawPointer { .. } => true,
-                Content::LentBorrow
-                | Content::LentReference
-                | Content::StoredLentBorrow
-                | Content::ShownStore
-                | Content::Completion
-                | Content::OutsideCode
-                | Content::BorrowingCallable
-                | Content::Callable
-                | Content::Place { .. }
-                | Content::ChangeablePlace => false,
-                Content::Behind => !matches!(values.type_data(ty), TypeData::TypeParameter(_)),
-                Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
-                Content::Guarded { unknown: false } => false,
-                Content::Guarded { unknown: true } => {
-                    unreachable!("guarded storage in an open type is the type's own answer")
-                }
-            },
+            TypeData::TypeParameter(_) => known.content.may_be_in_unknown_type(true),
+            TypeData::ContextualSelf(SelfTypeContext::Trait(_)) | TypeData::TypeValuedMemberProjection { .. } => {
+                known.content.may_be_in_unknown_type(false)
+            }
             // Code that gets a trait view can only call the trait, whose declarations have no place for a borrow that
             // the body lends.
             TypeData::TraitView(_) if matches!(known.content, Content::Place { .. } | Content::ChangeablePlace) => {
@@ -306,6 +277,17 @@ impl Compilation {
             Content::Place { kind: lent, target: reached, .. } => {
                 target == reached && (kind == lent || kind == BorrowKind::Shared)
                     || kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?
+            }
+            Content::PartPlace { of } => {
+                let is_part = match self.semantic_value_store()?.type_data(target) {
+                    // A view can show any value.
+                    TypeData::TraitView(_) => true,
+                    // An array of the elements is a slice of them too.
+                    TypeData::Slice(element) => self.may_contain(of, &mut TypeContents::whole(*element, true))?,
+                    _ => self.may_contain(of, &mut TypeContents::whole(target, true))?,
+                };
+
+                is_part || kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?
             }
             Content::Borrow | Content::Reference | Content::LentBorrow | Content::LentReference => true,
             Content::Behind => self.leads_to_contents(target, visiting, known)?,

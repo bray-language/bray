@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::{
     InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConditionalOverlap, InterfaceConstantTerm,
@@ -319,97 +317,102 @@ impl InterfaceSemantics {
         &self.provenance
     }
 
-    /// Returns the canonical symbol-record directory.
-    pub fn semantic_directory(&self) -> Arc<[InterfaceSemanticRecord]> {
-        use InterfaceSemanticRecordKind as Kind;
-
+    /// Returns the directory of the records that symbols own, in canonical order.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a record belongs to a symbol of another package. Validated semantics have no such record.
+    pub fn semantic_directory(&self) -> Vec<InterfaceSemanticRecord> {
         let mut entries = Vec::new();
 
-        add_directory_entries(&mut entries, Kind::GenericConstraint, &self.constraints, |record| {
-            record.owner.clone()
+        self.visit_record_owners(|owner, kind, index| {
+            let InterfaceSymbolReference::Local(owner) = *owner else {
+                panic!("an interface describes only its own symbols: {kind:?} record {index} belongs to {owner:?}");
+            };
+
+            entries.push(InterfaceSemanticRecord { owner, kind, record: checked_record(index) });
         });
 
-        add_directory_entries(&mut entries, Kind::CallableContracts, &self.callable_contracts, |record| {
-            record.owner.clone()
-        });
+        entries.sort_unstable();
 
-        add_directory_entries(&mut entries, Kind::CallFacts, &self.call_facts, |record| record.owner.clone());
-
-        add_directory_entries(&mut entries, Kind::TypeRequirements, &self.type_requirements, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::TraitRefinement, &self.trait_refinements, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::GenericNeeds, &self.generic_needs, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::CallableSignature, &self.callable_signatures, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::GenericDeclaration, &self.generic_declarations, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(
-            &mut entries,
-            Kind::CallableParameterDefault,
-            &self.callable_parameter_defaults,
-            |record| record.parameter.clone(),
-        );
-
-        add_directory_entries(&mut entries, Kind::PredicateDefinition, &self.predicate_definitions, |record| {
-            record.signature().owner()
-        });
-
-        add_directory_entries(&mut entries, Kind::TypeRepresentation, &self.type_representations, |record| {
-            record.subject()
-        });
-
-        add_directory_entries(&mut entries, Kind::DeclaredType, &self.declared_types, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::DeclarationTemplate, &self.declaration_templates, |record| {
-            record.owner().clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::Implementation, &self.implementations, |record| {
-            record.implementation.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::TargetProperty, &self.target_dependencies, |record| {
-            record.owner.clone()
-        });
-
-        add_directory_entries(&mut entries, Kind::Abi, &self.abi_dependencies, |record| record.symbol.clone());
-
-        add_directory_entries(&mut entries, Kind::Runtime, &self.runtime_requirements, |record| {
-            record.owner.clone()
-        });
-
-        entries.sort();
-
-        entries.into()
+        entries
     }
-}
 
-fn add_directory_entries<T>(
-    entries: &mut Vec<InterfaceSemanticRecord>,
-    kind: InterfaceSemanticRecordKind,
-    records: &[T],
-    owner: impl Fn(&T) -> InterfaceSymbolReference,
-) {
-    // References retain Arc-backed external keys so directory ownership stays shallow.
-    entries.extend(records.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-        owner: owner(record),
-        kind,
-        record: checked_record(index),
-    }));
+    /// Visits the owner of each record that a symbol owns.
+    pub(crate) fn visit_record_owners(
+        &self,
+        mut visit: impl FnMut(&InterfaceSymbolReference, InterfaceSemanticRecordKind, usize),
+    ) {
+        use InterfaceSemanticRecordKind as Kind;
+
+        for (index, record) in self.constraints.iter().enumerate() {
+            visit(&record.owner, Kind::GenericConstraint, index);
+        }
+
+        for (index, record) in self.callable_contracts.iter().enumerate() {
+            visit(&record.owner, Kind::CallableContracts, index);
+        }
+
+        for (index, record) in self.call_facts.iter().enumerate() {
+            visit(&record.owner, Kind::CallFacts, index);
+        }
+
+        for (index, record) in self.type_requirements.iter().enumerate() {
+            visit(&record.owner, Kind::TypeRequirements, index);
+        }
+
+        for (index, record) in self.trait_refinements.iter().enumerate() {
+            visit(&record.owner, Kind::TraitRefinement, index);
+        }
+
+        for (index, record) in self.generic_needs.iter().enumerate() {
+            visit(&record.owner, Kind::GenericNeeds, index);
+        }
+
+        for (index, record) in self.callable_signatures.iter().enumerate() {
+            visit(&record.owner, Kind::CallableSignature, index);
+        }
+
+        for (index, record) in self.generic_declarations.iter().enumerate() {
+            visit(&record.owner, Kind::GenericDeclaration, index);
+        }
+
+        for (index, record) in self.callable_parameter_defaults.iter().enumerate() {
+            visit(&record.parameter, Kind::CallableParameterDefault, index);
+        }
+
+        for (index, record) in self.predicate_definitions.iter().enumerate() {
+            visit(&record.signature().owner(), Kind::PredicateDefinition, index);
+        }
+
+        for (index, record) in self.type_representations.iter().enumerate() {
+            visit(&record.subject(), Kind::TypeRepresentation, index);
+        }
+
+        for (index, record) in self.declared_types.iter().enumerate() {
+            visit(&record.owner, Kind::DeclaredType, index);
+        }
+
+        for (index, record) in self.declaration_templates.iter().enumerate() {
+            visit(record.owner(), Kind::DeclarationTemplate, index);
+        }
+
+        for (index, record) in self.implementations.iter().enumerate() {
+            visit(&record.implementation, Kind::Implementation, index);
+        }
+
+        for (index, record) in self.target_dependencies.iter().enumerate() {
+            visit(&record.owner, Kind::TargetProperty, index);
+        }
+
+        for (index, record) in self.abi_dependencies.iter().enumerate() {
+            visit(&record.symbol, Kind::Abi, index);
+        }
+
+        for (index, record) in self.runtime_requirements.iter().enumerate() {
+            visit(&record.owner, Kind::Runtime, index);
+        }
+    }
 }
 
 fn checked_record(index: usize) -> u32 {

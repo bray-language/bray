@@ -50,6 +50,13 @@ scope StandardTask at std.task {
         surface { internal func create_task_event() -> usize; }
     }
 
+    declaration StandardCurrentTaskEvent {
+        identity name current_task_event;
+        implementation CurrentTaskEvent;
+
+        surface { internal func current_task_event() -> usize; }
+    }
+
     declaration StandardTaskEventSignal {
         identity name signal_task_event;
         implementation TaskEventSignal;

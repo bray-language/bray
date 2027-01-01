@@ -100,6 +100,15 @@ impl ExternalToolInvocation {
         self
     }
 
+    /// Returns whether both invocations start the same process, whatever they supply as its standard input.
+    pub(crate) fn starts_like(&self, other: &Self) -> bool {
+        self.program == other.program
+            && self.arguments == other.arguments
+            && self.environment == other.environment
+            && self.current_directory == other.current_directory
+            && self.response_files == other.response_files
+    }
+
     /// Returns the exact native executable path.
     pub fn program(&self) -> &Path {
         &self.program

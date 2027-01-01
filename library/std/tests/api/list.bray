@@ -193,3 +193,102 @@ func a_list_made_from_other_elements_has_no_extra_room()
     std.testing.assert_equal(&std.collection.List<usize>.from(numbers).capacity(), &5);
     std.testing.assert_equal(&std.collection.List<usize>.from(&numbers[..0]).capacity(), &0);
 }
+
+struct Entry
+{
+    mut count: usize;
+}
+
+/// Returns the entry with the highest count.
+func highest(pos entries: &std.collection.List<&Entry>) -> &Entry
+    borrows(entries.*)
+{
+    let mut best = entries[0];
+
+    for entry in entries.*
+    {
+        if entry.count > best.count
+        {
+            best = entry.*;
+        }
+    }
+
+    return best;
+}
+
+func highest_of(pos entries: &[&Entry]) -> &Entry
+    borrows(entries[..])
+{
+    let mut best = entries[0];
+
+    for entry in entries.*
+    {
+        if entry.count > best.count
+        {
+            best = entry.*;
+        }
+    }
+
+    return best;
+}
+
+func count_up(pos entry: &mut Entry)
+{
+    entry.count += 1;
+}
+
+@test
+func an_index_gives_the_borrow_that_a_list_stores()
+{
+    let first: Entry =
+    {
+        count = 1
+    };
+
+    let second: Entry =
+    {
+        count = 3
+    };
+
+    let third: Entry =
+    {
+        count = 2
+    };
+
+    let references: [&Entry; 3] = [&first, &second, &third];
+    let entries = std.collection.List<&Entry>.from(&references[..]);
+
+    std.testing.assert_equal(&highest(&entries).count, &3);
+    std.testing.assert_equal(&highest_of(&references[..]).count, &3);
+}
+
+@test
+func an_index_lends_on_the_mutable_borrow_that_a_list_stores()
+{
+    let mut first: Entry =
+    {
+        count = 1
+    };
+
+    let mut second: Entry =
+    {
+        count = 3
+    };
+
+    {
+        let mut entries = std.collection.List<&mut Entry>();
+
+        entries.push(&mut first);
+        entries.push(&mut second);
+
+        count_up(entries[0]);
+        count_up(entries[1]);
+
+        let entry = entries[1];
+
+        entry.count += 10;
+    }
+
+    std.testing.assert_equal(&first.count, &2);
+    std.testing.assert_equal(&second.count, &14);
+}

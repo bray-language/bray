@@ -64,6 +64,10 @@ pub(super) enum Content {
         /// Whether raw pointers count. Only trusted code gets a borrow back out of one.
         pointers: bool,
     },
+    /// A place for a borrow of this type or of a part of it, in the value or behind a mutable borrow in it.
+    PartPlace {
+        of: TypeId,
+    },
     /// A mutable borrow that leads to a place that `targets` looks for, so code that gets the value can store a borrow
     /// there.
     ChangeablePlace,
@@ -85,7 +89,7 @@ pub(super) enum Content {
     OpenStorage,
     /// A shared borrow that leads to what `targets` looks for, in the value or behind an exclusive borrow in it.
     Shared,
-    /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
+    /// A value of this type, in the value or where code that gets the value can write. Any two instances of a generic
     /// struct count as the same one.
     Whole {
         ty: TypeId,
@@ -112,7 +116,45 @@ impl Content {
                 | Self::RawPointer { .. }
                 | Self::Shared
                 | Self::SharedPlace
+                | Self::PartPlace { .. }
         )
+    }
+
+    /// Whether a type that the body doesn't know can contain what a search looks for. `is_parameter` tells whether it is a
+    /// type parameter of a declaration.
+    pub(super) fn may_be_in_unknown_type(self, is_parameter: bool) -> bool {
+        match self {
+            Self::SharedChange
+            | Self::OpenStorage
+            | Self::UnknownPart
+            | Self::UnknownPartOrPointer
+            | Self::ChangingBorrow { .. }
+            | Self::Borrow
+            | Self::Reference
+            | Self::MutableBorrow
+            | Self::StoredBorrow
+            | Self::Shared
+            | Self::SharedPlace
+            | Self::MutableAccess
+            | Self::PartPlace { .. }
+            | Self::RawPointer { .. } => true,
+            Self::LentBorrow
+            | Self::LentReference
+            | Self::StoredLentBorrow
+            | Self::ShownStore
+            | Self::Completion
+            | Self::OutsideCode
+            | Self::BorrowingCallable
+            | Self::Callable
+            | Self::Place { .. }
+            | Self::ChangeablePlace
+            | Self::Guarded { unknown: false } => false,
+            Self::Behind => !is_parameter,
+            Self::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
+            Self::Guarded { unknown: true } => {
+                unreachable!("guarded storage in an open type is the type's own answer")
+            }
+        }
     }
 
     /// Whether a search looks at what a basic type owns in memory instead of at the address of that memory.
@@ -129,7 +171,8 @@ impl Content {
                 | Self::UnknownPartOrPointer
                 | Self::ChangingBorrow { .. }
                 | Self::SharedPlace
-                | Self::Place { .. } => true,
+                | Self::Place { .. }
+                | Self::PartPlace { .. } => true,
                 Self::MutableAccess => !basic.shares_content,
                 _ => false,
             }
@@ -206,6 +249,11 @@ impl TypeContents {
     /// Answers whether a reference in a value leads to a part whose type the body doesn't know.
     pub(in crate::compilation::lowering) fn unknown_parts_behind() -> Self {
         Self::behind(Self::unknown_parts())
+    }
+
+    /// Answers whether a reference in a value leads to a place for a borrow of a type or of a part of it.
+    pub(in crate::compilation::lowering) fn part_place_behind(of: TypeId) -> Self {
+        Self::behind(Self::of(Content::PartPlace { of }))
     }
 
     fn behind(targets: Self) -> Self {

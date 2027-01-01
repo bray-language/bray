@@ -169,7 +169,12 @@ impl Compilation {
 
             let path = self.way_from(ty, &part.path, declared.first_parameter, input, cancellation)?;
 
-            let (path, memory) = self.before_raw_memory(path)?;
+            let (mut path, memory) = self.before_raw_memory(path)?;
+
+            // All elements together hold as much as the sequence.
+            if part.borrow.is_none() && matches!(&*path.selected, [PlacedStep::Range { start: None, end: None, .. }]) {
+                path.selected = Box::default();
+            }
 
             let part = StoredPart { position: part.position, path, borrow: part.borrow };
 
