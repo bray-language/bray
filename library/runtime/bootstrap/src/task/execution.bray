@@ -26,7 +26,7 @@ internal struct Dispatch
     // The context of the dispatching thread.
     driver: usize;
     // This thread as the one that takes a task next.
-    follower: bray.runtime.bootstrap.scheduler.Follower;
+    follower: &bray.runtime.bootstrap.scheduler.Follower;
     // The end of the turn also takes the next task for this thread.
     takes: bool;
     root: usize;
@@ -44,7 +44,7 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
 trusted internal func begin_dispatch(
     pos reference: &Reference,
     driver: usize,
-    follower: bray.runtime.bootstrap.scheduler.Follower,
+    follower: &bray.runtime.bootstrap.scheduler.Follower,
     takes: bool
 ) -> Dispatch
     requires(trusted retained(owner = reference))
