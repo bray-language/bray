@@ -62,8 +62,9 @@ generates that code. A product generates generic instances itself, because their
 is an instance that the library keeps on purpose. The standard library keeps the instances that print values of the most
 common types, since they spend their time in the system and gain nothing from their callers.
 
-When a product is linked with link-time optimization, its own units are only prepared for it. The linker runs the full
-optimization once, with the rest of the product in view.
+When an optimized product has several units, they are only prepared for link-time optimization. The linker runs the full
+optimization once, with all of them in view. A product with a single unit has nothing to combine, so the backend
+optimizes that unit fully.
 
 Partition policy and its bounds participate in artifact identity. Mutable backend residency and worker concurrency are
 bounded separately from unit size. Local changes should invalidate a bounded set of units without changing external

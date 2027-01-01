@@ -90,6 +90,15 @@ pub fn elaborate_cleanup(
     bray_ir::elaborate_cleanup(MirConstructionCapability::obtain(), unit, plan, scalars, &reach_target, None)
 }
 
+/// Lets the exits of a lowered body that ends no values share their equal blocks.
+///
+/// # Errors
+///
+/// Returns an error when the body does not fit its identity spaces.
+pub fn share_exits(unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
+    bray_ir::share_exits(MirConstructionCapability::obtain(), unit)
+}
+
 /// Returns a lowered body for proofs about what the ends of its values run. It makes each finalizer and destructor in
 /// `calls` that a value end of the cleanup plan runs as a call of its own. Nothing runs this body. `storage` is the
 /// storage plan the body was lowered with.

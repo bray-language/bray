@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Seek, SeekFrom};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -239,25 +239,11 @@ impl ImplementationStorage {
                 Arc::from(&bytes[range])
             }),
             StorageSource::File { path, file, .. } => {
-                let mut bytes = Vec::new();
-
-                bytes
-                    .try_reserve_exact(range.len())
-                    .map_err(|_| InterfaceValidationError::AllocationUnavailable {
-                        context: crate::InterfaceValidationContext::Artifact,
-                        field: crate::InterfaceValidationField::RecordPayload,
-                        requested: range.len() as u64,
-                    })?;
-
-                bytes.resize(range.len(), 0);
-
                 let mut file = file.lock().expect("implementation read mutex poisoned");
 
                 file.seek(SeekFrom::Start(range.start as u64))
-                    .and_then(|_| file.read_exact(&mut bytes))
-                    .map_err(|error| read_error(path, error))?;
-
-                Ok(bytes.into())
+                    .and_then(|_| crate::framing::read_shared(&mut file, range.len()))
+                    .map_err(|error| read_error(path, error))
             }
         }
     }

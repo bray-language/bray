@@ -239,10 +239,11 @@ const SETTLED_CHECKS: &str = "function(instsimplify,simplifycfg)";
 ///
 /// LLVM takes a block for rare when a rare branch leads to it, even if the block also runs without a failure. It can then
 /// take the whole function for rare and leave it as it is. So each branch to a shared block first gets a block of its
-/// own, which goes again in the end.
+/// own, which goes again in the end. LLVM would update the dominator tree for each of these blocks in time that grows with
+/// the function, so it forgets the tree first.
 const FAILURE_SEPARATION: &str = concat!(
     "globaldce,",
-    "function(simplifycfg<sink-common-insts>,instsimplify,simplifycfg,break-crit-edges),",
+    "function(simplifycfg<sink-common-insts>,instsimplify,simplifycfg,invalidate<all>,break-crit-edges),",
     "hotcoldsplit,",
     "function(simplifycfg)",
 );

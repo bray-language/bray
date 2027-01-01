@@ -238,6 +238,17 @@ impl Compilation {
             _ => return Ok(ComparedForm::Other),
         };
 
+        self.codegen_storage_borrow(*storage, *target, cancellation)
+            .map(ComparedForm::Box)
+    }
+
+    /// Returns the call of a storage policy that borrows the value of type `target` in a box.
+    pub(in crate::compilation) fn codegen_storage_borrow(
+        &self,
+        storage: bray_symbols::TypeId,
+        target: bray_symbols::TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bray_bound_tree::StorageProtocolCall, CodegenPreparationError> {
         let member = bray_compiler_known::CompilerKnownDeclarationKey::try_new("StorageBorrow")
             .expect("the storage borrow has a valid key");
 
@@ -246,8 +257,8 @@ impl Compilation {
         let selected = crate::compilation::operation::selected_storage_callable(
             self,
             &binding_context,
-            *storage,
-            *target,
+            storage,
+            target,
             &member,
             cancellation,
         )?;
@@ -265,12 +276,12 @@ impl Compilation {
             panic!("a storage borrow has one parameter: {signature:?}");
         };
 
-        Ok(ComparedForm::Box(bray_bound_tree::StorageProtocolCall::new(
+        Ok(bray_bound_tree::StorageProtocolCall::new(
             *callable,
             signature.callable_type(),
             parameter.ty(),
             signature.result(),
-        )))
+        ))
     }
 
     fn codegen_external_callable_template(

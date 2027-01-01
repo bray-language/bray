@@ -337,6 +337,9 @@ pub enum ConstantProjectionKind<I: SemanticIds = SymbolIds> {
     /// The present value of a nullable subject.
     #[semantic(tag = 7)]
     NullableValue,
+    /// The value that a box owns.
+    #[semantic(tag = 8)]
+    OwnedTarget,
 }
 
 impl Copy for ConstantProjectionKind {}

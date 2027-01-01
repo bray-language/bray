@@ -102,26 +102,21 @@ trusted internal func execution_context(pos replacement: DataPointer<u8>?) -> Re
         return execution_context_key(0, replacement);
     }
 
-    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
+    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers.count, 1);
 
     let key = core.atomic.load<u64, 4>(&synchronization.execution_key);
     let result = execution_context_key(key, replacement);
 
-    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
+    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers.count, 1);
 
     return result;
 }
 
-// The entry of the calling thread keeps the host, and with it the key, so the lookup needs no reader count.
-trusted internal func entered_execution_context() -> Result<DataPointer<u8>, u32>
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
+// The entry of the calling thread or a live execution keeps the host, and with it the key, so the lookup needs no
+// reader count.
+trusted internal func kept_execution_context() -> Result<DataPointer<u8>, u32>
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted bray.runtime.bootstrap.host.product.native_host())
     uses(raw_memory, unchecked_alias)
 {
     let synchronization = trusted &synchronization_pointer().*;

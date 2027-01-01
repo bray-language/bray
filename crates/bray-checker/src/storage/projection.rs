@@ -238,6 +238,7 @@ pub(crate) fn constant_storage_projection(
             StorageProjection::ActiveUnionPayloadField { variant, field }
         }
         ConstantProjectionKind::NullableValue => StorageProjection::NullableValue,
+        ConstantProjectionKind::OwnedTarget => StorageProjection::OwnedTarget,
         ConstantProjectionKind::TupleElement(index) => StorageProjection::TupleElement(index),
         ConstantProjectionKind::ArrayElementOrdinal(index) => StorageProjection::ElementFromStart(index),
         ConstantProjectionKind::ArrayElement(_) | ConstantProjectionKind::ArraySlice { .. } => return None,
@@ -254,6 +255,7 @@ pub(crate) fn constant_projection(projection: StorageProjection) -> Option<bray_
             ConstantProjectionKind::UnionPayloadField { variant, field }
         }
         StorageProjection::NullableValue => ConstantProjectionKind::NullableValue,
+        StorageProjection::OwnedTarget => ConstantProjectionKind::OwnedTarget,
         StorageProjection::TupleElement(index) => ConstantProjectionKind::TupleElement(index),
         StorageProjection::ElementFromStart(index) => ConstantProjectionKind::ArrayElementOrdinal(index),
         _ => return None,

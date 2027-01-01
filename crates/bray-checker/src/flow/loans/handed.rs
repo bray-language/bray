@@ -7,6 +7,7 @@ use super::analysis::LoanAnalysis;
 use super::declared::{BorrowRules, ClosedStorage, DeclaredIsolation, InputBorrows, StoredBorrows};
 use super::held::Held;
 use super::model::{LoanId, LoanOrigin};
+use super::parts::CallPart;
 use super::places::Loans;
 use super::state::LoanState;
 
@@ -138,36 +139,7 @@ impl LoanAnalysis<'_> {
 
             unnamed.iter().for_each(|unnamed| passed_on.insert(*unnamed));
 
-            // What the references in the result lead to through this input.
-            let leads_to_result = match (input.stored, borrows) {
-                (StoredBorrows::Nothing, _) => Some(self.nothing().own),
-                (StoredBorrows::Kept, InputBorrows::Owned) if input.leads_to_stored => {
-                    let mut leads_to = passed_on.clone();
-
-                    leads_to.union_with(&held.own);
-
-                    Some(leads_to)
-                }
-                _ if !self.leads_further(operand) => None,
-                // What is stored behind a raw pointer in an owned input.
-                (StoredBorrows::Behind, InputBorrows::Owned) => {
-                    Some(self.behind_stored(state, &held).unwrap_or_else(|| {
-                        let behind = Held {
-                            own: held.own.clone(),
-                            inside: held.clone().behind_pointer(),
-                        };
-
-                        state.reached_through(self.loans, &behind)
-                    }))
-                }
-                // What is stored behind a lent borrow.
-                (StoredBorrows::Behind, InputBorrows::Lent { .. }) => self.behind_stored(state, &held),
-                (StoredBorrows::Kept, InputBorrows::Lent { .. }) if !input.leads_to_stored => {
-                    self.behind_stored(state, &held)
-                }
-                (StoredBorrows::Kept, _) => None,
-            };
-
+            let leads_to_result = self.result_leads_to(state, &input, &held, &passed_on);
             let kept_places = operation.and_then(|operation| self.loans.kept_by_call(operation, position));
 
             if let Some(places) = kept_places {
@@ -274,8 +246,23 @@ impl LoanAnalysis<'_> {
                 _ => (ty, own.clone()),
             };
 
+            // When the declaration names parts of this input that the call changes, those are all it can change.
+            let written_parts = operation
+                .and_then(|operation| self.loans.call_parts(operation, position))
+                .map(|parts| parts.iter().filter(|part| part.written).collect::<Vec<_>>())
+                .filter(|written| !written.is_empty());
+
+            // The element type of a raw pointer doesn't say what the memory behind it can hold.
+            let typed_parts = written_parts.as_deref().filter(|parts| {
+                let mut projections = parts.iter().flat_map(|part| part.place.projections());
+
+                projections.all(|projection| !self.loans.is_raw_pointer(projection.source_type()))
+            });
+
             let changed = if writes.is_some_and(|writes| !writes.includes(position)) {
                 self.nothing().own
+            } else if let Some(written) = typed_parts {
+                self.changed_in_parts(state, written, &own)
             } else if input.raw_target.is_some() {
                 state.directly_changeable(self.loans, &own)
             } else if !leads_to_borrows(changed_type) {
@@ -297,13 +284,7 @@ impl LoanAnalysis<'_> {
 
             self.loans.take_all(&mut passed_on);
 
-            // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
-            // names parts of this input, those are all it can change.
-            let written_parts = operation
-                .and_then(|operation| self.loans.call_parts(operation, position))
-                .map(|parts| parts.iter().filter(|part| part.written).collect::<Vec<_>>())
-                .filter(|written| !written.is_empty());
-
+            // A call stores what lies inside its inputs only in the storage that it can change.
             copied.extend(
                 changed
                     .iter()
@@ -347,6 +328,79 @@ impl LoanAnalysis<'_> {
         given.result.union_with(&given.result_leads_to);
 
         given
+    }
+
+    /// Returns what the references in the result of a call lead to through an input, or nothing when that is all that the
+    /// call can pass on from the input.
+    fn result_leads_to(
+        &self,
+        state: &LoanState,
+        input: &HandedInput<'_>,
+        held: &Held,
+        passed_on: &DenseSet<LoanId>,
+    ) -> Option<DenseSet<LoanId>> {
+        match (input.stored, input.borrows) {
+            (StoredBorrows::Nothing, _) => Some(self.nothing().own),
+            (StoredBorrows::Kept, InputBorrows::Owned) if input.leads_to_stored => {
+                let mut leads_to = passed_on.clone();
+
+                leads_to.union_with(&held.own);
+
+                Some(leads_to)
+            }
+            _ if !self.leads_further(input.operand) => None,
+            // What is stored behind a raw pointer in an owned input.
+            (StoredBorrows::Behind, InputBorrows::Owned) => {
+                Some(self.behind_stored(state, held).unwrap_or_else(|| {
+                    let behind = Held {
+                        own: held.own.clone(),
+                        inside: held.clone().behind_pointer(),
+                    };
+
+                    state.reached_through(self.loans, &behind)
+                }))
+            }
+            // What is stored behind a lent borrow.
+            (StoredBorrows::Behind, InputBorrows::Lent { .. }) => self.behind_stored(state, held),
+            (StoredBorrows::Kept, InputBorrows::Lent { .. }) if !input.leads_to_stored => {
+                self.behind_stored(state, held)
+            }
+            (StoredBorrows::Kept, _) => None,
+        }
+    }
+
+    /// Returns the loans through which a call can store a borrow in the parts of an input that it changes, or in what lies
+    /// behind them. `own` has the loans of the input itself.
+    fn changed_in_parts(&self, state: &LoanState, parts: &[&CallPart], own: &DenseSet<LoanId>) -> DenseSet<LoanId> {
+        let mut changed = DenseSet::empty(self.loans.len());
+
+        for part in parts {
+            let ty = part.place.ty();
+            let stores_behind = (self.loans.rules.leads_to_borrows)(ty);
+
+            if !stores_behind && !(self.loans.rules.carries_borrows)(ty) {
+                continue;
+            }
+
+            let reached = self.borrow(state, &part.place, None);
+
+            let direct = if part.is_behind {
+                &reached.own
+            } else {
+                own
+            };
+
+            changed.union_with(&state.directly_changeable(self.loans, direct));
+
+            if stores_behind {
+                let mut leads_to = reached.own;
+
+                leads_to.union_with(&reached.inside);
+                changed.union_with(&state.changeable(self.loans, &leads_to));
+            }
+        }
+
+        changed
     }
 
     /// Returns what the borrows stored in what a lent input's borrow reaches lead to, without those borrows, when the

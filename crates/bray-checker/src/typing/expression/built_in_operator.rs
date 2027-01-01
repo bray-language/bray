@@ -525,9 +525,9 @@ fn add_operand_expectation<C>(
         let takes_expected = match actual {
             Some(actual) => observed_type(request, actual.ty()) != expected,
             // Another expression, such as a call, can still turn out to give a borrow.
-            None => given_values(request.view(), expression)
-                .into_iter()
-                .any(|value| contextual_numeric_kind(request, value).is_some()),
+            None => {
+                given_values(request.view(), expression).any(|value| contextual_numeric_kind(request, value).is_some())
+            }
         };
 
         if !takes_expected {

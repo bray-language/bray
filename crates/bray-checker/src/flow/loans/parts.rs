@@ -29,6 +29,8 @@ pub(super) struct CallPart {
     pub(super) selected: Box<[PlacedStep]>,
     /// Whether the call can change the part.
     pub(super) written: bool,
+    /// Whether the part lies behind a reference that the lent value holds.
+    pub(super) is_behind: bool,
 }
 
 /// A part of one of the body's inputs that the body's declaration names. Entries for elements of the same sequence share
@@ -124,6 +126,8 @@ impl Parts {
                     .position(|projection| is_shared_reference(values, projection))
                     .map(|index| lent + index);
 
+                let is_behind = is_behind_reference(&projections[lent..]);
+
                 let (named_storage, named) = facts.move_paths().named(storage, &projections);
 
                 let place = MirPlace::new(named_storage, named.iter().cloned(), ty);
@@ -159,6 +163,7 @@ impl Parts {
                         Box::default()
                     },
                     written: part.written,
+                    is_behind,
                 });
             }
         }

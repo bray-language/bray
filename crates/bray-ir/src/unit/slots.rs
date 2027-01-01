@@ -27,30 +27,37 @@ pub fn join_moved_slots(capability: MirConstructionCapability, unit: MirUnit) ->
         return Ok(unit);
     }
 
+    let temporaries = joinable_temporaries(&unit);
     let moves = slot_moves(&unit);
-    let mut pairs = moves.iter().map(|(_, slots)| *slots).collect::<Vec<_>>();
+
+    let pairs = moves
+        .iter()
+        .map(|(_, slots)| *slots)
+        .filter(|(one, other)| temporaries.get(one).is_some_and(|ty| temporaries.get(other) == Some(ty)))
+        .collect::<Vec<_>>();
 
     // The reports that leave the body all end in the outcome of its caller.
-    let propagated = propagated_slots(&unit).unwrap_or_default().into_iter().collect::<Vec<_>>();
+    let mut propagated = propagated_slots(&unit).unwrap_or_default();
 
-    for (position, slot) in propagated.iter().enumerate() {
-        pairs.extend(propagated[..position].iter().map(|earlier| (*slot, *earlier)));
-    }
+    propagated.retain(|slot| temporaries.contains_key(slot));
 
-    let temporaries = joinable_temporaries(&unit);
+    assert!(
+        propagated.iter().map(|slot| temporaries[slot]).collect::<BTreeSet<_>>().len() <= 1,
+        "the reports that leave a body have one type"
+    );
 
-    pairs.retain(|(one, other)| match (temporaries.get(one), temporaries.get(other)) {
-        (Some(one), Some(other)) => one == other,
-        _ => false,
-    });
-
-    if pairs.is_empty() {
+    if pairs.is_empty() && propagated.len() < 2 {
         return Ok(unit);
     }
 
-    let slots = pairs.iter().flat_map(|(one, other)| [*one, *other]).collect();
+    let slots = pairs
+        .iter()
+        .flat_map(|(one, other)| [*one, *other])
+        .chain(propagated.iter().copied())
+        .collect();
+
     let overlaps = Overlaps::find(&unit, slots);
-    let joined = joined_slots(&pairs, &overlaps);
+    let joined = joined_slots(&pairs, &propagated, &overlaps);
 
     if joined.is_empty() {
         return Ok(unit);
@@ -169,47 +176,93 @@ fn whole_move(kind: &MirOperationKind) -> Option<(MirStorageId, MirStorageId)> {
     }
 }
 
-/// Maps every slot that joins another one to the storage they share.
-fn joined_slots(pairs: &[(MirStorageId, MirStorageId)], overlaps: &Overlaps) -> BTreeMap<MirStorageId, MirStorageId> {
-    let mut joined = BTreeMap::<MirStorageId, MirStorageId>::new();
-    let mut groups = BTreeMap::<MirStorageId, Vec<MirStorageId>>::new();
+/// Maps every slot that joins another one to the storage they share. A slot joins the other one of its pair, and every
+/// slot of `alike` can join any other one of them.
+fn joined_slots(
+    pairs: &[(MirStorageId, MirStorageId)],
+    alike: &BTreeSet<MirStorageId>,
+    overlaps: &Overlaps,
+) -> BTreeMap<MirStorageId, MirStorageId> {
+    let mut slots = JoinedSlots {
+        overlaps,
+        joined: BTreeMap::new(),
+        groups: BTreeMap::new(),
+    };
 
     for (source, destination) in pairs {
-        let [source, destination] =
-            [source, destination].map(|storage| joined.get(storage).copied().unwrap_or(*storage));
-
-        if source == destination {
-            continue;
-        }
-
-        let members = |shared| groups.get(&shared).cloned().unwrap_or_else(|| vec![shared]);
-
-        let [mut kept, added] = [members(destination), members(source)];
-
-        if kept.iter().any(|one| added.iter().any(|other| overlaps.contains(*one, *other))) {
-            continue;
-        }
-
-        joined.extend(added.iter().map(|storage| (*storage, destination)));
-        groups.remove(&source);
-        kept.extend(added);
-        groups.insert(destination, kept);
+        slots.join(*source, *destination);
     }
 
-    joined
+    // What one slot of a group can't join, the others can't join either.
+    let mut groups = Vec::new();
+
+    for slot in alike {
+        for group in &groups {
+            slots.join(*slot, *group);
+        }
+
+        if groups.iter().all(|group| slots.shared(*group) != slots.shared(*slot)) {
+            groups.push(*slot);
+        }
+    }
+
+    slots.joined
 }
 
-/// The pairs of slots that may hold values at the same time.
+struct JoinedSlots<'overlaps> {
+    overlaps: &'overlaps Overlaps,
+    joined: BTreeMap<MirStorageId, MirStorageId>,
+    /// All slots of each storage that several ones share.
+    groups: BTreeMap<MirStorageId, Vec<MirStorageId>>,
+}
+
+impl JoinedSlots<'_> {
+    fn shared(&self, slot: MirStorageId) -> MirStorageId {
+        self.joined.get(&slot).copied().unwrap_or(slot)
+    }
+
+    /// Lets two slots share a storage, with everything that already shares one with them, unless some of them hold values
+    /// at the same time.
+    fn join(&mut self, source: MirStorageId, destination: MirStorageId) {
+        let [source, destination] = [source, destination].map(|slot| self.shared(slot));
+
+        if source == destination {
+            return;
+        }
+
+        let added = self.groups.get(&source).map_or(std::slice::from_ref(&source), Vec::as_slice);
+
+        let overlaps = added
+            .iter()
+            .flat_map(|slot| self.overlaps.of(*slot))
+            .any(|other| self.shared(other) == destination);
+
+        if overlaps {
+            return;
+        }
+
+        let added = self.groups.remove(&source).unwrap_or_else(|| vec![source]);
+
+        self.joined.extend(added.iter().map(|slot| (*slot, destination)));
+
+        self.groups
+            .entry(destination)
+            .or_insert_with(|| vec![destination])
+            .extend(added);
+    }
+}
+
+/// The slots that may hold values at the same time.
 struct Overlaps {
     slots: BTreeSet<MirStorageId>,
-    pairs: BTreeSet<(MirStorageId, MirStorageId)>,
+    others: BTreeMap<MirStorageId, BTreeSet<MirStorageId>>,
 }
 
 impl Overlaps {
     /// Follows every path with the slots that may hold a value on it. A slot holds a value from its first reference
     /// until the whole slot is moved out.
     fn find(unit: &MirUnit, slots: BTreeSet<MirStorageId>) -> Self {
-        let mut overlaps = Self { slots, pairs: BTreeSet::new() };
+        let mut overlaps = Self { slots, others: BTreeMap::new() };
         let mut entries = BTreeMap::<MirBlockId, BTreeSet<MirStorageId>>::from([(unit.entry(), BTreeSet::new())]);
         let mut pending = VecDeque::from([unit.entry()]);
 
@@ -273,13 +326,16 @@ impl Overlaps {
 
             // Another path can have left a value in the other slot, also when this one already holds a value.
             for other in held.iter().filter(|other| **other != storage) {
-                self.pairs.insert((storage.min(*other), storage.max(*other)));
+                if self.others.entry(storage).or_default().insert(*other) {
+                    self.others.entry(*other).or_default().insert(storage);
+                }
             }
         }
     }
 
-    fn contains(&self, one: MirStorageId, other: MirStorageId) -> bool {
-        self.pairs.contains(&(one.min(other), one.max(other)))
+    /// Returns the slots that may hold a value while this one does.
+    fn of(&self, slot: MirStorageId) -> impl Iterator<Item = MirStorageId> {
+        self.others.get(&slot).into_iter().flatten().copied()
     }
 }
 

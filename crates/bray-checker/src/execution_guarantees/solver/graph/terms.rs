@@ -161,18 +161,19 @@ impl Graph {
                 continue;
             }
 
-            let others = self.calls.keys()[..id]
-                .iter()
-                .filter(|other| is_same_call(call, other))
-                .cloned()
-                .collect::<Vec<_>>();
+            let mut others = self.calls.keys()[..id].iter().filter(|other| is_same_call(call, other));
 
-            if !others.is_empty() {
-                self.add_arguments(call);
-            }
+            let Some(first) = others.next() else {
+                continue;
+            };
 
-            for other in others {
-                self.add_arguments(&other);
+            // The second call added the arguments of the first one.
+            let first = others.next().is_none().then(|| first.clone());
+
+            self.add_arguments(call);
+
+            if let Some(first) = first {
+                self.add_arguments(&first);
             }
         }
     }
@@ -186,10 +187,15 @@ impl Graph {
 
         for argument in values.filter(|argument| self.types.is_integer(argument)) {
             let term = self.terms.term(argument, &self.types);
+            let sum = term.sum;
 
-            let (_, new) = self.arguments.insert((argument.clone(), term));
+            let (id, new) = self.arguments.insert((argument.clone(), term));
 
             if new {
+                let sums = self.arguments_with.len().max(sum + 1);
+
+                self.arguments_with.resize_with(sums, Vec::new);
+                self.arguments_with[sum].push(id);
                 self.compared = false;
             }
         }

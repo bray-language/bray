@@ -348,6 +348,7 @@ pub(super) fn validate_projection(
             }
         }
         crate::InterfaceConstantProjection::NullableValue
+        | crate::InterfaceConstantProjection::OwnedTarget
         | crate::InterfaceConstantProjection::TupleElement(_)
         | crate::InterfaceConstantProjection::ArrayElement(_)
         | crate::InterfaceConstantProjection::ArrayElementOrdinal(_)

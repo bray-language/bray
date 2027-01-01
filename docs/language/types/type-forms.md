@@ -467,6 +467,10 @@ Both projections execute [purely and totally](../contracts-and-trust/execution-g
 reach the already-initialized stored value and preserve its identity and ownership and capability dependencies. The
 returned mutable borrow grants authority for later mutation under the ordinary borrowing rules.
 
+Access to the stored value through `borrow` is valid in contract expressions and in
+[const functions](../callables/const-functions.md). A contract about the stored value applies to the same value that a
+call reaches through the box.
+
 Effectful acquisition, such as locking or mapping, belongs in ordinary operations or
 [scoped use](../lifecycle/scoped-use.md). The acquired capability retains the dependencies needed for access throughout
 the borrow and any cleanup that uses it.

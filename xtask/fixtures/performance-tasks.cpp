@@ -747,14 +747,9 @@ tasks::Body<bool> write_output(std::size_t count)
 #endif
 
 #if BRAY_WORKLOAD == 10
-tasks::Body<bool> write_outputs()
-{
-    co_return co_await tasks::start(write_output(128));
-}
-
 bool workload()
 {
-    return tasks::run(write_outputs());
+    return tasks::run(write_output(128));
 }
 #elif BRAY_WORKLOAD == 14
 tasks::Body<bool> write_outputs()

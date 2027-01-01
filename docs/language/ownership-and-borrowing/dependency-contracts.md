@@ -254,8 +254,9 @@ declaration doesn't allow is rejected.
 A call can store a borrow in storage that it can change, which is its
 [write set](../callables/effects-and-capabilities.md#write-sets).
 
-The call can store a borrow that was already inside its inputs in all of that storage. It can store a lent borrow only
-where the declared type of the storage has a place for a borrow of that type.
+The call can store a borrow that was already inside its inputs in every part of that storage that has a place for a
+borrow. Memory behind a raw pointer always counts as such a place, because its element type doesn't say what it holds.
+The call can store a lent borrow only where the declared type of the storage has a place for a borrow of that type.
 
 ```bray
 func add(pos list: &mut std.collection.List<&Item>, pos item: &Item)

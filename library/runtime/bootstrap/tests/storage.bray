@@ -137,6 +137,38 @@ trusted func the_pool_gets_kept_storage_back()
 }
 
 @test
+trusted func the_pool_gets_every_kept_class_back()
+{
+    bray.runtime.bootstrap.tests.task_cell.permit_protocol_access();
+
+    let shapes = [shape(bytes = 400), shape(bytes = 5000), shape(bytes = 12000)];
+    let mut kept = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.none_kept();
+    let mut addresses: [usize; 3] = [0; 3];
+
+    for index in 0..shapes.length()
+    {
+        let claim = trusted admit(&shapes[index]);
+
+        addresses[index] = claim.address;
+        assert(bray_runtime_bootstrap.bray.runtime.bootstrap.storage.keep(&mut kept, &shapes[index], claim = claim));
+    }
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.storage.release_kept(&mut kept);
+
+    for index in 0..shapes.length()
+    {
+        let descriptor = &shapes[index];
+
+        assert((bray_runtime_bootstrap.bray.runtime.bootstrap.storage.take_kept(&mut kept, descriptor)).is_absent());
+
+        let next = trusted admit(descriptor);
+
+        assert(next.address == addresses[index]);
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(descriptor, next);
+    }
+}
+
+@test
 trusted func a_turn_keeps_frames_up_to_a_certain_class()
 {
     bray.runtime.bootstrap.tests.task_cell.permit_protocol_access();

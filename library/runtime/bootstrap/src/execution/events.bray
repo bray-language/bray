@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.target;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.entry;
 
 // The compiler task operation and native directory entry have distinct closed
 // role boundaries. Both use the same resident name and delivery transition.
@@ -15,9 +16,12 @@ trusted internal func task_event_signal(pos identity: usize) -> u32
 
 @abi(c)
 trusted internal func task_event_creation() -> usize
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
 {
-    let selected = current();
+    let selected = trusted entered_current();
 
     if selected.status != 0 || !trusted has_execution(&selected)
     {
@@ -36,9 +40,12 @@ trusted internal func task_event_reset(pos identity: usize, pos seen: usize) -> 
 
 @abi(c)
 trusted internal func task_event_destruction(pos identity: usize) -> u32
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
 {
-    let selected = current();
+    let selected = trusted entered_current();
 
     if selected.status != 0
     {
