@@ -404,7 +404,8 @@ that no longer differs.
 The native execution fixtures live under `xtask/fixtures/native-execution/`. The startup fixture verifies deterministic
 objects and executables, the expected ELF structure and direct-call relocation, and a successful process exit. The ABI
 fixture exports a Bray function under an exact C-compatible symbol. A checked-in target-native host calls that symbol
-and exits with the returned value so the audit observes behavior across the native call boundary.
+and exits with the returned value so the audit observes behavior across the native call boundary. The README shows
+`readme.bray`, and the documentation tests require that both stay the same.
 
 Keep these fixtures independent of standard-library I/O so the compiler-to-process boundary can be validated before a
 target standard library is available.
