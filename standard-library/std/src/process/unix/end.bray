@@ -1,7 +1,7 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 trusted module std.process;
 
-using std.memory;
+using core.memory;
 using internal std.os.unix;
 using internal std.platform;
 using internal std.task;
@@ -30,7 +30,7 @@ trusted internal func watch_child_end(pos child: u64) -> Result<ChildEnd?, std.p
     let code: u32 = internal std.task.start_task_readiness(
         child.truncate_to<usize>(),
         kind = internal std.task.PROCESS_END,
-        names = std.memory.address_of_mut<usize>(&mut names[0]),
+        names = core.memory.address_of_mut<usize>(&mut names[0]),
     );
 
     // macOS doesn't find a process that has ended, even if nobody has reaped it.

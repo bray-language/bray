@@ -4,14 +4,13 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.target;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
 
 internal struct PendingCleanup
 {
-    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
-    mut reservations: std.memory.RawBuffer<ThreadReservation>?;
+    mut statics: core.memory.RawBuffer<AdmittedStatic>?;
+    mut reservations: core.memory.RawBuffer<ThreadReservation>?;
     mut cleaned: usize;
     mut incidents: usize;
     mut last_incident: Identity;
@@ -99,12 +98,12 @@ trusted internal func select_progress_locked(
                 }
                 else
                 {
-                    internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
+                    internal core.memory.swap_values<(core.memory.RawBuffer<AdmittedStatic>?)>(
                         &mut product.statics,
                         &mut cleanup.statics
                     );
 
-                    internal std.memory.swap_values<(std.memory.RawBuffer<ThreadReservation>?)>(
+                    internal core.memory.swap_values<(core.memory.RawBuffer<ThreadReservation>?)>(
                         &mut product.reservations,
                         &mut cleanup.reservations
                     );
@@ -192,7 +191,7 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
 {
     if let ?mut statics = cleanup.statics
     {
-        let entries = trusted std.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
+        let entries = trusted core.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
 
         for owner in mut entries.*
         {
@@ -215,13 +214,13 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
 
     if let ?mut reservations = cleanup.reservations
     {
-        let rows = trusted std.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
+        let rows = trusted core.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
 
         for reservation in mut rows.*
         {
             if let ?mut statics = reservation.statics
             {
-                let entries = trusted std.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
+                let entries = trusted core.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
 
                 for owner in mut entries.*
                 {

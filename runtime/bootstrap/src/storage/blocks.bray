@@ -3,9 +3,8 @@ trusted internal module bray.runtime.bootstrap.storage;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.heap;
 
@@ -85,7 +84,7 @@ trusted internal func reserve_blocks(
         return Ok(false);
     }
 
-    match consume bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<u8>>(
+    match consume bray.runtime.bootstrap.heap.reserve<core.memory.RawBuffer<u8>>(
         &mut pool.regions,
         prepared = &mut prepared.regions
     )
@@ -116,19 +115,19 @@ trusted internal func reserve_blocks(
         return Error(bray.runtime.bootstrap.pool.growth.Request.Storage(bytes));
     }
 
-    let region = match consume std.memory.take<std.memory.RawBuffer<u8>>(&mut prepared.bytes)
+    let region = match consume core.memory.take<core.memory.RawBuffer<u8>>(&mut prepared.bytes)
     {
         case ?buffer { yield buffer; }
         case none { return trusted core.target.abort(); }
     };
 
-    let address = trusted core.target.expose_address<u8>(std.memory.pointer<u8>(&region));
+    let address = trusted core.target.expose_address<u8>(core.memory.pointer<u8>(&region));
 
     let first = address + padding & ~padding;
 
     if let ?mut regions = pool.regions
     {
-        internal std.memory.initialize_spare<std.memory.RawBuffer<u8>>(&mut regions, region);
+        internal core.memory.initialize_spare<core.memory.RawBuffer<u8>>(&mut regions, region);
     }
 
     let mut free = class.free;
@@ -209,7 +208,7 @@ trusted func read_next(pos block: usize) -> usize
 
     permit(pointer);
 
-    return trusted std.memory.read<usize>(pointer);
+    return trusted core.memory.read<usize>(pointer);
 }
 
 trusted func write_next(pos block: usize, next: usize)
@@ -225,7 +224,7 @@ trusted func write_next(pos block: usize, next: usize)
         executes(pure, total) {};
 
     permit(pointer);
-    trusted std.memory.write<usize>(pointer, next);
+    trusted core.memory.write<usize>(pointer, next);
 }
 
 internal func blocks_released(pos pool: &bray.runtime.bootstrap.ReportPool) -> bool

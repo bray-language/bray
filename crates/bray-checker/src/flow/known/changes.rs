@@ -280,8 +280,6 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
             | Kind::LayoutQuery { .. }
             | Kind::RawAllocate
             | Kind::RawDeallocate
-            | Kind::Allocate
-            | Kind::Deallocate
             | Kind::RawBufferAllocate
             | Kind::RawBufferCapacity
             | Kind::RawBufferInitializedCount
@@ -321,8 +319,6 @@ pub(super) const fn loads_memory(operation: &CheckedMemoryOperationKind) -> bool
             | Kind::LayoutQuery { .. }
             | Kind::RawAllocate
             | Kind::RawDeallocate
-            | Kind::Allocate
-            | Kind::Deallocate
             | Kind::RawBufferAllocate
             | Kind::RawBufferCapacity
             | Kind::RawBufferInitializedCount

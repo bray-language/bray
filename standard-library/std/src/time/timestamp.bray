@@ -3,7 +3,7 @@ trusted module std.time;
 using std.format;
 using std.hash;
 using std.io;
-using std.memory;
+using core.memory;
 using std.string;
 using internal std.platform;
 
@@ -239,8 +239,8 @@ trusted internal func wall_clock_reading() -> Result<Timestamp, ClockError>
     let mut nanoseconds: u32 = 0;
 
     let status: std.platform.PlatformStatus = trusted internal std.platform.clock_wall_now(
-        seconds = std.memory.address_of_mut<i64>(&mut seconds),
-        nanoseconds = std.memory.address_of_mut<u32>(&mut nanoseconds),
+        seconds = core.memory.address_of_mut<i64>(&mut seconds),
+        nanoseconds = core.memory.address_of_mut<u32>(&mut nanoseconds),
     );
 
     try checked_clock_status(status);

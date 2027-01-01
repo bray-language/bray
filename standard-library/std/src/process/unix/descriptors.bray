@@ -1,7 +1,7 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 trusted module std.process;
 
-using std.memory;
+using core.memory;
 using internal std.os.unix;
 using internal std.platform;
 
@@ -37,7 +37,7 @@ trusted internal func child_descriptors(
             };
 
             let descriptor: i32 = std.os.unix.open_file(
-                std.memory.address_of<u8>(&null_path[0]),
+                core.memory.address_of<u8>(&null_path[0]),
                 flags = flags,
                 mode = 0,
             );
@@ -168,7 +168,7 @@ trusted internal func configure_spawn_actions(
         }
     }
 
-    if !std.memory.is_null<u8>(working_directory)
+    if !core.memory.is_null<u8>(working_directory)
     {
         let result: i32 = std.os.unix.add_spawn_working_directory(actions, path = working_directory);
 

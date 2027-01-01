@@ -4,7 +4,7 @@ use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget,
 
 const PROVIDER: &str = r#"
 module std.layout_fixture;
-using std.memory;
+using core.memory;
 
 @layout(c)
 struct Record
@@ -20,18 +20,18 @@ struct Trailing
     words: [u64; ..];
 }
 
-const SIZE: usize = std.memory.size_of<Record>();
-const LAYOUT: Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError> =
-    std.memory.layout_of<Record>(count = 3);
+const SIZE: usize = core.memory.size_of<Record>();
+const LAYOUT: Result<core.memory.MemoryLayout, core.memory.MemoryLayoutError> =
+    core.memory.layout_of<Record>(count = 3);
 
 const func size<T>() -> usize
 {
-    return std.memory.size_of<T>();
+    return core.memory.size_of<T>();
 }
 
 const func trailing(pos count: usize) -> bool
 {
-    match std.memory.trailing_layout_of<Trailing>(count = count)
+    match core.memory.trailing_layout_of<Trailing>(count = count)
     {
         case Ok(layout) { return layout.bytes == 8 + count * 8 && layout.align == 8; }
         case Error(_) { return false; }
@@ -42,7 +42,7 @@ const func trailing(pos count: usize) -> bool
 const CONSUMER: &str = r#"
 module app;
 using std.layout_fixture;
-using std.memory;
+using core.memory;
 const IMPORTED_SIZE: bool = std.layout_fixture.SIZE == 16;
 const GENERIC: bool = std.layout_fixture.size<[u16; 3]>() == 6;
 const TRAILING: bool = std.layout_fixture.trailing(3);
@@ -69,17 +69,7 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
             SelectedTarget::for_native(target),
         );
 
-        let provider = standard_library_compilation_with_options(
-            [
-                include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-                PROVIDER,
-            ],
-            options.clone(),
-        );
+        let provider = standard_library_compilation_with_options([PROVIDER], options.clone());
 
         assert!(
             !provider.check_diagnostics().has_errors(),

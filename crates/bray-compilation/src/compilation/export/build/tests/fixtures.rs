@@ -210,22 +210,10 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
 
 pub(super) use crate::test_support::{native_library, source_constant_value};
 
-/// The standard-library memory sources in dependency order.
-pub(super) const MEMORY_SOURCES: [&str; 7] = [
-    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-];
-
 /// The list of the standard library with everything that its source needs.
-pub(super) const LIST_SOURCES: [&str; 10] = [
+pub(super) const LIST_SOURCES: [&str; 9] = [
     include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
     include_str!("../../../../../../../standard-library/std/src/collection/slice.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
     include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
     include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
     include_str!("../../../../../../../standard-library/std/src/order/slice.bray"),
@@ -251,11 +239,6 @@ pub(super) const SPIN_LOCK_SOURCES: [&str; 6] = [
         }
     "#,
 ];
-
-/// Compiles the standard-library memory sources followed by `sources` as the `std` package.
-pub(super) fn memory_library_compilation<'source>(sources: impl IntoIterator<Item = &'source str>) -> Compilation {
-    standard_library_compilation(MEMORY_SOURCES.into_iter().chain(sources))
-}
 
 pub(super) fn standard_library_compilation(sources: impl IntoIterator<Item = impl AsRef<str>>) -> Compilation {
     standard_library_compilation_with_options(

@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.run;
@@ -66,7 +65,7 @@ trusted internal func complete_dispatch(
         failure.stage = 0;
     }
 
-    let outcome = std.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
+    let outcome = core.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
         &mut header.outcome,
         bray.runtime.bootstrap.activation.no_outcome()
     );

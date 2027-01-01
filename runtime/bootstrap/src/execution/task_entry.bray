@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.activation;
@@ -71,7 +70,7 @@ trusted internal func task_start(
     )
     ensures(!trusted frame_input(owner = &frame))
 {
-    if frame == 0 || frame % std.memory.align_of<bray.runtime.bootstrap.activation.Header>() != 0
+    if frame == 0 || frame % core.memory.align_of<bray.runtime.bootstrap.activation.Header>() != 0
     {
         return 3;
     }

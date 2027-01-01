@@ -4,9 +4,8 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
 using std.sync;
-using internal std.memory;
+using internal core.memory;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.execution;
@@ -131,11 +130,11 @@ trusted internal func take_cell(
     slot.next = 0;
     core.atomic.store<usize, 4>(&slot.cancellation, 0);
 
-    slot.execution_owner = internal std.memory.open_slot<bray.runtime.bootstrap.execution.Reference>(
+    slot.execution_owner = internal core.memory.open_slot<bray.runtime.bootstrap.execution.Reference>(
         trusted bray.runtime.bootstrap.execution.pin(execution)
     );
 
-    slot.control = internal std.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
+    slot.control = internal core.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
         std.sync.SpinLock<Control>(prepare())
     );
 
@@ -156,7 +155,7 @@ trusted internal func take_cell(
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot))
+            pointer = core.memory.counted_pointer<Slot>(core.memory.address_of<Slot>(slot))
         };
     };
 

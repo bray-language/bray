@@ -1,7 +1,7 @@
 trusted module std.fs;
 
 using std.io;
-using std.memory;
+using core.memory;
 using std.path;
 using core.run;
 using internal std.platform;
@@ -173,7 +173,7 @@ trusted internal func acquire(pos path: &std.path.Path, options: OpenOptions) ->
     let status: std.platform.PlatformStatus = trusted platform_file_open(
         platform_path_value,
         platform_options,
-        opened = std.memory.address_of_mut<u64>(&mut handle),
+        opened = core.memory.address_of_mut<u64>(&mut handle),
     );
 
     try checked_platform_status(status);
@@ -235,7 +235,7 @@ trusted internal func file_metadata(pos file: &File) -> Result<FileMetadata, std
 
     let status: std.platform.PlatformStatus = trusted platform_file_metadata(
         handle,
-        metadata = std.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata)
+        metadata = core.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata)
     );
 
     try checked_platform_status(status);
@@ -301,9 +301,9 @@ trusted internal func read_file(pos file: &mut File, pos destination: &mut [u8])
 {
     let handle: u64 = try open_handle(&file.*);
     let maximum: usize = destination.length();
-    let destination_pointer: DataPointer<u8> = internal std.memory.slice_pointer_mut(destination, count = maximum);
+    let destination_pointer: DataPointer<u8> = internal core.memory.slice_pointer_mut(destination, count = maximum);
     let mut transferred: u64 = 0;
-    let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut transferred);
+    let transferred_pointer: DataPointer<u64> = core.memory.address_of_mut(&mut transferred);
 
     let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
@@ -335,9 +335,9 @@ trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> R
     ensures(trusted file_handle_live(handle = handle))
 {
     let maximum: usize = source.length();
-    let source_pointer: DataPointer<u8> = internal std.memory.slice_pointer(source, count = maximum);
+    let source_pointer: DataPointer<u8> = internal core.memory.slice_pointer(source, count = maximum);
     let mut transferred: u64 = 0;
-    let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut transferred);
+    let transferred_pointer: DataPointer<u64> = core.memory.address_of_mut(&mut transferred);
 
     let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
@@ -398,7 +398,7 @@ trusted internal func seek_file(
 {
     let handle: u64 = try open_handle(&file.*);
     let mut position: u64 = 0;
-    let position_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut position);
+    let position_pointer: DataPointer<u64> = core.memory.address_of_mut(&mut position);
 
     let status: std.platform.PlatformStatus = trusted platform_file_seek(
         handle = handle,

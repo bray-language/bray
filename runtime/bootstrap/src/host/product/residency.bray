@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host;
@@ -274,19 +273,19 @@ trusted internal func root_references(pos context: usize) -> usize
 // Form the native table explicitly before publishing the resident domain. A
 // static initializer cannot form runtime callable addresses. The host lock
 // serializes publication. the stable table is immutable for the domain lifetime.
-internal static ROOT_CALLBACKS: Uninit<bray.runtime.bootstrap.provider.Callbacks> = std.memory.uninit<
+internal static ROOT_CALLBACKS: Uninit<bray.runtime.bootstrap.provider.Callbacks> = core.memory.uninit<
     bray.runtime.bootstrap.provider.Callbacks
 >();
 
 trusted internal func prepare_root_callbacks() -> DataPointer<bray.runtime.bootstrap.provider.Callbacks>
     requires(trusted native_host())
 {
-    let pointer = std.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(&ROOT_CALLBACKS);
+    let pointer = core.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(&ROOT_CALLBACKS);
     let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
-        return std.memory.null<bray.runtime.bootstrap.provider.Callbacks>();
+        return core.memory.null<bray.runtime.bootstrap.provider.Callbacks>();
     }
 
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
@@ -305,7 +304,7 @@ trusted internal func prepare_root_callbacks() -> DataPointer<bray.runtime.boots
             )
             executes(pure, total)
         {
-            return std.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(storage);
+            return core.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(storage);
         };
 
         // The write gets only the pointer, so it leaves the borrowed host storage alone.
@@ -323,7 +322,7 @@ trusted internal func prepare_root_callbacks() -> DataPointer<bray.runtime.boots
             executes(total)
             uses(raw_memory, unchecked_init)
         {
-            trusted std.memory.write<bray.runtime.bootstrap.provider.Callbacks>(destination, callbacks);
+            trusted core.memory.write<bray.runtime.bootstrap.provider.Callbacks>(destination, callbacks);
         };
 
         trusted store(

@@ -1,8 +1,8 @@
 trusted module raw_buffer_fixture;
 
 using core.atomic;
-using std.memory;
-using internal std.memory;
+using core.memory;
+using internal core.memory;
 
 internal static CLEANUP_ORDER: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -20,15 +20,15 @@ internal struct CleanupProbe
 
 trusted func main()
 {
-    let empty: std.memory.RawBuffer<CleanupProbe> = std.memory.RawBuffer<CleanupProbe>();
+    let empty: core.memory.RawBuffer<CleanupProbe> = core.memory.RawBuffer<CleanupProbe>();
 
-    assert(std.memory.initialized_count<CleanupProbe>(&empty) == 0);
-    assert(std.memory.capacity<CleanupProbe>(&empty) == 0);
+    assert(core.memory.initialized_count<CleanupProbe>(&empty) == 0);
+    assert(core.memory.capacity<CleanupProbe>(&empty) == 0);
 
-    let buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(5);
+    let buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(5);
 
-    assert(std.memory.initialized_count<u8>(&buffer) == 0);
-    assert(std.memory.capacity<u8>(&buffer) == 5);
+    assert(core.memory.initialized_count<u8>(&buffer) == 0);
+    assert(core.memory.capacity<u8>(&buffer) == 5);
 
     core.atomic.store<usize, 4>(&CLEANUP_ORDER, 0);
     destroy_probes();
@@ -39,7 +39,7 @@ trusted func main()
 
     let cleanup: Result<unit, PanicReport> = catch
     {
-        let buffer_owner: std.memory.RawBuffer<CleanupProbe> = probe_buffer();
+        let buffer_owner: core.memory.RawBuffer<CleanupProbe> = probe_buffer();
         let panic_after_initialize: bool = true;
 
         if panic_after_initialize
@@ -62,14 +62,14 @@ trusted func main()
 
 trusted internal func destroy_probes() -> unit
 {
-    let buffer_owner: std.memory.RawBuffer<CleanupProbe> = probe_buffer();
+    let buffer_owner: core.memory.RawBuffer<CleanupProbe> = probe_buffer();
 }
 
-trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
+trusted internal func probe_buffer() -> core.memory.RawBuffer<CleanupProbe>
 {
-    let mut buffer: std.memory.RawBuffer<CleanupProbe> = std.memory.RawBuffer<CleanupProbe>.with_capacity(3);
+    let mut buffer: core.memory.RawBuffer<CleanupProbe> = core.memory.RawBuffer<CleanupProbe>.with_capacity(3);
 
-    internal std.memory.initialize_spare<CleanupProbe>(
+    internal core.memory.initialize_spare<CleanupProbe>(
         &mut buffer,
         CleanupProbe
         {
@@ -77,7 +77,7 @@ trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
         },
     );
 
-    internal std.memory.initialize_spare<CleanupProbe>(
+    internal core.memory.initialize_spare<CleanupProbe>(
         &mut buffer,
         CleanupProbe
         {
@@ -85,7 +85,7 @@ trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
         },
     );
 
-    internal std.memory.initialize_spare<CleanupProbe>(
+    internal core.memory.initialize_spare<CleanupProbe>(
         &mut buffer,
         CleanupProbe
         {

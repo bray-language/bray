@@ -4,7 +4,7 @@ trusted module std.ffi.c;
 using std.character;
 using std.clone;
 using std.collection;
-using std.memory;
+using core.memory;
 
 /// A C string of wide characters that something else owns. It ends with a NUL and has none before.
 @parts(Copyable)
@@ -29,7 +29,7 @@ struct BorrowedWideString
     /// Returns the address to pass to C.
     func pointer() -> DataPointer<WideChar>
     {
-        return std.memory.address_of<WideChar>(&self.units_value[0]);
+        return core.memory.address_of<WideChar>(&self.units_value[0]);
     }
 
     /// Interprets the target-width wide units and copies them into owned Bray text.

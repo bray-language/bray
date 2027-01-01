@@ -2,8 +2,6 @@
 trusted internal module bray.runtime.bootstrap.entry;
 
 using core.memory;
-using std.memory;
-using std.memory.function;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.attachment;
@@ -66,10 +64,10 @@ trusted func entry_callback(pos callback: DataPointer<u8>) -> Callback
         executes(pure, total)
         uses(layout_reinterpret)
     {
-        return trusted std.memory.function.from_data<Callback>(callback);
+        return trusted core.memory.function.from_data<Callback>(callback);
     };
 
-    return trusted std.memory.callable_from_pointer<Callback>(trusted address(callback));
+    return trusted core.memory.callable_from_pointer<Callback>(trusted address(callback));
 }
 
 // Without admitted records, the entry reports the failed allocation instead of running its callback.
@@ -79,7 +77,7 @@ trusted func reject_admission(pos outcome: DataPointer<bray.runtime.bootstrap.Re
 {
     let destination = trusted bray.runtime.bootstrap.entry.output(outcome);
 
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(
         destination,
         bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );

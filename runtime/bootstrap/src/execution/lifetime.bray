@@ -4,8 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using std.memory.function;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal std.sync.once;
@@ -36,8 +34,8 @@ trusted internal func own_binding(pos selected: &Current, pos owner: Owner) -> B
 {
     let root: CloseRoot = close_owner_binding;
 
-    let address = trusted std.memory.function.reinterpret<BindingClose, CloseRoot>(
-        trusted std.memory.function_address<CloseRoot>(root)
+    let address = trusted core.memory.function.reinterpret<BindingClose, CloseRoot>(
+        trusted core.memory.function_address<CloseRoot>(root)
     );
 
     // The C entry belongs to this actual retained native driver. Its cleanup
@@ -49,7 +47,7 @@ trusted internal func own_binding(pos selected: &Current, pos owner: Owner) -> B
 
     trusted adapt(selected, address);
 
-    let close = trusted std.memory.callable_from_pointer<BindingClose>(address);
+    let close = trusted core.memory.callable_from_pointer<BindingClose>(address);
 
     return
     {
@@ -127,7 +125,7 @@ trusted internal func close_owner(pos owner: Owner) -> Reference
 
     // Consuming admission leaves only the independent physical pin. No value
     // of Owner represents a closed service acquisition.
-    return trusted std.memory.read<Reference>(std.memory.address_of<Reference>(&owner.execution));
+    return trusted core.memory.read<Reference>(core.memory.address_of<Reference>(&owner.execution));
 }
 
 // The resident host owns product eligibility. This operation only closes the
@@ -273,26 +271,26 @@ trusted internal func destroy_domain(pos owner: &Reference)
 
             trusted permit(owner);
 
-            return trusted std.memory.read<Domain>(owner.pointer.address);
+            return trusted core.memory.read<Domain>(owner.pointer.address);
         };
 
         let value = trusted take_storage(owner);
 
         return (
-            trusted std.memory.read<bray.runtime.bootstrap.scheduler.Reference>(
-                std.memory.address_of<bray.runtime.bootstrap.scheduler.Reference>(&value.scheduler)
+            trusted core.memory.read<bray.runtime.bootstrap.scheduler.Reference>(
+                core.memory.address_of<bray.runtime.bootstrap.scheduler.Reference>(&value.scheduler)
             ),
-            trusted std.memory.read<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(
-                std.memory.address_of<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(&value.workers)
+            trusted core.memory.read<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(
+                core.memory.address_of<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(&value.workers)
             ),
-            trusted std.memory.read<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(
-                std.memory.address_of<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(&value.deadlines)
+            trusted core.memory.read<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(
+                core.memory.address_of<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(&value.deadlines)
             ),
-            trusted std.memory.read<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(
-                std.memory.address_of<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(&value.failure)
+            trusted core.memory.read<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(
+                core.memory.address_of<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(&value.failure)
             ),
-            trusted std.memory.read<bray.runtime.bootstrap.task.ArenaReference>(
-                std.memory.address_of<bray.runtime.bootstrap.task.ArenaReference>(&value.arena)
+            trusted core.memory.read<bray.runtime.bootstrap.task.ArenaReference>(
+                core.memory.address_of<bray.runtime.bootstrap.task.ArenaReference>(&value.arena)
             )
         );
     };

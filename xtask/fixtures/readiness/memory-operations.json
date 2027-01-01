@@ -205,18 +205,6 @@
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/dispatch.rs", "item": "UnitTranslator::translate_non_uninit_memory", "handles": "CheckedMemoryOperationKind::RawDeallocate" }
     },
     {
-      "name": "Allocate",
-      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_allocation_and_buffer_operation", "handles": "ImplementationHook::Allocate" },
-      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
-      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/dispatch.rs", "item": "UnitTranslator::translate_non_uninit_memory", "handles": "CheckedMemoryOperationKind::Allocate" }
-    },
-    {
-      "name": "Deallocate",
-      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_allocation_and_buffer_operation", "handles": "ImplementationHook::Deallocate" },
-      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
-      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/dispatch.rs", "item": "UnitTranslator::translate_non_uninit_memory", "handles": "CheckedMemoryOperationKind::Deallocate" }
-    },
-    {
       "name": "RawBufferCapacity",
       "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_allocation_and_buffer_operation", "handles": "ImplementationHook::RawBufferCapacity" },
       "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },

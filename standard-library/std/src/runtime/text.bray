@@ -3,7 +3,6 @@ trusted internal module std.runtime.text;
 using core.memory;
 using std.bytes;
 using internal std.bytes;
-using std.memory;
 using std.simd;
 using std.string;
 using internal std.string;
@@ -412,7 +411,7 @@ trusted internal func copy_text(pos bytes: &[u8]) -> OwnedText
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let length: usize = bytes.length();
-    let header_bytes: usize = std.memory.size_of<usize>();
+    let header_bytes: usize = core.memory.size_of<usize>();
     let maximum_bytes: usize = ~0;
 
     assert(header_bytes <= maximum_bytes - length, "string allocation exceeds the target address range");
@@ -421,12 +420,12 @@ trusted internal func copy_text(pos bytes: &[u8]) -> OwnedText
 
     let owner: DataPointer<u8> = trusted core.memory.allocate(
         bytes = allocation_bytes,
-        align = std.memory.align_of<usize>(),
+        align = core.memory.align_of<usize>(),
     );
 
     let text: OwnedText =
     {
-        data = std.memory.offset<u8>(owner, elements = header_bytes.truncate_to<isize>()),
+        data = core.memory.offset<u8>(owner, elements = header_bytes.truncate_to<isize>()),
         length = length,
         owner = owner,
     };
@@ -437,14 +436,14 @@ trusted internal func copy_text(pos bytes: &[u8]) -> OwnedText
     {
         let destination: DataPointer<u8> = text_destination(&text);
 
-        trusted std.memory.copy_overlapping<u8>(
-            source = internal std.memory.slice_pointer(bytes, count = length),
+        trusted core.memory.copy_overlapping<u8>(
+            source = internal core.memory.slice_pointer(bytes, count = length),
             destination = destination,
             count = length,
         );
     }
 
-    trusted std.memory.write<usize>(reference_count, value = 1);
+    trusted core.memory.write<usize>(reference_count, value = 1);
 
     return text;
 }
@@ -463,14 +462,14 @@ trusted internal func text_reference_count(pos text: &OwnedText) -> DataPointer<
     )
     uses(layout_reinterpret)
 {
-    assert(!std.memory.is_null<u8>(text.owner), "empty string storage has no reference count");
+    assert(!core.memory.is_null<u8>(text.owner), "empty string storage has no reference count");
 
-    return trusted std.memory.reinterpret<usize, u8>(text.owner);
+    return trusted core.memory.reinterpret<usize, u8>(text.owner);
 }
 
 trusted internal func empty_text() -> OwnedText
 {
-    let empty: DataPointer<u8> = std.memory.null<u8>();
+    let empty: DataPointer<u8> = core.memory.null<u8>();
 
     return
     {

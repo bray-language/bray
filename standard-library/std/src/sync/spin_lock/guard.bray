@@ -2,7 +2,6 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.sync.spin_lock;
 
 /// Access to the value of a `SpinLock`. The end of the guard lets the next thread in.

@@ -310,10 +310,6 @@ pub enum CheckedMemoryOperationKind {
     RawAllocate,
     /// Release raw storage described by separate pointer and layout values.
     RawDeallocate,
-    /// Create a distinct owned writable allocation from a layout value.
-    Allocate,
-    /// Release an owned allocation and invalidate its dependent state.
-    Deallocate,
     /// Create an empty raw-buffer owner from its validated element layout.
     RawBufferAllocate,
     /// Transfers a value into the spare prefix slot and commits its ownership.
@@ -569,8 +565,6 @@ impl CheckedMemoryOperationKind {
             | Self::CallableFromPointer { .. }
             | Self::PointerFromCallable { .. }
             | Self::Read { .. }
-            | Self::Allocate
-            | Self::Deallocate
             | Self::RawBufferPop { .. }
             | Self::RawBufferCapacity
             | Self::RawBufferInitializedCount
@@ -639,8 +633,6 @@ impl CheckedMemoryOperationKind {
             | Self::CallableFromPointer { .. }
             | Self::PointerFromCallable { .. }
             | Self::Read { .. }
-            | Self::Allocate
-            | Self::Deallocate
             | Self::RawBufferPop { .. }
             | Self::RawBufferCapacity
             | Self::RawBufferInitializedCount
@@ -766,7 +758,6 @@ impl CheckedMemoryOperationKind {
             Self::Write { .. }
                 | Self::Copy { .. }
                 | Self::RawDeallocate
-                | Self::Deallocate
                 | Self::RawBufferSetInitializedCount
                 | Self::RawBufferRelease { .. }
                 | Self::RawBufferPush { .. }
@@ -788,7 +779,7 @@ impl CheckedMemoryOperationKind {
 
     /// Returns whether this operation can propagate a helper's panic outcome. Releasing memory never fails.
     pub const fn requires_checked_outcome(&self) -> bool {
-        matches!(self, Self::RawAllocate | Self::RawBufferAllocate | Self::Allocate)
+        matches!(self, Self::RawAllocate | Self::RawBufferAllocate)
     }
 
     /// Returns whether this operation releases the memory of a buffer, which first ends the values in it.

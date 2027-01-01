@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 
 /// Returns the position of the first item in a node whose key isn't less than `key`, and whether its key is equal.
 trusted internal func ordered_tree_search_node<Item, Key>(
@@ -11,7 +11,7 @@ trusted internal func ordered_tree_search_node<Item, Key>(
 ) -> (usize, bool)
     with(Item: OrderedTreeItem<Key>)
 {
-    let items: &[Item] = internal std.memory.borrow_slots<Item>(
+    let items: &[Item] = internal core.memory.borrow_slots<Item>(
         &tree.storage.slots,
         from = ordered_tree_slot(node, position = 0),
         count = length,
@@ -52,7 +52,7 @@ trusted internal func ordered_tree_search<Item, Key>(pos tree: &OrderedTree<Item
         }
     };
 
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(
+    let nodes: &[OrderedTreeNode] = trusted core.memory.initialized_slice<OrderedTreeNode>(
         &tree.storage.occupancy.nodes
     );
 
@@ -107,7 +107,7 @@ trusted internal func ordered_tree_bound<Item, Key>(
     let mut node: usize = tree.root?;
     let mut candidate: OrderedTreePlace? = none;
 
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(
+    let nodes: &[OrderedTreeNode] = trusted core.memory.initialized_slice<OrderedTreeNode>(
         &tree.storage.occupancy.nodes
     );
 
@@ -183,7 +183,7 @@ trusted internal func ordered_tree_minimum<Item>(pos tree: &OrderedTree<Item>) -
     let root: usize = tree.root?;
 
     return ordered_tree_first_below(
-        trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes),
+        trusted core.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes),
         start = root
     );
 }
@@ -194,7 +194,7 @@ trusted internal func ordered_tree_maximum<Item>(pos tree: &OrderedTree<Item>) -
     let root: usize = tree.root?;
 
     return ordered_tree_last_below(
-        trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes),
+        trusted core.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes),
         start = root
     );
 }
@@ -206,7 +206,7 @@ trusted internal func ordered_tree_successor<Item>(
 ) -> OrderedTreePlace?
     uses(raw_memory)
 {
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(
+    let nodes: &[OrderedTreeNode] = trusted core.memory.initialized_slice<OrderedTreeNode>(
         &tree.storage.occupancy.nodes
     );
 

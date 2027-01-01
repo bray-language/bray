@@ -2,8 +2,8 @@ use hashbrown::HashSet;
 use std::collections::{BTreeSet, BinaryHeap};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit};
-use bray_symbols::{PredicateDefinitionSymbolId, TypeId};
+use bray_ir::{MirCall, MirCallTarget, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit, MirValueId};
+use bray_symbols::{AnySymbolId, PredicateDefinitionSymbolId, TypeId};
 
 use super::derived::derived_values;
 
@@ -87,6 +87,22 @@ pub(super) fn is_destructor_receiver(unit: &MirUnit, place: &MirPlace) -> bool {
         && unit
             .cleanup_continuation()
             .is_some_and(|continuation| continuation.receiver() == place.storage())
+}
+
+/// Returns the call of a destructor, with the borrow of the value that it ends.
+pub(super) fn destructor_call(operation: &MirOperationKind) -> Option<(&MirCall, MirValueId)> {
+    let MirOperationKind::Call(call) = operation else {
+        return None;
+    };
+
+    let (MirCallTarget::Direct(callee), [receiver]) = (call.target(), call.arguments()) else {
+        return None;
+    };
+
+    match (callee.instance().definition().symbol(), receiver.value()) {
+        (AnySymbolId::Destructor(_), MirOperand::Value(borrow)) => Some((call, *borrow)),
+        _ => None,
+    }
 }
 
 /// Whether a value ends when its owner's scope ends.

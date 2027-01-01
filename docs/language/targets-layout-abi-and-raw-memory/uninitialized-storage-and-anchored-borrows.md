@@ -6,7 +6,7 @@ value or another placeholder value of `T`.
 
 ## Initialization state
 
-`std.memory.uninit<T>()` creates uninitialized storage. `uninit_pointer` and `uninit_pointer_mut` expose its address
+`core.memory.uninit<T>()` creates uninitialized storage. `uninit_pointer` and `uninit_pointer_mut` expose its address
 without changing its initialization state. `uninit_write` consumes an owned `T`, writes it into the storage, records the
 storage as initialized, and returns a mutable borrow of the committed value.
 
@@ -74,9 +74,9 @@ Library type names have no special meaning. A synchronization guard, mapped regi
 allocation wrapper supplies authority by storing the owner or scoped capability and returning borrows of raw places
 from trusted declarations. This lets safe accessors return ordinary borrows whose dependency is rooted in the wrapper.
 
-`std.memory.Output<T>` owns protected storage for one direct output. `InPlace<T>` borrows an existing protected slot for
-scoped construction. Their safe `write` paths commit a language value. Trusted native boundaries use `pointer` followed
-by `into_value` after establishing the initialization predicate. `AnchoredView<T, Owner>` and
+`core.memory.Output<T>` owns protected storage for one direct output. `InPlace<T>` borrows an existing protected slot
+for scoped construction. Their safe `write` paths commit a language value. Trusted native boundaries use `pointer`
+followed by `into_value` after establishing the initialization predicate. `AnchoredView<T, Owner>` and
 `AnchoredViewMut<T, Capability>` retain a dependency-bearing borrow. That borrow keeps the exact owner or capability
 unavailable for conflicting access. Their safe accessors reborrow the checked field and never reconstruct a borrow from
 a raw pointer.
@@ -104,4 +104,4 @@ value, perform an access outside its guard or mapping, or detach a borrow from i
 
 - [Targets, layout, ABI, and raw memory index](../targets-layout-abi-and-raw-memory.md)
 - Previous: [Memory field types](memory-field-types.md)
-- Next: [Standard-library memory surface](standard-library-memory-surface.md)
+- Next: [Memory helpers](memory-helpers.md)

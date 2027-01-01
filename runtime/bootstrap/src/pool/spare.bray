@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.pool.spare;
 
 using core.atomic;
 using core.target;
-using std.memory;
+using core.memory;
 
 // How many records the owners can still secure. Threads secure and return records all the time, so each one mostly
 // uses a share of its own. A record belongs to no particular share, and an owner can return one to another share than
@@ -160,7 +160,7 @@ trusted func own_share() -> usize
     uses(intrinsic)
 {
     let local: u8 = 0;
-    let address = trusted core.target.expose_address<u8>(std.memory.address_of<u8>(&local));
+    let address = trusted core.target.expose_address<u8>(core.memory.address_of<u8>(&local));
 
     return ((address >> 16).wrapping_multiply(0x9e3779b97f4a7c15) >> 59) % SHARES;
 }

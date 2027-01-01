@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.pool;

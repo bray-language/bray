@@ -1,7 +1,7 @@
 @target(target.identity.SYSTEM == "windows")
 trusted module std.process;
 
-using std.memory;
+using core.memory;
 using std.os.windows;
 using internal std.platform;
 
@@ -25,13 +25,13 @@ trusted internal func windows_child_handles(
             }
 
             let process: DataPointer<u8> = trusted std.os.windows.get_current_process();
-            let mut child: DataPointer<u8> = std.memory.null<u8>();
+            let mut child: DataPointer<u8> = core.memory.null<u8>();
 
             if trusted std.os.windows.duplicate_handle(
                 process,
                 source = handle,
                 target_process = process,
-                target = std.memory.address_of_mut<DataPointer<u8>>(&mut child),
+                target = core.memory.address_of_mut<DataPointer<u8>>(&mut child),
                 access = 0,
                 inherit = 1,
                 options = std.os.windows.DUPLICATE_SAME_ACCESS,
@@ -42,7 +42,7 @@ trusted internal func windows_child_handles(
 
             return Ok(
                 {
-                    parent = std.memory.null<u8>(),
+                    parent = core.memory.null<u8>(),
                     child = child,
                     parent_owned = false,
                     child_owned = true,
@@ -63,14 +63,14 @@ trusted internal func windows_child_handles(
             };
 
             let handle: DataPointer<u8> = trusted std.os.windows.create_file_w(
-                std.memory.address_of<u16>(&null_name[0]),
+                core.memory.address_of<u16>(&null_name[0]),
                 access = access,
                 share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE |
                     std.os.windows.FILE_SHARE_DELETE,
                 security = security,
                 creation = std.os.windows.OPEN_EXISTING,
                 attributes = std.os.windows.FILE_ATTRIBUTE_NORMAL,
-                template_file = std.memory.null<u8>(),
+                template_file = core.memory.null<u8>(),
             );
 
             if !internal valid_windows_handle(handle)
@@ -80,7 +80,7 @@ trusted internal func windows_child_handles(
 
             return Ok(
                 {
-                    parent = std.memory.null<u8>(),
+                    parent = core.memory.null<u8>(),
                     child = handle,
                     parent_owned = false,
                     child_owned = true,
@@ -89,12 +89,12 @@ trusted internal func windows_child_handles(
         }
         case 2
         {
-            let mut read_pipe: DataPointer<u8> = std.memory.null<u8>();
-            let mut write_pipe: DataPointer<u8> = std.memory.null<u8>();
+            let mut read_pipe: DataPointer<u8> = core.memory.null<u8>();
+            let mut write_pipe: DataPointer<u8> = core.memory.null<u8>();
 
             if trusted std.os.windows.create_pipe(
-                std.memory.address_of_mut<DataPointer<u8>>(&mut read_pipe),
-                write_pipe = std.memory.address_of_mut<DataPointer<u8>>(&mut write_pipe),
+                core.memory.address_of_mut<DataPointer<u8>>(&mut read_pipe),
+                write_pipe = core.memory.address_of_mut<DataPointer<u8>>(&mut write_pipe),
                 security = security,
                 size = 0,
             ) == 0
@@ -206,7 +206,7 @@ trusted internal func valid_windows_handle(pos handle: DataPointer<u8>) -> bool
 
 trusted internal func windows_handle(pos handle: DataPointer<u8>) -> u64
 {
-    if std.memory.is_null<u8>(handle)
+    if core.memory.is_null<u8>(handle)
     {
         return 0;
     }

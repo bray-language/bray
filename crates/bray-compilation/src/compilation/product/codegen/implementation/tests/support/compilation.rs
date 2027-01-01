@@ -48,26 +48,9 @@ pub(in super::super) fn source_request_with_runtime(
     .with_dependency_interfaces([runtime_dependency])
 }
 
-/// Compiles `source` as a part of the standard library, together with the sources of its raw buffers.
+/// Compiles `source` as a part of the standard library, with the package `core`.
 pub(in super::super) fn memory_library_request(source: &str) -> CompilationRequest {
-    macro_rules! standard_library_source {
-        ($path:literal) => {
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/", $path))
-        };
-    }
-
-    let sources = [
-        standard_library_source!("memory/pointer.bray"),
-        standard_library_source!("memory/storage.bray"),
-        standard_library_source!("memory/allocation.bray"),
-        standard_library_source!("numeric/policy.bray"),
-        standard_library_source!("numeric/limits.bray"),
-        standard_library_source!("memory/buffer.bray"),
-        standard_library_source!("memory/function.bray"),
-        crate::test_support::RUNTIME_MEMORY_SOURCE,
-        crate::test_support::RUNTIME_TEXT_SOURCE,
-        source,
-    ];
+    let sources = [crate::test_support::RUNTIME_TEXT_SOURCE, source];
 
     CompilationRequest::with_options(
         memory_library_identity().package().clone(),
@@ -78,6 +61,9 @@ pub(in super::super) fn memory_library_request(source: &str) -> CompilationReque
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::test_support::core_library_dependency(
+        &SelectedTarget::baseline(),
+    )])
 }
 
 pub(in super::super) fn memory_library_identity() -> ProductIdentity {

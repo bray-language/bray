@@ -133,7 +133,6 @@ using core.target;
 using core.memory;
 using std.collection;
 using std.io;
-using std.memory;
 
 struct CapturedOutput
 {
@@ -182,8 +181,8 @@ trusted func retain_bytes(pos bytes: &[u8]) -> usize
     requires(bytes.length() == 4096)
     uses(device_memory, intrinsic, layout_reinterpret, raw_memory, unchecked_alias, unchecked_init)
 {
-    let pointer: DataPointer<u8> = internal std.memory.slice_pointer<u8>(bytes, count = 4096);
-    let region: DataPointer<[u8; 4096]> = trusted std.memory.reinterpret<[u8; 4096], u8>(pointer);
+    let pointer: DataPointer<u8> = internal core.memory.slice_pointer<u8>(bytes, count = 4096);
+    let region: DataPointer<[u8; 4096]> = trusted core.memory.reinterpret<[u8; 4096], u8>(pointer);
 
     let observed: (usize,) = trusted core.target.assembly<(usize, DataPointer<[u8; 4096]>), (usize,)>(
         template = "",
@@ -200,7 +199,7 @@ trusted func retain_bytes(pos bytes: &[u8]) -> usize
 trusted func opaque_array(pos bytes: &[u8; 4096]) -> &[u8; 4096]
     uses(raw_memory, unchecked_alias)
 {
-    let pointer: DataPointer<[u8; 4096]> = std.memory.address_of<[u8; 4096]>(bytes);
+    let pointer: DataPointer<[u8; 4096]> = core.memory.address_of<[u8; 4096]>(bytes);
     let observed: DataPointer<[u8; 4096]> = trusted opaque_array_pointer(pointer);
 
     return trusted &observed.*;

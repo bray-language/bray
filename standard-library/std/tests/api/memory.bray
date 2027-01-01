@@ -2,8 +2,7 @@ trusted module bray.standard_library_tests.memory;
 
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using std.testing;
 
 struct BorrowOutput
@@ -15,13 +14,13 @@ struct BorrowOutput
 func exact_growth_reaches_the_size_limit()
 {
     let extra: usize = 3;
-    let maximum: usize = internal std.memory.SIZE_LIMIT;
+    let maximum: usize = internal core.memory.SIZE_LIMIT;
 
-    let capacity: usize = internal std.memory.growth_capacity(
+    let capacity: usize = internal core.memory.growth_capacity(
         maximum - extra,
         current_capacity = maximum - extra,
         additional = extra,
-        growth = internal std.memory.CapacityGrowth.Exact,
+        growth = internal core.memory.CapacityGrowth.Exact,
     );
 
     std.testing.assert_equal(&capacity, &maximum);
@@ -30,13 +29,13 @@ func exact_growth_reaches_the_size_limit()
 @test
 func amortized_growth_stops_doubling_at_the_size_limit()
 {
-    let half: usize = internal std.memory.SIZE_LIMIT / 2 + 1;
+    let half: usize = internal core.memory.SIZE_LIMIT / 2 + 1;
 
-    let capacity: usize = internal std.memory.growth_capacity(
+    let capacity: usize = internal core.memory.growth_capacity(
         half,
         current_capacity = half,
         additional = 1,
-        growth = internal std.memory.CapacityGrowth.Amortized,
+        growth = internal core.memory.CapacityGrowth.Amortized,
     );
 
     std.testing.assert_equal(&capacity, &(half + 1));
@@ -46,38 +45,39 @@ func amortized_growth_stops_doubling_at_the_size_limit()
 trusted func layouts_and_raw_buffers()
     uses(raw_memory)
 {
-    let layout: std.memory.MemoryLayout = std.testing.assert_ok<std.memory.MemoryLayout, std.memory.MemoryLayoutError>(
-        std.memory.layout_of<u32>(count = 3)
-    );
+    let layout: core.memory.MemoryLayout = std.testing.assert_ok<
+        core.memory.MemoryLayout,
+        core.memory.MemoryLayoutError
+    >(core.memory.layout_of<u32>(count = 3));
 
-    std.testing.assert_equal(&std.memory.size_of<u32>(), &4);
-    assert(std.memory.align_of<u32>() > 0);
-    assert(std.memory.stride_of<u32>() >= std.memory.size_of<u32>());
+    std.testing.assert_equal(&core.memory.size_of<u32>(), &4);
+    assert(core.memory.align_of<u32>() > 0);
+    assert(core.memory.stride_of<u32>() >= core.memory.size_of<u32>());
 
-    std.testing.assert_equal(&layout.bytes, &(std.memory.stride_of<u32>() * 3));
-    std.testing.assert_equal(&layout.align, &std.memory.align_of<u32>());
+    std.testing.assert_equal(&layout.bytes, &(core.memory.stride_of<u32>() * 3));
+    std.testing.assert_equal(&layout.align, &core.memory.align_of<u32>());
 
-    let null_pointer: DataPointer<u32> = std.memory.null<u32>();
+    let null_pointer: DataPointer<u32> = core.memory.null<u32>();
 
-    assert(std.memory.is_null<u32>(null_pointer));
+    assert(core.memory.is_null<u32>(null_pointer));
 
-    let mut buffer: std.memory.RawBuffer<u32> = std.memory.RawBuffer<u32>.with_capacity(2);
+    let mut buffer: core.memory.RawBuffer<u32> = core.memory.RawBuffer<u32>.with_capacity(2);
 
-    internal std.memory.initialize_spare<u32>(&mut buffer, 10);
-    internal std.memory.initialize_spare<u32>(&mut buffer, 20);
+    internal core.memory.initialize_spare<u32>(&mut buffer, 10);
+    internal core.memory.initialize_spare<u32>(&mut buffer, 20);
 
-    let values: &[u32] = trusted std.memory.initialized_slice<u32>(&buffer);
+    let values: &[u32] = trusted core.memory.initialized_slice<u32>(&buffer);
 
-    std.testing.assert_equal(&std.memory.capacity<u32>(&buffer), &2);
-    std.testing.assert_equal(&std.memory.initialized_count<u32>(&buffer), &2);
+    std.testing.assert_equal(&core.memory.capacity<u32>(&buffer), &2);
+    std.testing.assert_equal(&core.memory.initialized_count<u32>(&buffer), &2);
     std.testing.assert_equal(&values[0], &10);
     std.testing.assert_equal(&values[1], &20);
 
-    let mutable: &mut [u32] = trusted std.memory.initialized_slice_mut<u32>(&mut buffer);
+    let mutable: &mut [u32] = trusted core.memory.initialized_slice_mut<u32>(&mut buffer);
 
     mutable[1] = 30;
 
-    std.testing.assert_equal(&trusted std.memory.read<u32>(std.memory.address_of<u32>(&mutable[1])), &30);
+    std.testing.assert_equal(&trusted core.memory.read<u32>(core.memory.address_of<u32>(&mutable[1])), &30);
 }
 
 /// A value that needs more alignment than a C library gives every allocation.
@@ -87,20 +87,20 @@ struct WideValue
     number: usize;
 }
 
-trusted func append_wide_value(pos buffer: &mut std.memory.RawBuffer<WideValue>, pos number: usize)
+trusted func append_wide_value(pos buffer: &mut core.memory.RawBuffer<WideValue>, pos number: usize)
     uses(intrinsic)
 {
-    internal std.memory.reserve_raw_buffer<WideValue>(
+    internal core.memory.reserve_raw_buffer<WideValue>(
         &mut buffer.*,
         additional = 1,
-        growth = internal std.memory.CapacityGrowth.Exact,
+        growth = internal core.memory.CapacityGrowth.Exact,
     );
 
-    let address: DataPointer<u8> = std.memory.byte_address<WideValue>(std.memory.pointer<WideValue>(&buffer.*));
+    let address: DataPointer<u8> = core.memory.byte_address<WideValue>(core.memory.pointer<WideValue>(&buffer.*));
 
     std.testing.assert_equal(&(trusted core.target.expose_address<u8>(address) % 256), &0);
 
-    internal std.memory.initialize_spare<WideValue>(
+    internal core.memory.initialize_spare<WideValue>(
         &mut buffer.*,
         WideValue
         {
@@ -113,8 +113,8 @@ trusted func append_wide_value(pos buffer: &mut std.memory.RawBuffer<WideValue>,
 trusted func growth_keeps_a_large_alignment_and_the_values()
     uses(raw_memory)
 {
-    let mut left: std.memory.RawBuffer<WideValue> = std.memory.RawBuffer<WideValue>();
-    let mut right: std.memory.RawBuffer<WideValue> = std.memory.RawBuffer<WideValue>();
+    let mut left: core.memory.RawBuffer<WideValue> = core.memory.RawBuffer<WideValue>();
+    let mut right: core.memory.RawBuffer<WideValue> = core.memory.RawBuffer<WideValue>();
     let count: usize = 64;
 
     // Each buffer is in the way of the other, so they have to move.
@@ -124,8 +124,8 @@ trusted func growth_keeps_a_large_alignment_and_the_values()
         append_wide_value(&mut right, count + number);
     }
 
-    let left_values: &[WideValue] = trusted std.memory.initialized_slice<WideValue>(&left);
-    let right_values: &[WideValue] = trusted std.memory.initialized_slice<WideValue>(&right);
+    let left_values: &[WideValue] = trusted core.memory.initialized_slice<WideValue>(&left);
+    let right_values: &[WideValue] = trusted core.memory.initialized_slice<WideValue>(&right);
 
     for index in 0..count
     {
@@ -138,18 +138,18 @@ trusted func growth_keeps_a_large_alignment_and_the_values()
 trusted func refused_growth_keeps_the_buffer()
     uses(raw_memory)
 {
-    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(2);
+    let mut buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(2);
 
-    internal std.memory.initialize_spare<u8>(&mut buffer, 10);
-    internal std.memory.initialize_spare<u8>(&mut buffer, 20);
+    internal core.memory.initialize_spare<u8>(&mut buffer, 10);
+    internal core.memory.initialize_spare<u8>(&mut buffer, 20);
 
     // No supported system has this much memory.
-    let additional: usize = internal std.memory.SIZE_LIMIT / 2;
+    let additional: usize = internal core.memory.SIZE_LIMIT / 2;
 
-    assert(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional) matches none);
-    std.testing.assert_equal(&std.memory.capacity<u8>(&buffer), &2);
+    assert(internal core.memory.try_reserve_bytes(&mut buffer, additional = additional) matches none);
+    std.testing.assert_equal(&core.memory.capacity<u8>(&buffer), &2);
 
-    let values: &[u8] = trusted std.memory.initialized_slice<u8>(&buffer);
+    let values: &[u8] = trusted core.memory.initialized_slice<u8>(&buffer);
 
     std.testing.assert_equal(&values.length(), &2);
     std.testing.assert_equal(&values[0], &10);
@@ -159,11 +159,11 @@ trusted func refused_growth_keeps_the_buffer()
 @test
 trusted func protected_output_and_in_place_construction()
 {
-    std.testing.assert_equal(&std.memory.size_of<Uninit<BorrowOutput>>(), &std.memory.size_of<BorrowOutput>());
-    std.testing.assert_equal(&std.memory.align_of<Uninit<BorrowOutput>>(), &std.memory.align_of<BorrowOutput>());
+    std.testing.assert_equal(&core.memory.size_of<Uninit<BorrowOutput>>(), &core.memory.size_of<BorrowOutput>());
+    std.testing.assert_equal(&core.memory.align_of<Uninit<BorrowOutput>>(), &core.memory.align_of<BorrowOutput>());
 
     let source: u32 = 41;
-    let mut output: std.memory.Output<BorrowOutput> = std.memory.Output<BorrowOutput>();
+    let mut output: core.memory.Output<BorrowOutput> = core.memory.Output<BorrowOutput>();
 
     let borrowed: BorrowOutput =
     {
@@ -177,10 +177,10 @@ trusted func protected_output_and_in_place_construction()
 
     std.testing.assert_equal(output_value.value, &41);
 
-    let mut storage: Uninit<u32> = std.memory.uninit<u32>();
+    let mut storage: Uninit<u32> = core.memory.uninit<u32>();
 
     {
-        let mut placement: std.memory.InPlace<u32> = std.memory.InPlace<u32>(&mut storage);
+        let mut placement: core.memory.InPlace<u32> = core.memory.InPlace<u32>(&mut storage);
         let value: u32 = 42;
 
         let take_over = trusted lambda(pos value: &u32)
@@ -209,7 +209,7 @@ impl InlineStorage<T>(Storage<T>)
 {
     trusted static func create(pos value: T) -> Self
     {
-        let mut storage: Uninit<T> = std.memory.uninit<T>();
+        let mut storage: Uninit<T> = core.memory.uninit<T>();
 
         let take_over = trusted lambda(pos value: &T)
             ensures(trusted core.memory.cleanup_taken_over<T>(value = value))
@@ -217,7 +217,7 @@ impl InlineStorage<T>(Storage<T>)
 
         take_over(&value);
 
-        _ = trusted std.memory.uninit_write<T>(&mut storage, value);
+        _ = trusted core.memory.uninit_write<T>(&mut storage, value);
 
         return
         {
@@ -255,7 +255,7 @@ trusted func inline_pointer<T>(pos storage: &InlineStorage<T>) -> DataPointer<T>
         trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     )
 {
-    return std.memory.uninit_pointer<T>(&storage.value);
+    return core.memory.uninit_pointer<T>(&storage.value);
 }
 
 trusted func inline_pointer_mut<T>(pos storage: &mut InlineStorage<T>) -> DataPointer<T>
@@ -271,7 +271,7 @@ trusted func inline_pointer_mut<T>(pos storage: &mut InlineStorage<T>) -> DataPo
         trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     )
 {
-    return std.memory.uninit_pointer_mut<T>(&mut storage.value);
+    return core.memory.uninit_pointer_mut<T>(&mut storage.value);
 }
 
 trusted func borrow_inline<T>(pos storage: &InlineStorage<T>) -> &T

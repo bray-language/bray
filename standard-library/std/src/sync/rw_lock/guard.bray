@@ -2,7 +2,6 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.sync.rw_lock;
 
 /// Access for reading to the value of an `RwLock`.

@@ -4,7 +4,7 @@ using std.clone;
 using std.collection;
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 
 /// Why a text can't be a C string, or a C string can't be a text.
 @parts(Copyable, Equatable)
@@ -80,7 +80,7 @@ struct BorrowedNarrowString
     /// Returns the address to pass to C.
     func pointer() -> DataPointer<u8>
     {
-        return std.memory.address_of<u8>(&self.units[0]);
+        return core.memory.address_of<u8>(&self.units[0]);
     }
 
     /// Interprets the narrow units as UTF-8 and copies them into owned Bray text.

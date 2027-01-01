@@ -431,12 +431,12 @@ mod tests {
     #[test]
     fn borrowed_types_render_their_target_and_mutability() {
         for (kind, expected) in [
-            (DiagnosticBorrowKind::Shared, "&std.memory.Uninit<i32>"),
-            (DiagnosticBorrowKind::Mutable, "&mut std.memory.Uninit<i32>"),
+            (DiagnosticBorrowKind::Shared, "&core.memory.Uninit<i32>"),
+            (DiagnosticBorrowKind::Mutable, "&mut core.memory.Uninit<i32>"),
         ] {
             let target = DiagnosticType::Named(DiagnosticNamedType::new(
                 [
-                    crate::test_support::name("std"),
+                    crate::test_support::name("core"),
                     crate::test_support::name("memory"),
                     crate::test_support::name("Uninit"),
                 ],

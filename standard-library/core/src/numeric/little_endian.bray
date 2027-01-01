@@ -1,4 +1,4 @@
-module std.numeric;
+module core.numeric;
 
 impl u16
 {

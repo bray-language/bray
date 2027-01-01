@@ -169,10 +169,10 @@ fn only_a_box_with_another_storage_policy_lends_its_value_with_a_call() {
 fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
     let buffer = "
         trusted func append(
-            pos values: &mut std.memory.RawBuffer<u64>,
+            pos values: &mut core.memory.RawBuffer<u64>,
         )
         {
-            return internal std.memory.reserve_raw_buffer<u64>(
+            return internal core.memory.reserve_raw_buffer<u64>(
                 &mut values.*,
                 additional = 1,
                 growth = Amortized,
@@ -183,15 +183,15 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
     let collection = "
         struct Ring<T>
         {
-            mut slots: std.memory.RawBuffer<T>;
+            mut slots: core.memory.RawBuffer<T>;
             mut count: usize = 0;
 
             trusted mut func move_values()
                 uses(manual_alloc)
             {
-                let larger: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(self.count * 2 + 4);
+                let larger: core.memory.RawBuffer<T> = core.memory.RawBuffer<T>.with_capacity(self.count * 2 + 4);
 
-                trusted internal std.memory.raw_buffer_replace<T>(destination = &mut self.slots, source = larger);
+                trusted internal core.memory.raw_buffer_replace<T>(destination = &mut self.slots, source = larger);
             }
         }
 
@@ -207,7 +207,7 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
     ";
 
     for source in [buffer, collection] {
-        let source = format!("trusted module std.fixture;\n\nusing std.memory;\n{source}");
+        let source = format!("trusted module std.fixture;\n\nusing core.memory;\n{source}");
 
         let (backend, compilation) = codegen_compilation(memory_library_request(&source));
 

@@ -11,41 +11,17 @@ pub(super) struct BuiltFixture {
 }
 
 impl BuiltFixture {
-    pub(super) fn build_command_line(
+    pub(super) fn build(
         prefix: &str,
         target: NativeTarget,
         build: impl FnOnce(&Path) -> Result<(), String>,
-    ) -> Result<Self, String> {
-        Self::build(prefix, target, "command.line", build, |output| {
-            Ok(bray_emitter::ManagedFilesystemDestination::at_root(output))
-        })
-    }
-
-    pub(super) fn build_standard_library(
-        prefix: &str,
-        target: NativeTarget,
-        build: impl FnOnce(&Path) -> Result<(), String>,
-    ) -> Result<Self, String> {
-        Self::build(prefix, target, "std", build, crate::native_product::managed_destination)
-    }
-
-    fn build(
-        prefix: &str,
-        target: NativeTarget,
-        package: &str,
-        build: impl FnOnce(&Path) -> Result<(), String>,
-        destination: impl FnOnce(&Path) -> Result<bray_emitter::ManagedFilesystemDestination, String>,
     ) -> Result<Self, String> {
         let output = native_output(prefix)?;
 
         build(output.path())?;
 
-        let executable = executable_path(destination(output.path())?, package).map_err(|error| {
-            format!(
-                "could not resolve {prefix} fixture for package {package} in {}: {error}",
-                output.path().display()
-            )
-        })?;
+        let executable = executable_path(output.path(), "command.line")
+            .map_err(|error| format!("could not resolve {prefix} fixture in {}: {error}", output.path().display()))?;
 
         let objects = object_files(output.path(), target)?;
 

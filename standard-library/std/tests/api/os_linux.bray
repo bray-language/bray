@@ -2,7 +2,7 @@
 trusted module bray.standard_library_tests.os_linux;
 
 using std.os.linux;
-using std.memory;
+using core.memory;
 using bray.standard_library_tests.platform_transfer_unix;
 using std.testing;
 
@@ -10,7 +10,7 @@ using std.testing;
 trusted func linux_descriptor_interruption_preserves_the_native_error()
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    trusted std.memory.write<i32>(trusted std.os.linux.errno_location(), value = 4);
+    trusted core.memory.write<i32>(trusted std.os.linux.errno_location(), value = 4);
 
     bray.standard_library_tests.platform_transfer_unix.assert_interrupted_transfer();
 }

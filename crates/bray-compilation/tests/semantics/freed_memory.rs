@@ -6,7 +6,6 @@ const HEADER: &str = r#"
 trusted module std.test;
 
 using core.memory;
-using std.memory;
 
 struct Node
 {
@@ -58,7 +57,7 @@ trusted func typed<T>(pos pointer: DataPointer<u8>) -> DataPointer<T>
     executes(pure, total)
     uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<T, u8>(pointer);
+    return trusted core.memory.reinterpret<T, u8>(pointer);
 }
 
 trusted func resolve(pos pointer: DataPointer<u8>, pos count: usize)
@@ -217,9 +216,9 @@ fn a_raw_allocation_never_frees_a_value_that_needs_cleanup() {
     let write = format!("trusted {written};");
 
     let freed = format!(
-        "trusted func f(allocation: std.memory.RawAllocation) uses(manual_alloc, raw_memory, unchecked_init) {{
+        "trusted func f(allocation: core.memory.RawAllocation) uses(raw_memory, unchecked_init) {{
             {write}
-            trusted std.memory.deallocate(allocation);
+            _ = allocation;
         }}"
     );
 
@@ -228,31 +227,31 @@ fn a_raw_allocation_never_frees_a_value_that_needs_cleanup() {
     let dropped = format!("{{ {write} }}");
 
     let function =
-        format!("trusted func f(allocation: std.memory.RawAllocation) uses(raw_memory, unchecked_init) {dropped}");
+        format!("trusted func f(allocation: core.memory.RawAllocation) uses(raw_memory, unchecked_init) {dropped}");
 
     assert_eq!(errors_with_owner(&function), unproven(written));
 
     let resolved = format!(
-        "trusted func f(allocation: std.memory.RawAllocation) uses(manual_alloc, raw_memory, unchecked_init) {{
+        "trusted func f(allocation: core.memory.RawAllocation) uses(raw_memory, unchecked_init) {{
             {write}
             resolve(allocation.pointer.address, allocation.bytes);
-            trusted std.memory.deallocate(allocation);
+            _ = allocation;
         }}"
     );
 
     assert_eq!(errors_with_owner(&resolved), []);
 
-    let plain = "trusted func f(allocation: std.memory.RawAllocation)
-        uses(manual_alloc, raw_memory, unchecked_init)
+    let plain = "trusted func f(allocation: core.memory.RawAllocation)
+        uses(raw_memory, unchecked_init)
     {
         trusted core.memory.write<u32>(typed<u32>(allocation.pointer.address), 1);
-        trusted std.memory.deallocate(allocation);
+        _ = allocation;
     }";
 
     assert_eq!(errors_with_owner(plain), []);
 }
 
-const BLOCK: &str = "struct Block { memory: std.memory.RawAllocation; count: u32; }";
+const BLOCK: &str = "struct Block { memory: core.memory.RawAllocation; count: u32; }";
 
 /// Returns the errors of a function that stores values which own raw allocations.
 fn errors_storing_owners(inputs: &str, statements: &str) -> Vec<(DiagnosticKind, String)> {
@@ -265,12 +264,12 @@ fn errors_storing_owners(inputs: &str, statements: &str) -> Vec<(DiagnosticKind,
 fn a_raw_allocation_never_lies_in_its_own_memory() {
     let cases = [
         (
-            "memory: std.memory.RawAllocation",
-            "let pointer = typed<std.memory.RawAllocation>(memory.pointer.address);",
-            "core.memory.write<std.memory.RawAllocation>(pointer, memory)",
+            "memory: core.memory.RawAllocation",
+            "let pointer = typed<core.memory.RawAllocation>(memory.pointer.address);",
+            "core.memory.write<core.memory.RawAllocation>(pointer, memory)",
         ),
         (
-            "memory: std.memory.RawAllocation",
+            "memory: core.memory.RawAllocation",
             "let pointer = typed<Block>(memory.pointer.address); let block: Block = { memory = memory, count = 1 };",
             "core.memory.write<Block>(pointer, block)",
         ),
@@ -292,17 +291,17 @@ fn a_raw_allocation_never_lies_in_its_own_memory() {
 fn a_raw_allocation_can_lie_in_other_memory() {
     let cases = [
         (
-            "memory: std.memory.RawAllocation, other: std.memory.RawAllocation",
-            "let pointer = typed<std.memory.RawAllocation>(other.pointer.address);
-            trusted core.memory.write<std.memory.RawAllocation>(pointer, memory);
+            "memory: core.memory.RawAllocation, other: core.memory.RawAllocation",
+            "let pointer = typed<core.memory.RawAllocation>(other.pointer.address);
+            trusted core.memory.write<core.memory.RawAllocation>(pointer, memory);
             resolve(other.pointer.address, other.bytes);",
         ),
         (
-            "memory: std.memory.RawAllocation, pointer: DataPointer<u8>",
-            "trusted core.memory.write<std.memory.RawAllocation>(typed<std.memory.RawAllocation>(pointer), memory);",
+            "memory: core.memory.RawAllocation, pointer: DataPointer<u8>",
+            "trusted core.memory.write<core.memory.RawAllocation>(typed<core.memory.RawAllocation>(pointer), memory);",
         ),
         (
-            "memory: std.memory.RawAllocation",
+            "memory: core.memory.RawAllocation",
             "trusted core.memory.write<u32>(typed<u32>(memory.pointer.address), 1);",
         ),
     ];
@@ -310,4 +309,163 @@ fn a_raw_allocation_can_lie_in_other_memory() {
     for (inputs, statements) in cases {
         assert_eq!(errors_storing_owners(inputs, statements), [], "{statements}");
     }
+}
+
+#[test]
+fn the_end_of_one_owner_leaves_the_memory_of_the_others() {
+    let source = r#"
+        module std.test;
+
+        using core.memory;
+
+        struct Pair
+        {
+            first: core.memory.RawAllocation;
+            second: core.memory.RawAllocation;
+        }
+
+        const LAYOUT: core.memory.MemoryLayout = { bytes = 8, align = 8 };
+
+        func look(pos allocation: &core.memory.RawAllocation)
+        {
+        }
+
+        func pass(pos allocation: core.memory.RawAllocation) -> core.memory.RawAllocation
+        {
+            return allocation;
+        }
+
+        func pair() -> Pair
+        {
+            return { first = LAYOUT.allocate(), second = LAYOUT.allocate() };
+        }
+
+        func two_results()
+        {
+            let kept = pass(LAYOUT.allocate());
+            let ended = pass(LAYOUT.allocate());
+
+            _ = ended;
+            look(&kept);
+        }
+
+        func two_inputs(pos kept: core.memory.RawAllocation, pos ended: core.memory.RawAllocation)
+        {
+            _ = ended;
+            look(&kept);
+        }
+
+        func a_result_and_an_input(pos given: core.memory.RawAllocation)
+        {
+            let made = LAYOUT.allocate();
+
+            _ = given;
+            look(&made);
+        }
+
+        func a_lent_value(pos lent: &core.memory.RawAllocation)
+        {
+            let made = LAYOUT.allocate();
+
+            _ = made;
+            look(lent);
+        }
+
+        func two_parts(pos pair: Pair)
+        {
+            let (kept, ended) = (pair.first, pair.second);
+
+            _ = ended;
+            look(&kept);
+        }
+
+        func a_part_of_a_result()
+        {
+            let both = pair();
+            let made = LAYOUT.allocate();
+
+            _ = made;
+            look(&both.first);
+        }
+
+        func rounds(pos count: usize)
+        {
+            let kept = LAYOUT.allocate();
+            let mut replaced = LAYOUT.allocate();
+
+            for _ in 0..count
+            {
+                let inner = LAYOUT.allocate();
+
+                replaced = LAYOUT.allocate();
+                look(&inner);
+                look(&replaced);
+            }
+
+            look(&kept);
+            look(&replaced);
+        }
+    "#;
+
+    assert_eq!(located_errors(source), []);
+}
+
+#[test]
+fn memory_that_ended_by_hand_stays_ended_for_its_owner() {
+    let errors = |statements: &str| {
+        let source = format!(
+            r#"
+        trusted module std.test;
+
+        using core.memory;
+
+        const LAYOUT: core.memory.MemoryLayout = {{ bytes = 8, align = 8 }};
+
+        func look(pos allocation: &core.memory.RawAllocation)
+        {{
+        }}
+
+        trusted func free(pos pointer: DataPointer<u8>, bytes: usize, align: usize)
+            requires(trusted core.memory.owned_allocation(pointer, bytes, align))
+            ensures(!trusted core.memory.owned_allocation(pointer, bytes, align))
+            executes(pure, total)
+        {{
+        }}
+
+        trusted func lose(pos pointer: DataPointer<u8>)
+            ensures(!trusted core.memory.owned_allocation(pointer, bytes = 8, align = 8))
+            executes(pure, total)
+        {{
+        }}
+
+        func f(pos pointer: DataPointer<u8>)
+        {{
+            let kept = LAYOUT.allocate();
+            let ended = LAYOUT.allocate();
+
+            {statements}
+        }}
+    "#
+        );
+
+        let mut found = located_errors(&source);
+
+        found.dedup();
+
+        found
+    };
+
+    let freed = "free(ended.pointer.address, bytes = ended.bytes, align = ended.align)";
+
+    // The end of `ended` needs the memory that is gone.
+    assert!(errors(&format!("trusted {freed}; look(&kept);")).starts_with(&unproven(freed)));
+    assert!(errors(&format!("trusted {freed}; look(&ended);")).starts_with(&unproven(freed)));
+
+    let after_the_end = "let address = ended.pointer.address; let bytes = ended.bytes; let align = ended.align;
+        _ = ended; trusted free(address, bytes = bytes, align = align);";
+
+    assert!(errors(after_the_end).starts_with(&unproven("free(address, bytes = bytes, align = align)")));
+
+    // Nothing says whose memory the pointer leads to.
+    assert!(errors("lose(pointer); look(&kept);").starts_with(&unproven("lose(pointer)")));
 }

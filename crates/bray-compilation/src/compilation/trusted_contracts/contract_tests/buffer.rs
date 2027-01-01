@@ -95,17 +95,16 @@ fn nested_buffer_views_check_without_errors() {
 
         using core.target;
         using core.memory;
-        using std.memory;
 
         struct Row
         {
             first: usize;
-            mut slots: std.memory.RawBuffer<u32>;
+            mut slots: core.memory.RawBuffer<u32>;
         }
 
         struct Directory
         {
-            mut rows: std.memory.RawBuffer<Row>?;
+            mut rows: core.memory.RawBuffer<Row>?;
             total: usize;
         }
 
@@ -161,8 +160,8 @@ fn nested_buffer_views_check_without_errors() {
         {
             if let ?backing = directory.rows
             {
-                let rows = trusted std.memory.initialized_slice<Row>(&backing);
-                let slots = trusted std.memory.initialized_slice<u32>(&rows[index].slots);
+                let rows = trusted core.memory.initialized_slice<Row>(&backing);
+                let slots = trusted core.memory.initialized_slice<u32>(&rows[index].slots);
 
                 return &slots[0];
             }
@@ -188,11 +187,11 @@ fn nested_buffer_views_check_without_errors() {
             return inspect_shared(link.directory, index);
         }
 
-        trusted func inspect_buffer(pos buffer: &mut std.memory.RawBuffer<Row>, pos index: usize) -> &mut u32
+        trusted func inspect_buffer(pos buffer: &mut core.memory.RawBuffer<Row>, pos index: usize) -> &mut u32
             uses(raw_memory)
         {
-            let rows = trusted std.memory.initialized_slice_mut<Row>(buffer);
-            let slots = trusted std.memory.initialized_slice_mut<u32>(&mut rows[index].slots);
+            let rows = trusted core.memory.initialized_slice_mut<Row>(buffer);
+            let slots = trusted core.memory.initialized_slice_mut<u32>(&mut rows[index].slots);
             return &mut slots[0];
         }
 
@@ -202,7 +201,7 @@ fn nested_buffer_views_check_without_errors() {
         {
             if let ?mut backing = directory.rows
             {
-                let rows = trusted std.memory.initialized_slice_mut<Row>(&mut backing);
+                let rows = trusted core.memory.initialized_slice_mut<Row>(&mut backing);
                 let mut low: usize = 0;
                 let mut high = rows.length();
 
@@ -221,7 +220,7 @@ fn nested_buffer_views_check_without_errors() {
                 }
 
                 let first = rows[low - 1].first;
-                let slots = trusted std.memory.initialized_slice_mut<u32>(&mut rows[low - 1].slots);
+                let slots = trusted core.memory.initialized_slice_mut<u32>(&mut rows[low - 1].slots);
 
                 return &mut slots[index - first];
             }
@@ -229,12 +228,12 @@ fn nested_buffer_views_check_without_errors() {
             trusted core.target.abort();
         }
 
-        trusted func inspect_forwarded(pos buffer: &mut std.memory.RawBuffer<Row>, pos index: usize) -> &mut u32
+        trusted func inspect_forwarded(pos buffer: &mut core.memory.RawBuffer<Row>, pos index: usize) -> &mut u32
         {
             return inspect_buffer(buffer, index);
         }
 
-        trusted func inspect_issued(pos buffer: &mut std.memory.RawBuffer<Row>, pos index: usize) -> Pointer
+        trusted func inspect_issued(pos buffer: &mut core.memory.RawBuffer<Row>, pos index: usize) -> Pointer
         {
             let slot = inspect_buffer(buffer, index);
             let issue = trusted lambda(pos slot: &u32) -> Pointer
@@ -242,7 +241,7 @@ fn nested_buffer_views_check_without_errors() {
             {
                 return
                 {
-                    pointer = std.memory.address_of<u32>(slot)
+                    pointer = core.memory.address_of<u32>(slot)
                 };
             };
 

@@ -1,7 +1,6 @@
 internal module bray.runtime.bootstrap.numeric.quick_complex;
 
-using std.memory;
-using std.numeric;
+using core.memory;
 
 /// A number as the sum of two, where the second one is small next to the first unless a function says otherwise.
 @parts(Copyable)
@@ -107,12 +106,12 @@ internal func quick_complex_power<const WIDTH: u32>(pos base: [u128; 2], exponen
 
 internal func bits_of(pos value: r64) -> u64
 {
-    return internal std.memory.same_bits<u64, r64>(value);
+    return internal core.memory.same_bits<u64, r64>(value);
 }
 
 internal func magnitude(pos value: r64) -> r64
 {
-    return internal std.memory.same_bits<r64, u64>(bits_of(value) & 0x7fffffffffffffff);
+    return internal core.memory.same_bits<r64, u64>(bits_of(value) & 0x7fffffffffffffff);
 }
 
 /// Returns two components whose products and quotients stay far from the largest and the smallest numbers.
@@ -133,10 +132,10 @@ internal func operand<const WIDTH: u32>(pos bits: u128) -> r64
 {
     if WIDTH == 32
     {
-        return internal std.memory.same_bits<r32, u32>(bits.truncate_to<u32>()) as r64;
+        return internal core.memory.same_bits<r32, u32>(bits.truncate_to<u32>()) as r64;
     }
 
-    return internal std.memory.same_bits<r64, u64>(bits.truncate_to<u64>());
+    return internal core.memory.same_bits<r64, u64>(bits.truncate_to<u64>());
 }
 
 /// Returns whether a number is zero or has a magnitude from `2^-250` to `2^250`.
@@ -296,7 +295,7 @@ internal func operand_bits<const WIDTH: u32>(pos value: r64) -> u128
 {
     if WIDTH == 32
     {
-        return internal std.memory.same_bits<u32, r32>(value.round_to<r32>()) as u128;
+        return internal core.memory.same_bits<u32, r32>(value.round_to<r32>()) as u128;
     }
 
     return bits_of(value) as u128;

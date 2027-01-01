@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.provider;
 
 using core.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.host;
 
@@ -66,7 +66,7 @@ trusted internal func resident_reference() -> Reference
     {
         acquisition = Acquisition {},
         context = 0,
-        callbacks = std.memory.shared_pointer<Callbacks>(std.memory.null<Callbacks>())
+        callbacks = core.memory.shared_pointer<Callbacks>(core.memory.null<Callbacks>())
     };
 }
 
@@ -74,7 +74,7 @@ trusted internal func resident_reference() -> Reference
 internal func is_resident(pos reference: &Reference) -> bool
     executes(pure, total)
 {
-    return std.memory.is_null<Callbacks>(reference.callbacks.address);
+    return core.memory.is_null<Callbacks>(reference.callbacks.address);
 }
 
 trusted internal predicate reference_owned(owner: &Acquisition);
@@ -123,7 +123,7 @@ trusted internal func callbacks(pos reference: &Reference) -> Callbacks
         return reference.callbacks.address;
     };
 
-    return trusted std.memory.read<Callbacks>(trusted address(reference));
+    return trusted core.memory.read<Callbacks>(trusted address(reference));
 }
 
 // Acquires the root of the final consumer that `key` names.
@@ -137,7 +137,7 @@ trusted internal func acquire(pos key: usize, output: DataPointer<Reference>) ->
 
         if !core.memory.is_null<bray.runtime.bootstrap.host.product.ProviderOperations>(selected.provider.address)
         {
-            let operations = trusted std.memory.read<bray.runtime.bootstrap.host.product.ProviderOperations>(
+            let operations = trusted core.memory.read<bray.runtime.bootstrap.host.product.ProviderOperations>(
                 trusted bray.runtime.bootstrap.host.product.provider_operations(&selected)
             );
 

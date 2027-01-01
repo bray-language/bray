@@ -1,14 +1,6 @@
-trusted module std.memory;
+trusted module core.memory;
 
 using core.memory;
-
-/// Returns storage without a value.
-extern const func uninit<T>() -> Uninit<T>;
-
-/// Returns storage that holds `value` and never ends it.
-extern const func uninit_from<T>(pos value: T) -> Uninit<T>
-    requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
-    ensures(trusted core.memory.uninit_initialized<T>(storage = &result));
 
 /// Keeps a value in storage that doesn't end it.
 /// The caller ends the value or moves it out again, unless the storage lasts as long as the program.
@@ -22,7 +14,7 @@ trusted internal const func store_without_cleanup<T>(pos value: T) -> Uninit<T>
 
     take_over(&value);
 
-    return trusted uninit_from<T>(value);
+    return trusted core.memory.uninit_from<T>(value);
 }
 
 /// Keeps a value in storage that doesn't end it, and that can change behind a shared borrow.
@@ -38,31 +30,8 @@ trusted internal func open_slot_pointer<T>(pos slot: &core.memory.Guarded<Uninit
     executes(pure, total)
     uses(layout_reinterpret)
 {
-    return trusted reinterpret<T, Uninit<T>>(core.memory.guarded_address<Uninit<T>>(slot));
+    return trusted core.memory.reinterpret<T, Uninit<T>>(core.memory.guarded_address<Uninit<T>>(slot));
 }
-
-/// Returns the address of the storage for reading.
-extern func uninit_pointer<T>(pos storage: &Uninit<T>) -> DataPointer<T>
-    executes(pure, total);
-
-/// Returns the address of the storage for writing.
-extern func uninit_pointer_mut<T>(pos storage: &mut Uninit<T>) -> DataPointer<T>
-    executes(pure, total);
-
-/// Puts a value into the storage and borrows it from there. A value that was there before doesn't end.
-extern func uninit_write<T>(pos storage: &mut Uninit<T>, pos value: T) -> &mut T
-    requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
-    ensures(trusted core.memory.uninit_initialized<T>(storage = &storage.*));
-
-/// Turns storage that holds a value into that value.
-extern trusted func assume_initialized<T>(pos mut storage: Uninit<T>) -> T
-    requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
-    uses(unchecked_init);
-
-/// Moves the value out of the storage, which has no value afterwards.
-extern trusted func move_initialized<T>(pos storage: &mut Uninit<T>) -> T
-    requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
-    uses(unchecked_init);
 
 /// Ends the value in the storage, which has no value afterwards.
 trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
@@ -70,7 +39,7 @@ trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
     with(disposable<T>())
     uses(unchecked_init)
 {
-    _ = trusted move_initialized<T>(storage);
+    _ = trusted core.memory.move_initialized<T>(storage);
 }
 
 /// Storage for the result of a foreign function that writes it through a pointer.
@@ -83,7 +52,7 @@ struct Output<T>
     {
         return
         {
-            storage = uninit<T>(),
+            storage = core.memory.uninit<T>(),
         };
     }
 
@@ -96,7 +65,7 @@ struct Output<T>
     /// Returns the address to pass to the function that writes the result.
     trusted mut func pointer() -> DataPointer<T>
     {
-        return uninit_pointer_mut<T>(&mut self.storage);
+        return core.memory.uninit_pointer_mut<T>(&mut self.storage);
     }
 
     /// Returns the result that the function has written.
@@ -104,7 +73,7 @@ struct Output<T>
         requires(trusted core.memory.uninit_initialized<T>(storage = &self.storage))
         uses(unchecked_init)
     {
-        return trusted move_initialized<T>(&mut self.storage);
+        return trusted core.memory.move_initialized<T>(&mut self.storage);
     }
 }
 
@@ -113,7 +82,7 @@ trusted internal func write_out<T>(pos mut storage: Uninit<T>, pos value: T) -> 
 {
     storage = internal store_without_cleanup<T>(value);
 
-    return trusted assume_initialized<T>(storage);
+    return trusted core.memory.assume_initialized<T>(storage);
 }
 
 /// Builds a value directly in the storage where it stays.
@@ -134,13 +103,13 @@ struct InPlace<T>
     mut func write(pos value: T) -> &mut T
         requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     {
-        return trusted uninit_write<T>(self.storage, value);
+        return trusted core.memory.uninit_write<T>(self.storage, value);
     }
 
     /// Returns the address of the storage for writing.
     trusted mut func pointer() -> DataPointer<T>
     {
-        return uninit_pointer_mut<T>(self.storage);
+        return core.memory.uninit_pointer_mut<T>(self.storage);
     }
 }
 

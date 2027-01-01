@@ -2,7 +2,6 @@ trusted module bray.standard_library_tests.consumed_view;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using std.task;
 using std.testing;
 
@@ -242,7 +241,7 @@ impl ScanStorage(Storage<Scan>)
     trusted static func create(pos value: Scan) -> Self
     {
         let endings = value.endings;
-        let mut storage: Uninit<Scan> = std.memory.uninit<Scan>();
+        let mut storage: Uninit<Scan> = core.memory.uninit<Scan>();
         let created = core.atomic.load<usize, 1>(&endings.storages);
 
         core.atomic.store<usize, 4>(&endings.storages, created + 1);
@@ -253,7 +252,7 @@ impl ScanStorage(Storage<Scan>)
 
         take_over(&value);
 
-        _ = trusted std.memory.uninit_write<Scan>(&mut storage, value);
+        _ = trusted core.memory.uninit_write<Scan>(&mut storage, value);
 
         return
         {
@@ -294,7 +293,7 @@ trusted func scan_pointer(pos storage: &ScanStorage) -> DataPointer<Scan>
         trusted core.memory.finalization_pending<Scan>(pointer = result, count = 1),
     )
 {
-    return std.memory.uninit_pointer<Scan>(&storage.value);
+    return core.memory.uninit_pointer<Scan>(&storage.value);
 }
 
 trusted func scan_pointer_mut(pos storage: &mut ScanStorage) -> DataPointer<Scan>
@@ -310,7 +309,7 @@ trusted func scan_pointer_mut(pos storage: &mut ScanStorage) -> DataPointer<Scan
         trusted core.memory.finalization_pending<Scan>(pointer = result, count = 1),
     )
 {
-    return std.memory.uninit_pointer_mut<Scan>(&mut storage.value);
+    return core.memory.uninit_pointer_mut<Scan>(&mut storage.value);
 }
 
 trusted func borrow_scan(pos storage: &ScanStorage) -> &Scan

@@ -6,7 +6,7 @@ using std.testing;
 using std.thread;
 
 @test
-func thread_errors_name_the_code_of_the_system() -> Result<unit, std.memory.MemoryLayoutError>
+func thread_errors_name_the_code_of_the_system() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let capacity: std.thread.ThreadError = .Capacity;
 
@@ -50,7 +50,7 @@ func thread_errors_name_the_code_of_the_system() -> Result<unit, std.memory.Memo
 }
 
 @test
-func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, std.memory.MemoryLayoutError>
+func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let identity: std.thread.Id = std.thread.current_id();
     let number: u64 = internal identity.value;
@@ -72,7 +72,7 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, s
 }
 
 @test
-func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit, std.memory.MemoryLayoutError>
+func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let failure: std.thread.ThreadFailure = internal std.thread.ThreadFailure
     {

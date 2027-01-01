@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.pool;
@@ -26,7 +25,7 @@ trusted internal func descriptor(pos key: usize) -> Descriptor
         return trusted core.target.from_exposed_address<Descriptor>(address = key);
     };
 
-    return trusted std.memory.read<Descriptor>(trusted address(key));
+    return trusted core.memory.read<Descriptor>(trusted address(key));
 }
 
 trusted internal func provider_operations(pos selected: &Descriptor) -> DataPointer<ProviderOperations>
@@ -44,7 +43,7 @@ trusted internal func provider_operations(pos selected: &Descriptor) -> DataPoin
 trusted internal func commit_formation(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
     key: usize,
-    statics: &mut(std.memory.RawBuffer<AdmittedStatic>?),
+    statics: &mut(core.memory.RawBuffer<AdmittedStatic>?),
     thread_statics: usize,
     initialized: usize,
     failure: u32?
@@ -60,7 +59,7 @@ trusted internal func commit_formation(
                 trusted core.target.abort();
             }
 
-            internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(&mut product.statics, statics);
+            internal core.memory.swap_values<(core.memory.RawBuffer<AdmittedStatic>?)>(&mut product.statics, statics);
 
             product.thread_statics = thread_statics;
             product.state.initialized = initialized;
@@ -178,11 +177,11 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
     }
 
     let mut failure: u32? = none;
-    let mut statics: std.memory.RawBuffer<AdmittedStatic>? = none;
+    let mut statics: core.memory.RawBuffer<AdmittedStatic>? = none;
     let mut accepted: usize = 0;
     let mut thread_statics: usize = 0;
 
-    let mut prepared: std.memory.RawBuffer<Product>? = none;
+    let mut prepared: core.memory.RawBuffer<Product>? = none;
 
     while true
     {
@@ -274,7 +273,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                     {
                         case ?owner
                         {
-                            trusted internal std.memory.raw_buffer_push<AdmittedStatic>(&mut buffer, owner);
+                            trusted internal core.memory.raw_buffer_push<AdmittedStatic>(&mut buffer, owner);
 
                             accepted += 1;
                         }

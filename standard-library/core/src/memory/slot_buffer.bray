@@ -1,4 +1,4 @@
-trusted module std.memory;
+trusted module core.memory;
 
 using core.memory;
 
@@ -58,7 +58,7 @@ trusted internal func borrow_slots_mut<T>(pos slots: &mut RawBuffer<T>, from: us
 trusted internal func write_slot<T>(pos slots: &mut RawBuffer<T>, pos value: T, index: usize)
     uses(raw_memory, unchecked_init)
 {
-    trusted write<T>(slot_pointer<T>(&slots.*, index, count = 1), value);
+    trusted core.memory.write<T>(slot_pointer<T>(&slots.*, index, count = 1), value);
 
     keep_prefix<T>(slots.pointer.address, count = slots.initialized);
 }
@@ -68,7 +68,7 @@ trusted internal func take_slot<T>(pos slots: &mut RawBuffer<T>, index: usize) -
     uses(raw_memory)
 {
     let address: DataPointer<T> = element_pointer<T>(&slots.*, index, count = 1);
-    let value: T = trusted read<T>(address);
+    let value: T = trusted core.memory.read<T>(address);
 
     keep_prefix<T>(slots.pointer.address, count = slots.initialized);
 
@@ -82,7 +82,7 @@ trusted internal func shift_slots<T>(pos slots: &mut RawBuffer<T>, from: usize, 
     let destination: DataPointer<T> = slot_pointer<T>(&slots.*, to, count = count);
     let source: DataPointer<T> = element_pointer<T>(&slots.*, from, count = count);
 
-    trusted copy_overlapping<T>(source = source, destination = destination, count = count);
+    trusted core.memory.copy_overlapping<T>(source = source, destination = destination, count = count);
 
     keep_prefix<T>(slots.pointer.address, count = slots.initialized);
 }
@@ -97,11 +97,11 @@ trusted internal func move_slots<T>(
 )
     uses(raw_memory, unchecked_init, layout_reinterpret)
 {
-    let old_place: DataPointer<Uninit<T>> = trusted reinterpret<Uninit<T>, T>(
+    let old_place: DataPointer<Uninit<T>> = trusted core.memory.reinterpret<Uninit<T>, T>(
         slot_pointer<T>(&source.*, from, count = count)
     );
 
-    let new_place: DataPointer<Uninit<T>> = trusted reinterpret<Uninit<T>, T>(
+    let new_place: DataPointer<Uninit<T>> = trusted core.memory.reinterpret<Uninit<T>, T>(
         slot_pointer<T>(&destination.*, to, count = count)
     );
 
@@ -126,7 +126,7 @@ trusted internal func move_slots<T>(
 
     authorize(old_place, new_place, count);
 
-    trusted copy<Uninit<T>>(source = old_place, destination = new_place, count = count);
+    trusted core.memory.copy<Uninit<T>>(source = old_place, destination = new_place, count = count);
 
     keep_prefix<T>(source.pointer.address, count = source.initialized);
     keep_prefix<T>(destination.pointer.address, count = destination.initialized);
@@ -176,7 +176,7 @@ trusted internal func slot_pointer<T>(pos slots: &RawBuffer<T>, pos index: usize
     )
     executes(pure, total)
 {
-    return offset<T>(slots.pointer.address, elements = index.truncate_to<isize>());
+    return core.memory.offset<T>(slots.pointer.address, elements = index.truncate_to<isize>());
 }
 
 /// Returns the address of `count` slots. The caller vouches that each of them holds an element.

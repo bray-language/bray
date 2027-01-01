@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.readiness;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
@@ -137,7 +136,7 @@ trusted internal func open_place() -> Result<usize, u32>
 
                 core.atomic.store<usize, 2>(
                     &value.service,
-                    trusted core.target.expose_address<Service>(std.memory.address_of<Service>(&SERVICE))
+                    trusted core.target.expose_address<Service>(core.memory.address_of<Service>(&SERVICE))
                 );
             }
 

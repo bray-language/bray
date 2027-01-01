@@ -1,9 +1,9 @@
 # Raw allocation and buffers
 
-`RawAllocation` is the standard-library linear owner for one untyped raw allocation.
+`RawAllocation` is the linear owner of one untyped raw allocation.
 
 ```bray
-trusted module std.memory;
+trusted module core.memory;
 
 using core.memory;
 
@@ -18,15 +18,16 @@ struct RawAllocation
     align: usize;
 }
 
-trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
-    ensures(
-        trusted core.memory.valid_write(pointer = result.pointer.address, count = result.bytes),
-    )
-    uses(manual_alloc);
-
-trusted func deallocate(pos allocation: RawAllocation) -> unit
-    executes(total)
-    uses(manual_alloc);
+struct MemoryLayout
+{
+    trusted func allocate() -> RawAllocation
+        ensures(
+            result.bytes == self.bytes,
+            result.align == self.align,
+            trusted core.memory.valid_write(pointer = result.pointer.address, count = result.bytes),
+        )
+        uses(manual_alloc);
+}
 ```
 
 `RawAllocation` is not copyable.
@@ -41,21 +42,16 @@ existing `RawAllocation` can create a `RawAllocation` value that carries allocat
 Constructing a `RawAllocation` value from arbitrary field values is rejected unless the surrounding trusted context
 establishes the required allocation ownership conditions for those fields.
 
-`std.memory.allocate(layout)` calls or wraps `core.memory.allocate(bytes = layout.bytes, align = layout.align)`.
+`layout.allocate()` allocates memory with the size and alignment of the layout, as
+[`core.memory.allocate`](manual-allocation.md) does, and panics when that fails.
 
-On normal completion, `std.memory.allocate(layout)` returns a `RawAllocation` whose fields identify the allocation and
-whose value carries the allocation ownership conditions.
+On normal completion, it returns a `RawAllocation` whose fields identify the allocation and whose value carries the
+allocation ownership conditions.
 
-Allocation failure panics.
+The end of a `RawAllocation` frees the memory, as [`core.memory.deallocate`](manual-allocation.md) does, and releases
+the allocation ownership condition. Code that wants to free the memory earlier ends the owner with `_ = allocation;`.
 
-`std.memory.allocate` must not report allocation failure through null pointers, sentinel layouts, partially initialized
-allocation owners, or target-specific status codes.
-
-`std.memory.deallocate(allocation)` consumes a `RawAllocation`.
-
-`std.memory.deallocate` releases the allocation ownership condition carried by the consumed value.
-
-Before deallocation, no value in the allocation may still need cleanup, and every borrow, scoped capability, and trusted
+Before that, no value in the allocation may still need cleanup, and every borrow, scoped capability, and trusted
 guarantee tied to the allocation must already be resolved or invalidated according to its contract. A `RawAllocation`
 requires `cleanup_resolved` for its memory, so code that stores a value that needs cleanup there takes over that cleanup.
 
@@ -73,10 +69,10 @@ Copying the address in the pointer field does not copy allocation ownership.
 
 ## Raw buffers
 
-`RawBuffer<T>` is the standard-library linear owner for contiguous raw storage intended to hold values of `T`.
+`RawBuffer<T>` is the linear owner of contiguous raw storage intended to hold values of `T`.
 
 ```bray
-trusted module std.memory;
+trusted module core.memory;
 
 using core.memory;
 
@@ -233,5 +229,5 @@ capacity contracts.
 
 - [Language index](../index.md)
 - [Targets, layout, ABI, and raw memory index](../targets-layout-abi-and-raw-memory.md)
-- Previous: [Standard-library memory surface](standard-library-memory-surface.md)
+- Previous: [Memory helpers](memory-helpers.md)
 - Next: [Device memory](device-memory.md)

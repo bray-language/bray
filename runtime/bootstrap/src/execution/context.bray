@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
@@ -114,12 +113,12 @@ internal struct Current
 
     trusted destruct()
         executes(total)
-        when(std.memory.is_null<Context>(self.pointer))
+        when(core.memory.is_null<Context>(self.pointer))
         {
             executes(pure)
         }
     {
-        if !std.memory.is_null<Context>(self.pointer)
+        if !core.memory.is_null<Context>(self.pointer)
         {
             trusted release_view(&self);
         }
@@ -206,23 +205,23 @@ trusted internal func found_context(pos found: Result<DataPointer<u8>, u32>) -> 
             return
             {
                 acquisition = ViewAcquisition {},
-                pointer = std.memory.null<Context>(),
+                pointer = core.memory.null<Context>(),
                 status = status
             };
         }
     };
 
-    if std.memory.is_null<u8>(address)
+    if core.memory.is_null<u8>(address)
     {
         return
         {
             acquisition = ViewAcquisition {},
-            pointer = std.memory.null<Context>(),
+            pointer = core.memory.null<Context>(),
             status = 1
         };
     }
 
-    return trusted context_view(trusted std.memory.reinterpret<Context, u8>(address));
+    return trusted context_view(trusted core.memory.reinterpret<Context, u8>(address));
 }
 
 // Counts a view of the context that this native thread runs in.
