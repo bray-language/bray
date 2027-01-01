@@ -12,8 +12,8 @@ use crate::optimization::OptimizationReportRequest;
 use crate::outcome::failed_outcome;
 use crate::staging::{complete_linked_outputs, validate_file_inputs};
 use crate::{
-    ExternalToolHost, LinkFailure, LinkOutcome, LinkPlan, LinkShape, LinkedProductKind, LinkerDriver, LinkerDriverCapabilities,
-    LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
+    ExternalToolHost, LinkFailure, LinkOutcome, LinkPlan, LinkShape, LinkedProductKind, LinkerDriver,
+    LinkerDriverCapabilities, LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
 };
 
 /// Driver for one explicitly configured platform system linker.

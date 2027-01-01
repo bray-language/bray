@@ -69,7 +69,10 @@ impl NativeExternalToolHost {
         capture_output(&mut child, invocation.standard_input(), cancellation)
     }
 
-    fn spawn(invocation: &ExternalToolInvocation, reads_input: bool) -> Result<NativeChildProcess, ExternalToolFailure> {
+    fn spawn(
+        invocation: &ExternalToolInvocation,
+        reads_input: bool,
+    ) -> Result<NativeChildProcess, ExternalToolFailure> {
         let mut command = NativeProcessCommand::new(invocation.program()).map_err(ExternalToolFailure::Process)?;
 
         command.env_clear();
@@ -82,7 +85,11 @@ impl NativeExternalToolHost {
             command.current_dir(directory);
         }
 
-        let stdin = if reads_input { NativeStdio::Piped } else { NativeStdio::Null };
+        let stdin = if reads_input {
+            NativeStdio::Piped
+        } else {
+            NativeStdio::Null
+        };
 
         command.stdin(stdin).stdout(NativeStdio::Piped).stderr(NativeStdio::Piped);
 

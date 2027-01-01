@@ -7,8 +7,8 @@ use bray_runtime_interface::{BinarySymbolName, RuntimeArtifactId};
 use bray_symbols::ProductIdentity;
 
 use crate::{
-    DebugLinkPolicy, LinkInput, LinkInputId, LinkPolicy, LinkTarget, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedArtifactRequirement,
-    LinkedProductKind, LinkerDriverIdentity, PlannedLinkedArtifact, StagingDestinationId,
+    DebugLinkPolicy, LinkInput, LinkInputId, LinkPolicy, LinkTarget, LinkTimeOptimizationPolicy, LinkedArtifactKind,
+    LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity, PlannedLinkedArtifact, StagingDestinationId,
 };
 
 /// Search-path category retained for target-specific driver translation.

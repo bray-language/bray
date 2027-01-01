@@ -59,7 +59,7 @@ pub(super) fn invocation(
         let input = encode_arguments(&arguments, ResponseFileEncoding::Utf8)?;
 
         return Ok(
-            gnu_compiler_invocation(configuration, plan.shape(), additional_environment)?.with_standard_input(input),
+            gnu_compiler_invocation(configuration, plan.shape(), additional_environment)?.with_standard_input(input)
         );
     }
 

@@ -8,8 +8,8 @@ use crate::LldFlavor;
 use crate::SystemLinkerFamily;
 use crate::{
     DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputKind, LinkInputMode, LinkInputSource, LinkModel, LinkPlan,
-    LinkPolicy, LinkSearchPath, LinkSearchPathKind, LinkShape, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
-    PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
+    LinkPolicy, LinkSearchPath, LinkSearchPathKind, LinkShape, LinkSubsystem, LinkTimeOptimizationPolicy,
+    LinkedArtifactKind, LinkedProductKind, PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
 };
 
 pub(super) fn system_arguments_for(
@@ -300,12 +300,7 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     arguments
 }
 
-fn push_inputs(
-    arguments: &mut Vec<OsString>,
-    plan: &LinkPlan,
-    flavor: LldFlavor,
-    current_directory: Option<&Path>,
-) {
+fn push_inputs(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor, current_directory: Option<&Path>) {
     let rescan_archives = flavor == LldFlavor::Elf
         && plan
             .inputs()
@@ -1462,7 +1457,9 @@ mod tests {
 
         let plan = builder.finish().expect("link plan");
 
-        assert!(gnu_driver_options(plan.shape(), false).ends_with(&["-L", "first", "-L", "second"].map(OsString::from)));
+        assert!(
+            gnu_driver_options(plan.shape(), false).ends_with(&["-L", "first", "-L", "second"].map(OsString::from))
+        );
 
         let arguments =
             system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None).expect("Unicode test arguments");

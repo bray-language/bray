@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use bray_linker::{
     DebugLinkPolicy, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
     LinkInputSource, LinkInputSpec, LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkPlanSelectionError, LinkPolicy,
-    LinkShape, LinkStartupMode, LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriverIdentity, PlannedLinkedArtifact,
-    StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
+    LinkShape, LinkStartupMode, LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriverIdentity,
+    PlannedLinkedArtifact, StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
 };
 use bray_native_artifact::NativeUnitKind;
 use bray_target::TargetIdentity;
@@ -29,8 +29,7 @@ pub fn construct_link_plan(
         });
     }
 
-    let product_kind =
-        linked_product_kind_for_plan(emission).ok_or(LinkPlanConstructionError::MissingLinkedProduct)?;
+    let product_kind = linked_product_kind_for_plan(emission).ok_or(LinkPlanConstructionError::MissingLinkedProduct)?;
     let staged_artifacts = staged_artifacts_by_id(staged_artifacts)?;
     let output_staging = output_staging_by_id(output_staging)?;
 
