@@ -2,7 +2,6 @@ body:
   - type: markdown
     attributes:
       value: |
-        The BEP process starts with Bray's first official release. Until then, use the Ideas category or an issue for any change.
         Use one discussion for each BEP. Read [BEP 1](https://github.com/bray-language/bray/blob/develop/beps/bep-0001.md) and the [submission guide](https://github.com/bray-language/bray/blob/develop/beps/submit-a-bep.md) before submitting a proposal.
         An early discussion may start before a document exists. The BDFL or an authorized delegate records the decision in this thread.
   - type: input

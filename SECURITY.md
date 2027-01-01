@@ -1,7 +1,6 @@
 # Security policy
 
-Bray has no release yet. Security fixes go to the `develop` branch, so check that the problem still exists there before
-you report it.
+Security fixes go to the `develop` branch, so check that the problem still exists there before you report it.
 
 ## Report a problem privately
 

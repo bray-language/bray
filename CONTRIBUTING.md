@@ -10,21 +10,19 @@ Search the [issues](https://github.com/bray-language/bray/issues) and the open p
 already be working on it. The maintainers plan most of their own work in a tracker that isn't public, so open an issue
 before you start on more than a small fix.
 
-Larger work is usually a change to the language. [Propose a language feature or substantial
-change](#propose-a-language-feature-or-substantial-change) describes how that starts.
+Larger work is usually a change to the language, which [needs a
+proposal](#propose-a-language-feature-or-substantial-change).
 
 If you are unsure where a change belongs or which tests to run, ask on the relevant issue or pull request.
 
 ## Propose a language feature or substantial change
 
-Until Bray's first official release, every change goes through ordinary issues and pull requests, also a change to the
-language. Describe a larger idea in the [Ideas](https://github.com/bray-language/bray/discussions/categories/ideas)
-discussions or in an issue before you implement it, because a maintainer may have other plans for that part of Bray.
+A change to the language needs a Bray Enhancement Proposal (BEP). So do substantial changes to official libraries and
+tools, and changes to how the project works. [Do I need a BEP?](beps/do-i-need-a-bep.md) shows which changes need one
+and how a proposal becomes a decision. [BEP 1](beps/bep-0001.md) defines the process.
 
-With the first official release, Bray starts to use Bray Enhancement Proposals (BEPs) for changes to the language,
-substantial changes to official libraries and tools, and changes to how the project works.
-[Do I need a BEP?](beps/do-i-need-a-bep.md) shows which changes need one and how a proposal becomes a decision.
-[BEP 1](beps/bep-0001.md) defines the process.
+You can describe an idea in the [Ideas](https://github.com/bray-language/bray/discussions/categories/ideas) discussions
+before you write a proposal. Don't implement the change before its BEP is accepted.
 
 ## Use AI tools responsibly
 
@@ -162,8 +160,8 @@ sections, which the pull request template already contains:
 - `LLM Contributions`: List the AI models used, as required by the [AI contribution policy](.github/AI_POLICY.md). Exact
   model versions are optional. If no AI models were used, write "None".
 
-Once the BEP process applies, link the BEP and its discussion in the change summary, and explain how the change satisfies
-the approved proposal. Include reproduction steps or diagnostic examples when they help explain the problem.
+Link any BEP that applies and its discussion in the change summary, and explain how the change satisfies the approved
+proposal. Include reproduction steps or diagnostic examples when they help explain the problem.
 
 The description explains the change to someone who reads it years later. Put information that only matters during the
 review in a comment, such as approvals, performance measurements and checks that you could not complete.
