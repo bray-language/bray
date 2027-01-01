@@ -3,7 +3,7 @@ use super::control::{InlineExits, copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId,
+    MirAsyncOperation, MirBlock, MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId,
     MirOperationKind, MirOutgoingOwner, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
     MirUnitBuilder, MirUnitKind,
 };
@@ -41,11 +41,15 @@ pub fn inline_call(
 ) -> Result<Option<MirUnit>, MirCapacityError> {
     let unchanged = BTreeMap::new();
 
-    let Some(Spliced { mut builder, caller_ids, .. }) =
-        splice_call(caller, site, callee, concrete_types, caller_types, &unchanged, passing)?
-    else {
+    let Some((block, _)) = caller.blocks_with_ids().find(|(_, block)| block.operations().contains(&site)) else {
         return Ok(None);
     };
+
+    let Some(splice) = CallSplice::new(caller, (block, site), callee, concrete_types, caller_types, passing) else {
+        return Ok(None);
+    };
+
+    let Spliced { mut builder, caller_ids, .. } = splice_calls(caller, &[splice], &unchanged)?;
 
     if let Some(descriptor) = caller.frame_descriptor() {
         let mut descriptor = descriptor.clone();
@@ -71,260 +75,176 @@ pub fn inline_call(
     Ok(Some(inlined))
 }
 
-/// A caller with the body of its callee, before its descriptor and entry are set.
+/// A caller with the bodies of its callees, before its descriptor and entry are set.
 pub(super) struct Spliced<'types> {
     pub(super) builder: MirUnitBuilder,
     pub(super) caller_ids: LocalIds<'types>,
-    pub(super) callee_ids: LocalIds<'types>,
+    /// The identities of each callee, in the order of the calls.
+    pub(super) callee_ids: Vec<LocalIds<'types>>,
 }
 
-/// Copies both bodies into one and connects them at the call. Returns `None` when the callee can't replace the call.
-pub(super) fn splice_call<'types>(
-    caller: &MirUnit,
+/// A call that the body of its callee can replace.
+pub(super) struct CallSplice<'unit> {
+    block: MirBlockId,
     site: MirOperationId,
-    callee: &MirUnit,
-    concrete_types: &'types BTreeMap<TypeId, TypeId>,
-    caller_types: &BTreeMap<TypeId, TypeId>,
-    unchanged_types: &'types BTreeMap<TypeId, TypeId>,
-    passing: MirInlineParameters<'types>,
-) -> Result<Option<Spliced<'types>>, MirCapacityError> {
-    let scalar_parameters = matches!(passing, MirInlineParameters::Scalar);
+    call: &'unit MirCall,
+    callee: &'unit MirUnit,
+    concrete_types: &'unit BTreeMap<TypeId, TypeId>,
+    passing: MirInlineParameters<'unit>,
+    /// The callee's storage for each parameter.
+    parameters: BTreeMap<u32, MirStorageId>,
+    /// How many arguments need a conversion between equal types.
+    conversions: usize,
+    exits: InlineExits<'unit>,
+    /// How the caller continues after the call.
+    continuation: MirTerminatorKind,
+}
 
-    let Some((call_block_id, call_block)) =
-        caller.blocks_with_ids().find(|(_, block)| block.operations().contains(&site))
-    else {
-        return Ok(None);
-    };
+impl<'unit> CallSplice<'unit> {
+    /// Returns `None` when the callee can't replace the call.
+    pub(super) fn new(
+        caller: &'unit MirUnit,
+        (block, site): (MirBlockId, MirOperationId),
+        callee: &'unit MirUnit,
+        concrete_types: &'unit BTreeMap<TypeId, TypeId>,
+        caller_types: &BTreeMap<TypeId, TypeId>,
+        passing: MirInlineParameters<'unit>,
+    ) -> Option<Self> {
+        let call_block = caller.block(block).expect("a call belongs to a block of its caller");
+        let operation = caller.operation(site).expect("call site exists");
 
-    let operation = caller.operation(site).expect("call site exists");
-
-    let MirOperationKind::Call(call) = operation.kind() else {
-        return Ok(None);
-    };
-
-    let result = operation.result().map(|value| (value, call.result().ty()));
-    let last = call_block.operations().last() == Some(&site);
-
-    let (mut continuation, exits) = match call_block.terminator().kind() {
-        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } if last => (
-            MirTerminatorKind::Goto(completed.clone()),
-            InlineExits { result, failure: Some((panicked, cancelled)) },
-        ),
-        kind if !call.may_propagate_panic() => (kind.clone(), InlineExits { result, failure: None }),
-        _ => return Ok(None),
-    };
-
-    let parameters = callee
-        .storages_with_ids()
-        .filter_map(|(id, storage)| match storage.kind() {
-            MirStorageKind::Parameter(position) => Some((*position, id)),
-            _ => None,
-        })
-        .collect::<BTreeMap<_, _>>();
-
-    let Some(conversions) = matched_arguments(caller, callee, call, &parameters, concrete_types, caller_types) else {
-        return Ok(None);
-    };
-
-    if !body_is_compatible(caller, callee, call_block.kind(), concrete_types, exits) {
-        return Ok(None);
-    }
-
-    let mut builder = MirUnitBuilder::for_reconstruction(caller);
-
-    builder.reserve_nodes_of(callee);
-
-    let mut caller_ids = LocalIds::new(caller, unchanged_types);
-    let mut callee_ids = LocalIds::new(callee, concrete_types);
-    let source = operation.source().clone();
-
-    if let MirInlineParameters::Stored { callables } = passing {
-        callee_ids.callables = Some(callables);
-    }
-
-    copy_inline_layout(caller, &mut caller_ids, callee, &mut callee_ids, &mut builder)?;
-
-    let join = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
-
-    if let Some((result, ty)) = result {
-        caller_ids.values[result.to_index().expect("valid result")] =
-            Some(builder.push_block_parameter(join, source.clone(), ty)?);
-    }
-
-    let scalar_inputs = if scalar_parameters {
-        parameters.clone()
-    } else {
-        BTreeMap::new()
-    };
-
-    let values = InlineValues::prepare(
-        caller,
-        callee,
-        (site, call_block),
-        join,
-        &scalar_inputs,
-        &callee_ids,
-        &mut builder,
-    )?;
-
-    predict_inline_results(
-        caller,
-        &mut caller_ids,
-        callee,
-        &mut callee_ids,
-        site,
-        conversions,
-        builder.value_count(),
-    )?;
-
-    let mut entry_arguments = Vec::new();
-
-    for (old, block) in caller.blocks_with_ids() {
-        let mut destination = caller_ids.block(old);
-
-        for id in block.operations() {
-            if *id == site {
-                // Evaluate every argument exactly once before entering the callee. The saved
-                // caller values survive all callee blocks.
-                entry_arguments = initialize_parameters(
-                    caller,
-                    callee,
-                    call,
-                    &parameters,
-                    (&caller_ids, &callee_ids),
-                    (destination, &source),
-                    &mut builder,
-                    scalar_parameters,
-                )?;
-
-                entry_arguments.extend(
-                    values
-                        .continuation
-                        .keys()
-                        .map(|value| MirOperand::Value(caller_ids.value(*value))),
-                );
-
-                values.map_caller(&mut caller_ids, values.continuation.values().copied());
-                destination = join;
-            } else {
-                copy_operation(caller, *id, destination, &caller_ids, &mut builder)?;
-            }
-        }
-
-        let mut kind = if old == call_block_id {
-            MirTerminatorKind::Goto(MirEdge::new(callee_ids.block(callee.entry()), entry_arguments.iter().cloned()))
-        } else {
-            block.terminator().kind().clone()
+        let MirOperationKind::Call(call) = operation.kind() else {
+            return None;
         };
 
-        if old != call_block_id {
-            remap_terminator(&mut kind, &caller_ids);
-        }
+        let result = operation.result().map(|value| (value, call.result().ty()));
+        let last = call_block.operations().last() == Some(&site);
 
-        builder.set_terminator(caller_ids.block(old), block.terminator().source().clone(), kind);
+        let (continuation, exits) = match call_block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } if last => (
+                MirTerminatorKind::Goto(completed.clone()),
+                InlineExits { result, failure: Some((panicked, cancelled)) },
+            ),
+            kind if !call.may_propagate_panic() => (kind.clone(), InlineExits { result, failure: None }),
+            _ => return None,
+        };
+
+        let parameters = callee
+            .storages_with_ids()
+            .filter_map(|(id, storage)| match storage.kind() {
+                MirStorageKind::Parameter(position) => Some((*position, id)),
+                _ => None,
+            })
+            .collect::<BTreeMap<_, _>>();
+
+        let conversions = matched_arguments(caller, callee, call, &parameters, concrete_types, caller_types)?;
+
+        body_is_compatible(caller, callee, call_block.kind(), concrete_types, exits).then_some(Self {
+            block,
+            site,
+            call,
+            callee,
+            concrete_types,
+            passing,
+            parameters,
+            conversions,
+            exits,
+            continuation,
+        })
     }
 
-    copy_inline_body(callee, &mut callee_ids, &mut builder, join, exits, &mut caller_ids, &values)?;
-
-    values.map_caller(&mut caller_ids, values.continuation.values().copied());
-
-    remap_terminator(&mut continuation, &caller_ids);
-    builder.set_terminator(join, call_block.terminator().source().clone(), continuation);
-
-    Ok(Some(Spliced { builder, caller_ids, callee_ids }))
+    fn has_scalar_parameters(&self) -> bool {
+        matches!(self.passing, MirInlineParameters::Scalar)
+    }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "call splicing retains both checked scopes and initializes one callee's arguments"
-)]
-fn initialize_parameters(
+/// The place of one callee in the spliced body.
+struct Place<'types> {
+    callee_ids: LocalIds<'types>,
+    /// The block where the caller continues after the call.
+    join: MirBlockId,
+    values: InlineValues,
+}
+
+/// Copies a caller and the callees of some of its calls into one body and connects them at the calls. Each call is in a
+/// block of its own.
+pub(super) fn splice_calls<'types>(
     caller: &MirUnit,
-    callee: &MirUnit,
-    call: &MirCall,
-    parameters: &BTreeMap<u32, MirStorageId>,
-    ids: (&LocalIds<'_>, &LocalIds<'_>),
-    entry: (MirBlockId, &crate::MirSourceAnchor),
-    builder: &mut MirUnitBuilder,
-    scalar_parameters: bool,
-) -> Result<Vec<MirOperand>, MirCapacityError> {
-    let mut parameter_arguments = BTreeMap::new();
+    splices: &[CallSplice<'types>],
+    unchanged_types: &'types BTreeMap<TypeId, TypeId>,
+) -> Result<Spliced<'types>, MirCapacityError> {
+    let mut builder = MirUnitBuilder::for_reconstruction(caller);
 
-    for argument in call.arguments() {
-        let position = call.input_position(argument);
-        let storage = parameters[&position];
-
-        let ty = ids.1.ty(callee.storage(storage).expect("parameter storage").ty());
-
-        let mut value = argument.value().clone();
-        let source_type = caller.operand_type(&value).expect("argument type");
-
-        value.remap_local_ids(ids.0);
-
-        value = normalize_argument(builder, entry.0, entry.1, value, source_type, ty)?;
-
-        if scalar_parameters {
-            parameter_arguments.insert(position, value);
-        } else {
-            store(builder, entry.0, entry.1, MirPlace::new(ids.1.storage(storage), [], ty), value)?;
-        }
+    for splice in splices {
+        builder.reserve_nodes_of(splice.callee);
     }
 
-    Ok(parameter_arguments.into_values().collect())
-}
+    let mut caller_ids = LocalIds::new(caller, unchanged_types);
 
-fn predict_inline_results(
-    caller: &MirUnit,
-    caller_ids: &mut LocalIds<'_>,
-    callee: &MirUnit,
-    callee_ids: &mut LocalIds<'_>,
-    site: MirOperationId,
-    conversions: usize,
-    first: usize,
-) -> Result<(), MirCapacityError> {
-    let mut next_value = first;
-
-    predict_results(
-        caller,
-        caller_ids,
-        caller.blocks_with_ids().map(|(id, _)| id),
-        Some((site, conversions)),
-        &mut next_value,
-        caller.unit(),
-    )?;
-
-    predict_results(
-        callee,
-        callee_ids,
-        callee.blocks_with_ids().map(|(id, _)| id),
-        None,
-        &mut next_value,
-        caller.unit(),
-    )?;
-
-    Ok(())
-}
-
-fn copy_inline_layout(
-    caller: &MirUnit,
-    caller_ids: &mut LocalIds<'_>,
-    callee: &MirUnit,
-    callee_ids: &mut LocalIds<'_>,
-    builder: &mut MirUnitBuilder,
-) -> Result<(), MirCapacityError> {
     copy_unit_layout(
         caller,
-        caller_ids,
-        builder,
+        &mut caller_ids,
+        &mut builder,
         caller.blocks_with_ids(),
         caller.storages_with_ids(),
         MirStorageKind::clone,
         MirBlockKind::Ordinary,
     )?;
 
+    let mut places = splices
+        .iter()
+        .map(|splice| place_callee(caller, splice, &mut caller_ids, &mut builder))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    predict_inline_results(caller, &mut caller_ids, splices, &mut places, builder.value_count())?;
+
+    let sites = splices.iter().zip(&places).map(|(splice, place)| (splice.block, (splice, place)));
+    let sites = sites.collect::<BTreeMap<_, _>>();
+
+    assert_eq!(sites.len(), splices.len(), "each call to splice is in a block of its own");
+
+    for (old, block) in caller.blocks_with_ids() {
+        copy_caller_block(caller, (old, block), sites.get(&old).copied(), &mut caller_ids, &mut builder)?;
+    }
+
+    for (splice, place) in splices.iter().zip(&mut places) {
+        let Place { callee_ids, join, values } = place;
+
+        copy_inline_body(splice.callee, callee_ids, &mut builder, *join, splice.exits, &mut caller_ids, values)?;
+
+        values.map_caller(&mut caller_ids, values.continuation.values().copied());
+
+        let source = caller.block(splice.block).expect("the call has a block").terminator().source();
+        let mut continuation = splice.continuation.clone();
+
+        remap_terminator(&mut continuation, &caller_ids);
+        builder.set_terminator(*join, source.clone(), continuation);
+    }
+
+    Ok(Spliced {
+        builder,
+        caller_ids,
+        callee_ids: places.into_iter().map(|place| place.callee_ids).collect(),
+    })
+}
+
+/// Adds the blocks and storages of a callee, and the block where the caller continues after it.
+fn place_callee<'types>(
+    caller: &MirUnit,
+    splice: &CallSplice<'types>,
+    caller_ids: &mut LocalIds<'_>,
+    builder: &mut MirUnitBuilder,
+) -> Result<Place<'types>, MirCapacityError> {
+    let callee = splice.callee;
+    let mut callee_ids = LocalIds::new(callee, splice.concrete_types);
+
+    if let MirInlineParameters::Stored { callables } = splice.passing {
+        callee_ids.callables = Some(callables);
+    }
+
     copy_unit_layout(
         callee,
-        callee_ids,
+        &mut callee_ids,
         builder,
         callee.blocks_with_ids(),
         callee.storages_with_ids(),
@@ -335,6 +255,153 @@ fn copy_inline_layout(
         // Inlining splices only into ordinary call blocks.
         MirBlockKind::Ordinary,
     )?;
+
+    let source = caller.operation(splice.site).expect("call site exists").source();
+    let join = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
+
+    if let Some((result, ty)) = splice.exits.result {
+        caller_ids.values[result.to_index().expect("valid result")] =
+            Some(builder.push_block_parameter(join, source.clone(), ty)?);
+    }
+
+    let scalar_inputs = if splice.has_scalar_parameters() {
+        splice.parameters.clone()
+    } else {
+        BTreeMap::new()
+    };
+
+    let values = InlineValues::prepare(
+        caller,
+        callee,
+        (splice.site, caller.block(splice.block).expect("the call has a block")),
+        join,
+        &scalar_inputs,
+        &callee_ids,
+        builder,
+    )?;
+
+    Ok(Place { callee_ids, join, values })
+}
+
+/// Copies a block of the caller. A block with a call to splice enters the callee there, and what follows the call goes
+/// to the block after the callee.
+fn copy_caller_block(
+    caller: &MirUnit,
+    (old, block): (MirBlockId, &MirBlock),
+    spliced: Option<(&CallSplice<'_>, &Place<'_>)>,
+    caller_ids: &mut LocalIds<'_>,
+    builder: &mut MirUnitBuilder,
+) -> Result<(), MirCapacityError> {
+    let start = caller_ids.block(old);
+    let source = block.terminator().source().clone();
+
+    let Some((splice, place)) = spliced else {
+        for id in block.operations() {
+            copy_operation(caller, *id, start, caller_ids, builder)?;
+        }
+
+        let mut kind = block.terminator().kind().clone();
+
+        remap_terminator(&mut kind, caller_ids);
+        builder.set_terminator(start, source, kind);
+
+        return Ok(());
+    };
+
+    let values = &place.values;
+    let mut entry_arguments = Vec::new();
+    let mut destination = start;
+
+    for id in block.operations() {
+        if *id == splice.site {
+            // Evaluate every argument exactly once before entering the callee. The saved
+            // caller values survive all callee blocks.
+            entry_arguments = initialize_parameters(caller, splice, (caller_ids, &place.callee_ids), start, builder)?;
+
+            entry_arguments.extend(
+                values
+                    .continuation
+                    .keys()
+                    .map(|value| MirOperand::Value(caller_ids.value(*value))),
+            );
+
+            values.map_caller(caller_ids, values.continuation.values().copied());
+            destination = place.join;
+        } else {
+            copy_operation(caller, *id, destination, caller_ids, builder)?;
+        }
+    }
+
+    let entry = place.callee_ids.block(splice.callee.entry());
+
+    builder.set_terminator(start, source, MirTerminatorKind::Goto(MirEdge::new(entry, entry_arguments)));
+
+    Ok(())
+}
+
+fn initialize_parameters(
+    caller: &MirUnit,
+    splice: &CallSplice<'_>,
+    (caller_ids, callee_ids): (&LocalIds<'_>, &LocalIds<'_>),
+    block: MirBlockId,
+    builder: &mut MirUnitBuilder,
+) -> Result<Vec<MirOperand>, MirCapacityError> {
+    let source = caller.operation(splice.site).expect("call site exists").source();
+    let mut parameter_arguments = BTreeMap::new();
+
+    for argument in splice.call.arguments() {
+        let position = splice.call.input_position(argument);
+        let storage = splice.parameters[&position];
+
+        let ty = callee_ids.ty(splice.callee.storage(storage).expect("parameter storage").ty());
+
+        let mut value = argument.value().clone();
+        let source_type = caller.operand_type(&value).expect("argument type");
+
+        value.remap_local_ids(caller_ids);
+
+        value = normalize_argument(builder, block, source, value, source_type, ty)?;
+
+        if splice.has_scalar_parameters() {
+            parameter_arguments.insert(position, value);
+        } else {
+            let parameter = MirPlace::new(callee_ids.storage(storage), [], ty);
+
+            store(builder, block, source, parameter, value)?;
+        }
+    }
+
+    Ok(parameter_arguments.into_values().collect())
+}
+
+fn predict_inline_results(
+    caller: &MirUnit,
+    caller_ids: &mut LocalIds<'_>,
+    splices: &[CallSplice<'_>],
+    places: &mut [Place<'_>],
+    mut next_value: usize,
+) -> Result<(), MirCapacityError> {
+    let conversions = splices.iter().map(|splice| (splice.site, splice.conversions)).collect();
+
+    predict_results(
+        caller,
+        caller_ids,
+        caller.blocks_with_ids().map(|(id, _)| id),
+        &conversions,
+        &mut next_value,
+        caller.unit(),
+    )?;
+
+    for (splice, place) in splices.iter().zip(places) {
+        predict_results(
+            splice.callee,
+            &mut place.callee_ids,
+            splice.callee.blocks_with_ids().map(|(id, _)| id),
+            &BTreeMap::new(),
+            &mut next_value,
+            caller.unit(),
+        )?;
+    }
 
     Ok(())
 }

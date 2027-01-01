@@ -220,47 +220,93 @@ mod tests {
         }
     }
 
+    /// Returns how many functions of a program have a frame when the entry has a body. The started function keeps its own
+    /// frame, and the entry has one.
+    fn frames_of_program(body: &str) -> usize {
+        let source = format!(
+            r#"
+                module app;
+
+                async func work() {{}}
+
+                async func waits(pos value: bool) -> bool
+                {{
+                    try await work().start().join();
+
+                    return value;
+                }}
+
+                async func widens<T>(pos value: T, pos size: u32) -> u64
+                    with(disposable<T>())
+                {{
+                    try await work().start().join();
+
+                    return size as u64;
+                }}
+
+                async func even(pos value: u32) -> bool
+                {{
+                    try await work().start().join();
+
+                    return value == 0 || await odd(value - 1);
+                }}
+
+                async func odd(pos value: u32) -> bool
+                {{
+                    try await work().start().join();
+
+                    return value != 0 && await even(value - 1);
+                }}
+
+                async func main() {{ {body} }}
+            "#
+        );
+
+        let compilation = crate::test_support::compilation_with_product(&source, bray_symbols::ProductKind::Executable);
+        let release = crate::BuildConfiguration::Release.codegen_options();
+        let reachability = reachability_for_compilation(&compilation, release);
+
+        reachability
+            .graph()
+            .instances()
+            .iter()
+            .filter(|instance| {
+                matches!(
+                    instance.key().template(),
+                    bray_ir::MirUnitKey::Bound(_)
+                ) && instance.mir().frame_descriptor().is_some()
+            })
+            .count()
+    }
+
     #[test]
     fn a_function_that_waits_runs_in_the_frame_of_its_caller() {
-        let release = crate::BuildConfiguration::Release.codegen_options();
-
-        let frames = |body: &str| {
-            let source = format!(
-                r#"
-                    module app;
-
-                    async func work() {{}}
-
-                    async func waits(pos value: bool) -> bool
-                    {{
-                        try await work().start().join();
-
-                        return value;
-                    }}
-
-                    async func main() {{ {body} }}
-                "#
-            );
-
-            let compilation =
-                crate::test_support::compilation_with_product(&source, bray_symbols::ProductKind::Executable);
-
-            let reachability = reachability_for_compilation(&compilation, release);
-            let instances = reachability.graph().instances().iter();
-
-            instances
-                .filter(|instance| {
-                    matches!(instance.key().template(), bray_ir::MirUnitKey::Bound(_))
-                        && instance.mir().frame_descriptor().is_some()
-                })
-                .count()
-        };
-
-        // The started function keeps its own frame, and the entry has one.
-        assert_eq!(frames("if await waits(true) {}"), 2);
+        assert_eq!(frames_of_program("if await waits(true) {}"), 2);
 
         // A cancellation has to reach the tasks of both functions here, so `waits` keeps its frame.
-        assert_eq!(frames("let task = work().start(); if await waits(true) {}"), 3);
+        assert_eq!(
+            frames_of_program("let task = work().start(); if await waits(true) {}"),
+            3
+        );
+    }
+
+    #[test]
+    fn a_frame_takes_in_small_functions_however_many_it_awaits() {
+        assert_eq!(frames_of_program(&"if await waits(true) {} ".repeat(60)), 2);
+    }
+
+    #[test]
+    fn a_function_that_keeps_its_frame_leaves_the_other_awaits_merged() {
+        // The conversion in a generic body can't take the types of a caller.
+        assert_eq!(
+            frames_of_program("if await waits(true) {} if (await widens<u8>(1, 2)) == 2 {} if await waits(false) {}"),
+            3
+        );
+    }
+
+    #[test]
+    fn functions_that_await_each_other_keep_their_frames() {
+        assert_eq!(frames_of_program("if await even(4) {} if await odd(5) {}"), 4);
     }
 
     #[test]

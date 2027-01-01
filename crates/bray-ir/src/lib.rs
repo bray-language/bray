@@ -64,13 +64,13 @@ pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind, named_place};
 pub use target::MirTargetContract;
 pub use unit::{
-    MakeEndCalls, MirCapacityError, MirCleanupExit, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirDropFlag,
+    AwaitedMerge, MakeEndCalls, MirCapacityError, MirCleanupExit, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirDropFlag,
     MirDropFlagStep, MirElementEnds, MirEndAction, MirExecutableTemplateId, MirExitCleanup, MirFrameStorages,
     MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds,
     MirReconstructionMappings, MirRequiredProof, MirReverseLoop, MirScopeEnd, MirUnit, MirUnitBuilder, MirUnitKey,
     MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject, MirValueEnd, ReachOwnedTarget,
     append_cleanup_continuation, awaited_calls, complete_awaited_calls, directly_completing_body, elaborate_cleanup,
-    enter_directly, inline_call, join_moved_slots, merge_awaited_call, possible_routes, predicate_borrows,
+    enter_directly, inline_call, join_moved_slots, merge_awaited_calls, possible_routes, predicate_borrows,
     propagated_slots, prune_cleanup, reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
     suspends_only_in_awaited_calls, unobservable_shields,
 };

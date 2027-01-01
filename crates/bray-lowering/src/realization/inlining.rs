@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
+    AwaitedMerge,     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
     MirOperationKind, MirPredicateReference, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnaryOperator,
-    MirUnit, MirUnitKey, MirUnitKind, awaited_calls, inline_call, merge_awaited_call, prune_cleanup,
+    MirUnit, MirUnitKey, MirUnitKind, awaited_calls, inline_call, merge_awaited_calls, prune_cleanup,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::RuntimeAbiRole;
@@ -21,18 +22,20 @@ enum InlineBody {
     Stored(BTreeMap<TypeId, TypeId>),
 }
 
-/// Which calls of a body an expansion may replace.
-#[derive(Clone, Copy, PartialEq)]
-enum CallSites {
-    Awaited,
-    All,
+/// A callee that can take the place of a call.
+struct Expansion<I> {
+    callee: I,
+    /// The body with the calls in it expanded.
+    body: MirUnit,
+    /// The work that is left for the caller when it takes the body.
+    left: usize,
 }
 
-/// The work that one call may add to a body, and that all ordinary calls together may add.
+/// The work that one awaited call may add to a body, and that all other calls together may add.
+///
+/// A call that stays only costs more. Awaited calls don't share their room, because an await that stays needs more code
+/// than most small functions, and a frame that awaits many functions then runs none of them slower than the others.
 const MAX_INLINE_WORK: usize = 192;
-/// The work that all awaited calls together may add to a frame. An awaited call that stays costs far more than an
-/// ordinary one, so a frame that awaits several small functions gets room for them.
-const MAX_AWAITED_WORK: usize = 4 * MAX_INLINE_WORK;
 const MAX_INLINE_DEPTH: usize = 4;
 
 /// Inlines eligible direct calls into one concrete instance body within a bounded work budget.
@@ -63,30 +66,20 @@ pub fn inline_concrete_mir<C: InliningContext>(
     let inliner = Inliner { context, policy };
     let mut stack = vec![context.instance_key(owner)];
 
+    let merged = inliner.merge_awaited(owner, base, &mut stack)?;
+    let merges = merged.is_some();
+
     // MIR bodies own Arc-backed tables. The cached base remains immutable while expansion replaces this handle.
-    let mut body = base.clone();
-    let mut changed = false;
+    let body = merged.unwrap_or_else(|| base.clone());
+    let mut remaining = MAX_INLINE_WORK;
+    let (body, expands) = inliner.expand_calls(owner, body, &mut stack, 0, &mut remaining)?;
 
-    for (sites, mut remaining) in [
-        (CallSites::Awaited, MAX_AWAITED_WORK),
-        (CallSites::All, MAX_INLINE_WORK),
-    ] {
-        let (expanded, expands) = inliner.expand_calls(owner, body, sites, &mut stack, 0, &mut remaining)?;
-
-        body = expanded;
-        changed |= expands;
-    }
-
-    Ok(changed.then_some(body))
+    Ok((merges || expands).then_some(body))
 }
 
 /// Returns the calls whose callees can become part of a body. The awaited ones of a frame come first, because they save
 /// the most.
-fn call_sites(body: &MirUnit, sites: CallSites) -> Vec<(MirOperationId, &MirCall)> {
-    if sites == CallSites::Awaited {
-        return awaited_calls(body).collect();
-    }
-
+fn call_sites(body: &MirUnit) -> Vec<(MirOperationId, &MirCall)> {
     let operations = body.blocks().iter().flat_map(|block| block.operations());
 
     let calls = operations.filter_map(|id| match body.operation(*id).expect("valid call site").kind() {
@@ -97,6 +90,11 @@ fn call_sites(body: &MirUnit, sites: CallSites) -> Vec<(MirOperationId, &MirCall
     });
 
     awaited_calls(body).chain(calls).collect()
+}
+
+/// Returns the runtime function that a body leaves a panic to.
+fn panic_propagation(body: &MirUnit) -> MirRuntimeReference {
+    MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, body.target().runtime_abi())
 }
 
 /// Whether a call in a body needs the implementation that the body runs for, which another body doesn't know. That is
@@ -131,7 +129,6 @@ impl<C: InliningContext> Inliner<'_, C> {
         &self,
         owner: &C::Instance,
         mut body: MirUnit,
-        sites: CallSites,
         stack: &mut Vec<C::InstanceKey>,
         depth: usize,
         remaining: &mut usize,
@@ -150,65 +147,18 @@ impl<C: InliningContext> Inliner<'_, C> {
 
             let mut replacement = None;
 
-            for (operation_id, call) in call_sites(&body, sites) {
+            for (operation_id, call) in call_sites(&body) {
                 self.context.check_cancelled()?;
-
-                if call.arguments().len().max(1) > *remaining {
-                    continue;
-                }
-
-                if self.policy == InlineSitePolicy::ConstantArguments
-                    && (call.arguments().is_empty()
-                        || call.arguments().iter().any(|argument| {
-                            !matches!(argument.value(), MirOperand::Constant { .. } | MirOperand::Immediate { .. })
-                        }))
-                {
-                    continue;
-                }
-
-                let Some(callee) = self.inline_callee(owner, operation_id, call)? else {
-                    continue;
-                };
-
-                let callee_key = self.context.instance_key(&callee);
-
-                if stack.contains(&callee_key) {
-                    continue;
-                }
-
-                let base = self.context.prepared_body(&callee)?;
-
-                let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
 
                 let available = (*remaining).min(MAX_INLINE_WORK);
 
-                if cost > available || !self.may_replace_calls(&callee, &base)? {
+                let Some(Expansion { callee, body: expanded, left }) =
+                    self.expanded_callee(owner, (operation_id, call), stack, depth, available)?
+                else {
                     continue;
-                }
-
-                let mut tentative = available - cost;
-
-                stack.push(callee_key);
-
-                let expanded = self.expand_calls(&callee, base, CallSites::All, stack, depth + 1, &mut tentative);
-
-                stack.pop();
-
-                let (expanded, nested_changed) = expanded?;
-
-                let expanded = if nested_changed {
-                    simplify_concrete_mir(self.context, &callee, &expanded)?
-                } else {
-                    expanded
                 };
 
-                for argument in call.arguments() {
-                    let ty = body.operand_type(argument.value()).expect("checked call argument");
-
-                    if let std::collections::btree_map::Entry::Vacant(entry) = caller_types.entry(ty) {
-                        entry.insert(self.context.concrete_type(owner, ty)?);
-                    }
-                }
+                self.add_argument_types(owner, &body, call, &mut caller_types)?;
 
                 let Some(spliced) = self.splice(&body, operation_id, &callee, &expanded, &caller_types)? else {
                     continue;
@@ -220,13 +170,13 @@ impl<C: InliningContext> Inliner<'_, C> {
                     .saturating_sub(body.operations().len())
                     .max(spliced.blocks().len().saturating_sub(body.blocks().len()));
 
-                let extra = inserted.saturating_sub(available - tentative);
+                let extra = inserted.saturating_sub(available - left);
 
-                if extra > tentative {
+                if extra > left {
                     continue;
                 }
 
-                replacement = Some((spliced, *remaining - available + tentative - extra));
+                replacement = Some((spliced, *remaining - available + left - extra));
                 break;
             }
 
@@ -245,6 +195,140 @@ impl<C: InliningContext> Inliner<'_, C> {
         }
 
         Ok((body, changed))
+    }
+
+    /// Puts the bodies of small awaited functions into the frame that awaits them. Returns `None` when all awaits stay.
+    fn merge_awaited(
+        &self,
+        owner: &C::Instance,
+        body: &MirUnit,
+        stack: &mut Vec<C::InstanceKey>,
+    ) -> Result<Option<MirUnit>, C::Error> {
+        let mut caller_types = BTreeMap::new();
+        let mut callees = Vec::new();
+
+        for (creation, call) in awaited_calls(body) {
+            self.context.check_cancelled()?;
+
+            let Some(Expansion { callee, body: expanded, .. }) =
+                self.expanded_callee(owner, (creation, call), stack, 0, MAX_INLINE_WORK)?
+            else {
+                continue;
+            };
+
+            let work = expanded.operations().len().max(expanded.blocks().len()) + call.arguments().len();
+
+            if work > MAX_INLINE_WORK {
+                continue;
+            }
+
+            let Some(types) = self.frame_body_types(&callee, &expanded)? else {
+                continue;
+            };
+
+            let callables = self.context.concrete_callables(&callee, &expanded)?;
+
+            self.add_argument_types(owner, body, call, &mut caller_types)?;
+            callees.push((creation, expanded, types, callables));
+        }
+
+        let merges = callees
+            .iter()
+            .map(|(creation, callee, concrete_types, callables)| AwaitedMerge {
+                creation: *creation,
+                callee,
+                concrete_types,
+                callables,
+            })
+            .collect::<Vec<_>>();
+
+        let capability = MirConstructionCapability::obtain();
+
+        let Some(merged) = merge_awaited_calls(capability, body, &merges, &caller_types, panic_propagation(body))?
+        else {
+            return Ok(None);
+        };
+
+        // A report of a merged call that its body never leaves takes the caller's route for it along.
+        Ok(Some(prune_cleanup(capability, merged, None)?))
+    }
+
+    /// Returns the callee of a call with the calls in its body expanded, or `None` when the call stays. `available` is
+    /// the work that the callee may add to the caller.
+    fn expanded_callee(
+        &self,
+        owner: &C::Instance,
+        (operation, call): (MirOperationId, &MirCall),
+        stack: &mut Vec<C::InstanceKey>,
+        depth: usize,
+        available: usize,
+    ) -> Result<Option<Expansion<C::Instance>>, C::Error> {
+        if call.arguments().len().max(1) > available {
+            return Ok(None);
+        }
+
+        if self.policy == InlineSitePolicy::ConstantArguments
+            && (call.arguments().is_empty()
+                || call.arguments().iter().any(|argument| {
+                    !matches!(argument.value(), MirOperand::Constant { .. } | MirOperand::Immediate { .. })
+                }))
+        {
+            return Ok(None);
+        }
+
+        let Some(callee) = self.inline_callee(owner, operation, call)? else {
+            return Ok(None);
+        };
+
+        let callee_key = self.context.instance_key(&callee);
+
+        if stack.contains(&callee_key) {
+            return Ok(None);
+        }
+
+        let base = self.context.prepared_body(&callee)?;
+        let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
+
+        if cost > available || !self.may_replace_calls(&callee, &base)? {
+            return Ok(None);
+        }
+
+        let mut left = available - cost;
+
+        stack.push(callee_key);
+
+        let expanded = self.expand_calls(&callee, base, stack, depth + 1, &mut left);
+
+        stack.pop();
+
+        let (expanded, changed) = expanded?;
+
+        let body = if changed {
+            simplify_concrete_mir(self.context, &callee, &expanded)?
+        } else {
+            expanded
+        };
+
+        Ok(Some(Expansion { callee, body, left }))
+    }
+
+    /// Adds the concrete types of the arguments of a call to those that are known for its caller.
+    fn add_argument_types(
+        &self,
+        owner: &C::Instance,
+        caller: &MirUnit,
+        call: &MirCall,
+        types: &mut BTreeMap<TypeId, TypeId>,
+    ) -> Result<(), C::Error> {
+        for argument in call.arguments() {
+            let ty = caller.operand_type(argument.value()).expect("checked call argument");
+
+            if let Entry::Vacant(entry) = types.entry(ty) {
+                entry.insert(self.context.concrete_type(owner, ty)?);
+            }
+        }
+
+        Ok(())
     }
 
     /// Returns whether a body can take the place of a call at all, whatever remains of it once its own calls are
@@ -303,17 +387,20 @@ impl<C: InliningContext> Inliner<'_, C> {
             };
 
             let callables = self.context.concrete_callables(callee, expanded)?;
-            let propagation = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, body.target().runtime_abi());
 
-            return Ok(merge_awaited_call(
+            let merge = AwaitedMerge {
+                creation: site,
+                callee: expanded,
+                concrete_types: &types,
+                callables: &callables,
+            };
+
+            return Ok(merge_awaited_calls(
                 capability,
                 body,
-                site,
-                expanded,
-                &types,
+                &[merge],
                 caller_types,
-                &callables,
-                propagation,
+                panic_propagation(body),
             )?);
         }
 

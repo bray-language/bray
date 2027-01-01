@@ -3,44 +3,59 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_mir_construction::MirConstructionCapability;
+use bray_runtime_interface::ProtectedAsyncFrameId;
 use bray_symbols::TypeId;
 
-use super::entry::{MirInlineParameters, Spliced, splice_call};
+use super::super::mapping::LocalIds;
+use super::entry::{CallSplice, MirInlineParameters, Spliced, splice_calls};
 use crate::unit::direct_completion::{
-    complete_awaited_call, find_awaited_calls, renumber_frame_states, return_publications, with_entries,
+    AwaitedCall, complete_awaited_call, find_awaited_calls, renumber_frame_states, return_publications, with_entries,
 };
 use crate::unit::local_id_remap::MirLocalIdMapping;
 use crate::unit::reconstruction::{reconstruct_reachable, reconstruct_without_entries};
 use crate::{
-    MirAsyncOperation, MirBlockId, MirCallableReference, MirCapacityError, MirFrameState, MirFrameStateId,
+    MirAsyncOperation, MirBlockId, MirCallableReference, MirCapacityError, MirFrameRetention, MirFrameState, MirFrameStateId,
     MirOperationId, MirOperationKind, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
     MirUnitKind,
 };
 
-/// Replaces an await with the body of the async function that it calls. The states where that body waits become states
-/// of the awaiting frame.
+/// An awaited call and the body that replaces it.
+#[derive(Clone, Copy)]
+pub struct AwaitedMerge<'unit> {
+    /// The operation that creates the awaited future, as [`awaited_calls`](crate::awaited_calls) returns it.
+    pub creation: MirOperationId,
+    /// The body of the async function that the call names.
+    pub callee: &'unit MirUnit,
+    /// The concrete types of the callee's body.
+    pub concrete_types: &'unit BTreeMap<TypeId, TypeId>,
+    /// The concrete callables of the callee's body.
+    pub callables: &'unit BTreeMap<MirCallableReference, MirCallableReference>,
+}
+
+/// A merge whose bodies can share a frame.
+struct Merging<'unit> {
+    awaited: AwaitedCall<'unit>,
+    merge: AwaitedMerge<'unit>,
+    /// The callee's body without the entries that an awaiting frame doesn't need.
+    body: MirUnit,
+    /// What the awaiting frame keeps while it waits.
+    waiting: &'unit MirFrameRetention,
+    /// Whether the awaiting frame cancels tasks of its own while it waits.
+    caller_broadcasts: bool,
+}
+
+/// Replaces awaits with the bodies of the async functions that they call. The states where those bodies wait become
+/// states of the awaiting frame.
 ///
-/// `creation` creates the awaited future, as [`awaited_calls`](crate::awaited_calls) returns it. The types are the
-/// concrete ones of both bodies. Returns `None` when the bodies can't share a frame.
-#[expect(clippy::too_many_arguments, reason = "a merge joins both bodies with their concrete types and callables")]
-pub fn merge_awaited_call(
+/// An await stays when the two bodies can't share a frame. Returns `None` when all of them stay.
+pub fn merge_awaited_calls(
     capability: MirConstructionCapability,
     caller: &MirUnit,
-    creation: MirOperationId,
-    callee: &MirUnit,
-    concrete_types: &BTreeMap<TypeId, TypeId>,
+    merges: &[AwaitedMerge<'_>],
     caller_types: &BTreeMap<TypeId, TypeId>,
-    callables: &BTreeMap<MirCallableReference, MirCallableReference>,
     propagation: MirRuntimeReference,
 ) -> Result<Option<MirUnit>, MirCapacityError> {
-    let (Some(awaited), MirUnitKind::ProtectedAsyncFrame(frame)) = (
-        find_awaited_calls(caller).find(|awaited| awaited.creation == creation),
-        caller.kind(),
-    ) else {
-        return Ok(None);
-    };
-
-    let Some(body) = started_body(capability, callee)? else {
+    let MirUnitKind::ProtectedAsyncFrame(frame) = caller.kind() else {
         return Ok(None);
     };
 
@@ -49,46 +64,163 @@ pub fn merge_awaited_call(
     let waiting = descriptor
         .states()
         .iter()
-        .find(|state| state.state() == awaited.state)
-        .expect("an await resumes a state of its frame")
-        .retention();
+        .map(|state| (state.state(), state.retention()))
+        .collect::<BTreeMap<_, _>>();
 
-    let caller_broadcasts = !broadcasts_nothing(caller, waiting.broadcast());
+    let merges = merges.iter().map(|merge| (merge.creation, *merge)).collect::<BTreeMap<_, _>>();
+    let mut merging = Vec::new();
 
-    // Both frames would cancel tasks here, the awaiting one first.
-    if caller_broadcasts && can_broadcast(&body) {
-        return Ok(None);
+    for awaited in find_awaited_calls(caller) {
+        let Some(merge) = merges.get(&awaited.creation) else {
+            continue;
+        };
+
+        let Some(body) = started_body(capability, merge.callee)? else {
+            continue;
+        };
+
+        let waiting = waiting[&awaited.state];
+        let caller_broadcasts = !broadcasts_nothing(caller, waiting.broadcast());
+
+        // Both frames would cancel tasks here, the awaiting one first.
+        if caller_broadcasts && can_broadcast(&body) {
+            continue;
+        }
+
+        merging.push(Merging { awaited, merge: *merge, body, waiting, caller_broadcasts });
     }
 
-    let (mut descriptor, renumbered) = descriptor.without_states(&BTreeSet::from([awaited.state]));
+    let none = BTreeMap::new();
 
-    let mut builder = MirUnitBuilder::for_expansion(capability, caller);
+    while !merging.is_empty() {
+        let states = merging.iter().map(|merging| merging.awaited.state).collect();
+        let (descriptor, renumbered) = descriptor.without_states(&states);
+        let mut builder = MirUnitBuilder::for_expansion(capability, caller);
 
-    complete_awaited_call(&mut builder, caller, &awaited);
-    renumber_frame_states(&mut builder, caller, &renumbered);
+        for merging in &merging {
+            complete_awaited_call(&mut builder, caller, &merging.awaited);
+        }
 
-    let called = builder.finish(caller.entry());
+        renumber_frame_states(&mut builder, caller, &renumbered);
 
-    let site = *called
-        .block(awaited.block)
-        .expect("an expansion keeps its blocks")
-        .operations()
-        .last()
-        .expect("the call replaces the await");
+        let called = builder.finish(caller.entry());
+        let mut next = descriptor.states().len();
 
-    let own_states = waiting_states(&body)
-        .zip(descriptor.states().len()..)
-        .map(|(state, ordinal)| {
-            let ordinal = crate::id::compact_slot(ordinal).ok_or(MirCapacityError::IdentityCapacityExceeded)?;
+        let bodies = merging
+            .iter()
+            .map(|merging| {
+                let states = own_states(&merging.body, &mut next)?;
+                let body = returning_body(capability, &merging.body, *frame, &states, propagation);
+
+                Ok((states, body))
+            })
+            .collect::<Result<Vec<_>, MirCapacityError>>()?;
+
+        let splices = merging
+            .iter()
+            .zip(&bodies)
+            .map(|(merging, (_, body))| {
+                let block = merging.awaited.block;
+                let operations = called.block(block).expect("an expansion keeps its blocks").operations();
+                let site = *operations.last().expect("the call replaces the await");
+
+                CallSplice::new(
+                    &called,
+                    (block, site),
+                    body,
+                    merging.merge.concrete_types,
+                    caller_types,
+                    MirInlineParameters::Stored { callables: merging.merge.callables },
+                )
+            })
+            .collect::<Vec<_>>();
+
+        // An await whose callee can't replace the call stays, so the others are merged without it.
+        if splices.iter().any(Option::is_none) {
+            let mut fits = splices.iter().map(Option::is_some).collect::<Vec<_>>().into_iter();
+
+            drop(splices);
+            merging.retain(|_| fits.next().expect("each merge was tried"));
+
+            continue;
+        }
+
+        let splices = splices.into_iter().flatten().collect::<Vec<_>>();
+        let Spliced { mut builder, caller_ids, callee_ids } = splice_calls(&called, &splices, &none)?;
+        let mut descriptor = descriptor;
+
+        descriptor.remap_local_ids(&caller_ids);
+
+        let added = merging
+            .iter()
+            .zip(&bodies)
+            .zip(&callee_ids)
+            .flat_map(|((merging, (states, _)), callee_ids)| merging.merged_states(states, &caller_ids, callee_ids));
+
+        builder.set_frame_descriptor(descriptor.with_states(descriptor.states().iter().cloned().chain(added)));
+
+        let merged = builder.finish(caller_ids.block(caller.entry()));
+
+        return reconstruct_reachable(capability, &merged).map(|(unit, _)| Some(unit));
+    }
+
+    Ok(None)
+}
+
+impl Merging<'_> {
+    /// Returns the states where the callee's body waits, as states of the awaiting frame.
+    fn merged_states(
+        &self,
+        states: &BTreeMap<MirFrameStateId, MirFrameStateId>,
+        caller_ids: &LocalIds<'_>,
+        callee_ids: &LocalIds<'_>,
+    ) -> impl Iterator<Item = MirFrameState> {
+        waiting_states(&self.body).map(|state| {
+            let broadcast = if self.caller_broadcasts {
+                caller_ids.block(self.waiting.broadcast())
+            } else {
+                callee_ids.block(state.retention().broadcast())
+            };
+
+            let retention = self
+                .waiting
+                .clone()
+                .with_requirements_of(state.retention())
+                .with_broadcast(broadcast);
+
+            MirFrameState::new(states[&state.state()], callee_ids.block(state.entry()), retention)
+        })
+    }
+}
+
+/// Gives the states where a started body waits their identities in the awaiting frame, from `next` on.
+fn own_states(
+    body: &MirUnit,
+    next: &mut usize,
+) -> Result<BTreeMap<MirFrameStateId, MirFrameStateId>, MirCapacityError> {
+    waiting_states(body)
+        .map(|state| {
+            let ordinal = crate::id::compact_slot(*next).ok_or(MirCapacityError::IdentityCapacityExceeded)?;
+
+            *next += 1;
 
             Ok((state.state(), MirFrameStateId::new(ordinal)))
         })
-        .collect::<Result<BTreeMap<_, _>, MirCapacityError>>()?;
+        .collect()
+}
 
-    let mut builder = MirUnitBuilder::for_expansion(capability, &body);
+/// Returns a started body that runs in another frame and returns what it would publish.
+fn returning_body(
+    capability: MirConstructionCapability,
+    body: &MirUnit,
+    frame: ProtectedAsyncFrameId,
+    states: &BTreeMap<MirFrameStateId, MirFrameStateId>,
+    propagation: MirRuntimeReference,
+) -> MirUnit {
+    let mut builder = MirUnitBuilder::for_expansion(capability, body);
 
-    return_publications(&mut builder, &body, propagation);
-    renumber_frame_states(&mut builder, &body, &own_states);
+    return_publications(&mut builder, body, propagation);
+    renumber_frame_states(&mut builder, body, states);
 
     for operation in &mut builder.operations {
         if let MirOperationKind::Async(
@@ -96,50 +228,13 @@ pub fn merge_awaited_call(
             | MirAsyncOperation::ComposeAwaitedFrame { parent: current, .. },
         ) = &mut operation.kind
         {
-            *current = *frame;
+            *current = frame;
         }
     }
 
     builder.set_frame_descriptor(body.frame_descriptor().expect("a started body keeps its states").clone());
 
-    let returning = builder.finish(body.entry());
-    let unchanged = BTreeMap::new();
-
-    let Some(Spliced { mut builder, caller_ids, callee_ids }) = splice_call(
-        &called,
-        site,
-        &returning,
-        concrete_types,
-        caller_types,
-        &unchanged,
-        MirInlineParameters::Stored { callables },
-    )?
-    else {
-        return Ok(None);
-    };
-
-    descriptor.remap_local_ids(&caller_ids);
-
-    let added = waiting_states(&body).map(|state| {
-        let broadcast = if caller_broadcasts {
-            caller_ids.block(waiting.broadcast())
-        } else {
-            callee_ids.block(state.retention().broadcast())
-        };
-
-        let retention = waiting
-            .clone()
-            .with_requirements_of(state.retention())
-            .with_broadcast(broadcast);
-
-        MirFrameState::new(own_states[&state.state()], callee_ids.block(state.entry()), retention)
-    });
-
-    builder.set_frame_descriptor(descriptor.with_states(descriptor.states().iter().cloned().chain(added)));
-
-    let merged = builder.finish(caller_ids.block(caller.entry()));
-
-    reconstruct_reachable(capability, &merged).map(|(unit, _)| Some(unit))
+    builder.finish(body.entry())
 }
 
 /// Returns a frame body without the entries that end a frame that never ran or a result that nobody takes. An awaiting
