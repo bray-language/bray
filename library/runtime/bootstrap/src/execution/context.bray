@@ -173,7 +173,7 @@ trusted internal func entered_current() -> Current
         ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
     }
 {
-    return found_context(trusted bray.runtime.bootstrap.host.entered_execution_context());
+    return found_context(trusted bray.runtime.bootstrap.host.kept_execution_context());
 }
 
 trusted internal func found_context(pos found: Result<DataPointer<u8>, u32>) -> Current

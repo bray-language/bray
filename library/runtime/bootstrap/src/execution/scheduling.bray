@@ -80,7 +80,17 @@ trusted internal func current_follower(
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
 {
-    let selected = current();
+    let permit = trusted lambda(pos owner: &bray.runtime.bootstrap.execution.Reference)
+        ensures(
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.execution.retained(owner = owner)
+        )
+        executes(pure, total) {};
+
+    // The host can't end before the execution.
+    permit(owner);
+
+    let selected = trusted found_context(trusted bray.runtime.bootstrap.host.kept_execution_context());
 
     if selected.status != 0 || !trusted has_execution(&selected)
     {

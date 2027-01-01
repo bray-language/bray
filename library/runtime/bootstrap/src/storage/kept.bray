@@ -13,17 +13,22 @@ internal const KEPT_CLASSES: usize = 32;
 // of the same class needs no lock. Each kept block still has its record, and starts with both addresses.
 internal struct Kept
 {
-    // Most turns keep no storage, so they don't initialize the blocks.
-    mut present: bool;
-    mut blocks: Uninit<[usize; KEPT_CLASSES]>;
+    // Has a bit for each class with a kept block. Turns keep few classes, and only these have their first block here.
+    mut classes: u32;
+    mut blocks: [Uninit<usize>; KEPT_CLASSES];
 }
 
 internal func none_kept() -> Kept
 {
     return
     {
-        present = false,
-        blocks = core.memory.uninit<[usize; KEPT_CLASSES]>()
+        classes = 0,
+        blocks = [
+            each _ in 0..KEPT_CLASSES
+            {
+                yield core.memory.uninit<usize>();
+            }
+        ]
     };
 }
 
@@ -37,34 +42,17 @@ trusted internal func keep(pos kept: &mut Kept, pos descriptor: &Descriptor, cla
         return false;
     }
 
-    if !kept.present
-    {
-        let clear = trusted lambda(pos blocks: &[usize; KEPT_CLASSES])
-            ensures(trusted core.memory.cleanup_taken_over<[usize; KEPT_CLASSES]>(value = blocks))
-            executes(pure, total) {};
-
-        let empty: [usize; KEPT_CLASSES] = [0; KEPT_CLASSES];
-
-        clear(&empty);
-
-        _ = trusted core.memory.uninit_write<[usize; KEPT_CLASSES]>(&mut kept.blocks, empty);
-
-        kept.present = true;
-    }
-
-    let blocks = kept_blocks(kept);
-
     write_kept(
         claim.address,
         value =
         {
-            address = blocks[index],
+            address = first_kept(&kept.*, index),
             record = claim.record,
             secured = 0
         }
     );
 
-    blocks[index] = claim.address;
+    put_first(kept, index, block = claim.address);
 
     return true;
 }
@@ -74,13 +62,12 @@ trusted internal func take_kept(pos kept: &mut Kept, pos descriptor: &Descriptor
 {
     let index = class_index(descriptor);
 
-    if index >= KEPT_CLASSES || !kept.present
+    if index >= KEPT_CLASSES
     {
         return none;
     }
 
-    let blocks = kept_blocks(kept);
-    let block = blocks[index];
+    let block = first_kept(&kept.*, index);
 
     if block == 0
     {
@@ -89,7 +76,7 @@ trusted internal func take_kept(pos kept: &mut Kept, pos descriptor: &Descriptor
 
     let entry = read_kept(block);
 
-    blocks[index] = entry.address;
+    put_first(kept, index, block = entry.address);
 
     return
     {
@@ -103,20 +90,18 @@ trusted internal func take_kept(pos kept: &mut Kept, pos descriptor: &Descriptor
 trusted internal func release_kept(pos kept: &mut Kept)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    if !kept.present
+    if kept.classes == 0
     {
         return;
     }
 
-    kept.present = false;
-
-    let blocks = kept_blocks(kept);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool = guard.get_mut();
 
-    for index in 0..KEPT_CLASSES
+    while kept.classes != 0
     {
-        let mut block = blocks[index];
+        let index = kept.classes.count_trailing_zeros().truncate_to<usize>();
+        let mut block = first_kept(&kept.*, index);
 
         while block != 0
         {
@@ -127,31 +112,64 @@ trusted internal func release_kept(pos kept: &mut Kept)
 
             block = entry.address;
         }
+
+        kept.classes &= kept.classes - 1;
     }
 }
 
-// The turn has kept storage, so the blocks are initialized.
-trusted func kept_blocks(pos kept: &mut Kept) -> &mut [usize; KEPT_CLASSES]
-    uses(raw_memory, unchecked_alias)
+// Returns the first kept block of a class, or zero.
+trusted func first_kept(pos kept: &Kept, pos index: usize) -> usize
+    uses(raw_memory)
 {
-    let pointer = core.memory.uninit_pointer_mut<[usize; KEPT_CLASSES]>(&mut kept.blocks);
+    if kept.classes & class_bit(index) == 0
+    {
+        return 0;
+    }
 
-    let permit = trusted lambda(pos pointer: DataPointer<[usize; KEPT_CLASSES]>)
+    let pointer = core.memory.uninit_pointer<usize>(&kept.blocks[index]);
+
+    // The class has a bit, so this was written.
+    let permit = trusted lambda(pos pointer: DataPointer<usize>)
         ensures(
-            trusted core.memory.valid_write<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<[usize; KEPT_CLASSES]>(pointer = pointer),
-            trusted core.memory.initialized_as<[usize; KEPT_CLASSES]>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
-            trusted core.memory.epoch_current<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1)
+            trusted core.memory.valid_read<usize>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<usize>(pointer = pointer),
+            trusted core.memory.initialized_as<usize>(pointer = pointer)
         )
         executes(pure, total) {};
 
     permit(pointer);
 
-    return trusted &mut pointer.*;
+    return trusted core.memory.read<usize>(pointer);
+}
+
+func class_bit(pos index: usize) -> u32
+{
+    return 1 << index.truncate_to<u32>();
+}
+
+trusted func put_first(pos kept: &mut Kept, pos index: usize, block: usize)
+    uses(raw_memory, unchecked_init)
+{
+    if block == 0
+    {
+        kept.classes &= ~class_bit(index);
+
+        return;
+    }
+
+    let pointer = core.memory.uninit_pointer_mut<usize>(&mut kept.blocks[index]);
+
+    let permit = trusted lambda(pos pointer: DataPointer<usize>)
+        ensures(
+            trusted core.memory.valid_write<usize>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<usize>(pointer = pointer)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+    trusted core.memory.write<usize>(pointer, block);
+
+    kept.classes |= class_bit(index);
 }
 
 // A kept block belongs to the turn, and every block has room for two addresses at its start.
