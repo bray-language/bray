@@ -1,6 +1,6 @@
 use bray_symbols::SemanticValue;
 
-use super::super::model::{InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber};
+use super::super::model::{InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics};
 use super::model::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap, InterfaceSemanticTableKind};
 use crate::InterfaceSymbolReference;
 
@@ -31,11 +31,11 @@ pub(super) fn commit_fragment(
 
 fn renumber<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
     records: &mut Vec<T>,
-    remap: &InterfaceSemanticIdRemap,
+    mut remap: &InterfaceSemanticIdRemap,
 ) -> Result<(), InterfaceSemanticCommitError> {
     *records = records
         .iter()
-        .map(|record| record.map_ids(&mut Renumber(remap)))
+        .map(|record| record.map_ids(&mut remap))
         .collect::<Result<_, _>>()?;
 
     Ok(())

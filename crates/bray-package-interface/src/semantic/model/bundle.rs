@@ -8,20 +8,20 @@ use super::{
     InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
     InterfaceSemanticRecordKind, InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
     InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    InterfaceTypeRequirements, ValueTable,
 };
 use crate::InterfaceSymbolReference;
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct InterfaceSemantics {
-    pub(crate) substitutions: Vec<InterfaceGenericSubstitution>,
-    pub(crate) trait_applications: Vec<InterfaceTraitApplication>,
-    pub(crate) callable_instances: Vec<InterfaceCallableInstance>,
-    pub(crate) implementation_instances: Vec<InterfaceImplementationInstance>,
-    pub(crate) types: Vec<InterfaceType>,
-    pub(crate) constant_values: Vec<InterfaceConstantValue>,
-    pub(crate) constant_terms: Vec<InterfaceConstantTerm>,
+    pub(crate) substitutions: ValueTable<InterfaceGenericSubstitution>,
+    pub(crate) trait_applications: ValueTable<InterfaceTraitApplication>,
+    pub(crate) callable_instances: ValueTable<InterfaceCallableInstance>,
+    pub(crate) implementation_instances: ValueTable<InterfaceImplementationInstance>,
+    pub(crate) types: ValueTable<InterfaceType>,
+    pub(crate) constant_values: ValueTable<InterfaceConstantValue>,
+    pub(crate) constant_terms: ValueTable<InterfaceConstantTerm>,
     pub(crate) constraints: Vec<InterfaceConstraint>,
     pub(crate) callable_contracts: Vec<InterfaceCallableContract>,
     pub(crate) call_facts: Vec<InterfaceCallFacts>,
@@ -211,17 +211,17 @@ impl InterfaceSemantics {
 
     /// Returns the canonical semantic type table.
     pub fn types(&self) -> &[InterfaceType] {
-        &self.types
+        self.types.values()
     }
 
     /// Returns the canonical constant value table.
     pub fn constant_values(&self) -> &[InterfaceConstantValue] {
-        &self.constant_values
+        self.constant_values.values()
     }
 
     /// Returns the canonical constant term table.
     pub fn constant_terms(&self) -> &[InterfaceConstantTerm] {
-        &self.constant_terms
+        self.constant_terms.values()
     }
 
     /// Returns generic constraints in canonical owner and ordinal order.

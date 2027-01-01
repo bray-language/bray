@@ -6,44 +6,45 @@ use bray_symbols::{
 };
 
 use crate::InterfaceSemantics;
+use crate::semantic::model::ValueTable;
 
 use super::{ImportedSemantics, InterfaceSemanticInternError, InterfaceSymbolResolver};
 
 pub(in crate::semantic) struct InternState<'store> {
     pub(super) store: &'store SemanticValueStore,
-    pub(super) types: Vec<Option<TypeId>>,
-    pub(super) constant_values: Vec<Option<ConstantValueId>>,
-    pub(super) constant_terms: Vec<Option<ConstantTermId>>,
-    pub(super) substitutions: Vec<Option<GenericSubstitutionId>>,
-    pub(super) trait_applications: Vec<Option<TraitApplicationId>>,
-    pub(super) callable_instances: Vec<Option<CallableInstanceId>>,
-    pub(super) implementation_instances: Vec<Option<ImplementationInstanceId>>,
+    pub(super) types: ValueTable<Option<TypeId>>,
+    pub(super) constant_values: ValueTable<Option<ConstantValueId>>,
+    pub(super) constant_terms: ValueTable<Option<ConstantTermId>>,
+    pub(super) substitutions: ValueTable<Option<GenericSubstitutionId>>,
+    pub(super) trait_applications: ValueTable<Option<TraitApplicationId>>,
+    pub(super) callable_instances: ValueTable<Option<CallableInstanceId>>,
+    pub(super) implementation_instances: ValueTable<Option<ImplementationInstanceId>>,
 }
 
 impl<'store> InternState<'store> {
     pub(super) fn new(semantics: &InterfaceSemantics, store: &'store SemanticValueStore) -> Self {
         Self {
             store,
-            types: vec![None; semantics.types.len()],
-            constant_values: vec![None; semantics.constant_values.len()],
-            constant_terms: vec![None; semantics.constant_terms.len()],
-            substitutions: vec![None; semantics.substitutions.len()],
-            trait_applications: vec![None; semantics.trait_applications.len()],
-            callable_instances: vec![None; semantics.callable_instances.len()],
-            implementation_instances: vec![None; semantics.implementation_instances.len()],
+            types: semantics.types.with_ids(None),
+            constant_values: semantics.constant_values.with_ids(None),
+            constant_terms: semantics.constant_terms.with_ids(None),
+            substitutions: semantics.substitutions.with_ids(None),
+            trait_applications: semantics.trait_applications.with_ids(None),
+            callable_instances: semantics.callable_instances.with_ids(None),
+            implementation_instances: semantics.implementation_instances.with_ids(None),
         }
     }
 
     pub(super) fn from_imported(semantics: &ImportedSemantics, store: &'store SemanticValueStore) -> Self {
         Self {
             store,
-            types: semantics.types.iter().copied().map(Some).collect(),
-            constant_values: semantics.constant_values.iter().copied().map(Some).collect(),
-            constant_terms: semantics.constant_terms.iter().copied().map(Some).collect(),
-            substitutions: semantics.substitutions.iter().copied().map(Some).collect(),
-            trait_applications: semantics.trait_applications.iter().copied().map(Some).collect(),
-            callable_instances: semantics.callable_instances.iter().copied().map(Some).collect(),
-            implementation_instances: semantics.implementation_instances.iter().copied().map(Some).collect(),
+            types: resolved(&semantics.types),
+            constant_values: resolved(&semantics.constant_values),
+            constant_terms: resolved(&semantics.constant_terms),
+            substitutions: resolved(&semantics.substitutions),
+            trait_applications: resolved(&semantics.trait_applications),
+            callable_instances: resolved(&semantics.callable_instances),
+            implementation_instances: resolved(&semantics.implementation_instances),
         }
     }
 
@@ -87,4 +88,8 @@ impl<'store> InternState<'store> {
 
         self.intern_constant_terms(semantics, store, symbols)
     }
+}
+
+fn resolved<I: Copy>(table: &ValueTable<I>) -> ValueTable<Option<I>> {
+    table.clone().map(Some)
 }

@@ -16,7 +16,7 @@ use crate::semantic::model::{
     ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
     ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
     ImportedGenericNeeds, ImportedPredicateDefinition, ImportedTargetProperty, ImportedTraitRefinement,
-    ImportedTypeRequirements,
+    ImportedTypeRequirements, ValueTable,
 };
 
 /// Resolves artifact-local and dependency symbol references into one compilation snapshot.
@@ -50,13 +50,13 @@ impl From<SemanticValueStoreError> for InterfaceSemanticInternError {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ImportedSemantics {
     pub(super) interface_semantics: InterfaceSemantics,
-    pub(super) types: Vec<TypeId>,
-    pub(super) constant_values: Vec<ConstantValueId>,
-    pub(super) constant_terms: Vec<ConstantTermId>,
-    pub(super) trait_applications: Vec<TraitApplicationId>,
-    pub(super) substitutions: Vec<GenericSubstitutionId>,
-    pub(super) implementation_instances: Vec<ImplementationInstanceId>,
-    pub(super) callable_instances: Vec<CallableInstanceId>,
+    pub(super) types: ValueTable<TypeId>,
+    pub(super) constant_values: ValueTable<ConstantValueId>,
+    pub(super) constant_terms: ValueTable<ConstantTermId>,
+    pub(super) trait_applications: ValueTable<TraitApplicationId>,
+    pub(super) substitutions: ValueTable<GenericSubstitutionId>,
+    pub(super) implementation_instances: ValueTable<ImplementationInstanceId>,
+    pub(super) callable_instances: ValueTable<CallableInstanceId>,
     pub(super) callable_signatures: Vec<ImportedCallableSignature>,
     pub(super) generic_declarations: Vec<ImportedGenericDeclaration>,
     pub(super) callable_parameter_defaults: Vec<ImportedCallableParameterDefault>,
@@ -371,18 +371,18 @@ impl ImportedSemantics {
     }
 
     /// Returns canonical semantic types in interface table order.
-    pub fn types(&self) -> &[TypeId] {
+    pub(crate) fn types(&self) -> &ValueTable<TypeId> {
         &self.types
     }
 
     /// Returns canonical constant values in interface table order.
-    pub fn constant_values(&self) -> &[ConstantValueId] {
+    pub(crate) fn constant_values(&self) -> &ValueTable<ConstantValueId> {
         &self.constant_values
     }
 
     /// Returns the durable constant values corresponding to the imported IDs.
-    pub(crate) fn interface_constant_values(&self) -> &[crate::InterfaceConstantValue] {
-        self.interface_semantics.constant_values()
+    pub(crate) const fn interface_constant_values(&self) -> &ValueTable<crate::InterfaceConstantValue> {
+        &self.interface_semantics.constant_values
     }
 
     /// Returns canonical assembly elements for a tuple or the language unit type.
@@ -421,7 +421,7 @@ impl ImportedSemantics {
             return None;
         };
 
-        self.types.get(element.to_index()?).copied()
+        self.types.get(element.raw()).copied()
     }
 
     /// Returns whether `ty` names one exact compiler-known declaration.
@@ -461,7 +461,7 @@ impl ImportedSemantics {
             return None;
         }
 
-        let substitution = self.interface_semantics.substitutions.get(substitution.to_index()?)?;
+        let substitution = self.interface_semantics.substitutions.get(substitution.raw())?;
 
         if substitution.owner() != *definition {
             return None;
@@ -475,7 +475,7 @@ impl ImportedSemantics {
             return None;
         };
 
-        self.types.get(argument.to_index()?).copied()
+        self.types.get(argument.raw()).copied()
     }
 
     pub(crate) fn borrow_target(&self, ty: TypeId, expected: bray_symbols::BorrowKind) -> Option<TypeId> {
@@ -487,7 +487,7 @@ impl ImportedSemantics {
             return None;
         }
 
-        self.types.get(target.to_index()?).copied()
+        self.types.get(target.raw()).copied()
     }
 
     fn interface_type(&self, ty: TypeId) -> Option<&crate::InterfaceType> {
@@ -497,32 +497,27 @@ impl ImportedSemantics {
     }
 
     fn resolve_interface_types(&self, types: &[crate::InterfaceTypeId]) -> Option<Vec<TypeId>> {
-        types.iter().map(|ty| self.types.get(ty.to_index()?).copied()).collect()
+        types.iter().map(|ty| self.types.get(ty.raw()).copied()).collect()
     }
 
     /// Returns canonical open constant terms in interface table order.
-    pub fn constant_terms(&self) -> &[ConstantTermId] {
+    pub(crate) fn constant_terms(&self) -> &ValueTable<ConstantTermId> {
         &self.constant_terms
     }
 
     /// Returns canonical trait applications in interface table order.
-    pub fn trait_applications(&self) -> &[TraitApplicationId] {
+    pub(crate) fn trait_applications(&self) -> &ValueTable<TraitApplicationId> {
         &self.trait_applications
     }
 
     /// Returns canonical generic substitutions in interface table order.
-    pub fn substitutions(&self) -> &[GenericSubstitutionId] {
+    pub(crate) fn substitutions(&self) -> &ValueTable<GenericSubstitutionId> {
         &self.substitutions
     }
 
     /// Returns canonical implementation instances in interface table order.
-    pub fn implementation_instances(&self) -> &[ImplementationInstanceId] {
+    pub(crate) fn implementation_instances(&self) -> &ValueTable<ImplementationInstanceId> {
         &self.implementation_instances
-    }
-
-    /// Returns canonical callable instances in interface table order.
-    pub fn callable_instances(&self) -> &[CallableInstanceId] {
-        &self.callable_instances
     }
 
     /// Returns imported callable signatures in interface order.

@@ -174,14 +174,13 @@ impl ValidatedPackageInterface {
         )
     }
 
-    /// Decodes only the interface values that one executable template references, with the
-    /// renumbering its decoder reads through.
+    /// Decodes only the interface values that one executable template references. They keep their slots.
     pub fn decode_selected_template_values(
         &self,
         surface: &crate::PackageInterfaceSurface,
         owner: bray_symbols::InterfaceSymbolId,
         references: &crate::ExecutableTemplateReferences,
-    ) -> Result<(crate::InterfaceSemantics, crate::ExecutableTemplateSlots), InterfaceValidationError> {
+    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
         crate::semantic::decode_selected_template_values(
@@ -193,14 +192,13 @@ impl ValidatedPackageInterface {
         )
     }
 
-    /// Decodes only the interface values that one checked template references. The returned template refers to these
-    /// values.
+    /// Decodes only the interface values that one checked template references. They keep their slots.
     pub fn decode_selected_checked_template(
         &self,
         surface: &crate::PackageInterfaceSurface,
         owner: bray_symbols::InterfaceSymbolId,
         template: &crate::InterfaceCheckedTemplate,
-    ) -> Result<(crate::InterfaceSemantics, crate::InterfaceCheckedTemplate), InterfaceValidationError> {
+    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
         crate::semantic::decode_selected_checked_template(

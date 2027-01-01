@@ -279,16 +279,15 @@ impl super::super::Compilation {
         };
 
         // The template decodes against only the interface values its body references.
-        let (values, slots) =
-            match validated.decode_selected_template_values(surface, symbol_address.symbol(), &references) {
-                Ok(selected) => selected,
-                Err(error) => {
-                    return Ok(DiagnosticResult::new(
-                        None,
-                        super::diagnostic::validation_diagnostics(error, input),
-                    ));
-                }
-            };
+        let values = match validated.decode_selected_template_values(surface, symbol_address.symbol(), &references) {
+            Ok(selected) => selected,
+            Err(error) => {
+                return Ok(DiagnosticResult::new(
+                    None,
+                    super::diagnostic::validation_diagnostics(error, input),
+                ));
+            }
+        };
 
         let graph =
             self.intern_imported_semantics(symbol_address.interface(), input, values, skeleton, cancellation)?;
@@ -313,7 +312,6 @@ impl super::super::Compilation {
             bray_ir::MirUnitId::new(0),
             target,
             graph,
-            Some(&slots),
             &resolver,
         ) {
             Ok(template) => template,
@@ -436,15 +434,14 @@ impl super::super::Compilation {
         };
 
         // The body needs only the interface values that it references.
-        let (values, template) =
-            match validated.decode_selected_checked_template(surface, address.symbol(), body.template()) {
-                Ok(selected) => selected,
-                Err(error) => {
-                    return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
-                }
-            };
+        let values = match validated.decode_selected_checked_template(surface, address.symbol(), body.template()) {
+            Ok(selected) => selected,
+            Err(error) => {
+                return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
+            }
+        };
 
-        if let Err(error) = values.validate_checked_template(surface, &template) {
+        if let Err(error) = values.validate_checked_template(surface, body.template()) {
             return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
         }
 
@@ -458,7 +455,7 @@ impl super::super::Compilation {
 
         let resolver = self.imported_symbol_resolver(address.interface(), skeleton, cancellation)?;
 
-        let template = match graph.intern_checked_template(&template, &resolver, self.semantic_value_store()?) {
+        let template = match graph.intern_checked_template(body.template(), &resolver, self.semantic_value_store()?) {
             Ok(template) => template,
             Err(error) => {
                 let diagnostics =

@@ -35,13 +35,13 @@ impl InterfaceSemantics {
         &self,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        for ty in &*self.types {
+        for ty in &self.types {
             if let crate::InterfaceType::TypeValuedMemberProjection { application, member, .. } = ty {
                 self.validate_trait_member_reference(*application, member, SymbolKind::TraitTypeMember, surface)?;
             }
         }
 
-        for term in &*self.constant_terms {
+        for term in &self.constant_terms {
             match term {
                 crate::InterfaceConstantTerm::TraitConstant { requirement: (_, application), member } => {
                     self.validate_trait_member_reference(
@@ -56,9 +56,9 @@ impl InterfaceSemantics {
                     implementation: Some(bray_symbols::CallImplementation::Required((_, application))),
                     ..
                 } => {
-                    let callable = callable
-                        .to_index()
-                        .and_then(|index| self.callable_instances.get(index))
+                    let callable = self
+                        .callable_instances
+                        .get(callable.raw())
                         .expect("value-graph validation establishes callable instance indices");
 
                     self.validate_trait_member_reference(
@@ -92,9 +92,9 @@ impl InterfaceSemantics {
         kind: SymbolKind,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        let application = application
-            .to_index()
-            .and_then(|index| self.trait_applications.get(index))
+        let application = self
+            .trait_applications
+            .get(application.raw())
             .expect("value-graph validation establishes trait application indices");
 
         if validate_symbol_kind(&application.definition(), surface)? != SymbolKind::Trait {

@@ -11,12 +11,12 @@ use crate::semantic::model::{
 use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface,
-    semantic::validation::surface::{reference_has_owner, validate_index, validate_symbol, validate_symbol_kind},
+    semantic::validation::surface::{reference_has_owner, validate_symbol, validate_symbol_kind},
 };
 
 use super::super::checked_index;
 use super::super::declaration::validate_predicate_templates;
-use super::super::lookup::declaration_subject;
+use super::super::lookup::{declaration_subject, slot};
 use super::super::surface::with_context;
 use super::typing::{
     compact_index, is_unit, node_type, type_at, type_representation, unborrowed_type, validate_operation_type,
@@ -150,7 +150,7 @@ fn validate_template(
             return Err(broken(Rule::InputKindDuplicate, None));
         }
 
-        validate_index(Field::Type, input.ty().raw(), semantics.types.len())?;
+        slot(&semantics.types, input.ty().raw(), Field::Type)?;
 
         match input.kind() {
             InterfaceCheckedTemplateInputKind::GenericType(parameter) => {
@@ -246,7 +246,7 @@ fn validate_template(
     for temporary in template.temporaries() {
         let initializer = checked_index(Field::TemplateNode, temporary.initializer().raw(), template.nodes().len())?;
 
-        validate_index(Field::Type, temporary.ty().raw(), semantics.types.len())?;
+        slot(&semantics.types, temporary.ty().raw(), Field::Type)?;
 
         if template.nodes()[initializer].ty() != temporary.ty() {
             return Err(broken(Rule::TemporaryInitializerType, None));
@@ -295,7 +295,7 @@ fn validate_node_type(
     semantics: &InterfaceSemantics,
     node: &InterfaceCheckedTemplateNode,
 ) -> Result<(), InterfaceValidationError> {
-    validate_index(Field::Type, node.ty().raw(), semantics.types.len())?;
+    slot(&semantics.types, node.ty().raw(), Field::Type)?;
 
     if node.unsigned_integer_bits().is_some()
         && unborrowed_type(semantics, node.ty())
@@ -361,13 +361,13 @@ fn validate_operation_references(
         }
         InterfaceCheckedTemplateOperation::Unreachable => {}
         InterfaceCheckedTemplateOperation::Constant { term, .. } => {
-            validate_index(Field::ConstantTerm, term.raw(), context.semantics.constant_terms.len())?;
+            slot(&context.semantics.constant_terms, term.raw(), Field::ConstantTerm)?;
         }
         InterfaceCheckedTemplateOperation::Declaration { declaration, substitution, dispatch } => {
             validate_reference(context, declaration)?;
 
             if let Some(substitution) = substitution {
-                validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
+                slot(&context.semantics.substitutions, substitution.raw(), Field::Substitution)?;
             }
 
             if let Some(dispatch) = dispatch {
@@ -377,10 +377,10 @@ fn validate_operation_references(
         InterfaceCheckedTemplateOperation::Lambda(lambda) => {
             validate_reference(context, &lambda.owner)?;
 
-            validate_index(Field::Type, lambda.ty.raw(), context.semantics.types.len())?;
+            slot(&context.semantics.types, lambda.ty.raw(), Field::Type)?;
 
             for substitution in std::iter::once(lambda.substitution).chain(lambda.trait_self) {
-                validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
+                slot(&context.semantics.substitutions, substitution.raw(), Field::Substitution)?;
             }
         }
         InterfaceCheckedTemplateOperation::CallValue { arguments, ordinals, .. } => {
@@ -418,7 +418,7 @@ fn validate_operation_references(
             }
         }
         InterfaceCheckedTemplateOperation::Convert { target, .. } => {
-            validate_index(Field::Type, target.raw(), context.semantics.types.len())?;
+            slot(&context.semantics.types, target.raw(), Field::Type)?;
         }
         InterfaceCheckedTemplateOperation::VariantTest { subject, variant } => {
             validate_variant_owner(
@@ -534,15 +534,15 @@ fn validate_template_dispatch(
         bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution) => {
             validate_implementation_reference(context, implementation)?;
 
-            validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
+            slot(&context.semantics.substitutions, substitution.raw(), Field::Substitution)?;
         }
         bray_bound_tree::CheckedTemplateDispatch::Requirement((subject, application)) => {
-            validate_index(Field::Type, subject.raw(), context.semantics.types.len())?;
+            slot(&context.semantics.types, subject.raw(), Field::Type)?;
 
-            validate_index(
-                Field::TraitApplication,
+            slot(
+                &context.semantics.trait_applications,
                 application.raw(),
-                context.semantics.trait_applications.len(),
+                Field::TraitApplication,
             )?;
         }
     }
@@ -570,7 +570,7 @@ fn validate_call_references(
         return Err(broken(Rule::CallTargetKind, declaration_subject(callable)));
     }
 
-    validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
+    slot(&context.semantics.substitutions, substitution.raw(), Field::Substitution)?;
 
     if let Some(dispatch) = dispatch {
         validate_template_dispatch(context, dispatch)?;

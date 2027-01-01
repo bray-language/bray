@@ -1,7 +1,9 @@
+use bray_symbols::{IdMap, SemanticSymbol, SemanticValue};
+
 use super::super::model::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
-    InterfaceImplementationInstanceId, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceTraitApplicationId,
-    InterfaceTypeId, RenumberIds,
+    InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemanticRecordKind, InterfaceSemantics,
+    InterfaceStaticReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use super::super::validation::{InterfaceTypeGraphError, interface_type_graph_depth};
 use crate::InterfaceSymbolReference;
@@ -175,57 +177,71 @@ impl InterfaceSemanticIdRemap {
     }
 }
 
-impl RenumberIds for InterfaceSemanticIdRemap {
+/// Renumbers every ID of a semantic value.
+impl IdMap<InterfaceIds, InterfaceIds> for &InterfaceSemanticIdRemap {
     type Error = InterfaceSemanticCommitError;
 
-    fn substitution_id(
-        &self,
-        id: InterfaceGenericSubstitutionId,
-    ) -> Result<InterfaceGenericSubstitutionId, InterfaceSemanticCommitError> {
-        mapped(&self.substitutions, id.raw(), InterfaceSemanticTableKind::GenericSubstitution)
-    }
-
-    fn trait_application_id(
-        &self,
-        id: InterfaceTraitApplicationId,
-    ) -> Result<InterfaceTraitApplicationId, InterfaceSemanticCommitError> {
-        mapped(&self.trait_applications, id.raw(), InterfaceSemanticTableKind::TraitApplication)
-    }
-
-    fn type_id(&self, id: InterfaceTypeId) -> Result<InterfaceTypeId, InterfaceSemanticCommitError> {
+    fn ty(&mut self, id: &InterfaceTypeId) -> Result<InterfaceTypeId, Self::Error> {
         mapped(&self.types, id.raw(), InterfaceSemanticTableKind::Type)
     }
 
-    fn callable_instance_id(
-        &self,
-        id: InterfaceCallableInstanceId,
-    ) -> Result<InterfaceCallableInstanceId, InterfaceSemanticCommitError> {
-        mapped(&self.callable_instances, id.raw(), InterfaceSemanticTableKind::CallableInstance)
-    }
-
-    fn constant_value_id(
-        &self,
-        id: InterfaceConstantValueId,
-    ) -> Result<InterfaceConstantValueId, InterfaceSemanticCommitError> {
+    fn constant_value(&mut self, id: &InterfaceConstantValueId) -> Result<InterfaceConstantValueId, Self::Error> {
         mapped(&self.constant_values, id.raw(), InterfaceSemanticTableKind::ConstantValue)
     }
 
-    fn constant_term_id(
-        &self,
-        id: InterfaceConstantTermId,
-    ) -> Result<InterfaceConstantTermId, InterfaceSemanticCommitError> {
+    fn constant_term(&mut self, id: &InterfaceConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {
         mapped(&self.constant_terms, id.raw(), InterfaceSemanticTableKind::ConstantTerm)
     }
 
-    fn implementation_instance_id(
-        &self,
-        id: InterfaceImplementationInstanceId,
-    ) -> Result<InterfaceImplementationInstanceId, InterfaceSemanticCommitError> {
+    fn substitution(
+        &mut self,
+        id: &InterfaceGenericSubstitutionId,
+    ) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
+        mapped(&self.substitutions, id.raw(), InterfaceSemanticTableKind::GenericSubstitution)
+    }
+
+    fn trait_application(
+        &mut self,
+        id: &InterfaceTraitApplicationId,
+    ) -> Result<InterfaceTraitApplicationId, Self::Error> {
+        mapped(&self.trait_applications, id.raw(), InterfaceSemanticTableKind::TraitApplication)
+    }
+
+    fn callable_instance(
+        &mut self,
+        id: &InterfaceCallableInstanceId,
+    ) -> Result<InterfaceCallableInstanceId, Self::Error> {
+        mapped(&self.callable_instances, id.raw(), InterfaceSemanticTableKind::CallableInstance)
+    }
+
+    fn implementation_instance(
+        &mut self,
+        id: &InterfaceImplementationInstanceId,
+    ) -> Result<InterfaceImplementationInstanceId, Self::Error> {
         mapped(
             &self.implementation_instances,
             id.raw(),
             InterfaceSemanticTableKind::ImplementationInstance,
         )
+    }
+
+    fn implementation_requirement(
+        &mut self,
+        (subject, application): &(InterfaceTypeId, InterfaceTraitApplicationId),
+    ) -> Result<(InterfaceTypeId, InterfaceTraitApplicationId), Self::Error> {
+        Ok((self.ty(subject)?, self.trait_application(application)?))
+    }
+
+    fn symbol<S: SemanticSymbol>(
+        &mut self,
+        id: &InterfaceSymbolReference,
+    ) -> Result<InterfaceSymbolReference, Self::Error> {
+        // Interface references are Arc-backed.
+        Ok(id.clone())
+    }
+
+    fn static_reference(&mut self, id: &InterfaceStaticReference) -> Result<InterfaceStaticReference, Self::Error> {
+        id.map_ids(self)
     }
 }
 
