@@ -220,6 +220,10 @@ impl Compilation {
 
         declared.moves_whole = self.moves_whole(callable, &own.inputs, cancellation)?;
 
+        if let Some(result) = own.result {
+            declared.gives_unknown = self.may_contain(result, &mut TypeContents::unknown_parts_or_pointers())?;
+        }
+
         declared.closed = self.closed_inputs(&contract.inputs, cancellation)?;
 
         Ok(declared)
@@ -453,6 +457,7 @@ impl Compilation {
             leads_to_stored: leads_to_stored.into(),
             stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
             moves_whole: Box::default(),
+            gives_unknown: true,
             closed: Box::default(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),

@@ -112,16 +112,33 @@ impl<'body> LoanAnalysis<'body> {
         for id in held.own.iter() {
             let loan = self.loans.loan(id);
 
-            // A borrow of a place behind another reference can outlive what that reference leads to now, and a borrow of
-            // a place of another type leads to a part of it or to what lies behind it.
-            if loan.is_behind_reference() || loan.place().ty() != dereference.result_type() {
+            // A borrow of a place behind another reference can outlive what that reference leads to now.
+            if loan.is_behind_reference() || self.loans.leaves_out_pointer(id) {
                 return None;
             }
 
-            // The reference may lead to any element of an array that the body borrowed one of.
-            if self.loans.first_element(id).is_some() {
-                let held = state.borrowed(self.loans, id);
+            let held = if loan.place().ty() != dereference.result_type() {
+                // The place can also lie around parts that the declaration of the body doesn't name.
+                if !self.loans.unnamed.is_empty() {
+                    return None;
+                }
 
+                // The reference leads to a part of the place or to what lies behind it. In both cases, what lies behind
+                // the value there also lies behind what the place holds.
+                let around = state.borrowed(self.loans, id);
+                let inside = state.reached_through(self.loans, &around);
+
+                let mut own = around.own;
+
+                own.union_with(&inside);
+
+                Some(Held { own, inside })
+            } else {
+                // The reference may lead to any element of an array that the body borrowed one of.
+                self.loans.first_element(id).map(|_| state.borrowed(self.loans, id))
+            };
+
+            if let Some(held) = held {
                 let dereference = rest
                     .iter()
                     .position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference));
@@ -500,6 +517,7 @@ impl<'body> LoanAnalysis<'body> {
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),
                 stores_behind: declared.as_ref().is_none_or(|declared| declared.stores_behind(position)),
                 moves_whole: declared.as_ref().is_some_and(|declared| declared.moves_whole(position)),
+                is_kept_behind: declared.as_ref().is_some_and(|declared| declared.is_kept_behind(position)),
                 closed: declared.as_ref().map(|declared| declared.closed(position)).unwrap_or_default(),
                 // A raw pointer that the code stores there keeps nothing borrowed.
                 raw_target: self
@@ -548,13 +566,13 @@ impl<'body> LoanAnalysis<'body> {
 
         let completes_later = declared.as_ref().is_some_and(|declared| declared.completes_later);
 
+        if completes_later {
+            return Held::anywhere(given.result);
+        }
+
         Held {
-            inside: if completes_later {
-                given.result.clone()
-            } else {
-                given.result_leads_to
-            },
-            own: given.result,
+            inside: given.result_leads_to,
+            own: given.result_itself.unwrap_or(given.result),
         }
     }
 
@@ -578,6 +596,7 @@ impl<'body> LoanAnalysis<'body> {
                 leads_to_stored: declared.leads_to_stored(position),
                 stores_behind: declared.stores_behind(position),
                 moves_whole: declared.moves_whole(position),
+                is_kept_behind: declared.is_kept_behind(position),
                 closed: declared.closed(position),
                 raw_target: self.raw_target(operand).filter(|target| self.loans.carries_borrows(*target)),
             });
@@ -620,6 +639,7 @@ impl<'body> LoanAnalysis<'body> {
                             leads_to_stored: is_lent,
                             stores_behind: true,
                             moves_whole: false,
+                            is_kept_behind: false,
                             closed: ClosedStorage::default(),
                             raw_target: self.raw_target(operand).filter(|target| self.loans.carries_borrows(*target)),
                         }

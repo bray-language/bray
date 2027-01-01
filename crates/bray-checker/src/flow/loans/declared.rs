@@ -77,6 +77,8 @@ pub struct DeclaredInputs {
     /// each as a whole, because the declaration hides those values behind types that it knows nothing about. It is empty
     /// when that is so for no input.
     pub moves_whole: Box<[bool]>,
+    /// Whether the result has a part, not behind its references, with a type that the declaration doesn't know.
+    pub gives_unknown: bool,
     /// For each input, where a call stores no borrow that was already inside another value that it is lent. It is empty
     /// when it can store one everywhere.
     pub closed: Box<[ClosedStorage]>,
@@ -269,6 +271,12 @@ impl DeclaredInputs {
             .and_then(|position| self.moves_whole.get(position))
             .copied()
             .unwrap_or(false)
+    }
+
+    /// Returns whether the result can hold the values with borrows inside the input at a position only behind its
+    /// references.
+    pub(in crate::flow) fn is_kept_behind(&self, position: u32) -> bool {
+        !self.gives_unknown && self.moves_whole(position)
     }
 
     /// Returns where in the input at a position a call stores no borrow that was already inside another value that it is
