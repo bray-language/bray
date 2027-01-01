@@ -103,7 +103,7 @@ trusted internal func dispatch_task(
     registration: u64,
     lane: bray.runtime.bootstrap.scheduler.Lane,
     takes: bool
-) -> (bray.runtime.bootstrap.task.Turn, bool)
+) -> bray.runtime.bootstrap.task.Turn
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -126,10 +126,12 @@ trusted internal func dispatch_task(
 
     let value = trusted context(selected);
 
+    let following = trusted follower(selected);
+
     let claim = trusted bray.runtime.bootstrap.task.begin_dispatch(
         reference,
         driver = trusted core.target.expose_address<Context>(core.memory.address_of<Context>(value)),
-        follower = trusted follower(selected),
+        follower = &following,
         takes = takes
     );
 
@@ -138,12 +140,10 @@ trusted internal func dispatch_task(
     // The frame doesn't run, but only this thread may ask it what it needs, because the turn is its own.
     if !trusted bray.runtime.bootstrap.task.resume_dispatch(&claim, failed = failure.stage != 0)
     {
-        let turn = bray.runtime.bootstrap.task.Turn.Paused(
+        return bray.runtime.bootstrap.task.Turn.Paused(
             bray.runtime.bootstrap.task.Pause.Suspended,
             trusted bray.runtime.bootstrap.task.next_snapshot(&claim)
         );
-
-        return (turn, failure.stage != 0);
     }
 
     let active_reference = trusted bray.runtime.bootstrap.task.dispatch_reference(&claim);
@@ -168,11 +168,7 @@ trusted internal func dispatch_task(
     core.atomic.store<u64, 0>(&value.registration, previous_registration);
     core.atomic.store<usize, 0>(&value.task, previous_task);
 
-    // Another thread can already have ended a finished task.
-    let failed = turn matches bray.runtime.bootstrap.task.Turn.Paused(_, _) &&
-        trusted bray.runtime.bootstrap.task.has_failure(reference);
-
-    return (turn, failed);
+    return turn;
 }
 
 // Apply an execution control operation to the current Bray task, if any. Observation

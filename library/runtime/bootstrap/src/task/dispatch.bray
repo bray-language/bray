@@ -99,7 +99,7 @@ trusted internal func publish_outcome(
     return trusted finish_registration(
         trusted dispatch_reference(owner),
         control,
-        follower = owner.follower,
+        follower = owner.follower.*,
         takes = owner.takes
     );
 }

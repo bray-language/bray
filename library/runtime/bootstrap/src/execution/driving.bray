@@ -99,7 +99,7 @@ trusted internal func dispatch_ready(
     let dispatched = trusted bray.runtime.bootstrap.task.borrow_ready(&ready);
     let reference = &dispatched;
 
-    let (turn, failed) = trusted dispatch_task(
+    let turn = trusted dispatch_task(
         selected,
         reference,
         registration = ready.registration,
@@ -118,6 +118,8 @@ trusted internal func dispatch_ready(
         }
         case bray.runtime.bootstrap.task.Turn.Paused(pause, execution) { yield (pause, execution); }
     };
+
+    let failed = trusted bray.runtime.bootstrap.task.has_failure(reference);
 
     if failed
     {
