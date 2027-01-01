@@ -285,7 +285,7 @@ mod tests {
     fn conventional_sources_pass() {
         assert_eq!(
             check(&[(
-                "standard-library/std/src/text.bray",
+                "library/std/src/text.bray",
                 r"module std.text;
 
 using core.memory;
@@ -321,7 +321,7 @@ func read(pos source: &[u8], _count: usize) -> usize
     fn names_in_the_wrong_case_are_reported_at_their_declaration() {
         assert_eq!(
             check(&[(
-                "runtime/bootstrap/src/names.bray",
+                "library/runtime/bootstrap/src/names.bray",
                 r"module names;
 
 const limit: usize = 4;
@@ -338,13 +338,13 @@ func helper_read()
 "
             )]),
             [
-                "runtime/bootstrap/src/names.bray:3:1: constant `limit` must use SCREAMING_SNAKE_CASE (declaration-name)",
-                "runtime/bootstrap/src/names.bray:5:1: struct `IOError` must use PascalCase, with initialisms written as \
+                "library/runtime/bootstrap/src/names.bray:3:1: constant `limit` must use SCREAMING_SNAKE_CASE (declaration-name)",
+                "library/runtime/bootstrap/src/names.bray:5:1: struct `IOError` must use PascalCase, with initialisms written as \
                  words (declaration-name)",
-                "runtime/bootstrap/src/names.bray:7:5: struct field `rawCode` must use snake_case (declaration-name)",
-                "runtime/bootstrap/src/names.bray:10:1: name `helper_read` for what it does, without the prefix \
+                "library/runtime/bootstrap/src/names.bray:7:5: struct field `rawCode` must use snake_case (declaration-name)",
+                "library/runtime/bootstrap/src/names.bray:10:1: name `helper_read` for what it does, without the prefix \
                  `helper_` (declaration-name)",
-                "runtime/bootstrap/src/names.bray:12:9: binding `Total` must use snake_case (declaration-name)",
+                "library/runtime/bootstrap/src/names.bray:12:9: binding `Total` must use snake_case (declaration-name)",
             ]
         );
     }
@@ -365,17 +365,14 @@ func helper_read()
 
     #[test]
     fn a_split_module_has_a_thin_root() {
-        let part = (
-            "standard-library/core/src/bytes/search.bray",
-            "module core.bytes;\n\nfunc grow() {}\n",
-        );
+        let part = ("library/core/src/bytes/search.bray", "module core.bytes;\n\nfunc grow() {}\n");
 
         let nested = (
-            "standard-library/core/src/bytes/search.bray",
+            "library/core/src/bytes/search.bray",
             "module core.bytes.search;\n\nfunc grow() {}\n",
         );
 
-        let root = "standard-library/core/src/bytes.bray";
+        let root = "library/core/src/bytes.bray";
 
         assert_eq!(check(&[(root, "module core.bytes;\n"), part]), Vec::<String>::new());
 
@@ -387,7 +384,7 @@ func helper_read()
         assert_eq!(
             check(&[(root, "module core.bytes;\n\nfunc clear() {}\n"), part]),
             [
-                "standard-library/core/src/bytes.bray: the root file of a split module holds no declarations, only the module \
+                "library/core/src/bytes.bray: the root file of a split module holds no declarations, only the module \
                  itself (module-root)"
             ]
         );
@@ -396,7 +393,7 @@ func helper_read()
     #[test]
     fn exemptions_need_a_reason_and_a_use() {
         let long = format!("module table;\n{}", "\n".repeat(800));
-        let path = "standard-library/std/src/table.bray";
+        let path = "library/std/src/table.bray";
         let allowed = format!("// bray-style: allow(file-too-large, reason = \"one flat table\")\n{long}");
 
         assert_eq!(check(&[(path, &allowed)]), Vec::<String>::new());
@@ -409,7 +406,7 @@ func helper_read()
         assert_eq!(
             check(&[(path, &long)]),
             [
-                "standard-library/std/src/table.bray: the file has 801 lines, but 800 is the limit: split it by concept \
+                "library/std/src/table.bray: the file has 801 lines, but 800 is the limit: split it by concept \
               (file-too-large)"
             ]
         );

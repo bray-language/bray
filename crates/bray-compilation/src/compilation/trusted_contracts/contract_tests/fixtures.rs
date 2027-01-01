@@ -88,9 +88,9 @@ pub(super) fn production_sync_compilation_for_target(caller: &str, target: crate
 fn build_production_sync(caller: &str, target: crate::SelectedTarget) -> Compilation {
     let sources = production_source_inputs(
         &[
-            "standard-library/std/src",
-            "runtime/bootstrap/src/atomic.bray",
-            "runtime/bootstrap/src/atomic",
+            "library/std/src",
+            "library/runtime/bootstrap/src/atomic.bray",
+            "library/runtime/bootstrap/src/atomic",
         ],
         caller,
     );
@@ -349,7 +349,7 @@ pub(in crate::compilation) fn production_host_compilation_for_target(
 
     production_fixture(&FIXTURES, caller, target, |caller, target| {
         build_production_host(
-            production_source_inputs(&["standard-library/std/src", "runtime/bootstrap/src"], caller),
+            production_source_inputs(&["library/std/src", "library/runtime/bootstrap/src"], caller),
             target,
             WorkerBudget::serial(),
         )
@@ -362,8 +362,8 @@ fn production_probe_compilation() -> &'static Compilation {
     PROBES.get_or_init(|| {
         let sources = production_source_inputs(
             &[
-                "standard-library/std/src",
-                "runtime/bootstrap/src",
+                "library/std/src",
+                "library/runtime/bootstrap/src",
                 "xtask/fixtures/native-execution/contracts",
                 "crates/bray-compilation/src/compilation/trusted_contracts/contract_tests/ownership-fixtures",
             ],

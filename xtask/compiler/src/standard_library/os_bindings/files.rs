@@ -13,9 +13,9 @@ use super::validation::validate;
 use crate::text::normalize_line_endings;
 use xtask::workspace;
 
-const INPUT_PATH: &str = "standard-library/targets/os-bindings.json";
-const BRAY_OUTPUT_ROOT: &str = "standard-library/std/src/os/generated";
-const PROBE_OUTPUT_ROOT: &str = "standard-library/targets/probes";
+const INPUT_PATH: &str = "library/targets/os-bindings.json";
+const BRAY_OUTPUT_ROOT: &str = "library/std/src/os/generated";
+const PROBE_OUTPUT_ROOT: &str = "library/targets/probes";
 
 pub(crate) fn native_links(
     target: &bray_target::TargetIdentity,

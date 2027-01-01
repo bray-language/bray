@@ -8,8 +8,8 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 #[test]
 fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
     let sources = [
-        repository_text!("runtime/bootstrap/src/records.bray"),
-        repository_text!("runtime/bootstrap/src/panic.bray"),
+        repository_text!("library/runtime/bootstrap/src/records.bray"),
+        repository_text!("library/runtime/bootstrap/src/panic.bray"),
         r#"module app;
         using internal bray.runtime.bootstrap;
 

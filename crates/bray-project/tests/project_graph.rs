@@ -40,10 +40,7 @@ fn project_graphs_are_safe_to_share_between_workers() {
 
 #[test]
 fn repository_standard_library_workspace_uses_the_reserved_source_boundary() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("standard-library");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("library");
 
     let graph = load_standard_library_project_graph(&root)
         .unwrap_or_else(|error| panic!("repository standard library must load: {error:?}"));

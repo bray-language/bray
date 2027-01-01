@@ -79,7 +79,7 @@ pub(super) fn cache_identity(
     input: &str,
     archives: &[std::path::PathBuf],
 ) -> Result<Option<String>, String> {
-    let workspace = root.join("runtime");
+    let workspace = root.join("library/runtime");
 
     let graph =
         load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
@@ -118,7 +118,7 @@ pub(crate) fn check_source(
 ) -> Result<(), String> {
     let workspace = xtask::workspace::root()
         .map_err(|error| format!("could not find the workspace: {error}"))?
-        .join("runtime");
+        .join("library/runtime");
 
     let graph =
         load_project_graph(&workspace).map_err(|error| format!("could not load the runtime project: {error:?}"))?;
@@ -238,10 +238,10 @@ fn build_components(
 
     let standard_library = standard_library_directory(root, target);
 
-    crate::standard_library::build_target_bundle(&root.join("standard-library"), &standard_library, target)
+    crate::standard_library::build_target_bundle(&root.join("library"), &standard_library, target)
         .map_err(|error| format!("could not build bootstrap standard library: {error}"))?;
 
-    let workspace = root.join("runtime");
+    let workspace = root.join("library/runtime");
 
     let graph =
         load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
@@ -284,7 +284,7 @@ fn build_components(
 
 /// Compiles the runtime to one bitcode file for each of its units, for a test that changes its code.
 pub(super) fn compile_bitcode(root: &Path, target: NativeTarget, output: &Path) -> Result<Vec<PathBuf>, String> {
-    let workspace = root.join("runtime");
+    let workspace = root.join("library/runtime");
 
     let graph =
         load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;

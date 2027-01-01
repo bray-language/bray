@@ -76,7 +76,7 @@ fn copy_fixture(source: &Path, destination: &Path) -> Result<(), BuildError> {
 pub(super) fn copy_standard_library_workspace(root: &Path, destination: &Path) -> Result<(), BuildError> {
     fs::create_dir_all(destination).map_err(|error| BuildError::write(destination, error))?;
 
-    let source = root.join("standard-library");
+    let source = root.join("library");
     let manifest = source.join("bray-workspace.json");
     let destination_manifest = destination.join("bray-workspace.json");
 

@@ -3,10 +3,10 @@ use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use super::fixtures::{export, implementation_dependency, standard_library_compilation};
 
 const VECTOR_SOURCES: [&str; 4] = [
-    include_str!("../../../../../../../standard-library/core/src/simd/elements.bray"),
-    include_str!("../../../../../../../standard-library/core/src/simd/mask.bray"),
-    include_str!("../../../../../../../standard-library/core/src/simd/operators.bray"),
-    include_str!("../../../../../../../standard-library/core/src/simd/vector.bray"),
+    include_str!("../../../../../../../library/core/src/simd/elements.bray"),
+    include_str!("../../../../../../../library/core/src/simd/mask.bray"),
+    include_str!("../../../../../../../library/core/src/simd/operators.bray"),
+    include_str!("../../../../../../../library/core/src/simd/vector.bray"),
 ];
 
 /// Returns the kinds of the errors of a program that uses vectors from another package.

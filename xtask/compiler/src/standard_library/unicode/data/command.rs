@@ -13,12 +13,12 @@ use super::tables::{PROPERTY_NAMES, Tables};
 
 const VERSION: &str = "18.0.0";
 const GENERATOR_REVISION: u32 = 1;
-const INPUT_ROOT: &str = "standard-library/targets/unicode/18.0.0";
+const INPUT_ROOT: &str = "library/targets/unicode/18.0.0";
 /// The generated sources, below the root of the standard library packages.
 const TABLE_OUTPUT: &str = "core/src/runtime/character/unicode_tables.bray";
 const CASE_OUTPUT: &str = "core/src/character/case_tables.bray";
-const PACKAGE_ROOT: &str = "standard-library";
-const METADATA_OUTPUT: &str = "standard-library/targets/unicode/metadata.json";
+const PACKAGE_ROOT: &str = "library";
+const METADATA_OUTPUT: &str = "library/targets/unicode/metadata.json";
 
 pub(in crate::standard_library) fn run(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     if arguments.next().as_deref() != Some("generate") {

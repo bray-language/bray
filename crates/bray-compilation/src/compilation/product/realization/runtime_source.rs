@@ -302,8 +302,8 @@ mod tests {
     #[test]
     fn product_host_source_state_checks() {
         let sources = [
-            include_str!("../../../../../../runtime/bootstrap/src/host/product/abi.bray"),
-            include_str!("../../../../../../runtime/bootstrap/src/host/product/state.bray"),
+            include_str!("../../../../../../library/runtime/bootstrap/src/host/product/abi.bray"),
+            include_str!("../../../../../../library/runtime/bootstrap/src/host/product/state.bray"),
             r#"
             internal module bray.runtime.bootstrap.provider;
 

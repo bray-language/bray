@@ -585,7 +585,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("standard-library");
+            .join("library");
 
         let root = std::path::absolute(root).unwrap_or_else(|error| panic!("test root should resolve: {error:?}"));
 

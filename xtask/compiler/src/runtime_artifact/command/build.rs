@@ -34,7 +34,7 @@ pub(super) fn build(
 
     let sources = crate::input_identity::WorkspaceSources::load(&root).map_err(CommandError::InputIdentity)?;
 
-    let standard_library_source = root.join("standard-library");
+    let standard_library_source = root.join("library");
 
     let standard_library_input = crate::input_identity::input_digest(
         &root,

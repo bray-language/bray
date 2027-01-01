@@ -1,6 +1,6 @@
 # Contribute to the standard library
 
-Use these workflows after changing `standard-library/` or preparing an installed toolchain. For native tests, provision
+Use these workflows after changing `library/` or preparing an installed toolchain. For native tests, provision
 [LLVM](llvm.md) and configure a native linker. Follow the [artifact storage rules](build-artifacts.md) across checkouts.
 
 The standard library includes target-specific OS bindings for calling operating-system APIs. When changing platform
@@ -11,7 +11,7 @@ Public declarations follow [the API design of the standard library](standard-lib
 
 ## Build a bundle
 
-Build the standard-library bundle from the checked-in `standard-library/` workspace:
+Build the standard-library bundle from the checked-in `library/` workspace:
 
 ```text
 cargo xtask standard-library build --output <directory>
@@ -81,9 +81,9 @@ metadata:
 cargo xtask standard-library unicode generate
 ```
 
-The inputs live under `standard-library/targets/unicode/18.0.0`. The command writes
-`standard-library/core/src/runtime/character/unicode_tables.bray`,
-`standard-library/core/src/character/case_tables.bray` and `standard-library/targets/unicode/metadata.json`. To check
+The inputs live under `library/targets/unicode/18.0.0`. The command writes
+`library/core/src/runtime/character/unicode_tables.bray`,
+`library/core/src/character/case_tables.bray` and `library/targets/unicode/metadata.json`. To check
 that all generated files are current without changing them, run:
 
 ```text

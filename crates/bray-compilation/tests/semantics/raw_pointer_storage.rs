@@ -157,7 +157,7 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
     let compilation = standard_memory_compilation(&format!(
         "{}\ntrusted predicate witnessed();\n",
-        repository_text!("standard-library/std/src/sync/spin_lock.bray"),
+        repository_text!("library/std/src/sync/spin_lock.bray"),
     ));
 
     assert!(
