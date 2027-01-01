@@ -436,3 +436,25 @@ fn a_growing_chain_of_facts_is_learned_once() {
 
     assert_eq!(cache.learned_facts(), LENGTH - 1);
 }
+
+#[test]
+fn sums_of_equal_values_have_each_others_limits() {
+    let [a, b, c, d, e, same] = [0, 1, 2, 3, 4, 5].map(|slot| value(LARGE + slot));
+
+    let facts = [
+        is(Equal, &is(Subtract, &is(Add, &a, &b), &c), &is(Add, &d, &integer(5))),
+        is(Equal, &same, &d),
+        is(LessEqual, &is(Add, &a, &integer(57)), &is(Add, &e, &c)),
+    ];
+
+    // Both `d + c` and `same + c` are new here, and both are less than `a + b`.
+    let goal = is(
+        LessEqual,
+        &is(Add, &is(Add, &is(Add, &d, &c), &b), &c),
+        &is(Add, &is(Add, &e, &e), &integer(4030)),
+    );
+
+    let facts = super::Facts::new(&facts.map(|fact| (fact, true)));
+
+    assert_eq!(facts.decide(&goal, &super::FactGroups::new(types())), Some(true));
+}

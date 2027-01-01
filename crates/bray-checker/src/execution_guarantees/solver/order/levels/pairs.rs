@@ -5,6 +5,7 @@ use hashbrown::{HashMap, HashSet};
 use super::super::chains::Chains;
 use super::super::limits::Limit;
 use super::super::terms::Terms;
+use super::super::ties::Ties;
 use super::model::{Change, Limits};
 
 impl Limits {
@@ -39,7 +40,7 @@ impl Limits {
                 self.changes.push(Change::Group(*group));
             }
 
-            for (left, right) in pairs[known..].iter().copied() {
+            for (place, (left, right)) in pairs.iter().copied().enumerate().skip(known) {
                 for sum in [left, right] {
                     self.add_use(sum);
                     self.pairs[sum].push((*group, left, right));
@@ -51,7 +52,7 @@ impl Limits {
                 }
 
                 if terms.differences.is_shared(*group) {
-                    self.share_links(terms, *group, [left, right]);
+                    self.share_links(terms, *group, place);
                 }
             }
 
@@ -143,12 +144,18 @@ impl Limits {
         }
     }
 
-    /// Passes what links say about the sums on one side of a new pair and of others in its group on to the other side.
-    fn share_links(&mut self, terms: &Terms, group: usize, pair: [usize; 2]) {
+    /// Passes what links say about the sums on one side of a new pair and of older ones in its group on to the other
+    /// side. Newer ones do the same later. If they counted here, two new pairs could find each other and none of them
+    /// an older one.
+    fn share_links(&mut self, terms: &Terms, group: usize, place: usize) {
+        let (left, right) = terms.differences.pairs(group)[place];
+
+        let pair = [left, right];
+
         for side in [0, 1] {
             for direction in [0, 1] {
                 let nearest = self.known.nearest(direction, pair[side], |lead| {
-                    self.sum_in_group(terms, group, side, lead, Some(pair[side]))
+                    sum_in_group(terms, self.known.ties(), (group, side), lead, place)
                 });
 
                 for (other, limit) in nearest {
@@ -163,9 +170,12 @@ impl Limits {
     /// Passes what a new link says about the sums on one side of a group on to the other side. Other sums of the group
     /// that lie behind these ones got their limits before.
     fn share_link(&mut self, terms: &Terms, (group, side): (usize, usize), (left, right): (usize, usize)) {
+        let count = terms.differences.pairs(group).len();
+
         let [lefts, rights] = [(1, left), (0, right)].map(|(direction, sum)| {
-            self.known
-                .nearest(direction, sum, |lead| self.sum_in_group(terms, group, side, lead, None))
+            self.known.nearest(direction, sum, |lead| {
+                sum_in_group(terms, self.known.ties(), (group, side), lead, count)
+            })
         });
 
         let link = self.known.link(left, right);
@@ -176,41 +186,6 @@ impl Limits {
 
                 self.link_shifted(left, right, 0, &first.plus(&link).plus(last));
             }
-        }
-    }
-
-    /// Returns a sum on one side of a group that is tied to `lead`, other than `excluded`. One is enough, because what
-    /// the group says about the others follows from the ties between them.
-    fn sum_in_group(
-        &self,
-        terms: &Terms,
-        group: usize,
-        side: usize,
-        lead: usize,
-        excluded: Option<usize>,
-    ) -> Option<usize> {
-        let ties = self.known.ties();
-
-        let (pairs, sums) = (terms.differences.pairs(group), ties.used(lead));
-
-        // The newest sums are the most likely ones to be in both lists.
-        if pairs.len() < sums.len() {
-            pairs
-                .iter()
-                .rev()
-                .map(|(left, right)| {
-                    if side == 0 {
-                        *left
-                    } else {
-                        *right
-                    }
-                })
-                .find(|sum| Some(*sum) != excluded && *sum != 0 && ties.lead(*sum) == lead)
-        } else {
-            sums.iter()
-                .rev()
-                .copied()
-                .find(|sum| Some(*sum) != excluded && terms.differences.partner(group, side, *sum).is_some())
         }
     }
 
@@ -368,8 +343,39 @@ const fn directed((left, right): (usize, usize), is_opposite: bool) -> (usize, u
 
 /// The other side of the pair that a sum is in.
 fn partner(terms: &Terms, group: usize, side: usize, sum: usize) -> usize {
-    terms
-        .differences
-        .partner(group, side, sum)
-        .expect("the sum is on this side of the group")
+    let place = terms.differences.place(group, side, sum);
+
+    let (left, right) = terms.differences.pairs(group)[place.expect("the sum is on this side of the group")];
+
+    if side == 0 {
+        right
+    } else {
+        left
+    }
+}
+
+/// Returns a sum that is tied to `lead` and on one side of the first `count` pairs of a group. One is enough, because
+/// what the group says about the others follows from the ties between them.
+fn sum_in_group(terms: &Terms, ties: &Ties, (group, side): (usize, usize), lead: usize, count: usize) -> Option<usize> {
+    let (pairs, sums) = (&terms.differences.pairs(group)[..count], ties.used(lead));
+
+    // The newest sums are the most likely ones to be in both lists.
+    if pairs.len() < sums.len() {
+        pairs
+            .iter()
+            .rev()
+            .map(|(left, right)| {
+                if side == 0 {
+                    *left
+                } else {
+                    *right
+                }
+            })
+            .find(|sum| *sum != 0 && ties.lead(*sum) == lead)
+    } else {
+        sums.iter()
+            .rev()
+            .copied()
+            .find(|sum| terms.differences.place(group, side, *sum).is_some_and(|place| place < count))
+    }
 }

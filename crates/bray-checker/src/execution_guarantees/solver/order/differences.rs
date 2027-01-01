@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use hashbrown::hash_map::Entry;
 use hashbrown::{HashMap, HashTable};
 use num_bigint::{BigInt, Sign};
 
@@ -27,8 +28,8 @@ pub(super) struct Differences {
     by_sum: HashMap<usize, usize>,
     /// The groups whose difference isn't a sum.
     others: HashTable<usize>,
-    /// The other sum of the pair that has a sum on one side, for each group and side.
-    partners: HashMap<(usize, usize, usize), usize>,
+    /// The place of the pair that has a sum on one side, for each group and side.
+    places: HashMap<(usize, usize, usize), usize>,
     /// The group that each pair joined.
     joined: Vec<usize>,
     /// How many pairs there were when each sum was added.
@@ -65,9 +66,9 @@ impl Differences {
         self.groups[group].opposite
     }
 
-    /// Returns the other sum of the pair that has a sum on one side.
-    pub(super) fn partner(&self, group: usize, side: usize, sum: usize) -> Option<usize> {
-        self.partners.get(&(group, side, sum)).copied()
+    /// Returns the place of the pair that has a sum on one side.
+    pub(super) fn place(&self, group: usize, side: usize, sum: usize) -> Option<usize> {
+        self.places.get(&(group, side, sum)).copied()
     }
 
     /// Adds the last sum with its pairs. Returns the groups that now need a sum that stands for the opposite of their
@@ -139,8 +140,8 @@ impl Differences {
 
             let (left, right) = group.pairs.pop().expect("the group has the pair that joined it");
 
-            self.partners.remove(&(id, 0, left));
-            self.partners.remove(&(id, 1, right));
+            self.places.remove(&(id, 0, left));
+            self.places.remove(&(id, 1, right));
 
             group.opposite = group.opposite.filter(|opposite| *opposite < count);
 
@@ -354,11 +355,16 @@ impl Differences {
     }
 
     fn join(&mut self, group: usize, (left, right): (usize, usize)) {
-        if self.partners.insert((group, 0, left), right).is_none() {
-            self.partners.insert((group, 1, right), left);
-            self.groups[group].pairs.push((left, right));
-            self.joined.push(group);
-        }
+        let Entry::Vacant(place) = self.places.entry((group, 0, left)) else {
+            return;
+        };
+
+        let pairs = &mut self.groups[group].pairs;
+
+        place.insert(pairs.len());
+        self.places.insert((group, 1, right), pairs.len());
+        pairs.push((left, right));
+        self.joined.push(group);
     }
 
     /// Returns the sum that is the difference of two others.
