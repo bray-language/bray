@@ -51,7 +51,6 @@ pub use diagnostic::{
     ProductLocalName, diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,
     diagnostic_callable_parameter, diagnostic_callable_parameter_mode, diagnostic_callable_position,
     diagnostic_callable_trust, diagnostic_external_symbol_identity, diagnostic_symbol_identity, diagnostic_symbol_kind,
-    diagnostic_symbol_relationship_kind,
 };
 pub use error::SymbolGraphBuildError;
 pub use graph::{SymbolGraph, SymbolGraphRoots};
@@ -77,9 +76,9 @@ pub use id::{
     UnnamedTraitImplementationSymbolId,
 };
 pub use imported::{
-    ImportedIdentitySurfaceError, ImportedPackageIdentitySurface, ImportedReExport, ImportedSemanticAddress,
-    ImportedSemanticKey, ImportedSymbolIdentity, ImportedSymbolIdentityInput, ImportedSymbolSkeleton,
-    ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, SymbolRelationship,
+    ImportedIdentitySurfaceError, ImportedOverloadArm, ImportedPackageIdentitySurface, ImportedReExport,
+    ImportedSemanticAddress, ImportedSemanticKey, ImportedSymbolIdentity, ImportedSymbolIdentityInput,
+    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
 };
 pub use interface::{ImportedInterfaceId, InterfaceSymbolId};
 pub use key::{

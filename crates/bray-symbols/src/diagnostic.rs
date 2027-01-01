@@ -3,39 +3,15 @@ use std::borrow::Cow;
 use bray_diagnostics::{
     DiagnosticCallableAbi, DiagnosticCallableConstness, DiagnosticCallableExecution, DiagnosticCallableParameter,
     DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust,
-    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSymbolIdentity,
-    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity, DiagnosticName, DiagnosticNameSource,
-    DiagnosticType,
+    DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
+    DiagnosticInterfaceSynthesizedIdentity, DiagnosticName, DiagnosticNameSource, DiagnosticType,
 };
 
 use crate::{
     CallableAbi, CallableExecution, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData,
-    ModulePathKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolName, SymbolOrdinal, SymbolRelationshipKind,
-    SymbolRootKey, SynthesizedSymbolRole,
+    ModulePathKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolName, SymbolOrdinal, SymbolRootKey,
+    SynthesizedSymbolRole,
 };
-
-/// Converts a semantic relationship category into its closed diagnostic category.
-pub const fn diagnostic_symbol_relationship_kind(kind: SymbolRelationshipKind) -> DiagnosticInterfaceRelationshipKind {
-    use DiagnosticInterfaceRelationshipKind as Diagnostic;
-    use SymbolRelationshipKind as Relationship;
-
-    match kind {
-        Relationship::PackageModule => Diagnostic::PackageModule,
-        Relationship::ModuleMember => Diagnostic::ModuleMember,
-        Relationship::TypeMember => Diagnostic::TypeMember,
-        Relationship::TraitMember => Diagnostic::TraitMember,
-        Relationship::ImplementationMember => Diagnostic::ImplementationMember,
-        Relationship::StructField => Diagnostic::StructField,
-        Relationship::UnionVariant => Diagnostic::UnionVariant,
-        Relationship::UnionPayloadField => Diagnostic::UnionPayloadField,
-        Relationship::GenericParameter => Diagnostic::GenericParameter,
-        Relationship::CallableParameter => Diagnostic::CallableParameter,
-        Relationship::PredicateParameter => Diagnostic::PredicateParameter,
-        Relationship::OverloadArm => Diagnostic::OverloadArm,
-        Relationship::ImplementationFulfillment => Diagnostic::ImplementationFulfillment,
-        Relationship::DefaultProvider => Diagnostic::DefaultProvider,
-    }
-}
 
 /// Converts a callable ABI into its locale-neutral diagnostic category.
 pub const fn diagnostic_callable_abi(abi: CallableAbi) -> DiagnosticCallableAbi {

@@ -1,7 +1,7 @@
 use bray_runtime_interface::{ExecutionLaneRequirement, RuntimeCapability};
 use bray_symbols::{SymbolKind, SynthesizedSymbolRole};
 
-use super::{InterfaceProductKind, InterfaceSemanticRecordKind, SymbolRelationshipKind};
+use super::{InterfaceProductKind, InterfaceSemanticRecordKind};
 
 pub(crate) trait WireTag: Sized {
     fn from_wire(value: u32) -> Option<Self>;
@@ -36,23 +36,6 @@ wire_tags!(InterfaceProductKind {
 wire_tags!(bray_symbols::MemberVisibility {
     1 => bray_symbols::MemberVisibility::Public,
     2 => bray_symbols::MemberVisibility::Internal,
-});
-
-wire_tags!(SymbolRelationshipKind {
-    1 => SymbolRelationshipKind::ModuleMember,
-    2 => SymbolRelationshipKind::StructField,
-    3 => SymbolRelationshipKind::UnionVariant,
-    4 => SymbolRelationshipKind::UnionPayloadField,
-    5 => SymbolRelationshipKind::GenericParameter,
-    6 => SymbolRelationshipKind::CallableParameter,
-    7 => SymbolRelationshipKind::PredicateParameter,
-    8 => SymbolRelationshipKind::OverloadArm,
-    9 => SymbolRelationshipKind::ImplementationFulfillment,
-    10 => SymbolRelationshipKind::DefaultProvider,
-    11 => SymbolRelationshipKind::PackageModule,
-    12 => SymbolRelationshipKind::TypeMember,
-    13 => SymbolRelationshipKind::TraitMember,
-    14 => SymbolRelationshipKind::ImplementationMember,
 });
 
 wire_tags!(SynthesizedSymbolRole {
@@ -165,7 +148,6 @@ mod tests {
     use bray_symbols::SymbolKind;
 
     use super::WireTag;
-    use crate::SymbolRelationshipKind;
 
     #[test]
     fn symbol_kind_tags_are_exact_and_closed() {
@@ -179,19 +161,5 @@ mod tests {
 
         assert_eq!(SymbolKind::from_wire(0), None);
         assert_eq!(SymbolKind::from_wire(55), None);
-    }
-
-    #[test]
-    fn relationship_tags_are_exact_and_closed() {
-        for value in 1..=14 {
-            let Some(kind) = SymbolRelationshipKind::from_wire(value) else {
-                panic!("known relationship tag was rejected: {value}");
-            };
-
-            assert_eq!(kind.to_wire(), value);
-        }
-
-        assert_eq!(SymbolRelationshipKind::from_wire(0), None);
-        assert_eq!(SymbolRelationshipKind::from_wire(15), None);
     }
 }

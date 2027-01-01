@@ -197,9 +197,8 @@ impl InterfaceSemantics {
         }
 
         let relationship_parameters = surface
-            .relationships_for(owner, bray_symbols::SymbolRelationshipKind::GenericParameter)
-            .iter()
-            .map(|relationship| InterfaceSymbolReference::Local(relationship.member()))
+            .members(owner, bray_symbols::SymbolRelationshipKind::GenericParameter)
+            .map(|parameter| InterfaceSymbolReference::Local(parameter.id()))
             .collect::<Vec<_>>();
 
         if declaration.parameters.as_ref() != relationship_parameters.as_slice() {
@@ -574,9 +573,10 @@ fn validate_callable_parameter_default(
 
     let parameter = local_symbol(&default.parameter)?;
 
-    let has_provider = !surface
-        .relationships_for(parameter, bray_symbols::SymbolRelationshipKind::DefaultProvider)
-        .is_empty();
+    let has_provider = surface
+        .members(parameter, bray_symbols::SymbolRelationshipKind::DefaultProvider)
+        .next()
+        .is_some();
 
     match (default.is_present, has_provider) {
         (true, false) => return Err(broken_declaration_rule(Rule::DefaultWithoutProvider, subject)),

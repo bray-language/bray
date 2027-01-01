@@ -380,7 +380,6 @@ const fn format_english_interface_capacity(capacity: bray_diagnostics::Diagnosti
         Capacity::Dependencies => "package dependencies",
         Capacity::SemanticTemplateNodes => "nodes in one semantic template",
         Capacity::PredicateParameters => "parameters of one predicate",
-        Capacity::OverloadArms => "overload arms of one declaration",
         Capacity::ExecutableTemplateFamily => "executable templates in one family",
         Capacity::ExecutableTemplates => "executable templates",
         Capacity::SemanticTable(table) => match table {

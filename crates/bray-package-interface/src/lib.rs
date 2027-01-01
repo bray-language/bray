@@ -43,7 +43,7 @@ pub use diagnostic::{
     InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
 pub use export::{
-    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportBuildError,
+    ExportOverloadArmInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportBuildError,
     PackageInterfaceExportBundle, PackageInterfaceExportSurfaceError, ReExportInput, build_package_interface_surface,
     encode_package_interface,
 };
@@ -98,6 +98,6 @@ pub use surface::{
     CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, InterfaceDependency,
     InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface, InterfaceReExport,
     InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
-    SymbolRelationship, SymbolRelationshipKind, diagnostic_surface_problem,
+    diagnostic_surface_problem,
 };
 pub use validation::ValidatedPackageInterface;

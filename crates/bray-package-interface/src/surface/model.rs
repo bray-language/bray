@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_symbols::{
-    ExternalSymbolKey, ImportedIdentitySurfaceError, ImportedPackageIdentitySurface, InterfaceSymbolId,
-    PackageIdentity, PackageVersion, SymbolName,
+    ExternalSymbolKey, ImportedIdentitySurfaceError, ImportedOverloadArm, ImportedPackageIdentitySurface,
+    ImportedSymbolIdentity, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName, SymbolRelationshipKind,
 };
-pub use bray_symbols::{SymbolRelationship, SymbolRelationshipKind};
 
 use crate::InterfaceContentHash;
 
@@ -324,21 +323,10 @@ pub enum PackageInterfaceSurfaceBuildError {
     DuplicateDependencyPackage(PackageIdentity),
     /// The decoded symbol skeleton violates its semantic identity contract.
     Identity(ImportedIdentitySurfaceError),
-    /// A typed relationship references a symbol outside the identity table.
-    RelationshipSymbolOutOfBounds(SymbolRelationship),
-    /// A relationship's owner, member, or containment shape is invalid.
-    InvalidRelationship(SymbolRelationship),
-    /// The members of an owner are not numbered without gaps from zero.
-    InvalidRelationshipPosition {
-        /// Relationship with the wrong position.
-        relationship: SymbolRelationship,
-        /// Position that the relationship should have.
-        expected: u32,
-    },
-    /// A symbol has no relationship to its container.
-    MissingContainment(InterfaceSymbolId),
-    /// A symbol has more than one relationship to its container.
-    DuplicateContainment(InterfaceSymbolId),
+    /// An overload arm references a symbol outside the identity table.
+    OverloadArmOutOfBounds(InterfaceSymbolId),
+    /// A symbol that isn't an overload family has arms.
+    InvalidOverload(InterfaceSymbolId),
     /// The module of a re-export is outside the identity table.
     ExportOwnerOutOfBounds(InterfaceSymbolId),
     /// Only modules can re-export declarations.
@@ -366,7 +354,7 @@ pub struct PackageInterfaceSurface {
     pub(super) identity: PackageInterfaceIdentity,
     pub(super) dependencies: Arc<[InterfaceDependency]>,
     pub(super) symbols: ImportedPackageIdentitySurface,
-    pub(super) relationships: Arc<[SymbolRelationship]>,
+    pub(super) overload_arms: Arc<[ImportedOverloadArm]>,
     pub(super) re_exports: Arc<[InterfaceReExport]>,
 }
 
@@ -386,26 +374,24 @@ impl PackageInterfaceSurface {
         &self.symbols
     }
 
-    /// Returns typed relationships in canonical category and owner order.
-    pub fn relationships(&self) -> &Arc<[SymbolRelationship]> {
-        &self.relationships
+    /// Returns the arms of the overload families, by family and then in the order of its declaration.
+    pub const fn overload_arms(&self) -> &Arc<[ImportedOverloadArm]> {
+        &self.overload_arms
     }
 
-    pub(crate) fn relationships_for(
+    /// Returns the members that an owner contains in one relationship, in the order of their declarations.
+    pub(crate) fn members(
         &self,
         owner: InterfaceSymbolId,
-        kind: SymbolRelationshipKind,
-    ) -> &[SymbolRelationship] {
-        let key = (kind, owner);
+        relationship: SymbolRelationshipKind,
+    ) -> impl Iterator<Item = &ImportedSymbolIdentity> {
+        let owner_kind = self.symbols.symbol(owner).map(ImportedSymbolIdentity::kind);
 
-        let start = self
-            .relationships
-            .partition_point(|relationship| (relationship.kind(), relationship.owner()) < key);
-
-        let end = self.relationships[start..]
-            .partition_point(|relationship| (relationship.kind(), relationship.owner()) == key);
-
-        &self.relationships[start..start + end]
+        self.symbols
+            .children(owner)
+            .iter()
+            .filter_map(|member| self.symbols.symbol(*member))
+            .filter(move |member| owner_kind.is_some_and(|owner| relationship.supports(owner, member.kind())))
     }
 
     /// Returns the re-exports in canonical module and name order.
@@ -416,45 +402,10 @@ impl PackageInterfaceSurface {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use bray_compiler_known::CompilerKnownDeclarationKey;
-    use bray_symbols::{InterfaceSymbolId, SymbolKey, SymbolKind, SymbolRelationshipKind, SynthesizedSymbolKey};
+    use bray_symbols::{SymbolKey, SymbolKind, SynthesizedSymbolKey};
 
     use super::{CompilerKnownSymbolReference, MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS};
-
-    #[test]
-    fn relationship_ranges_preserve_canonical_order_and_empty_boundaries() {
-        let bundle = crate::test_support::package_interface_export_bundle();
-        let surface = bundle.surface();
-
-        let mut kinds = surface
-            .relationships()
-            .iter()
-            .map(|relationship| relationship.kind())
-            .collect::<BTreeSet<_>>();
-
-        kinds.insert(SymbolRelationshipKind::DefaultProvider);
-
-        for owner in surface
-            .symbols()
-            .symbols()
-            .iter()
-            .map(|symbol| symbol.id())
-            .chain([InterfaceSymbolId::new(u32::MAX)])
-        {
-            for kind in kinds.iter().copied() {
-                let expected = surface
-                    .relationships()
-                    .iter()
-                    .copied()
-                    .filter(|relationship| relationship.kind() == kind && relationship.owner() == owner)
-                    .collect::<Vec<_>>();
-
-                assert_eq!(surface.relationships_for(owner, kind), expected);
-            }
-        }
-    }
 
     #[test]
     fn compiler_known_references_bound_synthesized_key_depth() {

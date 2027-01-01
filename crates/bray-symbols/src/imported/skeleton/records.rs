@@ -1,5 +1,5 @@
 use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
-use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
+use crate::relationship::{ModuleRelationships, RelationshipSource, callable_owner};
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, ExactSymbolId, ExternalSymbolKeyData, ImportedSymbolIdentity,
     ModuleOwnerId, ModuleSymbol, PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolId,
@@ -26,12 +26,12 @@ macro_rules! define_imported_record {
             fn declaration(
                 symbol: AnySymbolId,
                 identity: DeclarationSymbolIdentity,
-                relationships: &RelationshipIndex,
+                surfaces: &ImportedSurfaces,
             ) -> Option<Self> {
                 match symbol {
                     $(
                         AnySymbolId::$variant(id) => {
-                            crate::$record::new(id, identity, relationships).map(|record| Self::$variant(Box::new(record)))
+                            crate::$record::new(id, identity, surfaces).map(|record| Self::$variant(Box::new(record)))
                         }
                     )+
                     _ => None,
@@ -44,19 +44,19 @@ macro_rules! define_imported_record {
 for_each_declaration_symbol!(define_imported_record);
 
 impl ImportedRecord {
-    pub(super) fn new(symbol: SymbolId, surfaces: &ImportedSurfaces, relationships: &RelationshipIndex) -> Self {
+    pub(super) fn new(symbol: SymbolId, surfaces: &ImportedSurfaces) -> Self {
         let (surface, identity) = surfaces
             .find(symbol)
             .expect("only symbols of the surfaces have a place for a record");
 
-        Self::from_identity(surface, identity, relationships)
+        Self::from_identity(surface, identity, surfaces)
             .unwrap_or_else(|| panic!("a validated interface surface has no owner for {identity:?}"))
     }
 
     fn from_identity(
         surface: &ImportedSurface,
         identity: &ImportedSymbolIdentity,
-        relationships: &RelationshipIndex,
+        surfaces: &ImportedSurfaces,
     ) -> Option<Self> {
         let symbol = surface.contained(identity.id());
         let container = identity.container().map(|container| surface.contained(container));
@@ -66,10 +66,9 @@ impl ImportedRecord {
         let record =
             match symbol {
                 AnySymbolId::Package(id) => {
-                    let modules = relationships
-                        .children(symbol)
-                        .iter()
-                        .filter_map(|member| crate::ModuleSymbolId::try_from_any(*member))
+                    let modules = surfaces
+                        .members(symbol)
+                        .filter_map(crate::ModuleSymbolId::try_from_any)
                         .collect();
 
                     Self::Package(Box::new(PackageSymbol::new(
@@ -98,7 +97,7 @@ impl ImportedRecord {
                         is_recovered: false,
                     });
 
-                    let relationships = ModuleRelationships::new(symbol, relationships);
+                    let relationships = ModuleRelationships::new(symbol, surfaces);
 
                     Self::Module(Box::new(module.with_relationships(relationships)))
                 }
@@ -139,7 +138,7 @@ impl ImportedRecord {
                 _ => {
                     let identity = DeclarationSymbolIdentity::imported(key, container?, backing, identity.visibility());
 
-                    return Self::declaration(symbol, identity, relationships);
+                    return Self::declaration(symbol, identity, surfaces);
                 }
             };
 

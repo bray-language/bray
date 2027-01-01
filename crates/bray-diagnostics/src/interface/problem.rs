@@ -74,61 +74,6 @@ define_interface_symbol_kinds! {
     PostconditionResult => "postcondition_result", "A postcondition result binding.";
 }
 
-/// Closed imported-symbol relationship categories retained by artifact diagnostics.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticInterfaceRelationshipKind {
-    /// A package-to-module relationship.
-    PackageModule,
-    /// A module-to-declaration relationship.
-    ModuleMember,
-    /// A type-to-member relationship.
-    TypeMember,
-    /// A trait-to-requirement relationship.
-    TraitMember,
-    /// An implementation-to-member relationship.
-    ImplementationMember,
-    /// A structure-to-field relationship.
-    StructField,
-    /// A union-to-variant relationship.
-    UnionVariant,
-    /// A variant-to-payload-field relationship.
-    UnionPayloadField,
-    /// A declaration-to-generic-parameter relationship.
-    GenericParameter,
-    /// A callable-to-parameter relationship.
-    CallableParameter,
-    /// A predicate-to-parameter relationship.
-    PredicateParameter,
-    /// An overload-family-to-arm relationship.
-    OverloadArm,
-    /// An implementation-to-trait-fulfillment relationship.
-    ImplementationFulfillment,
-    /// A declaration-to-default-provider relationship.
-    DefaultProvider,
-}
-
-impl DiagnosticInterfaceRelationshipKind {
-    /// Returns the stable machine key for this relationship category.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::PackageModule => "package_module",
-            Self::ModuleMember => "module_member",
-            Self::TypeMember => "type_member",
-            Self::TraitMember => "trait_member",
-            Self::ImplementationMember => "implementation_member",
-            Self::StructField => "struct_field",
-            Self::UnionVariant => "union_variant",
-            Self::UnionPayloadField => "union_payload_field",
-            Self::GenericParameter => "generic_parameter",
-            Self::CallableParameter => "callable_parameter",
-            Self::PredicateParameter => "predicate_parameter",
-            Self::OverloadArm => "overload_arm",
-            Self::ImplementationFulfillment => "implementation_fulfillment",
-            Self::DefaultProvider => "default_provider",
-        }
-    }
-}
-
 /// Closed semantic value-table categories retained by artifact diagnostics.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticSemanticValueKind {
@@ -314,6 +259,20 @@ pub enum DiagnosticInterfaceIdentitySurfaceProblem {
         /// Declared container ID.
         container: u32,
     },
+    /// The container is of a kind that has no members of the record's kind.
+    InvalidMember {
+        /// Contained record.
+        symbol: u32,
+        /// Declared container ID.
+        container: u32,
+    },
+    /// The members of a container do not have the places from zero without gaps.
+    InvalidPlace {
+        /// Record whose place is taken or too high.
+        symbol: u32,
+        /// Declared place.
+        place: u32,
+    },
     /// A second root appears in the package identity surface.
     UnexpectedRoot {
         /// Invalid root record.
@@ -338,70 +297,10 @@ impl DiagnosticInterfaceIdentitySurfaceProblem {
             Self::MissingContainer { .. } => "missing_container",
             Self::InvalidContainer { .. } => "invalid_container",
             Self::ContainerKeyMismatch { .. } => "container_key_mismatch",
+            Self::InvalidMember { .. } => "invalid_member",
+            Self::InvalidPlace { .. } => "invalid_place",
             Self::UnexpectedRoot { .. } => "unexpected_root",
         }
-    }
-}
-
-/// Complete relationship record retained by interface validation.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct DiagnosticInterfaceRelationship {
-    kind: DiagnosticInterfaceRelationshipKind,
-    owner: u32,
-    member: u32,
-    ordinal: u32,
-    position: crate::DiagnosticCallablePosition,
-    allows_mutation: bool,
-}
-
-impl DiagnosticInterfaceRelationship {
-    /// Creates one exact interface relationship record.
-    pub const fn new(
-        kind: DiagnosticInterfaceRelationshipKind,
-        owner: u32,
-        member: u32,
-        ordinal: u32,
-        position: crate::DiagnosticCallablePosition,
-        allows_mutation: bool,
-    ) -> Self {
-        Self {
-            kind,
-            owner,
-            member,
-            ordinal,
-            position,
-            allows_mutation,
-        }
-    }
-
-    /// Returns the relationship category.
-    pub const fn kind(self) -> DiagnosticInterfaceRelationshipKind {
-        self.kind
-    }
-
-    /// Returns the owner record ID.
-    pub const fn owner(self) -> u32 {
-        self.owner
-    }
-
-    /// Returns the member record ID.
-    pub const fn member(self) -> u32 {
-        self.member
-    }
-
-    /// Returns the owner-relative ordinal.
-    pub const fn ordinal(self) -> u32 {
-        self.ordinal
-    }
-
-    /// Returns the callable-position contract stored by the relationship.
-    pub const fn position(self) -> crate::DiagnosticCallablePosition {
-        self.position
-    }
-
-    /// Returns whether the related field permits mutation after initialization.
-    pub const fn allows_mutation(self) -> bool {
-        self.allows_mutation
     }
 }
 
@@ -435,21 +334,10 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     SurfaceDuplicateDependencyPackage(crate::DiagnosticName),
     /// A decoded identity surface violates its exact contract.
     SurfaceIdentity(DiagnosticInterfaceIdentitySurfaceProblem),
-    /// A relationship references a symbol outside the identity table.
-    SurfaceRelationshipSymbolOutOfBounds(DiagnosticInterfaceRelationship),
-    /// A relationship's semantic shape is invalid.
-    SurfaceInvalidRelationship(DiagnosticInterfaceRelationship),
-    /// The members of an owner are not numbered without gaps from zero.
-    SurfaceInvalidRelationshipPosition {
-        /// Relationship with the wrong position.
-        relationship: DiagnosticInterfaceRelationship,
-        /// Position that the relationship should have.
-        expected: u32,
-    },
-    /// A symbol has no relationship to its container.
-    SurfaceMissingContainment(u32),
-    /// A symbol has more than one relationship to its container.
-    SurfaceDuplicateContainment(u32),
+    /// An overload arm references a symbol outside the identity table.
+    SurfaceOverloadArmOutOfBounds(u32),
+    /// A symbol that isn't an overload family has arms.
+    SurfaceInvalidOverload(u32),
     /// The module of a re-export is outside the identity table.
     SurfaceExportOwnerOutOfBounds(u32),
     /// A symbol that isn't a module re-exports a declaration.

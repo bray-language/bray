@@ -117,6 +117,7 @@ struct OrderedSet<Value>
 
     internal func get_stored(pos value: &Value) -> (&Value)?
         with(Value: TotalOrder<Value>)
+        borrows(&self)
     {
         let place: OrderedTreePlace = ordered_tree_find<OrderedSetItem<Value>, Value>(&self.tree, value)?;
         let item: &OrderedSetItem<Value> = ordered_tree_item<OrderedSetItem<Value>>(&self.tree, place = place);
@@ -128,6 +129,7 @@ struct OrderedSet<Value>
 
     internal func get_stored_or(pos value: &Value, default: &Value) -> &Value
         with(Value: TotalOrder<Value>)
+        borrows(&self, default)
     {
         return match self.get_stored(value)
         {
@@ -264,6 +266,7 @@ struct OrderedSet<Value>
     /// Borrows the first value greater than or equal to `value`.
     func lower_bound(pos value: &Value) -> (&Value)?
         with(Value: TotalOrder<Value>)
+        borrows(&self)
     {
         let place: OrderedTreePlace = ordered_tree_bound<OrderedSetItem<Value>, Value>(
             &self.tree,
@@ -277,6 +280,7 @@ struct OrderedSet<Value>
     /// Borrows the first value greater than `value`.
     func upper_bound(pos value: &Value) -> (&Value)?
         with(Value: TotalOrder<Value>)
+        borrows(&self)
     {
         let place: OrderedTreePlace = ordered_tree_bound<OrderedSetItem<Value>, Value>(
             &self.tree,

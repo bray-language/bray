@@ -48,6 +48,8 @@ stack has no `push_first`, for example.
 - On a map, `insert` overwrites the value of a key that exists. A missing key is normal, so maps can't be read with
   `map[key]`.
 - `get_mut` takes no default, because a change to a temporary value would be lost.
+- A lookup that takes its key by borrow states `borrows(&self)`. Without it, the result would also keep the key borrowed,
+  and a function couldn't return what it found with a key of its own.
 
 Everything else that is read by position or key also has `get`, such as slices, program arguments and environment
 variables. A slice gets its functions from a trait, which can't have two functions with one name, so its `get` takes no

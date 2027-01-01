@@ -4,6 +4,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.target;
+using std.order;
 
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
@@ -49,7 +50,14 @@ internal func take_ready(pos value: &Domain, pos state: &mut State, thread: u64,
 
     if shared != 0
     {
+        let movable = assignment(shared).lane.placement == 0;
+
         dequeue(state, shared);
+
+        if movable && slot != 0
+        {
+            take_more(value, state, slot = slot);
+        }
 
         return shared;
     }
@@ -76,6 +84,34 @@ internal func take_ready(pos value: &Domain, pos state: &mut State, thread: u64,
     {
         yield own;
     };
+}
+
+// Moves half of the movable rows from the queue of the state to the slot of a worker that just took one from there. The
+// worker then takes the lock that all threads share only once for all of them. The other workers can take the rest at
+// once.
+internal func take_more(pos value: &Domain, pos state: &mut State, slot: usize)
+{
+    let first = first_ready(&state.*, thread = 0, lanes = 1);
+
+    if first == 0
+    {
+        return;
+    }
+
+    let wanted = std.order.minimum<usize>(queue_at(links(first).queue).rows.length / 2, MOST_TAKEN);
+    let destination = slot_at(value, slot);
+    let mut guard = destination.queue.lock();
+    let rows = guard.get_mut();
+
+    for _ in 0..wanted
+    {
+        let row = first_ready(&state.*, thread = 0, lanes = 1);
+
+        dequeue(state, row);
+        append(value, rows, row, place = slot);
+    }
+
+    core.atomic.store<usize, 0>(&destination.length, rows.length);
 }
 
 internal func first_ready(pos state: &State, thread: u64, lanes: u32) -> usize

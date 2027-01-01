@@ -137,6 +137,7 @@ struct HashMap<Key, Value>
 
     internal func get_stored(pos key: &Key) -> (&Value)?
         with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
+        borrows(&self)
     {
         let hash: usize = hash_table_hash<MapItem<Key, Value>, Key>(&self.table, key);
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
@@ -154,6 +155,7 @@ struct HashMap<Key, Value>
 
     internal func get_stored_or(pos key: &Key, default: &Value) -> &Value
         with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
+        borrows(&self, default)
     {
         return match self.get_stored(key)
         {
@@ -172,6 +174,7 @@ struct HashMap<Key, Value>
     /// Returns the value of `key` for a change, or `none` when the map has no such key.
     mut func get_mut(pos key: &Key) -> (&mut Value)?
         with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
+        borrows(&mut self)
     {
         let hash: usize = hash_table_hash<MapItem<Key, Value>, Key>(&self.table, key);
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);

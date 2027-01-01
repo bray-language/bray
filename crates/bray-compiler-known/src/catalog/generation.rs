@@ -930,6 +930,7 @@ mod tests {
             "StandardTaskEventWait",
             "StandardTaskJoin",
             "StandardTaskReadinessRegistration",
+            "StandardTaskReadinessRequest",
             "StandardTaskReadinessWithdrawal",
             "StandardTaskYield",
             "StandardTestingFail",

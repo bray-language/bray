@@ -4,7 +4,7 @@ use bray_declarations::{DeclarationId, SyntaxAnchor};
 use crate::relationship::{
     BuildRelationships, CallableParameterRelationships, CallableRelationships, GenericParameterRelationships,
     GenericRelationships, ImplementationRelationships, LeafRelationships, OverloadRelationships,
-    PredicateParameterRelationships, PredicateRelationships, RelationshipIndex, StructFieldRelationships,
+    PredicateParameterRelationships, PredicateRelationships, RelationshipSource, StructFieldRelationships,
     StructRelationships, TraitRelationships, UnionPayloadFieldRelationships, UnionRelationships, VariantRelationships,
 };
 use crate::{
@@ -277,12 +277,12 @@ macro_rules! define_declaration_symbol_records {
                 pub(crate) fn new(
                     id: crate::$id,
                     identity: DeclarationSymbolIdentity,
-                    relationship_index: &RelationshipIndex,
+                    relationships: &impl RelationshipSource,
                 ) -> Option<Self> {
                     let relationships =
                         <$relationships as BuildRelationships<crate::$id>>::build(
                             id,
-                            relationship_index,
+                            relationships,
                         )?;
 
                     Some(Self {

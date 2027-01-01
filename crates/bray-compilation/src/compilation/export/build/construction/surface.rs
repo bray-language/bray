@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{NameAccess, SymbolQueryProvider};
-use bray_package_interface::{
-    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ReExportInput, SymbolRelationshipKind,
-};
+use bray_package_interface::{ExportOverloadArmInput, ExportSymbolInput, ExportSymbolReferenceInput, ReExportInput};
 use bray_symbols::{
     AnySymbolId, ExternalSymbolKey, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, SymbolKeyData, SymbolKind,
-    SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, SynthesizedSymbolKey, SynthesizedSymbolRole,
+    SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, SymbolRelationshipKind, SynthesizedSymbolKey,
+    SynthesizedSymbolRole,
 };
 use bray_syntax::PathSyntax;
 
@@ -14,7 +13,7 @@ use super::super::super::PackageInterfaceExportError;
 use crate::compilation::Compilation;
 pub(in crate::compilation::export::build) struct ExportIdentitySurface {
     pub(in crate::compilation::export::build) symbols: Vec<ExportSymbolInput>,
-    pub(in crate::compilation::export::build) relationships: Vec<ExportRelationshipInput>,
+    pub(in crate::compilation::export::build) overload_arms: Vec<ExportOverloadArmInput>,
     pub(in crate::compilation::export::build) re_exports: Vec<ReExportInput>,
     pub(in crate::compilation::export::build) selected: BTreeSet<AnySymbolId>,
     pub(in crate::compilation::export::build) keys: BTreeMap<AnySymbolId, ExternalSymbolKey>,
@@ -85,33 +84,27 @@ pub(in crate::compilation::export::build) fn build_identity_surface(
         external_key(graph, symbol, &mut keys)?;
     }
 
+    let places = exported_places(graph, &selected);
+
     let symbols = selected
         .iter()
         .copied()
-        .map(|symbol| export_symbol(graph, symbol, &keys))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|symbol| export_symbol(graph, symbol, &keys, &places))
+        .collect();
 
-    let relationship_ordinals = exported_relationship_ordinals(graph, &selected);
-
-    let mut relationships = selected
-        .iter()
-        .copied()
-        .filter_map(|symbol| export_relationship(graph, symbol, &selected, &keys, &relationship_ordinals).transpose())
-        .collect::<Result<Vec<_>, _>>()?;
-
-    relationships.extend(source_overload_relationships(compilation, graph, &selected, &keys)?);
+    let overload_arms = source_overload_arms(compilation, graph, &selected, &keys)?;
 
     let re_exports = compilation.module_re_exports(&module_keys(graph, &keys)?, &keys, dependencies)?;
 
-    Ok(ExportIdentitySurface { symbols, relationships, re_exports, selected, keys })
+    Ok(ExportIdentitySurface { symbols, overload_arms, re_exports, selected, keys })
 }
 
-fn source_overload_relationships(
+fn source_overload_arms(
     compilation: &Compilation,
     graph: &bray_symbols::SymbolGraph,
     selected: &BTreeSet<AnySymbolId>,
     keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
-) -> Result<Vec<ExportRelationshipInput>, PackageInterfaceExportError> {
+) -> Result<Vec<ExportOverloadArmInput>, PackageInterfaceExportError> {
     let binding_context = compilation
         .binding_context(&compilation.state.cancellation)
         .map_err(super::super::super::fact_query_export_error)?;
@@ -129,7 +122,7 @@ fn source_overload_relationships(
                 .map(|overload| (AnySymbolId::from(overload.id()), overload.arm_syntax())),
         );
 
-    let mut relationships = Vec::new();
+    let mut exported_arms = Vec::new();
 
     for (overload, arms) in overloads {
         if !selected.contains(&overload) {
@@ -189,26 +182,12 @@ fn source_overload_relationships(
                 );
             });
 
-            let ordinal = u32::try_from(ordinal).map(SymbolOrdinal::new).map_err(|_| {
-                PackageInterfaceExportError::InvalidCompilationCause(
-                    super::super::super::PackageInterfaceInvalidCompilationCause::Capacity {
-                        capacity: bray_diagnostics::DiagnosticInterfaceCapacity::OverloadArms,
-                        actual: u128::try_from(ordinal).expect("symbol ordinals fit in u128"),
-                    },
-                )
-            })?;
-
-            // Each serialized overload-arm relationship owns its stable owner identity.
-            relationships.push(ExportRelationshipInput::new(
-                SymbolRelationshipKind::OverloadArm,
-                owner_key.clone(),
-                member_key,
-                ordinal.raw(),
-            ));
+            // Each arm owns the Arc-backed identity of its family.
+            exported_arms.push(ExportOverloadArmInput::new(owner_key.clone(), member_key));
         }
     }
 
-    Ok(relationships)
+    Ok(exported_arms)
 }
 
 fn package_symbol(
@@ -423,7 +402,8 @@ fn export_symbol(
     graph: &bray_symbols::SymbolGraph,
     symbol: AnySymbolId,
     keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
-) -> Result<ExportSymbolInput, PackageInterfaceExportError> {
+    places: &BTreeMap<AnySymbolId, u32>,
+) -> ExportSymbolInput {
     let key = keys.get(&symbol).cloned().unwrap_or_else(|| {
         panic!(
             "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
@@ -431,139 +411,65 @@ fn export_symbol(
         );
     });
 
-    let containing_symbol = graph
-        .runtime_default_subject(symbol)
-        .or_else(|| graph.containing_symbol(symbol))
-        .map(|owner| {
-            keys.get(&owner).cloned().unwrap_or_else(|| {
-                panic!(
-                    "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
-                    owner.kind()
-                );
-            })
-        });
-
     let visibility = graph
         .symbol_visibility(symbol)
         .unwrap_or(bray_symbols::MemberVisibility::Public);
 
-    Ok(ExportSymbolInput::new(key, containing_symbol, visibility))
-}
-
-fn export_relationship(
-    graph: &bray_symbols::SymbolGraph,
-    member: AnySymbolId,
-    selected: &BTreeSet<AnySymbolId>,
-    keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
-    ordinals: &BTreeMap<(AnySymbolId, AnySymbolId), SymbolOrdinal>,
-) -> Result<Option<ExportRelationshipInput>, PackageInterfaceExportError> {
-    let Some(owner) = graph
-        .runtime_default_subject(member)
-        .or_else(|| graph.containing_symbol(member))
-    else {
-        return Ok(None);
-    };
-
-    if !selected.contains(&owner) {
-        return Ok(None);
-    }
-
-    let Some(kind) = SymbolRelationshipKind::between(owner.kind(), member.kind()) else {
-        return Ok(None);
-    };
-
-    let ordinal = ordinals
-        .get(&(owner, member))
-        .copied()
-        .map(SymbolOrdinal::raw)
-        .unwrap_or_else(|| {
-            panic!(
-                "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
-                member.kind()
-            );
-        });
-
-    let owner_key = keys.get(&owner).cloned().unwrap_or_else(|| {
-        panic!(
-            "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
-            owner.kind()
-        );
+    let place = places.get(&symbol).copied().unwrap_or_else(|| {
+        panic!("an exported symbol must be a member of its exported owner: {symbol:?}");
     });
 
-    let member_key = keys.get(&member).cloned().unwrap_or_else(|| {
-        panic!(
-            "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
-            member.kind()
-        );
-    });
-
-    let relationship = ExportRelationshipInput::new(kind, owner_key, member_key, ordinal);
-
-    Ok(Some(with_field_properties(graph, member, relationship)))
+    with_field_properties(graph, symbol, ExportSymbolInput::new(key, place, visibility))
 }
 
-fn exported_relationship_ordinals(
-    graph: &bray_symbols::SymbolGraph,
-    selected: &BTreeSet<AnySymbolId>,
-) -> BTreeMap<(AnySymbolId, AnySymbolId), SymbolOrdinal> {
-    let mut ordinals = BTreeMap::new();
+/// Returns the symbol that contains a symbol in an interface.
+fn exported_owner(graph: &bray_symbols::SymbolGraph, symbol: AnySymbolId) -> Option<AnySymbolId> {
+    graph
+        .runtime_default_subject(symbol)
+        .or_else(|| graph.containing_symbol(symbol))
+}
 
-    for owner in selected.iter().copied() {
-        let mut next_ordinals = BTreeMap::<SymbolRelationshipKind, usize>::new();
+/// Counts the selected members of each selected symbol in the order of their declarations.
+fn exported_places(graph: &bray_symbols::SymbolGraph, selected: &BTreeSet<AnySymbolId>) -> BTreeMap<AnySymbolId, u32> {
+    let members = selected.iter().flat_map(|owner| {
+        graph
+            .declaration_children(*owner)
+            .iter()
+            .filter(|member| selected.contains(member) && exported_owner(graph, **member) == Some(*owner))
+            .copied()
+            .zip(0..)
+    });
 
-        for child in graph.declaration_children(owner).iter().copied() {
-            if !selected.contains(&child) {
-                continue;
-            }
+    let root = selected
+        .iter()
+        .filter(|symbol| exported_owner(graph, **symbol).is_none())
+        .map(|symbol| (*symbol, 0));
 
-            let Some(kind) = SymbolRelationshipKind::between(owner.kind(), child.kind()) else {
-                continue;
-            };
-
-            let ordinal = next_ordinals.entry(kind).or_default();
-
-            if let Ok(value) = u32::try_from(*ordinal) {
-                ordinals.entry((owner, child)).or_insert(SymbolOrdinal::new(value));
-            }
-
-            *ordinal += 1;
-        }
-    }
-
-    ordinals
+    members.chain(root).collect()
 }
 
 fn with_field_properties(
     graph: &bray_symbols::SymbolGraph,
     symbol: AnySymbolId,
-    relationship: ExportRelationshipInput,
-) -> ExportRelationshipInput {
-    match symbol {
+    input: ExportSymbolInput,
+) -> ExportSymbolInput {
+    let (input, allows_mutation) = match symbol {
         AnySymbolId::StructField(field) => {
-            let Some(field) = graph.struct_field(field) else {
-                return relationship;
-            };
+            let allows_mutation = graph.struct_field(field).is_some_and(|field| field.allows_mutation());
 
-            if field.allows_mutation() {
-                relationship.with_mutation()
-            } else {
-                relationship
-            }
+            (input, allows_mutation)
         }
-        AnySymbolId::UnionPayloadField(field) => {
-            let Some(field) = graph.union_payload_field(field) else {
-                return relationship;
-            };
+        AnySymbolId::UnionPayloadField(field) => match graph.union_payload_field(field) {
+            Some(field) => (input.with_position(field.position()), field.allows_mutation()),
+            None => (input, false),
+        },
+        _ => (input, false),
+    };
 
-            let relationship = relationship.with_position(field.position());
-
-            if field.allows_mutation() {
-                relationship.with_mutation()
-            } else {
-                relationship
-            }
-        }
-        _ => relationship,
+    if allows_mutation {
+        input.with_mutation()
+    } else {
+        input
     }
 }
 
@@ -677,14 +583,13 @@ impl Compilation {
 mod tests {
     use std::collections::BTreeSet;
 
-    use bray_package_interface::SymbolRelationshipKind;
-    use bray_symbols::{AnySymbolId, SymbolOrdinal};
+    use bray_symbols::AnySymbolId;
 
-    use super::exported_relationship_ordinals;
+    use super::exported_places;
     use crate::test_support::{compilation, source_function};
 
     #[test]
-    fn exported_ordinals_remain_dense_after_filtering_relationship_groups() {
+    fn exported_places_have_no_gaps_where_members_are_not_selected() {
         let compilation = compilation(
             r#"
             module api;
@@ -714,37 +619,28 @@ mod tests {
         selected.remove(&omitted);
         selected.remove(&parameters[1]);
 
-        let ordinals = exported_relationship_ordinals(graph, &selected);
+        let places = exported_places(graph, &selected);
 
         for owner in selected.iter().copied() {
-            for member in graph.declaration_children(owner).iter().copied() {
-                let expected = SymbolRelationshipKind::between(owner.kind(), member.kind())
-                    .filter(|_| selected.contains(&member))
-                    .and_then(|kind| {
-                        graph
-                            .declaration_children(owner)
-                            .iter()
-                            .copied()
-                            .filter(|child| selected.contains(child))
-                            .filter(|child| SymbolRelationshipKind::between(owner.kind(), child.kind()) == Some(kind))
-                            .position(|child| child == member)
-                    })
-                    .and_then(|ordinal| u32::try_from(ordinal).ok())
-                    .map(SymbolOrdinal::new);
+            let members = graph
+                .declaration_children(owner)
+                .iter()
+                .filter(|member| selected.contains(member))
+                .map(|member| places.get(member).copied())
+                .collect::<Vec<_>>();
 
-                assert_eq!(ordinals.get(&(owner, member)).copied(), expected);
-            }
+            assert_eq!(members, (0..).map(Some).take(members.len()).collect::<Vec<_>>());
         }
 
         let module = graph
             .containing_symbol(first)
             .unwrap_or_else(|| panic!("test function must retain its module"));
 
-        assert_eq!(ordinals.get(&(module, first)), Some(&SymbolOrdinal::new(0)));
-        assert_eq!(ordinals.get(&(module, last)), Some(&SymbolOrdinal::new(2)));
-
-        assert_eq!(ordinals.get(&(last, parameters[2])), Some(&SymbolOrdinal::new(1)));
-
-        assert!(!ordinals.contains_key(&(module, omitted)));
+        assert_eq!(places.len(), selected.len());
+        assert_eq!(graph.declaration_children(module)[0], first);
+        assert_eq!(places.get(&first), Some(&0));
+        assert_eq!(places.get(&last), Some(&2));
+        assert_eq!(places.get(&parameters[2]), Some(&1));
+        assert!(!places.contains_key(&omitted));
     }
 }

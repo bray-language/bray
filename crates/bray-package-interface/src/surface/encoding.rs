@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, InterfaceSymbolId, SymbolKey, SymbolKeyData,
+    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, SymbolKey, SymbolKeyData, SymbolKind,
     SymbolOrdinal,
 };
 
@@ -25,7 +25,7 @@ pub(crate) fn encode_surface(surface: &PackageInterfaceSurface) -> Vec<EncodedSu
         encode_metadata(surface, &strings),
         encode_dependencies(surface, &strings),
         encode_symbols(surface, &strings),
-        encode_relationships(surface),
+        encode_overload_arms(surface),
         encode_re_exports(surface, &strings),
     ]
 }
@@ -172,8 +172,22 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
     for symbol in surface.symbols().symbols() {
         encoder.write_number(symbol.kind().to_wire());
         encoder.write_number(symbol.visibility().to_wire());
-        encoder.write_optional_number(symbol.container().map(InterfaceSymbolId::raw));
+
+        // Only the package has no container.
+        if let Some(container) = symbol.container() {
+            encoder.write_number(container.raw());
+            encoder.write_number(symbol.place());
+        }
+
         encode_local_key_component(&mut encoder, symbol.key(), strings);
+
+        if symbol.kind().is_field() {
+            encoder.write_number(u32::from(symbol.allows_mutation()));
+        }
+
+        if symbol.kind() == SymbolKind::UnionPayloadField {
+            encode_value(&mut encoder, &symbol.position());
+        }
     }
 
     encoded_section(
@@ -226,21 +240,17 @@ fn encode_declaration_identity(
     }
 }
 
-fn encode_relationships(surface: &PackageInterfaceSurface) -> EncodedSurfaceSection {
+fn encode_overload_arms(surface: &PackageInterfaceSurface) -> EncodedSurfaceSection {
     let mut encoder = WireEncoder::new();
 
-    for relationship in surface.relationships().iter() {
-        encoder.write_number(relationship.kind().to_wire());
-        encoder.write_number(relationship.owner().raw());
-        encoder.write_number(relationship.member().raw());
-        encoder.write_number(relationship.ordinal());
-        encode_value(&mut encoder, &relationship.position());
-        encoder.write_number(u32::from(relationship.allows_mutation()));
+    for arm in surface.overload_arms().iter() {
+        encoder.write_number(arm.overload().raw());
+        encoder.write_number(arm.arm().raw());
     }
 
     encoded_section(
-        InterfaceSectionTag::Relationships,
-        checked_u64(surface.relationships().len()),
+        InterfaceSectionTag::OverloadArms,
+        checked_u64(surface.overload_arms().len()),
         encoder,
     )
 }
@@ -362,9 +372,11 @@ fn checked_u64(value: usize) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use bray_symbols::{
-        ExternalSymbolKey, ImportedSymbolIdentityInput, InterfaceSymbolId, ModulePathKey, PackageIdentity, SymbolKind,
-        SymbolName,
+        ExternalSymbolKey, ImportedOverloadArm, ImportedSymbolIdentityInput, InterfaceSymbolId, MemberVisibility,
+        ModulePathKey, PackageIdentity, SymbolKind, SymbolName,
     };
 
     use super::{EncodedSurfaceSection, encode_surface};
@@ -373,8 +385,7 @@ mod tests {
     use crate::{
         DependencyInterfaceId, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity,
         InterfaceProductKind, InterfaceReExport, InterfaceSectionTag, InterfaceSymbolReference,
-        InterfaceValidationError, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
-        SymbolRelationshipKind, ValidatedInterfaceSection,
+        InterfaceValidationError, PackageInterfaceIdentity, PackageInterfaceSurface, ValidatedInterfaceSection,
     };
 
     #[test]
@@ -447,94 +458,91 @@ mod tests {
     }
 
     #[test]
-    fn typed_relationship_endpoint_mismatches_are_rejected() {
-        let mut sections = encode_surface(&surface(false));
+    fn only_overload_families_have_arms() {
+        use crate::PackageInterfaceSurfaceBuildError as Error;
 
-        let Some(relationships) = sections
-            .iter_mut()
-            .find(|section| section.tag == InterfaceSectionTag::Relationships)
-        else {
-            panic!("relationship section must be encoded");
-        };
+        let missing = InterfaceSymbolId::new(99);
 
-        relationships.payload[2] = 0;
-
-        assert!(matches!(
-            decode(&sections),
-            Err(InterfaceValidationError::SurfaceBuild { cause })
-                if matches!(
-                    cause.as_ref(),
-                    crate::PackageInterfaceSurfaceBuildError::InvalidRelationship(_)
-                )
-        ));
-    }
-
-    #[test]
-    fn relationships_connect_every_symbol_to_its_container_once() {
-        let widget = InterfaceSymbolId::new(2);
-        let field = InterfaceSymbolId::new(3);
-
-        let module = SymbolRelationship::new(
-            SymbolRelationshipKind::PackageModule,
-            InterfaceSymbolId::new(0),
-            InterfaceSymbolId::new(1),
-            0,
-        );
-
-        let member =
-            SymbolRelationship::new(SymbolRelationshipKind::ModuleMember, InterfaceSymbolId::new(1), widget, 0);
-
-        let value = |ordinal| SymbolRelationship::new(SymbolRelationshipKind::StructField, widget, field, ordinal);
-
-        let unknown =
-            SymbolRelationship::new(SymbolRelationshipKind::StructField, widget, InterfaceSymbolId::new(99), 0);
-
-        let build = |relationships: Vec<SymbolRelationship>| {
+        let build = |overload, arm| {
             let surface = surface(false);
 
             PackageInterfaceSurface::try_new(
                 surface.identity().clone(),
                 [],
-                surface.symbols().symbols().iter().map(|symbol| {
-                    ImportedSymbolIdentityInput::new(
-                        symbol.id(),
-                        symbol.key().clone(),
-                        symbol.kind(),
-                        symbol.container(),
-                        symbol.visibility(),
-                    )
-                }),
-                relationships,
+                symbols(),
+                [ImportedOverloadArm::new(overload, arm)],
                 [],
             )
             .err()
         };
 
-        use crate::PackageInterfaceSurfaceBuildError as Error;
+        let overload = symbol(SymbolKind::CallableOverload);
+        let function = symbol(SymbolKind::Function);
 
-        assert_eq!(build(vec![module, member, value(0)]), None);
+        assert_eq!(build(overload, function), None);
+        assert_eq!(build(function, overload), Some(Error::InvalidOverload(function)));
+        assert_eq!(build(overload, missing), Some(Error::OverloadArmOutOfBounds(missing)));
+        assert_eq!(build(missing, function), Some(Error::OverloadArmOutOfBounds(missing)));
+    }
 
-        assert_eq!(
-            build(vec![module, member, value(1)]),
-            Some(Error::InvalidRelationshipPosition { relationship: value(1), expected: 0 })
-        );
+    /// Returns a module with a struct that has a field, a function and an overload family.
+    fn symbols() -> Vec<ImportedSymbolIdentityInput> {
+        let package = ExternalSymbolKey::package(package_identity("example.package"));
+        let module = module_key(package.clone(), "api");
 
-        assert_eq!(
-            build(vec![module, member, value(0), value(0)]),
-            Some(Error::InvalidRelationshipPosition { relationship: value(0), expected: 1 })
-        );
+        let named = |owner: &ExternalSymbolKey, kind, name| {
+            ExternalSymbolKey::named(owner.clone(), kind, symbol_name(name))
+                .unwrap_or_else(|| panic!("a {:?} must name a {kind:?}", owner.kind()))
+        };
 
-        assert_eq!(
-            build(vec![module, member, value(0), value(1)]),
-            Some(Error::DuplicateContainment(field))
-        );
+        let structure = named(&module, SymbolKind::Struct, "Widget");
 
-        assert_eq!(build(vec![module, member]), Some(Error::MissingContainment(field)));
+        let mut keys = [
+            named(&structure, SymbolKind::StructField, "value"),
+            structure,
+            named(&module, SymbolKind::Function, "run"),
+            named(&module, SymbolKind::CallableOverload, "start"),
+            module,
+            package,
+        ];
 
-        assert_eq!(
-            build(vec![module, member, unknown]),
-            Some(Error::RelationshipSymbolOutOfBounds(unknown))
-        );
+        keys.sort();
+
+        let mut places = BTreeMap::new();
+
+        keys.iter()
+            .enumerate()
+            .map(|(index, key)| {
+                let container = key.owner().and_then(|owner| keys.iter().position(|key| key == owner));
+                let next = places.entry(container).or_insert(0);
+                let place = *next;
+
+                *next += 1;
+
+                let symbol = ImportedSymbolIdentityInput::new(
+                    InterfaceSymbolId::new(index as u32),
+                    key.clone(),
+                    key.kind(),
+                    container.map(|index| InterfaceSymbolId::new(index as u32)),
+                    place,
+                    MemberVisibility::Public,
+                );
+
+                if key.kind().is_field() {
+                    symbol.with_mutation()
+                } else {
+                    symbol
+                }
+            })
+            .collect()
+    }
+
+    fn symbol(kind: SymbolKind) -> InterfaceSymbolId {
+        symbols()
+            .iter()
+            .find(|symbol| symbol.kind() == kind)
+            .unwrap_or_else(|| panic!("the test symbols must contain a {kind:?}"))
+            .id()
     }
 
     fn surface(reverse: bool) -> PackageInterfaceSurface {
@@ -542,7 +550,7 @@ mod tests {
         let product = product_identity("library");
 
         let Some(identity) = PackageInterfaceIdentity::try_new(
-            package.clone(),
+            package,
             package_version(),
             product,
             InterfaceProductKind::Library,
@@ -551,74 +559,12 @@ mod tests {
             panic!("test interface identity must be valid");
         };
 
-        let package_key = ExternalSymbolKey::package(package);
-        let module_key = module_key(package_key.clone(), "api");
-
-        let Some(struct_key) = ExternalSymbolKey::named(module_key.clone(), SymbolKind::Struct, symbol_name("Widget"))
-        else {
-            panic!("struct key must be valid");
-        };
-
-        let Some(field_key) =
-            ExternalSymbolKey::named(struct_key.clone(), SymbolKind::StructField, symbol_name("value"))
-        else {
-            panic!("field key must be valid");
-        };
-
-        let symbols = vec![
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(0),
-                package_key,
-                SymbolKind::Package,
-                None,
-                bray_symbols::MemberVisibility::Public,
-            ),
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(1),
-                module_key,
-                SymbolKind::Module,
-                Some(InterfaceSymbolId::new(0)),
-                bray_symbols::MemberVisibility::Public,
-            ),
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(2),
-                struct_key,
-                SymbolKind::Struct,
-                Some(InterfaceSymbolId::new(1)),
-                bray_symbols::MemberVisibility::Public,
-            ),
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(3),
-                field_key,
-                SymbolKind::StructField,
-                Some(InterfaceSymbolId::new(2)),
-                bray_symbols::MemberVisibility::Internal,
-            ),
-        ];
-
         let mut dependencies = dependencies();
 
-        let mut relationships = vec![
-            SymbolRelationship::new(
-                SymbolRelationshipKind::StructField,
-                InterfaceSymbolId::new(2),
-                InterfaceSymbolId::new(3),
-                0,
-            )
-            .with_mutation(),
-            SymbolRelationship::new(
-                SymbolRelationshipKind::ModuleMember,
-                InterfaceSymbolId::new(1),
-                InterfaceSymbolId::new(2),
-                0,
-            ),
-            SymbolRelationship::new(
-                SymbolRelationshipKind::PackageModule,
-                InterfaceSymbolId::new(0),
-                InterfaceSymbolId::new(1),
-                0,
-            ),
-        ];
+        let overload_arms = [ImportedOverloadArm::new(
+            symbol(SymbolKind::CallableOverload),
+            symbol(SymbolKind::Function),
+        )];
 
         let dependency_key = dependency_function_key();
         let dependency = DependencyInterfaceId::new(u32::from(reverse));
@@ -640,11 +586,10 @@ mod tests {
 
         if reverse {
             dependencies.reverse();
-            relationships.reverse();
             re_exports.reverse();
         }
 
-        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, re_exports) {
+        match PackageInterfaceSurface::try_new(identity, dependencies, symbols(), overload_arms, re_exports) {
             Ok(surface) => surface,
             Err(error) => panic!("test surface must be valid: {error:?}"),
         }
@@ -721,7 +666,7 @@ mod tests {
             metadata: view(InterfaceSectionTag::PackageMetadata),
             dependencies: view(InterfaceSectionTag::Dependencies),
             symbols: view(InterfaceSectionTag::SymbolIdentities),
-            relationships: view(InterfaceSectionTag::Relationships),
+            overload_arms: view(InterfaceSectionTag::OverloadArms),
             re_exports: view(InterfaceSectionTag::ReExports),
         })
     }

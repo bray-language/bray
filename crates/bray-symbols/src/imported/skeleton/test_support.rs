@@ -1,7 +1,7 @@
 use crate::{
     ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedReExport,
     ImportedSymbolIdentityInput, ImportedSymbolSkeletonInput, InterfaceSymbolId, ModulePathKey, PackageIdentity,
-    SymbolKind, SymbolName, SymbolRelationship, SymbolRelationshipKind,
+    SymbolKind, SymbolName,
 };
 
 #[cfg(test)]
@@ -171,6 +171,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         package_key,
         SymbolKind::Package,
         None,
+        0,
         crate::MemberVisibility::Public,
     )];
 
@@ -180,6 +181,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
             key,
             SymbolKind::Module,
             Some(InterfaceSymbolId::new(0)),
+            test_u32(index),
             crate::MemberVisibility::Public,
         )
     }));
@@ -189,31 +191,12 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         declaration_key.clone(),
         spec.declaration_kind,
         Some(defining_module_id),
+        0,
         crate::MemberVisibility::Public,
     ));
 
     let symbols = ImportedPackageIdentitySurface::try_new(package, identities)
         .unwrap_or_else(|error| panic!("test identity surface must be valid: {error:?}"));
-
-    let mut relationships = module_paths
-        .iter()
-        .enumerate()
-        .map(|(index, _)| {
-            SymbolRelationship::new(
-                SymbolRelationshipKind::PackageModule,
-                InterfaceSymbolId::new(0),
-                interface_symbol_id(index + 1),
-                test_u32(index),
-            )
-        })
-        .collect::<Vec<_>>();
-
-    relationships.push(SymbolRelationship::new(
-        SymbolRelationshipKind::ModuleMember,
-        defining_module_id,
-        declaration_id,
-        0,
-    ));
 
     // A module finds its own declarations without an entry.
     let is_re_export = exporting_module_id != defining_module_id || spec.lookup_name != spec.declaration_name;
@@ -227,12 +210,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         )
     });
 
-    let input = ImportedSymbolSkeletonInput::new(
-        ImportedInterfaceId::new(interface),
-        symbols,
-        relationships.into(),
-        re_exports,
-    );
+    let input = ImportedSymbolSkeletonInput::new(ImportedInterfaceId::new(interface), symbols, [].into(), re_exports);
 
     LookupInputFixture { input, declaration_key }
 }

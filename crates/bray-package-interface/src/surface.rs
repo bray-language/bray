@@ -10,11 +10,10 @@ pub use model::{
     CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, InterfaceDependency,
     InterfaceProductIdentity, InterfaceProductKind, InterfacePublicSurface, InterfaceReExport,
     InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
-    SymbolRelationship, SymbolRelationshipKind,
 };
 
 pub(crate) use decoding::{
-    decode_dependencies, decode_metadata, decode_re_exports, decode_relationships, decode_strings, decode_surface,
+    decode_dependencies, decode_metadata, decode_overload_arms, decode_re_exports, decode_strings, decode_surface,
     decode_symbols,
 };
 pub(crate) use encoding::{EncodedSurfaceSection, encode_surface};
