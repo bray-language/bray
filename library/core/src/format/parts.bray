@@ -118,6 +118,15 @@ impl BorrowFormat = &Value(Format<Destination>)
     }
 }
 
+impl BoxFormat = box Value(Format<Destination>)
+    with(Value: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return (self.*)(Format<Destination>).format(destination, options);
+    }
+}
+
 impl NullableFormat = T?(Format<Destination>)
     with(T: Format<Destination>, Destination: Sink)
 {

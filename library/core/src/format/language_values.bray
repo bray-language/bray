@@ -55,9 +55,9 @@ impl OrderingFormat = Ordering(Format<Destination>)
     {
         let name: string = match self
         {
-            case Ordering.Less { yield "less"; }
-            case Ordering.Equal { yield "equal"; }
-            case Ordering.Greater { yield "greater"; }
+            case Ordering.Less { yield "Less"; }
+            case Ordering.Equal { yield "Equal"; }
+            case Ordering.Greater { yield "Greater"; }
         };
 
         return write_aligned<Destination>(destination, name.as_bytes(), options = options);

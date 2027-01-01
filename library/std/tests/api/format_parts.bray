@@ -1,7 +1,6 @@
 module bray.standard_library_tests.format_parts;
 
 using core;
-using core.bytes;
 using core.format;
 using std.atomic;
 using std.collection;

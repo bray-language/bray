@@ -29,9 +29,9 @@ func ranges_and_orderings_print()
     let range: Range<i32> = -1..3;
 
     std.testing.assert_equal(&f"{range}".to_string(), &"-1..3");
-    std.testing.assert_equal(&f"{Ordering.Less}".to_string(), &"less");
-    std.testing.assert_equal(&f"{Ordering.Greater: width = 7}".to_string(), &"greater");
-    std.testing.assert_equal(&f"{Ordering.Equal: width = 7}".to_string(), &"  equal");
+    std.testing.assert_equal(&f"{Ordering.Less}".to_string(), &"Less");
+    std.testing.assert_equal(&f"{Ordering.Greater: width = 7}".to_string(), &"Greater");
+    std.testing.assert_equal(&f"{Ordering.Equal: width = 7}".to_string(), &"  Equal");
     std.testing.assert_equal(&f"{unit}".to_string(), &"unit");
 }
 
