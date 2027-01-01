@@ -17,7 +17,7 @@ impl InternState<'_> {
         participating: &BTreeSet<ImplementationSymbolId>,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.substitutions.iter().enumerate() {
-            if self.substitutions[index].is_some() {
+            if self.substitutions.values()[index].is_some() {
                 continue;
             }
 
@@ -25,7 +25,7 @@ impl InternState<'_> {
                 let data = data.checked().map_err(InterfaceSemanticInternError::InvalidSubstitution)?;
                 let data = without_own_choices(data, participating);
 
-                self.substitutions[index] = Some(store.intern_generic_substitution(data)?);
+                self.substitutions.values_mut()[index] = Some(store.intern_generic_substitution(data)?);
             }
         }
 
@@ -39,12 +39,12 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.trait_applications.iter().enumerate() {
-            if self.trait_applications[index].is_some() {
+            if self.trait_applications.values()[index].is_some() {
                 continue;
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                self.trait_applications[index] = Some(store.intern_trait_application(data)?);
+                self.trait_applications.values_mut()[index] = Some(store.intern_trait_application(data)?);
             }
         }
 
@@ -58,12 +58,12 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.callable_instances.iter().enumerate() {
-            if self.callable_instances[index].is_some() {
+            if self.callable_instances.values()[index].is_some() {
                 continue;
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                self.callable_instances[index] = Some(store.intern_callable_instance(data)?);
+                self.callable_instances.values_mut()[index] = Some(store.intern_callable_instance(data)?);
             }
         }
 
@@ -77,12 +77,12 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.implementation_instances.iter().enumerate() {
-            if self.implementation_instances[index].is_some() {
+            if self.implementation_instances.values()[index].is_some() {
                 continue;
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                self.implementation_instances[index] = Some(store.intern_implementation_instance(data)?);
+                self.implementation_instances.values_mut()[index] = Some(store.intern_implementation_instance(data)?);
             }
         }
 

@@ -12,12 +12,12 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.types.iter().enumerate() {
-            if self.types[index].is_some() {
+            if self.types.values()[index].is_some() {
                 continue;
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                self.types[index] = Some(store.intern_type(data)?);
+                self.types.values_mut()[index] = Some(store.intern_type(data)?);
             }
         }
 

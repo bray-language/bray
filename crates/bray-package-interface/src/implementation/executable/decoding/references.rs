@@ -8,7 +8,7 @@ use bray_symbols::{
     StaticReferenceId, SymbolIds, TraitApplicationId, TypeId,
 };
 
-use crate::semantic::read_symbol_reference;
+use crate::semantic::{ValueTable, read_symbol_reference};
 use crate::{
     ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSectionTag,
     InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceSymbolResolver, InterfaceValidationContext,
@@ -104,7 +104,7 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     }
 }
 
-impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
+impl<'semantics, R: InterfaceSymbolResolver> Decoder<'_, 'semantics, R> {
     pub(super) fn runtime_reference(&mut self) -> Result<MirRuntimeReference, ExecutableTemplateDecodeError> {
         let raw = read_number(&mut self.reader, ExecutableTemplateField::RuntimeRole)?;
 
@@ -139,39 +139,20 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         Ok(slots)
     }
 
-    /// Reads one interface slot of `table` and maps it into the graph selected for this template.
-    pub(super) fn slot(&mut self, table: TemplateTable) -> Result<usize, ExecutableTemplateDecodeError> {
-        let slot = read_number(&mut self.reader, table.field())?;
-
-        let slot = match self.slots {
-            Some(slots) => slots.slot(table, slot).ok_or_else(|| {
-                malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::UndeclaredReference {
-                    field: table.field(),
-                    index: u64::from(slot),
-                })
-            })?,
-            None => slot,
-        };
-
-        Ok(slot_index(slot))
-    }
-
     /// Reads one interface slot of `table` and resolves it in the imported semantic graph.
-    pub(super) fn table_item<T: Copy>(
+    pub(super) fn table_item<T: Copy + 'semantics>(
         &mut self,
         table: TemplateTable,
-        items: impl FnOnce(&ImportedSemantics) -> &[T],
+        items: impl FnOnce(&'semantics ImportedSemantics) -> &'semantics ValueTable<T>,
     ) -> Result<T, ExecutableTemplateDecodeError> {
         let slot = self.slot(table)?;
         let items = items(self.semantics);
 
-        items.get(slot).copied().ok_or_else(|| {
-            malformed(InterfaceMalformedCause::InvalidReference {
-                field: table.field(),
-                index: slot as u64,
-                available: items.len() as u64,
-            })
-        })
+        items.get(slot).copied().ok_or_else(|| missing_item(table, items, slot))
+    }
+
+    pub(super) fn slot(&mut self, table: TemplateTable) -> Result<u32, ExecutableTemplateDecodeError> {
+        Ok(read_number(&mut self.reader, table.field())?)
     }
 
     pub(super) fn ty(&mut self) -> Result<bray_symbols::TypeId, ExecutableTemplateDecodeError> {
@@ -271,6 +252,19 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             read_number(&mut self.reader, ExecutableTemplateField::ValueSlot)?,
         ))
     }
+}
+
+/// Reports a slot that the graph of a template does not hold. A graph that was selected for the template holds what the
+/// template declares.
+pub(super) fn missing_item<T>(table: TemplateTable, items: &ValueTable<T>, slot: u32) -> ExecutableTemplateDecodeError {
+    let field = table.field();
+    let index = u64::from(slot);
+
+    malformed(if items.is_selection() {
+        InterfaceMalformedCause::UndeclaredReference { field, index }
+    } else {
+        InterfaceMalformedCause::InvalidReference { field, index, available: items.len() as u64 }
+    })
 }
 
 /// Places a failure of the shared symbol-reference codec in the executable template it was read from.

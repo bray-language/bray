@@ -98,8 +98,8 @@ pub(super) fn decode_constants(
     let values = tables.values.decode_all(context, decode_value)?;
     let terms = tables.terms.decode_all(context, decode_value)?;
 
-    semantics.constant_values = values;
-    semantics.constant_terms = terms;
+    semantics.constant_values = values.into_iter().collect();
+    semantics.constant_terms = terms.into_iter().collect();
 
     Ok(())
 }
@@ -182,7 +182,7 @@ mod tests {
             Some(true)
         );
 
-        let contextual = store.type_data(imported.types()[1]);
+        let contextual = store.type_data(imported.types().values()[1]);
 
         assert_eq!(
             contextual,
@@ -191,11 +191,11 @@ mod tests {
             )))
         );
 
-        let generator = store.type_data(imported.types()[2]);
+        let generator = store.type_data(imported.types().values()[2]);
 
-        assert_eq!(generator, &TypeData::Generator(imported.types()[0]));
+        assert_eq!(generator, &TypeData::Generator(imported.types().values()[0]));
 
-        let callable = store.type_data(imported.types()[3]);
+        let callable = store.type_data(imported.types().values()[3]);
 
         let TypeData::Callable(callable) = callable else {
             panic!("fourth imported type must be callable");
@@ -268,7 +268,7 @@ mod tests {
             .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
 
-        let term = store.constant_term_data(imported.constant_terms()[0]);
+        let term = store.constant_term_data(imported.constant_terms().values()[0]);
 
         assert!(matches!(
             term,
@@ -315,12 +315,12 @@ mod tests {
             .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
 
-        let term = store.constant_term_data(imported.constant_terms()[1]);
+        let term = store.constant_term_data(imported.constant_terms().values()[1]);
 
         assert!(matches!(
             term,
             ConstantTermData::Conversion { operand, target }
-                if *operand == imported.constant_terms()[0] && *target == imported.types()[0]
+                if *operand == imported.constant_terms().values()[0] && *target == imported.types().values()[0]
         ));
     }
 
@@ -376,7 +376,7 @@ mod tests {
             .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("aggregate semantic interning failed: {error:?}"));
 
-        let product = store.constant_value_data(imported.constant_values()[1]);
+        let product = store.constant_value_data(imported.constant_values().values()[1]);
 
         let ConstantValueKind::Product(fields) = product.kind() else {
             panic!("second aggregate constant must remain a product");
@@ -385,10 +385,10 @@ mod tests {
         assert!(matches!(
             fields.as_ref(),
             [field] if field.0.kind() == SymbolKind::StructField
-                && field.1 == imported.constant_values()[0]
+                && field.1 == imported.constant_values().values()[0]
         ));
 
-        let union = store.constant_term_data(imported.constant_terms()[2]);
+        let union = store.constant_term_data(imported.constant_terms().values()[2]);
 
         assert!(matches!(
             union,
@@ -397,7 +397,7 @@ mod tests {
                     && matches!(
                         fields.as_ref(),
                         [field] if field.0.kind() == SymbolKind::UnionPayloadField
-                            && field.1 == imported.constant_terms()[0]
+                            && field.1 == imported.constant_terms().values()[0]
                     )
         ));
     }
@@ -614,7 +614,7 @@ mod tests {
                 ))])
                 .collect();
 
-            let mut ty = semantics.types[3].clone();
+            let mut ty = semantics.types()[3].clone();
 
             let InterfaceType::Callable(callable) = &mut ty else {
                 panic!("fixture type is callable")
@@ -671,7 +671,7 @@ mod tests {
                     .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
                     .expect("guarded callable domains intern");
 
-                let ty = store.type_data(*imported.types().last().expect("new callable type"));
+                let ty = store.type_data(*imported.types().values().last().expect("new callable type"));
 
                 let TypeData::Callable(callable) = ty else {
                     panic!("imported type stays callable")

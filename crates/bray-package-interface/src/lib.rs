@@ -54,7 +54,7 @@ pub use header::{
 };
 pub use implementation::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ExecutableTemplateDecodeError, ExecutableTemplateEncodeContext,
-    ExecutableTemplateEncodeError, ExecutableTemplateField, ExecutableTemplateReferences, ExecutableTemplateSlots,
+    ExecutableTemplateEncodeError, ExecutableTemplateField, ExecutableTemplateReferences,
     ImplementationAccessStatistics, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
     ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness,
     ImplementationTemplateSchemaRevision, InterfaceConstantCallableBody, InterfaceConstantCode,

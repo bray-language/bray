@@ -726,8 +726,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("declared type must decode: {error:?}"));
 
         assert_eq!(decoded.declared_types().len(), 1);
-        assert_eq!(decoded.declared_types()[0].ty(), InterfaceTypeId::new(0));
         assert_eq!(decoded.types().len(), 1);
+
+        // The selected type keeps the ID that it has in the whole interface.
+        assert_eq!(decoded.declared_types()[0].ty(), InterfaceTypeId::new(1));
+        assert_eq!(decoded.types.get(1), decoded.types().first());
 
         assert!(matches!(
             decoded.types()[0],

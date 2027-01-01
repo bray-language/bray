@@ -8,5 +8,5 @@ pub use encoding::{
     ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, encode_codegen_mir, encode_executable_template,
 };
 pub use field::ExecutableTemplateField;
-pub use support::{ExecutableTemplateReferences, ExecutableTemplateSlots};
-pub(crate) use support::{TemplateTable, selected_index};
+pub use support::ExecutableTemplateReferences;
+pub(crate) use support::TemplateTable;

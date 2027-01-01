@@ -4,11 +4,11 @@ use crate::{InterfaceIds, InterfaceSemantics, InterfaceTypeId, InterfaceValidati
 
 use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
 
-use super::lookup::declaration_subject;
-use super::surface::{validate_index, validate_symbol};
+use super::lookup::{declaration_subject, slot};
+use super::surface::validate_symbol;
 use crate::InterfaceValidationField as Field;
 use crate::semantic::codec::broken_rule;
-use crate::semantic::model::InterfaceType;
+use crate::semantic::model::{InterfaceType, ValueTable};
 
 impl InterfaceSemantics {
     pub(super) fn validate_value_graph(
@@ -16,13 +16,13 @@ impl InterfaceSemantics {
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
-        self.validate_all_references(&self.substitutions, symbol_count, dependency_count)?;
-        self.validate_all_references(&self.trait_applications, symbol_count, dependency_count)?;
-        self.validate_all_references(&self.callable_instances, symbol_count, dependency_count)?;
-        self.validate_all_references(&self.implementation_instances, symbol_count, dependency_count)?;
-        self.validate_all_references(&self.types, symbol_count, dependency_count)?;
+        self.validate_all_references(self.substitutions.values(), symbol_count, dependency_count)?;
+        self.validate_all_references(self.trait_applications.values(), symbol_count, dependency_count)?;
+        self.validate_all_references(self.callable_instances.values(), symbol_count, dependency_count)?;
+        self.validate_all_references(self.implementation_instances.values(), symbol_count, dependency_count)?;
+        self.validate_all_references(self.types.values(), symbol_count, dependency_count)?;
 
-        for ty in &*self.types {
+        for ty in &self.types {
             if let InterfaceType::Callable(callable) = ty {
                 self.validate_phase_behaviors(callable.phase_behaviors())?;
             }
@@ -30,8 +30,8 @@ impl InterfaceSemantics {
 
         validate_type_depth(self)?;
 
-        self.validate_all_references(&self.constant_values, symbol_count, dependency_count)?;
-        self.validate_all_references(&self.constant_terms, symbol_count, dependency_count)?;
+        self.validate_all_references(self.constant_values.values(), symbol_count, dependency_count)?;
+        self.validate_all_references(self.constant_terms.values(), symbol_count, dependency_count)?;
 
         Ok(())
     }
@@ -61,29 +61,29 @@ impl InterfaceSemantics {
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
         match reference {
-            SemanticReference::Type(id) => validate_index(Field::Type, id.raw(), self.types.len()),
+            SemanticReference::Type(id) => slot(&self.types, id.raw(), Field::Type).map(drop),
             SemanticReference::ConstantValue(id) => {
-                validate_index(Field::ConstantValue, id.raw(), self.constant_values.len())
+                slot(&self.constant_values, id.raw(), Field::ConstantValue).map(drop)
             }
             SemanticReference::ConstantTerm(id) => {
-                validate_index(Field::ConstantTerm, id.raw(), self.constant_terms.len())
+                slot(&self.constant_terms, id.raw(), Field::ConstantTerm).map(drop)
             }
             SemanticReference::Substitution(id) => {
-                validate_index(Field::Substitution, id.raw(), self.substitutions.len())
+                slot(&self.substitutions, id.raw(), Field::Substitution).map(drop)
             }
             SemanticReference::TraitApplication(id) => {
-                validate_index(Field::TraitApplication, id.raw(), self.trait_applications.len())
+                slot(&self.trait_applications, id.raw(), Field::TraitApplication).map(drop)
             }
             SemanticReference::CallableInstance(id) => {
-                validate_index(Field::CallableInstance, id.raw(), self.callable_instances.len())
+                slot(&self.callable_instances, id.raw(), Field::CallableInstance).map(drop)
             }
             SemanticReference::ImplementationInstance(id) => {
-                validate_index(Field::ImplementationInstance, id.raw(), self.implementation_instances.len())
+                slot(&self.implementation_instances, id.raw(), Field::ImplementationInstance).map(drop)
             }
             SemanticReference::ImplementationRequirement((subject, application)) => {
-                validate_index(Field::Type, subject.raw(), self.types.len())?;
+                slot(&self.types, subject.raw(), Field::Type)?;
 
-                validate_index(Field::TraitApplication, application.raw(), self.trait_applications.len())
+                slot(&self.trait_applications, application.raw(), Field::TraitApplication).map(drop)
             }
             SemanticReference::StaticReference(id) => self.validate_references(&id, symbol_count, dependency_count),
             SemanticReference::Symbol(id) => validate_symbol(&id, symbol_count, dependency_count),
@@ -140,8 +140,8 @@ fn validate_type_depth(semantics: &InterfaceSemantics) -> Result<(), InterfaceVa
                 available: semantics.types.len() as u64,
             })
         }
-        InterfaceTypeGraphError::Cycle(index) => {
-            crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Cycle { field, index: index as u64 })
+        InterfaceTypeGraphError::Cycle(id) => {
+            crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Cycle { field, index: u64::from(id) })
         }
     })?;
 
@@ -164,11 +164,13 @@ pub(in crate::semantic) fn check_depth(depth: u64) -> Result<(), InterfaceValida
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::semantic) enum InterfaceTypeGraphError {
     MissingReference(u32),
-    /// The type at this index reaches itself.
-    Cycle(usize),
+    /// The type with this ID reaches itself.
+    Cycle(u32),
 }
 
-pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -> Result<u64, InterfaceTypeGraphError> {
+pub(in crate::semantic) fn interface_type_graph_depth(
+    types: &ValueTable<InterfaceType>,
+) -> Result<u64, InterfaceTypeGraphError> {
     #[derive(Clone, Copy)]
     enum VisitState {
         Unvisited,
@@ -176,33 +178,26 @@ pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -
         Complete(u64),
     }
 
+    let position = |id| types.position(id).ok_or(InterfaceTypeGraphError::MissingReference(id));
+
     let mut states = vec![VisitState::Unvisited; types.len()];
     let mut maximum = 0_u64;
 
-    for root in 0..types.len() {
-        if matches!(states[root], VisitState::Complete(_)) {
-            continue;
-        }
+    let mut pending = Vec::new();
 
-        let mut pending = vec![(root, false)];
+    for root in types.ids() {
+        pending.push((root, false));
 
-        while let Some((index, exiting)) = pending.pop() {
-            let Some(ty) = types.get(index) else {
-                return Err(InterfaceTypeGraphError::MissingReference(
-                    u32::try_from(index).unwrap_or(u32::MAX),
-                ));
-            };
+        while let Some((id, exiting)) = pending.pop() {
+            let index = position(id)?;
+            let ty = &types.values()[index];
 
             if exiting {
                 let mut depth = 1_u64;
 
                 for child in direct_type_children(ty) {
-                    let Some(child) = child.to_index() else {
-                        return Err(InterfaceTypeGraphError::MissingReference(child.raw()));
-                    };
-
-                    let Some(VisitState::Complete(child_depth)) = states.get(child).copied() else {
-                        return Err(InterfaceTypeGraphError::Cycle(child));
+                    let VisitState::Complete(child_depth) = states[position(child.raw())?] else {
+                        return Err(InterfaceTypeGraphError::Cycle(child.raw()));
                     };
 
                     depth = depth.max(child_depth.saturating_add(1));
@@ -216,26 +211,17 @@ pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -
 
             match states[index] {
                 VisitState::Complete(_) => continue,
-                VisitState::Visiting => return Err(InterfaceTypeGraphError::Cycle(index)),
+                VisitState::Visiting => return Err(InterfaceTypeGraphError::Cycle(id)),
                 VisitState::Unvisited => states[index] = VisitState::Visiting,
             }
 
-            pending.push((index, true));
+            pending.push((id, true));
 
             for child in direct_type_children(ty).into_iter().rev() {
-                let Some(index) = child.to_index() else {
-                    return Err(InterfaceTypeGraphError::MissingReference(child.raw()));
-                };
-
-                match states.get(index).copied() {
-                    Some(VisitState::Unvisited) => pending.push((index, false)),
-                    Some(VisitState::Visiting) => {
-                        return Err(InterfaceTypeGraphError::Cycle(index));
-                    }
-                    Some(VisitState::Complete(_)) => {}
-                    None => {
-                        return Err(InterfaceTypeGraphError::MissingReference(child.raw()));
-                    }
+                match states[position(child.raw())?] {
+                    VisitState::Unvisited => pending.push((child.raw(), false)),
+                    VisitState::Visiting => return Err(InterfaceTypeGraphError::Cycle(child.raw())),
+                    VisitState::Complete(_) => {}
                 }
             }
         }

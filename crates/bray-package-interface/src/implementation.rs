@@ -14,10 +14,10 @@ pub(crate) use family::invalid_executable_template_family;
 pub use artifact::{ImplementationAccessStatistics, PackageImplementationArtifact, PackageNativeArtifactError};
 pub use executable::{
     ExecutableTemplateDecodeError, ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError,
-    ExecutableTemplateField, ExecutableTemplateReferences, ExecutableTemplateSlots, decode_executable_template,
+    ExecutableTemplateField, ExecutableTemplateReferences, decode_executable_template,
     encode_codegen_mir, encode_executable_template, executable_template_references,
 };
-pub(crate) use executable::{TemplateTable, selected_index};
+pub(crate) use executable::TemplateTable;
 pub use identity::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationTemplateSchemaRevision, PackageImplementationConfiguration,
     PackageImplementationIdentity, PackageImplementationTargetProperties, PackageImplementationTargetProperty,

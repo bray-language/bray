@@ -1,5 +1,6 @@
 use bray_symbols::{AnySymbolId, SemanticSymbol};
 
+use crate::semantic::model::ValueTable;
 use crate::{InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceSymbolResolver};
 
 pub(super) fn resolve_symbol(
@@ -26,13 +27,8 @@ pub(super) fn invalid_symbol(reference: &InterfaceSymbolReference) -> InterfaceS
     InterfaceSemanticInternError::InvalidSymbolKind(reference.clone())
 }
 
-pub(super) fn lookup<I: Copy>(table: &[Option<I>], index: Option<usize>) -> Option<I> {
-    table.get(index?)?.as_ref().copied()
-}
-
-pub(super) fn finish_table<I>(table: Vec<Option<I>>) -> Result<Vec<I>, InterfaceSemanticInternError> {
+pub(super) fn finish_table<I>(table: ValueTable<Option<I>>) -> Result<ValueTable<I>, InterfaceSemanticInternError> {
     table
-        .into_iter()
-        .collect::<Option<_>>()
+        .try_map(|id| id)
         .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
 }

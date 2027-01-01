@@ -20,6 +20,7 @@ pub use interning::{
     ImportedGenericDeclaration, ImportedImplementation, ImportedRuntimeRequirement, ImportedSemanticRecord,
     ImportedSemantics, InterfaceSemanticInternError, InterfaceSymbolResolver,
 };
+pub(crate) use model::ValueTable;
 pub use model::{
     ImplementationOutline, ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract,
     ImportedCallableParameterDefault, ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
