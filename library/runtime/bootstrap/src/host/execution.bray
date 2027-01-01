@@ -102,12 +102,12 @@ trusted internal func execution_context(pos replacement: DataPointer<u8>?) -> Re
         return execution_context_key(0, replacement);
     }
 
-    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
+    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers.count, 1);
 
     let key = core.atomic.load<u64, 4>(&synchronization.execution_key);
     let result = execution_context_key(key, replacement);
 
-    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
+    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers.count, 1);
 
     return result;
 }
