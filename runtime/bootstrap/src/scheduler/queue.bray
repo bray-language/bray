@@ -1,28 +1,23 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using core.atomic;
 using core.target;
-using std.memory;
+using internal bray.runtime.bootstrap.segments;
 
-trusted internal func queue(pos state: &mut State, pos index: usize) -> &mut Queue
-    uses(intrinsic, raw_memory)
+// A queue is known by the address of its header. Zero stands for no queue.
+internal func queue_at(pos queue: usize) -> &mut Queue
+    requires(assert(queue != 0))
+    borrows()
 {
-    if let ?mut queues = state.queues
-    {
-        let rows = trusted std.memory.initialized_slice_mut<Queue>(&mut queues);
+    let header = bray.runtime.bootstrap.segments.element_at<Header>(queue);
 
-        if index != 0 && index <= rows.length()
-        {
-            return &mut rows[index - 1];
-        }
-    }
-
-    trusted core.target.abort();
+    return bray.runtime.bootstrap.segments.opened<Queue>(&header.queue);
 }
 
-trusted internal func unlink_queue(pos state: &mut State, pos index: usize)
+internal func unlink_queue(pos state: &mut State, pos queue: usize)
 {
-    let current = queue(state, index);
+    let current = queue_at(queue);
     let previous = current.previous;
     let next = current.next;
 
@@ -32,7 +27,7 @@ trusted internal func unlink_queue(pos state: &mut State, pos index: usize)
     }
     else
     {
-        queue(state, previous).next = next;
+        queue_at(previous).next = next;
     }
 
     if next == 0
@@ -41,210 +36,181 @@ trusted internal func unlink_queue(pos state: &mut State, pos index: usize)
     }
     else
     {
-        queue(state, next).previous = previous;
+        queue_at(next).previous = previous;
     }
 }
 
-trusted internal func append_queue(pos state: &mut State, pos index: usize)
+internal func append_queue(pos state: &mut State, pos queue: usize)
 {
     let tail = state.tail;
-    let current = queue(state, index);
+    let current = queue_at(queue);
 
     current.previous = tail;
     current.next = 0;
 
     if tail == 0
     {
-        state.head = index;
+        state.head = queue;
     }
     else
     {
-        queue(state, tail).next = index;
+        queue_at(tail).next = queue;
     }
 
-    state.tail = index;
+    state.tail = queue;
 }
 
-// Ready entries cache their reusable header. A cache hit needs no lane search;
-// an emptied/reused header is accepted only if its current checked lane matches.
-trusted internal func queue_for(pos state: &mut State, pos lane: Lane, cached: usize) -> usize
-    uses(intrinsic)
+// Returns the queue of a lane. The row remembers the queue that had it last, which is usually the right one.
+internal func queue_for(pos value: &Domain, pos state: &mut State, pos lane: Lane, cached: usize) -> usize
 {
     if cached != 0
     {
-        let current = queue(state, cached);
+        let current = queue_at(cached);
 
-        if current.head != 0 && same_lane(current.lane, lane)
+        if current.rows.head != 0 && same_lane(current.lane, lane)
         {
             return cached;
         }
     }
 
-    let mut index = state.head;
+    let mut listed = state.head;
 
-    while index != 0
+    while listed != 0
     {
-        let current = queue(state, index);
+        let current = queue_at(listed);
 
         if same_lane(current.lane, lane)
         {
-            return index;
+            return listed;
         }
 
-        index = current.next;
+        listed = current.next;
     }
 
-    // One header per admitted arena cell covers the maximum simultaneous
-    // distinct lanes. Header activation never allocates, including state moves.
-    let free_index = state.free_queue;
-
-    if free_index == 0
+    // Every queue has a ready row, and there are as many headers as rows.
+    let free = if state.free_queue == 0
     {
-        trusted core.target.abort();
-    }
+        state.headers += 1;
 
-    let current = queue(state, free_index);
-    let next = current.next;
-
-    current.lane = lane;
-    current.head = 0;
-    current.tail = 0;
-    state.free_queue = next;
-    append_queue(state, free_index);
-
-    return free_index;
-}
-
-trusted internal func unlink(pos state: &mut State, pos index: usize)
-{
-    let row = entry(state, index);
-    let previous = row.previous;
-    let next = row.next;
-    let owner = row.queue;
-
-    row.previous = 0;
-    row.next = 0;
-
-    if previous == 0
-    {
-        queue(state, owner).head = next;
+        yield bray.runtime.bootstrap.segments.address_of<Header>(&value.headers, state.headers);
     }
     else
     {
-        entry(state, previous).next = next;
-    }
+        let spare = state.free_queue;
 
-    if next == 0
-    {
-        queue(state, owner).tail = previous;
-    }
-    else
-    {
-        entry(state, next).previous = previous;
-    }
+        state.free_queue = queue_at(spare).next;
 
-    if queue(state, owner).head == 0
-    {
-        unlink_queue(state, owner);
-
-        let free = state.free_queue;
-        let current = queue(state, owner);
-
-        current.previous = 0;
-        current.next = free;
-        state.free_queue = owner;
-    }
-}
-
-trusted internal func enqueue(pos state: &mut State, pos index: usize)
-{
-    let (lane, cached) =
-    {
-        let row = entry(state, index);
-
-        yield (row.lane, row.queue);
+        yield spare;
     };
 
-    let owner = queue_for(state, lane, cached = cached);
-    let tail = queue(state, owner).tail;
-    let order = state.readied + 1;
+    queue_at(free).lane = lane;
+    append_queue(state, free);
 
-    state.readied = order;
+    return free;
+}
 
-    let row = entry(state, index);
+// Puts a ready row into the queue of its lane.
+internal func enqueue(pos value: &Domain, pos state: &mut State, pos row: usize)
+{
+    let own = links(row);
+    let number = queue_for(value, state, assignment(row).lane, cached = own.queue);
 
-    row.order = order;
-    row.phase = Phase.Ready;
-    row.queue = owner;
-    row.previous = tail;
-    row.next = 0;
+    own.queue = number;
+    append(value, &mut queue_at(number).rows, row, place = SHARED);
+}
 
-    if tail == 0
+// Takes a row out of the queue of its lane. The next turn of this thread then goes to another lane.
+internal func dequeue(pos state: &mut State, pos row: usize)
+{
+    let number = links(row).queue;
+
+    remove(&mut queue_at(number).rows, row);
+
+    if queue_at(number).rows.head == 0
     {
-        queue(state, owner).head = index;
+        unlink_queue(state, number);
+        queue_at(number).next = state.free_queue;
+        state.free_queue = number;
+    }
+    else if state.tail != number
+    {
+        unlink_queue(state, number);
+        append_queue(state, number);
+    }
+}
+
+// Tells the active workers what they have to look for in the state. Everything that changes the answer calls this.
+internal func attend(pos value: &Domain, pos state: &State)
+{
+    let stops = if leaves(state)
+    {
+        yield LEAVES;
     }
     else
     {
-        entry(state, tail).next = index;
-    }
+        yield 0;
+    };
 
-    queue(state, owner).tail = index;
-}
-
-// Makes a task ready again. A running one becomes ready when its turn ends. True means that it is in its queue now.
-trusted internal func make_ready(pos state: &mut State, pos index: usize) -> bool
-{
-    let row = entry(state, index);
-
-    match row.phase
+    let waiting = if state.head != 0 || state.stalled != 0
     {
-        case Phase.Waits
-        {
-            enqueue(state, index);
+        yield WAITING;
+    }
+    else
+    {
+        yield 0;
+    };
 
-            return true;
-        }
-        case Phase.Runs
-        {
-            row.pending = true;
+    let attention = stops | waiting;
 
-            return false;
-        }
-        case Phase.Ready | Phase.Ended { return false; }
+    // Every worker reads this each turn, so it only changes when it has to.
+    if core.atomic.load<u32, 0>(&value.signals.attention) != attention
+    {
+        core.atomic.store<u32, 0>(&value.signals.attention, attention);
     }
 }
 
-// Returns 1 if the task entered its queue, 0 if that wasn't necessary, and 2 for a task that isn't registered.
+// Puts a row that became ready into a queue, and returns who has to learn of it. A movable task goes into the slot of
+// the follower, because that worker is active and looks there when its turn ends.
+internal func place_ready(pos value: &Domain, pos row: usize, follower: Follower) -> Audience
+{
+    let lane = assignment(row).lane;
+
+    if follower.slot != 0 && lane.placement == 0
+    {
+        push(value, follower.slot, row);
+
+        return front_if(is_selective(value));
+    }
+
+    let mut guard = trusted lock(value);
+    let state = guard.get_mut();
+
+    enqueue(value, state, row);
+    attend(value, &state.*);
+
+    return ready_audience(lane, follower, movable = movable_audience(value, &state.*));
+}
+
+// Returns 1 if the task entered a queue, 0 if that wasn't necessary, and 2 for a task that isn't registered.
 trusted internal func wake_registration(pos owner: &Reference, registration: u64, follower: Follower) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
 
-    let audience: Audience =
+    let row = row_of(value, registration);
+
+    return match mark_ready(row, registration = registration)
     {
-        let mut guard = trusted lock(value);
-        let state = guard.get_mut();
-        let index = index_of(state, registration = registration);
-
-        if index == 0
+        case Wake.Ready
         {
-            return 2;
+            announce(value, place_ready(value, row, follower = follower));
+
+            yield 1;
         }
-
-        if !make_ready(state, index)
-        {
-            return 0;
-        }
-
-        let lane = entry(state, index).lane;
-
-        yield ready_audience(lane, follower, movable = movable_audience(&state.*));
+        case Wake.Noted { yield 0; }
+        case Wake.Unknown { yield 2; }
     };
-
-    announce(value, audience);
-
-    return 1;
 }
 
 // Ends the last turn of a task, and makes the one that waits for its outcome ready. The audience has to learn of it
@@ -262,69 +228,72 @@ trusted internal func finish_registration(
     uses(intrinsic)
 {
     let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
-    let state = guard.get_mut();
-    let index = index_of(state, registration = registration);
-    let waiting = index_of(state, registration = waiter);
-    let row = entry(state, index);
 
-    if !(row.phase matches Phase.Runs)
+    let row = row_of(value, registration);
+
+    if !is_busy(row, registration = registration)
     {
         trusted core.target.abort();
     }
 
-    let watched = row.watched;
-    let below = row.waiter;
-    let childless = row.first_child == 0;
-
-    row.phase = Phase.Ended;
-
-    let receiver = if waiting == 0
+    let (watched, vacated): (bool, bool) =
     {
-        yield index_of(state, registration = below);
-    }
-    else
+        let mut guard = trusted lock(value);
+        let state = guard.get_mut();
+        let kin = family(row);
+        let watched = kin.watched;
+        let waiting = registered_row(value, registration = waiter);
+
+        let receiver = if waiting == 0
+        {
+            yield registered_row(value, registration = kin.waiter);
+        }
+        else
+        {
+            yield waiting;
+        };
+
+        let vacated = kin.first_child == 0 || receiver != 0;
+
+        if vacated
+        {
+            vacate(state, row, receiver = receiver);
+        }
+        else
+        {
+            core.atomic.store<u64, 2>(&row_at(row).word, word_in(registration, ENDED));
+        }
+
+        yield (watched, vacated);
+    };
+
+    let waiting = row_of(value, waiter);
+
+    let ready = if mark_ready(waiting, registration = waiter) matches Wake.Ready
     {
         yield waiting;
-    };
-
-    let vacated = childless || receiver != 0;
-
-    if vacated
-    {
-        vacate(state, index, receiver = receiver);
-    }
-
-    let woken = waiting != 0 && make_ready(state, waiting);
-    let following = take_next(state, follower = follower, takes = takes);
-
-    let woken_audience = if woken && following != waiting
-    {
-        let lane = entry(state, waiting).lane;
-
-        yield ready_audience(lane, follower, movable = movable_audience(&state.*));
     }
     else
     {
-        yield Audience.Nobody;
+        yield 0;
     };
 
-    let audience = if watched || state.selective
-    {
-        yield with_waits(woken_audience);
-    }
-    else
-    {
-        yield woken_audience;
-    };
+    let handover = hand_over(value, ready, follower = with_own_slot(value, follower), takes = takes);
 
-    let handover: Handover =
-    {
-        audience = audience,
-        next = take_row(state, following)
-    };
-
-    return (handover, vacated);
+    return (
+        {
+            audience = if watched || is_selective(value)
+            {
+                yield with_waits(handover.audience);
+            }
+            else
+            {
+                yield handover.audience;
+            },
+            next = handover.next
+        },
+        vacated
+    );
 }
 
 // Ends the row that a finished task left to the tasks that it started.
@@ -335,33 +304,26 @@ trusted internal func withdraw_registration(pos owner: &Reference, registration:
 {
     let value = trusted domain(owner);
 
-    let audience: Audience =
     {
         let mut guard = trusted lock(value);
-        let state = guard.get_mut();
-        let index = index_of(state, registration = registration);
+        let row = row_of(value, registration);
 
-        if !(entry(state, index).phase matches Phase.Ended)
+        if core.atomic.load<u64, 0>(&row_at(row).word) != word_in(registration, ENDED)
         {
             trusted core.target.abort();
         }
 
-        vacate(state, index, receiver = 0);
+        vacate(guard.get_mut(), row, receiver = 0);
+    }
 
-        yield waits_if(state.selective);
-    };
-
-    announce(value, audience);
+    announce(value, waits_if(is_selective(value)));
 }
 
-trusted internal func vacate(pos state: &mut State, pos index: usize, receiver: usize)
+internal func vacate(pos state: &mut State, pos row: usize, receiver: usize)
 {
-    leave_family(state, index, receiver = receiver);
+    leave_family(row, receiver = receiver);
+    discount_task(state, assignment(row).lane);
 
-    let row = entry(state, index);
-    let lane = row.lane;
-
-    row.registration = 0;
-
-    discount_task(state, lane);
+    // The next task of the cell can have the row from now on.
+    core.atomic.store<u64, 2>(&row_at(row).word, VACANT);
 }

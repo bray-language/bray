@@ -8,6 +8,7 @@ using internal std.memory;
 using internal std.sync;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.segments;
 
 trusted internal func table() -> &Table
     borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
@@ -18,29 +19,11 @@ trusted internal func table() -> &Table
 }
 
 // Borrows the entry at an address that this runtime took from an entry. Entries stay until the host shuts down.
-trusted internal func entry_at(pos address: usize) -> &Entry
+internal func entry_at(pos address: usize) -> &Entry
+    requires(assert(address != 0))
     borrows()
-    executes(total)
-    uses(raw_memory, unchecked_alias, intrinsic)
 {
-    let pointer = trusted core.target.from_exposed_address<Entry>(address = address);
-
-    let permit = trusted lambda(pos pointer: DataPointer<Entry>)
-        ensures(
-            trusted core.memory.valid_read<Entry>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Entry>(pointer = pointer),
-            trusted core.memory.initialized_as<Entry>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Entry>(pointer = pointer, count = 1),
-            trusted core.memory.epoch_current<Entry>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<Entry>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<Entry>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<Entry>(pointer = pointer, count = 1)
-        )
-        executes(pure, total) {};
-
-    permit(pointer);
-
-    return trusted &pointer.*;
+    return bray.runtime.bootstrap.segments.element_at<Entry>(address);
 }
 
 trusted internal func entry_address(pos entry: &Entry) -> usize
@@ -81,27 +64,9 @@ trusted internal func lock(pos entry: &Entry) -> Held
     }
 }
 
-trusted internal func waiters(pos held: &mut Held) -> &mut Waiters
+internal func waiters(pos held: &mut Held) -> &mut Waiters
     borrows(held)
     writes()
-    uses(raw_memory, unchecked_alias)
 {
-    let pointer = internal std.memory.open_slot_pointer<Waiters>(&held.entry.waiters);
-
-    let permit = trusted lambda(pos pointer: DataPointer<Waiters>)
-        ensures(
-            trusted core.memory.valid_write<Waiters>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<Waiters>(pointer = pointer),
-            trusted core.memory.aligned_for<Waiters>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<Waiters>(pointer = pointer, count = 1),
-            trusted core.memory.epoch_current<Waiters>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<Waiters>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<Waiters>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<Waiters>(pointer = pointer, count = 1)
-        )
-        executes(pure, total) {};
-
-    permit(pointer);
-
-    return trusted &mut pointer.*;
+    return bray.runtime.bootstrap.segments.opened<Waiters>(&held.entry.waiters);
 }

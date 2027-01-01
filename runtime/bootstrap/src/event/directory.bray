@@ -2,11 +2,9 @@
 trusted internal module bray.runtime.bootstrap.event;
 
 using core.atomic;
-using core.memory;
-using core.target;
 using internal std.memory;
-using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.segments;
 using internal bray.runtime.bootstrap.task;
 
 // Creates an event and returns its name. Zero means that there is no memory.
@@ -88,26 +86,11 @@ internal func is_named(pos entry: &Entry, pos identity: usize, runtime: u64) -> 
         (runtime == EVERY_RUNTIME || owner == EVERY_RUNTIME || owner == runtime);
 }
 
-// Returns the number of the segment and the index in it.
-internal func place_of(pos position: usize) -> (usize, usize)
-    requires(assert(position != 0))
-{
-    // Counted from here, every segment starts at a power of two.
-    let shifted = position - 1 + FIRST_SEGMENT;
-
-    let power = 63 - (shifted as u64).count_leading_zeros().truncate_to<usize>();
-
-    return (power - FIRST_POWER, shifted - (1 << power));
-}
-
 internal func positioned(pos position: usize) -> &Entry
     requires(assert(position != 0))
     borrows()
 {
-    let (segment, index) = place_of(position);
-    let start = core.atomic.load<usize, 1>(&table().segments[segment]);
-
-    return entry_at(start + index * std.memory.stride_of<Entry>());
+    return entry_at(bray.runtime.bootstrap.segments.address_of<Entry>(&table().segments, position));
 }
 
 // Returns the position of an entry that no other thread has, or zero without an empty one.
@@ -191,9 +174,8 @@ internal func add_entry() -> usize
         }
 
         let position = created + 1;
-        let (segment, _) = place_of(position);
 
-        if core.atomic.load<usize, 1>(&events.segments[segment]) == 0 && !add_segment(segment)
+        if !bray.runtime.bootstrap.segments.cover<Entry>(&events.segments, position, vacant = empty_entry)
         {
             return 0;
         }
@@ -211,38 +193,6 @@ internal func add_entry() -> usize
 
         created = previous;
     }
-}
-
-// Returns false when there is no memory. Another thread can add the segment first.
-trusted internal func add_segment(pos segment: usize) -> bool
-    uses(intrinsic)
-{
-    let length = FIRST_SEGMENT << segment;
-    let mut allocated = bray.runtime.bootstrap.heap.try_buffer<Entry>(length);
-
-    if let ?mut entries = allocated
-    {
-        while entries.initialized < length
-        {
-            internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry());
-        }
-
-        let (_, added) = core.atomic.compare_exchange<usize, 3, 0>(
-            &table().segments[segment],
-            expected = 0,
-            desired = trusted core.target.expose_address<Entry>(entries.pointer.address)
-        );
-
-        if added
-        {
-            // The table has the memory from now on.
-            _ = internal std.memory.store_without_cleanup<std.memory.RawBuffer<Entry>>(entries);
-        }
-
-        return true;
-    }
-
-    return false;
 }
 
 internal func empty_entry() -> Entry
@@ -292,7 +242,6 @@ trusted internal func clear(pos runtime: u64)
 
 // Ends the table. The host is shutting down and has no event left. No name of this table reaches a later event.
 trusted internal func retire()
-    uses(intrinsic, manual_alloc)
 {
     let events = table();
 
@@ -303,27 +252,5 @@ trusted internal func retire()
 
     core.atomic.store<u64, 0>(&events.empty, following(core.atomic.load<u64, 0>(&events.empty), 0));
 
-    for segment in 0..SEGMENTS
-    {
-        let start = core.atomic.exchange<usize, 1>(&events.segments[segment], value = 0);
-
-        if start != 0
-        {
-            let address = trusted core.target.from_exposed_address<u8>(address = start);
-            let bytes = std.memory.stride_of<Entry>() * (FIRST_SEGMENT << segment);
-            let align = std.memory.align_of<Entry>();
-
-            // The table was the only owner of this memory. An empty entry needs no cleanup.
-            let claim = trusted lambda(pos address: DataPointer<u8>, pos bytes: usize, pos align: usize)
-                ensures(
-                    trusted core.memory.owned_allocation(pointer = address, bytes = bytes, align = align),
-                    trusted core.memory.cleanup_resolved<u8>(pointer = address, count = bytes)
-                )
-                executes(pure, total) {};
-
-            claim(address, bytes, align);
-
-            trusted core.memory.deallocate(address, bytes = bytes, align = align);
-        }
-    }
+    bray.runtime.bootstrap.segments.release<Entry>(&events.segments);
 }

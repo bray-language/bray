@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.execution;
 
+using core.atomic;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
@@ -71,7 +72,8 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
     );
 }
 
-// The calling thread as the one that takes a task next, if it runs a task of the same execution.
+// The calling thread as the one that takes a task next, if it runs a task of the same execution. A worker between two
+// turns only has its slot.
 trusted internal func current_follower(
     pos owner: &bray.runtime.bootstrap.execution.Reference
 ) -> bray.runtime.bootstrap.scheduler.Follower
@@ -102,15 +104,26 @@ trusted internal func follower_of(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner)
     )
 {
-    if core.atomic.load<usize, 0>(&(trusted context(selected)).task) == 0 || !trusted same_execution(
-        owner,
-        trusted bound_execution(selected)
-    )
+    if !trusted same_execution(owner, trusted bound_execution(selected))
     {
         return bray.runtime.bootstrap.scheduler.NO_FOLLOWER;
     }
 
-    return trusted follower(selected);
+    let following = trusted follower(selected);
+
+    return if core.atomic.load<usize, 0>(&(trusted context(selected)).task) == 0
+    {
+        yield
+        {
+            thread = 0,
+            lanes = 0,
+            slot = following.slot
+        };
+    }
+    else
+    {
+        yield following;
+    };
 }
 
 // A nested wait looks only for the tasks that it depends on.
@@ -128,7 +141,19 @@ trusted internal func follower(pos selected: &Current) -> bray.runtime.bootstrap
     return
     {
         thread = value.thread,
-        lanes = value.lanes
+        lanes = value.lanes,
+        slot = if value.worker_attached
+        {
+            yield trusted bray.runtime.bootstrap.scheduler.slot_of(
+                trusted scheduler_reference(trusted bound_execution(selected)),
+                thread = value.thread,
+                cached = &value.slot
+            );
+        }
+        else
+        {
+            yield 0;
+        }
     };
 }
 

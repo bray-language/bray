@@ -82,6 +82,8 @@ internal struct Context
     mut driver: bray.runtime.bootstrap.scheduler.Lane;
     mut lanes: u32;
     mut worker_attached: bool;
+    // The slot that the scheduler last gave to this thread. See `slot_of`.
+    slot: core.atomic.Atomic<usize>;
     // Nested announcements of blocking on this thread. Only its own thread changes it.
     mut blocking: core.atomic.Atomic<u32>;
     // A wait in this context keeps the thread from returning to synchronous code below it.

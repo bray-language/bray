@@ -1,152 +1,8 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using core.atomic;
 using core.target;
-using std.memory;
-using internal std.memory;
-using internal bray.runtime.bootstrap.heap;
-using internal bray.runtime.bootstrap.host.product;
-
-trusted internal func entry(pos state: &mut State, pos index: usize) -> &mut Entry
-    uses(intrinsic, raw_memory)
-{
-    if let ?mut entries = state.entries
-    {
-        let rows = trusted std.memory.initialized_slice_mut<Entry>(&mut entries);
-
-        if index != 0 && index <= rows.length()
-        {
-            return &mut rows[index - 1];
-        }
-    }
-
-    trusted core.target.abort();
-}
-
-// The low half of a registration is the index of its row. Zero stands for a task that isn't registered anymore.
-trusted internal func index_of(pos state: &mut State, registration: u64) -> usize
-{
-    let index = (registration & 0xffffffff).truncate_to<usize>();
-
-    if index == 0 || entry(state, index).registration != registration
-    {
-        return 0;
-    }
-
-    return index;
-}
-
-// Makes sure that the first `rows` rows exist. A task has the row with the index of its cell, so the arena calls this
-// before it adds cells, and registering a task never needs storage.
-trusted internal func cover(pos owner: &Reference, rows: usize) -> bool
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-{
-    let mut entries: std.memory.RawBuffer<Entry>? = none;
-    let mut queues: std.memory.RawBuffer<Queue>? = none;
-
-    while true
-    {
-        let request =
-        {
-            let mut guard = trusted lock(trusted domain(owner));
-
-            yield match consume add_rows(guard.get_mut(), &mut entries, prepared_queues = &mut queues, rows = rows)
-            {
-                case Ok(ready) { return ready; }
-                case Error(request) { yield request; }
-            };
-        };
-
-        // The storage that growing replaced is released here, outside the lock.
-        let prepared = match request
-        {
-            case Growth.Entries(capacity)
-            {
-                entries = bray.runtime.bootstrap.heap.try_buffer<Entry>(capacity);
-
-                yield entries.is_present();
-            }
-            case Growth.Queues(capacity)
-            {
-                queues = bray.runtime.bootstrap.heap.try_buffer<Queue>(capacity);
-
-                yield queues.is_present();
-            }
-        };
-
-        if !prepared
-        {
-            return false;
-        }
-    }
-}
-
-trusted internal func add_rows(
-    pos state: &mut State,
-    pos prepared_entries: &mut(std.memory.RawBuffer<Entry>?),
-    prepared_queues: &mut(std.memory.RawBuffer<Queue>?),
-    rows: usize
-) -> Result<bool, Growth>
-{
-    while state.rows < rows
-    {
-        match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, prepared = prepared_entries)
-        {
-            case Error(required) { return Error(Growth.Entries(first_capacity(required))); }
-            case Ok(ready)
-            {
-                if !ready
-                {
-                    return Ok(false);
-                }
-            }
-        }
-
-        match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, prepared = prepared_queues)
-        {
-            case Error(required) { return Error(Growth.Queues(first_capacity(required))); }
-            case Ok(ready)
-            {
-                if !ready
-                {
-                    return Ok(false);
-                }
-            }
-        }
-
-        if let ?mut entries = state.entries
-        {
-            internal std.memory.initialize_spare<Entry>(&mut entries, vacant_entry());
-        }
-
-        if let ?mut queues = state.queues
-        {
-            internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(state.free_queue));
-        }
-
-        state.rows += 1;
-        state.free_queue = state.rows;
-    }
-
-    return Ok(true);
-}
-
-// The first slab of the task arena has this many cells.
-internal const FIRST_ROWS: usize = 16;
-
-internal func first_capacity(pos required: usize) -> usize
-    executes(pure, total)
-{
-    return if required < FIRST_ROWS
-    {
-        yield FIRST_ROWS;
-    }
-    else
-    {
-        yield required;
-    };
-}
 
 // Adds a task, which is ready at once, to the row that its registration names. True means that the pool now needs a
 // watcher.
@@ -165,39 +21,40 @@ trusted internal func register(
 {
     let value = trusted domain(owner);
 
-    let (audience, unwatched): (Audience, bool) =
+    let row = row_of(value, registration);
+
+    if core.atomic.load<u64, 1>(&row_at(row).word) != VACANT
+    {
+        trusted core.target.abort();
+    }
+
+    let assigned = assignment(row);
+
+    assigned.registration = registration;
+    assigned.task = task;
+    assigned.lane = lane;
+    assigned.driver = driver;
+    core.atomic.store<u64, 0>(&row_at(row).awaited, 0);
+
+    // From now on the task can be found, and the caller still has to put it into a queue.
+    core.atomic.store<u64, 2>(&row_at(row).word, word_in(registration, BUSY));
+
+    let unwatched =
     {
         let mut guard = trusted lock(value);
         let state = guard.get_mut();
-        let index = (registration & 0xffffffff).truncate_to<usize>();
-        let row = entry(state, index);
+        let kin = family(row);
 
-        if row.registration != 0
-        {
-            trusted core.target.abort();
-        }
+        kin.waiter = 0;
+        kin.watched = false;
 
-        row.registration = registration;
-        row.task = task;
-        row.awaited = 0;
-        row.waiter = 0;
-        row.lane = lane;
-        row.pending = false;
-        row.watched = false;
-        row.driver = driver;
-
-        let started_by = index_of(state, registration = parent);
-
-        set_parent(state, index, parent = started_by);
-
+        set_parent(row, parent = registered_row(value, registration = parent));
         count_task(state, lane);
 
-        enqueue(state, index);
-
-        yield (ready_audience(lane, follower, movable = movable_audience(&state.*)), claim_watcher(state));
+        yield claim_watcher(state);
     };
 
-    announce(value, audience);
+    announce(value, place_ready(value, row, follower = follower));
 
     return unwatched;
 }
