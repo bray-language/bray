@@ -13,8 +13,9 @@ use bray_tooling::MessageCatalogSelection;
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use serde_json::Value;
 
+use super::checks::{CheckEvent, run_checks};
 use super::client::ClientConfiguration;
-use super::requests::PendingTask;
+use super::requests::PendingRequest;
 use super::session::Session;
 use super::updates::{CompletedUpdate, Updates, WorkspaceUpdater, run_updates};
 use crate::panic::contain;
@@ -103,6 +104,7 @@ pub(super) enum Event {
     Incoming(IncomingMessage),
     Updated(CompletedUpdate),
     Completed(CompletedTask),
+    Check(CheckEvent),
     ReaderClosed,
     ReaderFailed(io::Error),
 }
@@ -110,7 +112,7 @@ pub(super) enum Event {
 /// The result of one query and the snapshot that it was computed from.
 pub(super) struct CompletedTask {
     pub(super) task: u64,
-    pub(super) id: Option<Value>,
+    pub(super) id: Value,
     pub(super) document: DocumentSnapshot,
     /// Whether the query was for completion.
     pub(super) completion: bool,
@@ -142,6 +144,14 @@ pub(super) fn run_event_loop(
 
     std::thread::spawn(move || freed.into_iter().for_each(drop));
 
+    let (checks, queued_checks) = crossbeam_channel::unbounded();
+
+    let checked = sender.clone();
+    let retired_by_checks = retired.clone();
+
+    // A check can take as long as the build of a product, so it has a thread of its own and never holds up a request.
+    std::thread::spawn(move || with_large_stack(move || run_checks(&queued_checks, &checked, &retired_by_checks)));
+
     let (tasks, queued_tasks) = crossbeam_channel::unbounded();
 
     for _ in 0..worker_count {
@@ -165,6 +175,10 @@ pub(super) fn run_event_loop(
                 .expect("the workers run as long as the event loop");
         }
 
+        if let Some(check) = session.next_check() {
+            checks.send(check).expect("the check thread runs as long as the event loop");
+        }
+
         if session.is_finished() {
             return Ok(());
         }
@@ -184,6 +198,7 @@ pub(super) fn run_event_loop(
             Event::Incoming(message) => session.handle_message(message)?,
             Event::Updated(update) => session.finish_update(update)?,
             Event::Completed(task) => session.finish_task(task)?,
+            Event::Check(event) => session.handle_check(event)?,
             Event::ReaderClosed => session.close(),
             Event::ReaderFailed(error) => return Err(error),
         }
@@ -211,7 +226,7 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
 }
 
 /// Starts a thread that runs queries one after another until the event loop ends.
-fn spawn_worker(tasks: Receiver<(PendingTask, DiagnosticRenderer)>, sender: Sender<Event>, execute: QueryExecutor) {
+fn spawn_worker(tasks: Receiver<(PendingRequest, DiagnosticRenderer)>, sender: Sender<Event>, execute: QueryExecutor) {
     let run = move || {
         for (task, renderer) in tasks {
             let completion = matches!(task.query, Query::Completion(_));
@@ -284,7 +299,6 @@ mod tests {
             request(6, "textDocument/signatureHelp", position_params(&uri, 9, 29)),
             request(7, "textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } })),
             request(8, "textDocument/semanticTokens/full", json!({ "textDocument": { "uri": uri } })),
-            request(9, "textDocument/diagnostic", json!({ "textDocument": { "uri": uri } })),
         ];
 
         let server = LanguageServer::new(
@@ -329,13 +343,13 @@ mod tests {
             receive(1);
 
             client.write_all(&framed(requests)).expect("client sends editor requests");
-            receive(9);
+            receive(8);
 
             client
-                .write_all(&framed([request(10, "shutdown", Value::Null)]))
+                .write_all(&framed([request(9, "shutdown", Value::Null)]))
                 .expect("client requests shutdown");
 
-            receive(10);
+            receive(9);
 
             client
                 .write_all(&framed([notification("exit", Value::Null)]))
@@ -351,7 +365,7 @@ mod tests {
             responses
         });
 
-        assert_eq!(responses.keys().copied().collect::<Vec<_>>(), (1..=10).collect::<Vec<_>>());
+        assert_eq!(responses.keys().copied().collect::<Vec<_>>(), (1..=9).collect::<Vec<_>>());
 
         let capabilities = &responses[&1]["capabilities"];
 
@@ -368,7 +382,6 @@ mod tests {
             "completionProvider",
             "signatureHelpProvider",
             "semanticTokensProvider",
-            "diagnosticProvider",
         ] {
             assert!(capabilities[provider].is_object(), "{provider}");
         }
@@ -386,8 +399,7 @@ mod tests {
 
         assert!(responses[&7].as_array().is_some_and(|symbols| !symbols.is_empty()));
         assert!(responses[&8]["data"].as_array().is_some_and(|tokens| !tokens.is_empty()));
-        assert_eq!(responses[&9]["items"], json!([]));
-        assert!(responses[&10].is_null());
+        assert!(responses[&9].is_null());
     }
 
     #[test]
@@ -589,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn fast_edits_publish_diagnostics_once() {
+    fn fast_edits_share_one_check() {
         let fixture = ProjectFixture::new();
         let uri = fixture.uri();
 
@@ -616,7 +628,100 @@ mod tests {
             versions.push(message["params"]["version"].clone());
         }
 
-        assert_eq!(versions, [json!(11)]);
+        // The check of the product adds that the program has no `main`.
+        assert_eq!(versions, [json!(11), json!(11)]);
+    }
+
+    #[test]
+    fn the_client_gets_the_errors_of_files_that_it_has_not_opened() {
+        let fixture = ProjectFixture::new();
+        let uri = fixture.uri();
+
+        let caller_uri = fixture.add_source(
+            "caller.bray",
+            "module app;\n\nfunc caller() -> i32\n{\n    return helper();\n}\n",
+        );
+
+        let defined = fixture
+            .source_text
+            .replace("func add", "func helper() -> i32\n{\n    return 1;\n}\n\nfunc add");
+
+        // How many errors the client was told about in the caller.
+        let mut counts = Vec::new();
+
+        serve(fixture.workspace(), |client| {
+            client.send(&[open(&uri, fixture.source_text)]);
+
+            let first = client.receive();
+
+            assert_eq!(first["params"]["uri"], uri, "the open document comes first: {first}");
+            assert_eq!(first["params"]["version"], 1);
+
+            let broken = client.receive();
+
+            assert_eq!(broken["params"]["uri"], caller_uri, "{broken}");
+            assert_eq!(broken["params"].get("version"), None);
+            counts.push(broken["params"]["diagnostics"].as_array().map(Vec::len));
+
+            client.send(&[edit(&uri, 2, &defined)]);
+
+            assert_eq!(client.receive()["params"]["version"], 2);
+
+            let fixed = client.receive();
+
+            assert_eq!(fixed["params"]["uri"], caller_uri, "{fixed}");
+            counts.push(fixed["params"]["diagnostics"].as_array().map(Vec::len));
+        });
+
+        assert_eq!(counts, [Some(1), Some(0)]);
+    }
+
+    #[test]
+    fn a_closed_document_keeps_the_errors_of_its_file() {
+        let fixture = ProjectFixture::new();
+        let broken = "module app;\n\nfunc broken()\n{\n    missing;\n}\n";
+        let uri = fixture.add_source("broken.bray", broken);
+
+        serve(fixture.workspace(), |client| {
+            client.send(&[open(&uri, broken)]);
+
+            let opened = client.receive();
+
+            assert_eq!(opened["params"]["version"], 1);
+
+            client.send(&[notification(
+                "textDocument/didClose",
+                json!({ "textDocument": { "uri": uri } }),
+            )]);
+
+            let closed = client.receive();
+
+            assert_eq!(closed["params"]["uri"], uri);
+            assert_eq!(closed["params"].get("version"), None, "the file has no version: {closed}");
+            assert_eq!(closed["params"]["diagnostics"].as_array().map(Vec::len), Some(1));
+        });
+    }
+
+    #[test]
+    fn a_closed_document_outside_the_project_loses_its_errors() {
+        let fixture = ProjectFixture::new();
+        let uri = "untitled:Untitled-1";
+
+        serve(fixture.workspace(), |client| {
+            client.send(&[open(
+                uri,
+                "module app;\n\nfunc broken()\n{\n    missing;\n}\n",
+            )]);
+
+            assert_eq!(client.receive()["params"]["diagnostics"].as_array().map(Vec::len), Some(1));
+
+            client.send(&[notification(
+                "textDocument/didClose",
+                json!({ "textDocument": { "uri": uri } }),
+            )]);
+
+            assert_eq!(client.receive()["params"], json!({ "uri": uri, "diagnostics": [] }));
+        });
     }
 
     #[test]
@@ -815,11 +920,10 @@ mod tests {
                 request(1, "textDocument/hover", position_params(uri, 4, 9)),
                 request(2, "textDocument/completion", position_params(uri, 4, 9)),
                 request(3, "textDocument/documentSymbol", document.clone()),
-                request(4, "textDocument/semanticTokens/full", document.clone()),
-                request(5, "textDocument/diagnostic", document),
+                request(4, "textDocument/semanticTokens/full", document),
             ]);
 
-            for id in 1..=5 {
+            for id in 1..=4 {
                 let answer = client.receive_answer(id);
 
                 assert!(answer.get("error").is_none(), "request {id}: {answer}");
@@ -856,8 +960,18 @@ mod tests {
     /// Runs a server for `talk`. The client drops `release` at the latest when `talk` ends.
     fn with_server(work: Work, release: Sender<()>, talk: impl FnOnce(&str, &mut TestClient)) {
         let fixture = ProjectFixture::new();
-        let workspace = fixture.workspace();
 
+        serve_with(fixture.workspace(), work, release, |client| talk(&fixture.uri(), client));
+    }
+
+    /// Runs a server on `workspace` for `talk`.
+    fn serve(workspace: Workspace, talk: impl FnOnce(&mut TestClient)) {
+        let (release, _released) = crossbeam_channel::bounded(0);
+
+        serve_with(workspace, work(execute), release, talk);
+    }
+
+    fn serve_with(workspace: Workspace, work: Work, release: Sender<()>, talk: impl FnOnce(&mut TestClient)) {
         std::thread::scope(|scope| {
             let (input, requests) = std::io::pipe().expect("fixture opens its request pipe");
 
@@ -880,7 +994,7 @@ mod tests {
                 release: Some(release),
             };
 
-            talk(&fixture.uri(), &mut client);
+            talk(&mut client);
 
             client.release_updates();
             client.send(&[notification("exit", Value::Null)]);

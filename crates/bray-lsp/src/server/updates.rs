@@ -1,10 +1,9 @@
-use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
 
 use super::event_loop::Event;
-use crate::workspace::{AppliedChanges, Workspace, WorkspaceChange};
+use crate::workspace::{Workspace, WorkspaceChange, WorkspaceError};
 
 /// How long the client must be quiet after an edit before the server compiles the text.
 ///
@@ -13,7 +12,7 @@ use crate::workspace::{AppliedChanges, Workspace, WorkspaceChange};
 const QUIET_PERIOD: Duration = Duration::from_millis(50);
 
 /// Applies one batch of changes to a workspace. Tests replace it to hold an update back.
-pub(super) type WorkspaceUpdater = Box<dyn Fn(&mut Workspace, Vec<WorkspaceChange>) -> AppliedChanges + Send>;
+pub(super) type WorkspaceUpdater = Box<dyn Fn(&mut Workspace, Vec<WorkspaceChange>) -> Vec<WorkspaceError> + Send>;
 
 /// One batch of changes and the workspace that it starts from.
 pub(super) struct UpdateJob {
@@ -24,7 +23,8 @@ pub(super) struct UpdateJob {
 /// The workspace after one batch of changes.
 pub(super) struct CompletedUpdate {
     pub(super) workspace: Workspace,
-    pub(super) applied: AppliedChanges,
+    /// What went wrong in the update.
+    pub(super) errors: Vec<WorkspaceError>,
 }
 
 /// The changes that the current workspace does not contain yet.
@@ -36,8 +36,6 @@ pub(super) struct Updates {
     /// When the waiting changes may start, if there are any.
     due: Option<Instant>,
     running: bool,
-    /// The documents that have a new compilation since the workspace was last settled.
-    documents: BTreeSet<String>,
 }
 
 impl Updates {
@@ -47,7 +45,6 @@ impl Updates {
             waiting: Vec::new(),
             due: None,
             running: false,
-            documents: BTreeSet::new(),
         }
     }
 
@@ -84,19 +81,13 @@ impl Updates {
     }
 
     /// Records the end of the running update.
-    pub(super) fn finish(&mut self, documents: BTreeSet<String>) {
+    pub(super) const fn finish(&mut self) {
         self.running = false;
-        self.documents.extend(documents);
     }
 
     /// Returns whether the current workspace contains every change that the client reported.
     pub(super) const fn settled(&self) -> bool {
         self.waiting.is_empty() && !self.running
-    }
-
-    /// Takes the documents whose compilations changed since the last call.
-    pub(super) fn take_documents(&mut self) -> BTreeSet<String> {
-        std::mem::take(&mut self.documents)
     }
 
     /// Forgets every change, including those of the running update.
@@ -110,8 +101,8 @@ impl Updates {
 /// Runs update jobs one after another until the event loop ends.
 pub(super) fn run_updates(jobs: &Receiver<UpdateJob>, events: &Sender<Event>, update: &WorkspaceUpdater) {
     for UpdateJob { mut workspace, changes } in jobs {
-        let applied = update(&mut workspace, changes);
-        let completed = Event::Updated(CompletedUpdate { workspace, applied });
+        let errors = update(&mut workspace, changes);
+        let completed = Event::Updated(CompletedUpdate { workspace, errors });
 
         if events.send(completed).is_err() {
             break;
@@ -121,7 +112,6 @@ pub(super) fn run_updates(jobs: &Receiver<UpdateJob>, events: &Sender<Event>, up
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::time::Instant;
 
     use super::{QUIET_PERIOD, UpdateJob, Updates};
@@ -185,13 +175,13 @@ mod tests {
         updates.start_due(&workspace, later);
         assert_eq!(batch_sizes(&started), [1]);
 
-        updates.finish(BTreeSet::new());
+        updates.finish();
         assert!(!updates.settled());
 
         updates.start_due(&workspace, later);
         assert_eq!(batch_sizes(&started), [2]);
 
-        updates.finish(BTreeSet::new());
+        updates.finish();
         assert!(updates.settled());
     }
 
