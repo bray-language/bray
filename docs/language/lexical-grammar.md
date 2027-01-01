@@ -130,6 +130,12 @@ documentation-block-comment =
 block-comment-item =
       block-comment
     | not-block-comment-delimiter ;
+
+not-line-break =
+    ? any Unicode scalar value except U+000A or U+000D ? ;
+
+not-block-comment-delimiter =
+    ? any Unicode scalar value sequence that does not begin a block comment delimiter or end the current comment ? ;
 ```
 
 Line comments and line documentation comments end before the line break or at end of file.
@@ -294,6 +300,15 @@ imaginary-literal =
 
 exponent-part =
     ( "e" | "E" ) [ "+" | "-" ] decimal-digit-sequence ;
+
+decimal-digit-sequence =
+    decimal-digit { [ "_" ] decimal-digit } ;
+
+binary-digit-sequence =
+    binary-digit { [ "_" ] binary-digit } ;
+
+hexadecimal-digit-sequence =
+    hexadecimal-digit { [ "_" ] hexadecimal-digit } ;
 ```
 
 Decimal integer literals use decimal digits. Binary integer literals use `0b` or `0B`, and hexadecimal integer literals

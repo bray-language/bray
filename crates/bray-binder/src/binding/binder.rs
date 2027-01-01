@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundNodeOrigin;
 use bray_declarations::SyntaxAnchor;
-use bray_syntax::SourceSyntaxNode;
+use bray_syntax::{SourceSyntaxNode, SyntaxToken};
 
 use super::{BindingError, BindingResult};
 use crate::{BindingQueryContext, binder::Binder};
@@ -33,6 +33,11 @@ where
         operation: &impl SourceSyntaxNode,
     ) -> BoundNodeOrigin {
         self.anchor_origin(SyntaxAnchor::from_postfix_operation(expression, operation))
+    }
+
+    /// Anchors the name at the start of an access at the name alone.
+    pub(super) fn leading_name_origin(&self, access: &impl SourceSyntaxNode, name: &SyntaxToken) -> BoundNodeOrigin {
+        self.anchor_origin(SyntaxAnchor::from_leading_name(access, name.range()))
     }
 
     fn anchor_origin(&self, syntax: SyntaxAnchor) -> BoundNodeOrigin {

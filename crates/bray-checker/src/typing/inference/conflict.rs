@@ -1,19 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundOperator, MemberTarget, SelectedOperation, SemanticSelection,
-    SemanticSelectionEntry,
+    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator, BoundReferenceTarget,
+    BoundStructuredExpressionKind, MemberTarget, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, TypeData, TypeId};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, TypeData, TypeId};
 
 use crate::diagnostic::{block_span, borrow_note, expression_snippet, expression_span, is_single_term};
-use crate::representation::{representation_type, type_representation};
+use crate::representation::{named_type_arguments, representation_type, type_representation};
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, built_in_conversion_plan_for_context,
     callable_contract_conversion_is_valid, callable_contract_note, declaration_path,
@@ -150,6 +151,12 @@ where
             && let Some(note) = number_note(request, conflict, other_operand(request, value))?
         {
             diagnostic = diagnostic.with_note(note);
+        } else if lacks_present_trait_result(request, conflict, selections) {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RequirePresentTraitResult));
+        } else if let TypeSite::Expression(value) = conflict.value.site
+            && let Some(note) = outcome_note(request, value, conflict)
+        {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
         }
 
         let implementations = request
@@ -168,10 +175,6 @@ where
                     .with_arg(DiagnosticArg::referenced_name(value))
                     .with_arg(DiagnosticArg::declaration_name(expected)),
             );
-        }
-
-        if lacks_present_trait_result(request, conflict, selections) {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RequirePresentTraitResult));
         }
 
         diagnostics.push(explain_block_end(diagnostic, [conflict.value]));
@@ -213,6 +216,58 @@ where
     Ok(diagnostics)
 }
 
+/// Explains a value that only needs another form: the value of a nullable, a future or a `Result`, a `Result` for a plain
+/// value, the text of a value, or a result type for a returned value.
+fn outcome_note<C>(
+    request: CheckerUnitView<'_, C>,
+    value: BoundExpressionId,
+    conflict: &PlaceConflict,
+) -> Option<DiagnosticNoteKind>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let PlaceConflict { value: SourcedType { ty: actual, .. }, expected } = *conflict;
+    let representation = |ty| type_representation(request, ty);
+    let arguments = |ty, role| (representation(ty) == Some(role)).then(|| named_type_arguments(request, ty));
+
+    let values = request.semantic_values();
+
+    if let TypeData::Nullable(present) = values.type_data(actual)
+        && (*present == expected
+            || matches!(values.type_data(*present), TypeData::Borrow { target, .. } if *target == expected))
+    {
+        return Some(DiagnosticNoteKind::UsePresentValue);
+    }
+
+    if arguments(actual, RepresentationRole::Future).is_some_and(|types| types.first() == Some(&expected)) {
+        return Some(DiagnosticNoteKind::AwaitFuture);
+    }
+
+    if arguments(actual, RepresentationRole::Result).is_some_and(|types| types.first() == Some(&expected)) {
+        return Some(DiagnosticNoteKind::HandleResult);
+    }
+
+    if arguments(expected, RepresentationRole::Result).is_some_and(|types| types.contains(&actual)) {
+        return Some(DiagnosticNoteKind::GiveResult);
+    }
+
+    if representation(expected) == Some(RepresentationRole::String)
+        && representation(actual).is_some_and(RepresentationRole::is_formatted_scalar)
+    {
+        return Some(DiagnosticNoteKind::FormatValue);
+    }
+
+    let is_returned = request.view().expression_parent(value).is_some_and(|parent| {
+        matches!(
+            request.view().expression(parent),
+            Some(BoundExpression::ControlTransfer(transfer)) if transfer.kind() == BoundControlTransferKind::Return
+        )
+    });
+
+    (is_returned && representation(expected) == Some(RepresentationRole::Unit))
+        .then_some(DiagnosticNoteKind::DeclareResultType)
+}
+
 /// Explains how a number gets the type that its place needs. When every value of its type fits, the hint shows the
 /// conversion. When only the other way round fits, it shows the conversion of `other`, the value that decides the type.
 fn number_note<C>(
@@ -241,6 +296,24 @@ where
         return Ok(None);
     }
 
+    let untyped = [Some((value, expected)), other.map(|other| (other, actual))]
+        .into_iter()
+        .flatten()
+        .find_map(|(number, target)| Some((number, untyped_number(request, number)?, target)));
+
+    if let Some((number, literal, target)) = untyped {
+        let target = diagnostic_type(request, target)?;
+
+        return Ok(Some(
+            DiagnosticNote::new(DiagnosticNoteKind::TypeNumber)
+                .with_arg(DiagnosticArg::spelling(
+                    DiagnosticArgName::ReferencedName,
+                    expression_snippet(request, number),
+                ))
+                .with_arg(DiagnosticArg::converted_number(expression_snippet(request, literal), target)),
+        ));
+    }
+
     let converts = |source, target| {
         built_in_conversion_plan_for_context(request.context(), source, target).map(|conversion| conversion.is_some())
     };
@@ -258,6 +331,33 @@ where
     Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::ConvertNumber).with_arg(
         DiagnosticArg::converted_number(expression_snippet(request, number), diagnostic_type(request, target)?),
     )))
+}
+
+/// Returns the literal that gives a local its type, where nothing else says what number the local is.
+fn untyped_number<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> Option<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Name(name)) = request.view().expression(value) else {
+        return None;
+    };
+
+    let BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(local)) = name.target() else {
+        return None;
+    };
+
+    let source = request.unit().tree().type_source(local)?;
+
+    let numbers = match request.view().expression(source)? {
+        BoundExpression::Structured(range) if range.kind() == BoundStructuredExpressionKind::Range => range.operands(),
+        _ => std::slice::from_ref(&source),
+    };
+
+    numbers
+        .iter()
+        .all(|number| contextual_numeric_kind(request, *number).is_some())
+        .then(|| numbers.iter().copied().find(|number| is_single_term(request, *number)))
+        .flatten()
 }
 
 /// Returns the left operand for the right operand of an operation on two values of one type, such as `left + right` or

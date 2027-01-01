@@ -162,6 +162,7 @@ func parts_at_the_end_of_a_text_are_found_for_every_length()
         assert(text.slice(start = before + 3, end = before + 3) == "");
 
         std.testing.assert_absent<char>(text.get(before + 3));
+        std.testing.assert_absent<char>(text.get(before + 4));
     }
 }
 

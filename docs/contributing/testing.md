@@ -25,6 +25,10 @@ The specification checks require the entry point `docs/language/index.md`. Every
 inside the repository, and every linked or backticked repository path must be tracked by Git. The prose must not name
 an implementation, such as `brayc`, HIR, MIR, LLVM, rustc or a workspace crate.
 
+The `ebnf` blocks of `syntax-grammar.md` and `lexical-grammar.md` must show every rule of the `.ebnf` file beside the
+page once and with the same text. Change a rule only in the `.ebnf` file and run `cargo xtask style`, which writes its
+text into the page. For a new rule, first add a line such as `name = ;` to the block where it belongs.
+
 The table in the [BEP index](../../beps/README.md) must match the metadata of the proposals. `cargo xtask style`
 generates it.
 

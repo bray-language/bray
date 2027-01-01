@@ -1,13 +1,9 @@
-use bray_bound_tree::{
-    EntryInput, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-    StoragePlan, StorageProjection,
-};
+use bray_bound_tree::{StorageAccessId, StorageAccessPurpose, StoragePlan};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
-    SeverityKind,
+    DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, SeverityKind,
 };
 use bray_ir::MirPlaceEffect;
 use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
@@ -40,9 +36,11 @@ pub(super) fn storage_access_diagnostic<C: CheckerRequestContext + ?Sized>(
                 request.context(),
                 record.reached_type(),
             )?)),
-        _ => diagnostic.with_arg(DiagnosticArg::storage_access(diagnostic_storage_access(
-            request, storage, access, purpose,
-        )?)),
+        DiagnosticKind::CheckingUseOfMovedStorage => diagnostic.with_arg(DiagnosticArg::token_text(source.snippet())),
+        _ => diagnostic.with_arg(DiagnosticArg::storage_access(DiagnosticStorageAccess {
+            purpose: diagnostic_storage_purpose(purpose),
+            place: source.snippet(),
+        })),
     };
 
     Ok(match hint {
@@ -507,124 +505,6 @@ fn storage_access_label_and_hint(kind: DiagnosticKind) -> (DiagnosticLabelKind, 
     }
 }
 
-/// Describes an access as the argument of a diagnostic.
-fn diagnostic_storage_access<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    storage: &StoragePlan,
-    access_id: StorageAccessId,
-    purpose: StorageAccessPurpose,
-) -> Result<DiagnosticStorageAccess, CheckerQueryError<C::UpstreamError>> {
-    let access = storage.access(access_id).unwrap_or_else(|| {
-        panic!("diagnostic_storage_access requires planned storage access, access_id: {access_id:?}")
-    });
-
-    let root = match access.root() {
-        StorageAccessRoot::Storage(root) => diagnostic_storage_identity(storage, root),
-        StorageAccessRoot::Borrow(_) => DiagnosticStorageRoot::Borrow,
-        StorageAccessRoot::BorrowedStorage { .. } => DiagnosticStorageRoot::BorrowedStorage,
-        StorageAccessRoot::OwnedIndirection { .. } => DiagnosticStorageRoot::OwnedIndirection,
-        StorageAccessRoot::Recovery(_) => DiagnosticStorageRoot::Recovery,
-    };
-
-    let projections = access
-        .projections()
-        .iter()
-        .map(|projection| diagnostic_storage_projection(request, *projection))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    let reached_type = diagnostic_type(request.context(), access.reached_type())?;
-
-    Ok(DiagnosticStorageAccess::new(
-        diagnostic_storage_purpose(purpose),
-        root,
-        projections,
-        reached_type,
-    ))
-}
-
-fn diagnostic_storage_identity(storage: &StoragePlan, identity: StorageIdentityId) -> DiagnosticStorageRoot {
-    match storage.identity(identity) {
-        Some(StorageIdentity::LocalOwned(_)) => DiagnosticStorageRoot::Local,
-        Some(
-            StorageIdentity::Parameter(_)
-            | StorageIdentity::ContractParameter(_)
-            | StorageIdentity::Entry(EntryInput::Parameter(_) | EntryInput::Local(_)),
-        ) => DiagnosticStorageRoot::Parameter,
-        Some(StorageIdentity::Receiver(_) | StorageIdentity::Entry(EntryInput::Receiver(_))) => {
-            DiagnosticStorageRoot::Receiver
-        }
-        Some(StorageIdentity::Static(_)) => DiagnosticStorageRoot::Static,
-        Some(StorageIdentity::AnonymousParameter(_)) => DiagnosticStorageRoot::AnonymousParameter,
-        Some(StorageIdentity::PredicateParameter(_)) => DiagnosticStorageRoot::PredicateParameter,
-        Some(StorageIdentity::PostconditionResult(_)) => DiagnosticStorageRoot::PostconditionResult,
-        Some(StorageIdentity::Result(_)) => DiagnosticStorageRoot::Result,
-        Some(
-            StorageIdentity::Temporary(_) | StorageIdentity::Evaluated(_) | StorageIdentity::InvocationInput { .. },
-        ) => DiagnosticStorageRoot::Temporary,
-        Some(StorageIdentity::CustomIndexBorrow(_)) => DiagnosticStorageRoot::CustomIndexBorrow,
-        Some(StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(_))) => {
-            DiagnosticStorageRoot::IterationCursor
-        }
-        Some(StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Next(_))) => {
-            DiagnosticStorageRoot::IterationElement
-        }
-        Some(StorageIdentity::InvocationResult(_) | StorageIdentity::ScopedResultReplacement(_)) => {
-            DiagnosticStorageRoot::Temporary
-        }
-        Some(StorageIdentity::ScopedCapability { .. }) => DiagnosticStorageRoot::ScopedCapability,
-        Some(StorageIdentity::Allocation(_)) => DiagnosticStorageRoot::Allocation,
-        Some(StorageIdentity::CompilerCreated(_)) => DiagnosticStorageRoot::CompilerCreated,
-        Some(StorageIdentity::Alternative { .. }) => DiagnosticStorageRoot::Alternative,
-        Some(StorageIdentity::Error(_)) => DiagnosticStorageRoot::Recovery,
-        None => {
-            panic!(
-                "A planned storage identity is absent from its source body's storage plan. in diagnostic_storage_identity, identity: {:?}",
-                identity
-            );
-        }
-    }
-}
-
-fn diagnostic_storage_projection<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    projection: StorageProjection,
-) -> Result<DiagnosticStorageProjection, CheckerQueryError<C::UpstreamError>> {
-    let projection = match projection {
-        StorageProjection::ProductField(field) => {
-            DiagnosticStorageProjection::ProductField(diagnostic_symbol_name(request, field.into())?)
-        }
-        StorageProjection::TupleElement(ordinal) => DiagnosticStorageProjection::TupleElement(u64::from(ordinal.raw())),
-        StorageProjection::ElementFromStart(ordinal) => {
-            DiagnosticStorageProjection::ElementFromStart(u64::from(ordinal.raw()))
-        }
-        StorageProjection::ElementFromEnd(ordinal) => {
-            DiagnosticStorageProjection::ElementFromEnd(u64::from(ordinal.raw()))
-        }
-        StorageProjection::ActiveUnionPayloadField { variant, field } => {
-            DiagnosticStorageProjection::ActiveUnionPayloadField {
-                variant: diagnostic_symbol_name(request, variant.into())?,
-                field: diagnostic_symbol_name(request, field.into())?,
-            }
-        }
-        StorageProjection::Element(_)
-        | StorageProjection::ElementFromInput(_)
-        | StorageProjection::AnyElement
-        | StorageProjection::AddressElement(_) => DiagnosticStorageProjection::IndexedElement,
-        StorageProjection::AddressRange { .. } => {
-            DiagnosticStorageProjection::SliceRange { has_start: true, has_end: true }
-        }
-        StorageProjection::SliceRange { start, end } => {
-            DiagnosticStorageProjection::SliceRange { has_start: start.is_some(), has_end: end.is_some() }
-        }
-        StorageProjection::NullableValue => DiagnosticStorageProjection::NullableValue,
-        StorageProjection::OwnedTarget => DiagnosticStorageProjection::OwnedTarget,
-        StorageProjection::AddressTarget => DiagnosticStorageProjection::AddressTarget,
-        StorageProjection::UninitPayload => DiagnosticStorageProjection::UninitPayload,
-    };
-
-    Ok(projection)
-}
-
 pub(super) fn diagnostic_symbol_name<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     symbol: AnySymbolId,
@@ -635,19 +515,19 @@ pub(super) fn diagnostic_symbol_name<C: CheckerRequestContext + ?Sized>(
         .unwrap_or_else(|| panic!("checked storage symbol {symbol:?} must retain its member name")))
 }
 
-fn diagnostic_storage_purpose(purpose: StorageAccessPurpose) -> DiagnosticStorageAccessPurpose {
+const fn diagnostic_storage_purpose(purpose: StorageAccessPurpose) -> DiagnosticStorageAccessPurpose {
     match purpose {
-        StorageAccessPurpose::Read => DiagnosticStorageAccessPurpose::Read,
-        StorageAccessPurpose::Initialize => DiagnosticStorageAccessPurpose::Initialize,
-        StorageAccessPurpose::Write => DiagnosticStorageAccessPurpose::Write,
+        StorageAccessPurpose::Read
+        | StorageAccessPurpose::Member
+        | StorageAccessPurpose::Index
+        | StorageAccessPurpose::Slice
+        | StorageAccessPurpose::Projection => DiagnosticStorageAccessPurpose::Read,
+        StorageAccessPurpose::Initialize | StorageAccessPurpose::Write | StorageAccessPurpose::Assignment => {
+            DiagnosticStorageAccessPurpose::Change
+        }
         StorageAccessPurpose::Move => DiagnosticStorageAccessPurpose::Move,
         StorageAccessPurpose::Copy | StorageAccessPurpose::ValueTransfer => DiagnosticStorageAccessPurpose::Copy,
         StorageAccessPurpose::Borrow(BorrowKind::Shared) => DiagnosticStorageAccessPurpose::SharedBorrow,
         StorageAccessPurpose::Borrow(BorrowKind::Mutable) => DiagnosticStorageAccessPurpose::MutableBorrow,
-        StorageAccessPurpose::Assignment => DiagnosticStorageAccessPurpose::Assignment,
-        StorageAccessPurpose::Member => DiagnosticStorageAccessPurpose::MemberSelection,
-        StorageAccessPurpose::Index => DiagnosticStorageAccessPurpose::IndexSelection,
-        StorageAccessPurpose::Slice => DiagnosticStorageAccessPurpose::SliceSelection,
-        StorageAccessPurpose::Projection => DiagnosticStorageAccessPurpose::Projection,
     }
 }
