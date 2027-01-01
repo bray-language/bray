@@ -95,8 +95,6 @@ impl Compilation {
 
 /// Takes over what the tables of the updated snapshot are made from, and the tables that no edit changes.
 fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut CompilationState) {
-    fork_semantic_values(previous, updated);
-
     let worker_budget = updated.options.worker_budget();
     let profile = updated.fact_runtime.profile_session();
     let inputs = updated.fact_runtime.input_snapshot();
@@ -106,6 +104,9 @@ fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut Compilatio
         .unzip::<_, _, Vec<_>, Vec<_>>();
 
     updated.fact_runtime = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
+
+    // The previous snapshot can still publish results. Everything that the kept ones refer to is in its store by now.
+    fork_semantic_values(previous, updated);
 
     // The runtime changes while the tables are made.
     let survivors = updated.fact_runtime.survivors().clone();

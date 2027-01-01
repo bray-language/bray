@@ -85,9 +85,8 @@ where
         }
     }
 
-    /// Copies the values and index published so far for an independent fork.
-    pub(super) fn fork(&self) -> Self {
-        let index = self.index();
+    /// Copies the values of a locked index for an independent fork.
+    fn fork(&self, index: &Index) -> Self {
         let values = Values::new();
 
         for slot in 0..index.next_slot {
@@ -210,15 +209,25 @@ impl SemanticTables {
 
     /// Copies every table for an independent fork that keeps inherited IDs valid.
     pub(super) fn fork(&self) -> Self {
+        // A value can refer to values of every table. With all tables locked at once, the copies have them all.
+        let types = self.types.index();
+        let statics = self.statics.index();
+        let constant_values = self.constant_values.index();
+        let constant_terms = self.constant_terms.index();
+        let substitutions = self.substitutions.index();
+        let trait_applications = self.trait_applications.index();
+        let callable_instances = self.callable_instances.index();
+        let implementation_instances = self.implementation_instances.index();
+
         Self {
-            types: self.types.fork(),
-            statics: self.statics.fork(),
-            constant_values: self.constant_values.fork(),
-            constant_terms: self.constant_terms.fork(),
-            substitutions: self.substitutions.fork(),
-            trait_applications: self.trait_applications.fork(),
-            callable_instances: self.callable_instances.fork(),
-            implementation_instances: self.implementation_instances.fork(),
+            types: self.types.fork(&types),
+            statics: self.statics.fork(&statics),
+            constant_values: self.constant_values.fork(&constant_values),
+            constant_terms: self.constant_terms.fork(&constant_terms),
+            substitutions: self.substitutions.fork(&substitutions),
+            trait_applications: self.trait_applications.fork(&trait_applications),
+            callable_instances: self.callable_instances.fork(&callable_instances),
+            implementation_instances: self.implementation_instances.fork(&implementation_instances),
         }
     }
 }

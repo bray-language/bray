@@ -112,3 +112,30 @@ fn updates_report_the_diagnostics_of_a_fresh_load() {
         assert_updates_match_fresh_snapshots(seed, 40);
     }
 }
+
+#[test]
+fn an_update_during_a_check_keeps_only_results_that_it_can_read() {
+    for seed in 1..=8 {
+        let mut project = EditedProject::new(seed);
+        let previous = Compilation::load_sources(package_identity(), project.sources());
+
+        // The check publishes results while the updates decide what they keep.
+        std::thread::scope(|scope| {
+            let check = scope.spawn(|| previous.check_diagnostics().len());
+            let mut updates = Vec::new();
+
+            while !check.is_finished() {
+                project.edit();
+
+                updates.push((
+                    previous.updated_sources(project.sources()),
+                    Compilation::load_sources(package_identity(), project.sources()),
+                ));
+            }
+
+            for (updated, fresh) in updates {
+                assert_eq!(diagnostics_with_text_places(&updated), diagnostics_with_text_places(&fresh));
+            }
+        });
+    }
+}
