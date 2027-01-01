@@ -7,10 +7,15 @@ pub fn assert_complete_command_help(command: &mut Command) {
 }
 
 fn assert_command_help(command: &Command) {
+    assert!(command.get_about().is_some(), "command `{}` must have help", command.get_name());
+
+    // Clap takes the second paragraph of a documentation comment on flattened options as the long description of the
+    // command that contains them.
     assert!(
-        command.get_about().is_some() || command.get_long_about().is_some(),
-        "command `{}` must have help",
-        command.get_name()
+        command.get_long_about().is_none(),
+        "command `{}` must describe itself in `about` alone, not as `{}`",
+        command.get_name(),
+        command.get_long_about().map(ToString::to_string).unwrap_or_default()
     );
 
     for argument in command.get_arguments().filter(|argument| !argument.is_hide_set()) {

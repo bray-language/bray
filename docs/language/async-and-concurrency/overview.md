@@ -12,8 +12,8 @@ The core async surface is:
 - the built-in owned task type `Task<T>`,
 - `Future<T>.start()`,
 - `Task<T>.join()` and `Task<T>.cancel()`,
-- the built-in run-boundary union `RunResult<T>`, - the built-in execution predicates `main_thread_execution()` and
-`same_thread_execution()`,
+- the built-in run-boundary union `RunResult<T>`,
+- the built-in execution predicates `main_thread_execution()` and `same_thread_execution()`,
 - ordinary lexical scopes as structured task ownership boundaries.
 
 There are no async block, spawn, detached-task, thread-spawn, race, select, runtime, blocking, or compute expression

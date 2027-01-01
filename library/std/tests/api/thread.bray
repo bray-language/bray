@@ -226,7 +226,7 @@ func native_thread_panic_is_reported_to_the_owner()
     core.atomic.store<u32, 2>(&PANIC_STATE_CLEANUPS, 0);
 
     let mut thread: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
-        std.thread.start<PanickingThreadState, unit>(panic_in_thread,  {})
+        std.thread.start<PanickingThreadState, unit>(panic_in_thread, {})
     );
 
     _ = std.testing.assert_panicked<unit>(thread.join());
@@ -241,7 +241,7 @@ func native_thread_cancellation_reaches_a_checkpoint()
     core.atomic.store<u32, 2>(&STARTED_THREAD_CLEANUPS<0>, 0);
 
     let mut thread: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
-        std.thread.start<StartedCancellationState<0>, unit>(wait_for_started_cancellation<0>,  {})
+        std.thread.start<StartedCancellationState<0>, unit>(wait_for_started_cancellation<0>, {})
     );
 
     while core.atomic.load<u32, 1>(&STARTED_THREADS<0>) == 0
@@ -261,7 +261,7 @@ func native_thread_finalization_accepts_cooperative_cancellation()
 
     {
         let thread = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
-            std.thread.start<StartedCancellationState<1>, unit>(wait_for_started_cancellation<1>,  {})
+            std.thread.start<StartedCancellationState<1>, unit>(wait_for_started_cancellation<1>, {})
         );
 
         while core.atomic.load<u32, 1>(&STARTED_THREADS<1>) == 0

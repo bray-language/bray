@@ -11,6 +11,8 @@ pub const FORMATTER_ABOUT: &str = "Format Bray source files or standard input";
 pub const WORKSPACE: &str = "Use DIRECTORY as the project workspace root";
 /// Describes the toolchain-root option.
 pub const TOOLCHAIN_ROOT: &str = "Load compiler, standard library, and runtime artifacts from DIRECTORY";
+/// Describes the standard-library-root option.
+pub const STANDARD_LIBRARY_ROOT: &str = "Load the standard library from DIRECTORY";
 /// Describes the worker-count option.
 pub const CPU_COUNT: &str = "Run compiler work with at most N worker threads. N must be positive";
 /// Describes the output-format option.

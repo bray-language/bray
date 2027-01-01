@@ -11,4 +11,4 @@ pub use model::{
     TypeRepresentationContext,
 };
 pub(crate) use stored::is_unsized;
-pub use stored::{invalid_stored_type_diagnostic, stored_type_problem};
+pub use stored::{invalid_stored_type_diagnostic, stored_type_parameters, stored_type_problem};
