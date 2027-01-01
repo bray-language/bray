@@ -1,17 +1,18 @@
 use std::collections::BTreeMap;
 
-use crate::collection::RecordPositions;
 use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::for_each_declaration_symbol;
+use crate::relationship::RelationshipIndex;
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
-    ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol,
-    ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
+    AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExactSymbolId,
+    ExternalSymbolKey, ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility,
+    ModuleSymbol, ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
     StructFieldDefaultProviderSymbol, StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider,
     UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
 };
 
-use super::members::ImportedMembers;
+use super::memos::ImportedMemos;
+use super::records::ImportedRecord;
 use super::surfaces::ImportedSurfaces;
 
 pub(super) type ImportedReExports = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
@@ -19,24 +20,12 @@ pub(super) type ImportedReExports = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (
 macro_rules! define_imported_symbol_skeleton {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
         /// An immutable deterministic provider for symbols reconstructed from package interfaces.
-        #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+        #[derive(Clone, Debug, Eq, PartialEq)]
         pub struct ImportedSymbolSkeleton {
-            pub(crate) positions: RecordPositions,
-            pub(crate) packages: Box<[PackageSymbol]>,
-            pub(crate) modules: Box<[ModuleSymbol]>,
-            pub(crate) receiver_parameters:
-                Box<[ReceiverParameterSymbol]>,
-            pub(crate) callable_parameter_default_providers: Box<[CallableParameterDefaultProviderSymbol]>,
-            pub(crate) struct_field_default_providers: Box<[StructFieldDefaultProviderSymbol]>,
-            pub(crate) union_payload_default_providers: Box<[UnionPayloadDefaultProviderSymbol]>,
-            pub(crate) surfaces: ImportedSurfaces,
-            pub(crate) re_exports: ImportedReExports,
-            pub(crate) members: ImportedMembers,
-            pub(crate) module_paths:
-                BTreeMap<PackageSymbolId, BTreeMap<crate::ModulePathKey, ModuleSymbolId>>,
-            $(
-                pub(crate) $plural: Box<[crate::$record]>,
-            )+
+            pub(super) surfaces: ImportedSurfaces,
+            pub(super) relationships: RelationshipIndex,
+            pub(super) re_exports: ImportedReExports,
+            pub(super) memos: ImportedMemos,
         }
 
         impl ImportedSymbolSkeleton {
@@ -47,14 +36,49 @@ macro_rules! define_imported_symbol_skeleton {
                 super::build::build_imported_symbol_skeleton(inputs)
             }
 
-            /// Returns imported package records by package and then by external key.
-            pub fn packages(&self) -> &[PackageSymbol] {
-                &self.packages
+            /// Returns the IDs of all imported symbols of one category, by package and then by external key.
+            pub fn ids<I: ExactSymbolId>(&self) -> impl Iterator<Item = I> {
+                self.surfaces.symbols().filter_map(I::try_from_any)
+            }
+
+            /// Returns the records of all imported symbols of one category, by package and then by external key.
+            pub fn records<I>(&self) -> impl Iterator<Item = &I::Record>
+            where
+                I: crate::SymbolRecordId<Record: 'static>,
+                Self: SymbolProvider<I>,
+            {
+                self.ids().filter_map(|id: I| self.symbol(id))
+            }
+
+            /// Returns the records of all imported packages in the order of their identities.
+            pub fn packages(&self) -> impl Iterator<Item = &PackageSymbol> {
+                self.surfaces
+                    .packages()
+                    .filter_map(|package| self.package(PackageSymbolId::try_from_any(package)?))
+            }
+
+            /// Returns the records of all imported modules by package and then by path.
+            pub fn modules(&self) -> impl Iterator<Item = &ModuleSymbol> {
+                self.packages()
+                    .flat_map(PackageSymbol::modules)
+                    .filter_map(|module| self.module(*module))
+            }
+
+            fn record(&self, symbol: impl Into<AnySymbolId>) -> Option<&ImportedRecord> {
+                self.memos
+                    .record(symbol.into().symbol_id(), &self.surfaces, &self.relationships)
+            }
+
+            fn names(&self, owner: AnySymbolId) -> Option<&MemberLookupIndex<AnySymbolId>> {
+                self.memos.names(owner, &self.surfaces, &self.relationships)
             }
 
             /// Returns an imported package through checked exact-ID access.
             pub fn package(&self, id: PackageSymbolId) -> Option<&PackageSymbol> {
-                self.positions.get(&self.packages, id)
+                match self.record(id)? {
+                    ImportedRecord::Package(record) => Some(record),
+                    _ => None,
+                }
             }
 
             /// Returns the imported package with one exact package identity.
@@ -62,22 +86,15 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 identity: &crate::PackageIdentity,
             ) -> Option<&PackageSymbol> {
-                let index = self
-                    .packages
-                    .binary_search_by(|package| package.identity().cmp(identity))
-                    .ok()?;
-
-                self.packages.get(index)
-            }
-
-            /// Returns imported module records by package and then by external key.
-            pub fn modules(&self) -> &[ModuleSymbol] {
-                &self.modules
+                self.package(PackageSymbolId::try_from_any(self.surfaces.package(identity)?)?)
             }
 
             /// Returns an imported module through checked exact-ID access.
             pub fn module(&self, id: ModuleSymbolId) -> Option<&ModuleSymbol> {
-                self.positions.get(&self.modules, id)
+                match self.record(id)? {
+                    ImportedRecord::Module(record) => Some(record),
+                    _ => None,
+                }
             }
 
             /// Returns one imported module by package-relative logical path.
@@ -86,10 +103,12 @@ macro_rules! define_imported_symbol_skeleton {
                 package: PackageSymbolId,
                 path: &crate::ModulePathKey,
             ) -> Option<&ModuleSymbol> {
-                self.module_paths
-                    .get(&package)
-                    .and_then(|modules| modules.get(path))
-                    .and_then(|module| self.module(*module))
+                let package = self.surfaces.find(package.symbol_id())?.1;
+
+                // A key shares the key of its owner and its path.
+                let key = ExternalSymbolKey::module(package.key().clone(), path.clone())?;
+
+                self.module(ModuleSymbolId::try_from_any(self.symbol_by_external_key(&key)?)?)
             }
 
             /// Resolves one exact stable external identity.
@@ -127,25 +146,9 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 symbol: AnySymbolId,
             ) -> Option<crate::ImportedSemanticAddress> {
-                match symbol {
-                    $(AnySymbolId::$variant(id) => self
-                        .$singular(id)?
-                        .imported_semantic_key()
-                        .map(crate::ImportedSemanticAddress::from),)+
-                    AnySymbolId::CallableParameterDefaultProvider(id) => self
-                        .callable_parameter_default_provider(id)?
-                        .imported_semantic_key()
-                        .map(crate::ImportedSemanticAddress::from),
-                    AnySymbolId::StructFieldDefaultProvider(id) => self
-                        .struct_field_default_provider(id)?
-                        .imported_semantic_key()
-                        .map(crate::ImportedSemanticAddress::from),
-                    AnySymbolId::UnionPayloadDefaultProvider(id) => self
-                        .union_payload_default_provider(id)?
-                        .imported_semantic_key()
-                        .map(crate::ImportedSemanticAddress::from),
-                    _ => None,
-                }
+                let (surface, identity) = self.surfaces.find(symbol.symbol_id())?;
+
+                Some(ImportedSemanticAddress::new(surface.interface(), identity.id()))
             }
 
             /// Resolves an exported ordinary name from an imported package or module.
@@ -197,7 +200,7 @@ macro_rules! define_imported_symbol_skeleton {
                 name: &str,
                 is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
             ) -> MemberLookupResult<AnySymbolId> {
-                self.members.of(owner, &self.surfaces)
+                self.names(owner)
                     .map_or(MemberLookupResult::NotFound, |index| index.lookup_with_access(name, is_accessible))
             }
 
@@ -208,17 +211,12 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns the ordinary members of one imported owner in enumeration order.
             pub fn members(&self, owner: AnySymbolId) -> &[MemberEntry<AnySymbolId>] {
-                self.members.of(owner, &self.surfaces).map_or(&[], MemberLookupIndex::members)
+                self.names(owner).map_or(&[], MemberLookupIndex::members)
             }
 
             /// Returns one imported member's ordinary name.
             pub fn member_name(&self, member: AnySymbolId) -> Option<&SymbolName> {
-                self.surfaces.identity(member)?.name()
-            }
-
-            /// Returns imported receiver parameters by package and then by external key.
-            pub fn receiver_parameters(&self) -> &[ReceiverParameterSymbol] {
-                &self.receiver_parameters
+                self.surfaces.find(member.symbol_id())?.1.name()
             }
 
             /// Returns an imported receiver parameter through checked exact-ID access.
@@ -226,14 +224,10 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: ReceiverParameterSymbolId,
             ) -> Option<&ReceiverParameterSymbol> {
-                self.positions.get(&self.receiver_parameters, id)
-            }
-
-            /// Returns imported callable-default providers by package and then by external key.
-            pub fn callable_parameter_default_providers(
-                &self,
-            ) -> &[CallableParameterDefaultProviderSymbol] {
-                &self.callable_parameter_default_providers
+                match self.record(id)? {
+                    ImportedRecord::ReceiverParameter(record) => Some(record),
+                    _ => None,
+                }
             }
 
             /// Returns an imported callable-default provider through checked exact-ID access.
@@ -241,12 +235,10 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: CallableParameterDefaultProviderSymbolId,
             ) -> Option<&CallableParameterDefaultProviderSymbol> {
-                self.positions.get(&self.callable_parameter_default_providers, id)
-            }
-
-            /// Returns imported struct-field default providers by package and then by external key.
-            pub fn struct_field_default_providers(&self) -> &[StructFieldDefaultProviderSymbol] {
-                &self.struct_field_default_providers
+                match self.record(id)? {
+                    ImportedRecord::CallableParameterDefaultProvider(record) => Some(record),
+                    _ => None,
+                }
             }
 
             /// Returns an imported struct-field provider through checked exact-ID access.
@@ -254,14 +246,10 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: StructFieldDefaultProviderSymbolId,
             ) -> Option<&StructFieldDefaultProviderSymbol> {
-                self.positions.get(&self.struct_field_default_providers, id)
-            }
-
-            /// Returns imported union-payload default providers by package and then by external key.
-            pub fn union_payload_default_providers(
-                &self,
-            ) -> &[UnionPayloadDefaultProviderSymbol] {
-                &self.union_payload_default_providers
+                match self.record(id)? {
+                    ImportedRecord::StructFieldDefaultProvider(record) => Some(record),
+                    _ => None,
+                }
             }
 
             /// Returns an imported union-payload provider through checked exact-ID access.
@@ -269,7 +257,10 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: UnionPayloadDefaultProviderSymbolId,
             ) -> Option<&UnionPayloadDefaultProviderSymbol> {
-                self.positions.get(&self.union_payload_default_providers, id)
+                match self.record(id)? {
+                    ImportedRecord::UnionPayloadDefaultProvider(record) => Some(record),
+                    _ => None,
+                }
             }
 
             /// Returns the imported declaration evaluated by one runtime-default provider.
@@ -289,14 +280,12 @@ macro_rules! define_imported_symbol_skeleton {
             }
 
             $(
-                #[doc = concat!("Returns imported `", stringify!($variant), "` records by package and then by external key.")]
-                pub fn $plural(&self) -> &[crate::$record] {
-                    &self.$plural
-                }
-
                 #[doc = concat!("Returns an imported `", stringify!($variant), "` through checked exact-ID access.")]
                 pub fn $singular(&self, id: crate::$id) -> Option<&crate::$record> {
-                    self.positions.get(&self.$plural, id)
+                    match self.record(id)? {
+                        ImportedRecord::$variant(record) => Some(record),
+                        _ => None,
+                    }
                 }
             )+
         }
@@ -404,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn names_are_indexed_on_demand_without_changing_the_skeleton() {
+    fn records_and_names_are_made_on_demand_without_changing_the_skeleton() {
         let first = interface_fixture(3, "a.package", "first");
         let second = interface_fixture(4, "z.package", "second");
 
@@ -427,6 +416,16 @@ mod tests {
         assert_eq!(
             used.member_name(FunctionSymbolId::from_symbol_id(SymbolId::new(0)).into()),
             None
+        );
+
+        let missing = FunctionSymbolId::from_symbol_id(SymbolId::new(SymbolId::FIRST_IMPORTED.raw()));
+
+        assert_eq!(used.function(missing), None, "the first imported symbol is a package");
+        assert_eq!(used.ids::<FunctionSymbolId>().count(), 2);
+
+        assert_eq!(
+            used.records::<FunctionSymbolId>().map(FunctionSymbol::id).collect::<Vec<_>>(),
+            used.ids().collect::<Vec<_>>()
         );
 
         assert_eq!(used, untouched);

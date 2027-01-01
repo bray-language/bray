@@ -519,8 +519,7 @@ mod tests {
             .unwrap_or_else(|| panic!("valid dependency must publish its symbol skeleton"));
 
         let function = skeleton
-            .functions()
-            .iter()
+            .records::<bray_symbols::FunctionSymbolId>()
             .find(|function| {
                 function
                     .imported_semantic_key()
