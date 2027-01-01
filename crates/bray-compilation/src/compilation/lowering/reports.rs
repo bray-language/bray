@@ -750,7 +750,7 @@ mod tests {
             async func suspending() { let owners = { each item in 0..2 { yield Owner {}; } }; }
             async func plain() { let values = { each item in 0..2 { yield item > 0; } }; }
         "#,
-            [crate::test_support::runtime_standard_library_dependency(
+            [crate::test_support::core_library_dependency(
                 &crate::SelectedTarget::baseline(),
             )],
         );

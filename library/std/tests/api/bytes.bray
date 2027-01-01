@@ -1,0 +1,516 @@
+module bray.standard_library_tests.bytes;
+
+using core.bytes;
+using core.format;
+using std.collection;
+using std.hash;
+using std.testing;
+
+const LIB_NAME: bytes<4> = b"lib\0";
+
+@test
+func large_repeated_arrays_preserve_byte_and_wider_element_values()
+{
+    let bytes: [u8; 4096] = [120; 4096];
+    let signed: [i8; 17] = [-3; 17];
+    let words: [u16; 1000] = [0x1234; 1000];
+    let pairs: [(u8, u32); 37] = [(7, 0x12345678); 37];
+    let rows: [[u32; 5]; 33] = [[1, 2, 3, 4, 5]; 33];
+
+    for value in bytes
+    {
+        std.testing.assert_equal(value, &120);
+    }
+
+    for value in signed
+    {
+        std.testing.assert_equal(value, &-3);
+    }
+
+    for value in words
+    {
+        std.testing.assert_equal(value, &0x1234);
+    }
+
+    for value in pairs
+    {
+        std.testing.assert_equal(&value.0, &7);
+        std.testing.assert_equal(&value.1, &0x12345678);
+    }
+
+    for row in rows
+    {
+        std.testing.assert_equal(&row[0], &1);
+        std.testing.assert_equal(&row[4], &5);
+    }
+}
+
+struct TableEntry
+{
+    name: string;
+    mut limit: u64?;
+    range: (u8, u32);
+}
+
+const TABLE: [TableEntry; 3] = [
+    TableEntry
+    {
+        name = "first",
+        limit = none,
+        range = (1, 100000)
+    },
+    TableEntry
+    {
+        name = "second",
+        limit = 7,
+        range = (2, 200000)
+    },
+    TableEntry
+    {
+        name = "",
+        limit = 0,
+        range = (3, 300000)
+    },
+];
+
+func table_entry(pos index: usize) -> TableEntry
+{
+    return TABLE[index];
+}
+
+@test
+func constant_tables_keep_every_element()
+{
+    let mut changed: TableEntry = table_entry(1);
+
+    changed.limit = none;
+
+    let first: TableEntry = table_entry(0);
+    let second: TableEntry = table_entry(1);
+    let third: TableEntry = table_entry(2);
+
+    assert(changed.limit matches none);
+    std.testing.assert_equal(&first.name, &"first");
+    assert(first.limit matches none);
+    std.testing.assert_equal(&first.range.1, &100000);
+    std.testing.assert_equal(&second.name, &"second");
+    assert(second.limit matches ?7);
+    std.testing.assert_equal(&second.range.0, &2);
+    std.testing.assert_equal(&third.name, &"");
+    assert(third.limit matches ?0);
+    std.testing.assert_equal(&third.range.1, &300000);
+}
+
+@test
+func byte_literals_use_fixed_array_storage()
+{
+    let text: bytes = b"lib\0";
+    let explicit: bytes<4> = b"lib\0";
+    let array: [u8; 4] = b"lib\0";
+    let numeric: bytes = [108, 105, 98, 0];
+    let empty: bytes = b"";
+    let repeated: bytes = [b"A"[0]; 4];
+    let repeated_empty: bytes = [b"A"[0]; 0];
+    let mixed: bytes = b"é\xFF\0";
+
+    std.testing.assert_equal(&text.length(), &4);
+    assert(empty.is_empty());
+    std.testing.assert_equal(&repeated.length(), &4);
+    std.testing.assert_equal(&repeated[3], &b"A"[0]);
+    assert(repeated_empty.is_empty());
+    std.testing.assert_equal(&mixed.length(), &4);
+    std.testing.assert_equal(&mixed[0], &0xC3);
+    std.testing.assert_equal(&mixed[1], &0xA9);
+    std.testing.assert_equal(&mixed[2], &0xFF);
+    std.testing.assert_equal(&mixed[3], &0);
+    assert(core.bytes.equals(&text[..], &explicit[..]));
+    assert(core.bytes.equals(&text[..], &array[..]));
+    assert(core.bytes.equals(&text[..], &numeric[..]));
+    assert(core.bytes.equals(&text[..], &LIB_NAME[..]));
+    assert(numeric matches b"lib\0");
+}
+
+@test
+func a_list_of_bytes_changes_its_content_and_its_length()
+{
+    let empty: std.collection.List<u8> = std.collection.List<u8>();
+    let initial: bytes = b"AB";
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.from(&initial[..]);
+
+    std.testing.assert_equal(&empty.length(), &0);
+    std.testing.assert_equal(&list.length(), &2);
+    std.testing.assert_equal(&list.capacity(), &2);
+
+    list.push(b"C"[0]);
+    list.append(b"D"[0], count = 2);
+
+    let appended: bytes = b"EF";
+
+    list.append(&appended[..]);
+
+    let values: &[u8] = list.as_slice();
+
+    std.testing.assert_equal(&list.length(), &7);
+    assert(list.capacity() >= 7);
+
+    let expected: bytes = b"ABCDDEF";
+
+    assert(core.bytes.equals(values, &expected[..]));
+
+    let removed: u8? = list.pop();
+
+    let removed_value: u8 = std.testing.assert_present<u8>(removed);
+
+    std.testing.assert_equal(&removed_value, &b"F"[0]);
+
+    list.resize(new_length = 8, fill = b"Z"[0]);
+
+    let resized: &mut [u8] = list.as_slice_mut();
+
+    std.testing.assert_equal(&resized[6], &b"Z"[0]);
+    std.testing.assert_equal(&resized[7], &b"Z"[0]);
+
+    resized[0] = b"a"[0];
+
+    list.truncate(new_length = 1);
+
+    std.testing.assert_equal(&list.length(), &1);
+    std.testing.assert_equal(&list[0], &b"a"[0]);
+
+    list.clear();
+
+    std.testing.assert_equal(&list.length(), &0);
+    assert(list.as_slice().is_empty());
+
+    let exhausted: u8? = list.pop();
+
+    std.testing.assert_absent<u8>(exhausted);
+}
+
+@test
+func byte_slice_comparison_boundaries()
+{
+    let first: bytes<2> = [1, 2];
+    let equal: bytes<2> = [1, 2];
+    let different_value: bytes<2> = [1, 3];
+    let different_length: bytes<1> = [1];
+
+    assert(core.bytes.equals(&first[..], &equal[..]));
+    assert(!core.bytes.equals(&first[..], &different_value[..]));
+    assert(!core.bytes.equals(&first[..], &different_length[..]));
+}
+
+@test
+func byte_slice_comparison_finds_every_difference()
+{
+    let first: [u8; 67] = [7; 67];
+    let mut second: [u8; 67] = [7; 67];
+
+    for count in 0..68 as usize
+    {
+        assert(core.bytes.equals(&first[..count], &second[..count]));
+
+        for index in 0..count
+        {
+            second[index] = 8;
+
+            assert(!core.bytes.equals(&first[..count], &second[..count]));
+
+            second[index] = 7;
+        }
+    }
+}
+
+@test
+func a_list_of_bytes_grows_and_reserves_exactly()
+{
+    let mut list: std.collection.List<u8> = std.collection.List<u8>();
+
+    list.push(1);
+
+    std.testing.assert_equal(&list.capacity(), &16);
+
+    list.reserve(additional = 15);
+
+    std.testing.assert_equal(&list.capacity(), &16);
+
+    list.reserve(additional = 16);
+
+    std.testing.assert_equal(&list.capacity(), &32);
+
+    list.reserve_exact(additional = 36);
+
+    std.testing.assert_equal(&list.capacity(), &37);
+
+    list.reserve_exact(additional = 1);
+
+    std.testing.assert_equal(&list.capacity(), &37);
+}
+
+@test
+func a_list_of_bytes_that_no_allocation_can_hold_panics()
+{
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.with_capacity(1);
+
+    list.push(1);
+
+    let result: Result<unit, PanicReport> = catch
+    {
+        list.reserve(additional = ~0);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(result);
+
+    assert(core.bytes.equals(list.as_slice(), &b"\x01"[..]));
+}
+
+@test
+func a_push_to_a_full_list_of_bytes_keeps_its_content()
+{
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.with_capacity(24);
+
+    list.resize(new_length = 24, fill = 7);
+    list.push(9);
+
+    std.testing.assert_equal(&list.length(), &25);
+    std.testing.assert_equal(&list.capacity(), &48);
+
+    let values: &[u8] = list.as_slice();
+
+    std.testing.assert_equal(&values[0], &7);
+    std.testing.assert_equal(&values[23], &7);
+    std.testing.assert_equal(&values[24], &9);
+}
+
+@test
+func a_byte_is_found_at_every_position()
+{
+    let wanted: u8 = 7;
+    let mut source: [u8; 70] = [1; 70];
+
+    for length in 0..source.length() + 1
+    {
+        assert(source[0..length].find(wanted) matches none);
+
+        for position in 0..length
+        {
+            // The byte after the slice must not count, and neither must a later equal byte.
+            let previous: u8 = source[length - 1];
+
+            source[length - 1] = 7;
+            source[position] = 7;
+
+            let slice: &[u8] = &source[0..length];
+
+            let expected: usize? = position;
+
+            std.testing.assert_equal(&slice.find(wanted), &expected);
+
+            source[length - 1] = previous;
+            source[position] = 1;
+        }
+
+        for start in 0..length
+        {
+            // A search can start at every alignment.
+            source[length - 1] = 7;
+
+            let expected: usize? = length - 1 - start;
+
+            std.testing.assert_equal(&source[start..length].find(wanted), &expected);
+
+            source[length - 1] = 1;
+        }
+
+        if length < source.length()
+        {
+            source[length] = 7;
+
+            assert(source[0..length].find(wanted) matches none);
+
+            source[length] = 1;
+        }
+    }
+}
+
+@test
+func a_list_of_bytes_takes_everything_that_a_loop_goes_through()
+{
+    let mut collected: std.collection.List<u8> = std.collection.List<u8>.from(std.collection.List<u8>.from([1, 2]));
+
+    collected.append([3, 4]);
+    collected.append(&b"\x05"[..]);
+    collected.append(std.collection.Deque<u8>.from([6]));
+
+    std.testing.assert_equal(&collected, &std.collection.List<u8>.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
+
+    let list: std.collection.List<u8> = std.collection.List<u8>.from([1, 2]);
+    let set: std.collection.OrderedSet<u8> = std.collection.OrderedSet<u8>.from([3, 4, 5]);
+    let mut copies: std.collection.List<u8> = std.collection.List<u8>.from(&list);
+
+    copies.append(set.range(std.collection.Bound.Included(&3), std.collection.Bound.Unbounded));
+    copies.append(&std.collection.List<u8>.from([6]));
+
+    std.testing.assert_equal(&copies, &collected);
+    std.testing.assert_equal(&std.collection.List<u8>.from(1..3), &std.collection.List<u8>.from([1, 2]));
+
+    assert(
+        std.collection.List<u8>.from(set.range(std.collection.Bound.Included(&4), std.collection.Bound.Unbounded)) ==
+            std.collection.List<u8>.from([4, 5])
+    );
+
+    std.testing.assert_equal(&std.collection.List<u8>.from(copies), &std.collection.List<u8>.from([1, 2, 3, 4, 5, 6]));
+
+    let mut sum: u32 = 0;
+
+    for value in mut collected
+    {
+        value.* += 1;
+    }
+
+    for value in collected
+    {
+        sum += value.* as u32;
+    }
+
+    std.testing.assert_equal(&sum, &27);
+}
+
+@test
+func the_elements_of_a_list_are_read_and_changed_at_every_end()
+{
+    let empty: std.collection.List<u8> = std.collection.List<u8>();
+    let mut list: std.collection.List<u8> = std.collection.List<u8>.from(&b"abc"[..]);
+
+    assert(empty.is_empty());
+    assert(empty.first() matches none);
+    assert(empty.last() matches none);
+    assert(!list.is_empty());
+    assert(list.first() == &b"a"[0]);
+    assert(list.last() == &b"c"[0]);
+    assert(list.get(3) matches none);
+    std.testing.assert_equal(list.get(3, default = &7), &7);
+
+    if let ?second = list.get_mut(1)
+    {
+        second.* = 0;
+    }
+
+    list[2] = 9;
+
+    std.testing.assert_equal(&list[1..], &b"\0\t"[..]);
+
+    list[..1][0] = b"a"[0];
+
+    if let ?last = list.last_mut()
+    {
+        last.* = 9;
+    }
+
+    if let ?first = list.first_mut()
+    {
+        first.* = b"a"[0];
+    }
+
+    std.testing.assert_equal(&list[0], &b"a"[0]);
+    std.testing.assert_equal(&list[1], &0);
+    assert(list.get(2) == &9);
+    assert(list.get_mut(3) matches none);
+}
+
+@test
+func lists_of_bytes_compare_and_hash_their_content()
+{
+    let short: std.collection.List<u8> = std.collection.List<u8>.from(&b"ab"[..]);
+    let long: std.collection.List<u8> = std.collection.List<u8>.from(&b"abc"[..]);
+    let mut roomy: std.collection.List<u8> = std.collection.List<u8>.with_capacity(20);
+
+    roomy.append(&b"ab"[..]);
+
+    std.testing.assert_equal(&short, &roomy);
+    assert(short != long);
+    assert(short < long);
+
+    std.testing.assert_equal(
+        &std.hash.stable_hash<std.collection.List<u8>>(&short),
+        &std.hash.stable_hash<std.collection.List<u8>>(&roomy)
+    );
+
+    assert(
+        std.hash.stable_hash<std.collection.List<u8>>(&short) != std.hash.stable_hash<std.collection.List<u8>>(&long)
+    );
+
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>();
+
+    _ = sink.write_value(&short);
+
+    std.testing.assert_equal(sink.as_slice(), "[97, 98]".as_bytes());
+}
+
+@test
+func several_bytes_are_found_at_every_position()
+{
+    let part: &[u8] = &b"xyx"[..];
+    let mut source: [u8; 60] = [b"x"[0]; 60];
+
+    for position in 0..source.length() - 2
+    {
+        source[position + 1] = b"y"[0];
+
+        for length in position + 3..source.length() + 1
+        {
+            assert(source[..length].find(part) == position);
+            assert(source[..length].contains(part));
+        }
+
+        assert(source[..position + 2].find(part) matches none);
+        assert(source[position + 1..].contains(part) == false);
+
+        source[position + 1] = b"x"[0];
+    }
+
+    assert(source[..].find(part) matches none);
+    assert(source[..0].find(part) matches none);
+    assert(source[..].find(&source[..0]) == 0);
+}
+
+@test
+func bytes_are_taken_apart_at_separators_and_lines()
+{
+    let bytes: &[u8] = &b"a, b,, c"[..];
+    let parts: std.collection.List<&[u8]> = std.collection.List<&[u8]>.from(bytes.split(&b", "[..]));
+
+    std.testing.assert_equal(&parts.length(), &3);
+    std.testing.assert_equal(parts[0], &b"a"[..]);
+    std.testing.assert_equal(parts[1], &b"b,"[..]);
+    std.testing.assert_equal(parts[2], &b"c"[..]);
+
+    let (before, after) = std.testing.assert_present(bytes.split_first(b","[0]));
+
+    std.testing.assert_equal(before, &b"a"[..]);
+    std.testing.assert_equal(after, &b" b,, c"[..]);
+    assert(bytes.split_first(b";"[0]) matches none);
+    assert(bytes.starts_with(&b"a,"[..]) && !bytes.starts_with(&b"a, b,, c "[..]));
+    assert(bytes.ends_with(b"c"[0]) && !bytes.ends_with(b","[0]));
+
+    let mut lengths: std.collection.List<usize> = std.collection.List<usize>();
+
+    for line in b"ab\r\n\nc\r"[..].lines()
+    {
+        lengths.push(line.length());
+    }
+
+    std.testing.assert_equal(&lengths, &std.collection.List<usize>.from([2, 0, 2]));
+}
+
+@test
+func an_empty_part_of_bytes_separates_nothing()
+{
+    let nothing: bytes<0> = b"";
+    let letters: bytes<1> = b"a";
+
+    _ = std.testing.assert_error<bool, PanicReport>(catch (letters[..].split(&nothing[..]) matches _));
+    _ = std.testing.assert_error<bool, PanicReport>(catch (letters[..].split_first(&nothing[..]) matches ?_));
+}

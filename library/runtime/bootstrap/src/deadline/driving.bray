@@ -1,0 +1,127 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.deadline;
+
+using core.memory;
+using core.target;
+using internal std.platform;
+
+internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    trusted dispatch(owner, now = try monotonic_now());
+
+    return Ok(unit);
+}
+
+internal func wait_reference(
+    pos owner: &Reference,
+    lanes: u32,
+    seen: u32,
+    maximum: u32
+) -> Result<u32, std.platform.PlatformStatus>
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let scheduled = trusted next_deadline(owner, lanes = lanes, seen = seen);
+
+    if let ?deadline = scheduled
+    {
+        let now = try monotonic_now();
+
+        if deadline <= now
+        {
+            return Ok(0);
+        }
+
+        let remaining = deadline - now;
+
+        let milliseconds = remaining / 1_000_000 + if remaining % 1_000_000 == 0
+        {
+            yield 0;
+        }
+        else
+        {
+            yield 1;
+        };
+
+        return Ok(
+            if milliseconds < maximum as u64
+            {
+                yield milliseconds.truncate_to<u32>();
+            }
+            else
+            {
+                yield maximum;
+            }
+        );
+    }
+
+    return Ok(maximum);
+}
+
+trusted internal func close(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    while trusted take_expired(owner, now = u64.MAX) matches ?_ {}
+}
+
+trusted internal func monotonic_now() -> Result<u64, std.platform.PlatformStatus>
+{
+    let mut ticks: u64 = 0;
+    let status = trusted std.platform.clock_monotonic_now(core.memory.address_of_mut<u64>(&mut ticks));
+
+    if status.category != 0
+    {
+        return Error(status);
+    }
+
+    return Ok(ticks);
+}
+
+@abi(c)
+trusted internal func poll_service(pos owner: DataPointer<Reference>) -> std.platform.PlatformStatus
+    requires(trusted reference_slot(pointer = owner))
+{
+    return match consume trusted poll_reference(trusted borrow_reference(&owner, pointer = owner))
+    {
+        case Ok(_) { yield std.platform.success_status(); }
+        case Error(status) { yield status; }
+    };
+}
+
+@abi(c)
+trusted internal func wait_service(
+    pos owner: DataPointer<Reference>,
+    pos lanes: u32,
+    pos seen: u32,
+    pos maximum: u32
+) -> DrivingResult
+    requires(trusted reference_slot(pointer = owner))
+{
+    return match consume trusted wait_reference(
+        trusted borrow_reference(&owner, pointer = owner),
+        lanes = lanes,
+        seen = seen,
+        maximum = maximum
+    )
+    {
+        case Ok(value)
+        {
+            yield
+            {
+                status = std.platform.success_status(),
+                value = value
+            };
+        }
+        case Error(status)
+        {
+            yield
+            {
+                status = status,
+                value = 0
+            };
+        }
+    };
+}

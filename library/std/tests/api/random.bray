@@ -1,0 +1,177 @@
+module bray.standard_library_tests.random;
+
+using core.bytes;
+using std.random;
+using std.testing;
+
+@test
+func deterministic_generators_repeat_the_seeded_sequence()
+{
+    let seed: bytes<32> = [1; 32];
+    let mut generator: std.random.Generator = std.random.Generator(seed = seed);
+
+    std.testing.assert_equal(&generator.next_u64(), &10851025925711500946);
+    std.testing.assert_equal(&generator.next_u64(), &10851025925711500946);
+    std.testing.assert_equal(&generator.next_u64(), &3255307777710489645);
+    std.testing.assert_equal(&generator.next_u64(), &14106333703421990591);
+}
+
+@test
+func deterministic_generators_fill_bytes_in_sequence_order()
+{
+    let mut seed: bytes<32> = [1; 32];
+
+    seed[0] = 2;
+
+    let mut generator: std.random.Generator = std.random.Generator(seed = seed);
+    let mut bytes: bytes<17> = [0; 17];
+    let expected: bytes<17> = [146, 150, 150, 150, 150, 150, 150, 150, 18, 173, 150, 150, 150, 150, 150, 150, 173];
+
+    generator.fill(&mut bytes[..]);
+
+    assert(core.bytes.equals(&bytes[..], &expected[..]));
+    std.testing.assert_equal(&generator.next_u64(), &14106333704176971071);
+}
+
+@test
+func all_zero_seed_uses_the_specified_nonzero_state()
+{
+    let seed: bytes<32> = [0; 32];
+    let mut generator: std.random.Generator = std.random.Generator(seed = seed);
+
+    std.testing.assert_equal(&generator.next_u64(), &0);
+    std.testing.assert_equal(&generator.next_u64(), &16155200969329072355);
+    std.testing.assert_equal(&generator.next_u64(), &16155200969329072355);
+}
+
+@test
+func system_entropy_provider_accepts_a_native_request()
+{
+    let mut bytes: bytes<32> = [0; 32];
+
+    std.testing.assert_ok<unit, std.random.EntropyError>(std.random.fill_entropy(&mut bytes[..]));
+}
+
+@test
+func a_generator_starts_from_system_entropy()
+{
+    _ = std.testing.assert_ok<std.random.Generator, std.random.EntropyError>(std.random.Generator.from_entropy());
+}
+
+@test
+func random_numbers_below_a_limit_are_the_same_on_every_target()
+{
+    let mut generator: std.random.Generator = counting_generator();
+
+    for expected in [4, 0, 0, 2, 2, 3, 5, 4]
+    {
+        std.testing.assert_equal(&generator.next_below(6), &expected);
+    }
+
+    std.testing.assert_equal(&generator.next_below(1 as u8), &0);
+}
+
+@test
+func random_numbers_below_a_large_limit_are_even()
+{
+    let mut generator: std.random.Generator = counting_generator();
+    let limit: u64 = 9223372036854775809;
+
+    // The first number of the sequence would make some results more likely, so it takes two.
+    std.testing.assert_equal(&generator.next_below(limit), &1353186762500501786);
+
+    std.testing.assert_equal(&generator.next_below(limit), &44481227613220822);
+
+    generator = counting_generator();
+
+    let wide_limit: i128 = 85070591730234615865843651857942052865;
+
+    std.testing.assert_equal(&generator.next_below(wide_limit), &820533821865506874318311466483482958);
+    std.testing.assert_equal(&generator.next_below(wide_limit), &77045438924043344784685877030535342834);
+
+    generator = counting_generator();
+
+    let first_wide_limit: u128 = 18446744073709551616;
+
+    std.testing.assert_equal(&generator.next_below(first_wide_limit), &13557399450712487245);
+}
+
+@test
+func random_numbers_of_a_range_can_be_negative()
+{
+    let mut generator: std.random.Generator = counting_generator();
+
+    for expected in [1, -3, -3, -1, -1, 0, 2, 1]
+    {
+        std.testing.assert_equal(&generator.next_in(-3..3), &expected);
+    }
+
+    let smallest: i8 = i8.MIN;
+
+    std.testing.assert_equal(&generator.next_in(smallest..smallest + 1), &smallest);
+
+    for _ in 0..20
+    {
+        let number: i64 = generator.next_in(i64.MIN..i64.MAX);
+
+        assert(number < i64.MAX);
+    }
+}
+
+@test
+func a_random_number_of_an_empty_range_panics()
+{
+    let mut generator: std.random.Generator = counting_generator();
+
+    let number: Result<i32, PanicReport> = catch
+    {
+        yield generator.next_in(4..4);
+    };
+
+    _ = std.testing.assert_error<i32, PanicReport>(number);
+}
+
+@test
+func a_random_number_below_zero_panics()
+{
+    for limit in [0, -3]
+    {
+        let mut generator: std.random.Generator = counting_generator();
+
+        let number: Result<i32, PanicReport> = catch
+        {
+            yield generator.next_below(limit);
+        };
+
+        _ = std.testing.assert_error<i32, PanicReport>(number);
+    }
+}
+
+@test
+func shuffling_keeps_every_element()
+{
+    let mut generator: std.random.Generator = counting_generator();
+    let mut values: [i32; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+    let expected: [i32; 8] = [3, 4, 5, 6, 1, 0, 7, 2];
+
+    generator.shuffle(&mut values[..]);
+
+    std.testing.assert_equal(&values, &expected);
+
+    generator.shuffle(&mut values[..0]);
+
+    std.testing.assert_equal(&values, &expected);
+}
+
+/// Returns a generator whose seed has other bits in every word.
+func counting_generator() -> std.random.Generator
+{
+    let mut seed: bytes<32> = [3; 32];
+
+    for index in 1..seed.length()
+    {
+        seed[index] = index.truncate_to<u8>();
+    }
+
+    return std.random.Generator(seed = seed);
+}

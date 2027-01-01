@@ -34,7 +34,7 @@ mod tests {
     fn source_authority_partitions_ordinary_and_reserved_packages() {
         let ordinary = package("example.application");
         let public = package("std");
-        let support = package("std.runtime");
+        let support = package("core.runtime");
 
         assert!(PackageSourceAuthority::Ordinary.accepts(&ordinary));
         assert!(!PackageSourceAuthority::Ordinary.accepts(&public));

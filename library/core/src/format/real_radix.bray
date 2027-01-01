@@ -1,0 +1,161 @@
+trusted module core.format;
+
+internal func real_significand_bits(pos mut value: u128) -> u32
+{
+    let mut count: u32 = 0;
+
+    while value != 0
+    {
+        value >>= 1;
+        count += 1;
+    }
+
+    return count;
+}
+
+internal func round_real_integer(pos value: u128, shift: u32) -> u128
+{
+    let one: u128 = 1;
+    let half: u128 = one << (shift - 1) as u128;
+    let remainder: u128 = value & (one << shift as u128) - 1;
+    let mut rounded: u128 = value >> shift as u128;
+
+    if remainder > half || remainder == half && rounded % 2 != 0
+    {
+        rounded += 1;
+    }
+
+    return rounded;
+}
+
+/// Writes `significand * 2^exponent` with one digit before the point and a binary exponent.
+internal func radix_real_text(pos storage: &mut [u8], significand: u128, exponent: i32, options: &Options) -> RealText
+{
+    let group: u32 = radix_bits(options) as u32;
+    let mut digits: u32 = 0;
+    let mut coefficient: u128 = significand;
+    let mut output_exponent: i32 = 0;
+
+    if significand != 0
+    {
+        let bits: u32 = real_significand_bits(significand) - 1;
+
+        output_exponent = exponent + bits.truncate_to<i32>();
+        digits = (bits + group - 1) / group;
+
+        if let ?precision = options.precision
+        {
+            if precision < digits as usize
+            {
+                digits = precision.truncate_to<u32>();
+            }
+        }
+
+        let scale: u32 = digits * group;
+        let one: u128 = 1;
+
+        if scale < bits
+        {
+            coefficient = round_real_integer(coefficient, shift = bits - scale);
+
+            if coefficient == one << (scale + 1) as u128
+            {
+                coefficient >>= 1;
+                output_exponent += 1;
+            }
+        }
+        else
+        {
+            coefficient <<= (scale - bits) as u128;
+        }
+
+        if options.precision matches none
+        {
+            let mask: u128 = radix_mask(options) as u128;
+
+            while digits != 0 && coefficient & mask == 0
+            {
+                coefficient >>= group as u128;
+                digits -= 1;
+            }
+        }
+    }
+
+    let mut zeroes: usize = 0;
+
+    if let ?precision = options.precision
+    {
+        zeroes = precision - digits as usize;
+    }
+
+    let start: usize = render_real_radix_digits(
+        storage,
+        coefficient = coefficient,
+        fraction = digits,
+        pointed = digits != 0 || zeroes != 0,
+        options = options
+    );
+
+    let marker: u8 = if uppercase_digits(options)
+    {
+        yield b"P"[0];
+    }
+    else
+    {
+        yield b"p"[0];
+    };
+
+    return RealText
+    {
+        start = start,
+        split = REAL_TEXT_DIGITS_END,
+        end = render_real_exponent(storage, start = REAL_TEXT_DIGITS_END, exponent = output_exponent, marker = marker),
+        zeroes = zeroes,
+    };
+}
+
+// Writes the prefix and the digits, of which `fraction` follow the point.
+internal func render_real_radix_digits(
+    pos storage: &mut [u8],
+    mut coefficient: u128,
+    fraction: u32,
+    pointed: bool,
+    options: &Options,
+) -> usize
+{
+    let bits: u128 = radix_bits(options) as u128;
+    let mask: u8 = radix_mask(options);
+    let uppercase: bool = uppercase_digits(options);
+    let mut start: usize = REAL_TEXT_DIGITS_END;
+
+    for _ in 0..fraction
+    {
+        start -= 1;
+        storage[start] = digit_byte(coefficient.truncate_to<u8>() & mask, uppercase = uppercase);
+        coefficient >>= bits;
+    }
+
+    if pointed
+    {
+        start -= 1;
+        storage[start] = b"."[0];
+    }
+
+    start -= 1;
+    storage[start] = digit_byte(coefficient.truncate_to<u8>(), uppercase = uppercase);
+    start -= 1;
+
+    storage[start] = match options.radix
+    {
+        case Binary { yield b"b"[0]; }
+        case Octal { yield b"o"[0]; }
+        case Decimal { yield b"d"[0]; }
+        case HexadecimalLowercase { yield b"x"[0]; }
+        case HexadecimalUppercase { yield b"X"[0]; }
+    };
+
+    start -= 1;
+    storage[start] = b"0"[0];
+
+    return start;
+}

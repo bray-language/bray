@@ -1,11 +1,11 @@
 module text_cursor;
 
-using std.string;
+using core.string;
 
 func main() -> i32
 {
     let value: string = "Aé";
-    let mut cursor: std.string.Characters = value.characters();
+    let mut cursor: core.string.Characters = value.characters();
     let first: char? = cursor(Iterator).next();
     let second: char? = cursor(Iterator).next();
     let exhausted: char? = cursor(Iterator).next();

@@ -212,24 +212,24 @@ pub(super) use crate::test_support::{native_library, source_constant_value};
 
 /// The list of the standard library with everything that its source needs.
 pub(super) const LIST_SOURCES: [&str; 9] = [
-    include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
-    include_str!("../../../../../../../standard-library/std/src/collection/slice.bray"),
-    include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
-    include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
-    include_str!("../../../../../../../standard-library/std/src/order/slice.bray"),
-    include_str!("../../../../../../../standard-library/std/src/order/places/short_parts.bray"),
-    include_str!("../../../../../../../standard-library/std/src/order/places/sorting.bray"),
-    include_str!("../../../../../../../standard-library/std/src/order/places/splitting.bray"),
-    include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+    include_str!("../../../../../../../library/std/src/collection/list.bray"),
+    include_str!("../../../../../../../library/std/src/collection/slice.bray"),
+    include_str!("../../../../../../../library/std/src/order/ordering.bray"),
+    include_str!("../../../../../../../library/std/src/order/sequence.bray"),
+    include_str!("../../../../../../../library/std/src/order/slice.bray"),
+    include_str!("../../../../../../../library/std/src/order/places/short_parts.bray"),
+    include_str!("../../../../../../../library/std/src/order/places/sorting.bray"),
+    include_str!("../../../../../../../library/std/src/order/places/splitting.bray"),
+    include_str!("../../../../../../../library/std/src/iteration/count.bray"),
 ];
 
 /// The spin lock of the standard library, with a processor that no other thread wants.
 pub(super) const SPIN_LOCK_SOURCES: [&str; 6] = [
-    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
-    include_str!("../../../../../../../standard-library/std/src/sync/active_waiting.bray"),
-    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
-    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
-    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
+    include_str!("../../../../../../../library/std/src/sync/spin_lock.bray"),
+    include_str!("../../../../../../../library/std/src/sync/active_waiting.bray"),
+    include_str!("../../../../../../../library/std/src/sync/spin_lock/lock.bray"),
+    include_str!("../../../../../../../library/std/src/sync/spin_lock/guard.bray"),
+    include_str!("../../../../../../../library/std/src/sync/spin_lock/state.bray"),
     r#"
         module std.atomic;
 

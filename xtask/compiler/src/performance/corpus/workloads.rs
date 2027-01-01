@@ -109,9 +109,9 @@ func main()
         source: r#"module borrowed_text;
 
 using std.collection;
-using std.format;
+using core.format;
 using std.hash;
-using std.string;
+using core.string;
 
 func parsed_literal() -> bool
 {
@@ -134,7 +134,7 @@ func main()
     let byte_count: usize = long_bytes.length();
     let middle: &[u8] = &long_bytes[1.. byte_count - 1];
 
-    let decoded: Result<string, std.string.Utf8Error> = string.from_utf8("owned text".as_bytes());
+    let decoded: Result<string, core.string.Utf8Error> = string.from_utf8("owned text".as_bytes());
 
     let owned: string = match consume decoded
     {
@@ -146,13 +146,13 @@ func main()
         }
     };
 
-    let quoted: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let quoted: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
         precision = 0,
         width = 0,
-        alignment = std.format.Alignment.Left,
-        sign = std.format.Sign.NegativeOnly,
-        escaping = std.format.Escaping.Quoted,
+        alignment = core.format.Alignment.Left,
+        sign = core.format.Sign.NegativeOnly,
+        escaping = core.format.Escaping.Quoted,
     );
 
     let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(0);
@@ -189,7 +189,7 @@ func main()
         source: r#"module format_numbers;
 
 using std.collection;
-using std.format;
+using core.format;
 
 func main()
 {
@@ -227,7 +227,7 @@ func main()
         source: r#"module format_large_width;
 
 using std.collection;
-using std.format;
+using core.format;
 
 func main()
 {
@@ -237,13 +237,13 @@ func main()
 
     while formatted < 1024
     {
-        let options: std.format.Options = std.format.Options(
-            radix = std.format.Radix.Decimal,
+        let options: core.format.Options = core.format.Options(
+            radix = core.format.Radix.Decimal,
             precision = 0,
             width = 130,
-            alignment = std.format.Alignment.Right,
-            sign = std.format.Sign.NegativeOnly,
-            escaping = std.format.Escaping.Raw,
+            alignment = core.format.Alignment.Right,
+            sign = core.format.Sign.NegativeOnly,
+            escaping = core.format.Escaping.Raw,
         );
 
         try sink.write_value(&value, options = options);
@@ -295,7 +295,7 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: r#"module format_writer;
 
-using std.format;
+using core.format;
 using std.io;
 
 struct ValidatingWriter

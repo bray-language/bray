@@ -13,7 +13,7 @@
 #include <chrono>
 #endif
 
-#if defined(BRAY_PEER_TIMING) || BRAY_WORKLOAD == 10
+#if defined(BRAY_PEER_TIMING)
 #include <cstdlib>
 #endif
 
@@ -81,13 +81,8 @@
 #include <iostream>
 #endif
 
-#if BRAY_WORKLOAD == 10
-#include <coroutine>
-#endif
-
 #if BRAY_WORKLOAD == 14
 #include <mutex>
-#include <thread>
 #endif
 
 #if BRAY_WORKLOAD == 4 || BRAY_WORKLOAD == 26 || BRAY_WORKLOAD == 27
@@ -662,120 +657,8 @@ bool workload()
 
     return true;
 }
-#elif BRAY_WORKLOAD == 10
-class OutputTask
-{
-  public:
-    struct promise_type
-    {
-        bool result = false;
-
-        OutputTask get_return_object()
-        {
-            return OutputTask{std::coroutine_handle<promise_type>::from_promise(*this)};
-        }
-
-        std::suspend_always initial_suspend() const noexcept
-        {
-            return {};
-        }
-
-        std::suspend_always final_suspend() const noexcept
-        {
-            return {};
-        }
-
-        void return_value(bool value) noexcept
-        {
-            result = value;
-        }
-
-        void unhandled_exception() const noexcept
-        {
-            std::abort();
-        }
-    };
-
-    explicit OutputTask(std::coroutine_handle<promise_type> handle) : handle_(handle)
-    {
-    }
-
-    OutputTask(OutputTask const&) = delete;
-    OutputTask& operator=(OutputTask const&) = delete;
-
-    ~OutputTask()
-    {
-        handle_.destroy();
-    }
-
-    bool run()
-    {
-        handle_.resume();
-        return handle_.done() && handle_.promise().result;
-    }
-
-  private:
-    std::coroutine_handle<promise_type> handle_;
-};
-
-struct OutputOperation
-{
-    bool result = false;
-
-    bool await_ready() const noexcept
-    {
-        return false;
-    }
-
-    bool await_suspend(std::coroutine_handle<>) noexcept
-    {
-        result = write_standard_output();
-        return false;
-    }
-
-    bool await_resume() const noexcept
-    {
-        return result;
-    }
-};
-
-OutputTask write_output_async()
-{
-    for (std::size_t index = 0; index < 128; ++index)
-        if (!(co_await OutputOperation{}))
-            co_return false;
-
-    co_return true;
-}
-
-bool workload()
-{
-    auto task = write_output_async();
-
-    return task.run();
-}
 #else
-bool write_standard_output_repeatedly()
-{
-    for (std::size_t index = 0; index < 64; ++index)
-        if (!write_standard_output())
-            return false;
-
-    return true;
-}
-
-bool workload()
-{
-    bool first_result = false;
-    bool second_result = false;
-    std::thread first{[&first_result]() { first_result = write_standard_output_repeatedly(); }};
-    std::thread second{[&second_result]() { second_result = write_standard_output_repeatedly(); }};
-
-    first.join();
-    second.join();
-
-    return first_result && second_result;
-}
+bool workload();
 #endif
 #elif BRAY_WORKLOAD == 28
 bool workload()

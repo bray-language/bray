@@ -170,6 +170,24 @@ Compiler libraries and installed Bray tools.
 - `bray-testing`
     - Shared test fixtures, builders, harnesses, and assertions used across compiler crates.
 
+## `library/`
+
+Packages written in Bray that belong to every toolchain.
+
+- `core`
+    - The types and functions that the language itself relies on, such as raw memory, numbers, texts and formatting. It
+      doesn't use `std`, and every program can import it.
+
+- `std`
+    - The standard library on top of `core`, such as collections, files, threads, tasks and networking.
+
+- `runtime`
+    - The packages that start a program, run its tasks and report its panics. Compiled code calls them through a private
+      binary interface. A program can't import them, unlike `core` and `std`, and they have a workspace of their own.
+
+- `targets`
+    - The inputs of generated library sources, such as the Unicode data and the lists of operating-system declarations.
+
 ## `tools/`
 
 Contributor-only development tools.

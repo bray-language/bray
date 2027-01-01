@@ -1,0 +1,169 @@
+trusted module std.ffi.c;
+
+using core.format;
+using core.memory;
+using std.clone;
+using std.collection;
+using std.hash;
+
+/// Why a text can't be a C string, or a C string can't be a text.
+@parts(Copyable, Equatable)
+union StringError
+{
+    /// The text has a NUL before its end, where C would stop reading.
+    InteriorNul;
+    /// The units don't end with a NUL.
+    MissingTerminator;
+    /// The units aren't valid text in their encoding.
+    InvalidEncoding;
+}
+
+/// Returns a number that tells the cases apart.
+internal func string_error_number(pos value: &StringError) -> u8
+{
+    return match value
+    {
+        case StringError.InteriorNul { yield 0; }
+        case StringError.MissingTerminator { yield 1; }
+        case StringError.InvalidEncoding { yield 2; }
+    };
+}
+
+impl StringErrorHashable = StringError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write(string_error_number(&self) as u128);
+    }
+}
+
+impl StringErrorFormat = StringError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let description: string = match self
+        {
+            case StringError.InteriorNul { yield "the text has a NUL before its end"; }
+            case StringError.MissingTerminator { yield "the C string has no NUL at its end"; }
+            case StringError.InvalidEncoding { yield "the C string isn't valid text"; }
+        };
+
+        return internal core.format.write_failure<Destination>(destination, description, options = options);
+    }
+}
+
+/// A C string of narrow characters that something else owns. It ends with a NUL and has none before.
+@parts(Copyable)
+struct BorrowedNarrowString
+{
+    internal units: &[u8];
+
+    /// Borrows the narrow units without the terminating NUL.
+    func as_bytes() -> &[u8]
+    {
+        let count: usize = self.units.length();
+
+        return &self.units[..count - 1];
+    }
+
+    /// Borrows the narrow units including the terminating NUL.
+    func as_bytes_with_nul() -> &[u8]
+    {
+        return self.units;
+    }
+
+    /// Returns the address to pass to C.
+    func pointer() -> DataPointer<u8>
+    {
+        return core.memory.address_of<u8>(&self.units[0]);
+    }
+
+    /// Interprets the narrow units as UTF-8 and copies them into owned Bray text.
+    ///
+    /// Returns `StringError.InvalidEncoding` when the units are not valid UTF-8.
+    func to_string() -> Result<string, StringError>
+    {
+        match string.from_utf8(self.as_bytes())
+        {
+            case Ok(value) { return Ok(value); }
+            case Error(_) { return Error(StringError.InvalidEncoding); }
+        }
+    }
+}
+
+internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowString, StringError>
+{
+    let count: usize = units.length();
+
+    if count == 0 || units[count - 1] != 0
+    {
+        return Error(StringError.MissingTerminator);
+    }
+
+    if units[..count - 1].contains(b"\0"[0])
+    {
+        return Error(StringError.InteriorNul);
+    }
+
+    return Ok(
+        {
+            units = units
+        }
+    );
+}
+
+/// A C string of narrow characters in memory of its own.
+struct OwnedNarrowString
+{
+    internal storage: std.collection.List<u8>;
+
+    /// Copies bytes into an owned NUL-terminated narrow C string.
+    trusted construct from_bytes(pos bytes: &[u8]) -> Result<Self, StringError>
+    {
+        if bytes.contains(b"\0"[0])
+        {
+            return Error(StringError.InteriorNul);
+        }
+
+        let mut storage: std.collection.List<u8> = std.collection.List<u8>.from(bytes);
+
+        storage.push(b"\0"[0]);
+
+        return Ok(
+            {
+                storage = storage
+            }
+        );
+    }
+
+    /// Encodes UTF-8 text as an owned NUL-terminated narrow C string.
+    trusted construct from_string(pos value: &string) -> Result<Self, StringError>
+    {
+        return Self.from_bytes(value.as_bytes());
+    }
+
+    /// Borrows this owned string as a NUL-terminated narrow C string.
+    func as_borrowed() -> BorrowedNarrowString
+    {
+        return
+        {
+            units = self.storage.as_slice(),
+        };
+    }
+}
+
+impl OwnedNarrowStringCloneable = OwnedNarrowString(std.clone.Cloneable)
+{
+    func clone() -> OwnedNarrowString
+    {
+        return
+        {
+            storage = self.storage.clone(),
+        };
+    }
+}

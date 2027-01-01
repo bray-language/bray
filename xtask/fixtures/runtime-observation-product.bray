@@ -1,7 +1,7 @@
 module runtime_observation_product;
 
+using core.format;
 using std.collection;
-using std.format;
 
 func main()
 {
@@ -16,7 +16,7 @@ func main()
 
     let mut copied: std.collection.List<u8> = std.collection.List<u8>.with_capacity(64);
 
-    _ = copied(std.format.Sink).write(buffer.as_slice());
+    _ = copied(core.format.Sink).write(buffer.as_slice());
 
     assert(copied.length() == 64);
 }

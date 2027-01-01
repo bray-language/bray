@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "unicode_version": "18.0.0",
+  "generator_revision": 1,
+  "tables_sha256": "49a827d00f76cc1ad1292e80b4fcbb9b9660f360789e0f8b51e58d428bf203ec",
+  "case_tables_sha256": "af46635f53ce3fc70eb97539516384e2090bf25c310c5a02f5deb5c9a39462b3",
+  "table_bytes": {
+    "alphabetic": 2244,
+    "branches": 5632,
+    "case_ignorable": 2244,
+    "cased": 2244,
+    "lowercase": 2244,
+    "numeric": 2244,
+    "root": 2176,
+    "uppercase": 2244,
+    "whitespace": 2244
+  },
+  "inputs": [
+    {
+      "name": "DerivedCoreProperties.txt",
+      "sha256": "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9"
+    },
+    {
+      "name": "PropList.txt",
+      "sha256": "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6"
+    },
+    {
+      "name": "DerivedNumericType.txt",
+      "sha256": "3dade4d96bd00d71b10022bf70b370090f3ca947f977ad4dc2854e06c4d074f6"
+    },
+    {
+      "name": "UnicodeData.txt",
+      "sha256": "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950"
+    },
+    {
+      "name": "SpecialCasing.txt",
+      "sha256": "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2"
+    }
+  ]
+}

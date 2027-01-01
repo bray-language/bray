@@ -22,10 +22,10 @@ The portable public service modules specified by this chapter are:
 | `std.net`     | Network addresses, name lookup, TCP connections and UDP datagrams              |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
-Other public `std` modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
+Other public modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
 [standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `core.memory`
 belongs to [memory helpers](targets-layout-abi-and-raw-memory/memory-helpers.md).
-`std.ffi`, `std.ffi.c`, `std.dynamic`, and the target-specific `std.os.*` modules belong to
+`core.ffi`, `std.ffi`, `std.dynamic`, and the target-specific `std.os.*` modules belong to
 [targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md). Core data and testing modules are ordinary
 standard-library surfaces rather than platform services specified here.
 
@@ -46,7 +46,7 @@ means that the stream has reached its end. A write can accept fewer bytes than s
 wrappers continue until the requested sequence is committed or a typed failure is returned.
 
 The public I/O surface has three levels. `print` and `print_line` are the ordinary output operations. They take a value
-of any type that has `std.format.Format<PrintSink>` and write its text with ordinary options. Numbers, texts and other
+of any type that has `core.format.Format<PrintSink>` and write its text with ordinary options. Numbers, texts and other
 copyable values need no explicit borrow. A borrow prints like the value that it reaches, so `print_line(&path)` leaves
 `path` with the caller. The text is complete before standard output is acquired, so a value can print something else
 while it is formatted. Both return `unit` on success and panic if acquiring standard output, writing text or the line

@@ -309,7 +309,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
             )
             .with_dependency_interfaces([
                 dependency.clone(),
-                crate::test_support::runtime_standard_library_dependency(&selected),
+                crate::test_support::core_library_dependency(&selected),
             ]),
         );
 

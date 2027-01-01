@@ -26,7 +26,7 @@ struct ConversionTables {
 pub(super) fn render([lower, upper]: [Conversion; 2], version: &str, revision: u32) -> String {
     let mut output = source_header(version, revision);
 
-    output.push_str("module std.character;\n\n");
+    output.push_str("module core.character;\n\n");
 
     for (name, conversion) in [("LOWERCASE", lower), ("UPPERCASE", upper)] {
         let tables = ConversionTables::new(&conversion);

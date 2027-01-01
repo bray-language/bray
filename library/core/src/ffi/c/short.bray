@@ -1,0 +1,46 @@
+@target(target.c.SHORT == "i16")
+module core.ffi.c;
+
+using core.convert;
+
+@parts(Copyable)
+@layout(transparent)
+/// A value of C `short`.
+struct Short
+{
+    internal raw: i16;
+
+    /// Creates the value from the Bray type that this target uses for C `short`.
+    const construct(pos raw: i16) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `short` can't hold it on this target.
+    construct from_integer(pos value: i128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try core.convert<i16>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `short` has no room for on this target.
+    construct wrap_integer(pos value: i128) -> Self
+    {
+        return
+        {
+            raw = value.wrap_to<i16>(),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
+    func value() -> i16
+    {
+        return self.raw;
+    }
+}

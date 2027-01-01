@@ -1,0 +1,105 @@
+module bray.standard_library_tests.text_case;
+
+using core.bytes;
+using core.string;
+using std.collection;
+using std.testing;
+
+@test
+func texts_change_their_case()
+{
+    // Each text, and what it becomes in lower and in upper case.
+    let texts: [(string, string, string); 8] = [
+        ("", "", ""),
+        ("Hello, World! [@`{ 42", "hello, world! [@`{ 42", "HELLO, WORLD! [@`{ 42"),
+        ("Räksmörgås på ÖLAND, SÅ GOTT", "räksmörgås på öland, så gott", "RÄKSMÖRGÅS PÅ ÖLAND, SÅ GOTT"),
+        ("Straße", "straße", "STRASSE"),
+        ("İ ŉ ﬃ ΐ", "i\u{307} ŉ ﬃ ΐ", "İ ʼN FFI Ι\u{308}\u{301}"),
+        ("ǅ ⅳ ⓐ 界 😀", "ǆ ⅳ ⓐ 界 😀", "Ǆ Ⅳ Ⓐ 界 😀"),
+        ("\u{0}A", "\u{0}a", "\u{0}A"),
+        ("𐐀 𞤀", "𐐨 𞤢", "𐐀 𞤀"),
+    ];
+
+    for (text, lower, upper) in texts
+    {
+        std.testing.assert_equal(&text.to_lowercase(), &lower);
+        std.testing.assert_equal(&text.to_uppercase(), &upper);
+    }
+
+    let part: core.string.TextSlice = "Äpple Ö".slice(start = 0, end = 5);
+
+    std.testing.assert_equal(&part.to_lowercase(), &"äpple");
+    std.testing.assert_equal(&part.to_uppercase(), &"ÄPPLE");
+}
+
+@test
+func a_sigma_has_another_form_at_the_end_of_a_word()
+{
+    let texts: [(string, string); 8] = [
+        ("ΟΔΥΣΣΕΥΣ ΣΑΣ", "οδυσσευς σας"),
+        ("Σ", "σ"),
+        ("ΣΑ", "σα"),
+        ("ΑΣ'", "ας'"),
+        ("ΑΣ'Α", "ασ'α"),
+        ("'Σ", "'σ"),
+        ("Α\u{301}Σ.", "α\u{301}ς."),
+        ("ΑΣ:Α", "ασ:α"),
+    ];
+
+    for (text, lower) in texts
+    {
+        std.testing.assert_equal(&text.to_lowercase(), &lower);
+    }
+}
+
+/// The expected values come from another implementation of the same version of Unicode.
+@test
+func every_character_changes_its_case()
+{
+    let mut encoded = std.collection.List<u8>();
+    let mut lowercase: usize = 0;
+    let mut uppercase: usize = 0;
+
+    for scalar in 0 as u32..0x110000
+    {
+        if let ?character = char.from_code_point(scalar)
+        {
+            encoded.append(character.to_utf8().as_slice());
+
+            if character.is_lowercase()
+            {
+                lowercase += 1;
+            }
+
+            if character.is_uppercase()
+            {
+                uppercase += 1;
+            }
+        }
+    }
+
+    std.testing.assert_equal(&lowercase, &2740);
+    std.testing.assert_equal(&uppercase, &2026);
+
+    match string.from_utf8(encoded.as_slice())
+    {
+        case Ok(text)
+        {
+            std.testing.assert_equal(&checksum(&text.to_lowercase()), &10962849270856842242);
+            std.testing.assert_equal(&checksum(&text.to_uppercase()), &8672291985946230339);
+        }
+        case Error(_) { panic("each character has a valid encoding"); }
+    }
+}
+
+func checksum(pos text: &string) -> u64
+{
+    let mut sum: u64 = 0;
+
+    for character in text.characters()
+    {
+        sum = sum.wrapping_multiply(1_000_003).wrapping_add(character.code_point() as u64);
+    }
+
+    return sum;
+}

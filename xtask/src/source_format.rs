@@ -12,7 +12,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::{command, workspace};
 
-const MAINTAINED_SOURCE_ROOTS: &[&str] = &["standard-library", "runtime", "examples", "xtask/fixtures"];
+const MAINTAINED_SOURCE_ROOTS: &[&str] = &["library", "examples", "xtask/fixtures"];
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = match arguments.next().as_deref() {
@@ -193,7 +193,7 @@ mod tests {
         let workspace = crate::workspace::temporary_directory();
 
         let example = workspace.path().join("examples/demo/src/main.bray");
-        let runtime = workspace.path().join("runtime/bootstrap/src/report.bray");
+        let runtime = workspace.path().join("library/runtime/bootstrap/src/report.bray");
         let corpus = workspace.path().join("fuzz/corpus/lexer_parser/broken.bray");
         let ignored = workspace.path().join("other/ignored.bray");
 

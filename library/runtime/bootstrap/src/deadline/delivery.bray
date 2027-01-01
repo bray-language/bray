@@ -1,0 +1,163 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.deadline;
+
+using core.memory;
+using internal bray.runtime.bootstrap.event;
+using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.scheduler;
+
+// Signals the event of every deadline that has passed. No lock is held during a signal.
+trusted internal func dispatch(pos owner: &Reference, now: u64)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    while true
+    {
+        match trusted take_expired(owner, now = now)
+        {
+            case none { return; }
+            case ?entry
+            {
+                // Only the deadline service of a live execution delivers, and the native host outlives its executions.
+                let hosted = trusted lambda()
+                    ensures(trusted bray.runtime.bootstrap.host.product.native_host())
+                    executes(pure, total) {};
+
+                hosted();
+
+                _ = trusted bray.runtime.bootstrap.event.signal(entry.event);
+            }
+        }
+    }
+}
+
+trusted internal func take_expired(pos owner: &Reference, now: u64) -> Entry?
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    uses(raw_memory)
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+    let current = trusted state(value, &mut guard);
+
+    if let ?entries = current.entries
+    {
+        if entries.initialized != 0 && (trusted core.memory.initialized_slice<Entry>(&entries))[0].deadline <= now
+        {
+            return trusted remove_at(current, 0);
+        }
+    }
+
+    return none;
+}
+
+// Returns false when the deadline has passed or was withdrawn before. A thread that sleeps towards it wakes up once for
+// nothing.
+trusted internal func withdraw(pos owner: &Reference, identity: u64) -> bool
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+    let current = trusted state(value, &mut guard);
+    let found = trusted find(&current.*, identity = identity);
+
+    if found == count(&current.*)
+    {
+        return false;
+    }
+
+    _ = trusted remove_at(current, found);
+
+    return true;
+}
+
+// Returns the position of the entry, or the number of entries without one.
+trusted internal func find(pos owner: &State, identity: u64) -> usize
+    requires(trusted heap_owned(owner = owner))
+    ensures(trusted heap_owned(owner = owner))
+    executes(pure)
+    uses(raw_memory)
+{
+    if let ?entries = owner.entries
+    {
+        let rows = trusted core.memory.initialized_slice<Entry>(&entries);
+
+        for index in 0..entries.initialized
+        {
+            if rows[index].identity == identity
+            {
+                return index;
+            }
+        }
+
+        return entries.initialized;
+    }
+
+    return 0;
+}
+
+// Returns the next deadline for an idle thread, which then sleeps until this deadline at most.
+trusted internal func next_deadline(pos owner: &Reference, lanes: u32, seen: u32) -> u64?
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    uses(raw_memory)
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+    let current = trusted state(value, &mut guard);
+
+    let next: u64? = if let ?entries = current.entries
+    {
+        yield if entries.initialized != 0
+        {
+            yield (trusted core.memory.initialized_slice<Entry>(&entries))[0].deadline;
+        }
+        else
+        {
+            yield none;
+        };
+    }
+    else
+    {
+        yield none;
+    };
+
+    // After another change the thread stays awake and looks again.
+    if trusted bray.runtime.bootstrap.scheduler.changes(&value.scheduler, lanes = lanes) == seen
+    {
+        let sleep: Sleep =
+        {
+            seen = seen,
+            deadline = match next
+            {
+                case ?earliest { yield earliest; }
+                case none { yield u64.MAX; }
+            }
+        };
+
+        if lanes & 1 != 0
+        {
+            current.workers = sleep;
+        }
+        else
+        {
+            current.others = sleep;
+        }
+    }
+
+    return next;
+}
+
+// Whether an idle thread sleeps longer than until the deadline. One that has not yet looked for the next deadline
+// finds this one by itself.
+trusted internal func oversleeps(pos value: &Domain, pos state: &State, deadline: u64) -> bool
+    requires(trusted bray.runtime.bootstrap.scheduler.retained(owner = &value.scheduler))
+    ensures(trusted bray.runtime.bootstrap.scheduler.retained(owner = &value.scheduler))
+{
+    let workers = trusted bray.runtime.bootstrap.scheduler.changes(&value.scheduler, lanes = 1);
+    let others = trusted bray.runtime.bootstrap.scheduler.changes(&value.scheduler, lanes = 0);
+
+    return state.workers.seen == workers && state.workers.deadline > deadline || state.others.seen == others &&
+        state.others.deadline > deadline;
+}

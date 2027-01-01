@@ -36,7 +36,7 @@ pub(super) fn verify(mut arguments: impl Iterator<Item = String>) -> Result<(), 
 
 fn verify_source_targets() -> Result<(), BuildError> {
     let root = workspace::root().map_err(BuildError::Workspace)?;
-    let source = root.join("standard-library");
+    let source = root.join("library");
 
     let graph =
         load_standard_library_project_graph(&source).map_err(|error| BuildError::Project(format!("{error:?}")))?;

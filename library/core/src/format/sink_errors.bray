@@ -1,0 +1,23 @@
+trusted module core.format;
+
+impl CountingSinkErrorFormat = CountingSinkError(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_failure<Destination>(
+            destination,
+            "the length of the text doesn't fit into a usize",
+            options = options
+        );
+    }
+}
+
+impl FixedSinkErrorFormat = FixedSinkError(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_failure<Destination>(destination, "the destination has no room for the text", options = options);
+    }
+}

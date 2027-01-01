@@ -1,0 +1,91 @@
+@target(target.c.WCHAR == "u16")
+trusted module std.ffi.c;
+
+using core.character;
+using core.ffi.c;
+using core.string;
+using std.collection;
+
+/// Returns `StringError.InvalidEncoding` for an invalid surrogate sequence.
+trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
+{
+    let units: &[core.ffi.c.WideChar] = value.as_units();
+    let count: usize = units.length();
+
+    let mut bytes: std.collection.List<u8> = std.collection.List<u8>.with_capacity(count);
+
+    let mut index: usize = 0;
+
+    while index < count
+    {
+        let first: u16 = units[index].value();
+
+        let mut second: u16? = none;
+
+        if index + 1 < count
+        {
+            let second_value: u16 = units[index + 1].value();
+
+            second = second_value;
+        }
+
+        let (scalar, consumed_second): (u32, bool) = match internal core.character.utf16_scalar(first, second)
+        {
+            case ?decoded { yield decoded; }
+            case none { return Error(StringError.InvalidEncoding); }
+        };
+
+        if consumed_second
+        {
+            index += 1;
+        }
+
+        try internal append_wide_decoded_scalar(&mut bytes, scalar = scalar);
+        index += 1;
+    }
+
+    return internal decoded_wide_string(&bytes);
+}
+
+/// Returns `StringError.InteriorNul` when the text contains NUL.
+trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWideString, StringError>
+{
+    let mut units: std.collection.List<core.ffi.c.WideChar> = std.collection.List<core.ffi.c.WideChar>.with_capacity(
+        value.length()
+    );
+
+    let mut scalars: core.string.Characters = value.characters();
+
+    loop
+    {
+        let character: char = match scalars.next()
+        {
+            case ?next { yield next; }
+            case none { break; }
+        };
+
+        let scalar: u32 = character.code_point();
+
+        if scalar == 0
+        {
+            return Error(StringError.InteriorNul);
+        }
+
+        let (first, second) = internal core.character.utf16_units(scalar);
+
+        push_utf16_unit(&mut units, scalar = first as u32);
+
+        match second
+        {
+            case ?unit_value { push_utf16_unit(&mut units, scalar = unit_value as u32); }
+            case none {}
+        }
+    }
+
+    return OwnedWideString.from_units(units.as_slice());
+}
+
+trusted internal func push_utf16_unit(pos units: &mut std.collection.List<core.ffi.c.WideChar>, scalar: u32)
+{
+    units.push(core.ffi.c.WideChar.wrap_integer(scalar as u128));
+}

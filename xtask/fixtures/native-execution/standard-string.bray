@@ -1,4 +1,4 @@
-module std.string;
+module core.string;
 
 func exercise_text_operations(pos value: &string, pos bytes: &[u8])
 {

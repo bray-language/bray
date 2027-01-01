@@ -1,0 +1,167 @@
+module bray.standard_library_tests.failure_text;
+
+using core.bytes;
+using core.format;
+using core.memory;
+using core.numeric;
+using core.string;
+using std.channel;
+using std.collection;
+using std.ffi;
+using std.ffi.c;
+using std.random;
+using std.sync;
+using std.testing;
+using std.time;
+
+internal func assert_text<Value>(
+    pos value: &Value,
+    pos expected: string,
+    width: usize = 0
+) -> Result<unit, core.memory.MemoryLayoutError>
+    with(Value: core.format.Format<std.collection.List<u8>>)
+{
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>();
+    let options: core.format.Options = core.format.Options(width = width);
+
+    try sink.write_value(value, options = options);
+
+    assert(core.bytes.equals(sink.as_slice(), expected.as_bytes()));
+
+    return Ok(unit);
+}
+
+@test
+func every_concurrency_error_describes_itself() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let closed: std.channel.SendError<i32> = .Closed(1);
+    let refused: std.channel.SendNowError<i32> = .Closed(1);
+    let full: std.channel.SendNowError<i32> = .Full(1);
+    let interrupted: std.sync.LockError = .Interrupted;
+
+    try assert_text<std.channel.SendError<i32>>(&closed, "the receiver of the channel is closed");
+    try assert_text<std.channel.SendNowError<i32>>(&refused, "the receiver of the channel is closed");
+    try assert_text<std.channel.SendNowError<i32>>(&full, "the channel has no room for another message");
+    try assert_text<std.sync.LockError>(&interrupted, "a change to the value behind a lock didn't finish");
+    try assert_text<std.channel.SendError<i32>>(&closed, "   the receiver of the channel is closed", width = 40);
+
+    return Ok(unit);
+}
+
+@test
+func numeric_errors_and_rules_describe_themselves() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let text: core.numeric.ParseError = .InvalidDigit(1);
+    let range: ConversionError = .OutOfRange;
+    let rule: core.numeric.RoundingRule = .TowardZero;
+
+    std.testing.assert_equal(&rule, &core.numeric.RoundingRule.TowardZero);
+    assert(rule != core.numeric.RoundingRule.AwayFromZero);
+
+    try assert_text<core.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
+    try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
+
+    return assert_text<core.numeric.RoundingRule>(&rule, "toward zero");
+}
+
+@test
+func foreign_errors_describe_themselves_and_compare() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let missing: std.ffi.ForeignError = std.ffi.ForeignError(UnavailableSymbol);
+    let refused: std.ffi.ForeignError = std.ffi.ForeignError(PermissionDenied, native_code = 13);
+    let ending: std.ffi.c.StringError = .MissingTerminator;
+
+    std.testing.assert_equal(&refused, &std.ffi.ForeignError(PermissionDenied, native_code = 13));
+    assert(refused != std.ffi.ForeignError(PermissionDenied));
+    assert(refused != missing);
+    assert(ending != std.ffi.c.StringError.InteriorNul);
+
+    try assert_text<std.ffi.ForeignError>(&missing, "the library has no such symbol");
+    try assert_text<std.ffi.ForeignError>(&refused, "the system denied the access (error 13)");
+    try assert_text<std.ffi.c.StringError>(&ending, "the C string has no NUL at its end");
+
+    return Ok(unit);
+}
+
+@test
+func times_print_what_they_mean() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let early: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
+    let long: std.time.Duration = std.time.Duration(90, nanoseconds = 1);
+    let far: std.time.Timestamp = std.time.Timestamp(i64.MAX, nanoseconds = 5);
+    let first: std.time.Timestamp = std.time.Timestamp(i64.MIN);
+    let party: std.time.Date = std.testing.assert_present<std.time.Date>(std.time.Date(2026, 8, 30));
+    let trip: std.time.CalendarPeriod = std.time.CalendarPeriod(years = 1, months = -2, days = 3);
+    let nothing: std.time.CalendarPeriod = std.time.CalendarPeriod();
+    let unknown: std.time.TimeZoneError = std.time.TimeZoneError.Unknown;
+
+    let error: std.time.ParseError = std.testing.assert_error<std.time.Date, std.time.ParseError>(
+        std.time.Date.parse(&"2024")
+    );
+
+    try assert_text<std.time.Duration>(&early, "-0.5s");
+    try assert_text<std.time.Duration>(&long, "90.000000001s");
+    try assert_text<std.time.Timestamp>(&far, "+292277026596-12-04T15:30:07.000000005Z");
+    try assert_text<std.time.Timestamp>(&first, "-292277022657-01-27T08:29:52Z");
+    try assert_text<std.time.Date>(&party, "  2026-08-30", width = 12);
+    try assert_text<std.time.CalendarPeriod>(&trip, "P1Y-2M3D");
+    try assert_text<std.time.CalendarPeriod>(&nothing, "P0D");
+    try assert_text<std.time.ParseError>(&error, "no date or time at byte 4");
+    try assert_text<std.time.TimeZoneError>(&unknown, "no time zone has this name");
+
+    return Ok(unit);
+}
+
+@test
+func zoned_times_print_their_zone() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let amsterdam: std.time.TimeZone = std.testing.assert_ok<std.time.TimeZone, std.time.TimeZoneError>(
+        std.time.TimeZone.load(&"Europe/Amsterdam")
+    );
+
+    let party: std.time.ZonedDateTime = std.testing.assert_present<std.time.ZonedDateTime>(
+        amsterdam.at(std.time.Timestamp(1788101100))
+    );
+
+    try assert_text<std.time.TimeZone>(&amsterdam, "Europe/Brussels");
+
+    return assert_text<std.time.ZonedDateTime>(&party, "2026-08-30T16:45:00+02:00[Europe/Brussels]");
+}
+
+@test
+func small_errors_describe_themselves_and_can_be_compared() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let overflow: core.memory.MemoryLayoutError = .SizeOverflow;
+    let alignment: core.memory.MemoryLayoutError = .UnsupportedAlignment;
+    let entropy: std.random.EntropyError = .Unavailable;
+
+    let encoding: core.string.Utf8Error = std.testing.assert_error<string, core.string.Utf8Error>(
+        string.from_utf8(&b"\xff"[..])
+    );
+
+    try assert_text<core.memory.MemoryLayoutError>(
+        &overflow,
+        "the elements need more bytes than an allocation can have"
+    );
+
+    try assert_text<core.memory.MemoryLayoutError>(&alignment, "the target can't align memory for the elements");
+    try assert_text<std.random.EntropyError>(&entropy, "the system has no source of random bytes");
+    try assert_text<core.string.Utf8Error>(&encoding, "the bytes aren't valid UTF-8 at byte 0");
+
+    try assert_text<core.format.FixedSinkError>(
+        &core.format.FixedSinkError.CapacityExceeded,
+        "the destination has no room for the text"
+    );
+
+    try assert_text<core.format.CountingSinkError>(
+        &core.format.CountingSinkError.SizeOverflow,
+        "the length of the text doesn't fit into a usize"
+    );
+
+    std.testing.assert_equal(&overflow, &overflow);
+    assert(overflow != alignment);
+    std.testing.assert_equal(&entropy, &std.random.EntropyError.Unavailable);
+    std.testing.assert_equal(&encoding, &encoding);
+
+    return Ok(unit);
+}

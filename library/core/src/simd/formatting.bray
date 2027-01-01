@@ -1,0 +1,29 @@
+module core.simd;
+
+using core.format;
+
+/// A vector is written like the array of its elements.
+impl SimdFormat = Simd<T, N>(core.format.Format<Destination>)
+    with(T: Copyable, vector_element<T>(), T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return self.to_array()(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+/// A mask is written like the array of its elements.
+impl SimdMaskFormat = SimdMask<N>(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return self.to_array()(core.format.Format<Destination>).format(destination, options);
+    }
+}

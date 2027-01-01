@@ -1,0 +1,102 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.deadline;
+
+using core.target;
+using internal core.memory;
+using internal bray.runtime.bootstrap.heap;
+
+// Returns the identity of the entry. Zero means that there is no memory.
+trusted internal func register(pos owner: &Reference, deadline: u64, event: usize) -> u64
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let mut prepared: core.memory.RawBuffer<Entry>? = none;
+
+    while true
+    {
+        let required = match consume trusted register_prepared(
+            owner,
+            prepared = &mut prepared,
+            deadline = deadline,
+            event = event
+        )
+        {
+            case Ok((identity, wakes))
+            {
+                if wakes
+                {
+                    trusted notify(owner);
+                }
+
+                return identity;
+            }
+            case Error(required) { yield required; }
+        };
+
+        // The lock is free here, so other threads can continue during the allocation.
+        prepared = bray.runtime.bootstrap.heap.try_buffer<Entry>(required);
+
+        if prepared matches none
+        {
+            return 0;
+        }
+    }
+}
+
+// Returns the identity of the entry and whether an idle thread has to wake up for it. When the current memory is full,
+// returns the number of entries to prepare memory for.
+trusted internal func register_prepared(
+    pos owner: &Reference,
+    prepared: &mut(core.memory.RawBuffer<Entry>?),
+    deadline: u64,
+    event: usize
+) -> Result<(u64, bool), usize>
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+    uses(intrinsic, raw_memory)
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+    let current = trusted state(value, &mut guard);
+
+    if current.next == u64.MAX
+    {
+        return Ok((0, false));
+    }
+
+    match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared = prepared)
+    {
+        case Error(required) { return Error(required); }
+        case Ok(ready)
+        {
+            if !ready
+            {
+                return Ok((0, false));
+            }
+        }
+    }
+
+    let identity = current.next;
+
+    current.next += 1;
+
+    if let ?mut entries = current.entries
+    {
+        internal core.memory.initialize_spare<Entry>(
+            &mut entries,
+            {
+                deadline = deadline,
+                identity = identity,
+                event = event
+            }
+        );
+
+        let last = entries.initialized - 1;
+
+        sift_up(trusted core.memory.initialized_slice_mut<Entry>(&mut entries), last);
+
+        return Ok((identity, trusted oversleeps(value, &current.*, deadline = deadline)));
+    }
+
+    return trusted core.target.abort();
+}

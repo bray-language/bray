@@ -226,10 +226,10 @@ A Bray source export does not publish a static as an ABI data symbol. `@symbol(.
 non-generic static, while `extern static` explicitly imports provider-owned storage. Both preserve the distinction
 between Bray-owned and provider-owned storage and never create an automatic safe borrow from a native symbol address.
 
-Bray callable values remain capture-free. The standard `std.ffi.CallbackContext<State>` owner supplies stable-address
+Bray callable values remain capture-free. The standard `core.ffi.CallbackContext<State>` owner supplies stable-address
 storage when a foreign API needs an explicit state pointer. Construction consumes the state value. A capture-free
 exported ABI callable receives the opaque context as its first parameter and uses the trusted recognized
-`std.ffi.callback_state<State>(context)` operation to borrow the live state.
+`core.ffi.callback_state<State>(context)` operation to borrow the live state.
 
 A `callback_state` call is valid only when the context expression is the matching live parameter of the exported entry
 and the state type is the one owned by the registered context. The resulting borrow cannot escape the invocation or

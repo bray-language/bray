@@ -1,0 +1,37 @@
+trusted module core.format;
+
+using core.memory;
+
+/// A value to print, together with the options for it. The value can be a borrow.
+struct Argument<Value>
+{
+    value: Value;
+    options: Options;
+
+    /// Creates a formatting argument with default or explicit options.
+    const construct(pos value: Value, options: Options = default_options()) -> Self
+    {
+        return
+        {
+            value = value,
+            options = options,
+        };
+    }
+}
+
+/// Formats a value into a selected destination and preserves its failure type.
+trait Format<Destination>
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>;
+}
+
+/// Writes the value with its own options instead of those for the whole argument.
+impl ArgumentFormat = Argument<Value>(Format<Destination>)
+    with(Destination: Sink, Value: Format<Destination>)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.value.format(destination, &self.options);
+    }
+}

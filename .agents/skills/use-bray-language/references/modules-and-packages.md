@@ -98,7 +98,7 @@ The independent concept file `src/codec/decoding.bray` repeats the explicit modu
 ```bray
 module codec;
 
-using std.bytes;
+using core.bytes;
 
 func decode(pos source: &[u8]) -> Result<Packet, DecodeError>
 {
