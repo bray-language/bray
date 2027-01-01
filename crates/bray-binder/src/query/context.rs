@@ -118,6 +118,14 @@ pub trait BindingQueryContext: Send + Sync {
         Ok(None)
     }
 
+    /// Returns the type of a part in an implementation with `@parts`, and nothing in another declaration.
+    fn part_type(
+        &self,
+        _context: bray_symbols::SelfTypeContext,
+    ) -> BindingQueryResult<Option<bray_symbols::TypeId>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     /// Finds the predicate of a trait that `name` alone means inside a member of the trait or of an implementation of it,
     /// with the type and the trait that it is named on: the trait's own `Self`, or the type that the implementation is
     /// for.

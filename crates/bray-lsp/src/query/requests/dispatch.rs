@@ -155,6 +155,31 @@ mod tests {
     }
 
     #[test]
+    fn hover_over_a_trait_in_a_directive_shows_the_trait() {
+        let document = document(concat!(
+            "module app;\n",
+            "trait Named { func name() -> i32; }\n",
+            "@parts impl NamedParts = T(Named)\n",
+            "{ func name() -> i32 { for part in parts self { return part.name(); } return 0; } }\n",
+            "@parts(Named)\n",
+            "struct Point {}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let hover = hover(&document, Position { line: 4, character: 9 }, &cancellation)
+            .unwrap_or_else(|error| panic!("hover should complete: {error:?}"))
+            .expect("the name of a trait has a hover");
+
+        assert_eq!(hover.contents.value, "```bray\ntrait Named\n```");
+
+        assert_eq!(
+            hover.range.map(|range| (range.start.character, range.end.character)),
+            Some((7, 12))
+        );
+    }
+
+    #[test]
     fn definition_finds_the_referenced_declaration() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();

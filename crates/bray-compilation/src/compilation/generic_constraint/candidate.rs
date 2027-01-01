@@ -95,30 +95,19 @@ impl Compilation {
             return Ok(false);
         }
 
-        // The constraints of a built-in implementation for types with parts hold for each part.
-        for substitution in
-            self.element_substitutions(candidate.implementation().into_any(), candidate.substitution(), cancellation)?
-        {
-            if !self.candidate_constraints_are_established_under(candidate, substitution, evidence, cancellation)? {
-                return Ok(false);
-            }
-        }
+        let substitutions = self.constraint_substitutions(
+            candidate.implementation().into_any(),
+            candidate.substitution(),
+            cancellation,
+        )?;
 
-        Ok(true)
-    }
-
-    fn candidate_constraints_are_established_under(
-        &self,
-        candidate: &ImplementationCandidate,
-        substitution: GenericSubstitutionId,
-        evidence: ConstraintEvidence<'_>,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
         for constraint in candidate.constraints() {
-            if !self.evidence_establishes_constraint(candidate, constraint, substitution, evidence, cancellation)?
-                && !self.constraint_holds_alone(constraint, substitution, evidence, cancellation)?
-            {
-                return Ok(false);
+            for substitution in substitutions.of_constraint(constraint).iter().copied() {
+                if !self.evidence_establishes_constraint(candidate, constraint, substitution, evidence, cancellation)?
+                    && !self.constraint_holds_alone(constraint, substitution, evidence, cancellation)?
+                {
+                    return Ok(false);
+                }
             }
         }
 

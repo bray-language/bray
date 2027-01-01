@@ -10,20 +10,10 @@ using std.path;
 using internal std.platform;
 
 /// Names one lifetime of a process.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 struct Id
 {
     internal identity: std.platform.ProcessIdentity;
-}
-
-impl IdHashable = Id(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.identity.number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.identity.child(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 /// Prints the number that the system gave to the process.
@@ -40,7 +30,7 @@ impl IdFormat = Id(core.format.Format<Destination>)
 }
 
 /// An environment variable.
-@parts(Equatable)
+@parts(Equatable, std.hash.Hashable)
 struct EnvironmentEntry
 {
     key: std.path.NativeText;
@@ -56,16 +46,6 @@ impl EnvironmentEntryCloneable = EnvironmentEntry(std.clone.Cloneable)
             key = self.key.clone(),
             value = self.value.clone(),
         };
-    }
-}
-
-impl EnvironmentEntryHashable = EnvironmentEntry(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.key(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.value(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
-    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericDeclarationTemplate,
+    CallableSignatureQuery, CallableSymbolId, GenericArgument, GenericArgumentTemplate, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey,
     PredicateSignatureTemplateQuery, TraitPredicateMemberSymbolId,
 };
@@ -49,7 +49,9 @@ where
     }
 
     let result = if call.arguments.is_empty() {
-        DiagnosticResult::without_diagnostics(Vec::new())
+        let types = call.types.iter().copied().map(GenericArgument::Type);
+
+        DiagnosticResult::without_diagnostics(types.map(GenericArgumentTemplate::Resolved).collect())
     } else {
         let cancellation = CandidateCancellation(context);
 
@@ -171,7 +173,7 @@ where
         context,
         owner,
         inherited,
-        CallGenericContext { arguments, scope },
+        CallGenericContext { arguments, types: &[], scope },
         &mut diagnostics,
     )?
     .filter(|generics| !generics.has_diagnostics) else {
@@ -210,7 +212,7 @@ where
         context,
         owner,
         inherited,
-        CallGenericContext { arguments, scope },
+        CallGenericContext { arguments, types: &[], scope },
         &mut diagnostics,
     )?
     .filter(|generics| !generics.has_diagnostics) else {

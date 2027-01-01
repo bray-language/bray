@@ -17,6 +17,6 @@ impl MemoryLayoutErrorHashable = core.memory.MemoryLayoutError(Hashable<Sink>)
 {
     func contribute(pos sink: &mut Sink) -> unit
     {
-        (self matches core.memory.MemoryLayoutError.SizeOverflow)(Hashable<Sink>).contribute(sink);
+        contribute_variant(&self, sink);
     }
 }

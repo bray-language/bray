@@ -499,6 +499,28 @@ impl LoanState {
         reached
     }
 
+    /// Returns whether a reference may lead to a borrow that is in no place that the body borrowed for it.
+    ///
+    /// A call can put a value into storage that the body doesn't know and return a borrow of it. The result then leads to
+    /// the borrows in that value.
+    pub(super) fn leads_elsewhere(&self, loans: &Loans<'_>, held: &Held) -> bool {
+        // The result of a call also holds what it leads to.
+        if !held.own.iter().any(|loan| held.inside.contains(loan)) {
+            return false;
+        }
+
+        let borrowed = Held {
+            own: held.own.clone(),
+            inside: DenseSet::empty(loans.len()),
+        };
+
+        let mut elsewhere = held.inside.clone();
+
+        elsewhere.subtract(&self.reached_through(loans, &borrowed));
+
+        !elsewhere.is_empty()
+    }
+
     /// Returns what a borrow of a raw place leads to, without what its pointer depends on.
     pub(super) fn behind_raw_place(&self, loans: &Loans<'_>, loan: LoanId) -> DenseSet<LoanId> {
         self.borrowed(loans, loan).behind_pointer()

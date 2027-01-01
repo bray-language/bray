@@ -314,9 +314,9 @@ impl AvailableCompilerKnownSymbols {
     pub fn ordering_representation(&self) -> Option<CompilerKnownOrderingRepresentation> {
         Some(CompilerKnownOrderingRepresentation::new(
             self.declaration_by_key("Ordering")?,
-            self.declaration_by_key("OrderingLess")?,
-            self.declaration_by_key("OrderingEqual")?,
-            self.declaration_by_key("OrderingGreater")?,
+            self.declaration_by_key("OrderingVariant0Less")?,
+            self.declaration_by_key("OrderingVariant1Equal")?,
+            self.declaration_by_key("OrderingVariant2Greater")?,
         ))
     }
 

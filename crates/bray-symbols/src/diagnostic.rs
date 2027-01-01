@@ -238,6 +238,7 @@ fn diagnostic_synthesized_identity(
         (Role::InferredImplementationConstParameter, Some(ordinal)) => {
             Diagnostic::InferredImplementationConstParameter(ordinal.raw())
         }
+        (Role::ImplementationPartParameter, None) => Diagnostic::ImplementationPartParameter,
         (Role::CallableParameterDefaultProvider, None) => Diagnostic::CallableParameterDefaultProvider,
         (Role::StructFieldDefaultProvider, None) => Diagnostic::StructFieldDefaultProvider,
         (Role::UnionPayloadDefaultProvider, None) => Diagnostic::UnionPayloadDefaultProvider,

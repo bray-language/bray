@@ -178,6 +178,7 @@ where
         | ImplementationHook::TaskEventDeadlineRegistration
         | ImplementationHook::TaskEventDeadlineWithdrawal
         | ImplementationHook::TaskReadinessRegistration
+        | ImplementationHook::TaskReadinessRequest
         | ImplementationHook::TaskReadinessWithdrawal
         | ImplementationHook::TaskEventWait
         | ImplementationHook::TaskYield
@@ -185,6 +186,7 @@ where
         | ImplementationHook::SequenceIsEmpty
         | ImplementationHook::NullableIsPresent
         | ImplementationHook::NullableIsAbsent
+        | ImplementationHook::VariantIndex
         | ImplementationHook::OrderingReverse
         | ImplementationHook::OrderingThen
         | ImplementationHook::StringScalarCount

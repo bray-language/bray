@@ -9,26 +9,43 @@ use bray_symbols::{
 
 use crate::{BoundExpressionId, BoundNodeOrigin};
 
-/// One explicit source generic argument awaiting candidate-specific binding.
+/// One explicit generic argument of a call.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct BoundGenericArgument {
-    syntax: SyntaxAnchor,
+pub enum BoundGenericArgument {
+    /// An argument that the source writes. Each candidate binds it on its own.
+    Written(SyntaxAnchor),
+    /// The type that a call gets which the source doesn't write, such as the one that makes the cursor of `parts self`.
+    Type(TypeId),
 }
 
 impl BoundGenericArgument {
     /// Creates a generic argument from its exact source syntax.
     pub const fn new(syntax: SyntaxAnchor) -> Self {
-        Self { syntax }
+        Self::Written(syntax)
     }
 
-    /// Returns the exact generic-argument syntax anchor.
-    pub const fn syntax(self) -> SyntaxAnchor {
-        self.syntax
+    /// Returns the exact generic-argument syntax anchor, if the source writes the argument.
+    pub const fn syntax(self) -> Option<SyntaxAnchor> {
+        match self {
+            Self::Written(syntax) => Some(syntax),
+            Self::Type(_) => None,
+        }
+    }
+
+    /// Returns the type, if the source doesn't write the argument.
+    pub const fn ty(self) -> Option<TypeId> {
+        match self {
+            Self::Written(_) => None,
+            Self::Type(ty) => Some(ty),
+        }
     }
 
     /// Returns whether parser recovery contributed to this argument.
     pub const fn is_recovered(self) -> bool {
-        self.syntax.is_recovered()
+        match self {
+            Self::Written(syntax) => syntax.is_recovered(),
+            Self::Type(_) => false,
+        }
     }
 }
 

@@ -207,6 +207,17 @@ impl ConstantCallResolver for CompilationConstantTemplateResolver<'_> {
 }
 
 impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
+    fn constant_parts(
+        &self,
+        cursor: bray_symbols::TypeId,
+        arguments: bray_symbols::GenericSubstitutionId,
+    ) -> CheckerQueryResult<DiagnosticResult<Arc<bray_checker::ConstantParts>>> {
+        self.calls
+            .compilation
+            .constant_parts(cursor, arguments, self.calls.cancellation)
+            .map_err(checker_call_query_error)
+    }
+
     fn implementation_self(
         &self,
         declaration: bray_symbols::AnySymbolId,
@@ -650,6 +661,14 @@ impl Compilation {
 
         if hook.hook().is_type_form_comparison() {
             return self.type_form_constant_call(callable, arguments, result_type, limits, cancellation);
+        }
+
+        if hook.hook() == bray_compiler_known::ImplementationHook::VariantIndex {
+            let &[value] = arguments else {
+                panic!("only one value has the variant, not {arguments:?}");
+            };
+
+            return self.variant_index_constant_call(value, result_type, cancellation);
         }
 
         if bray_bound_tree::MemoryLayoutQueryKind::for_implementation_hook(hook.hook()).is_some() {

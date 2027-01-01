@@ -103,6 +103,10 @@ impl<'body> LoanAnalysis<'body> {
         // A reference that holds no loan of the body may lead anywhere.
         held.own.iter().next()?;
 
+        if state.leads_elsewhere(self.loans, held) {
+            return None;
+        }
+
         let mut copied = HeldValue::nothing(self.loans);
 
         for id in held.own.iter() {

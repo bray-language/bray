@@ -346,6 +346,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         | DiagnosticLabelKind::CopyContractFromParts
         | DiagnosticLabelKind::TraitNotFromParts
         | DiagnosticLabelKind::RepeatedPartsTrait
+        | DiagnosticLabelKind::PartsSource
+        | DiagnosticLabelKind::PartsImplementationSubject
+        | DiagnosticLabelKind::PartOutsideLoop
         | DiagnosticLabelKind::PartLacksTrait
         | DiagnosticLabelKind::HiddenParts
         | DiagnosticLabelKind::UnknownDirective => directive_template(kind),
@@ -621,11 +624,20 @@ const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RepeatedPartsTrait => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this repeats a trait")])
         }
+        DiagnosticLabelKind::PartsSource => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this goes over the parts of a value",
+        )]),
+        DiagnosticLabelKind::PartsImplementationSubject => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this stands for every type with parts",
+        )]),
+        DiagnosticLabelKind::PartOutsideLoop => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this holds a part outside its loop",
+        )]),
         DiagnosticLabelKind::PartLacksTrait => MessageTemplate::new(&[MessageTemplatePart::Text(
             "every part has to implement this trait",
         )]),
         DiagnosticLabelKind::HiddenParts => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this trait has to borrow each part",
+            "this trait has to borrow each part of a value",
         )]),
         DiagnosticLabelKind::UnknownDirective => {
             MessageTemplate::new(&[MessageTemplatePart::Text("no directive has this name")])

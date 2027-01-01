@@ -159,7 +159,11 @@ impl Compilation {
             }
             _ => match realization.generated_lifecycle_reference() {
                 Some(reference) => self.codegen_generated_lifecycle_mir(key, reference, unit, cancellation),
-                None => self.codegen_body_mir(key, cancellation),
+                None => {
+                    let body = self.codegen_body_mir(key, cancellation)?;
+
+                    self.with_part_copies(body, realization, cancellation)
+                }
             },
         }
     }

@@ -7,8 +7,9 @@ use bray_bound_tree::{
 use bray_declarations::{DeclarationRecord, DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceId;
-use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
+use bray_syntax::{SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
+use super::paths::SourcePaths;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
@@ -123,6 +124,12 @@ impl Compilation {
                 syntax.is_recovered() || declaration.is_recovered(),
                 BoundReferenceTarget::Surface(symbol),
             ));
+        }
+
+        if syntax.syntax_kind() == SyntaxKind::Path
+            && let Some(target) = SourcePaths::new(self, syntax.source_id(), cancellation)?.target_at(syntax)?
+        {
+            return Ok(SemanticAvailability::Available(BoundReferenceTarget::Surface(target)));
         }
 
         let Some((_, bound)) = self.bound_unit_for_syntax(syntax, cancellation)? else {

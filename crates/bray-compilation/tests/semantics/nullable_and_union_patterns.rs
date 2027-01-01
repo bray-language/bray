@@ -1,3 +1,4 @@
+use crate::support::fixtures::source_errors;
 use crate::test_support::{compilation, pattern_compilation, source_callable_body_key};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -235,5 +236,27 @@ fn multi_variant_tagless_union_patterns_require_active_variant_facts() {
     assert_goal_state_diagnostic_kind(
         analysis.diagnostics(),
         DiagnosticKind::CheckingTaglessUnionPatternRequiresVariant,
+    );
+}
+
+#[test]
+fn a_union_with_misplaced_positional_payload_fields_can_still_be_constructed() {
+    assert_eq!(
+        source_errors(
+            r#"
+            module app;
+
+            union Event
+            {
+                Lost(at: u32, pos reason: u32);
+            }
+
+            func lose() -> Event
+            {
+                return Event.Lost(at = 3, reason = 4);
+            }
+            "#
+        ),
+        [(DiagnosticKind::DeclarationInvalidParameterOrder, "pos reason: u32".to_owned())]
     );
 }

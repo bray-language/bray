@@ -6,6 +6,7 @@ use bray_source::{SourceId, TextRange, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::lookup::{BoundUnitResult, SemanticAvailability, SyntaxContainers, expression_containers};
+use super::paths::SourcePaths;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
@@ -56,6 +57,7 @@ impl Compilation {
                     .map(|declaration| (declaration.syntax_anchor(), declaration.id())),
             );
 
+            let paths = SourcePaths::new(self, source_id, cancellation)?;
             let units = self.declared_unit_containers(source_id)?;
             let mut opened_units = HashMap::new();
             let mut meanings = Vec::with_capacity(identifiers.len());
@@ -67,9 +69,10 @@ impl Compilation {
                     Some(declaration) => {
                         symbols.symbol_for_declaration(*declaration).map(BoundReferenceTarget::Surface)
                     }
-                    None => match units.innermost(syntax) {
-                        Some(unit) => self.symbol_in_unit(unit, syntax, &mut opened_units, cancellation)?,
-                        None => None,
+                    None => match (paths.target_at(syntax)?, units.innermost(syntax)) {
+                        (Some(target), _) => Some(BoundReferenceTarget::Surface(target)),
+                        (None, Some(unit)) => self.symbol_in_unit(unit, syntax, &mut opened_units, cancellation)?,
+                        (None, None) => None,
                     },
                 };
 
@@ -227,6 +230,17 @@ mod tests {
         assert_matches_position_queries(
             r#"
             module app;
+
+            trait Named { func name() -> i32; }
+
+            @parts
+            impl NamedParts = T(Named)
+            {
+                func name() -> i32 { for part in parts self { return part.name(); } return 0; }
+            }
+
+            @parts(Named)
+            struct Marker {}
 
             struct Point
             {

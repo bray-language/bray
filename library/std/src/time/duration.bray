@@ -9,7 +9,7 @@ using internal std.text;
 ///
 /// The nanoseconds always count forward from the seconds. Half a second backward is -1 second and 500,000,000
 /// nanoseconds.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Duration
 {
     internal whole_seconds: i64;
@@ -121,16 +121,6 @@ impl DurationSubtract = Duration(Subtract<Duration>)
             case ?difference { yield difference; }
             case none { panic("a duration must be able to hold the difference"); }
         };
-    }
-}
-
-impl DurationHashable = Duration(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.whole_seconds(std.hash.Hashable<Sink>).contribute(sink);
-        self.subsecond(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

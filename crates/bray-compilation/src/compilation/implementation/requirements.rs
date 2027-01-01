@@ -83,9 +83,11 @@ impl Compilation {
         let mut requirements = Vec::new();
         let mut positions = 0..;
 
-        // The constraint of a built-in implementation for types with parts asks one requirement of each part.
-        for substitution in self.element_substitutions(owner.symbol(), substitution, cancellation)? {
-            for (subject, application) in asked.iter().copied() {
+        let substitutions = self.constraint_substitutions(owner.symbol(), substitution, cancellation)?;
+
+        // A constraint on the parts of a type asks one requirement of each part.
+        for (subject, application) in asked.iter().copied() {
+            for substitution in substitutions.of_subject(Some(subject)).iter().copied() {
                 let constraint = ImplementationRequirementKey::new(subject, application);
 
                 let position = positions

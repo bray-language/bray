@@ -42,6 +42,7 @@ pub(crate) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> Stri
         DiagnosticType::C256 => "c256".to_owned(),
         DiagnosticType::Named(named) => format_named(named),
         DiagnosticType::Unknown => "unknown type".to_owned(),
+        DiagnosticType::Part => "part".to_owned(),
         DiagnosticType::Elided => "...".to_owned(),
         DiagnosticType::TypeParameter(name) => name.to_string(),
         DiagnosticType::ContextualSelf => "Self".to_owned(),

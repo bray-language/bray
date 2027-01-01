@@ -97,6 +97,15 @@ impl MirCallableSelection {
         self.completes_directly
     }
 
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        self.reference = semantics.callable(self.reference);
+        self.trait_dispatch = self.trait_dispatch.map(|requirement| semantics.requirement(requirement));
+        self.conversion = self.conversion.map(|target| semantics.ty(target));
+
+        self.witnesses =
+            sorted_unique_shared_slice(self.witnesses.iter().map(|witness| semantics.implementation(*witness)));
+    }
+
     pub(crate) fn remap_callable(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         self.reference = mappings.callable(self.reference);
     }
@@ -329,6 +338,12 @@ pub struct MirConstantCall {
 }
 
 impl MirConstantCall {
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        self.callable = semantics.value(&self.callable);
+        self.implementation = self.implementation.map(|implementation| semantics.value(&implementation));
+        self.witnesses = shared_slice(self.witnesses.iter().map(|witness| semantics.implementation(*witness)));
+    }
+
     /// Keeps the selected declaration, the implementation that supplies its body and those of its constraints.
     pub fn new(
         callable: CallableInstanceData,
@@ -407,6 +422,45 @@ impl MirCall {
     /// Returns the selected mechanism for a direct call to this declaration.
     pub const fn invocation(&self) -> bray_symbols::CallableInvocation {
         self.invocation
+    }
+
+    /// Replaces what the mapping of local identities leaves as it is. The contract stays, because only the flow checker
+    /// reads it, and it checks the body before this.
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        match &mut self.target {
+            MirCallTarget::Predicate(crate::MirPredicateReference::Predicate(predicate)) => {
+                *predicate = semantics.value(predicate);
+            }
+            MirCallTarget::Predicate(crate::MirPredicateReference::Condition { condition, .. }) => {
+                *condition = semantics.constant_term(*condition);
+            }
+            MirCallTarget::DefaultValue { owner: MirDefaultOwner::Callable(selection), .. } => {
+                selection.replace_semantics(semantics);
+            }
+            MirCallTarget::DefaultValue { owner: MirDefaultOwner::Type { ty, .. }, .. } => semantics.replace_type(ty),
+            MirCallTarget::Direct(_)
+            | MirCallTarget::Lifecycle { .. }
+            | MirCallTarget::Predicate(crate::MirPredicateReference::Clause { .. })
+            | MirCallTarget::Runtime(_)
+            | MirCallTarget::Indirect { .. } => {}
+        }
+
+        self.trait_dispatch = self.trait_dispatch.map(|requirement| semantics.requirement(requirement));
+        self.conversion = self.conversion.map(|target| semantics.ty(target));
+
+        self.dispatch_witnesses = sorted_unique_shared_slice(
+            self.dispatch_witnesses.iter().map(|witness| semantics.implementation(*witness)),
+        );
+
+        self.witnesses = sorted_unique_shared_slice(self.witnesses.iter().map(|witness| semantics.witness(*witness)));
+
+        if let Some(behaviors) = &mut self.phase_behaviors {
+            *behaviors = Arc::new(semantics.value(&**behaviors));
+        }
+
+        if let Some(constant) = &mut self.constant {
+            Arc::make_mut(constant).replace_semantics(semantics);
+        }
     }
 
     pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {

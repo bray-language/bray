@@ -9,7 +9,6 @@ use bray_syntax::{
 };
 
 use super::ExpressionBinder;
-use super::support::iteration_source_mode;
 use crate::BindingQueryContext;
 use crate::binder::{Binder, ControlTarget, ControlTargetKind, PatternBindingMode};
 use crate::binding::BindingResult;
@@ -50,9 +49,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let source = self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
-
-        let source_mode = iteration_source_mode(binder.unit_view(), &syntax.iteration_source(), source);
+        let source = self.bind_iteration_source(binder, scope, &syntax.iteration_source(), false)?;
 
         let pattern_syntax = syntax.irrefutable_pattern();
 
@@ -88,12 +85,12 @@ impl ExpressionBinder {
 
         let is_recovered = syntax.is_recovered()
             || region.is_recovered()
-            || binder.children_are_recovered(&[source], &[body])
+            || binder.children_are_recovered(&[source.expression], &[body])
             || binder.pattern_is_recovered(pattern);
 
         let expression = BoundGeneratorExpression::new(
             binder.source_origin(syntax),
-            BoundIterationSource::new(source, source_mode),
+            BoundIterationSource::new(source.expression, source.mode),
             pattern,
             body,
             region,

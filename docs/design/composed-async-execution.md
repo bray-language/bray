@@ -97,7 +97,7 @@ Every active worker has its own queue for movable tasks, so a turn needs no lock
 task that a worker starts or wakes goes to the end of that worker's queue, and its turns follow in that order. A worker
 with an empty queue takes half of the tasks from another one. One more set of queues is shared. It has the tasks that
 are bound to a thread, and the movable tasks that a thread without a queue made ready, such as the main thread. A worker
-that blocks leaves its queue to the others.
+that looks there takes half of the movable tasks at once. A worker that blocks leaves its queue to the others.
 
 A task that is always ready can't keep others waiting. Workers look at the shared queues after a fixed number of turns,
 even if their own queue has tasks. The same look covers the queue of a worker that blocks or is in a long turn. The
@@ -150,6 +150,10 @@ Each direction of a socket has a task event that belongs to the process rather t
 signal it at any time, also while the task opens it again. The operating system reports a change only once, so a task
 counts the signals before it tries the operation. The event opens again only if no other signal came since then. A task
 thus never hides a change from another one.
+
+Linux and macOS tell about every change by themselves. Windows can lose the notice about a change that comes while
+a thread takes an earlier one. There a task asks for a notice right before it waits, and the answer also covers what was
+ready before. A notice ends the requests of both directions, so each waiting task tries again and asks anew.
 
 The same queue tells when a child process has ended, except on Windows. There the thread pool of the system waits,
 because its completion ports can't watch a process. The end of a name lookup arrives there in the same way. In all cases

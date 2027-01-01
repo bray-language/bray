@@ -49,6 +49,8 @@ pub(super) enum HeaderMatch {
     /// Only parts differ that have no value yet: a constant such as `3 + 1`, a type member of the header such as
     /// `T(Source).Item`, or the contract of a callable type. The other parts give these arguments.
     NeedsValues(HeaderArguments),
+    /// The use states what satisfies a constraint, and the header doesn't. A header of this package has to be stated too.
+    NeedsChoices,
 }
 
 /// What the types of a use give the generic parameters of an implementation header.
@@ -63,7 +65,7 @@ impl HeaderMatch {
     pub(super) fn substitution(self) -> Option<GenericSubstitutionId> {
         match self {
             Self::Applies(substitution) => Some(substitution),
-            Self::Differs | Self::NeedsValues(_) => None,
+            Self::Differs | Self::NeedsValues(_) | Self::NeedsChoices => None,
         }
     }
 }
@@ -96,6 +98,10 @@ pub(super) fn match_header(
         return Ok(HeaderMatch::Differs);
     }
 
+    if matcher.needs_choices {
+        return Ok(HeaderMatch::NeedsChoices);
+    }
+
     if matcher.needs_values {
         return Ok(HeaderMatch::NeedsValues(matcher.known));
     }
@@ -114,6 +120,9 @@ pub(super) struct HeaderMatcher<'values> {
     pub(super) usize: TypeId,
     /// Whether parts differ that only their values can compare. They count as equal until then.
     needs_values: bool,
+    /// Whether the actual types state what satisfies a constraint where the pattern doesn't. They count as equal until
+    /// the pattern states it.
+    needs_choices: bool,
     /// Whether the type members of the pattern have their values.
     has_values: bool,
 }
@@ -158,6 +167,7 @@ impl<'values> HeaderMatcher<'values> {
             values,
             usize,
             needs_values: false,
+            needs_choices: false,
             has_values: false,
         }
     }
@@ -361,6 +371,17 @@ impl<'values> HeaderMatcher<'values> {
             {
                 return Ok(false);
             }
+        }
+
+        let is_stated = actual
+            .choices()
+            .iter()
+            .all(|choice| pattern.choice(choice.constraint()).is_some());
+
+        if !is_stated {
+            self.needs_choices = true;
+
+            return Ok(true);
         }
 
         Ok(self.known.choices.match_choices(pattern.choices(), actual.choices()))

@@ -128,6 +128,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticInterfaceSynthesizedIdent
     InferredImplementationConstParameter {
         ordinal: u32,
     },
+    ImplementationPartParameter,
     CallableParameterDefaultProvider,
     StructFieldDefaultProvider,
     UnionPayloadDefaultProvider,
@@ -149,6 +150,7 @@ impl DiagnosticInterfaceSynthesizedIdentityJson {
             Identity::InferredImplementationConstParameter(ordinal) => {
                 Self::InferredImplementationConstParameter { ordinal }
             }
+            Identity::ImplementationPartParameter => Self::ImplementationPartParameter,
             Identity::CallableParameterDefaultProvider => Self::CallableParameterDefaultProvider,
             Identity::StructFieldDefaultProvider => Self::StructFieldDefaultProvider,
             Identity::UnionPayloadDefaultProvider => Self::UnionPayloadDefaultProvider,

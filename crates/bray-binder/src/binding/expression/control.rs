@@ -14,7 +14,6 @@ use bray_syntax::{
 };
 
 use super::ExpressionBinder;
-use super::support::iteration_source_mode;
 use crate::BindingQueryContext;
 use crate::binder::{Binder, ControlTarget, ControlTargetKind, PatternBindingMode};
 use crate::binding::BindingResult;
@@ -130,9 +129,8 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let iteration = self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
-
-        let source_mode = iteration_source_mode(binder.unit_view(), &syntax.iteration_source(), iteration);
+        let source = self.bind_iteration_source(binder, scope, &syntax.iteration_source(), true)?;
+        let was_in_parts_loop = self.is_in_parts_loop;
 
         let pattern_syntax = syntax.irrefutable_pattern();
 
@@ -166,6 +164,8 @@ impl ExpressionBinder {
                 scope
             };
 
+            self.is_in_parts_loop = was_in_parts_loop || (index == 0 && source.has_parts);
+
             match binder.bind_non_yielding_block(block_scope, &block, self) {
                 Ok(block) => blocks.push(block),
                 Err(error) => {
@@ -175,6 +175,8 @@ impl ExpressionBinder {
                 }
             }
         }
+
+        self.is_in_parts_loop = was_in_parts_loop;
 
         if binder.pop_control_target() != Some(target) {
             return Err(crate::binding::BindingError::ControlTargetMismatch);
@@ -194,13 +196,13 @@ impl ExpressionBinder {
         let else_body = blocks.next();
 
         let recovered = syntax.is_recovered()
-            || binder.children_are_recovered(&[iteration], &[body])
+            || binder.children_are_recovered(&[source.expression], &[body])
             || binder.pattern_is_recovered(pattern_id)
             || else_body.is_some_and(|block| binder.block_is_recovered(block));
 
         let expression = BoundForExpression::new(
             binder.source_origin(syntax),
-            BoundIterationSource::new(iteration, source_mode),
+            BoundIterationSource::new(source.expression, source.mode),
             pattern_id,
             body,
             else_body,

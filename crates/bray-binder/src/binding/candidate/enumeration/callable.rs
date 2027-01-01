@@ -13,7 +13,7 @@ use bray_symbols::{
     CallableParameterDefaultTemplateQuery, CallableSignatureQuery, GenericArgumentTemplate, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, MemberLookupResult, NamedTypeSymbolId,
     OverloadArmTemplate, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract,
-    SymbolQueryRequest, TraitPredicateMemberSymbolId,
+    SymbolQueryRequest, TraitPredicateMemberSymbolId, TypeId,
 };
 use bray_syntax::{GenericArgumentSyntax, PathSyntax};
 
@@ -30,6 +30,8 @@ use super::constructor::{bind_primary_constructor_candidates, bind_type_member_c
 #[derive(Clone, Copy)]
 pub(super) struct CallGenericContext<'syntax> {
     pub(super) arguments: &'syntax [GenericArgumentSyntax],
+    /// The first arguments of a call that the source doesn't write. Such a call has no written arguments.
+    pub(super) types: &'syntax [TypeId],
     pub(super) scope: &'syntax TypeExpressionScope,
 }
 
@@ -77,8 +79,7 @@ pub(super) fn bind_call_candidates<C>(
     unit: &BoundUnit,
     expression: BoundExpressionId,
     callee: BoundExpressionId,
-    generic_arguments: &[GenericArgumentSyntax],
-    type_scope: &TypeExpressionScope,
+    generic: CallGenericContext<'_>,
 ) -> BindingQueryResult<DiagnosticResult<ExpressionCandidateSet>, C::UpstreamError>
 where
     C: BindingQueryContext,
@@ -95,8 +96,6 @@ where
 
     let mut candidates = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
-
-    let generic = CallGenericContext { arguments: generic_arguments, scope: type_scope };
 
     let absence = match callee_expression {
         BoundExpression::Name(name) => bind_reference_target(
@@ -575,7 +574,7 @@ where
 
         let call = CallGenericContext {
             arguments: &call.arguments[..argument_count],
-            scope: call.scope,
+            ..call
         };
 
         let Some(arguments) = bind_generic_arguments(context, call, &declaration, None, diagnostics)? else {
@@ -609,7 +608,7 @@ where
 
     let argument_syntax = written.iter().chain(call.arguments).cloned().collect::<Vec<_>>();
 
-    let combined_call = CallGenericContext { arguments: &argument_syntax, scope: call.scope };
+    let combined_call = CallGenericContext { arguments: &argument_syntax, ..call };
 
     let Some(arguments) = bind_generic_arguments(context, combined_call, &declaration, None, diagnostics)? else {
         return Ok(None);

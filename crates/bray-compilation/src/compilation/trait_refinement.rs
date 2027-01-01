@@ -160,7 +160,7 @@ impl Compilation {
         let instance = values.implementation_instance_data(implementation);
 
         let substitutions =
-            self.part_substitutions(instance.definition().into_any(), instance.substitution(), cancellation)?;
+            self.guard_substitutions(instance.definition().into_any(), instance.substitution(), cancellation)?;
 
         for group in groups {
             let mut holds = true;

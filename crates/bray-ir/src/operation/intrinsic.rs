@@ -47,6 +47,12 @@ pub struct MirTextOperation {
 }
 
 impl MirTextOperation {
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        for ty in Arc::make_mut(&mut self.operand_types).iter_mut().chain(&mut self.result_type) {
+            semantics.replace_type(ty);
+        }
+    }
+
     /// Creates one text operation in evaluation order.
     pub fn new(
         kind: MirTextOperationKind,
@@ -109,6 +115,15 @@ pub struct MirOperationContract {
 }
 
 impl MirOperationContract {
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        self.callable = semantics.value(&self.callable);
+        self.behaviors = Arc::new(semantics.value(&*self.behaviors));
+
+        if let Some(constant) = &mut self.constant {
+            Arc::make_mut(constant).replace_semantics(semantics);
+        }
+    }
+
     /// Keeps the contract of a function with this many parameters.
     pub const fn new(callable: CallableInstanceData, behaviors: Arc<CallablePhaseBehaviors>, inputs: usize) -> Self {
         Self { callable, behaviors, inputs, constant: None }
@@ -143,6 +158,22 @@ impl MirOperationContract {
 }
 
 impl MirMemoryOperation {
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        self.kind.for_each_type_mut(|ty| semantics.replace_type(ty));
+
+        for ty in Arc::make_mut(&mut self.operand_types).iter_mut().chain(&mut self.result_type) {
+            semantics.replace_type(ty);
+        }
+
+        for symbol in Arc::make_mut(&mut self.inline_assembly_symbols) {
+            *symbol = semantics.callable(*symbol);
+        }
+
+        if let Some(contract) = &mut self.contract {
+            contract.replace_semantics(semantics);
+        }
+    }
+
     /// Creates one memory operation in evaluation order.
     pub fn new(
         kind: CheckedMemoryOperationKind,

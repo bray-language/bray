@@ -109,7 +109,7 @@ pub fn merge_awaited_calls(
             complete_awaited_call(&mut builder, caller, &merging.awaited);
         }
 
-        renumber_frame_states(&mut builder, caller, &renumbered);
+        renumber_frame_states(&mut builder, caller.blocks_with_ids().map(|(id, _)| id), &renumbered);
 
         let called = builder.finish(caller.entry());
         let mut next = descriptor.states().len();
@@ -228,7 +228,7 @@ fn returning_body(
     let mut builder = MirUnitBuilder::for_expansion(capability, body);
 
     return_publications(&mut builder, body, propagation);
-    renumber_frame_states(&mut builder, body, states);
+    renumber_frame_states(&mut builder, body.blocks_with_ids().map(|(id, _)| id), states);
 
     for operation in &mut builder.operations {
         if let MirOperationKind::Async(

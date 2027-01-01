@@ -10,25 +10,28 @@ use bray_symbols::{
     ImplementationHeadTemplate, ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery,
     ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery, OverloadArmTemplate,
     OverloadSignatureTemplate, PredicateDefinitionSymbolId, PredicateParameterTemplate, PredicateSignatureTemplate,
-    PredicateSignatureTemplateQuery, StructFieldDefaultTemplateQuery, SymbolQueryRequest, UnevaluatedDefaultTemplate,
-    UnionPayloadFieldDefaultTemplateQuery,
+    PredicateSignatureTemplateQuery, StructFieldDefaultTemplateQuery, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadFieldDefaultTemplateQuery,
 };
 use bray_syntax::{
-    ExpressionSyntax, PredicateDeclarationSyntax, PredicateParameterListSyntax, SyntaxKind, SyntaxNodeView,
-    SyntaxWalkControl, TraitPredicateMemberDeclarationSyntax, UsesClauseSyntax, WithClauseSyntax,
-    walk_direct_child_nodes,
+    ExpressionSyntax, NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax,
+    PredicateParameterListSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    TraitPredicateMemberDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntax, UsesClauseSyntax,
+    WithClauseSyntax, walk_direct_child_nodes,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
-use super::super::environment::{generic_parameter_ids, header_type_binder, type_binder};
+use super::super::environment::{
+    generic_parameter_ids, header_type_binder, part_parameter, part_type_binder, type_binder,
+};
 use super::super::surface::{declaration_callable_surface, symbol_ordinal, with_declaration_root};
 use crate::compilation::binder::CompilationBindingContext;
 use crate::compilation::binder::symbol::imported::{
     imported_callable_contract, imported_callable_parameter_default, imported_generic_declaration,
     missing_imported_template,
 };
-use crate::fact::SymbolQueryCache;
+use crate::fact::{FactQueryError, SymbolQueryCache};
 
 impl CompilationSymbolQueryEvaluator<GenericDeclarationTemplateQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<GenericDeclarationTemplateQuery> {
@@ -200,11 +203,64 @@ fn bind_generic_declaration_template(
             }
         }
 
+        constraints.extend(part_constraint(context, symbol, symbol_ordinal(constraints.len())?, &root)?);
+
         Ok(DiagnosticResult::new(
             GenericDeclarationTemplate::new(owner, parameters, constraints),
             diagnostics,
         ))
     })
+}
+
+/// Returns what an implementation with `@parts` can rely on: each part implements the trait as the whole type does.
+///
+/// There is no such constraint when the header is wrong, which has an error of its own.
+fn part_constraint(
+    context: &CompilationBindingContext<'_>,
+    symbol: AnySymbolId,
+    ordinal: bray_symbols::SymbolOrdinal,
+    root: &SyntaxNodeView<'_>,
+) -> BindingQueryResult<Option<GenericConstraintTemplate>> {
+    let Some(implementation) = ImplementationSymbolId::try_from_any(symbol) else {
+        return Ok(None);
+    };
+
+    let Some(part) = part_parameter(context, implementation)? else {
+        return Ok(None);
+    };
+
+    let header = match root.kind() {
+        SyntaxKind::UnnamedTraitImplementationDeclaration => root
+            .cast::<UnnamedTraitImplementationDeclarationSyntax>()
+            .map(|header| (header.implementation_subject(), header.trait_application())),
+        SyntaxKind::NamedTraitImplementationDeclaration => root
+            .cast::<NamedTraitImplementationDeclarationSyntax>()
+            .map(|header| (header.implementation_subject(), header.trait_application())),
+        _ => None,
+    };
+
+    let (subject, application) = header.expect("only the implementation of a trait has a parameter for a part");
+
+    let unit = SyntaxAnchor::from_node(&application);
+    let source = application.source();
+    let subject = subject.type_expression();
+    let whole = source.text_slice(subject.range()).unwrap_or_default().trim();
+
+    let application = part_type_binder(context, symbol, whole, part)?.bind_trait_application(&application)?;
+
+    let subject = context
+        .semantic_values
+        .intern_type(TypeData::TypeParameter(part))
+        .map_err(|error| BindingQueryError::Upstream(FactQueryError::SemanticValueStore(error)))?;
+
+    Ok(application.into_parts().0.map(|application| {
+        GenericConstraintTemplate::trait_satisfaction(
+            ordinal,
+            unit,
+            TypeExpressionTemplate::Resolved(subject),
+            application,
+        )
+    }))
 }
 
 /// Binds an entry of a `with(...)` clause, or the guard of a `when(...)` group, that is about types: a trait condition,

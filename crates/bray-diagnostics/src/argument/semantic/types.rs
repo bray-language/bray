@@ -174,6 +174,8 @@ pub enum DiagnosticType {
     Named(DiagnosticNamedType),
     /// A type whose source-visible identity is unavailable.
     Unknown,
+    /// The type of a part of the value that a loop goes through, which source can't name.
+    Part,
     /// A part that is left out because the whole type is too large to show.
     Elided,
     /// A generic type parameter.

@@ -1,18 +1,8 @@
 trusted module std.fs;
 
 using core.format;
-using std.hash;
 using std.path;
 using std.time;
-
-impl FileKindHashable = FileKind(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        file_kind_value(self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
 
 internal func file_kind_text(pos value: &FileKind) -> string
 {
@@ -40,15 +30,6 @@ impl FileKindFormat = FileKind(core.format.Format<Destination>)
     }
 }
 
-impl FileAccessHashable = FileAccess(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        file_access_value(self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
 internal func file_access_text(pos value: &FileAccess) -> string
 {
     return match value
@@ -73,15 +54,6 @@ impl FileAccessFormat = FileAccess(core.format.Format<Destination>)
             file_access_text(&self).as_bytes(),
             options = options
         );
-    }
-}
-
-impl FileCreationHashable = FileCreation(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        file_creation_value(self)(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -113,16 +85,6 @@ impl FileCreationFormat = FileCreation(core.format.Format<Destination>)
     }
 }
 
-impl OpenOptionsHashable = OpenOptions(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        self.access(std.hash.Hashable<Sink>).contribute(sink);
-        self.creation(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
 impl OpenOptionsFormat = OpenOptions(core.format.Format<Destination>)
     with(Destination: core.format.Sink)
 {
@@ -134,17 +96,6 @@ impl OpenOptionsFormat = OpenOptions(core.format.Format<Destination>)
         let text = f"{file_access_text(&self.access)}, {file_creation_text(&self.creation)}".to_string();
 
         return internal core.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
-    }
-}
-
-impl FileMetadataHashable = FileMetadata(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        self.kind(std.hash.Hashable<Sink>).contribute(sink);
-        self.bytes(std.hash.Hashable<Sink>).contribute(sink);
-        self.modified(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -165,16 +116,6 @@ impl FileMetadataFormat = FileMetadata(core.format.Format<Destination>)
         }
 
         return internal core.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
-    }
-}
-
-impl DirectoryEntryHashable = DirectoryEntry(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink)
-    {
-        self.name(std.hash.Hashable<Sink>).contribute(sink);
-        self.metadata(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

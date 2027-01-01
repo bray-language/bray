@@ -161,6 +161,14 @@ define_source_syntax_node! {
                 push_move_keyword;
                 kind: SyntaxKind::MoveKeyword;
                 slot: "iteration_source.move_keyword";
+            },
+            {
+                /// Returns the `parts` token of `parts self`, which names the parts of a value as the source.
+                parts_token;
+                /// Appends the `parts` token.
+                push_parts_token;
+                kind: SyntaxKind::IdentifierToken;
+                slot: "iteration_source.parts_token";
             }
         ],
         required_children: [

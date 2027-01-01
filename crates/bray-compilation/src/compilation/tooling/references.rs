@@ -11,6 +11,7 @@ use bray_syntax::{
 };
 
 use super::lookup::{SemanticAvailability, declaration_containers};
+use super::paths::SourcePaths;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
@@ -339,20 +340,14 @@ impl Compilation {
             .source_unit_syntax(source_id)
             .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
 
-        let declarations = declaration_containers(self.product_source_graph()?.declarations(), source_id);
-        let symbols = self.symbol_graph()?;
-        let binder = self.binding_context(cancellation)?;
+        let scopes = SourcePaths::new(self, source_id, cancellation)?;
         let mut paths = Vec::new();
 
         walk_syntax_node(syntax.source_unit(), |event| {
             if let SyntaxWalkEvent::EnterNode(node) = event
                 && let Some(path) = node.cast::<bray_syntax::PathSyntax>()
                 && !path.is_recovered()
-                && let Some(&declaration) = declarations.innermost(SyntaxAnchor::from_node(&path))
-                && !matches!(
-                    declaration.kind(),
-                    bray_declarations::DeclarationKind::Module | bray_declarations::DeclarationKind::Using
-                )
+                && let Some(declaration) = scopes.declaration(SyntaxAnchor::from_node(&path))
             {
                 paths.push((declaration, path));
             }
@@ -363,16 +358,10 @@ impl Compilation {
         for (declaration, path) in paths {
             cancellation.check()?;
 
-            let module = self.source_module_for_declaration(symbols, declaration)?;
-            let owner = symbols.symbol_for_declaration(declaration.id()).unwrap_or(module.id().into());
             let source = SyntaxAnchor::from_node(&path);
             let tokens = path.tokens().collect::<Vec<_>>();
 
-            let binding = crate::compilation::binder::type_binder(&binder, owner)
-                .and_then(|binder| binder.bind_surface_path(&path))
-                .map_err(crate::compilation::binder::binding_query_error)?;
-
-            if let bray_symbols::MemberLookupResult::Found(target) = binding {
+            if let Some(target) = scopes.target(declaration, &path)? {
                 visit(BoundReferenceTarget::Surface(target), &|| source)?;
 
                 // A single name is already resolved in the full lexical type scope.
@@ -381,9 +370,11 @@ impl Compilation {
                 }
             }
 
+            let module = self.source_module_for_declaration(scopes.symbols, declaration)?;
+
             // Preserve the written namespace even when the final target is re-exported.
             for length in (1..=tokens.len()).step_by(2) {
-                let found = bind_name_tokens(&binder, module.id(), path.source(), &tokens[..length])?;
+                let found = bind_name_tokens(&scopes.binder, module.id(), path.source(), &tokens[..length])?;
 
                 if let Some(target) = found {
                     visit(BoundReferenceTarget::Surface(target), &|| source)?;

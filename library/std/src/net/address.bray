@@ -7,7 +7,7 @@ using std.hash;
 using internal std.text;
 
 /// Where a program can be reached in a network: an IP address and a port, such as `192.0.2.1:80` or `[2001:db8::1]:80`.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Address
 {
     internal ip_address: IpAddress;
@@ -72,17 +72,6 @@ struct Address
     func scope() -> u32
     {
         return self.scope_number;
-    }
-}
-
-impl AddressHashable = Address(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.ip_address(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.port_number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.scope_number(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

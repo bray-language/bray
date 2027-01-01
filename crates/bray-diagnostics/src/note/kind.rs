@@ -495,6 +495,14 @@ define_diagnostic_categories! {
     ImplementTraitNotFromParts,
     /// Name a trait only once in a `@parts(...)` directive.
     NamePartsTraitOnce,
+    /// Where a loop over the parts of a value can stand.
+    UsePartsInMarkedImplementation,
+    /// Use one loop after the other.
+    SeparatePartsLoops,
+    /// Write the implementation for a type parameter.
+    ImplementForTypeParameter,
+    /// Use each part only in the body of its loop.
+    KeepPartInLoop,
     /// Implement a trait for the type of a part, so that the whole type can get it.
     ImplementTraitForPart,
     /// A type gets a trait from its parts or from an implementation, not from both.

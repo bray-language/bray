@@ -1,8 +1,8 @@
 use std::mem::Discriminant;
 
 use bray_symbols::{
-    GenericArgument, GenericParameterSymbolId, GenericSubstitutionId, NamedTypeSymbolId, SemanticReference,
-    SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
+    GenericParameterSymbolId, GenericSubstitutionId, NamedTypeSymbolId, SemanticReference, SemanticValueStore,
+    SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
 
 use super::semantic::SemanticUnifier;
@@ -106,25 +106,21 @@ fn substitutions(
     let parts_fit = [left, right]
         .into_iter()
         .zip(overlap)
-        .all(|(header, substitution)| !header.is_for_parts() || may_bind_parts(values, substitution));
+        .map(|(header, substitution)| {
+            Ok(!header.is_for_parts()
+                || may_have_parts(values, values.substitute_type(header.subject(), substitution)?))
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .all(|fits| fits);
 
     Ok(parts_fit.then_some(overlap))
 }
 
-/// Whether a substitution of a built-in implementation for types with parts can bind its parameter to such a type. A
-/// parameter that is still open can become any of them.
-fn may_bind_parts(values: &SemanticValueStore, substitution: GenericSubstitutionId) -> bool {
-    values
-        .generic_substitution_data(substitution)
-        .bindings()
-        .iter()
-        .all(|binding| match binding.argument() {
-            GenericArgument::Type(ty) => {
-                matches!(
-                    values.type_data(ty),
-                    TypeData::Tuple(_) | TypeData::Named { .. } | TypeData::TypeParameter(_)
-                )
-            }
-            GenericArgument::Constant(_) => false,
-        })
+/// Whether a type can have parts. A parameter that is still open can become any type.
+fn may_have_parts(values: &SemanticValueStore, ty: TypeId) -> bool {
+    matches!(
+        values.type_data(ty),
+        TypeData::Tuple(_) | TypeData::Named { .. } | TypeData::TypeParameter(_)
+    )
 }

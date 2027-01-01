@@ -288,24 +288,23 @@ fn every_part_needs_the_trait() {
 
 #[test]
 fn a_type_without_readable_parts_gets_nothing_from_them() {
-    let source = format!(
-        r#"{TYPES}
-        @parts(Equatable)
-        @layout(stable, pack = 1)
-        struct Packed
-        {{
-            small: u8;
-            large: u32;
-        }}
-        "#
-    );
+    for declaration in [
+        "@layout(stable, pack = 1) struct Packed { small: u8; large: u32; }",
+        "@layout(c, tag = none) union Native { Whole(value: u32); Half(value: u16); }",
+    ] {
+        let source = format!("{TYPES}\n@parts(Equatable)\n{declaration}");
 
-    assert_eq!(
-        source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
-        [DiagnosticKind::CheckingHiddenParts]
-    );
+        assert_eq!(
+            source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>(),
+            [DiagnosticKind::CheckingHiddenParts],
+            "{declaration}"
+        );
 
-    assert_goal_state_diagnostic_kind(compilation(&source).check_diagnostics(), DiagnosticKind::CheckingHiddenParts);
+        assert_goal_state_diagnostic_kind(
+            compilation(&source).check_diagnostics(),
+            DiagnosticKind::CheckingHiddenParts,
+        );
+    }
 }
 
 #[test]

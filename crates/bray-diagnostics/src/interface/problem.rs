@@ -137,6 +137,8 @@ pub enum DiagnosticInterfaceSynthesizedIdentity {
     InferredImplementationTypeParameter(u32),
     /// Inferred implementation constant parameter at the contained ordinal.
     InferredImplementationConstParameter(u32),
+    /// Type parameter of an implementation that stands for the type of a part.
+    ImplementationPartParameter,
     /// Callable-parameter default provider.
     CallableParameterDefaultProvider,
     /// Structure-field default provider.

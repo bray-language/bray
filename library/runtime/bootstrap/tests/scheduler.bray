@@ -521,6 +521,28 @@ trusted func a_worker_without_a_ready_task_takes_half_of_the_tasks_of_another_on
 }
 
 @test
+trusted func a_worker_takes_half_of_the_tasks_that_another_thread_started()
+{
+    let owner = scheduler_on(processors = 2);
+
+    for task in 1 as u64..6
+    {
+        trusted start(&owner, task, 0);
+    }
+
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted wanted_workers(&owner, true) == 2);
+
+    // The second and the third task are for the first worker now.
+    assert(trusted worked_task(&owner, 12, false) == 4);
+
+    let worker = trusted follower_of(&owner, 11);
+
+    assert(trusted turn_over(&owner, 1, worker, continues = false) == 2);
+    assert(trusted turn_over(&owner, 2, worker, continues = false) == 3);
+}
+
+@test
 trusted func a_task_from_another_thread_gets_its_turn_beside_tasks_that_are_always_ready()
 {
     let owner = scheduler_on(processors = 1);

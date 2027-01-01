@@ -75,7 +75,7 @@ impl MirConstructionInput {
 /// One normalized struct, union-variant, or type-form construction.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirConstruction {
-    target: ConstructionTarget,
+    pub(crate) target: ConstructionTarget,
     pub(crate) inputs: Arc<[MirConstructionInput]>,
 }
 

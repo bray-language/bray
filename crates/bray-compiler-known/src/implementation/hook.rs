@@ -250,6 +250,8 @@ define_catalog_enum! {
         TaskEventDeadlineWithdrawal => "TaskEventDeadlineWithdrawal",
         /// Signals two task events whenever a socket becomes ready.
         TaskReadinessRegistration => "TaskReadinessRegistration",
+        /// Asks the system to report when a socket is ready for what one of its two task events stands for.
+        TaskReadinessRequest => "TaskReadinessRequest",
         /// Stops signaling the readiness of a socket.
         TaskReadinessWithdrawal => "TaskReadinessWithdrawal",
         /// Suspends the current task until a runtime task event is signaled.
@@ -492,6 +494,12 @@ define_catalog_enum! {
         ArrayMoveNext => "ArrayMoveNext",
         /// Counts the elements that a consuming array cursor still gives.
         ArrayMoveRemaining => "ArrayMoveRemaining",
+        /// Makes the cursor over the parts of a value.
+        PartsOf => "PartsOf",
+        /// Borrows the next part of a value. The body of the loop is written again for each part.
+        PartsNext => "PartsNext",
+        /// Tells the position of the variant that a union has.
+        VariantIndex => "VariantIndex",
         /// Fails the current test root with one owned message.
         TestingFail => "TestingFail",
     }

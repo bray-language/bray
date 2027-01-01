@@ -84,6 +84,7 @@ impl IterationLowerer<'_> {
             ImplementationHook::ArrayMoveIterate => self.array_cursor(block, &input, result),
             ImplementationHook::ArrayMoveNext => self.array_next(block, &cursor(), result),
             ImplementationHook::ArrayMoveRemaining => Ok((block, self.array_remaining(block, &cursor(), result)?)),
+            ImplementationHook::PartsOf => Ok((block, self.parts_cursor(block, input, result)?)),
             _ => panic!("only the operations of built-in cursors have an iteration body, not {hook:?}"),
         }
     }

@@ -1,11 +1,43 @@
-# Bray
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/extended-lockup/extended-lockup-white.svg">
+    <img src="branding/extended-lockup/extended-lockup-black.svg" alt="The Bray Programming Language" width="460">
+  </picture>
+</h1>
 
-Bray is a compiled programming language for people who like Rust's ownership and borrowing, but want the compiler to
-check more of what they mean. Values are immutable by default, arguments have names, and a function can state what it
-needs and what it promises, which the compiler proves before the program runs.
+Bray takes its name from the sound a donkey makes. Like the donkey, it is stubborn, opinionated and thoroughly
+unimpressed by your intentions. If your code doesn't make sense, you'll hear about it.
 
-Bray is also what happens when a stubborn donkey becomes a programming language: when things stop making sense, it
-brays and refuses to move.
+You can do almost anything in Bray. You just can't do it by accident.
+
+## What is Bray?
+
+Bray is a compiled systems programming language with ownership and borrowing instead of a garbage collector. It follows
+one idea: nothing important happens by accident. What your code needs, what it changes and what it risks is part of the
+code, where people can read it and the compiler can check it.
+
+- **Contracts instead of repeated checks.** State once what a function needs and what it promises. The compiler finds
+  the calls that don't keep to it, so the rest of your code can be about the actual work. Where a proof isn't worth the
+  effort, the function can declare an assertion instead, and a call that breaks it panics.
+- **Concurrency without a second rulebook.** Tasks follow the same ownership and borrowing rules as the rest of your
+  code. A task can borrow your local variables, because it always has an owner that waits for it.
+- **Syntax you can read.** There are no lifetime annotations. `return` leaves the function and `yield` gives a block its
+  value, so the meaning never depends on a missing semicolon.
+- **Risks with a name.** You can use raw memory and call C, but a function that does so says it in its signature.
+  Contracts apply there too, so you know what foreign code promises even when you can't read it.
+- **No locked doors.** Sometimes you know the internals of another package well and need exactly those. You can use
+  them, and your code says that you do, so everyone who reads it can see that it was a decision.
+
+## Who is it for?
+
+Bray has no plans to take over the world. A corner of it will do. That corner is for people who like to say what they
+mean.
+
+Perhaps you write the checks that nobody else has the energy for, and would rather spend that time on the logic. Or
+perhaps you love Rust, but after years of using it, you still look up the syntax. So did Bray's author, who then decided
+that writing a compiler would be easier.
+
+## A bakery that can count
 
 ```bray
 module bakery;
@@ -28,7 +60,8 @@ func main()
 }
 ```
 
-This prints `Loaves left: 3`. Seven loaves are left at noon, so `sell(at_noon, amount = 8)` doesn't compile:
+This prints `Loaves left: 3`. Seven loaves are left at noon, so you can't sell eight. Try `sell(at_noon, amount = 8)`,
+and the donkey stops walking:
 
 ```text
 error E7149: cannot establish call requirement `(8 <= at_noon)`
@@ -36,8 +69,8 @@ error E7149: cannot establish call requirement `(8 <= at_noon)`
 
 ## Status
 
-Bray is at version 0.0.0 and has no release. You can write and run programs with it, but any change can break them, and
-you build the compiler yourself. Don't use it for anything that you depend on.
+Bray is at version 0.0.0, and it means every one of those zeros. There is no release yet, any change can break your
+programs, and you build the compiler yourself. Don't use it for anything that you depend on.
 
 Bray runs on Linux and Windows, on x86-64 and ARM, and on Macs with an Apple chip.
 
@@ -55,13 +88,13 @@ bray run
 
 ## Learn more
 
-- [Bray for Rust developers](docs/guides/bray-for-rust-developers/01-build-and-organize.md) teaches Bray to people who
-  know Rust.
-- The [language specification](docs/language/index.md) defines Bray's syntax and semantics.
+- [Bray for Rust developers](docs/guides/bray-for-rust-developers/01-build-and-organize.md) teaches the language, with
+  a donkey, a pantry and a reasonable amount of oats.
+- The [language specification](docs/language/index.md) defines the language, without the donkey.
 - The [tool documentation](docs/tools/bray.md) describes the `bray` command.
-- The [contribution guide](CONTRIBUTING.md) explains how to report bugs and work on Bray.
 - The [discussions](https://github.com/bray-language/bray/discussions) are the place for questions and ideas.
-- The [BEP index](beps/README.md) lists formal proposals and links to the proposal process.
+- The [contribution guide](CONTRIBUTING.md) explains how to report bugs and work on Bray. Changes to the language go
+  through [Bray Enhancement Proposals](beps/README.md).
 
 ## License
 

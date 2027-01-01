@@ -463,7 +463,7 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         match owner {
-            Some(owner) => self.part_substitutions(owner, callable.substitution(), cancellation),
+            Some(owner) => self.guard_substitutions(owner, callable.substitution(), cancellation),
             None => Ok(vec![callable.substitution()]),
         }
     }

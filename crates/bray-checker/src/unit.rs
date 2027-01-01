@@ -135,7 +135,7 @@ where
     }
 
     /// Returns the node that contains everything in this view.
-    fn outermost_node(self) -> AnyBoundNodeId {
+    pub(crate) fn outermost_node(self) -> AnyBoundNodeId {
         match self.part {
             Some(expression) => expression.into(),
             None => match self.root() {

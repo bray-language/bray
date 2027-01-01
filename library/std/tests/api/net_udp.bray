@@ -290,7 +290,18 @@ func pair() -> (std.net.UdpSocket, std.net.UdpSocket)
 func bind() -> std.net.UdpSocket
 {
     let loopback = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 0);
-    let mut socket = require<std.net.UdpSocket>(std.net.UdpSocket.bind(loopback));
+
+    // Windows has no buffer for a new socket about once in 150,000 times, and has one again at once.
+    let mut socket = match consume std.net.UdpSocket.bind(loopback)
+    {
+        case Ok(bound) { yield bound; }
+        case Error(error)
+        {
+            std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.Exhausted);
+
+            yield require<std.net.UdpSocket>(std.net.UdpSocket.bind(loopback));
+        }
+    };
 
     socket.set_time_limit(std.time.Duration(10));
 

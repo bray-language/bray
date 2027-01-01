@@ -4,31 +4,12 @@ using core.format;
 using std.hash;
 
 /// The place from which `seek` counts its offset.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union SeekOrigin
 {
     Start;
     Current;
     End;
-}
-
-impl SeekOriginHashable = SeekOrigin(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        seek_origin_tag(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-internal func seek_origin_tag(pos origin: &SeekOrigin) -> u8
-{
-    return match origin
-    {
-        case SeekOrigin.Start { yield 0; }
-        case SeekOrigin.Current { yield 1; }
-        case SeekOrigin.End { yield 2; }
-    };
 }
 
 impl SeekOriginFormat = SeekOrigin(core.format.Format<Destination>)

@@ -1,0 +1,44 @@
+catalog compiler_known revision 1;
+
+scope Ambient at ambient {
+    declaration PartsCursor {
+        surface { internal struct PartsCursor<P, T> {} }
+    }
+
+    declaration PartsCursorWhole {
+        owner PartsCursor;
+
+        surface { internal whole: &T; }
+    }
+
+    declaration PartsCursorIteratorImplementation {
+        surface { impl PartsCursorIterator = PartsCursor<P, T>(Iterator) {} }
+    }
+
+    declaration PartsCursorIteratorElement {
+        owner PartsCursorIteratorImplementation;
+
+        surface { type Element = &P; }
+    }
+
+    declaration PartsCursorIteratorNext {
+        owner PartsCursorIteratorImplementation;
+        implementation PartsNext;
+
+        surface { const mut func next() -> (&P)? borrows(self) executes(confined, total) {} }
+    }
+
+    declaration PartsCursorFiniteIteratorImplementation {
+        surface { impl PartsCursorFiniteIterator = PartsCursor<P, T>(FiniteIterator) {} }
+    }
+
+    declaration PartsOf {
+        implementation PartsOf;
+
+        surface {
+            internal const func parts_of<P, T>(pos whole: &T) -> PartsCursor<P, T>
+                borrows(whole)
+                executes(pure, total);
+        }
+    }
+}

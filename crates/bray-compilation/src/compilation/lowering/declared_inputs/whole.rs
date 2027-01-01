@@ -152,16 +152,14 @@ impl Compilation {
         let checker = self.checker_context(cancellation)?;
         let mut normalizer = TypeNormalizer::new(&checker, None);
 
-        for requirement in self.constraint_requirements(owner, substitution, cancellation)?.value() {
-            let constraint = requirement.constraint;
-
+        for [constraint, required] in self.used_requirements(owner, substitution, cancellation)? {
             if is_about_borrows([
                 SemanticReference::Type(constraint.subject()),
                 SemanticReference::TraitApplication(constraint.trait_application()),
             ]) {
                 let required = ImplementationRequirementKey::new(
-                    normalizer.normalize_type(requirement.required.subject())?,
-                    normalizer.normalize_trait_application(requirement.required.trait_application())?,
+                    normalizer.normalize_type(required.subject())?,
+                    normalizer.normalize_trait_application(required.trait_application())?,
                 );
 
                 // Nothing is known about the code behind a constraint of the body itself.
