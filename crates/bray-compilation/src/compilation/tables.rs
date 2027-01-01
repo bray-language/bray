@@ -158,9 +158,11 @@ impl Compilation {
 
     /// Builds the tables that an edit changes again, so that they continue the numbers of the previous ones, and drops
     /// the survivors that have read something else than they would read now.
-    pub(in crate::compilation) fn continue_tables(&mut self, previous: &CompilationState, survivors: &mut Survivors) {
+    pub(in crate::compilation) fn continue_tables(&mut self, previous: &CompilationState) {
+        let survivors = self.survivors();
+
         if let Some(before) = previous.declaration_table_result.get()
-            && !survivors.retained.contains(&CompilationFactKey::DeclarationTable)
+            && !previous.declaration_table_result.is_survivor(&survivors)
         {
             let mut changes = ChangedPieces::default();
 
@@ -194,17 +196,17 @@ impl Compilation {
 
             self.unique_state()
                 .fact_runtime
-                .drop_readers(survivors, ChangedTables::Discovery(changes.as_ref()));
+                .drop_readers(ChangedTables::Discovery(changes.as_ref()));
         }
 
+        let survivors = self.survivors();
+
         // A condition of a module reads the first tables, and the product consists of the modules whose conditions hold.
-        self.unique_state().module_contribution_gates = previous
-            .module_contribution_gates
-            .updated(&survivors.retained, |key| CompilationFactKey::ModuleContributionGate(*key));
+        self.unique_state().module_contribution_gates = previous.module_contribution_gates.updated(&survivors);
 
         // A condition of a module can change without a declaration.
         if let Some(before) = previous.product_source_graph.get()
-            && !survivors.retained.contains(&CompilationFactKey::ProductSourceGraph)
+            && !previous.product_source_graph.is_survivor(&survivors)
         {
             let mut changes = ChangedPieces::default();
             let before = before.as_ref().ok();
@@ -238,7 +240,13 @@ impl Compilation {
 
             self.unique_state()
                 .fact_runtime
-                .drop_readers(survivors, ChangedTables::Product(is_comparable.then_some(&changes)));
+                .drop_readers(ChangedTables::Product(is_comparable.then_some(&changes)));
         }
+    }
+
+    /// Returns which facts of the previous snapshot hold in this one, which an update still makes.
+    pub(in crate::compilation) fn survivors(&mut self) -> Survivors {
+        // The runtime can drop more of them, so this is the state of now.
+        self.unique_state().fact_runtime.survivors().clone()
     }
 }

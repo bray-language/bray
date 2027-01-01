@@ -13,8 +13,8 @@ use bray_symbols::{PackageIdentity, SemanticValueStore};
 use bray_syntax::SyntaxTree;
 
 use crate::fact::{
-    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, FactCell, FactCellMap, FactQueryError, FactRuntime,
-    UnitQueryCache,
+    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, CompilationInputKey, FactCell, FactCellMap,
+    FactQueryError, FactRuntime, UnitQueryCache,
 };
 use crate::request::{CompilationRequest, DependencyInterfaceInput};
 
@@ -110,15 +110,17 @@ impl Compilation {
 
         let discovery_failure = if let Some(resolver) = standard_library.as_ref() {
             match DependencyInterfaceInput::for_standard_library(resolver.clone(), options.selected_target().clone()) {
-                Ok((input, native_inputs)) => {
+                Ok((packages, native_inputs)) => {
                     native_dependencies = native_inputs;
 
-                    if input.package() == &package_identity {
-                        native_dependencies.extend(input.implementation_input().cloned());
-                    } else if !dependency_interfaces.iter().any(|dependency| {
-                        dependency.package() == input.package() && dependency.product() == input.product()
-                    }) {
-                        dependency_interfaces.push(input);
+                    for input in packages {
+                        if input.package() == &package_identity {
+                            native_dependencies.extend(input.implementation_input().cloned());
+                        } else if !dependency_interfaces.iter().any(|dependency| {
+                            dependency.package() == input.package() && dependency.product() == input.product()
+                        }) {
+                            dependency_interfaces.push(input);
+                        }
                     }
 
                     None
@@ -317,6 +319,9 @@ impl Compilation {
         let cache = self.state.surface_syntax.get(source_id.to_index()?)?;
 
         Some(self.evaluate_query(CompilationFactKey::SurfaceSyntax(source_id), cache, || {
+            // An update that keeps the surface replaces the syntax of the source, so the surface reads the text itself.
+            self.record_input(CompilationInputKey::Source(source_id));
+
             let syntax = self
                 .source_unit_syntax(source_id)
                 .unwrap_or_else(|| panic!("surface cache should match source syntax cache"));

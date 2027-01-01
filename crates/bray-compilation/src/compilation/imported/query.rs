@@ -410,8 +410,8 @@ pub(super) mod tests {
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::{
         STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactKind,
-        StandardLibraryBundleManifest, StandardLibraryRoot, encode_standard_library_manifest,
-        standard_library_target_artifact_directory, target_artifacts_for_test,
+        StandardLibraryBundleManifest, StandardLibraryRoot, StandardLibraryTargetArtifacts,
+        encode_standard_library_manifest, standard_library_target_artifact_directory,
     };
     use bray_symbols::PredicateDefinitionState;
     use bray_symbols::{ImportedInterfaceId, PackageIdentity};
@@ -1157,8 +1157,12 @@ pub(super) mod tests {
         )
         .unwrap_or_else(|error| panic!("implementation metadata must be valid: {error:?}"));
 
-        let inventory = target_artifacts_for_test(target, runtime_abi, vec![interface.clone(), implementation.clone()])
-            .unwrap_or_else(|error| panic!("target inventory must be valid: {error:?}"));
+        let inventory = StandardLibraryTargetArtifacts::try_new(
+            target,
+            runtime_abi,
+            vec![interface.clone(), implementation.clone()],
+        )
+        .unwrap_or_else(|error| panic!("target inventory must be valid: {error:?}"));
 
         let manifest = StandardLibraryBundleManifest::try_new([inventory])
             .unwrap_or_else(|error| panic!("manifest must be valid: {error:?}"));

@@ -2,7 +2,7 @@ trusted module std.sync.spin_lock;
 
 using core.atomic;
 using std.sync;
-using std.run;
+using core.run;
 using internal std.sync;
 
 /// A field of this type carries the predicates below, which are about the value around it.
@@ -45,7 +45,7 @@ trusted internal func acquire_taken(pos locked: &core.atomic.Atomic<u32>)
 
             if wait.looks == internal std.sync.LOOKS - SHORT_WAIT
             {
-                internal std.run.report_taken_lock();
+                internal core.run.report_taken_lock();
             }
         }
 

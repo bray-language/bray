@@ -7,7 +7,7 @@ use bray_project::{ProjectGraph, ProjectProduct, load_project_graph, load_standa
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_source::SourceInput;
 use bray_standard_library::{
-    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryRoot,
+    PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryRoot, is_toolchain_library_package,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
 use bray_target::BuildTarget;
@@ -57,7 +57,7 @@ impl ProductCompilationInputs {
         let source_authority = graph.source_authority();
 
         let standard_library_root = standard_library_root
-            .filter(|_| !source_authority.is_standard_library() && consumes_standard_library(product.identity()))
+            .filter(|_| !source_authority.is_standard_library() && !is_toolchain_library_product(product.identity()))
             .cloned();
 
         let package = product.identity().package();
@@ -193,7 +193,7 @@ pub fn direct_product_dependencies(
         .chain(
             product
                 .tested_library()
-                .filter(|library| standard_library_source || consumes_standard_library(library))
+                .filter(|library| standard_library_source || !is_toolchain_library_product(library))
                 .cloned(),
         )
         .collect()
@@ -213,9 +213,9 @@ fn source_package(product: &ProjectProduct) -> PackageIdentity {
     .expect("validated project product must form a nonempty source package identity")
 }
 
-fn consumes_standard_library(product: &ProductIdentity) -> bool {
-    product.package().as_str() != PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
-        || product.name() != PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY
+/// Returns whether the toolchain gives this product to every program.
+pub fn is_toolchain_library_product(product: &ProductIdentity) -> bool {
+    is_toolchain_library_package(product.package()) && product.name() == PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY
 }
 
 #[cfg(test)]
@@ -296,9 +296,10 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library");
         let graph = load_standard_library_project_graph(&root).expect("the repository standard library loads");
 
-        let api = graph.packages()[0]
-            .products()
+        let api = graph
+            .packages()
             .iter()
+            .flat_map(|package| package.products())
             .find(|product| product.identity().name() == "api")
             .expect("the standard library has an API test product");
 
@@ -314,10 +315,11 @@ mod tests {
     fn a_test_product_depends_on_the_library_it_tests() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library");
         let graph = load_standard_library_project_graph(&root).expect("the repository standard library loads");
-        let products = graph.packages()[0].products();
 
-        let api = products
+        let api = graph
+            .packages()
             .iter()
+            .flat_map(|package| package.products())
             .find(|product| product.identity().name() == "api")
             .expect("the standard library has an API test product");
 

@@ -10,7 +10,6 @@ use super::core::{NativeAuditTarget, execute_product};
 use super::fixtures::{PRODUCT_NAME, STANDARD_CHARACTER_SOURCE, STANDARD_MEMORY_SOURCE, STANDARD_STRING_SOURCE};
 
 const STANDARD_RAW_BUFFER_FIXTURE: &str = "xtask/fixtures/native-execution/standard-raw-buffer.bray";
-const STANDARD_ROOT_SOURCE: &str = "standard-library/std/src/std.bray";
 const STANDARD_BYTES_ROOT_SOURCE: &str = "standard-library/std/src/bytes.bray";
 const STANDARD_BYTES_COMPARISON_SOURCE: &str = "standard-library/std/src/bytes/comparison.bray";
 const STANDARD_NUMERIC_LIMITS_SOURCE: &str = "standard-library/std/src/numeric/limits.bray";
@@ -25,7 +24,6 @@ const STANDARD_FORMAT_RENDERING_SOURCE: &str = "standard-library/std/src/format/
 const STANDARD_FORMAT_FIXTURE: &str = "xtask/fixtures/native-execution/standard-format.bray";
 const STANDARD_PLATFORM_FIXTURE: &str = "xtask/fixtures/native-execution/standard-platform.bray";
 const STANDARD_FORMAT_FIXTURES: &[&str] = &[
-    STANDARD_ROOT_SOURCE,
     STANDARD_MEMORY_SOURCE,
     STANDARD_BYTES_ROOT_SOURCE,
     "standard-library/std/src/memory/byte_buffer.bray",
@@ -113,7 +111,6 @@ pub(super) fn standard_library_compilation(
     let mut source_paths: Vec<_> = fixtures.iter().map(|fixture| root.join(fixture)).collect();
 
     for source in [
-        STANDARD_ROOT_SOURCE,
         "standard-library/std/src/iteration/count.bray",
         "standard-library/std/src/numeric/policy.bray",
         "standard-library/std/src/simd/elements.bray",

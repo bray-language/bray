@@ -3,7 +3,7 @@ trusted module std.process;
 using internal std.platform;
 using std.io;
 using std.memory;
-using std.run;
+using core.run;
 
 /// Evidence that the handle belongs to an open pipe that outlives the operation.
 trusted internal predicate pipe_handle_live(handle: u64);
@@ -285,7 +285,7 @@ trusted internal func child_input_write(pos input: &mut ChildInput, pos source: 
 
     let mut transferred: u64 = 0;
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal platform_process_pipe_write(
             handle = handle,
@@ -307,7 +307,7 @@ trusted internal func child_input_flush(pos input: &mut ChildInput) -> Result<un
 {
     let handle: u64 = try open_input_handle(&input.*);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal platform_process_pipe_flush(handle = handle);
     };
@@ -325,7 +325,7 @@ trusted internal func child_output_read(
     let mut transferred: u64 = 0;
     let maximum: usize = destination.length();
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal platform_process_pipe_read(
             handle = handle,

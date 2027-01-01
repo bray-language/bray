@@ -1,6 +1,6 @@
 module bray.standard_library_tests.numeric;
 
-using std.convert;
+using core.convert;
 using std.numeric;
 using std.testing;
 
@@ -393,7 +393,7 @@ func checked_conversion_uses_custom_error_and_transfers_source()
         value = 42
     };
 
-    let converted: Result<ConvertedNumber, NumberConversionError> = std.convert<ConvertedNumber>(value);
+    let converted: Result<ConvertedNumber, NumberConversionError> = core.convert<ConvertedNumber>(value);
 
     let number: ConvertedNumber = match consume converted
     {
@@ -408,7 +408,7 @@ func checked_conversion_uses_custom_error_and_transfers_source()
         value = 0
     };
 
-    let rejected: Result<ConvertedNumber, NumberConversionError> = std.convert<ConvertedNumber>(invalid);
+    let rejected: Result<ConvertedNumber, NumberConversionError> = core.convert<ConvertedNumber>(invalid);
 
     assert(
         std.testing.assert_error<ConvertedNumber, NumberConversionError>(rejected) matches NumberConversionError.Invalid
@@ -419,28 +419,28 @@ func checked_conversion_uses_custom_error_and_transfers_source()
 func checked_integer_conversion_preserves_values_and_rejects_out_of_range()
 {
     let value: i32 = 42;
-    let converted: Result<u8, ConversionError> = std.convert<u8>(value);
+    let converted: Result<u8, ConversionError> = core.convert<u8>(value);
     let narrowed: u8 = std.testing.assert_ok<u8, ConversionError>(converted);
 
     std.testing.assert_equal(&narrowed, &42);
 
     let too_large: i32 = 300;
-    let rejected: Result<u8, ConversionError> = std.convert<u8>(too_large);
+    let rejected: Result<u8, ConversionError> = core.convert<u8>(too_large);
 
     assert(std.testing.assert_error<u8, ConversionError>(rejected) matches ConversionError.OutOfRange);
 
     let negative: i32 = -1;
-    let rejected_negative: Result<u8, ConversionError> = std.convert<u8>(negative);
+    let rejected_negative: Result<u8, ConversionError> = core.convert<u8>(negative);
 
     assert(std.testing.assert_error<u8, ConversionError>(rejected_negative) matches ConversionError.OutOfRange);
 
     let signed_small: i8 = -1;
-    let signed_wide: Result<i128, ConversionError> = std.convert<i128>(signed_small);
+    let signed_wide: Result<i128, ConversionError> = core.convert<i128>(signed_small);
 
     std.testing.assert_equal(&std.testing.assert_ok<i128, ConversionError>(signed_wide), &-1);
 
     let unsigned_maximum: u128 = u128.MAX;
-    let rejected_signed: Result<i128, ConversionError> = std.convert<i128>(unsigned_maximum);
+    let rejected_signed: Result<i128, ConversionError> = core.convert<i128>(unsigned_maximum);
 
     assert(std.testing.assert_error<i128, ConversionError>(rejected_signed) matches ConversionError.OutOfRange);
 }

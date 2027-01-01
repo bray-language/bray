@@ -1,7 +1,7 @@
 @target(target.c.SIZE == "usize")
 trusted module std.ffi.c;
 
-using std.convert;
+using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
@@ -24,7 +24,7 @@ struct Size
     {
         return Ok(
             {
-                raw = try std.convert<usize>(value),
+                raw = try core.convert<usize>(value),
             }
         );
     }

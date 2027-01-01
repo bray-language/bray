@@ -4,7 +4,7 @@ The standard library can provide operations whose contracts are language-defined
 
 The exact recognized identities are listed by the [conformance catalog](conformance-catalog.md).
 
-`std.convert<Target, Source>(source)` is an ordinary standard-library facade over `CheckedConvertTo<Target>` and is not
+`core.convert<Target, Source>(source)` is an ordinary standard-library facade over `CheckedConvertTo<Target>` and is not
 recognized.
 
 Every number has the methods `round_to`, `truncate_to` and `saturate_to` of the trait `std.numeric.NumberConversion`.

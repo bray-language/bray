@@ -6,8 +6,9 @@ use super::SemanticAvailability;
 use super::keyword;
 use crate::fact::{CancellationToken, FactCellTestEvent, QueryPriority};
 use crate::test_support::{
-    FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
-    compilation_with_sources_and_worker_budget,
+    FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation,
+    compilation_with_dependencies, compilation_with_options, compilation_with_sources_and_worker_budget,
+    core_library_dependency,
 };
 use crate::{CompilationOptions, CompletionCandidate, SelectedTarget, WorkerBudget};
 
@@ -711,6 +712,25 @@ fn using_path_completion_does_not_need_another_using_declaration() {
         member_completion_names(&compilation, position_after(main, "using app.sh")),
         Some(vec!["main".to_owned(), "shapes".to_owned()])
     );
+}
+
+#[test]
+fn path_completion_joins_the_package_core_with_the_built_in_modules() {
+    let main = "module app;\nusing core.\nusing core.run;\nfunc main()\n{\n    core.;\n}\n";
+
+    let compilation = compilation_with_dependencies(main, [core_library_dependency(&SelectedTarget::baseline())]);
+
+    for text in ["using core.", "    core."] {
+        let names = member_completion_names(&compilation, position_after(main, text))
+            .unwrap_or_else(|| panic!("the path after {text:?} must be one that completion knows"));
+
+        for expected in ["atomic", "convert", "memory", "run"] {
+            assert!(
+                names.iter().any(|name| name == expected),
+                "{expected} after {text:?}: {names:?}"
+            );
+        }
+    }
 }
 
 /// A module that a library product leaves out, so its declarations shift the numbering of the discovered ones.

@@ -1,7 +1,7 @@
 module async_cancelled_entry;
 
 using core.atomic;
-using std.run;
+using core.run;
 using std.task;
 
 static BEGUN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -38,7 +38,7 @@ async func wait_for_cancellation()
 
     loop
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
         await std.task.yield_now();
     }
 }

@@ -1,7 +1,7 @@
 @target(target.c.UNSIGNED_LONG_LONG == "u64")
 trusted module std.ffi.c;
 
-using std.convert;
+using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
@@ -24,7 +24,7 @@ struct UnsignedLongLong
     {
         return Ok(
             {
-                raw = try std.convert<u64>(value),
+                raw = try core.convert<u64>(value),
             }
         );
     }

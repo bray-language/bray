@@ -223,7 +223,11 @@ mod tests {
         assert!(is_valid_ordinary_package_identity("example.math"));
         assert!(is_valid_ordinary_package_identity("example.math_core"));
         assert!(is_valid_ordinary_package_identity("example"));
-        assert!(!is_valid_ordinary_package_identity("std.io"));
+        assert!(is_valid_ordinary_package_identity("core_tools"));
+
+        for reserved in ["core", "core.run", "std", "std.io"] {
+            assert!(!is_valid_ordinary_package_identity(reserved), "{reserved}");
+        }
     }
 
     #[test]

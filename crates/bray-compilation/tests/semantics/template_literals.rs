@@ -100,7 +100,6 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String, Diagnostic)> {
 
     // Nothing in these parts of the library needs a trusted module.
     let library = [
-        repository_text!("standard-library/std/src/std.bray"),
         repository_text!("standard-library/std/src/format/options.bray"),
         repository_text!("standard-library/std/src/format/argument.bray"),
         repository_text!("standard-library/std/src/format/template.bray"),

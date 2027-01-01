@@ -1,9 +1,10 @@
 use hashbrown::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 
 use bray_package_interface::InterfaceLanguageRevision;
 use bray_symbols::PackageIdentity;
 
+use super::production::exported_dependency;
 use super::{package_version, source_input};
 use crate::{
     Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
@@ -188,7 +189,7 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
     let identity = bray_package_interface::PackageInterfaceIdentity::try_new(
         package.clone(),
         package_version(),
-        product.clone(),
+        product,
         bray_package_interface::InterfaceProductKind::Library,
         bray_standard_library::PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY,
     )
@@ -197,7 +198,7 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
     let export = PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0));
 
     let request = CompilationRequest::with_options(
-        package.clone(),
+        package,
         [
             RUNTIME_MEMORY_SOURCE,
             RUNTIME_TEXT_SOURCE,
@@ -217,38 +218,5 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
     .with_standard_library_source_authority()
     .with_package_interface_export(export);
 
-    let compilation = Compilation::load(request);
-
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "runtime standard-library fixture diagnostics: {:#?}",
-        compilation.check_diagnostics(),
-    );
-
-    let bundle = compilation
-        .package_interface_export_bundle()
-        .and_then(|bundle| bundle.as_ref().ok())
-        .unwrap_or_else(|| panic!("runtime standard-library fixture must export"));
-
-    let interface = bray_package_interface::encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("runtime standard-library interface must encode: {error:?}"));
-
-    let policy = InterfaceLanguageRevision::new(0);
-
-    let validated = bray_package_interface::ValidatedPackageInterface::try_new(interface.bytes(), policy)
-        .unwrap_or_else(|error| panic!("runtime standard-library interface must validate: {error:?}"));
-
-    let implementation = bray_package_interface::PackageImplementationArtifact::try_new(
-        &validated,
-        bundle.surface(),
-        bundle.semantics(),
-        bundle.implementation_configuration().clone(),
-        [],
-        bundle.executable_templates().iter().cloned(),
-        [],
-    )
-    .unwrap_or_else(|error| panic!("runtime standard-library implementation must encode: {error:?}"));
-
-    DependencyInterfaceInput::new(package, product, "std.brayi", interface.shared_bytes(), policy)
-        .with_implementation_artifact("std.brayimpl", Arc::new(implementation))
+    exported_dependency(&Compilation::load(request))
 }

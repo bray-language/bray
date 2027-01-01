@@ -172,9 +172,9 @@ User-defined plain conversions are declared by implementing `ConvertTo<Target>` 
 
 Fallible conversions are ordinary call expressions, not conversion expression modes.
 
-The standard library fallible conversion operation is `std.convert<Target>(source)`.
+The standard library fallible conversion operation is `core.convert<Target>(source)`.
 
-`std.convert<Target>(source)` produces `Result<Target, E>`.
+`core.convert<Target>(source)` produces `Result<Target, E>`.
 
 [Built-in declarations and standard library recognition](../built-ins-and-standard-library.md) defines visibility and
 recognition for standard-library operations.
@@ -212,22 +212,22 @@ impl TextToPort = string(CheckedConvertTo<Port>)
 For a source expression of type `S`, `source as T` selects `S(ConvertTo<T>)` when no built-in recursive conversion rule
 applies.
 
-For a source expression of type `S`, `std.convert<T>(source)` selects `S(CheckedConvertTo<T>)`.
+For a source expression of type `S`, `core.convert<T>(source)` selects `S(CheckedConvertTo<T>)`.
 
 ```bray
-using std.convert;
+using core.convert;
 
-let parsed: Result<Port, ParseError> = std.convert<Port>(text);
-let port: Port = try std.convert<Port>(text);
+let parsed: Result<Port, ParseError> = core.convert<Port>(text);
+let port: Port = try core.convert<Port>(text);
 
 let value: i32 = 42;
-let narrowed: Result<u8, ConversionError> = std.convert<u8>(value);
-let count: u8 = try std.convert<u8>(value);
+let narrowed: Result<u8, ConversionError> = core.convert<u8>(value);
+let count: u8 = try core.convert<u8>(value);
 ```
 
 `try` does not select a conversion.
 
-`try` only unwraps or propagates the `Result` value produced by `std.convert<T>(source)`.
+`try` only unwraps or propagates the `Result` value produced by `core.convert<T>(source)`.
 
 Lossy numeric policies such as rounding, truncating, saturating, and wrapping are ordinary standard-library operations.
 
@@ -244,7 +244,7 @@ The target type is always syntactically present.
 
 For `source as T`, the target type is the type after `as`.
 
-For `std.convert<T>(source)`, the target type is the explicit type argument.
+For `core.convert<T>(source)`, the target type is the explicit type argument.
 
 The expected type of the surrounding expression does not select the target type, error type, or conversion
 implementation.

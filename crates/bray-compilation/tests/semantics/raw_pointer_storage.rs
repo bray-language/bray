@@ -140,7 +140,6 @@ fn standard_memory_compilation(source: &str) -> Compilation {
     let request = CompilationRequest::with_options(
         package,
         crate::test_support::source_inputs(&[
-            repository_text!("standard-library/std/src/std.bray"),
             repository_text!("standard-library/std/src/memory/pointer.bray"),
             repository_text!("standard-library/std/src/memory/storage.bray"),
             repository_text!("standard-library/std/src/memory/allocation.bray"),

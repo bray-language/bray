@@ -1,6 +1,6 @@
 trusted module std.time;
 
-using std.convert;
+using core.convert;
 using std.format;
 using std.hash;
 
@@ -191,7 +191,7 @@ internal func moved_back(pos seconds: i64, nanoseconds: u32, by: Duration) -> (i
 
 internal func fitting_time(pos seconds: i128, nanoseconds: u32) -> (i64, u32)?
 {
-    let converted: Result<i64, ConversionError> = std.convert<i64>(seconds);
+    let converted: Result<i64, ConversionError> = core.convert<i64>(seconds);
 
     match converted
     {

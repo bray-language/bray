@@ -1,5 +1,5 @@
 use bray_checker::CheckerRequestContext;
-use bray_compiler_known::{ImplementationHook, RecognizedStandardLibraryDeclarationKey};
+use bray_compiler_known::{COMPILER_KNOWN_CATALOG, ImplementationHook, RecognizedStandardLibraryDeclarationKey};
 use bray_ir::MirStandardLibraryHelper;
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, ConstraintReference, ExactSymbolId, FunctionSymbolId, GenericArgument,
@@ -137,7 +137,11 @@ impl Compilation {
         key: &'static str,
         cancellation: &CancellationToken,
     ) -> Result<CallableDefinitionId, CodegenPreparationError> {
-        let function = if self.is_standard_library_source() {
+        let declaration = COMPILER_KNOWN_CATALOG
+            .recognized_standard_library_declaration_by_key(&recognized_function_key(key))
+            .unwrap_or_else(|| panic!("the catalog has the function {key}"));
+
+        let function = if self.declares_recognized(declaration) {
             self.source_standard_library_function(key)?
         } else {
             self.imported_standard_library_function(key, cancellation)?
@@ -162,10 +166,11 @@ impl Compilation {
         key: &'static str,
         cancellation: &CancellationToken,
     ) -> Result<Option<FunctionSymbolId>, CodegenPreparationError> {
-        let Some(package) = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-        else {
-            return Ok(None);
-        };
+        let package = COMPILER_KNOWN_CATALOG
+            .recognized_standard_library_declaration_by_key(&recognized_function_key(key))
+            .map(|declaration| COMPILER_KNOWN_CATALOG.recognized_standard_library_package(declaration))
+            .and_then(PackageIdentity::try_new)
+            .unwrap_or_else(|| panic!("the catalog has the function {key}"));
 
         let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 

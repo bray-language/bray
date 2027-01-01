@@ -131,20 +131,16 @@ pub(crate) fn standard_library_inputs(
         .target_inventory(selected.profile().identity(), selected.runtime_abi())
         .map_err(|error| format!("foreign host dependency inventory could not load: {error:?}"))?;
 
-    let mut dependencies = vec![
-        inventory
-            .package_implementation()
-            .input(resolver.root().path())
-            .load_implementation()
-            .map_err(|error| format!("foreign host dependency could not load: {error:?}"))?,
-    ];
+    let mut dependencies = Vec::new();
 
-    for record in inventory.native_dependencies() {
+    let implementations = inventory.packages().map(|package| package.implementation());
+
+    for record in implementations.chain(inventory.native_dependencies()) {
         dependencies.push(
             record
                 .input(resolver.root().path())
                 .load_implementation()
-                .map_err(|error| format!("foreign host native dependency could not load: {error:?}"))?,
+                .map_err(|error| format!("foreign host dependency could not load: {error:?}"))?,
         );
     }
 

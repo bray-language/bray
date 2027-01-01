@@ -125,7 +125,7 @@ mod tests {
     use super::{decode_standard_library_manifest, encode_standard_library_manifest};
     use crate::{
         StandardLibraryArtifact, StandardLibraryArtifactKind, StandardLibraryBundleManifest,
-        StandardLibraryManifestError, target_artifacts_for_test,
+        StandardLibraryManifestError, StandardLibraryTargetArtifacts,
     };
 
     #[test]
@@ -147,11 +147,10 @@ mod tests {
                     (kind != StandardLibraryArtifactKind::PackageInterface)
                         .then(|| crate::StandardLibraryArtifactDigest::new([7; 32])),
                 )
-        })
-        .collect();
+        });
 
-        let target = target_artifacts_for_test(target, RuntimeAbiVersion::new(1, 0), artifacts)
-            .expect("fixture `target_artifacts_for_test` call must succeed");
+        let target = StandardLibraryTargetArtifacts::try_new(target, RuntimeAbiVersion::new(1, 0), artifacts)
+            .expect("the fixture has a valid target inventory");
 
         let manifest = StandardLibraryBundleManifest::try_new([target])
             .expect("fixture standard library bundle manifest must be valid");

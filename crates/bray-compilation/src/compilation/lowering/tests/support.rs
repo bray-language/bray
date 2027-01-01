@@ -4,14 +4,13 @@ use bray_ir::MirUnit;
 use bray_lowering::LoweredUnit;
 use bray_symbols::{PackageIdentity, ProductKind};
 
-use crate::test_support::source_input;
+use crate::test_support::{core_library_dependency, source_input};
 use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
 pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilation {
     let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
     let sources = [
-        include_str!("../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../standard-library/std/src/character/scalar.bray"),
@@ -33,7 +32,8 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
         sources,
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]);
 
     Compilation::load(request)
 }

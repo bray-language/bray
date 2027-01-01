@@ -2,7 +2,7 @@
 module bray.standard_library_tests.thread;
 
 using core.atomic;
-using std.run;
+using core.run;
 using std.thread;
 using internal std.thread;
 using std.task;
@@ -82,12 +82,12 @@ internal func panic_in_thread(pos state: PanickingThreadState) -> unit
 
 internal func wait_for_cancellation(pos state: unit) -> unit
 {
-    while !std.run.cancellation_requested()
+    while !core.run.cancellation_requested()
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
     }
 
-    std.run.checkpoint();
+    core.run.checkpoint();
 }
 
 internal struct CancellationThreadState
@@ -277,9 +277,9 @@ internal struct CheckpointedCleanup
 {
     finalize()
     {
-        assert(std.run.cancellation_requested());
+        assert(core.run.cancellation_requested());
 
-        std.run.checkpoint();
+        core.run.checkpoint();
 
         let thread = std.testing.assert_ok<std.thread.Thread<i32>, std.thread.ThreadError>(
             std.thread.start<i32, i32>(return_value, 5)

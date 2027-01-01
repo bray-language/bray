@@ -1,14 +1,16 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_declarations::SyntaxAnchor;
 use bray_source::{SourceId, SourceInput, SourceStore};
+#[cfg(test)]
 use bray_symbols::ImportedInterfaceId;
 
 use super::Compilation;
 use super::source_edit::{edited_sources, replace_edited_syntax};
 use super::state::CompilationState;
-use crate::fact::{CompilationFactKey, FactCell, SourceEdit, Survivors};
+#[cfg(test)]
+use crate::fact::CompilationFactKey;
+use crate::fact::{FactCell, SourceEdit, Survivors};
 use crate::request::CompilationRequest;
 
 impl Compilation {
@@ -25,12 +27,14 @@ impl Compilation {
             return updated;
         }
 
-        let mut survivors = reuse_syntax_and_tables(&self.state, updated.unique_state());
+        reuse_syntax_and_tables(&self.state, updated.unique_state());
 
-        updated.continue_tables(&self.state, &mut survivors);
-        updated.state.fact_runtime.record_survivors(&survivors);
+        updated.continue_tables(&self.state);
+        updated.state.fact_runtime.profile_reuse(&self.state.fact_runtime);
 
-        reuse_results(&self.state, updated.unique_state(), &survivors.retained);
+        let survivors = updated.survivors();
+
+        reuse_results(&self.state, updated.unique_state(), &survivors);
 
         updated
     }
@@ -49,13 +53,17 @@ impl Compilation {
     }
 
     fn revised_request(&self, sources: Vec<SourceInput>) -> CompilationRequest {
+        // The resolver of a standard library root adds the packages of the toolchain again. A package below that root
+        // names them as ordinary dependencies.
+        let has_resolver = self.state.standard_library.is_some();
+
         let mut request =
             CompilationRequest::with_options(self.state.package_identity.clone(), sources, self.state.options.clone())
                 .with_dependency_interfaces(
                     self.state
                         .dependency_interfaces
                         .iter()
-                        .filter(|input| !input.is_standard_library())
+                        .filter(|input| !has_resolver || !input.is_standard_library())
                         .cloned(),
                 );
 
@@ -86,7 +94,7 @@ impl Compilation {
 }
 
 /// Takes over what the tables of the updated snapshot are made from, and the tables that no edit changes.
-fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut CompilationState) -> Survivors {
+fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut CompilationState) {
     fork_semantic_values(previous, updated);
 
     let worker_budget = updated.options.worker_budget();
@@ -97,37 +105,27 @@ fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut Compilatio
         .into_iter()
         .unzip::<_, _, Vec<_>, Vec<_>>();
 
-    let (runtime, survivors) = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
+    updated.fact_runtime = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
 
-    let reusable = &survivors.retained;
+    // The runtime changes while the tables are made.
+    let survivors = updated.fact_runtime.survivors().clone();
 
-    updated.fact_runtime = runtime;
-
-    reuse_indexed_cells(
-        &previous.source_unit_syntax,
-        &mut updated.source_unit_syntax,
-        reusable,
-        |index| CompilationFactKey::SourceUnitSyntax(bray_source::SourceId::new(index)),
-    );
-
-    reuse_indexed_cells(&previous.surface_syntax, &mut updated.surface_syntax, reusable, |index| {
-        CompilationFactKey::SurfaceSyntax(bray_source::SourceId::new(index))
-    });
-
+    reuse_indexed_cells(&previous.source_unit_syntax, &mut updated.source_unit_syntax, &survivors);
+    reuse_indexed_cells(&previous.surface_syntax, &mut updated.surface_syntax, &survivors);
     replace_edited_syntax(updated, edited);
+    reuse_indexed_cells(&previous.declaration_chunks, &mut updated.declaration_chunks, &survivors);
 
-    reuse_indexed_cells(
-        &previous.declaration_chunks,
-        &mut updated.declaration_chunks,
-        reusable,
-        |index| CompilationFactKey::DeclarationChunk(bray_source::SourceId::new(index)),
-    );
+    updated.declaration_table_result = previous.declaration_table_result.updated(&survivors);
+    updated.product_source_graph = previous.product_source_graph.updated(&survivors);
+    updated.discovery_symbol_graph = previous.discovery_symbol_graph.updated(&survivors);
+    updated.symbol_graph = previous.symbol_graph.updated(&survivors);
 
-    reuse_tables(previous, updated, reusable);
+    let is_unedited =
+        |source: SourceId| edits.iter().all(|edit| edit.source != source) && holds_source(&updated.sources, source);
 
     let keeps_unit = |anchor| keeps_unit(&edits, &updated.sources, anchor);
 
-    updated.bound_unit_identities = previous.bound_unit_identities.updated(keeps_unit);
+    updated.bound_unit_identities = previous.bound_unit_identities.updated(is_unedited, keeps_unit);
 
     // A reused constant can have code in it. A template that is built again records its own.
     let code = previous
@@ -141,8 +139,6 @@ fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut Compilatio
         .collect();
 
     updated.constant_code_units = std::sync::Mutex::new(code);
-
-    survivors
 }
 
 /// Returns whether a unit keeps its number. A unit in changed text does not, because the edit may have moved it.
@@ -155,8 +151,12 @@ fn keeps_unit(edits: &[SourceEdit], sources: &SourceStore, anchor: SyntaxAnchor)
 
             edit.changed.keeps(range.start().region(), range.end().region())
         }
-        None => source.is_generated() || sources.get(source).is_some(),
+        None => holds_source(sources, source),
     }
+}
+
+fn holds_source(sources: &SourceStore, source: SourceId) -> bool {
+    source.is_generated() || sources.get(source).is_some()
 }
 
 fn fork_semantic_values(previous: &CompilationState, updated: &mut CompilationState) {
@@ -165,22 +165,6 @@ fn fork_semantic_values(previous: &CompilationState, updated: &mut CompilationSt
     };
 
     updated.semantic_values = std::sync::OnceLock::from(previous_store.fork());
-}
-
-fn reuse_tables(previous: &CompilationState, updated: &mut CompilationState, reusable: &BTreeSet<CompilationFactKey>) {
-    macro_rules! reuse {
-        ($field:ident, $key:expr) => {
-            updated.$field = previous.$field.updated(&$key, reusable);
-        };
-    }
-
-    reuse!(declaration_table_result, CompilationFactKey::DeclarationTable);
-
-    reuse!(product_source_graph, CompilationFactKey::ProductSourceGraph);
-
-    reuse!(discovery_symbol_graph, CompilationFactKey::DiscoverySymbolGraph);
-
-    reuse!(symbol_graph, CompilationFactKey::SymbolGraph);
 }
 
 /// Calls a macro with each cell that a snapshot takes over last, by its field and the key of its fact.
@@ -323,55 +307,34 @@ macro_rules! for_each_mapped_cell {
 }
 
 /// Takes over the survivors that are made from the tables.
-fn reuse_results(previous: &CompilationState, updated: &mut CompilationState, reusable: &BTreeSet<CompilationFactKey>) {
-    macro_rules! reuse_fixed {
+fn reuse_results(previous: &CompilationState, updated: &mut CompilationState, survivors: &Survivors) {
+    macro_rules! reuse {
         ($field:ident, $key:expr) => {
-            updated.$field = previous.$field.updated(&$key, reusable);
+            updated.$field = previous.$field.updated(survivors);
         };
     }
 
     macro_rules! reuse_indexed {
         ($field:ident, $key:expr) => {
-            reuse_indexed_cells(&previous.$field, &mut updated.$field, reusable, $key);
+            reuse_indexed_cells(&previous.$field, &mut updated.$field, survivors);
         };
     }
 
-    // Cache maps and runtime keys own stable identities across snapshot lifetimes.
-    macro_rules! reuse_mapped {
-        ($field:ident, $key:expr) => {
-            updated.$field = previous.$field.updated(reusable, $key);
-        };
-    }
-
-    for_each_fixed_cell!(reuse_fixed);
+    for_each_fixed_cell!(reuse);
     for_each_indexed_cell!(reuse_indexed);
-    for_each_mapped_cell!(reuse_mapped);
+    for_each_mapped_cell!(reuse);
 
-    updated.symbol_semantics = previous.symbol_semantics.updated(reusable);
-    updated.discovery_symbol_semantics = previous.discovery_symbol_semantics.updated(reusable);
+    updated.symbol_semantics = previous.symbol_semantics.updated(survivors);
+    updated.discovery_symbol_semantics = previous.discovery_symbol_semantics.updated(survivors);
 }
 
-fn reuse_indexed_cells<T>(
-    previous: &[FactCell<T>],
-    updated: &mut [FactCell<T>],
-    reusable: &BTreeSet<CompilationFactKey>,
-    key: impl Fn(u32) -> CompilationFactKey,
-) {
-    for (index, updated_cell) in updated.iter_mut().enumerate() {
-        let Some(previous_cell) = previous.get(index) else {
-            continue;
-        };
-
-        let Ok(index) = u32::try_from(index) else {
-            continue;
-        };
-
-        let key = key(index);
-
-        *updated_cell = previous_cell.updated(&key, reusable);
+fn reuse_indexed_cells<T>(previous: &[FactCell<T>], updated: &mut [FactCell<T>], survivors: &Survivors) {
+    for (updated, previous) in updated.iter_mut().zip(previous) {
+        *updated = previous.updated(survivors);
     }
 }
 
+#[cfg(test)]
 fn dependency_interface_key(index: u32) -> CompilationFactKey {
     let Some(interface) = ImportedInterfaceId::try_from_index(index as usize) else {
         unreachable!("loaded dependency interface index must fit its compact identity");
@@ -380,6 +343,7 @@ fn dependency_interface_key(index: u32) -> CompilationFactKey {
     CompilationFactKey::DependencyInterface(interface)
 }
 
+#[cfg(test)]
 fn dependency_implementation_key(index: u32) -> CompilationFactKey {
     let Some(interface) = ImportedInterfaceId::try_from_index(index as usize) else {
         unreachable!("loaded dependency implementation index must fit its compact identity");
@@ -447,7 +411,7 @@ mod tests {
     use bray_package_interface::PackageArtifactInput;
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
-    use bray_symbols::{ProductKind, TypeData};
+    use bray_symbols::{PackageIdentity, ProductKind, TypeData};
     use bray_syntax::{SourceSyntaxNode, SyntaxText};
     use bray_target::NativeTarget;
     use bray_testing::EditedProject;
@@ -455,8 +419,8 @@ mod tests {
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};
     use crate::test_support::{
-        assert_boolean_constants, encoded_semantic_dependency, package_identity, source_callable_body_key,
-        source_function_body_key,
+        assert_boolean_constants, core_library_dependency, encoded_semantic_dependency, package_identity,
+        source_callable_body_key, source_function_body_key,
     };
     use crate::{SelectedTarget, WorkerBudget};
 
@@ -769,6 +733,25 @@ func after(pos value: i32) -> i32
         );
 
         assert_eq!(updated.source_diagnostics(), previous.source_diagnostics());
+    }
+
+    #[test]
+    fn a_revision_of_a_toolchain_package_keeps_the_toolchain_packages_below_it() {
+        let previous = Compilation::load(
+            CompilationRequest::with_options(
+                PackageIdentity::try_new("std").expect("the package identity is valid"),
+                vec![source(10, 0, "module std;\n")],
+                options(ProductKind::Library, SelectedTarget::baseline()),
+            )
+            .with_standard_library_source_authority()
+            .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]),
+        );
+
+        let updated = previous.updated_sources(vec![source(10, 1, "module std;\n")]);
+
+        let dependencies = updated.state.dependency_interfaces.iter().map(|input| input.package().as_str());
+
+        assert!(dependencies.eq(["core"]));
     }
 
     #[test]

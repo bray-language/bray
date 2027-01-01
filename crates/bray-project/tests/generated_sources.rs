@@ -756,13 +756,14 @@ fn manifest_order_and_input_order_have_distinct_identity_contracts() {
 fn standard_library_generators_use_the_same_sandbox_boundary() {
     let mut fixture = Fixture::new();
 
-    fixture.package["identity"] = json!("std");
-    fixture.tool["identity"] = json!("std.tool");
-    fixture.package["generators"][0]["tool"]["package"] = json!("std.tool");
+    fixture.package["identity"] = json!("core");
+    fixture.tool["identity"] = json!("std");
+    fixture.workspace["packages"][1]["role"] = json!("root");
+    fixture.package["generators"][0]["tool"]["package"] = json!("std");
     fixture.save();
 
     let tool = GeneratorTool::new(
-        ProductIdentity::try_new(PackageIdentity::try_new("std.tool").expect("valid package"), "generator")
+        ProductIdentity::try_new(PackageIdentity::try_new("std").expect("valid package"), "generator")
             .expect("valid product"),
         NativeTarget::current().expect("supported host").into(),
     );
@@ -787,7 +788,7 @@ fn standard_library_generators_use_the_same_sandbox_boundary() {
 
     assert!(graph.source_authority().is_standard_library());
 
-    assert_eq!(graph.generated_sources()[0].generator().package().as_str(), "std");
+    assert_eq!(graph.generated_sources()[0].generator().package().as_str(), "core");
 }
 
 #[test]

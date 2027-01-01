@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardRun at std.run {
+scope StandardRun at core.run {
     declaration StandardRunCancellationObservation {
         identity name observe_cancellation;
         implementation CurrentRunCancellationObservation;

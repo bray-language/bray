@@ -1,10 +1,10 @@
 trusted internal module std.net.system;
 
+using core.run;
 using std.io;
 using internal std.io;
 using std.net;
 using internal std.platform;
-using std.run;
 using std.sync;
 using internal std.sync;
 using std.task;
@@ -323,7 +323,7 @@ internal struct Socket
     {
         let milliseconds: i32 = try wait.milliseconds();
 
-        let waited: Result<unit, std.io.IoError> = with _ = std.run.blocking()
+        let waited: Result<unit, std.io.IoError> = with _ = core.run.blocking()
         {
             yield checked(
                 wait_for_readiness(

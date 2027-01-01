@@ -50,14 +50,14 @@ pub(crate) use key::{
 };
 pub(crate) use priority::QueryPriorityDemand;
 pub(crate) use read::{DISCOVERY_READER, PRODUCT_READER, Read};
-pub(crate) use records::{ChangedTables, FactNumber, SourceEdit};
+pub(crate) use records::{ChangedTables, FactNumber, SourceEdit, Survivors};
 #[cfg(test)]
 pub(crate) use runtime::FactEvaluationTestObserver;
+pub(crate) use runtime::FactRuntime;
 pub(crate) use runtime::{
     CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
     SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation,
 };
-pub(crate) use runtime::{FactRuntime, Survivors};
 pub(crate) use stack::continue_on_new_stack;
 pub(crate) use symbol::{SymbolFact, SymbolQueryCache};
 pub(crate) use task::FactTaskIdentity;

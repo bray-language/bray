@@ -57,7 +57,6 @@ pub(in super::super) fn memory_library_request(source: &str) -> CompilationReque
     }
 
     let sources = [
-        standard_library_source!("std.bray"),
         standard_library_source!("memory/pointer.bray"),
         standard_library_source!("memory/storage.bray"),
         standard_library_source!("memory/allocation.bray"),

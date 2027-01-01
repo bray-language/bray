@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "identity": "core",
+  "version": { "workspace": true },
+  "source_roots": [{ "name": "library", "path": "src" }],
+  "products": [
+    {
+      "name": "library",
+      "kind": "library",
+      "source_roots": ["library"],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "aarch64-windows",
+        "x86-64-linux",
+        "x86-64-macos",
+        "x86-64-windows"
+      ],
+      "outputs": [
+        "package_interface",
+        "package_implementation",
+        "static_library"
+      ]
+    }
+  ]
+}

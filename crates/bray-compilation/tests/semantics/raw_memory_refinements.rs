@@ -44,7 +44,6 @@ pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diag
 /// Loads a module into the standard library package with the standard memory sources.
 pub(crate) fn std_memory_compilation(source: &str) -> Compilation {
     let sources = [
-        repository_text!("standard-library/std/src/std.bray"),
         repository_text!("standard-library/std/src/memory/pointer.bray"),
         repository_text!("standard-library/std/src/memory/storage.bray"),
         repository_text!("standard-library/std/src/memory/allocation.bray"),

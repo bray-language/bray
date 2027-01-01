@@ -1,86 +1,103 @@
 use hashbrown::HashMap;
-use std::collections::BTreeSet;
 use std::hash::Hash;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use bray_base::ContentHashBuilder;
 
-use super::{CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent};
+#[cfg(test)]
+use super::CompilationFactKey;
+use super::{FactCell, FactQueryError, Survivors, SynchronizationComponent};
 
 /// The facts of one kind in one snapshot.
 ///
 /// A snapshot keeps the facts that it computes, because dropping one makes a later phase compute it again. The exceptions
 /// are large facts that no later phase needs, see [`FactCellMap::release`].
+///
+/// Most facts survive an update, so the snapshots of a chain share a map of cells without a lock around it.
 #[derive(Debug)]
 pub(crate) struct FactCellMap<K, V> {
-    // Keys contain the names and owners of what they identify, so comparing two of them takes long.
-    cells: Mutex<HashMap<K, FactCell<V>, ContentHashBuilder>>,
+    shared: Arc<Cells<K, V>>,
+    /// Which facts in the shared map hold here.
+    survivors: Survivors,
+    /// The cells of all other facts.
+    recent: Mutex<Cells<K, V>>,
 }
+
+// Keys contain the names and owners of what they identify, so comparing two of them takes long.
+type Cells<K, V> = HashMap<K, FactCell<V>, ContentHashBuilder>;
 
 impl<K, V> FactCellMap<K, V>
 where
     K: Eq + Hash,
 {
     pub(crate) fn new() -> Self {
-        Self { cells: Mutex::new(HashMap::default()) }
+        Self {
+            shared: Arc::default(),
+            survivors: Survivors::default(),
+            recent: Mutex::default(),
+        }
     }
 
     /// Returns the cell of a key, which shares its storage with the one in the map.
     pub(crate) fn cell(&self, key: K) -> FactCell<V> {
-        let mut cells = self.cells.lock().unwrap_or_else(|_| {
+        match self.shared_cell(&key) {
+            Some(cell) => cell.clone(),
+            None => self.recent().entry(key).or_default().clone(),
+        }
+    }
+
+    fn shared_cell(&self, key: &K) -> Option<&FactCell<V>> {
+        self.shared.get(key).filter(|cell| cell.is_survivor(&self.survivors))
+    }
+
+    fn recent(&self) -> MutexGuard<'_, Cells<K, V>> {
+        self.recent.lock().unwrap_or_else(|_| {
             panic!(
                 "query runtime SynchronizationPoisoned contract failed: component={:?}",
                 SynchronizationComponent::CellMap
             )
-        });
-
-        cells.entry(key).or_default().clone()
+        })
     }
 
-    /// Lets go of the result for a key. A later request computes the same result again.
+    /// Lets go of the result for a key. A later request computes the same result again. A result that snapshots share
+    /// stays, because the others may need it.
     pub(crate) fn release(&self, key: &K) {
-        let released = self
-            .cells
-            .lock()
-            .unwrap_or_else(|_| {
-                panic!(
-                    "query runtime SynchronizationPoisoned contract failed: component={:?}",
-                    SynchronizationComponent::CellMap
-                )
-            })
-            .remove(key);
+        let released = self.recent().remove(key);
 
         // The map is unlocked again here, and freeing a large result takes long.
         drop(released);
     }
 
     /// Returns the map of the next snapshot, which shares the storage of the facts that are still valid.
-    pub(crate) fn updated(
-        &self,
-        reusable: &BTreeSet<CompilationFactKey>,
-        semantic_key: impl Fn(&K) -> CompilationFactKey,
-    ) -> Self
+    pub(crate) fn updated(&self, survivors: &Survivors) -> Self
     where
         K: Clone,
     {
-        // Snapshot reuse has no fallible boundary. Poison here is a violated compiler invariant,
-        // while ordinary query access reports the exact synchronization component.
-        let cells = self
-            .cells
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
+        let surviving = |cells: &Cells<K, V>| {
+            cells
+                .iter()
+                .filter(|(_, cell)| cell.is_survivor(survivors))
+                .map(|(key, cell)| (key.clone(), cell.clone()))
+                .collect::<Cells<K, V>>()
+        };
 
-        let retained = cells
-            .iter()
-            .filter(|(key, cell)| {
-                let semantic_key = semantic_key(key);
+        let recent = surviving(&self.recent());
 
-                reusable.contains(&semantic_key) && cell.is_ready_for(&semantic_key)
-            })
-            .map(|(key, cell)| (key.clone(), cell.clone()))
-            .collect();
+        let (shared, recent) = if survivors.are_rearranged() {
+            let mut shared = surviving(&self.shared);
 
-        Self { cells: Mutex::new(retained) }
+            shared.extend(recent);
+
+            (Arc::new(shared), Cells::default())
+        } else {
+            (Arc::clone(&self.shared), recent)
+        };
+
+        Self {
+            shared,
+            survivors: survivors.clone(),
+            recent: Mutex::new(recent),
+        }
     }
 
     #[cfg(test)]
@@ -90,14 +107,12 @@ where
         semantic_key: impl Fn(&K) -> CompilationFactKey,
         different: &mut Vec<String>,
     ) where
+        K: Clone,
         V: std::fmt::Debug + PartialEq,
     {
-        let cells = self.cells.lock().expect("no test panics while it holds the cells");
-        let other = other.cells.lock().expect("no test panics while it holds the cells");
-
-        for (key, cell) in cells.iter() {
-            if let Some(other) = other.get(key) {
-                cell.compare(other, &semantic_key(key), different);
+        for (key, cell) in self.cells() {
+            if let Some(other) = other.existing_cell(&key) {
+                cell.compare(&other, &semantic_key(&key), different);
             }
         }
     }
@@ -107,56 +122,46 @@ where
     where
         K: Clone,
     {
-        let cells = self
-            .cells
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
+        self.cells().into_iter().map(|(key, _)| key).collect()
+    }
 
-        cells.keys().cloned().collect()
+    /// Returns the cells of this snapshot.
+    #[cfg(test)]
+    fn cells(&self) -> Vec<(K, FactCell<V>)>
+    where
+        K: Clone,
+    {
+        let shared = self.shared.iter().filter(|(_, cell)| cell.is_survivor(&self.survivors));
+
+        shared
+            .chain(self.recent().iter())
+            .map(|(key, cell)| (key.clone(), cell.clone()))
+            .collect()
+    }
+
+    fn existing_cell(&self, key: &K) -> Option<FactCell<V>> {
+        self.shared_cell(key).cloned().or_else(|| self.recent().get(key).cloned())
     }
 
     /// Returns whether the result for a key is available without computing it. It can become available at any time, so
     /// no result may depend on the answer.
     pub(crate) fn is_published(&self, key: &K) -> Result<bool, FactQueryError> {
-        let cells = self.cells.lock().unwrap_or_else(|_| {
-            panic!(
-                "query runtime SynchronizationPoisoned contract failed: component={:?}",
-                SynchronizationComponent::CellMap
-            )
-        });
-
-        Ok(cells.get(key).is_some_and(|cell| cell.get().is_some()))
+        Ok(self.existing_cell(key).is_some_and(|cell| cell.get().is_some()))
     }
 
     #[cfg(test)]
     pub(crate) fn shares_cell_with(&self, other: &Self, key: &K) -> bool {
-        let left = self
-            .cells
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"))
-            .get(key)
-            .cloned();
-
-        let right = other
-            .cells
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"))
-            .get(key)
-            .cloned();
-
-        match (left, right) {
-            (Some(left), Some(right)) => left.shares_storage_with(&right),
-            _ => false,
-        }
+        self.existing_cell(key)
+            .zip(other.existing_cell(key))
+            .is_some_and(|(left, right)| left.shares_storage_with(&right))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::FactCellMap;
-    use crate::fact::{CancellationToken, CompilationFactKey, FactRuntime};
+    use crate::WorkerBudget;
+    use crate::fact::{CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactRuntime};
 
     #[test]
     fn every_fact_of_a_large_program_is_computed_once() {
@@ -218,26 +223,77 @@ mod tests {
     }
 
     #[test]
-    fn the_next_snapshot_shares_only_reusable_facts() {
-        let map = FactCellMap::new();
-        let runtime = FactRuntime::default();
+    fn a_snapshot_shares_the_facts_that_hold_and_adds_its_own() {
         let cancellation = CancellationToken::new();
+
+        let inputs = [
+            CompilationInputKey::ProductKind,
+            CompilationInputKey::SelectedTarget,
+        ];
 
         let keys = [
             CompilationFactKey::SyntaxTree,
             CompilationFactKey::CheckDiagnostics,
         ];
 
-        for (index, key) in keys.iter().enumerate() {
-            map.cell(index)
-                .get_or_compute(&runtime, key.clone(), &cancellation, || Ok(index))
-                .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
+        let mut runtime = FactRuntime::default();
+        let mut map = FactCellMap::new();
+        let mut expected = [None; 2];
+
+        // Without an edit nothing changes. Edits of the first input drop the first fact, so it is computed again.
+        for (edit, target) in [0, 0, 0, 1, 1, 2, 3].into_iter().enumerate() {
+            let mut current = CompilationInputs::default();
+
+            current.insert(CompilationInputKey::ProductKind, &target);
+            current.insert(CompilationInputKey::SelectedTarget, &0);
+
+            let previous = map;
+
+            if edit == 0 {
+                runtime.set_inputs(current);
+                map = FactCellMap::new();
+            } else {
+                runtime = runtime.updated(WorkerBudget::serial(), current, None, &[]);
+                map = previous.updated(runtime.survivors());
+            }
+
+            if edit > 0 && target > 0 && expected[0] != Some(target) {
+                expected[0] = None;
+            }
+
+            for (index, key) in keys.iter().enumerate() {
+                assert_eq!(
+                    map.is_published(&index),
+                    Ok(expected[index].is_some()),
+                    "edit {edit}, fact {index}"
+                );
+
+                assert_eq!(previous.shares_cell_with(&map, &index), expected[index].is_some());
+
+                let value = *map
+                    .cell(index)
+                    .get_or_compute(&runtime, key.clone(), &cancellation, || {
+                        runtime.record_input(inputs[index].clone())?;
+
+                        Ok(target)
+                    })
+                    .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
+
+                assert_eq!(value, *expected[index].get_or_insert(target));
+            }
         }
+    }
 
-        let updated = map.updated(&BTreeSet::from([CompilationFactKey::SyntaxTree]), |index| keys[*index].clone());
+    #[test]
+    fn a_result_that_comes_after_the_update_is_not_shared() {
+        let runtime = FactRuntime::default();
+        let map = FactCellMap::new();
+        let mut updated = runtime.updated(WorkerBudget::serial(), CompilationInputs::default(), None, &[]);
 
-        assert!(map.shares_cell_with(&updated, &0));
-        assert_eq!(updated.keys(), [0]);
-        assert_eq!(map.keys(), [0, 1]);
+        map.cell(0)
+            .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &CancellationToken::new(), || Ok(0))
+            .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
+
+        assert!(!map.shares_cell_with(&map.updated(updated.survivors()), &0));
     }
 }

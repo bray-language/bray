@@ -49,7 +49,7 @@ pub(super) fn invalid_manifest_diagnostic(path: PathBuf, problem: ProjectManifes
         }
         ProjectManifestViolation::StandardLibraryRootPackageRequired { field, identity } => {
             base(DiagnosticKind::ProjectStandardLibraryRootPackageRequired, field).with_arg(DiagnosticArg::spelling(
-                DiagnosticArgName::ActualPackageIdentity,
+                DiagnosticArgName::ExpectedPackageIdentity,
                 identity.clone(),
             ))
         }

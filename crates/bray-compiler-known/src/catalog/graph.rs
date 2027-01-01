@@ -9,7 +9,8 @@ use super::{
     CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor,
     CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor,
     RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
+    RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor,
+    RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
 };
 
 /// The immutable target-independent descriptor graph of the catalog.
@@ -133,6 +134,33 @@ impl CompilerKnownCatalog {
         id: RecognizedStandardLibraryScopeId,
     ) -> Option<&RecognizedStandardLibraryScopeDescriptor> {
         get_by_index(&self.recognized_scopes, id.to_index())
+    }
+
+    /// Returns the identity of the library package that declares a recognized declaration.
+    ///
+    /// Library modules start with the name of their package.
+    pub fn recognized_standard_library_package(
+        &self,
+        declaration: &RecognizedStandardLibraryDeclarationDescriptor,
+    ) -> &str {
+        let mut owner = declaration.owner();
+
+        loop {
+            match owner {
+                RecognizedStandardLibraryDeclarationOwner::Scope(scope) => {
+                    return self
+                        .recognized_standard_library_scope(scope)
+                        .and_then(|scope| scope.path().segments().next())
+                        .expect("a recognized declaration belongs to a named scope");
+                }
+                RecognizedStandardLibraryDeclarationOwner::Declaration(declaration) => {
+                    owner = self
+                        .recognized_standard_library_declaration(declaration)
+                        .expect("the owner of a recognized declaration is in the catalog")
+                        .owner();
+                }
+            }
+        }
     }
 
     /// Resolves a recognized declaration through a checked compact ID.

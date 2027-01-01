@@ -16,6 +16,7 @@ use bray_target::NativeTarget;
 
 /// The packages with parts that depend on the target.
 const PACKAGES: &[(&str, &str)] = &[
+    ("core", "standard-library/core/src"),
     ("std", "standard-library/std/src"),
     ("bray.runtime.bootstrap", "runtime/bootstrap/src"),
 ];

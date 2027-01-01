@@ -62,8 +62,3 @@ impl<'project> ProjectCompiler<'project> {
         })
     }
 }
-
-pub(super) fn is_public_standard_library(product: &ProductIdentity) -> bool {
-    product.package().as_str() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
-        && product.name() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY
-}
