@@ -1,0 +1,177 @@
+@link(name = "bray_native_entry_caller")
+trusted module refused_continuation;
+
+using core.atomic;
+using core.run;
+using std.task;
+
+// Lets the system refuse every new thread, where the target has a limit for that.
+@abi(c)
+@symbol(name = "bray_native_threads_refuse")
+extern trusted func refuse_threads(pos refused: u32)
+    uses(foreign_call);
+
+// Returns zero where the system can't refuse threads.
+@abi(c)
+@symbol(name = "bray_native_threads_count")
+extern trusted func threads() -> u32
+    uses(foreign_call);
+
+static REQUESTED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static BLOCKED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static RELEASED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static CLEANED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+struct Guard
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        core.atomic.store<u32, 2>(&CLEANED, 1);
+    }
+}
+
+func set(pos flag: &core.atomic.Atomic<u32>)
+{
+    core.atomic.store<u32, 2>(flag, 1);
+    core.atomic.notify_all<u32>(flag);
+}
+
+func wait_for(pos flag: &core.atomic.Atomic<u32>)
+{
+    while core.atomic.load<u32, 1>(flag) == 0
+    {
+        core.atomic.wait<u32, 1>(flag, 0);
+    }
+}
+
+async func run_forever()
+    requires(main_thread_execution())
+{
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+// Only its body needs the main thread. Once it is cancelled, a worker could run the rest.
+async func stay_on_main(pos guard: Guard)
+    requires(main_thread_execution())
+{
+    let other = run_forever().start();
+
+    set(&REQUESTED);
+    wait_for(&BLOCKED);
+
+    try await other.join();
+
+    panic("the cancelled task ran on");
+}
+
+// Takes the only worker while no other one can start.
+trusted async func block_the_worker()
+    uses(foreign_call)
+{
+    trusted refuse_threads(1);
+
+    with _ = core.run.blocking()
+    {
+        set(&BLOCKED);
+        wait_for(&RELEASED);
+    }
+}
+
+// Cancels the task during its turn. The worker then goes on with the other task, which blocks it.
+async func cancel_during_a_turn() -> RunResult<unit>
+{
+    let bound = stay_on_main(Guard {}).start();
+
+    while core.atomic.load<u32, 1>(&REQUESTED) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    let blocking = block_the_worker().start();
+    let outcome = await bound.cancel();
+
+    try await blocking.join();
+
+    return outcome;
+}
+
+// Lets the worker go once the other task has ended, or after a while if it has not.
+async func release_the_worker()
+    requires(main_thread_execution())
+{
+    for _ in 0..1000
+    {
+        if core.atomic.load<u32, 1>(&CLEANED) != 0
+        {
+            break;
+        }
+
+        await std.task.yield_now();
+    }
+
+    set(&RELEASED);
+}
+
+// The turn of the cancelled task ends on the main thread and finds no worker for the cleanup. The next turn has to know
+// why, and cleans up on the main thread.
+async func refuse_the_cleanup() -> RunResult<unit>
+    requires(main_thread_execution())
+{
+    for flag in [&REQUESTED, &BLOCKED, &RELEASED, &CLEANED]
+    {
+        core.atomic.store<u32, 0>(flag, 0);
+    }
+
+    let running = cancel_during_a_turn().start();
+    let releasing = release_the_worker().start();
+    let outcome = try await running.join();
+
+    try await releasing.join();
+
+    assert(core.atomic.load<u32, 1>(&CLEANED) == 1, "the task left its value behind");
+
+    return outcome;
+}
+
+// The pool can look for another worker at the same time. The task then waits for the blocked one, so the program tries
+// again.
+const ROUNDS: u32 = 8;
+
+trusted async func main()
+    requires(main_thread_execution())
+    uses(foreign_call)
+{
+    let mut learned = false;
+
+    for _ in 0..ROUNDS
+    {
+        let outcome = await refuse_the_cleanup();
+
+        trusted refuse_threads(0);
+
+        match outcome
+        {
+            case Panicked(_)
+            {
+                learned = true;
+
+                break;
+            }
+            case Cancelled {}
+            case Completed(_) { panic("the task wasn't cancelled"); }
+        }
+    }
+
+    // The main thread, the worker and the watcher of the pool. With another worker, the task could go on.
+    let count = trusted threads();
+
+    assert(learned || count == 0 || count > 3, "the task doesn't know that no worker could start");
+}
