@@ -2,8 +2,7 @@ use bray_binder::SymbolQueryProvider;
 use std::collections::BTreeSet;
 
 use bray_codegen::CodegenCleanupRequirement;
-use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirCleanupPhase, MirHelperReference, MirOperationKind};
+use bray_ir::{MirCleanupPhase, MirCleanupReport, MirHelperReference, MirOperationKind};
 use bray_symbols::{CallableExecution, CallableInstanceData, TypeId};
 
 use super::super::specialization::ConcreteCodegenInstance;
@@ -204,11 +203,8 @@ impl Compilation {
             .expect("selected invocation has a concrete callable instance");
 
         let execution = result.execution();
-        let result = result.completion_type();
 
-        let result = self.concrete_codegen_type(result, owner.substitution(), Some(owner), cancellation)?;
-
-        if !self.call_requires_outgoing(callable, execution, result, cancellation)? {
+        if !self.call_requires_outgoing(callable, execution, cancellation)? {
             return Ok(Vec::new());
         }
 
@@ -268,12 +264,7 @@ impl Compilation {
             }
 
             for call in action.local_calls() {
-                if self.call_requires_outgoing(
-                    call.callable,
-                    call.result.execution(),
-                    call.result.completion_type(),
-                    cancellation,
-                )? {
+                if self.call_requires_outgoing(call.callable, call.result.execution(), cancellation)? {
                     let callee = self.concrete_codegen_callable_data(&instance, &call.callable, cancellation)?;
 
                     requirements.push((callee, call.result.execution()));
@@ -298,23 +289,8 @@ impl Compilation {
         &self,
         callable: CallableInstanceData,
         execution: CallableExecution,
-        result: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bool, CodegenPreparationError> {
-        let unit = self.codegen_representation_type(RepresentationRole::Unit)?;
-
-        // The borrow that a storage hands out isn't an outcome that a caller would have to keep.
-        let is_outcome = result != unit
-            && !matches!(
-                self.semantic_value_store()?.type_data(result),
-                bray_symbols::TypeData::Borrow { .. }
-            );
-
-        if execution != CallableExecution::Synchronous || is_outcome {
-            return Ok(true);
-        }
-
-        // Backing retains the incident of an invocation that unwinds, which the declaration decides.
         let contract = self
             .binding_context(cancellation)?
             .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(
@@ -328,7 +304,8 @@ impl Compilation {
 
         let invocation = contract.value().phase_behaviors().invocation();
 
-        Ok(invocation.may_unwind() || invocation.has_runtime_requirements())
+        // Lowering admits nothing for the calls that report nothing, so realization has to discharge nothing for them.
+        Ok(Self::declared_report(execution, invocation) != MirCleanupReport::Nothing)
     }
 
     #[cfg(test)]
@@ -388,9 +365,13 @@ async func abandon(pos owner: Owner) { panic("body"); }
             ("destruct() executes(total) {}", 0),
             ("destruct() {}", 1),
             ("destruct() { panic(\"cleanup\"); }", 1),
+            // An error that no caller receives is reported at once, without storage.
+            ("finalize() -> Result<unit, bool> executes(total) { return Error(false); }", 0),
+            ("finalize() -> Result<unit, bool> { return Error(false); }", 1),
         ] {
-            let source =
-                format!("module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}");
+            let source = format!(
+                "module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{ panic(\"end\"); }}"
+            );
 
             let compilation = crate::test_support::compilation(&source);
 

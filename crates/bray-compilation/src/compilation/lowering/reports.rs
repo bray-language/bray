@@ -10,8 +10,8 @@ use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirCleanupReport, MirOperationKind, MirOutgoingOwner, MirProjectionKind, MirUnit};
 use bray_lowering::{EndCalls, QuietEnds};
 use bray_symbols::{
-    CallableExecution, CallableInstanceData, CallableSignature, ExecutionProperty, TypeAssociatedLifecycleSlot,
-    TypeData, TypeId,
+    CallableExecution, CallableInstanceData, CallablePhaseBehavior, CallableSignature, ExecutionProperty,
+    TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -667,6 +667,20 @@ impl Compilation {
         }
     }
 
+    /// Returns what a lifecycle call may report according to its declaration.
+    pub(in crate::compilation) fn declared_report(
+        execution: CallableExecution,
+        invocation: &CallablePhaseBehavior,
+    ) -> MirCleanupReport {
+        if execution == CallableExecution::Synchronous
+            && invocation.execution_properties().contains(&ExecutionProperty::Total)
+        {
+            MirCleanupReport::Nothing
+        } else {
+            MirCleanupReport::Failure
+        }
+    }
+
     /// Returns what a lifecycle call may do, from its declaration. A call that declares `total` can't panic or be
     /// cancelled. An error that it returns is reported at once and leaves the collection as it was.
     fn declared_effects(&self, signature: &CallableSignature) -> Result<EndEffects, FactQueryError> {
@@ -680,14 +694,8 @@ impl Compilation {
         let promises =
             |property| callable.execution() == CallableExecution::Synchronous && properties.contains(&property);
 
-        let report = if promises(ExecutionProperty::Total) {
-            MirCleanupReport::Nothing
-        } else {
-            MirCleanupReport::Failure
-        };
-
         Ok(EndEffects {
-            report,
+            report: Self::declared_report(callable.execution(), phases.invocation()),
             is_confined: promises(ExecutionProperty::Pure) || promises(ExecutionProperty::Confined),
             reads_borrowed: true,
             changes_borrowed: !promises(ExecutionProperty::Pure),

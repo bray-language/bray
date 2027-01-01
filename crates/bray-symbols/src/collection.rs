@@ -64,6 +64,13 @@ impl<T: Default> SymbolTable<T> {
         &self.positions
     }
 
+    pub(crate) fn map<U>(self, value: impl FnMut(T) -> U) -> SymbolTable<U> {
+        SymbolTable {
+            positions: self.positions,
+            values: self.values.into_iter().map(value).collect(),
+        }
+    }
+
     pub(crate) fn into_values(self) -> impl Iterator<Item = T> {
         self.values.into_iter()
     }

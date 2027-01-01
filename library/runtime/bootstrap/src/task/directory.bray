@@ -30,6 +30,8 @@ internal struct Slot
     // The address of the task that this one waits for, the address of the entry of an event with `WAITS_FOR_EVENT`, or
     // zero. A dispatch reads it without a lock, because only the dispatches of a task start a wait.
     waiting: core.atomic.Atomic<usize>;
+    // The event that the task keeps for its waits, or zero before the first one. Only a dispatch of the task uses it.
+    event: core.atomic.Atomic<usize>;
 }
 
 internal func empty_slot(pos identity: u64, next: usize) -> Slot
@@ -45,7 +47,8 @@ internal func empty_slot(pos identity: u64, next: usize) -> Slot
             core.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
         ),
         registration = none,
-        waiting = core.atomic.initialize<usize>(0)
+        waiting = core.atomic.initialize<usize>(0),
+        event = core.atomic.initialize<usize>(0)
     };
 }
 

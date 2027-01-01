@@ -2,7 +2,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_emitter::{
     ArtifactContribution, ArtifactKind, ArtifactProducer, BackendContributionSet, EmissionOutcome, EmissionPlan,
     EmissionPlanner, EmissionRequest, EmissionStatus, LinkStaging, OutputSinkResolver, ProductLinkInputs,
-    PublicationValidator, construct_link_plan,
+    PublicationValidator, construct_link_plan, start_link_ahead,
 };
 use bray_linker::Linker;
 use bray_package_interface::encode_package_interface;
@@ -364,6 +364,10 @@ impl Compilation {
         let codegen = inputs
             .native
             .unwrap_or_else(|| panic!("backend emission plans must retain codegen configuration"));
+
+        if let Some(linking) = inputs.linking {
+            start_link_ahead(plan, linking.inputs, linking.linker);
+        }
 
         let result = self.emission_backend_contributions_with_cancellation(
             plan,

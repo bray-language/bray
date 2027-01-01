@@ -34,6 +34,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::ProcessStartState => "process start state",
         Role::MainNativeThreadIdentity => "main native thread identity",
         Role::TaskEventCreation => "task event creation",
+        Role::CurrentTaskEvent => "current task event",
         Role::TaskEventSignal => "task event signal",
         Role::TaskEventReset => "task event reset",
         Role::TaskEventDestruction => "task event destruction",

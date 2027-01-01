@@ -151,6 +151,21 @@ func wide_characters_are_found_at_every_position()
 }
 
 @test
+func parts_at_the_end_of_a_text_are_found_for_every_length()
+{
+    for before in 0 as usize..20
+    {
+        let buffer: std.collection.List<u8> = surrounded("é日😀".as_bytes(), before = before, after = 0);
+        let text: string = std.testing.assert_ok<string, core.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
+
+        assert(text.slice(start = before + 1, end = before + 3) == "日😀");
+        assert(text.slice(start = before + 3, end = before + 3) == "");
+
+        std.testing.assert_absent<char>(text.get(before + 3));
+    }
+}
+
+@test
 func wide_characters_are_counted_in_long_texts()
 {
     let buffer: std.collection.List<u8> = surrounded("é日😀".as_bytes(), before = 5000, after = 5000);

@@ -181,20 +181,20 @@ impl SystemLinkerMapOutput {
         let path = linker_visible_path(&self.0, current_directory);
 
         match family {
-            SystemLinkerFamily::Gnu => vec!["-Map".into(), path.as_os_str().to_owned()],
+            // The compiler driver passes these arguments on to the linker unchanged.
+            SystemLinkerFamily::Gnu | SystemLinkerFamily::GnuCompiler => {
+                vec!["-Map".into(), path.as_os_str().to_owned()]
+            }
             SystemLinkerFamily::Microsoft | SystemLinkerFamily::MicrosoftLld => {
                 vec![format!("/map:{}", path.display()).into()]
             }
             SystemLinkerFamily::Apple => vec!["-map".into(), path.as_os_str().to_owned()],
-            SystemLinkerFamily::GnuCompiler | SystemLinkerFamily::WslGnuCompiler => {
-                let output = if family == SystemLinkerFamily::WslGnuCompiler {
-                    crate::command::wsl_path(&path.to_string_lossy()).into()
-                } else {
-                    path.as_os_str().to_owned()
-                };
-
-                vec!["-Xlinker".into(), "-Map".into(), "-Xlinker".into(), output]
-            }
+            SystemLinkerFamily::WslGnuCompiler => vec![
+                "-Xlinker".into(),
+                "-Map".into(),
+                "-Xlinker".into(),
+                crate::command::wsl_path(&path.to_string_lossy()).into(),
+            ],
             SystemLinkerFamily::MicrosoftCompiler => {
                 vec!["-Xlinker".into(), format!("/map:{}", path.display()).into()]
             }

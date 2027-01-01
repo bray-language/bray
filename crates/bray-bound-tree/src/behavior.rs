@@ -133,8 +133,6 @@ impl BodyBehaviorContributions {
 /// Normalized effects and obligations of one checked semantic body.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CheckedBodyBehavior {
-    unit: BoundUnitId,
-    kind: BoundUnitKind,
     static_dependencies: Arc<[StaticSymbolId]>,
     group: Arc<[BoundUnitKey]>,
     is_recovered: bool,
@@ -142,10 +140,8 @@ pub struct CheckedBodyBehavior {
 
 impl CheckedBodyBehavior {
     /// Creates a checked body summary without declaration-backed requirements.
-    pub fn new(unit: BoundUnitId, kind: BoundUnitKind, is_recovered: bool) -> Self {
+    pub fn new(is_recovered: bool) -> Self {
         Self {
-            unit,
-            kind,
             static_dependencies: Arc::from([]),
             group: Arc::from([]),
             is_recovered,
@@ -164,16 +160,6 @@ impl CheckedBodyBehavior {
         self.group = group;
 
         self
-    }
-
-    /// Returns the checked semantic unit described by this summary.
-    pub const fn unit(&self) -> BoundUnitId {
-        self.unit
-    }
-
-    /// Returns the checked unit category.
-    pub const fn kind(&self) -> BoundUnitKind {
-        self.kind
     }
 
     /// Returns every static declaration needed while this body executes.
@@ -197,14 +183,12 @@ mod tests {
     use bray_symbols::{StaticSymbolId, SymbolId};
 
     use super::CheckedBodyBehavior;
-    use crate::{BoundUnitId, BoundUnitKind};
 
     #[test]
     fn checked_body_behavior_normalizes_semantic_sets() {
         let dependency = StaticSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let behavior = CheckedBodyBehavior::new(BoundUnitId::new(2), BoundUnitKind::CallableBody, false)
-            .with_static_dependencies([dependency, dependency]);
+        let behavior = CheckedBodyBehavior::new(false).with_static_dependencies([dependency, dependency]);
 
         assert_eq!(behavior.static_dependencies(), [dependency]);
     }

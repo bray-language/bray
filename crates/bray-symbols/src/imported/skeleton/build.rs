@@ -3,12 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::collection::SymbolPositions;
 use crate::relationship::RelationshipIndex;
 use crate::{
-    AnySymbolId, CallablePosition, ExternalDeclarationIdentity, ExternalSymbolKeyData, ImportedSemanticAddress,
-    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, MemberEntry,
-    MemberLookupIndex, MemberLookupResult, MemberValidity, SymbolId, SymbolRelationshipKind,
+    AnySymbolId, CallablePosition, ImportedSemanticAddress, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
+    ImportedSymbolSkeletonInput, MemberLookupResult, SymbolId, SymbolRelationshipKind,
 };
 
-use super::surfaces::{ImportedSurface, ImportedSurfaces};
+use super::members::ImportedMembers;
+use super::surfaces::ImportedSurfaces;
 
 pub(super) fn build_imported_symbol_skeleton(
     inputs: impl IntoIterator<Item = ImportedSymbolSkeletonInput>,
@@ -20,12 +20,12 @@ pub(super) fn build_imported_symbol_skeleton(
     let surfaces = ImportedSurfaces::new(&inputs)?;
     let relationship_index = build_relationships(&inputs, &surfaces);
 
-    let member_indexes = build_member_indexes(&surfaces, &relationship_index);
-    let re_exports = build_re_exports(&inputs, &surfaces, &member_indexes)?;
-
     let records = super::records::build_records(&surfaces, &relationship_index)?;
 
-    Ok(records.finish(surfaces, re_exports, member_indexes, &relationship_index))
+    let members = ImportedMembers::new(relationship_index.into_children());
+    let re_exports = build_re_exports(&inputs, &surfaces, &members)?;
+
+    Ok(records.finish(surfaces, re_exports, members))
 }
 
 fn validate_and_sort_inputs(
@@ -82,7 +82,7 @@ fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], surfaces: &Import
 fn build_re_exports(
     inputs: &[ImportedSymbolSkeletonInput],
     surfaces: &ImportedSurfaces,
-    member_indexes: &BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
+    members: &ImportedMembers,
 ) -> Result<super::snapshot::ImportedReExports, ImportedSymbolSkeletonBuildError> {
     let mut re_exports = BTreeMap::<_, BTreeMap<_, _>>::new();
 
@@ -95,8 +95,8 @@ fn build_re_exports(
                 return Err(ImportedSymbolSkeletonBuildError::InvalidLookupOwner(owner));
             }
 
-            let is_declared = member_indexes
-                .get(&owner)
+            let is_declared = members
+                .of(owner, surfaces)
                 .is_some_and(|members| members.lookup(edge.name().as_str()) != MemberLookupResult::NotFound);
 
             // The names are Arc-backed.
@@ -110,51 +110,6 @@ fn build_re_exports(
     }
 
     Ok(re_exports)
-}
-
-fn build_member_indexes(
-    surfaces: &ImportedSurfaces,
-    relationship_index: &RelationshipIndex,
-) -> BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>> {
-    surfaces
-        .iter()
-        .flat_map(|surface| surface.symbols().map(move |(owner, _)| (surface, owner)))
-        .filter_map(|(surface, owner)| {
-            let entries = relationship_index
-                .children(owner)
-                .iter()
-                .filter_map(|member| member_entry(surface, *member))
-                .collect::<Vec<_>>();
-
-            if entries.is_empty() {
-                return None;
-            }
-
-            let index = MemberLookupIndex::new(entries)
-                .expect("validated imported relationships must contain distinct members");
-
-            Some((owner, index))
-        })
-        .collect()
-}
-
-fn member_entry(surface: &ImportedSurface, member: AnySymbolId) -> Option<MemberEntry<AnySymbolId>> {
-    let identity = surface.identity(member);
-
-    let ExternalSymbolKeyData::Declaration {
-        identity: ExternalDeclarationIdentity::Name(name), ..
-    } = identity.key().data()
-    else {
-        return None;
-    };
-
-    // The name is Arc-backed.
-    Some(MemberEntry::new(
-        member,
-        name.clone(),
-        identity.visibility(),
-        MemberValidity::Valid,
-    ))
 }
 
 fn lookup_symbol(

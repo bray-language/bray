@@ -12,7 +12,7 @@ use hashbrown::{HashMap, HashSet};
 use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
-use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
+use super::declared::{BorrowRules, InputBorrows, PlaceBehind, SharedChanges, StoredBorrows};
 use super::ends::EmptyEnds;
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts, PartsLeadOn};
@@ -620,10 +620,10 @@ impl<'body> Loans<'body> {
             return true;
         };
 
-        // Where no type has a place for a borrow, the analysis only couldn't tell what is there from the result itself.
+        // Where no type has a place for it, the analysis only couldn't tell what is there from the result itself.
         self.rules
             .body
-            .is_none_or(|declared| declared.leads_to_lent.is_none() || declared.leads_to_lent(position))
+            .is_none_or(|declared| declared.place_behind(position) != PlaceBehind::Part)
     }
 
     /// Returns whether a loan is a mutable borrow of a part of an input that the body's declaration lets the result keep

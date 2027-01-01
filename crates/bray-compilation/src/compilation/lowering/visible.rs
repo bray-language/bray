@@ -12,27 +12,23 @@ use bray_checker::flow::{
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::{MirOperationKind, MirUnit};
-use bray_lowering::{EndCalls, LoweredUnit};
+use bray_ir::MirUnit;
+use bray_lowering::EndCalls;
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
-    CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, PredicateDefinitionSymbolId,
-    PredicateInstanceData, PredicateSignatureTemplateQuery, SelfTypeContext, SymbolKind, SymbolQueryRequest,
-    TargetInput, TargetInputs,
+    CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, PredicateInstanceData,
+    PredicateSignatureTemplateQuery, SelfTypeContext, SymbolKind, SymbolQueryRequest, TargetInputs,
 };
 use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
 use super::super::implementation::presents_optional_trait_result;
 use super::borrows::TypeContents;
-use super::callees::declared_callee;
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
 use super::limited::BodyScope;
 use super::promises::possible_promises;
-use crate::compilation::binder::{
-    binding_query_error, contract_target_inputs, imported_call_facts, imported_target_inputs,
-};
+use crate::compilation::binder::{binding_query_error, imported_call_facts};
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -44,7 +40,7 @@ pub(in crate::compilation) struct VisibleBody {
     pub(super) mir: MirUnit,
     facts: CallFacts,
     /// What the facts assume about the target.
-    targets: TargetInputs,
+    pub(super) targets: TargetInputs,
 }
 
 impl VisibleBody {
@@ -112,86 +108,6 @@ impl Compilation {
             }
             _ => Ok(None),
         }
-    }
-
-    /// Returns the properties of the target that the checked result of a declaration in this package relies on: what
-    /// its users know about it, and what the flow checker relied on in each body that it can reach in this package.
-    pub(in crate::compilation) fn exported_targets(
-        &self,
-        owner: AnySymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<TargetInputs, FactQueryError> {
-        let mut targets = self
-            .visible_targets(owner, cancellation)?
-            .union(&self.condition_targets(owner, cancellation)?);
-
-        let Some(callable) = CallableDefinitionId::try_new(owner) else {
-            return Ok(targets);
-        };
-
-        let mut pending = vec![callable];
-        let mut seen = BTreeSet::from([callable]);
-
-        while let Some(callable) = pending.pop() {
-            targets = targets.union(&self.visible_targets(callable.callable_symbol().into_any(), cancellation)?);
-
-            let Some(key) = self.callable_body_key(callable)? else {
-                continue;
-            };
-
-            let lowered = self.lowered_unit_with_cancellation(key, cancellation)?;
-
-            let Some(LoweredUnit::Mir(mir)) = lowered.value() else {
-                continue;
-            };
-
-            targets = targets.union(mir.assumed_targets());
-
-            let callees = mir.operations().iter().filter_map(|operation| match operation.kind() {
-                MirOperationKind::Call(call) => declared_callee(call)
-                    .and_then(|callee| CallableDefinitionId::try_new(callee.into_any()))
-                    .filter(|callee| seen.insert(*callee)),
-                _ => None,
-            });
-
-            pending.extend(callees.collect::<Vec<_>>());
-        }
-
-        Ok(targets)
-    }
-
-    /// Returns the properties of the target that the condition of a predicate of this package depends on, or what one of
-    /// its types or traits requires of its values.
-    fn condition_targets(
-        &self,
-        owner: AnySymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<TargetInputs, FactQueryError> {
-        let keys = if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(owner) {
-            self.predicate_definition_key(predicate)?.into_iter().collect()
-        } else if let Some(SelfTypeContext::NamedType(_) | SelfTypeContext::Trait(_)) = SelfTypeContext::try_new(owner)
-        {
-            self.type_requirement_keys(owner)?
-        } else {
-            Vec::new()
-        };
-
-        keys.into_iter().try_fold(TargetInputs::EMPTY, |targets, key| {
-            Ok(targets.union(&self.unit_target_inputs(key, cancellation)?))
-        })
-    }
-
-    /// Returns the properties of the target that what callers know about a declaration's body depends on.
-    fn visible_targets(
-        &self,
-        declaration: AnySymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<TargetInputs, FactQueryError> {
-        let body = self.declared_visible_body(declaration, cancellation)?;
-
-        Ok(body
-            .and_then(|body| body.value().as_ref().map(|body| body.targets.clone()))
-            .unwrap_or_default())
     }
 
     /// Returns what is known about the body of a declaration in this package or in another one.
@@ -337,73 +253,6 @@ impl Compilation {
         let targets = self.assumed_targets(&mir, key, reads_pointer_width, cancellation)?;
 
         Ok(VisibleBody { mir, facts, targets })
-    }
-
-    /// Returns the properties of the target that what is known inside a body can depend on: those that its own constants
-    /// read, those behind its own contract and the contracts and default values of its calls, and the width of a pointer
-    /// when its proofs use the size limit.
-    pub(super) fn assumed_targets(
-        &self,
-        mir: &MirUnit,
-        key: &BoundUnitKey,
-        reads_pointer_width: bool,
-        cancellation: &CancellationToken,
-    ) -> Result<TargetInputs, FactQueryError> {
-        let mut targets = self.unit_target_inputs(key.clone(), cancellation)?;
-        let mut called = BTreeSet::new();
-
-        called.extend(self.body_callable(key)?.map(CallableSymbolId::into_any));
-
-        for operation in mir.operations() {
-            let MirOperationKind::Call(call) = operation.kind() else {
-                continue;
-            };
-
-            if let Some((provider, _)) = self.evaluated_default(mir, call, cancellation)? {
-                if key.kind() != BoundUnitKind::RuntimeDefault {
-                    called.insert(provider);
-                }
-            } else {
-                called.extend(declared_callee(call).map(CallableSymbolId::into_any));
-            }
-        }
-
-        for declaration in called {
-            targets = targets.union(&self.declared_targets(declaration, cancellation)?);
-        }
-
-        if reads_pointer_width {
-            let width = self
-                .available_compiler_known_symbols()
-                .provider()
-                .target_property_symbol(TargetPropertyKind::PointerBits);
-
-            targets = targets.union(&TargetInputs::new(width.map(TargetInput::Property)));
-        }
-
-        Ok(targets)
-    }
-
-    /// Returns the properties of the target that the contract of a callable, a default value, or what a type or a trait
-    /// requires depends on.
-    pub(super) fn declared_targets(
-        &self,
-        declaration: AnySymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<TargetInputs, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-
-        if let Some(address) = context.imported_semantic_address(declaration).map_err(binding_query_error)? {
-            return imported_target_inputs(&context, address).map_err(binding_query_error);
-        }
-
-        if let Some(callable) = CallableSymbolId::try_from_any(declaration) {
-            return contract_target_inputs(&context, callable).map_err(binding_query_error);
-        }
-
-        Ok(self
-            .visible_targets(declaration, cancellation)?
-            .union(&self.condition_targets(declaration, cancellation)?))
     }
 
     /// Returns what is known about the `const` functions, the default values and the statics that the proofs of a body

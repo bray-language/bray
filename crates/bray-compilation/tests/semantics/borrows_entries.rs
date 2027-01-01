@@ -464,6 +464,107 @@ fn an_entry_can_name_a_part_behind_a_stored_borrow_that_holds_borrows() {
 }
 
 #[test]
+fn an_entry_for_all_elements_lets_the_result_keep_what_any_of_them_holds() {
+    const DECLARATIONS: &str = "
+        struct View { items: &[&Inner]; index: usize; }
+        struct Holder { item: &Inner; }
+    ";
+
+    let items = "pos items: &[&Inner], pos index: usize";
+
+    for (inputs, result, entries, body) in [
+        (items, "&Inner", "items[..]", "return items[index];"),
+        (
+            items,
+            "&Inner",
+            "items[..]",
+            "let mut best = items[0]; for item in items.* { if item.id > best.id { best = item.*; } } return best;",
+        ),
+        (
+            items,
+            "&Inner",
+            "items[..]",
+            "let shown = View { items = items, index = index }; return shown.items[shown.index];",
+        ),
+        (
+            items,
+            "(&Inner, i32)",
+            "items[..]",
+            "for item in items.* { return (item.*, 1); } return (items[0], 0);",
+        ),
+        (
+            items,
+            "Holder",
+            "items[..]",
+            "for item in items.* { return { item = item.* }; } return { item = items[0] };",
+        ),
+        (
+            "pos shown: &View, pos items: &[&Inner], pos index: usize",
+            "&Inner",
+            "shown.items[..]",
+            "if shown.items.length() > index { return shown.items[index]; } return shown.items[0];",
+        ),
+    ] {
+        assert_accepted(&format!(
+            "{DECLARATIONS} func body({inputs}) -> {result} requires(items.length() > index) borrows({entries}) {{ {body} }}"
+        ));
+    }
+
+    for (result, entries, body) in [
+        // The elements themselves belong to the caller's sequence.
+        ("&&Inner", "items[..]", "return &items[0];"),
+        ("&[&Inner]", "items[..]", "return items;"),
+        ("&Inner", "items[1..]", "return items[0];"),
+        (
+            "&Inner",
+            "items[1..]",
+            "let mut best = items[1]; for item in items.* { best = item.*; } return best;",
+        ),
+    ] {
+        let source = format!(
+            "{DECLARATIONS} func body({items}) -> {result} requires(items.length() > 1) borrows({entries}) {{ {body} }}"
+        );
+
+        assert_goal_state_diagnostic_kind(
+            checked(&source).check_diagnostics(),
+            DiagnosticKind::CheckingUndeclaredResultBorrow,
+        );
+    }
+}
+
+#[test]
+fn a_result_can_come_from_an_array_that_holds_an_input_with_borrows() {
+    const DECLARATIONS: &str = "
+        struct Two { mut a: &Inner; mut b: &Inner; }
+
+        func first(pos rows: &[&Two]) -> &Two borrows(rows[..]) { return rows[0]; }
+    ";
+
+    for body in [
+        "for row in rows { return row.*; } return two;",
+        "for row in rows[..] { return row.*; } return two;",
+        "return first(&rows[..]);",
+        "return rows[0];",
+    ] {
+        assert_accepted(&format!(
+            "{DECLARATIONS} func body(pos two: &Two) -> &Two {{ let rows: [&Two; 1] = [two]; {body} }}"
+        ));
+    }
+
+    assert_goal_state_diagnostic_kind(
+        checked(&format!(
+            "{DECLARATIONS} func body(pos two: &Two, pos other: &Two) -> &Two borrows(other)
+            {{
+                let rows: [&Two; 1] = [two];
+                return first(&rows[..]);
+            }}"
+        ))
+        .check_diagnostics(),
+        DiagnosticKind::CheckingUndeclaredResultBorrow,
+    );
+}
+
+#[test]
 fn a_result_borrows_only_the_element_of_a_static_that_an_entry_names() {
     let source = |result: &str| {
         format!(
