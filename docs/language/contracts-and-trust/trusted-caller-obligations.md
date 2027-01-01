@@ -84,7 +84,8 @@ from a checked deduction. A trusted declaration remains subject to ordinary type
 borrowing, initialization, lifecycle, effect and execution-property checks.
 
 A trusted postcondition about the result also covers cleanup that ends the result before the caller gets it, for example
-when a cancellation reaches the function while it returns.
+when a cancellation reaches the function while it returns. It covers the result where several branches give it, such as
+in `return if first { yield a; } else { yield b; };`, as long as nothing uses that value before the function returns it.
 
 A trusted implementation capability permits its named operations. It does not by itself establish a predicate.
 A [trust boundary](trust-boundaries.md) shows where the obligations matter. It does not turn them into established
