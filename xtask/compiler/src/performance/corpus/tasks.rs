@@ -27,12 +27,19 @@ async func take_turns(pos count: usize) -> usize
 
 async func main()
 {
+    let turns = try await count_turns().start().join();
+
+    assert(turns == 16384);
+}
+
+async func count_turns() -> usize
+{
     let first: Task<usize> = take_turns(8192).start();
     let second: Task<usize> = take_turns(8192).start();
     let first_turns = try await first.join();
     let second_turns = try await second.join();
 
-    assert(first_turns == 8192 && second_turns == 8192);
+    return first_turns + second_turns;
 }
 "#,
     expected_output: ExpectedOutput::Empty,
@@ -60,6 +67,13 @@ async func next_value(pos value: u64) -> u64
 
 async func main()
 {
+    let value = try await compute().start().join();
+
+    assert(value == 4723409133481682248);
+}
+
+async func compute() -> u64
+{
     let mut value: u64 = 88172645463325252;
 
     for index in 0..1024
@@ -67,7 +81,7 @@ async func main()
         value = try await next_value(value).start().join();
     }
 
-    assert(value == 4723409133481682248);
+    return value;
 }
 "#,
     expected_output: ExpectedOutput::Empty,
