@@ -38,7 +38,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             }
             (TypeData::Borrow { .. }, TypeData::Borrow { kind, target: pointee }) => {
                 let place = self.observed_place(block, operand)?;
-                let place = self.viewed_place(place, *pointee);
+                let place = self.viewed_place(block, place, *pointee)?;
 
                 assert_eq!(
                     place.ty(),
@@ -59,7 +59,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             (TypeData::OwnedIndirection { target: viewed, .. }, _) if *viewed == target => {
                 let place = self.place(block, operand)?;
 
-                Ok(MirOperand::Copy(self.viewed_place(place, target)))
+                Ok(MirOperand::Copy(self.viewed_place(block, place, target)?))
             }
             (_, TypeData::Nullable(element)) if *element == source => self.value(
                 block,
@@ -224,21 +224,61 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         Ok(place)
     }
 
-    /// Returns the place that a condition reaches as a value of type `ty`, looking into the box of a trait view.
-    fn viewed_place(&self, place: MirPlace, ty: TypeId) -> MirPlace {
-        let values = self.context.semantic_values();
-
-        match values.type_data(place.ty()) {
+    /// Returns the place that a condition reads as a value of type `ty`. A method that consumes a trait view gets the box
+    /// of the view as its receiver, which its conditions read as the view.
+    fn viewed_place(&mut self, block: MirBlockId, place: MirPlace, ty: TypeId) -> Result<MirPlace, C::Error> {
+        match self.context.semantic_values().type_data(place.ty()) {
             TypeData::OwnedIndirection { target, .. } if *target == ty => {
                 assert!(
-                    values.is_owned_view(place.ty()),
-                    "a condition only reads the value in a box through a trait view: {place:?}"
+                    self.context.semantic_values().is_owned_view(place.ty()),
+                    "a condition names each other box that it reads through: {place:?}"
                 );
 
-                place.project(MirProjectionKind::OwnedTarget, ty)
+                self.owned_place(block, place)
             }
-            _ => place,
+            _ => Ok(place),
         }
+    }
+
+    /// Returns the place of the value that the box in `owner` owns.
+    pub(super) fn owned_place(&mut self, block: MirBlockId, owner: MirPlace) -> Result<MirPlace, C::Error> {
+        let values = self.context.semantic_values();
+        let boxed = owner.ty();
+
+        let TypeData::OwnedIndirection { storage, target } = *values.type_data(boxed) else {
+            panic!("a condition names what a box owns: {owner:?}");
+        };
+
+        if values.is_owned_view(boxed) {
+            return Ok(owner.project(MirProjectionKind::OwnedTarget, target));
+        }
+
+        let call = self.context.predicate_storage_borrow(storage, target)?;
+
+        let borrow = values
+            .intern_type(TypeData::Borrow {
+                kind: bray_symbols::BorrowKind::Shared,
+                target: boxed,
+            })
+            .map_err(crate::SyntheticLoweringError::SemanticValue)?;
+
+        // The place of the box can name values of other blocks. Its borrow belongs to this one.
+        let owner = self.value(
+            block,
+            MirOperationKind::Borrow {
+                kind: bray_symbols::BorrowKind::Shared,
+                place: owner,
+            },
+            borrow,
+        )?;
+
+        let owner = self.place(block, owner)?.project(MirProjectionKind::Dereference, boxed);
+
+        let place =
+            crate::lowering::reach_owned_target(&mut self.builder, values, block, &self.source, &owner, call, None)
+                .map_err(capacity)?;
+
+        Ok(place)
     }
 
     pub(super) fn observed_place(&mut self, block: MirBlockId, value: MirOperand) -> Result<MirPlace, C::Error> {
@@ -273,7 +313,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     panic!("a borrow has a borrow type: {ty:?}");
                 };
 
-                let place = self.viewed_place(place, *target);
+                let place = self.viewed_place(block, place, *target)?;
 
                 self.value(block, MirOperationKind::Borrow { kind: *kind, place }, ty)?
             }
@@ -372,7 +412,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 let place = self.place(block, value)?;
 
-                MirOperand::Copy(place.project(MirProjectionKind::Dereference, ty))
+                MirOperand::Copy(match self.context.semantic_values().type_data(place.ty()) {
+                    TypeData::OwnedIndirection { .. } => self.owned_place(block, place)?,
+                    _ => place.project(MirProjectionKind::Dereference, ty),
+                })
             }
             CheckedTemplateOperation::TupleElement { subject, index } => {
                 let (continued, value) = self.node(block, *subject)?;

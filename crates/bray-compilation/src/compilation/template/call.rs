@@ -1,4 +1,5 @@
 use super::build::{SourceTemplateBuilder, incomplete, index};
+use super::place::Location;
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
@@ -210,7 +211,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
 
         let operand = self.expression(receiver.expression())?;
-        let operand = self.reached_value(operand, target)?;
+        let operand = self.owned_location(Location::Value(operand), Some(target));
+        let operand = self.reached(operand, target)?;
+        let operand = self.read(operand);
 
         Ok(self.push_node(CheckedTemplateOperation::Borrow { kind, operand }, ty))
     }

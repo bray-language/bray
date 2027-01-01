@@ -251,7 +251,7 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// Evaluated nullable subject.
         subject: CheckedTemplateNodeId,
     },
-    /// Names the target of the borrow that the subject holds.
+    /// Names what the borrow or the box in the subject leads to.
     #[semantic(tag = 33)]
     Target {
         /// The borrow whose target is named.

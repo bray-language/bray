@@ -143,8 +143,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(location.or_else(|| self.bindings.get(&target).copied().map(Location::Value)))
     }
 
-    /// Finds what a borrow that `receiver` holds leads to. The target of a box goes through its storage policy, which a
-    /// template can't reach, as for a box pattern.
+    /// Finds what a borrow or a box that `receiver` holds leads to.
     fn target_location(&mut self, receiver: BoundExpressionId) -> Result<Location, FactQueryError> {
         let ty = self
             .types
@@ -152,11 +151,17 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .expect("a target selection has a checked receiver type")
             .ty();
 
-        let TypeData::Borrow { target, .. } = *self.context.semantic_values().type_data(ty) else {
-            return Err(incomplete("unsupported const target of a box"));
+        let (target, owned) = match *self.context.semantic_values().type_data(ty) {
+            TypeData::Borrow { target, .. } => (target, false),
+            TypeData::OwnedIndirection { target, .. } => (target, true),
+            _ => return Err(incomplete("target_selection_without_a_borrow_or_box")),
         };
 
         let receiver = self.location(receiver)?;
+
+        if owned {
+            return Ok(self.owned_location(receiver, Some(target)));
+        }
 
         // A contract names what its receiver leads to without the borrow.
         if self.location_type(&receiver) == target {
@@ -301,10 +306,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     /// Finds a part of what a location has, or leads to through borrows.
     pub(super) fn part_location(
         &mut self,
-        mut location: Location,
+        location: Location,
         part: Part,
         ty: TypeId,
     ) -> Result<Location, FactQueryError> {
+        let mut location = self.owned_location(location, None);
+
         while self.leads_to_place(self.location_type(&location)) {
             location = self.dereferenced(location)?;
         }
@@ -329,6 +336,35 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 Location::Value(self.push_node(part.of(value), ty))
             }
         })
+    }
+
+    /// Finds the value of type `target`, or the innermost value, that the boxes at a location lead to.
+    pub(super) fn owned_location(&mut self, mut location: Location, target: Option<TypeId>) -> Location {
+        for _ in 0..self
+            .context
+            .semantic_values()
+            .boxes_around(self.location_type(&location), target)
+        {
+            let mut value = self.read(location);
+
+            loop {
+                let (next, owned) = match *self.context.semantic_values().type_data(self.node_type(value)) {
+                    TypeData::Borrow { target, .. } => (target, false),
+                    TypeData::OwnedIndirection { target, .. } => (target, true),
+                    _ => panic!("a counted box is behind borrows only"),
+                };
+
+                value = self.push_node(CheckedTemplateOperation::Target { subject: value }, next);
+
+                if owned {
+                    break;
+                }
+            }
+
+            location = Location::Value(value);
+        }
+
+        location
     }
 
     /// Finds what the borrow at a location leads to.
