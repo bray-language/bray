@@ -64,7 +64,7 @@ pub enum InterfaceSectionTag {
     /// Imported symbol identity skeleton.
     SymbolIdentities,
     /// Containment and typed relationships.
-    Relationships,
+    OverloadArms,
     /// Names that modules export for declarations of other modules.
     ReExports,
     /// Lazy symbol-record payload directory.
@@ -94,7 +94,7 @@ impl InterfaceSectionTag {
         Self::PackageMetadata,
         Self::Dependencies,
         Self::SymbolIdentities,
-        Self::Relationships,
+        Self::OverloadArms,
         Self::ReExports,
         Self::SemanticRecordDirectory,
         Self::SemanticTypes,
@@ -113,7 +113,7 @@ impl InterfaceSectionTag {
             2 => Some(Self::PackageMetadata),
             3 => Some(Self::Dependencies),
             4 => Some(Self::SymbolIdentities),
-            5 => Some(Self::Relationships),
+            5 => Some(Self::OverloadArms),
             6 => Some(Self::ReExports),
             7 => Some(Self::SemanticRecordDirectory),
             8 => Some(Self::SemanticTypes),
@@ -135,7 +135,7 @@ impl InterfaceSectionTag {
             Self::PackageMetadata => 2,
             Self::Dependencies => 3,
             Self::SymbolIdentities => 4,
-            Self::Relationships => 5,
+            Self::OverloadArms => 5,
             Self::ReExports => 6,
             Self::SemanticRecordDirectory => 7,
             Self::SemanticTypes => 8,
@@ -156,7 +156,7 @@ impl InterfaceSectionTag {
             Self::PackageMetadata => "package_metadata",
             Self::Dependencies => "dependencies",
             Self::SymbolIdentities => "symbol_identities",
-            Self::Relationships => "relationships",
+            Self::OverloadArms => "overload_arms",
             Self::ReExports => "re_exports",
             Self::SemanticRecordDirectory => "semantic_record_directory",
             Self::SemanticTypes => "semantic_types",

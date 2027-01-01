@@ -14,7 +14,7 @@ pub(crate) const fn format_english_interface_section(section: DiagnosticInterfac
         DiagnosticInterfaceSection::PackageMetadata => "package metadata",
         DiagnosticInterfaceSection::Dependencies => "dependencies",
         DiagnosticInterfaceSection::SymbolIdentities => "symbol identities",
-        DiagnosticInterfaceSection::Relationships => "relationships",
+        DiagnosticInterfaceSection::OverloadArms => "overload arms",
         DiagnosticInterfaceSection::ReExports => "re-exports",
         DiagnosticInterfaceSection::SymbolDirectory => "symbol directory",
         DiagnosticInterfaceSection::SemanticTypes => "semantic types",

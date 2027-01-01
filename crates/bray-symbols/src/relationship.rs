@@ -4,8 +4,8 @@ use bray_declarations::SyntaxAnchor;
 
 use crate::collection::{SymbolPositions, SymbolTable};
 use crate::{
-    AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId, CallableSymbolId,
-    ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId, FunctionSymbolId,
+    AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId, CallablePosition,
+    CallableSymbolId, ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId, FunctionSymbolId,
     GenericConstParameterSymbolId, GenericOwnerId, GenericTypeParameterSymbolId, ImplementationOverloadSymbolId,
     InherentImplementationSymbolId, InherentTypeMemberSymbolId, NamedTraitImplementationSymbolId,
     PredicateDefinitionSymbolId, PredicateParameterSymbolId, PredicateSymbolId, ReceiverParameterSymbolId,
@@ -175,7 +175,6 @@ pub(crate) struct RelationshipIndex {
     symbols: SymbolTable<ContainedSymbols>,
     runtime_defaults: BTreeMap<AnySymbolId, SyntaxAnchor>,
     overload_arms: BTreeMap<AnySymbolId, Box<[SyntaxAnchor]>>,
-    imported_overload_arms: BTreeMap<AnySymbolId, Vec<AnySymbolId>>,
     providers: BTreeMap<AnySymbolId, AnySymbolId>,
     mutable_members: BTreeSet<AnySymbolId>,
     positional_members: BTreeSet<AnySymbolId>,
@@ -185,12 +184,30 @@ pub(crate) struct RelationshipIndex {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct ContainedSymbols {
     children: Option<(AnySymbolId, Vec<AnySymbolId>)>,
-    /// The owner with the place of the symbol among its children.
-    owner: Option<(AnySymbolId, u32)>,
+    owner: Option<AnySymbolId>,
+}
+
+/// Where the records of symbols find what the symbols contain and refer to.
+pub(crate) trait RelationshipSource {
+    /// Returns the symbols that a symbol contains, apart from the providers of defaults.
+    fn members(&self, owner: AnySymbolId) -> impl Iterator<Item = AnySymbolId>;
+
+    /// Returns the symbol that contains a symbol.
+    fn owner(&self, member: AnySymbolId) -> Option<AnySymbolId>;
+
+    fn allows_mutation(&self, field: AnySymbolId) -> bool;
+
+    fn position(&self, field: AnySymbolId) -> CallablePosition;
+
+    fn default_provider(&self, member: AnySymbolId) -> Option<AnySymbolId>;
+
+    fn runtime_default(&self, member: AnySymbolId) -> RuntimeDefaultPresence;
+
+    fn overload_arms(&self, overload: AnySymbolId) -> OverloadRelationships;
 }
 
 pub(crate) trait BuildRelationships<I>: Sized {
-    fn build(id: I, index: &RelationshipIndex) -> Option<Self>;
+    fn build(id: I, source: &impl RelationshipSource) -> Option<Self>;
 }
 
 impl RelationshipIndex {
@@ -199,7 +216,6 @@ impl RelationshipIndex {
             symbols: SymbolTable::new(positions),
             runtime_defaults: BTreeMap::new(),
             overload_arms: BTreeMap::new(),
-            imported_overload_arms: BTreeMap::new(),
             providers: BTreeMap::new(),
             mutable_members: BTreeSet::new(),
             positional_members: BTreeSet::new(),
@@ -213,17 +229,11 @@ impl RelationshipIndex {
             .children
             .get_or_insert_with(|| (owner, Vec::new()));
 
-        let ordinal = u32::try_from(children.len());
-
         children.push(id);
 
-        if let Ok(ordinal) = ordinal {
-            let current = self.symbols.entry(id.symbol_id()).owner.get_or_insert((owner, ordinal));
+        let current = self.symbols.entry(id.symbol_id()).owner.get_or_insert(owner);
 
-            if owner < current.0 {
-                *current = (owner, ordinal);
-            }
-        }
+        *current = owner.min(*current);
     }
 
     /// Adds symbols behind the ones that the index has room for so far.
@@ -255,10 +265,6 @@ impl RelationshipIndex {
         self.positional_members.insert(member);
     }
 
-    pub(crate) fn add_imported_overload_arm(&mut self, owner: AnySymbolId, arm: AnySymbolId) {
-        self.imported_overload_arms.entry(owner).or_default().push(arm);
-    }
-
     pub(crate) fn children(&self, owner: AnySymbolId) -> &[AnySymbolId] {
         self.symbols
             .get(owner.symbol_id())
@@ -278,14 +284,46 @@ impl RelationshipIndex {
             .map(|(owner, children)| (owner, children.into_boxed_slice()))
             .collect()
     }
+}
 
-    fn runtime_default(&self, owner: AnySymbolId) -> RuntimeDefaultPresence {
-        match self.runtime_defaults.get(&owner) {
+impl RelationshipSource for RelationshipIndex {
+    fn members(&self, owner: AnySymbolId) -> impl Iterator<Item = AnySymbolId> {
+        self.children(owner).iter().copied()
+    }
+
+    fn owner(&self, member: AnySymbolId) -> Option<AnySymbolId> {
+        self.symbols.get(member.symbol_id())?.owner
+    }
+
+    fn allows_mutation(&self, field: AnySymbolId) -> bool {
+        self.mutable_members.contains(&field)
+    }
+
+    fn position(&self, field: AnySymbolId) -> CallablePosition {
+        if self.positional_members.contains(&field) {
+            CallablePosition::PositionalOrNamed
+        } else {
+            CallablePosition::NamedOnly
+        }
+    }
+
+    fn default_provider(&self, member: AnySymbolId) -> Option<AnySymbolId> {
+        self.providers.get(&member).copied()
+    }
+
+    fn runtime_default(&self, member: AnySymbolId) -> RuntimeDefaultPresence {
+        match self.runtime_defaults.get(&member) {
             Some(syntax) if syntax.is_recovered() => RuntimeDefaultPresence::Recovered,
             Some(_) => RuntimeDefaultPresence::Present,
-            // An imported default has no syntax, only the provider that its interface records.
-            None if self.providers.contains_key(&owner) => RuntimeDefaultPresence::Present,
             None => RuntimeDefaultPresence::Absent,
+        }
+    }
+
+    fn overload_arms(&self, overload: AnySymbolId) -> OverloadRelationships {
+        OverloadRelationships {
+            // The record owns its immutable source-order view independently of builder storage.
+            arm_syntax: self.overload_arms.get(&overload).cloned().unwrap_or_default(),
+            arms: Box::default(),
         }
     }
 }
@@ -293,10 +331,9 @@ impl RelationshipIndex {
 macro_rules! collect_children {
     ($index:expr, $owner:expr, $variant:ident) => {
         $index
-            .children($owner)
-            .iter()
+            .members($owner)
             .filter_map(|child| match child {
-                AnySymbolId::$variant(id) => Some(*id),
+                AnySymbolId::$variant(id) => Some(id),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -305,138 +342,136 @@ macro_rules! collect_children {
 }
 
 impl GenericRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            type_parameters: collect_children!(index, owner, GenericTypeParameter),
-            const_parameters: collect_children!(index, owner, GenericConstParameter),
+            type_parameters: collect_children!(source, owner, GenericTypeParameter),
+            const_parameters: collect_children!(source, owner, GenericConstParameter),
         }
     }
 }
 
 impl CallableRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            generics: GenericRelationships::new(owner, index),
-            receiver: collect_children!(index, owner, ReceiverParameter).first().copied(),
-            parameters: collect_children!(index, owner, CallableParameter),
+            generics: GenericRelationships::new(owner, source),
+            receiver: collect_children!(source, owner, ReceiverParameter).first().copied(),
+            parameters: collect_children!(source, owner, CallableParameter),
         }
     }
 }
 
 impl PredicateRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            generics: GenericRelationships::new(owner, index),
-            parameters: collect_children!(index, owner, PredicateParameter),
+            generics: GenericRelationships::new(owner, source),
+            parameters: collect_children!(source, owner, PredicateParameter),
         }
     }
 }
 
 impl StructRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            generics: GenericRelationships::new(owner, index),
-            fields: collect_children!(index, owner, StructField),
-            constructors: collect_children!(index, owner, Constructor),
-            finalizers: collect_children!(index, owner, Finalizer),
-            destructors: collect_children!(index, owner, Destructor),
-            scope_enters: collect_children!(index, owner, ScopeEnter),
-            scope_exits: collect_children!(index, owner, ScopeExit),
-            callables: collect_children!(index, owner, TypeCallableMember),
-            constants: collect_children!(index, owner, Constant),
-            predicates: collect_children!(index, owner, Predicate),
-            type_members: collect_children!(index, owner, InherentTypeMember),
-            overloads: collect_children!(index, owner, CallableOverload),
+            generics: GenericRelationships::new(owner, source),
+            fields: collect_children!(source, owner, StructField),
+            constructors: collect_children!(source, owner, Constructor),
+            finalizers: collect_children!(source, owner, Finalizer),
+            destructors: collect_children!(source, owner, Destructor),
+            scope_enters: collect_children!(source, owner, ScopeEnter),
+            scope_exits: collect_children!(source, owner, ScopeExit),
+            callables: collect_children!(source, owner, TypeCallableMember),
+            constants: collect_children!(source, owner, Constant),
+            predicates: collect_children!(source, owner, Predicate),
+            type_members: collect_children!(source, owner, InherentTypeMember),
+            overloads: collect_children!(source, owner, CallableOverload),
         }
     }
 }
 
 impl UnionRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            generics: GenericRelationships::new(owner, index),
-            variants: collect_children!(index, owner, UnionVariant),
-            constructors: collect_children!(index, owner, Constructor),
-            finalizers: collect_children!(index, owner, Finalizer),
-            destructors: collect_children!(index, owner, Destructor),
-            scope_enters: collect_children!(index, owner, ScopeEnter),
-            scope_exits: collect_children!(index, owner, ScopeExit),
-            callables: collect_children!(index, owner, TypeCallableMember),
-            constants: collect_children!(index, owner, Constant),
-            predicates: collect_children!(index, owner, Predicate),
-            type_members: collect_children!(index, owner, InherentTypeMember),
-            overloads: collect_children!(index, owner, CallableOverload),
+            generics: GenericRelationships::new(owner, source),
+            variants: collect_children!(source, owner, UnionVariant),
+            constructors: collect_children!(source, owner, Constructor),
+            finalizers: collect_children!(source, owner, Finalizer),
+            destructors: collect_children!(source, owner, Destructor),
+            scope_enters: collect_children!(source, owner, ScopeEnter),
+            scope_exits: collect_children!(source, owner, ScopeExit),
+            callables: collect_children!(source, owner, TypeCallableMember),
+            constants: collect_children!(source, owner, Constant),
+            predicates: collect_children!(source, owner, Predicate),
+            type_members: collect_children!(source, owner, InherentTypeMember),
+            overloads: collect_children!(source, owner, CallableOverload),
         }
     }
 }
 
 impl TraitRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            generics: GenericRelationships::new(owner, index),
-            callables: collect_children!(index, owner, TraitCallableMember),
-            constants: collect_children!(index, owner, TraitConstantMember),
-            types: collect_children!(index, owner, TraitTypeMember),
-            predicates: collect_children!(index, owner, TraitPredicateMember),
-            finalizers: collect_children!(index, owner, TraitFinalizerRequirement),
-            destructors: collect_children!(index, owner, TraitDestructorRequirement),
-            scope_enters: collect_children!(index, owner, TraitScopeEnterRequirement),
-            scope_exits: collect_children!(index, owner, TraitScopeExitRequirement),
+            generics: GenericRelationships::new(owner, source),
+            callables: collect_children!(source, owner, TraitCallableMember),
+            constants: collect_children!(source, owner, TraitConstantMember),
+            types: collect_children!(source, owner, TraitTypeMember),
+            predicates: collect_children!(source, owner, TraitPredicateMember),
+            finalizers: collect_children!(source, owner, TraitFinalizerRequirement),
+            destructors: collect_children!(source, owner, TraitDestructorRequirement),
+            scope_enters: collect_children!(source, owner, TraitScopeEnterRequirement),
+            scope_exits: collect_children!(source, owner, TraitScopeExitRequirement),
         }
     }
 }
 
 impl ImplementationRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            generics: GenericRelationships::new(owner, index),
-            callables: collect_children!(index, owner, TypeCallableMember),
-            trait_callables: collect_children!(index, owner, TraitCallableFulfillment),
-            constants: collect_children!(index, owner, Constant),
-            trait_constants: collect_children!(index, owner, TraitConstantFulfillment),
-            predicates: collect_children!(index, owner, Predicate),
-            trait_predicates: collect_children!(index, owner, TraitPredicateFulfillment),
-            types: collect_children!(index, owner, InherentTypeMember),
-            trait_types: collect_children!(index, owner, TraitTypeFulfillment),
-            constructors: collect_children!(index, owner, Constructor),
-            finalizers: collect_children!(index, owner, Finalizer),
-            destructors: collect_children!(index, owner, Destructor),
-            scope_enters: collect_children!(index, owner, ScopeEnter),
-            scope_exits: collect_children!(index, owner, ScopeExit),
-            trait_scope_enters: collect_children!(index, owner, TraitScopeEnterFulfillment),
-            trait_scope_exits: collect_children!(index, owner, TraitScopeExitFulfillment),
-            overloads: collect_children!(index, owner, CallableOverload),
+            generics: GenericRelationships::new(owner, source),
+            callables: collect_children!(source, owner, TypeCallableMember),
+            trait_callables: collect_children!(source, owner, TraitCallableFulfillment),
+            constants: collect_children!(source, owner, Constant),
+            trait_constants: collect_children!(source, owner, TraitConstantFulfillment),
+            predicates: collect_children!(source, owner, Predicate),
+            trait_predicates: collect_children!(source, owner, TraitPredicateFulfillment),
+            types: collect_children!(source, owner, InherentTypeMember),
+            trait_types: collect_children!(source, owner, TraitTypeFulfillment),
+            constructors: collect_children!(source, owner, Constructor),
+            finalizers: collect_children!(source, owner, Finalizer),
+            destructors: collect_children!(source, owner, Destructor),
+            scope_enters: collect_children!(source, owner, ScopeEnter),
+            scope_exits: collect_children!(source, owner, ScopeExit),
+            trait_scope_enters: collect_children!(source, owner, TraitScopeEnterFulfillment),
+            trait_scope_exits: collect_children!(source, owner, TraitScopeExitFulfillment),
+            overloads: collect_children!(source, owner, CallableOverload),
         }
     }
 }
 
 impl VariantRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Option<Self> {
-        let (containing_symbol, _) = owner_and_ordinal(owner, index)?;
-
-        let AnySymbolId::Union(containing_union) = containing_symbol else {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        let AnySymbolId::Union(containing_union) = source.owner(owner)? else {
             return None;
         };
 
         Some(Self {
             owner: containing_union,
-            payload_fields: collect_children!(index, owner, UnionPayloadField),
+            payload_fields: collect_children!(source, owner, UnionPayloadField),
         })
     }
 }
 
 impl CallableParameterRelationships {
-    pub(crate) fn new(id: CallableParameterSymbolId, index: &RelationshipIndex) -> Option<Self> {
+    pub(crate) fn new(id: CallableParameterSymbolId, source: &impl RelationshipSource) -> Option<Self> {
         let erased = AnySymbolId::from(id);
 
-        let (owner, _) = owner_and_ordinal(erased, index)?;
+        let owner = source.owner(erased)?;
 
         Some(Self {
             owner: callable_owner(owner)?,
-            ordinal: ordinal_within_kind(erased, index),
-            default_presence: index.runtime_default(erased),
-            default_provider: match index.providers.get(&erased) {
-                Some(AnySymbolId::CallableParameterDefaultProvider(provider)) => Some(*provider),
+            ordinal: ordinal_within_kind(erased, source),
+            default_presence: source.runtime_default(erased),
+            default_provider: match source.default_provider(erased) {
+                Some(AnySymbolId::CallableParameterDefaultProvider(provider)) => Some(provider),
                 _ => None,
             },
         })
@@ -444,34 +479,34 @@ impl CallableParameterRelationships {
 }
 
 impl PredicateParameterRelationships {
-    pub(crate) fn new(id: PredicateParameterSymbolId, index: &RelationshipIndex) -> Option<Self> {
+    pub(crate) fn new(id: PredicateParameterSymbolId, source: &impl RelationshipSource) -> Option<Self> {
         let erased = id.into();
 
-        let (owner, _) = owner_and_ordinal(erased, index)?;
+        let owner = source.owner(erased)?;
 
         Some(Self {
             owner: predicate_owner(owner)?,
-            ordinal: ordinal_within_kind(erased, index),
+            ordinal: ordinal_within_kind(erased, source),
         })
     }
 }
 
 impl GenericParameterRelationships {
-    fn new(id: AnySymbolId, index: &RelationshipIndex) -> Option<Self> {
-        let (owner, _) = owner_and_ordinal(id, index)?;
+    fn new(id: AnySymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        let owner = source.owner(id)?;
 
         Some(Self {
             owner: GenericOwnerId::try_new(owner)?,
-            ordinal: ordinal_within_generic_parameters(id, index),
+            ordinal: ordinal_within_generic_parameters(id, source),
         })
     }
 }
 
 impl StructFieldRelationships {
-    pub(crate) fn new(id: StructFieldSymbolId, index: &RelationshipIndex) -> Option<Self> {
+    pub(crate) fn new(id: StructFieldSymbolId, source: &impl RelationshipSource) -> Option<Self> {
         let erased = id.into();
 
-        let (owner, _) = owner_and_ordinal(erased, index)?;
+        let owner = source.owner(erased)?;
 
         let AnySymbolId::Struct(owner) = owner else {
             return None;
@@ -479,11 +514,11 @@ impl StructFieldRelationships {
 
         Some(Self {
             owner,
-            ordinal: ordinal_within_kind(erased, index),
-            allows_mutation: index.mutable_members.contains(&erased),
-            default_presence: index.runtime_default(erased),
-            default_provider: match index.providers.get(&erased) {
-                Some(AnySymbolId::StructFieldDefaultProvider(provider)) => Some(*provider),
+            ordinal: ordinal_within_kind(erased, source),
+            allows_mutation: source.allows_mutation(erased),
+            default_presence: source.runtime_default(erased),
+            default_provider: match source.default_provider(erased) {
+                Some(AnySymbolId::StructFieldDefaultProvider(provider)) => Some(provider),
                 _ => None,
             },
         })
@@ -491,10 +526,10 @@ impl StructFieldRelationships {
 }
 
 impl UnionPayloadFieldRelationships {
-    pub(crate) fn new(id: UnionPayloadFieldSymbolId, index: &RelationshipIndex) -> Option<Self> {
+    pub(crate) fn new(id: UnionPayloadFieldSymbolId, source: &impl RelationshipSource) -> Option<Self> {
         let erased = id.into();
 
-        let (owner, _) = owner_and_ordinal(erased, index)?;
+        let owner = source.owner(erased)?;
 
         let AnySymbolId::UnionVariant(owner) = owner else {
             return None;
@@ -502,47 +537,24 @@ impl UnionPayloadFieldRelationships {
 
         Some(Self {
             owner,
-            ordinal: ordinal_within_kind(erased, index),
-            position: if index.positional_members.contains(&erased) {
-                crate::CallablePosition::PositionalOrNamed
-            } else {
-                crate::CallablePosition::NamedOnly
-            },
-            allows_mutation: index.mutable_members.contains(&erased),
-            default_presence: index.runtime_default(erased),
-            default_provider: match index.providers.get(&erased) {
-                Some(AnySymbolId::UnionPayloadDefaultProvider(provider)) => Some(*provider),
+            ordinal: ordinal_within_kind(erased, source),
+            position: source.position(erased),
+            allows_mutation: source.allows_mutation(erased),
+            default_presence: source.runtime_default(erased),
+            default_provider: match source.default_provider(erased) {
+                Some(AnySymbolId::UnionPayloadDefaultProvider(provider)) => Some(provider),
                 _ => None,
             },
         })
     }
 }
 
-impl OverloadRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
-        Self {
-            // The record owns its immutable source-order view independently of builder storage.
-            arm_syntax: index.overload_arms.get(&owner).cloned().unwrap_or_default(),
-            arms: index
-                .imported_overload_arms
-                .get(&owner)
-                .cloned()
-                .unwrap_or_default()
-                .into_boxed_slice(),
-        }
-    }
+fn ordinal_within_kind(child: AnySymbolId, source: &impl RelationshipSource) -> u32 {
+    ordinal_among(child, source, |candidate| candidate.kind() == child.kind())
 }
 
-fn owner_and_ordinal(child: AnySymbolId, index: &RelationshipIndex) -> Option<(AnySymbolId, u32)> {
-    index.symbols.get(child.symbol_id())?.owner
-}
-
-fn ordinal_within_kind(child: AnySymbolId, index: &RelationshipIndex) -> u32 {
-    ordinal_among(child, index, |candidate| candidate.kind() == child.kind())
-}
-
-fn ordinal_within_generic_parameters(child: AnySymbolId, index: &RelationshipIndex) -> u32 {
-    ordinal_among(child, index, |candidate| {
+fn ordinal_within_generic_parameters(child: AnySymbolId, source: &impl RelationshipSource) -> u32 {
+    ordinal_among(child, source, |candidate| {
         matches!(
             candidate,
             AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)
@@ -552,17 +564,15 @@ fn ordinal_within_generic_parameters(child: AnySymbolId, index: &RelationshipInd
 
 fn ordinal_among(
     child: AnySymbolId,
-    index: &RelationshipIndex,
+    source: &impl RelationshipSource,
     mut belongs_to_group: impl FnMut(AnySymbolId) -> bool,
 ) -> u32 {
-    let Some((owner, _)) = owner_and_ordinal(child, index) else {
+    let Some(owner) = source.owner(child) else {
         return 0;
     };
 
-    index
-        .children(owner)
-        .iter()
-        .copied()
+    source
+        .members(owner)
         .filter(|candidate| belongs_to_group(*candidate))
         .position(|candidate| candidate == child)
         .and_then(|ordinal| u32::try_from(ordinal).ok())
@@ -618,22 +628,22 @@ pub(crate) struct ModuleRelationships {
 }
 
 impl ModuleRelationships {
-    pub(crate) fn new(owner: AnySymbolId, index: &RelationshipIndex) -> Self {
+    pub(crate) fn new(owner: AnySymbolId, source: &impl RelationshipSource) -> Self {
         Self {
-            trusted_capabilities: collect_children!(index, owner, TrustedCapability),
-            constants: collect_children!(index, owner, Constant),
-            statics: collect_children!(index, owner, Static),
-            functions: collect_children!(index, owner, Function),
-            predicates: collect_children!(index, owner, Predicate),
-            callable_contracts: collect_children!(index, owner, CallableContract),
-            callable_overloads: collect_children!(index, owner, CallableOverload),
-            implementation_overloads: collect_children!(index, owner, ImplementationOverload),
-            structures: collect_children!(index, owner, Struct),
-            unions: collect_children!(index, owner, Union),
-            traits: collect_children!(index, owner, Trait),
-            inherent_implementations: collect_children!(index, owner, InherentImplementation),
-            unnamed_trait_implementations: collect_children!(index, owner, UnnamedTraitImplementation),
-            named_trait_implementations: collect_children!(index, owner, NamedTraitImplementation),
+            trusted_capabilities: collect_children!(source, owner, TrustedCapability),
+            constants: collect_children!(source, owner, Constant),
+            statics: collect_children!(source, owner, Static),
+            functions: collect_children!(source, owner, Function),
+            predicates: collect_children!(source, owner, Predicate),
+            callable_contracts: collect_children!(source, owner, CallableContract),
+            callable_overloads: collect_children!(source, owner, CallableOverload),
+            implementation_overloads: collect_children!(source, owner, ImplementationOverload),
+            structures: collect_children!(source, owner, Struct),
+            unions: collect_children!(source, owner, Union),
+            traits: collect_children!(source, owner, Trait),
+            inherent_implementations: collect_children!(source, owner, InherentImplementation),
+            unnamed_trait_implementations: collect_children!(source, owner, UnnamedTraitImplementation),
+            named_trait_implementations: collect_children!(source, owner, NamedTraitImplementation),
         }
     }
 }
@@ -642,8 +652,8 @@ macro_rules! build_from_erased {
     ($relationships:ty: $($id:ty),+ $(,)?) => {
         $(
             impl BuildRelationships<$id> for $relationships {
-                fn build(id: $id, index: &RelationshipIndex) -> Option<Self> {
-                    Some(Self::new(id.into(), index))
+                fn build(id: $id, source: &impl RelationshipSource) -> Option<Self> {
+                    Some(Self::new(id.into(), source))
                 }
             }
         )+
@@ -654,7 +664,7 @@ macro_rules! build_leaf {
     ($($id:ty),+ $(,)?) => {
         $(
             impl BuildRelationships<$id> for LeafRelationships {
-                fn build(_id: $id, _index: &RelationshipIndex) -> Option<Self> {
+                fn build(_id: $id, _source: &impl RelationshipSource) -> Option<Self> {
                     Some(Self)
                 }
             }
@@ -685,10 +695,6 @@ build_from_erased!(PredicateRelationships:
     TraitPredicateFulfillmentSymbolId,
 );
 build_from_erased!(GenericRelationships: CallableContractSymbolId, StaticSymbolId);
-build_from_erased!(OverloadRelationships:
-    CallableOverloadSymbolId,
-    ImplementationOverloadSymbolId,
-);
 build_from_erased!(StructRelationships: StructSymbolId);
 build_from_erased!(UnionRelationships: UnionSymbolId);
 build_from_erased!(TraitRelationships: TraitSymbolId);
@@ -708,53 +714,65 @@ build_leaf!(
     TraitTypeFulfillmentSymbolId,
 );
 
+impl BuildRelationships<CallableOverloadSymbolId> for OverloadRelationships {
+    fn build(id: CallableOverloadSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Some(source.overload_arms(id.into()))
+    }
+}
+
+impl BuildRelationships<ImplementationOverloadSymbolId> for OverloadRelationships {
+    fn build(id: ImplementationOverloadSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Some(source.overload_arms(id.into()))
+    }
+}
+
 impl BuildRelationships<GenericTypeParameterSymbolId> for GenericParameterRelationships {
-    fn build(id: GenericTypeParameterSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id.into(), index)
+    fn build(id: GenericTypeParameterSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id.into(), source)
     }
 }
 
 impl BuildRelationships<GenericConstParameterSymbolId> for GenericParameterRelationships {
-    fn build(id: GenericConstParameterSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id.into(), index)
+    fn build(id: GenericConstParameterSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id.into(), source)
     }
 }
 
 impl BuildRelationships<CallableParameterSymbolId> for CallableParameterRelationships {
-    fn build(id: CallableParameterSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id, index)
+    fn build(id: CallableParameterSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id, source)
     }
 }
 
 impl BuildRelationships<PredicateParameterSymbolId> for PredicateParameterRelationships {
-    fn build(id: PredicateParameterSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id, index)
+    fn build(id: PredicateParameterSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id, source)
     }
 }
 
 impl BuildRelationships<UnionVariantSymbolId> for VariantRelationships {
-    fn build(id: UnionVariantSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id.into(), index)
+    fn build(id: UnionVariantSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id.into(), source)
     }
 }
 
 impl BuildRelationships<StructFieldSymbolId> for StructFieldRelationships {
-    fn build(id: StructFieldSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id, index)
+    fn build(id: StructFieldSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id, source)
     }
 }
 
 impl BuildRelationships<UnionPayloadFieldSymbolId> for UnionPayloadFieldRelationships {
-    fn build(id: UnionPayloadFieldSymbolId, index: &RelationshipIndex) -> Option<Self> {
-        Self::new(id, index)
+    fn build(id: UnionPayloadFieldSymbolId, source: &impl RelationshipSource) -> Option<Self> {
+        Self::new(id, source)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CallableParameterRelationships, GenericParameterRelationships, RelationshipIndex,
-        ordinal_within_generic_parameters, ordinal_within_kind, owner_and_ordinal,
+        CallableParameterRelationships, GenericParameterRelationships, RelationshipIndex, RelationshipSource,
+        ordinal_within_generic_parameters, ordinal_within_kind,
     };
     use crate::collection::SymbolPositions;
     use crate::{
@@ -763,7 +781,7 @@ mod tests {
     };
 
     #[test]
-    fn reverse_owner_lookup_preserves_sorted_owner_and_first_duplicate_position() {
+    fn a_symbol_belongs_to_its_first_owner_at_its_first_place() {
         let earlier = FunctionSymbolId::from_symbol_id(SymbolId::new(1));
         let later = FunctionSymbolId::from_symbol_id(SymbolId::new(9));
         let first = CallableParameterSymbolId::from_symbol_id(SymbolId::new(10));
@@ -791,16 +809,12 @@ mod tests {
                 ty.into(),
                 constant.into(),
             ] {
-                let expected = [earlier, later].map(AnySymbolId::from).into_iter().find_map(|owner| {
-                    index
-                        .children(owner)
-                        .iter()
-                        .position(|child| *child == candidate)
-                        .and_then(|ordinal| u32::try_from(ordinal).ok())
-                        .map(|ordinal| (owner, ordinal))
-                });
+                let expected = [earlier, later]
+                    .map(AnySymbolId::from)
+                    .into_iter()
+                    .find(|owner| index.children(*owner).contains(&candidate));
 
-                assert_eq!(owner_and_ordinal(candidate, &index), expected);
+                assert_eq!(index.owner(candidate), expected);
             }
         }
 
@@ -810,7 +824,7 @@ mod tests {
 
         assert_eq!(ordinal_within_generic_parameters(constant.into(), &index), 1);
 
-        assert_eq!(owner_and_ordinal(missing.into(), &index), None);
+        assert_eq!(index.owner(missing.into()), None);
 
         let parameter = CallableParameterRelationships::new(first, &index)
             .unwrap_or_else(|| panic!("parameter must retain its callable owner"));

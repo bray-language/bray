@@ -1,12 +1,7 @@
-use bray_diagnostics::{
-    DiagnosticCallablePosition, DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceRelationship,
-    DiagnosticInterfaceSymbolGraphProblem,
-};
-use bray_symbols::{
-    CallablePosition, ImportedIdentitySurfaceError, diagnostic_symbol_kind, diagnostic_symbol_relationship_kind,
-};
+use bray_diagnostics::{DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceSymbolGraphProblem};
+use bray_symbols::{ImportedIdentitySurfaceError, diagnostic_symbol_kind};
 
-use super::{PackageInterfaceSurfaceBuildError, SymbolRelationship};
+use super::PackageInterfaceSurfaceBuildError;
 
 /// Projects a surface-build failure into its exact locale-neutral diagnostic payload.
 pub fn diagnostic_surface_problem(error: &PackageInterfaceSurfaceBuildError) -> DiagnosticInterfaceSymbolGraphProblem {
@@ -25,25 +20,11 @@ pub fn diagnostic_surface_problem(error: &PackageInterfaceSurfaceBuildError) -> 
         PackageInterfaceSurfaceBuildError::Identity(error) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceIdentity(diagnostic_identity_problem(*error))
         }
-        PackageInterfaceSurfaceBuildError::RelationshipSymbolOutOfBounds(relationship) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceRelationshipSymbolOutOfBounds(diagnostic_relationship(
-                *relationship,
-            ))
+        PackageInterfaceSurfaceBuildError::OverloadArmOutOfBounds(symbol) => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceOverloadArmOutOfBounds(symbol.raw())
         }
-        PackageInterfaceSurfaceBuildError::InvalidRelationship(relationship) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidRelationship(diagnostic_relationship(*relationship))
-        }
-        PackageInterfaceSurfaceBuildError::InvalidRelationshipPosition { relationship, expected } => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidRelationshipPosition {
-                relationship: diagnostic_relationship(*relationship),
-                expected: *expected,
-            }
-        }
-        PackageInterfaceSurfaceBuildError::MissingContainment(symbol) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceMissingContainment(symbol.raw())
-        }
-        PackageInterfaceSurfaceBuildError::DuplicateContainment(symbol) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateContainment(symbol.raw())
+        PackageInterfaceSurfaceBuildError::InvalidOverload(symbol) => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidOverload(symbol.raw())
         }
         PackageInterfaceSurfaceBuildError::ExportOwnerOutOfBounds(owner) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceExportOwnerOutOfBounds(owner.raw())
@@ -121,29 +102,20 @@ const fn diagnostic_identity_problem(error: ImportedIdentitySurfaceError) -> Dia
                 container: container.raw(),
             }
         }
+        ImportedIdentitySurfaceError::InvalidMember { symbol, container } => {
+            DiagnosticInterfaceIdentitySurfaceProblem::InvalidMember {
+                symbol: symbol.raw(),
+                container: container.raw(),
+            }
+        }
+        ImportedIdentitySurfaceError::InvalidPlace { symbol, place } => {
+            DiagnosticInterfaceIdentitySurfaceProblem::InvalidPlace { symbol: symbol.raw(), place }
+        }
         ImportedIdentitySurfaceError::UnexpectedRoot { symbol, kind } => {
             DiagnosticInterfaceIdentitySurfaceProblem::UnexpectedRoot {
                 symbol: symbol.raw(),
                 kind: diagnostic_symbol_kind(kind),
             }
         }
-    }
-}
-
-const fn diagnostic_relationship(relationship: SymbolRelationship) -> DiagnosticInterfaceRelationship {
-    DiagnosticInterfaceRelationship::new(
-        diagnostic_symbol_relationship_kind(relationship.kind()),
-        relationship.owner().raw(),
-        relationship.member().raw(),
-        relationship.ordinal(),
-        diagnostic_callable_position(relationship.position()),
-        relationship.allows_mutation(),
-    )
-}
-
-const fn diagnostic_callable_position(position: CallablePosition) -> DiagnosticCallablePosition {
-    match position {
-        CallablePosition::NamedOnly => DiagnosticCallablePosition::NamedOnly,
-        CallablePosition::PositionalOrNamed => DiagnosticCallablePosition::PositionalOrNamed,
     }
 }

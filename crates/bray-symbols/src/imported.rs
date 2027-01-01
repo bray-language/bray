@@ -1,3 +1,4 @@
+mod children;
 mod identity;
 mod skeleton;
 
@@ -8,6 +9,6 @@ pub use identity::{
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use skeleton::test_support;
 pub use skeleton::{
-    ImportedReExport, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
-    SymbolRelationship,
+    ImportedOverloadArm, ImportedReExport, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
+    ImportedSymbolSkeletonInput,
 };

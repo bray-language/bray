@@ -7,7 +7,7 @@ mod snapshot;
 mod surfaces;
 
 pub use error::ImportedSymbolSkeletonBuildError;
-pub use input::{ImportedReExport, ImportedSymbolSkeletonInput, SymbolRelationship};
+pub use input::{ImportedOverloadArm, ImportedReExport, ImportedSymbolSkeletonInput};
 pub use snapshot::ImportedSymbolSkeleton;
 
 #[cfg(any(test, feature = "test-support"))]

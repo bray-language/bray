@@ -549,10 +549,7 @@ fn has_relationship(
     relationship: bray_symbols::SymbolRelationshipKind,
     member: bray_symbols::InterfaceSymbolId,
 ) -> bool {
-    surface
-        .relationships_for(owner, relationship)
-        .iter()
-        .any(|candidate| candidate.member() == member)
+    surface.members(owner, relationship).any(|candidate| candidate.id() == member)
 }
 
 #[cfg(test)]

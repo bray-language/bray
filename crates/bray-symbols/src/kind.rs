@@ -244,6 +244,21 @@ impl SymbolKind {
         )
     }
 
+    /// Returns whether this kind denotes a field of a struct or of a union variant.
+    pub const fn is_field(self) -> bool {
+        matches!(self, Self::StructField | Self::UnionPayloadField)
+    }
+
+    /// Returns whether this kind denotes the provider of a default value.
+    pub const fn is_default_provider(self) -> bool {
+        matches!(
+            self,
+            Self::CallableParameterDefaultProvider
+                | Self::StructFieldDefaultProvider
+                | Self::UnionPayloadDefaultProvider
+        )
+    }
+
     /// Returns whether this kind denotes an inherent or trait implementation declaration.
     pub const fn is_implementation(self) -> bool {
         matches!(
@@ -365,14 +380,14 @@ impl SymbolRelationshipKind {
         Self::DefaultProvider,
     ];
 
-    /// Returns this relationship kind's stable machine-readable name.
-    pub const fn as_str(self) -> &'static str {
-        crate::diagnostic::diagnostic_symbol_relationship_kind(self).as_str()
-    }
-
     /// Classifies a supported owner-member pair.
     pub fn between(owner: SymbolKind, member: SymbolKind) -> Option<Self> {
         Self::ALL.into_iter().find(|relationship| relationship.supports(owner, member))
+    }
+
+    /// Returns whether an owner can contain a member. An overload only refers to its arms.
+    pub fn contains(owner: SymbolKind, member: SymbolKind) -> bool {
+        Self::between(owner, member).is_some_and(|relationship| relationship != Self::OverloadArm)
     }
 
     /// Returns whether the owner and member categories satisfy this relationship contract.
@@ -563,10 +578,8 @@ mod tests {
     }
 
     #[test]
-    fn symbol_and_relationship_kinds_have_stable_names() {
+    fn symbol_kinds_have_stable_names() {
         assert_eq!(SymbolKind::TraitTypeMember.as_str(), "trait_type_valued_member");
-
-        assert_eq!(SymbolRelationshipKind::GenericParameter.as_str(), "generic_parameter");
     }
 
     #[test]

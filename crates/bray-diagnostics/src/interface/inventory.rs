@@ -32,7 +32,7 @@ pub enum DiagnosticInterfaceSection {
     /// Symbol identities.
     SymbolIdentities,
     /// Containment and typed relationships.
-    Relationships,
+    OverloadArms,
     /// Names that modules export for declarations of other modules.
     ReExports,
     /// Symbol directory.
@@ -63,7 +63,7 @@ impl DiagnosticInterfaceSection {
             Self::PackageMetadata => "package_metadata",
             Self::Dependencies => "dependencies",
             Self::SymbolIdentities => "symbol_identities",
-            Self::Relationships => "relationships",
+            Self::OverloadArms => "overload_arms",
             Self::ReExports => "re_exports",
             Self::SymbolDirectory => "symbol_directory",
             Self::SemanticTypes => "semantic_types",

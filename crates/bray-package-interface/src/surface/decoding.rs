@@ -1,16 +1,18 @@
 use std::str;
 use std::sync::Arc;
 
-use bray_symbols::{ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName};
+use bray_symbols::{
+    ImportedOverloadArm, ImportedSymbolIdentityInput, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolKind,
+    SymbolName,
+};
 
 use super::{
     DependencyInterfaceId, InterfaceDependency, InterfaceProductIdentity, InterfaceReExport, InterfaceSymbolReference,
-    PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
+    PackageInterfaceIdentity, PackageInterfaceSurface,
 };
-use crate::decode::{read_number, read_optional_number, wire_error};
+use crate::decode::{read_number, wire_error};
 use crate::semantic::decode_variant;
 use crate::tag::WireTag;
-use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceContentHash, InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceSectionTag, InterfaceUtf8Failure,
     InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, ValidatedInterfaceSection,
@@ -25,7 +27,7 @@ pub(crate) fn decode_surface(
     let metadata_section = required_section(interface, InterfaceSectionTag::PackageMetadata)?;
     let dependencies_section = required_section(interface, InterfaceSectionTag::Dependencies)?;
     let symbols_section = required_section(interface, InterfaceSectionTag::SymbolIdentities)?;
-    let relationships_section = required_section(interface, InterfaceSectionTag::Relationships)?;
+    let overload_arms_section = required_section(interface, InterfaceSectionTag::OverloadArms)?;
     let re_exports_section = required_section(interface, InterfaceSectionTag::ReExports)?;
 
     decode_sections(IdentitySections {
@@ -33,7 +35,7 @@ pub(crate) fn decode_surface(
         metadata: metadata_section,
         dependencies: dependencies_section,
         symbols: symbols_section,
-        relationships: relationships_section,
+        overload_arms: overload_arms_section,
         re_exports: re_exports_section,
     })
 }
@@ -43,7 +45,7 @@ pub(super) struct IdentitySections<'bytes> {
     pub(super) metadata: ValidatedInterfaceSection<'bytes>,
     pub(super) dependencies: ValidatedInterfaceSection<'bytes>,
     pub(super) symbols: ValidatedInterfaceSection<'bytes>,
-    pub(super) relationships: ValidatedInterfaceSection<'bytes>,
+    pub(super) overload_arms: ValidatedInterfaceSection<'bytes>,
     pub(super) re_exports: ValidatedInterfaceSection<'bytes>,
 }
 
@@ -54,14 +56,18 @@ pub(super) fn decode_sections(
     let identity = decode_metadata(sections.metadata, &strings)?;
     let dependencies = decode_dependencies(sections.dependencies, &strings)?;
     let symbols = decode_symbols(sections.symbols, &strings)?;
-    let relationships = decode_relationships(sections.relationships)?;
+    let overload_arms = decode_overload_arms(sections.overload_arms)?;
     let re_exports = decode_re_exports(sections.re_exports, &strings)?;
 
-    validate_order(&dependencies, InterfaceSectionTag::Dependencies)?;
-    validate_order(&relationships, InterfaceSectionTag::Relationships)?;
-    validate_order(&re_exports, InterfaceSectionTag::ReExports)?;
+    validate_order(&dependencies, InterfaceSectionTag::Dependencies, |left, right| left < right)?;
 
-    PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, re_exports)
+    validate_order(&overload_arms, InterfaceSectionTag::OverloadArms, |left, right| {
+        left.overload() <= right.overload()
+    })?;
+
+    validate_order(&re_exports, InterfaceSectionTag::ReExports, |left, right| left < right)?;
+
+    PackageInterfaceSurface::try_new(identity, dependencies, symbols, overload_arms, re_exports)
         .map_err(|cause| InterfaceValidationError::SurfaceBuild { cause: Box::new(cause) })
 }
 
@@ -236,8 +242,15 @@ pub(crate) fn decode_symbols(
 
         let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
-        let container = read_optional_number(&mut reader, record_context, InterfaceValidationField::Container)?
-            .map(InterfaceSymbolId::new);
+        // Only the package has no container.
+        let (container, place) = if kind == SymbolKind::Package {
+            (None, 0)
+        } else {
+            let container = read_number(&mut reader, record_context, InterfaceValidationField::Container)?;
+            let place = read_number(&mut reader, record_context, InterfaceValidationField::Place)?;
+
+            (Some(InterfaceSymbolId::new(container)), place)
+        };
 
         let key = super::reference::decode_local_key_component(
             &mut reader,
@@ -257,7 +270,9 @@ pub(crate) fn decode_symbols(
             )
         })?;
 
-        symbols.push(ImportedSymbolIdentityInput::new(id, key, kind, container, visibility));
+        let symbol = ImportedSymbolIdentityInput::new(id, key, kind, container, place, visibility);
+
+        symbols.push(decode_field_properties(&mut reader, symbol, record_context)?);
     }
 
     reader
@@ -267,56 +282,65 @@ pub(crate) fn decode_symbols(
     Ok(symbols)
 }
 
-pub(crate) fn decode_relationships(
+/// Decodes the mutation and the call position, which only the record of a field has.
+fn decode_field_properties(
+    reader: &mut WireReader<'_>,
+    symbol: ImportedSymbolIdentityInput,
+    context: InterfaceValidationContext,
+) -> Result<ImportedSymbolIdentityInput, InterfaceValidationError> {
+    let kind = symbol.kind();
+
+    if !kind.is_field() {
+        return Ok(symbol);
+    }
+
+    let field = InterfaceValidationField::Mutation;
+
+    let symbol = match read_number(reader, context, field)? {
+        0 => symbol,
+        1 => symbol.with_mutation(),
+        actual => return Err(invalid_discriminant(context, field, actual)),
+    };
+
+    if kind != SymbolKind::UnionPayloadField {
+        return Ok(symbol);
+    }
+
+    let field = InterfaceValidationField::Role;
+    let actual = read_number(reader, context, field)?;
+    let position = decode_variant(actual).ok_or_else(|| invalid_discriminant(context, field, actual))?;
+
+    Ok(symbol.with_position(position))
+}
+
+pub(crate) fn decode_overload_arms(
     section: ValidatedInterfaceSection<'_>,
-) -> Result<Vec<SymbolRelationship>, InterfaceValidationError> {
+) -> Result<Vec<ImportedOverloadArm>, InterfaceValidationError> {
     let context = section_context(section);
 
     let count = checked_count(section.record_count(), context, InterfaceValidationField::RecordCount)?;
 
     let mut reader = WireReader::new(section.bytes());
 
-    let mut relationships =
-        crate::decode::allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
+    let mut arms = crate::decode::allocate_items(&reader, context, InterfaceValidationField::Reference, count)?;
 
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let relationship = SymbolRelationship::new(
-            read_tag(&mut reader, record_context, InterfaceValidationField::RelationshipKind)?,
-            InterfaceSymbolId::new(read_number(&mut reader, record_context, InterfaceValidationField::Owner)?),
-            InterfaceSymbolId::new(read_number(&mut reader, record_context, InterfaceValidationField::Subject)?),
-            read_number(&mut reader, record_context, InterfaceValidationField::Ordinal)?,
-        )
-        .with_position({
-            let actual = read_number(&mut reader, record_context, InterfaceValidationField::Role)?;
+        let overload = read_number(&mut reader, record_context, InterfaceValidationField::Owner)?;
+        let arm = read_number(&mut reader, record_context, InterfaceValidationField::Subject)?;
 
-            decode_variant(actual)
-                .ok_or_else(|| invalid_discriminant(record_context, InterfaceValidationField::Role, actual))?
-        });
-
-        let actual = read_number(&mut reader, record_context, InterfaceValidationField::RelationshipMutation)?;
-
-        let relationship = match actual {
-            0 => relationship,
-            1 => relationship.with_mutation(),
-            _ => {
-                return Err(invalid_discriminant(
-                    record_context,
-                    InterfaceValidationField::RelationshipMutation,
-                    actual,
-                ));
-            }
-        };
-
-        relationships.push(relationship);
+        arms.push(ImportedOverloadArm::new(
+            InterfaceSymbolId::new(overload),
+            InterfaceSymbolId::new(arm),
+        ));
     }
 
     reader
         .finish()
         .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
-    Ok(relationships)
+    Ok(arms)
 }
 
 pub(crate) fn decode_re_exports(
@@ -473,8 +497,12 @@ fn record_context(section: ValidatedInterfaceSection<'_>, index: usize) -> Inter
     InterfaceValidationContext::Record { section: section.tag(), index: index as u64 }
 }
 
-fn validate_order<T: Ord>(values: &[T], section: InterfaceSectionTag) -> Result<(), InterfaceValidationError> {
-    if let Some(index) = values.windows(2).position(|pair| pair[0] >= pair[1]) {
+fn validate_order<T>(
+    values: &[T],
+    section: InterfaceSectionTag,
+    in_order: impl Fn(&T, &T) -> bool,
+) -> Result<(), InterfaceValidationError> {
+    if let Some(index) = values.windows(2).position(|pair| !in_order(&pair[0], &pair[1])) {
         return Err(malformed(
             InterfaceValidationContext::Record { section, index: (index + 1) as u64 },
             InterfaceMalformedCause::OrderingViolation {
@@ -484,8 +512,6 @@ fn validate_order<T: Ord>(values: &[T], section: InterfaceSectionTag) -> Result<
             },
         ));
     }
-
-    debug_assert!(is_strictly_sorted(values));
 
     Ok(())
 }
