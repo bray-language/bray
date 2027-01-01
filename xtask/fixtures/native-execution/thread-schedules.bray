@@ -126,17 +126,20 @@ internal async func receive_from_two_senders(
 // More tasks than workers pass numbers around a ring, so the wakes come while a task waits, is ready and runs.
 internal async func tasks_wake_each_other_on_every_worker()
 {
-    let (first_sender, first_receiver) = std.channel.bounded<i32>(capacity = 1);
+    let (first_sender, first_receiver) = std.channel.bounded<i32>(capacity = 2);
     let (second_sender, second_receiver) = std.channel.bounded<i32>(capacity = 1);
     let (third_sender, third_receiver) = std.channel.bounded<i32>(capacity = 1);
     let mut starter: std.channel.Sender<i32> = first_sender.duplicate();
+
+    // The ring could end before a later message arrives.
+    assert((await starter.send(0)) matches Ok(_));
+
+    assert((await starter.send(1)) matches Ok(_));
+    starter.close();
+
     let first: Task<unit> = pass_on(first_receiver, second_sender).start();
     let second: Task<unit> = pass_on(second_receiver, third_sender).start();
     let third: Task<unit> = pass_on(third_receiver, first_sender).start();
-
-    assert((await starter.send(0)) matches Ok(_));
-    assert((await starter.send(1)) matches Ok(_));
-    starter.close();
 
     try await first.join();
     try await second.join();
