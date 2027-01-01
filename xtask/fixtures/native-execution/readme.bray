@@ -1,0 +1,18 @@
+module bakery;
+
+using std.io;
+
+func sell(pos loaves: usize, amount: usize) -> usize
+    requires(amount <= loaves)
+    ensures(result == loaves - amount)
+{
+    return loaves - amount;
+}
+
+func main()
+{
+    let at_noon: usize = sell(12, amount = 5);
+    let at_night: usize = sell(at_noon, amount = 4);
+
+    std.io.print_line(f"Loaves left: {at_night}");
+}

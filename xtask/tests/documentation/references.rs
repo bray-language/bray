@@ -136,6 +136,18 @@ pub(crate) fn bray_examples(text: &str) -> Vec<Example> {
 
 const EXAMPLE_MODULE: &str = "module example;\n\n";
 
+/// The native execution audit builds and runs the fixture.
+#[test]
+fn the_readme_shows_a_sample_that_runs() {
+    let examples = bray_examples(&read("README.md"));
+    let sample = read("xtask/fixtures/native-execution/readme.bray").replace("\r\n", "\n");
+
+    assert_eq!(
+        examples.iter().map(|example| example.code.as_str()).collect::<Vec<_>>(),
+        [sample]
+    );
+}
+
 /// Examples without a source module declaration show module items, so they parse after one.
 fn source_unit(code: &str) -> String {
     let declares_module = code.lines().any(|line| {
