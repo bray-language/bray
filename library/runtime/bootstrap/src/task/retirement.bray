@@ -214,6 +214,14 @@ trusted internal func take_retired_cell(
         case none { yield trusted core.target.abort(); }
     };
 
+    // The lease keeps the host.
+    let hosted = trusted lambda(pos lease: &bray.runtime.bootstrap.host.HostLease)
+        ensures(trusted bray.runtime.bootstrap.host.product.native_host())
+        executes(pure, total) {};
+
+    hosted(lease);
+
+    trusted end_event(&slot.*);
     slot.* = empty_slot(identity.wrapping_add(1 << 32), next = 0);
 
     return ((identity & 0xffffffff).truncate_to<usize>(), retired);

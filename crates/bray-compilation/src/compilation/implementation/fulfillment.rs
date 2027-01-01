@@ -3,11 +3,12 @@ use bray_checker::CheckerRequestContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstraintReference,
-    ExternalDeclarationIdentity, ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData,
-    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey,
-    ImplementationSymbolId, SatisfiedConstraint, SymbolKeyData, SymbolQueryRequest, TraitApplicationData,
-    TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeFulfillmentSymbolId,
-    TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeData, TypeId,
+    ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKeyData, GenericArgument, GenericOwnerId,
+    GenericSubstitutionData, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSymbolId, MemberLookupResult, SatisfiedConstraint, SymbolKeyData,
+    SymbolQueryRequest, TraitApplicationData, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId,
+    TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeData,
+    TypeId,
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -380,26 +381,41 @@ pub(in crate::compilation) fn fulfilled_callable(
     matching_fulfillment(binding_context, members, name)
 }
 
-fn matching_fulfillment<T: Copy + Into<AnySymbolId>>(
+/// Returns the only one of the `fulfillments`, which are all members of their kind in one declaration, with a name.
+fn matching_fulfillment<T: ExactSymbolId>(
     binding_context: &CompilationBindingContext<'_>,
     fulfillments: &[T],
     expected_name: &str,
 ) -> Result<Option<T>, FactQueryError> {
-    let mut selected = None;
+    let Some(first) = fulfillments.first().copied().map(Into::into) else {
+        return Ok(None);
+    };
 
-    for fulfillment in fulfillments.iter().copied() {
-        if fulfillment_name(binding_context, fulfillment.into())? != Some(expected_name) {
-            continue;
-        }
+    let is_fulfillment = |member, _| T::try_from_any(member).is_some();
 
-        if selected.is_some() {
-            return Ok(None);
-        }
+    let found = if let Some(owner) = binding_context.symbols().containing_symbol(first) {
+        binding_context
+            .symbols()
+            .lookup_member_with_access(owner, expected_name, is_fulfillment)
+    } else {
+        let imported = binding_context
+            .imported_symbols()
+            .map_err(binding_query_error)?
+            .expect("a member outside the source comes from a package");
 
-        selected = Some(fulfillment);
-    }
+        let owner = imported.containing_symbol(first).expect("a member belongs to a declaration");
 
-    Ok(selected)
+        imported.lookup_member_with_access(owner, expected_name, is_fulfillment)
+    };
+
+    Ok(match found {
+        MemberLookupResult::Found(member) => T::try_from_any(member),
+        MemberLookupResult::Malformed(members) => match *members {
+            [member] => T::try_from_any(member),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 #[derive(Clone, Copy)]

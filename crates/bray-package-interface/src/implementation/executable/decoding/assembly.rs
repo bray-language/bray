@@ -8,6 +8,7 @@ use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalfor
 use bray_target::InlineAssemblyOptions;
 
 use super::super::support::{TemplateTable, broken_rule, malformed, read_number, unknown_tag, wire_error};
+use super::references::missing_item;
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
@@ -301,13 +302,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             .get(slot)
             .copied()
             .zip(semantics.interface_constant_values().get(slot))
-            .ok_or_else(|| {
-                malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::InvalidReference {
-                    field: TemplateTable::ConstantValue.field(),
-                    index: slot as u64,
-                    available: semantics.constant_values().len() as u64,
-                })
-            })?;
+            .ok_or_else(|| missing_item(TemplateTable::ConstantValue, semantics.constant_values(), slot))?;
 
         assembly_constant_payload(role, interface_value.kind())
             .map(|payload| (value, payload))

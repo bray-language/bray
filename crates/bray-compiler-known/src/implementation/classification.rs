@@ -243,6 +243,7 @@ mod tests {
             ImplementationHook::ProcessStartState,
             ImplementationHook::NativeThreadPanicReporting,
             ImplementationHook::TaskEventCreation,
+            ImplementationHook::CurrentTaskEvent,
             ImplementationHook::TaskEventSignal,
             ImplementationHook::TaskEventReset,
             ImplementationHook::TaskEventDestruction,

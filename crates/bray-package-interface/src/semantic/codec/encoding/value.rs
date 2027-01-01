@@ -8,11 +8,11 @@ use bray_base::WireEncoder;
 pub(super) fn encode_types(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(&mut encoder, &semantics.substitutions, encode_value);
-    encode_record_table(&mut encoder, &semantics.trait_applications, encode_value);
-    encode_record_table(&mut encoder, &semantics.callable_instances, encode_value);
-    encode_record_table(&mut encoder, &semantics.implementation_instances, encode_value);
-    encode_record_table(&mut encoder, &semantics.types, encode_value);
+    encode_record_table(&mut encoder, semantics.substitutions.values(), encode_value);
+    encode_record_table(&mut encoder, semantics.trait_applications.values(), encode_value);
+    encode_record_table(&mut encoder, semantics.callable_instances.values(), encode_value);
+    encode_record_table(&mut encoder, semantics.implementation_instances.values(), encode_value);
+    encode_record_table(&mut encoder, semantics.types.values(), encode_value);
 
     section(
         InterfaceSectionTag::SemanticTypes,
@@ -28,8 +28,8 @@ pub(super) fn encode_types(semantics: &InterfaceSemantics) -> EncodedSemanticSec
 pub(super) fn encode_constants(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(&mut encoder, &semantics.constant_values, encode_value);
-    encode_record_table(&mut encoder, &semantics.constant_terms, encode_value);
+    encode_record_table(&mut encoder, semantics.constant_values.values(), encode_value);
+    encode_record_table(&mut encoder, semantics.constant_terms.values(), encode_value);
 
     section(
         InterfaceSectionTag::Constants,

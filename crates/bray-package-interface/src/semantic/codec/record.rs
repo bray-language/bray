@@ -100,8 +100,8 @@ impl<'bytes> RecordTable<'bytes> {
         context: &mut SemanticDecodeContext,
         mut decode: impl FnMut(&mut WireReader<'bytes>, &mut SemanticDecodeContext) -> Result<T, InterfaceValidationError>,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        let reader = WireReader::new(self.payload);
-        let mut values = context.allocate_items(&reader, self.len())?;
+        // A record can be empty, but the table holds the end of each one.
+        let mut values = context.allocate_derived_items(self.len())?;
 
         for index in 0..self.len() {
             let index = u32::try_from(index).map_err(|_| {

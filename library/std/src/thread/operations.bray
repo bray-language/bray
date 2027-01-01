@@ -203,15 +203,12 @@ func park()
 async func run<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<T, ThreadError>
     with(transferable<State>(), transferable<T>())
 {
-    let event: std.task.TaskEvent = internal std.task.event();
+    // The thread signals this event before it ends, and this waits for its end in any case.
+    let event: usize = internal std.task.own_event();
 
-    let mut thread: Thread<T> = try internal start_with_completion<State, T>(
-        entry,
-        state,
-        completion_event = event.value,
-    );
+    let mut thread: Thread<T> = try internal start_with_completion<State, T>(entry, state, completion_event = event);
 
-    await internal std.task.wait(&event);
+    internal std.task.wait_for_task_event(event);
 
     let outcome: RunResult<T> = internal observe_thread<T>(
         &mut thread,

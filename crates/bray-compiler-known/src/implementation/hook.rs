@@ -236,6 +236,8 @@ define_catalog_enum! {
         NativeThreadPanicReporting => "NativeThreadPanicReporting",
         /// Creates one runtime-owned task event.
         TaskEventCreation => "TaskEventCreation",
+        /// Opens the event that the current task keeps for its waits.
+        CurrentTaskEvent => "CurrentTaskEvent",
         /// Signals one runtime-owned task event.
         TaskEventSignal => "TaskEventSignal",
         /// Opens one task event again unless it had another signal, and counts its signals.

@@ -190,9 +190,9 @@ impl Isolations<'_, '_> {
             let contents = self.premises.terms.observed_at(location, storage);
 
             // Both terms show what the body wrote there itself, and an earlier condition says nothing about that.
-            let is_written = nested.is_some() && !overlay(&contents).1.is_empty();
+            let is_same = nested.is_none() && contents == name;
 
-            !contents.contains_unknown() && !is_written && contents == name
+            !contents.contains_unknown() && (is_same || self.leads_on_as(&contents, overlay(&name).0))
         };
 
         if !self.keeps_storage(location, isolated, owns_memory, is_unchanged) {

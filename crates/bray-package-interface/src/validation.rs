@@ -27,7 +27,6 @@ pub struct ValidatedPackageInterface {
     bytes: Arc<[u8]>,
     header: InterfaceHeader,
     directory: Arc<[DirectoryEntry]>,
-    semantic_records: Arc<crate::semantic::SemanticRecordIndex>,
 }
 
 impl PartialEq for ValidatedPackageInterface {
@@ -87,7 +86,6 @@ impl ValidatedPackageInterface {
             bytes,
             header: decoded.header,
             directory: directory.into(),
-            semantic_records: Arc::new(crate::semantic::SemanticRecordIndex::default()),
         })
     }
 
@@ -167,49 +165,31 @@ impl ValidatedPackageInterface {
     ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
-        crate::semantic::decode_semantics_with_context(
-            &sections,
-            surface,
-            crate::semantic::SemanticDecodeContext::with_index(Arc::clone(&self.semantic_records)),
-        )
+        crate::semantic::decode_semantics(&sections, surface)
     }
 
-    /// Decodes only the interface values that one executable template references, with the
-    /// renumbering its decoder reads through.
+    /// Decodes only the interface values that one executable template references. They keep their slots.
     pub fn decode_selected_template_values(
         &self,
         surface: &crate::PackageInterfaceSurface,
         owner: bray_symbols::InterfaceSymbolId,
         references: &crate::ExecutableTemplateReferences,
-    ) -> Result<(crate::InterfaceSemantics, crate::ExecutableTemplateSlots), InterfaceValidationError> {
+    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
-        crate::semantic::decode_selected_template_values(
-            &sections,
-            surface,
-            owner,
-            references,
-            crate::semantic::SemanticDecodeContext::with_index(Arc::clone(&self.semantic_records)),
-        )
+        crate::semantic::decode_selected_template_values(&sections, surface, owner, references)
     }
 
-    /// Decodes only the interface values that one checked template references. The returned template refers to these
-    /// values.
+    /// Decodes only the interface values that one checked template references. They keep their slots.
     pub fn decode_selected_checked_template(
         &self,
         surface: &crate::PackageInterfaceSurface,
         owner: bray_symbols::InterfaceSymbolId,
         template: &crate::InterfaceCheckedTemplate,
-    ) -> Result<(crate::InterfaceSemantics, crate::InterfaceCheckedTemplate), InterfaceValidationError> {
+    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
-        crate::semantic::decode_selected_checked_template(
-            &sections,
-            surface,
-            owner,
-            template,
-            crate::semantic::SemanticDecodeContext::with_index(Arc::clone(&self.semantic_records)),
-        )
+        crate::semantic::decode_selected_checked_template(&sections, surface, owner, template)
     }
 
     /// Decodes the records of one kind that a symbol owns, with everything that they refer to. Returns nothing when the
@@ -222,13 +202,7 @@ impl ValidatedPackageInterface {
     ) -> Result<Option<crate::InterfaceSemantics>, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::selected_semantic_sections(kind))?;
 
-        crate::semantic::decode_selected_semantic_graph(
-            &sections,
-            surface,
-            owner,
-            kind,
-            crate::semantic::SemanticDecodeContext::with_index(Arc::clone(&self.semantic_records)),
-        )
+        crate::semantic::decode_selected_semantic_graph(&sections, surface, owner, kind)
     }
 
     /// Decodes the traits that the given implementations implement, and which implementations of the package overlap
@@ -246,12 +220,7 @@ impl ValidatedPackageInterface {
             unreachable!("a request for two sections returns both or an error");
         };
 
-        crate::semantic::decode_implementation_outline(
-            types,
-            records,
-            implementations,
-            crate::semantic::SemanticDecodeContext::with_index(Arc::clone(&self.semantic_records)),
-        )
+        crate::semantic::decode_implementation_outline(types, records, implementations)
     }
 
     /// Decodes the source locations of the declarations that can fail in cleanup. Only reports of such failures need
@@ -565,7 +534,7 @@ mod tests {
     const LANGUAGE_REVISION: InterfaceLanguageRevision = InterfaceLanguageRevision::new(7);
 
     #[test]
-    fn concurrent_clones_decode_distinct_records_with_shared_addressing() {
+    fn encoded_semantics_decode_to_the_exported_semantics() {
         let bundle = package_interface_export_bundle();
 
         let encoded = crate::encode_package_interface(&bundle)
@@ -578,86 +547,7 @@ mod tests {
             .decode_identity_surface()
             .unwrap_or_else(|error| panic!("surface must decode: {error:?}"));
 
-        let sections = interface.sections().collect::<Vec<_>>();
-
-        let requests = bundle
-            .semantics()
-            .semantic_directory()
-            .iter()
-            .filter_map(|entry| {
-                let crate::InterfaceSymbolReference::Local(owner) = entry.owner() else {
-                    return None;
-                };
-
-                let kind = entry.kind();
-
-                let expected = crate::semantic::decode_selected_semantic_graph(
-                    &sections,
-                    &surface,
-                    *owner,
-                    kind,
-                    crate::semantic::SemanticDecodeContext::new(),
-                );
-
-                Some((*owner, kind, expected))
-            })
-            .collect::<Vec<_>>();
-
-        assert!(!requests.is_empty());
-
-        std::thread::scope(|scope| {
-            for _ in 0..8 {
-                let clone = interface.clone();
-                let surface = &surface;
-                let requests = &requests;
-
-                assert!(std::sync::Arc::ptr_eq(&clone.semantic_records, &interface.semantic_records));
-
-                scope.spawn(move || {
-                    for (owner, kind, expected) in requests.iter().rev() {
-                        assert_eq!(clone.decode_selected_semantic_graph(surface, *owner, *kind), *expected);
-                    }
-                });
-            }
-        });
-
-        assert_eq!(
-            interface.decode_semantics(&surface),
-            crate::decode_semantics(&sections, &surface,)
-        );
-
         assert_eq!(interface.decode_semantics(&surface), Ok(bundle.semantics().clone()));
-    }
-
-    #[test]
-    fn changed_artifacts_do_not_reuse_semantic_addressing() {
-        let first = crate::test_support::interface_artifact_for(
-            PackageIdentity::try_new("example.first").expect("test package must be valid"),
-            "first",
-        );
-
-        let second = crate::test_support::interface_artifact_for(
-            PackageIdentity::try_new("example.second").expect("test package must be valid"),
-            "second",
-        );
-
-        let interfaces = [first, second].map(|artifact| {
-            ValidatedPackageInterface::try_new(artifact.bytes().to_vec(), crate::InterfaceLanguageRevision::new(0))
-                .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"))
-        });
-
-        assert!(!std::sync::Arc::ptr_eq(
-            &interfaces[0].semantic_records,
-            &interfaces[1].semantic_records
-        ));
-
-        for interface in &interfaces {
-            interface
-                .validate_complete()
-                .unwrap_or_else(|error| panic!("complete interface must decode: {error:?}"));
-        }
-
-        assert_ne!(interfaces[0].header().content_hash(), interfaces[1].header().content_hash());
     }
 
     struct SectionFixture<'bytes> {

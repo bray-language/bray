@@ -20,6 +20,7 @@ impl InterfaceSemantics {
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
+        self.validate_record_owners()?;
         self.validate_surface_ordering()?;
         self.validate_trait_member_projections(surface)?;
         self.validate_constraints(symbol_count, dependency_count)?;
@@ -35,13 +36,13 @@ impl InterfaceSemantics {
         &self,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        for ty in &*self.types {
+        for ty in &self.types {
             if let crate::InterfaceType::TypeValuedMemberProjection { application, member, .. } = ty {
                 self.validate_trait_member_reference(*application, member, SymbolKind::TraitTypeMember, surface)?;
             }
         }
 
-        for term in &*self.constant_terms {
+        for term in &self.constant_terms {
             match term {
                 crate::InterfaceConstantTerm::TraitConstant { requirement: (_, application), member } => {
                     self.validate_trait_member_reference(
@@ -56,9 +57,9 @@ impl InterfaceSemantics {
                     implementation: Some(bray_symbols::CallImplementation::Required((_, application))),
                     ..
                 } => {
-                    let callable = callable
-                        .to_index()
-                        .and_then(|index| self.callable_instances.get(index))
+                    let callable = self
+                        .callable_instances
+                        .get(callable.raw())
                         .expect("value-graph validation establishes callable instance indices");
 
                     self.validate_trait_member_reference(
@@ -92,9 +93,9 @@ impl InterfaceSemantics {
         kind: SymbolKind,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        let application = application
-            .to_index()
-            .and_then(|index| self.trait_applications.get(index))
+        let application = self
+            .trait_applications
+            .get(application.raw())
             .expect("value-graph validation establishes trait application indices");
 
         if validate_symbol_kind(&application.definition(), surface)? != SymbolKind::Trait {
@@ -105,6 +106,21 @@ impl InterfaceSemantics {
         }
 
         super::reference::validate_owned_parameter(&application.definition(), member, kind, surface)
+    }
+
+    /// Checks that each record belongs to a symbol of this package. Only such a record has a place in the directory.
+    fn validate_record_owners(&self) -> Result<(), InterfaceValidationError> {
+        let mut result = Ok(());
+
+        self.visit_record_owners(|owner, kind, index| {
+            if result.is_ok() {
+                result = local_symbol(owner)
+                    .map(drop)
+                    .map_err(|error| semantic_record_error(error, kind, index));
+            }
+        });
+
+        result
     }
 
     fn validate_surface_ordering(&self) -> Result<(), InterfaceValidationError> {

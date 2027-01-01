@@ -3,6 +3,7 @@ use bray_symbols::SymbolKind;
 
 use crate::InterfaceValidationField as Field;
 use crate::semantic::codec::{broken_declaration_rule, missing_slot, unsupported};
+use crate::semantic::validation::checked_index;
 use crate::semantic::validation::lookup::declaration_subject;
 use crate::{InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface};
 
@@ -100,9 +101,9 @@ pub(in crate::semantic::validation) fn validate_symbol(
     dependency_count: usize,
 ) -> Result<(), InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => validate_index(Field::Declaration, id.raw(), symbol_count),
+        InterfaceSymbolReference::Local(id) => checked_index(Field::Declaration, id.raw(), symbol_count).map(drop),
         InterfaceSymbolReference::Dependency { dependency, .. } => {
-            validate_index(Field::Dependency, dependency.raw(), dependency_count)
+            checked_index(Field::Dependency, dependency.raw(), dependency_count).map(drop)
         }
         InterfaceSymbolReference::CompilerKnown(_) => Ok(()),
     }
@@ -149,14 +150,6 @@ fn local_symbol_entry(
 
 const fn unsupported_reference_shape() -> InterfaceValidationError {
     unsupported(crate::InterfaceValidationField::SymbolReferenceShape)
-}
-
-pub(in crate::semantic::validation) fn validate_index(
-    field: Field,
-    raw: u32,
-    length: usize,
-) -> Result<(), InterfaceValidationError> {
-    super::super::checked_index(field, raw, length).map(|_| ())
 }
 
 pub(in crate::semantic::validation) fn reference_has_owner(

@@ -56,6 +56,31 @@ impl BodyBehaviorBuilder {
     }
 }
 
+/// Returns the members of a graph with `count` nodes that `start` leads to, itself first, level by level.
+fn try_reach<E>(
+    start: usize,
+    count: usize,
+    mut successors: impl FnMut(usize) -> Result<Vec<usize>, E>,
+) -> Result<Vec<usize>, E> {
+    let mut is_reached = vec![false; count];
+    let mut reached = vec![start];
+    let mut next = 0;
+
+    is_reached[start] = true;
+
+    while let Some(node) = reached.get(next).copied() {
+        next += 1;
+
+        for successor in successors(node)? {
+            if !std::mem::replace(&mut is_reached[successor], true) {
+                reached.push(successor);
+            }
+        }
+    }
+
+    Ok(reached)
+}
+
 impl Compilation {
     /// Returns normalized effects and obligations for one checked semantic body.
     pub fn body_behavior(
@@ -70,50 +95,67 @@ impl Compilation {
         key: BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<CheckedBodyBehavior>>, FactQueryError> {
-        self.unit_query(
+        let mut callers = Vec::new();
+
+        let behavior = self.unit_query(
             &self.state.checked_body_behaviors,
             CompilationFactKey::CheckedBodyBehavior(key.clone()),
             key.clone(),
             cancellation,
             |cancellation| {
-                let (behavior, diagnostics) = self.compute_reachable_body_behavior(&key, cancellation)?;
+                let (behavior, group_callers) = self.compute_reachable_body_behavior(&key, cancellation)?;
 
-                Ok(DiagnosticResult::new(behavior, diagnostics))
+                callers = group_callers;
+
+                Ok(behavior)
             },
-        )
+        )?;
+
+        // The rest of a recursion takes over the result now, while each body calls one that has it. In another order, each
+        // body would look through the whole recursion again.
+        for caller in callers {
+            self.body_behavior_with_cancellation(caller, cancellation)?;
+        }
+
+        Ok(behavior)
     }
 
+    /// Returns the behavior of `root`, and the other bodies that it computed it for. Each of those bodies runs `root` or
+    /// one before it.
     fn compute_reachable_body_behavior(
         &self,
         root: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<(CheckedBodyBehavior, DiagnosticBag), FactQueryError> {
-        let root_bound = self.bound_unit_with_cancellation(root.clone(), cancellation)?;
+    ) -> Result<(DiagnosticResult<CheckedBodyBehavior>, Vec<BoundUnitKey>), FactQueryError> {
         let binding_context = self.binding_context_for(root, cancellation)?;
-        let group = self.body_behavior_group(&binding_context, root, cancellation)?;
 
-        // Which bodies of the group are among the members already.
-        let mut visited = group.iter().map(|key| key == root).collect::<Vec<_>>();
-        let mut members = vec![root.clone()];
-        let mut next = 0;
+        let required = self.direct_body_behavior(&binding_context, root, cancellation)?.required;
+
+        if let Some(behavior) = self.behavior_of_recursion(root, &required, cancellation)? {
+            return Ok((behavior, Vec::new()));
+        }
+
+        let group = self.body_behavior_group(&binding_context, root, required, cancellation)?;
+
+        let root = group.binary_search(root).expect("a group contains its root");
+        let mut callers = vec![Vec::new(); group.len()];
         let mut is_recovered = false;
         let mut static_dependencies = BTreeSet::new();
         let mut diagnostics = Vec::new();
 
         // The bodies of the group run each other, so none of them can use the finished result of another.
-        while let Some(member) = members.get(next) {
-            let body = self.direct_body_behavior(&binding_context, member, cancellation)?;
+        try_reach(root, group.len(), |member| {
+            let body = self.direct_body_behavior(&binding_context, &group[member], cancellation)?;
+            let mut members = Vec::new();
 
-            next += 1;
             is_recovered |= body.is_recovered;
             static_dependencies.extend(body.static_dependencies);
             diagnostics.push(body.diagnostics);
 
             for required in body.required {
-                if let Ok(position) = group.binary_search(&required) {
-                    if !std::mem::replace(&mut visited[position], true) {
-                        members.push(required);
-                    }
+                if let Ok(required) = group.binary_search(&required) {
+                    callers[required].push(member);
+                    members.push(required);
 
                     continue;
                 }
@@ -127,17 +169,52 @@ impl Compilation {
                 // The bags share their contents.
                 diagnostics.push(required.diagnostics().clone());
             }
-        }
 
-        let behavior = CheckedBodyBehavior::new(root_bound.value().unit(), root.kind(), is_recovered)
+            Ok::<_, FactQueryError>(members)
+        })?;
+
+        let callers = try_reach(root, group.len(), |member| {
+            Ok::<_, FactQueryError>(std::mem::take(&mut callers[member]))
+        })?;
+
+        // The keys share their contents.
+        let callers = callers.into_iter().skip(1).map(|member| group[member].clone()).collect();
+
+        let behavior = CheckedBodyBehavior::new(is_recovered)
             .with_static_dependencies(static_dependencies)
             .with_group(group);
 
-        Ok((behavior, DiagnosticBag::merged_all(&diagnostics)))
+        let behavior = DiagnosticResult::new(behavior, DiagnosticBag::merged_all(&diagnostics));
+
+        Ok((behavior, callers))
+    }
+
+    /// Returns the behavior of `root` from one of the bodies that it runs directly, which are `required`, when both are
+    /// part of one recursion and the other one has its behavior. All bodies of a recursion run the same code.
+    fn behavior_of_recursion(
+        &self,
+        root: &BoundUnitKey,
+        required: &[BoundUnitKey],
+        cancellation: &CancellationToken,
+    ) -> Result<Option<DiagnosticResult<CheckedBodyBehavior>>, FactQueryError> {
+        for required in required {
+            if required == root || !self.state.checked_body_behaviors.is_published(required)? {
+                continue;
+            }
+
+            let behavior = self.body_behavior_with_cancellation(required.clone(), cancellation)?;
+
+            if behavior.value().group().binary_search(root).is_ok() {
+                // The results share their contents.
+                return Ok(Some(DiagnosticResult::clone(&behavior)));
+            }
+        }
+
+        Ok(None)
     }
 
     /// Returns the bodies that run `root` and that `root` runs, itself included, in key order. Every other body that
-    /// `root` runs has its behavior afterwards.
+    /// `root` runs has its behavior afterwards. The ones that it runs directly are `required`.
     ///
     /// The bodies are found level by level and finished from the last one that is called to the first. A query that
     /// asks for the behavior of each callee would nest as deep as the calls, and would wait for itself in a recursion.
@@ -145,6 +222,7 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         root: &BoundUnitKey,
+        required: Vec<BoundUnitKey>,
         cancellation: &CancellationToken,
     ) -> Result<Arc<[BoundUnitKey]>, FactQueryError> {
         // The plan owns its keys, which share their contents.
@@ -158,7 +236,12 @@ impl Compilation {
                     return Ok::<_, FactQueryError>(BatchWork::leaf(ReachedBody::Finished(finished)));
                 }
 
-                let required = self.direct_body_behavior(binding_context, key, cancellation)?.required;
+                // The plan owns its keys, which share their contents.
+                let required = if key == root {
+                    required.clone()
+                } else {
+                    self.direct_body_behavior(binding_context, key, cancellation)?.required
+                };
 
                 Ok(BatchWork::new(ReachedBody::Open(required.clone()), required))
             })

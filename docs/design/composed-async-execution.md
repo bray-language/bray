@@ -33,16 +33,19 @@ Notifications wake the run, not a particular frame address. The dispatcher consu
 wait before advancing. The scheduler combines exclusive dispatch with a pending-wake handshake so a notification racing
 with dispatch release cannot disappear or cause concurrent execution.
 
-An event is signaled once and stays signaled. Every event has a lock of its own, so operations on different events don't
-wait for each other. Each thread keeps the memory of the events that it ended for the next ones, and takes some of what
-another thread kept only when it has none. A signal that finds no waiter changes one word and takes no lock. A wait
-doesn't retain its event, because the end of an event wakes the waiters too. A name never reaches a later event, so a
-late signal from another thread does no harm. Each wait knows how many signals its event had when it started. A signal
-ends only the waits from before it, even if the event opens again while it still wakes them. A join wait observes
-persistent child terminal state without consuming its result. A body that awaits a join waits in its own activation,
-which keeps the task until it takes the result. Only a join that is stored or passed on has an activation of its own.
-Installed registrations cover the interval between checking readiness and releasing dispatch. Delayed notifications may
-request another check but cannot manufacture readiness or access retired frame memory.
+An event stays signaled until something opens it again. Every event has a lock of its own, so operations on different
+events don't wait for each other. Each thread keeps the memory of the events that it ended for the next ones, and takes
+some of what another thread kept only when it has none. A task waits for one thing at a time, so it uses one event for
+every wait on a channel or a thread, and keeps it until it ends. That needs an operation that can't signal anymore once
+its wait is over. A deadline can, because it signals after it has left its queue, so a wait for the clock has an event
+of its own. A signal that finds no waiter changes one word and takes no lock. A wait doesn't retain its event, because
+the end of an event wakes the waiters too. A name never reaches a later event, so a late signal from another thread does
+no harm. Each wait knows how many signals its event had when it started. A signal ends only the waits from before it,
+even if the event opens again while it still wakes them. A join wait observes persistent child terminal state without
+consuming its result. A body that awaits a join waits in its own activation, which keeps the task until it takes the
+result. Only a join that is stored or passed on has an activation of its own. Installed registrations cover the interval
+between checking readiness and releasing dispatch. Delayed notifications may request another check but cannot
+manufacture readiness or access retired frame memory.
 
 Persistent I/O subscriptions belong to the operation that created them. An operation may combine several sources into
 one readiness condition for the run. Enclosing direct awaits do not each allocate another subscription or task record.
@@ -143,10 +146,10 @@ While tasks are ready no thread waits, so the workers look at the queue themselv
 too, because a turn can take long. It rests while another thread waits for the queue. Several executions share the
 queue, and the waiting thread can belong to any of them. When it leaves, it therefore wakes the watchers of all of them.
 
-Each direction of a socket has a task event that belongs to the process rather than to one execution. Unlike other
-events, it can open again after a signal. The operating system reports a change only once, so a task counts the signals
-before it tries the operation. The event opens again only if no other signal came since then. A task thus never hides a
-change from another one.
+Each direction of a socket has a task event that belongs to the process rather than to one execution. Other threads can
+signal it at any time, also while the task opens it again. The operating system reports a change only once, so a task
+counts the signals before it tries the operation. The event opens again only if no other signal came since then. A task
+thus never hides a change from another one.
 
 The same queue tells when a child process has ended, except on Windows. There the thread pool of the system waits,
 because its completion ports can't watch a process. The end of a name lookup arrives there in the same way. In all cases

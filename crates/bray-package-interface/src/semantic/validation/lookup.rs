@@ -1,20 +1,18 @@
 use crate::semantic::codec::missing_slot;
+use crate::semantic::model::ValueTable;
 use crate::{
     InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
     InterfaceSemantics, InterfaceType, InterfaceTypeId, InterfaceValidationError, InterfaceValidationField,
 };
 
-/// Looks up one table slot, or reports the slot that the table does not hold.
-fn slot<T>(
-    table: &[T],
+/// Looks up one value of a table, or reports the slot that the table does not hold.
+pub(in crate::semantic::validation) fn slot<T>(
+    table: &ValueTable<T>,
     raw: u32,
-    index: Option<usize>,
     field: InterfaceValidationField,
 ) -> Result<&T, InterfaceValidationError> {
-    index
-        .and_then(|index| table.get(index))
-        .ok_or_else(|| missing_slot(field, raw, table.len()))
+    table.get(raw).ok_or_else(|| missing_slot(field, raw, table.len()))
 }
 
 impl InterfaceSemantics {
@@ -22,55 +20,35 @@ impl InterfaceSemantics {
         &self,
         id: InterfaceConstantTermId,
     ) -> Result<&InterfaceConstantTerm, InterfaceValidationError> {
-        slot(
-            &self.constant_terms,
-            id.raw(),
-            id.to_index(),
-            InterfaceValidationField::ConstantTerm,
-        )
+        slot(&self.constant_terms, id.raw(), InterfaceValidationField::ConstantTerm)
     }
 
     pub(in crate::semantic::validation) fn constant_value_at(
         &self,
         id: InterfaceConstantValueId,
     ) -> Result<&InterfaceConstantValue, InterfaceValidationError> {
-        slot(
-            &self.constant_values,
-            id.raw(),
-            id.to_index(),
-            InterfaceValidationField::ConstantValue,
-        )
+        slot(&self.constant_values, id.raw(), InterfaceValidationField::ConstantValue)
     }
 
     pub(in crate::semantic::validation) fn type_at(
         &self,
         id: InterfaceTypeId,
     ) -> Result<&InterfaceType, InterfaceValidationError> {
-        slot(&self.types, id.raw(), id.to_index(), InterfaceValidationField::Type)
+        slot(&self.types, id.raw(), InterfaceValidationField::Type)
     }
 
     pub(in crate::semantic::validation) fn substitution_at(
         &self,
         id: InterfaceGenericSubstitutionId,
     ) -> Result<&InterfaceGenericSubstitution, InterfaceValidationError> {
-        slot(
-            &self.substitutions,
-            id.raw(),
-            id.to_index(),
-            InterfaceValidationField::Substitution,
-        )
+        slot(&self.substitutions, id.raw(), InterfaceValidationField::Substitution)
     }
 
     pub(in crate::semantic::validation) fn callable_instance_at(
         &self,
         id: InterfaceCallableInstanceId,
     ) -> Result<&InterfaceCallableInstance, InterfaceValidationError> {
-        slot(
-            &self.callable_instances,
-            id.raw(),
-            id.to_index(),
-            InterfaceValidationField::CallableInstance,
-        )
+        slot(&self.callable_instances, id.raw(), InterfaceValidationField::CallableInstance)
     }
 }
 

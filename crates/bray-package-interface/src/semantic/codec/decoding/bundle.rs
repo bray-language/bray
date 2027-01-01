@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject};
 
-use super::{contract, declaration, directory, surface, template, value};
+use super::directory::{SemanticDirectory, entry_mismatch};
+use super::{contract, declaration, surface, template, value};
 
 use crate::semantic::codec::common::{SemanticDecodeContext, broken_declaration_rule};
 use crate::semantic::codec::traversal::decode_value;
@@ -28,14 +29,6 @@ pub fn decode_semantics(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    decode_semantics_with_context(sections, surface, SemanticDecodeContext::new())
-}
-
-pub(crate) fn decode_semantics_with_context(
-    sections: &[ValidatedInterfaceSection<'_>],
-    surface: &PackageInterfaceSurface,
-    mut context: SemanticDecodeContext,
-) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let directory = required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
     let types = required_section(sections, InterfaceSectionTag::SemanticTypes)?;
     let constants = required_section(sections, InterfaceSectionTag::Constants)?;
@@ -46,6 +39,7 @@ pub(crate) fn decode_semantics_with_context(
     let targets = required_section(sections, InterfaceSectionTag::TargetDependencies)?;
     let provenance = optional_section(sections, InterfaceSectionTag::SourceProvenance);
 
+    let mut context = SemanticDecodeContext::new();
     let mut semantics = value::decode_types(types, &mut context)?;
 
     value::decode_constants(constants, &mut context, &mut semantics)?;
@@ -59,7 +53,9 @@ pub(crate) fn decode_semantics_with_context(
         surface::decode_provenance(provenance, &mut context, &mut semantics)?;
     }
 
-    let encoded_directory = directory::decode_semantic_directory(directory, &mut context)?;
+    semantics.validate(surface)?;
+
+    let encoded_directory = SemanticDirectory::read(directory)?.entries(&mut context)?;
 
     let expected = semantics.semantic_directory();
     let field = crate::InterfaceValidationField::SemanticDirectoryEntry;
@@ -80,10 +76,8 @@ pub(crate) fn decode_semantics_with_context(
         .enumerate()
         .find(|(_, (actual, expected))| actual != expected)
     {
-        return Err(directory::entry_mismatch(index, actual, expected));
+        return Err(entry_mismatch(index, actual, expected));
     }
-
-    semantics.validate(surface)?;
 
     Ok(semantics)
 }
@@ -93,8 +87,9 @@ pub(crate) fn decode_implementation_outline(
     types: ValidatedInterfaceSection<'_>,
     implementations: ValidatedInterfaceSection<'_>,
     owners: &[bray_symbols::InterfaceSymbolId],
-    mut context: SemanticDecodeContext,
 ) -> Result<ImplementationOutline, InterfaceValidationError> {
+    let mut context = SemanticDecodeContext::new();
+
     let trait_applications = value::decode_type_tables(types)?.trait_applications;
     let tables = surface::decode_implementation_tables(implementations)?;
 
@@ -186,7 +181,7 @@ pub(crate) const fn selected_semantic_sections(
 }
 
 pub(super) fn required_section<'bytes>(
-    sections: &'bytes [ValidatedInterfaceSection<'bytes>],
+    sections: &[ValidatedInterfaceSection<'bytes>],
     tag: InterfaceSectionTag,
 ) -> Result<ValidatedInterfaceSection<'bytes>, InterfaceValidationError> {
     optional_section(sections, tag).ok_or(InterfaceValidationError::Malformed {
@@ -196,7 +191,7 @@ pub(super) fn required_section<'bytes>(
 }
 
 fn optional_section<'bytes>(
-    sections: &'bytes [ValidatedInterfaceSection<'bytes>],
+    sections: &[ValidatedInterfaceSection<'bytes>],
     tag: InterfaceSectionTag,
 ) -> Option<ValidatedInterfaceSection<'bytes>> {
     sections.iter().copied().find(|section| section.tag() == tag)
@@ -223,9 +218,8 @@ mod tests {
         record_range_with_local_owner,
     };
     use super::{decode_semantics, selected_semantic_sections};
-    use crate::semantic::codec::common::SemanticDecodeContext;
     use crate::semantic::codec::decoding::decode_selected_semantic_graph;
-    use crate::semantic::codec::{SemanticRecordIndex, encode_semantics, encode_validated_semantics};
+    use crate::semantic::codec::{encode_semantics, encode_validated_semantics};
     use crate::test_support::{local_by_kind, package_interface_export_bundle};
     use crate::{
         InterfaceCallFacts, InterfaceCallableParameterDefault, InterfaceCallableSignature,
@@ -237,27 +231,14 @@ mod tests {
         ValidatedInterfaceSection,
     };
 
-    /// Decodes one record, and checks that the shared record index doesn't change the result.
     fn decode_semantic_graph(
         sections: &[ValidatedInterfaceSection<'_>],
         surface: &PackageInterfaceSurface,
         owner: InterfaceSymbolId,
         kind: InterfaceSemanticRecordKind,
     ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-        let expected = decode_selected_semantic_graph(sections, surface, owner, kind, SemanticDecodeContext::new());
-
-        let index = Arc::new(SemanticRecordIndex::default());
-
-        for _ in 0..2 {
-            let context = SemanticDecodeContext::with_index(Arc::clone(&index));
-
-            assert_eq!(
-                decode_selected_semantic_graph(sections, surface, owner, kind, context),
-                expected
-            );
-        }
-
-        expected.map(|semantics| semantics.expect("the owner must have a requested record"))
+        decode_selected_semantic_graph(sections, surface, owner, kind)
+            .map(|semantics| semantics.expect("the owner must have a requested record"))
     }
 
     #[test]
@@ -726,8 +707,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("declared type must decode: {error:?}"));
 
         assert_eq!(decoded.declared_types().len(), 1);
-        assert_eq!(decoded.declared_types()[0].ty(), InterfaceTypeId::new(0));
         assert_eq!(decoded.types().len(), 1);
+
+        // The selected type keeps the ID that it has in the whole interface.
+        assert_eq!(decoded.declared_types()[0].ty(), InterfaceTypeId::new(1));
+        assert_eq!(decoded.types.get(1), decoded.types().first());
 
         assert!(matches!(
             decoded.types()[0],
@@ -750,13 +734,8 @@ mod tests {
         let sections = semantic_sections(bundle.semantics(), &surface);
         let sections = owned_section_views(&sections);
 
-        let decoded = decode_selected_semantic_graph(
-            &sections,
-            &surface,
-            owner,
-            InterfaceSemanticRecordKind::GenericDeclaration,
-            SemanticDecodeContext::new(),
-        );
+        let decoded =
+            decode_selected_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::GenericDeclaration);
 
         assert_eq!(decoded, Ok(None));
     }
@@ -1131,6 +1110,69 @@ mod tests {
                     field: InterfaceValidationField::RecordOffset,
                     previous: 7,
                     actual: u64::from(u32::MAX),
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn a_lookup_reads_only_the_directory_entries_of_its_symbol() {
+        let (surface, owner, mut sections) = implementation_fixture();
+
+        let decode = |sections: &[OwnedSection], owner| {
+            decode_selected_semantic_graph(
+                &owned_section_views(sections),
+                &surface,
+                owner,
+                InterfaceSemanticRecordKind::GenericConstraint,
+            )
+        };
+
+        let expected = decode(&sections, owner);
+
+        let directory = section_mut(&mut sections, InterfaceSectionTag::SemanticRecordDirectory);
+        let damaged = u32::try_from(directory.1).expect("the fixture has few symbols");
+
+        append_record(&mut directory.2, 0, &[u8::MAX]);
+        directory.1 += 1;
+
+        assert!(expected.is_ok());
+        assert_eq!(decode(&sections, owner), expected);
+        assert!(decode(&sections, InterfaceSymbolId::new(damaged)).is_err());
+
+        // The directory ends with the last symbol that owns a record.
+        assert_eq!(decode(&sections, InterfaceSymbolId::new(damaged + 1)), Ok(None));
+        assert!(decode_semantics(&owned_section_views(&sections), &surface).is_err());
+    }
+
+    #[test]
+    fn records_of_other_packages_are_rejected() {
+        let bundle = package_interface_export_bundle();
+
+        let semantics = bundle.semantics().clone().with_target_dependencies(
+            [],
+            [crate::InterfaceAbiDependency::new(
+                InterfaceSymbolReference::Dependency {
+                    dependency: crate::DependencyInterfaceId::new(0),
+                    key: crate::test_support::module_key(
+                        bray_symbols::PackageIdentity::try_new("example.dependency")
+                            .expect("test package must be valid"),
+                        "module",
+                    ),
+                },
+                bray_symbols::CallableAbi::C,
+            )],
+        );
+
+        assert_eq!(
+            encode_semantics(&semantics, bundle.surface()),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::SemanticRecord {
+                    kind: InterfaceSemanticRecordKind::Abi,
+                    index: 0
+                },
+                cause: InterfaceMalformedCause::Unsupported {
+                    field: InterfaceValidationField::SymbolReferenceShape
                 },
             })
         );

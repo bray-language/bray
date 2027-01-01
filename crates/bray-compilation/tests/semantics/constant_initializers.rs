@@ -186,6 +186,25 @@ fn a_constant_has_the_type_that_it_declares() {
 }
 
 #[test]
+fn a_match_in_a_static_moves_a_payload_with_a_destructor_out_of_a_union() {
+    let declarations = r#"
+        struct Guard { value: i32; destruct() executes(pure, total) {} }
+        union Slot { Full(guard: Guard); Empty; }
+
+        const func make(pos value: i32) -> Guard { return { value = value }; }
+
+        static DIRECT: Guard =
+        {
+            let slot: Slot = Full(guard = make(1));
+
+            yield match slot { case Full(guard = held) { yield held; } case Empty { yield make(2); } };
+        };
+    "#;
+
+    assert_errors(declarations, &[]);
+}
+
+#[test]
 fn a_constant_does_not_borrow_a_static() {
     assert_errors(
         "static STORED: u8 = 1; const VALUE: u8 = { let stored = &STORED; yield 3; };",
