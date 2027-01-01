@@ -11,11 +11,11 @@ using std.sync;
 // often.
 const TURNS_PER_VISIT: u64 = 8;
 
-// A worker takes at most this many tasks from another slot at once, because the other worker waits for its lock
-// meanwhile. It comes back for more, so this only chooses how often. For a thousand tasks that only yield, a smaller
-// number is faster if the main thread started them, and a larger one if a worker did. With a microsecond of work in
-// each turn it makes no difference.
-const MOST_TAKEN: usize = 64;
+// A worker takes at most this many tasks at once from another slot or from a queue of the state, because other threads
+// wait for the lock meanwhile. It comes back for more, so this only chooses how often. For a thousand tasks that only
+// yield, a smaller number is faster if the main thread started them, and a larger one if a worker did. With a
+// microsecond of work in each turn it makes no difference.
+internal const MOST_TAKEN: usize = 64;
 
 // Slots have the numbers from one to this one.
 internal func slot_count(pos value: &Domain) -> usize
