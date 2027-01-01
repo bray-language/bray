@@ -23,7 +23,7 @@ pub use direct_completion::{
 pub use elaboration::{
     MakeEndCalls, MirCleanupPlan, MirCleanupReport, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds,
     MirEndAction, MirExitCleanup, MirMatchedEnds, MirValueEnd, ReachOwnedTarget, elaborate_cleanup, enter_directly,
-    possible_routes, predicate_borrows, prune_cleanup,
+    possible_routes, predicate_borrows, prune_cleanup, share_exits,
 };
 pub use error::MirCapacityError;
 pub use frame_storages::MirFrameStorages;

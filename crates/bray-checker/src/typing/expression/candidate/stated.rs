@@ -105,9 +105,7 @@ where
             .into_iter()
             .filter(|(argument, _)| {
                 types.given_value(*argument).is_none_or(|ty| ty.is_recovered())
-                    && given_values(request.view(), *argument)
-                        .into_iter()
-                        .any(|value| takes_stated_type(request, value))
+                    && given_values(request.view(), *argument).any(|value| takes_stated_type(request, value))
             })
             .collect::<Vec<_>>();
 
@@ -187,7 +185,7 @@ where
     /// Finds the types that the parts of an expression have when the expression goes to a parameter.
     fn fit(&mut self, expression: BoundExpressionId, parameter: TypeId) -> CheckerQueryResult<Fit, C::UpstreamError> {
         let view = self.request.view();
-        let given = given_values(view, expression);
+        let given = given_values(view, expression).collect::<Vec<_>>();
 
         if given != [expression] {
             return self.fit_all(given.into_iter().map(|value| (value, parameter)));

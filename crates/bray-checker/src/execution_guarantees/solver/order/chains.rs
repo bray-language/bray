@@ -284,6 +284,21 @@ impl Chains {
         found
     }
 
+    /// Returns the sums that links connect these ones with in any direction, and the sums themselves.
+    pub(super) fn all_connected(&self, mut sums: HashSet<usize>) -> HashSet<usize> {
+        let mut pending = sums.iter().copied().collect::<Vec<_>>();
+
+        while let Some(sum) = pending.pop() {
+            for (other, _) in [0, 1].into_iter().flat_map(|side| self.links.of(side, sum)) {
+                if sums.insert(other) {
+                    pending.push(other);
+                }
+            }
+        }
+
+        sums
+    }
+
     /// Whether `left` can exceed `right` by at most `limit`, as far as the links back say.
     pub(super) fn allows(&mut self, left: usize, right: usize, limit: &Limit) -> bool {
         if left == right {
@@ -360,11 +375,6 @@ impl Chains {
             minimum: minimum.map(|limit| &term.constant - &limit.offset),
             maximum: maximum.map(|limit| &limit.offset + &term.constant),
         }
-    }
-
-    /// Whether links connect a sum with other ones.
-    pub(super) fn has_links(&self, sum: usize) -> bool {
-        self.links.has(0, sum) || self.links.has(1, sum)
     }
 
     pub(super) fn root(&self, mut sum: usize) -> usize {

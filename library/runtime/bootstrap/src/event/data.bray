@@ -16,9 +16,7 @@ internal struct Table
     // The number of entries in the tables that earlier shutdowns ended. A name has the sum of this and the position of
     // its entry, so it stays unknown when the host starts again.
     retired: core.atomic.Atomic<usize>;
-    // The position of the first empty entry in the low half, or zero. The high half counts the changes, so a thread
-    // that takes an entry notices when others took it and gave it back in the meantime.
-    empty: core.atomic.Atomic<u64>;
+    empty: Empty;
 }
 
 internal const func empty_table() -> Table
@@ -28,7 +26,7 @@ internal const func empty_table() -> Table
         segments = bray.runtime.bootstrap.segments.no_segments(),
         created = core.atomic.initialize<usize>(0),
         retired = core.atomic.initialize<usize>(0),
-        empty = core.atomic.initialize<u64>(0)
+        empty = no_empty()
     };
 }
 

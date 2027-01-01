@@ -194,7 +194,7 @@ impl Compilation {
                 bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, self.semantic_value_store()?, storage)
                     .map_err(FactQueryError::MirCapacity)?
             }
-            None => mir,
+            None => bray_lowering::share_exits(mir).map_err(FactQueryError::MirCapacity)?,
         };
 
         Ok((mir, targets))

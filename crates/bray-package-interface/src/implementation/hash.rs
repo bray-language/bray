@@ -68,33 +68,26 @@ pub(super) fn compute_content_hash(
     language_revision: InterfaceLanguageRevision,
     directory: &[ImplementationDirectoryEntry],
 ) -> [u8; 32] {
-    let mut prefix = WireEncoder::new();
+    // A library has thousands of entries, and one long input hashes faster than many short ones.
+    let mut content = WireEncoder::new();
 
-    prefix.write_u16(crate::CURRENT_FORMAT_REVISION.raw());
-    prefix.write_u16(language_revision.raw());
-    prefix.write_u64(REQUIRED_FLAGS);
-
-    let mut hasher = Hasher::new();
-
-    hasher.update(CONTENT_HASH_DOMAIN);
-    hasher.update(prefix.bytes());
+    content.write_bytes(CONTENT_HASH_DOMAIN);
+    content.write_u16(crate::CURRENT_FORMAT_REVISION.raw());
+    content.write_u16(language_revision.raw());
+    content.write_u64(REQUIRED_FLAGS);
 
     for entry in directory.iter().filter(|entry| entry.kind.is_some()) {
-        let mut entry_prefix = WireEncoder::new();
-
-        entry_prefix.write_u32(entry.owner.raw());
-        entry_prefix.write_u8(entry.raw_kind);
-        entry_prefix.write_bytes(&entry.discriminator);
-        entry_prefix.write_u32(entry.family_size);
-        entry_prefix.write_u32(entry.platform_service.map_or(0, |role| role.id()));
-        entry_prefix.write_u64(entry.decoded_length);
-        entry_prefix.write_u64(entry.record_count);
-        entry_prefix.write_bytes(&entry.content_hash);
-
-        hasher.update(entry_prefix.bytes());
+        content.write_u32(entry.owner.raw());
+        content.write_u8(entry.raw_kind);
+        content.write_bytes(&entry.discriminator);
+        content.write_u32(entry.family_size);
+        content.write_u32(entry.platform_service.map_or(0, |role| role.id()));
+        content.write_u64(entry.decoded_length);
+        content.write_u64(entry.record_count);
+        content.write_bytes(&entry.content_hash);
     }
 
-    *hasher.finalize().as_bytes()
+    *blake3::hash(content.bytes()).as_bytes()
 }
 
 pub(super) fn compute_artifact_hash(bytes: &[u8]) -> Option<[u8; 32]> {

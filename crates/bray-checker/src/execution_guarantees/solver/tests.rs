@@ -310,6 +310,34 @@ fn a_run_of_operations_calculates_each_range_once() {
 }
 
 #[test]
+fn replacing_the_last_fact_keeps_the_ranges_of_the_others() {
+    const LENGTH: usize = 8;
+
+    let cache = super::FactGroups::new(types());
+    let mut facts = super::Facts::new([]);
+    let mut result = value(SMALL);
+
+    for slot in 1..=u32::try_from(LENGTH).expect("the run is short") {
+        let sum = is(Add, &result, &value(SMALL + 1));
+
+        result = value(LARGE + slot);
+        facts.add(&(is(Operator::Equal, &result, &sum), true));
+    }
+
+    let before_last = facts.mark();
+
+    // The first question comes when all facts are there. These limits say less than the ranges do.
+    for limit in 100..100 + i64::try_from(LENGTH).expect("the run is short") {
+        facts.undo(before_last);
+        facts.add(&(is(LessEqual, &result, &integer(limit)), true));
+
+        assert_eq!(facts.decide(&is(LessEqual, &result, &integer(limit + 1)), &cache), Some(true));
+    }
+
+    assert!(cache.calculated_ranges() <= 2 * LENGTH, "{}", cache.calculated_ranges());
+}
+
+#[test]
 fn a_run_of_sums_compares_each_pair_a_few_times() {
     const LENGTH: usize = 32;
 

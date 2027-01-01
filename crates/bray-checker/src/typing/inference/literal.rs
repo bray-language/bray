@@ -162,7 +162,7 @@ pub(crate) fn has_default_type<C>(request: CheckerUnitView<'_, C>, expression: B
 where
     C: CheckerRequestContext + ?Sized,
 {
-    given_values(request.view(), expression).into_iter().any(|value| {
+    given_values(request.view(), expression).any(|value| {
         contextual_numeric_kind(request, value).is_some()
             || is_empty_braces(request, value)
             || part_values(request.view(), value)

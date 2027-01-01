@@ -523,7 +523,7 @@ trusted internal func shutdown_host() -> u32
 
                 let execution_key = core.atomic.exchange<u64, 4>(&synchronization.execution_key, 0);
 
-                if core.atomic.load<u64, 4>(&synchronization.control_readers) != 0
+                if core.atomic.load<u64, 4>(&synchronization.control_readers.count) != 0
                 {
                     core.atomic.store<u64, 2>(&synchronization.control_key, control_key);
                     core.atomic.store<u64, 2>(&synchronization.execution_key, execution_key);

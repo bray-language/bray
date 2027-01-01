@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use bray_base::DisjointSet;
+
 use super::partition::PartitionGraph;
 use super::{CodegenInstanceDependencyKind, CodegenWork};
 
@@ -111,56 +113,6 @@ impl Callers {
             _ if kind == CodegenInstanceDependencyKind::StartedTask => *self = Self::Task,
             Self::Known(callers) => callers.push(caller),
             Self::Task => {}
-        }
-    }
-}
-
-struct DisjointSet {
-    parents: Vec<usize>,
-    ranks: Vec<u8>,
-}
-
-impl DisjointSet {
-    fn new(length: usize) -> Self {
-        Self {
-            parents: (0..length).collect(),
-            ranks: vec![0; length],
-        }
-    }
-
-    fn find(&mut self, mut member: usize) -> usize {
-        let mut root = member;
-
-        while self.parents[root] != root {
-            root = self.parents[root];
-        }
-
-        while self.parents[member] != member {
-            let parent = self.parents[member];
-
-            self.parents[member] = root;
-            member = parent;
-        }
-
-        root
-    }
-
-    fn union(&mut self, left: usize, right: usize) {
-        let mut left = self.find(left);
-        let mut right = self.find(right);
-
-        if left == right {
-            return;
-        }
-
-        if self.ranks[left] < self.ranks[right] {
-            std::mem::swap(&mut left, &mut right);
-        }
-
-        self.parents[right] = left;
-
-        if self.ranks[left] == self.ranks[right] {
-            self.ranks[left] = self.ranks[left].saturating_add(1);
         }
     }
 }
