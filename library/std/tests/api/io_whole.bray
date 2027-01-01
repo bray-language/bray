@@ -1,0 +1,472 @@
+module bray.standard_library_tests.io_whole;
+
+using core.bytes;
+using core.format;
+using core.string;
+using std.collection;
+using std.io;
+using std.process;
+using std.testing;
+
+/// Gives out its content in parts of at most `limit` bytes. At the end it fails once if `fails` is set.
+struct TextReader
+{
+    content: &[u8];
+    limit: usize;
+    mut position: usize = 0;
+    mut fails: bool = false;
+}
+
+impl TextReaderIo = TextReader(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        let mut count: usize = 0;
+
+        while count < destination.length() && count < self.limit && self.position < self.content.length()
+        {
+            destination[count] = self.content[self.position];
+            self.position += 1;
+            count += 1;
+        }
+
+        if self.fails && self.position == self.content.length()
+        {
+            self.fails = false;
+
+            return Error(std.io.IoError(TimedOut, transferred = count));
+        }
+
+        return Ok(count);
+    }
+}
+
+impl TextReaderAsyncIo = TextReader(std.io.AsyncReader)
+{
+    mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return self(std.io.Reader).read(destination);
+    }
+}
+
+/// Collects at most `room` bytes and then fails.
+struct TextWriter
+{
+    mut content: std.collection.List<u8> = std.collection.List<u8>();
+    mut flushes: usize = 0;
+    room: usize;
+}
+
+impl TextWriterIo = TextWriter(std.io.Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        let mut accepted: usize = 0;
+
+        while accepted < source.length() && self.content.length() < self.room
+        {
+            self.content.push(source[accepted]);
+            accepted += 1;
+        }
+
+        if accepted == source.length()
+        {
+            return Ok(accepted);
+        }
+
+        return Error(std.io.IoError(Exhausted, transferred = accepted));
+    }
+
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        self.flushes += 1;
+
+        return Ok(unit);
+    }
+}
+
+impl TextWriterAsyncIo = TextWriter(std.io.AsyncWriter)
+{
+    mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        return self(std.io.Writer).write(source);
+    }
+
+    mut async func flush_async() -> Result<unit, std.io.IoError>
+    {
+        return self(std.io.Writer).flush();
+    }
+}
+
+const LINES: string = "first\n\nthird\r\nwith\rreturn\n\r\nlast\r";
+
+const EXPECTED: [string; 6] = ["first", "", "third", "with\rreturn", "", "last\r"];
+
+func lines_reader(pos content: &[u8], limit: usize, capacity: usize) -> std.io.BufferedReader<TextReader>
+    requires(capacity > 0)
+{
+    let source: TextReader =
+    {
+        content = content,
+        limit = limit,
+    };
+
+    return std.io.BufferedReader<TextReader>(source, capacity = capacity);
+}
+
+func assert_line(pos line: Result<std.collection.List<u8>?, std.io.IoError>, pos expected: string)
+{
+    let bytes: std.collection.List<u8> = std.testing.assert_present<std.collection.List<u8>>(
+        std.testing.assert_ok<std.collection.List<u8>?, std.io.IoError>(line)
+    );
+
+    assert(core.bytes.equals(bytes.as_slice(), expected.as_bytes()));
+}
+
+@test
+func lines_are_read_without_their_endings()
+{
+    let text: string = LINES;
+
+    // The capacities put the end of a buffer at every place of a line and of its ending.
+    for capacity in 1 as usize..10
+    {
+        let mut reader: std.io.BufferedReader<TextReader> = lines_reader(
+            text.as_bytes(),
+            limit = 4,
+            capacity = capacity
+        );
+
+        for line in EXPECTED
+        {
+            assert_line(reader.read_line(), line.*);
+        }
+
+        assert(std.testing.assert_ok<std.collection.List<u8>?, std.io.IoError>(reader.read_line()) matches none);
+        assert(std.testing.assert_ok<std.collection.List<u8>?, std.io.IoError>(reader.read_line()) matches none);
+    }
+}
+
+@test
+async func lines_are_read_asynchronously()
+{
+    let text: string = LINES;
+    let mut reader: std.io.BufferedReader<TextReader> = lines_reader(text.as_bytes(), limit = 4, capacity = 5);
+
+    for line in EXPECTED
+    {
+        assert_line(await reader.read_line_async(), line.*);
+    }
+
+    assert(
+        std.testing.assert_ok<std.collection.List<u8>?, std.io.IoError>(await reader.read_line_async()) matches none
+    );
+}
+
+@test
+func reading_lines_and_bytes_can_be_mixed() -> Result<unit, std.io.IoError>
+{
+    let source: TextReader =
+    {
+        content = "size\n1234rest".as_bytes(),
+        limit = 100,
+    };
+
+    let mut reader: std.io.BufferedReader<TextReader> = std.io.BufferedReader<TextReader>(source);
+    let mut number: bytes<4> = [0; 4];
+
+    assert_line(reader.read_line(), "size");
+    try reader(std.io.Reader).read_exact(&mut number[..]);
+    assert(core.bytes.equals(&number[..], &b"1234"[..]));
+
+    let rest: std.collection.List<u8> = try reader(std.io.Reader).read_all();
+
+    assert(core.bytes.equals(rest.as_slice(), &b"rest"[..]));
+
+    return Ok(unit);
+}
+
+// Some pieces fit the rest of the buffer, some fill it exactly, and some are larger than the whole buffer.
+@test
+func pieces_of_every_size_pass_a_small_buffer() -> Result<unit, std.io.IoError>
+{
+    let content: &[u8] = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabc".as_bytes();
+
+    let destination: TextWriter =
+    {
+        room = 100,
+    };
+
+    let mut writer: std.io.BufferedWriter<TextWriter> = std.io.BufferedWriter<TextWriter>(destination, capacity = 8);
+    let mut start: usize = 0;
+
+    for size in 0 as usize..11
+    {
+        try writer(std.io.Writer).write_all(&content[start..start + size]);
+        start += size;
+    }
+
+    let written: TextWriter = try writer.into_sink();
+
+    assert(core.bytes.equals(written.content.as_slice(), content));
+
+    let source: TextReader =
+    {
+        content = content,
+        limit = 5,
+    };
+
+    let mut reader: std.io.BufferedReader<TextReader> = std.io.BufferedReader<TextReader>(source, capacity = 8);
+    let mut piece: bytes<10> = [0; 10];
+
+    start = 0;
+
+    for size in 0 as usize..11
+    {
+        try reader(std.io.Reader).read_exact(&mut piece[0..size]);
+        assert(core.bytes.equals(&piece[0..size], &content[start..start + size]));
+        start += size;
+    }
+
+    std.testing.assert_equal(&(try reader(std.io.Reader).read(&mut piece[..])), &0);
+
+    return Ok(unit);
+}
+
+@test
+func a_failed_line_reports_the_bytes_that_are_lost()
+{
+    let source: TextReader =
+    {
+        content = "abcdef".as_bytes(),
+        limit = 3,
+        fails = true,
+    };
+
+    let mut reader: std.io.BufferedReader<TextReader> = std.io.BufferedReader<TextReader>(source, capacity = 4);
+    let error: std.io.IoError = std.testing.assert_error<std.collection.List<u8>?, std.io.IoError>(reader.read_line());
+
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.TimedOut);
+    std.testing.assert_equal(&error.transferred, &3);
+
+    // The bytes that came with the error are still there.
+    assert_line(reader.read_line(), "def");
+}
+
+@test
+async func everything_that_is_left_is_read() -> Result<unit, std.io.IoError>
+{
+    let mut long: std.collection.List<u8> = std.collection.List<u8>();
+
+    long.append(7, count = 30_000);
+
+    let mut reader: TextReader =
+    {
+        content = long.as_slice(),
+        limit = 7_000,
+    };
+
+    let first: std.collection.List<u8> = try reader(std.io.Reader).read_all();
+
+    assert(core.bytes.equals(first.as_slice(), long.as_slice()));
+    std.testing.assert_equal(&(try reader(std.io.Reader).read_all()).length(), &0);
+
+    let mut again: TextReader =
+    {
+        content = long.as_slice(),
+        limit = 7_000,
+        fails = true,
+    };
+
+    let error: std.io.IoError = std.testing.assert_error<std.collection.List<u8>, std.io.IoError>(
+        await again(std.io.AsyncReader).read_all_async()
+    );
+
+    std.testing.assert_equal(&error.transferred, &30_000);
+
+    return Ok(unit);
+}
+
+@test
+async func copying_moves_everything_and_leaves_the_flush_to_the_caller() -> Result<unit, std.io.IoError>
+{
+    let mut long: std.collection.List<u8> = std.collection.List<u8>();
+
+    long.append(7, count = 20_000);
+
+    let mut source: TextReader =
+    {
+        content = long.as_slice(),
+        limit = 100_000,
+    };
+
+    let mut destination: TextWriter =
+    {
+        room = 100_000,
+    };
+
+    let copied: u64 = try std.io.copy(source = &mut source, destination = &mut destination);
+
+    std.testing.assert_equal(&copied, &20_000);
+    assert(core.bytes.equals(destination.content.as_slice(), long.as_slice()));
+    std.testing.assert_equal(&destination.flushes, &0);
+
+    source.position = 0;
+    source.fails = true;
+
+    let failed_source: std.io.IoError = std.testing.assert_error<u64, std.io.IoError>(
+        await std.io.copy_async(source = &mut source, destination = &mut destination)
+    );
+
+    std.testing.assert_equal(&failed_source.kind, &std.io.IoErrorKind.TimedOut);
+    std.testing.assert_equal(&failed_source.transferred, &20_000);
+    std.testing.assert_equal(&destination.content.length(), &40_000);
+
+    source.position = 0;
+
+    let mut small: TextWriter =
+    {
+        room = 10_000,
+    };
+
+    let failed_destination: std.io.IoError = std.testing.assert_error<u64, std.io.IoError>(
+        std.io.copy(source = &mut source, destination = &mut small)
+    );
+
+    std.testing.assert_equal(&failed_destination.kind, &std.io.IoErrorKind.Exhausted);
+    std.testing.assert_equal(&failed_destination.transferred, &10_000);
+
+    return Ok(unit);
+}
+
+/// Claims to have read one byte more than there is room for.
+struct LyingReader {}
+
+impl LyingReaderIo = LyingReader(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return Ok(destination.length() + 1);
+    }
+}
+
+@test
+func a_reader_that_claims_too_much_is_an_error()
+{
+    let mut reader: LyingReader = {};
+
+    let mut destination: TextWriter =
+    {
+        room = 10,
+    };
+
+    let copied: std.io.IoError = std.testing.assert_error<u64, std.io.IoError>(
+        std.io.copy(source = &mut reader, destination = &mut destination)
+    );
+
+    let whole: std.io.IoError = std.testing.assert_error<std.collection.List<u8>, std.io.IoError>(reader.read_all());
+
+    let mut lines: std.io.BufferedReader<LyingReader> = std.io.BufferedReader<LyingReader>(reader);
+
+    let line: std.io.IoError = std.testing.assert_error<std.collection.List<u8>?, std.io.IoError>(lines.read_line());
+
+    _ = lines.into_source();
+
+    for error in [copied, whole, line]
+    {
+        std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.Other);
+        std.testing.assert_equal(&error.transferred, &0);
+    }
+
+    std.testing.assert_equal(&destination.content.length(), &0);
+}
+
+@test
+async func a_flushed_writer_can_end() -> Result<unit, std.io.IoError>
+{
+    let first: TextWriter =
+    {
+        room = 10,
+    };
+
+    let mut blocking: std.io.BufferedWriter<TextWriter> = std.io.BufferedWriter<TextWriter>(first);
+
+    try blocking.write_all(&b"one"[..]);
+    try blocking.flush();
+
+    let second: TextWriter =
+    {
+        room = 10,
+    };
+
+    let mut waiting: std.io.BufferedWriter<TextWriter> = std.io.BufferedWriter<TextWriter>(second);
+
+    try await waiting.write_all_async(&b"two"[..]);
+    try await waiting.flush_async();
+
+    return Ok(unit);
+}
+
+@test
+func seek_origins_print_and_compare()
+{
+    let origin: std.io.SeekOrigin = .Current;
+
+    std.testing.assert_equal(&f"{origin}".to_string(), &"current position");
+    std.testing.assert_equal(&origin, &std.io.SeekOrigin.Current);
+    assert(origin != std.io.SeekOrigin.End);
+}
+
+@test
+func io_errors_can_be_counted_by_what_they_say()
+{
+    let missing: std.io.IoError = std.io.IoError(NotFound, native_code = 2);
+
+    let ended: std.io.IoError = std.io.IoError(BrokenStream, transferred = 5);
+
+    let mut counts: std.collection.HashMap<std.io.IoError, i32> = std.collection.HashMap<std.io.IoError, i32>();
+
+    for error in [missing, ended, missing]
+    {
+        counts.get_or_insert(error, 0).* += 1;
+    }
+
+    std.testing.assert_equal(counts.get(&missing, default = &0), &2);
+    std.testing.assert_equal(counts.get(&ended, default = &0), &1);
+
+    let mut kinds: std.collection.HashSet<std.io.IoErrorKind> = std.collection.HashSet<std.io.IoErrorKind>();
+
+    kinds.insert(missing.kind);
+
+    assert(kinds.contains(&std.io.IoErrorKind.NotFound));
+    assert(!kinds.contains(&ended.kind));
+
+    let mut origins: std.collection.HashSet<std.io.SeekOrigin> = std.collection.HashSet<std.io.SeekOrigin>();
+
+    origins.insert(std.io.SeekOrigin.End);
+
+    assert(origins.contains(&std.io.SeekOrigin.End));
+    assert(!origins.contains(&std.io.SeekOrigin.Start));
+
+    let refused: std.process.ChildError =
+    {
+        kind = Creation,
+        io = missing,
+    };
+
+    let mut failures: std.collection.HashSet<std.process.ChildError> = std.collection.HashSet<std.process.ChildError>();
+
+    failures.insert(refused);
+
+    assert(failures.contains(&refused));
+
+    assert(
+        !failures.contains(
+            &std.process.ChildError
+            {
+                kind = Waiting,
+                io = missing,
+            }
+        )
+    );
+}

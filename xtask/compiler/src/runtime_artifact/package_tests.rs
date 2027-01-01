@@ -12,7 +12,7 @@ pub(super) fn run(package: &Package, target: NativeTarget, directory: &Path) -> 
 
     crate::native_toolchain::build_compiler(&root).map_err(CommandError::PackageTests)?;
 
-    let workspace = root.join("runtime");
+    let workspace = root.join("library/runtime");
 
     let graph = bray_project::load_project_graph(&workspace)
         .map_err(|error| CommandError::PackageTests(format!("could not load the runtime project: {error:?}")))?;

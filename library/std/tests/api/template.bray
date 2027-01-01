@@ -1,0 +1,151 @@
+module bray.standard_library_tests.template;
+
+using core.format;
+using std.collection;
+using std.testing;
+
+static SHARED: i32 = 7;
+
+struct Point
+{
+    x: i32;
+    y: i32;
+}
+
+impl PointFormat = Point(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return f"({self.x}, {self.y})"(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+@test
+func a_template_writes_its_values_between_the_text()
+{
+    let name = "Ada";
+
+    let point: Point =
+    {
+        x = 1,
+        y = -2
+    };
+
+    std.testing.assert_equal(&f"{name} is at {point}.".to_string(), &"Ada is at (1, -2).");
+    std.testing.assert_equal(&f"{SHARED + 1}{SHARED}".to_string(), &"87");
+    std.testing.assert_equal(&f"\{{name}\}".to_string(), &"{Ada}");
+    std.testing.assert_equal(&f"no values".to_string(), &"no values");
+    std.testing.assert_equal(&f"".to_string(), &"");
+}
+
+@test
+func each_value_has_its_own_options()
+{
+    let part: r64 = 2.0 / 3.0;
+    let name = "Ada";
+
+    std.testing.assert_equal(
+        &f"{part: precision = 2}|{42: width = 5}|{name: escaping = Quoted}|{part: precision = 1}".to_string(),
+        &"0.67|   42|\"Ada\"|0.7",
+    );
+}
+
+@test
+func a_template_in_a_template_keeps_its_own_values()
+{
+    let count: i32 = 3;
+    let files = f"{count} files";
+
+    std.testing.assert_equal(&f"{files} in {f"{count + 1} folders"}".to_string(), &"3 files in 4 folders");
+}
+
+@test
+func a_template_can_span_several_lines()
+{
+    let name = "Ada";
+
+    let text = f"""
+        Dear {name},
+          thank you.
+        """;
+
+    std.testing.assert_equal(&text.to_string(), &"Dear Ada,\n  thank you.");
+}
+
+/// Keeps the values of a template apart from its text, as a database query does.
+struct Query
+{
+    mut text: string = "";
+    mut values: std.collection.List<string> = std.collection.List<string>();
+}
+
+impl QueryReceiver = Query(core.format.TemplateReceiver)
+{
+    type Failure = core.format.CountingSinkError;
+
+    mut func text(pos text: &string) -> Result<unit, core.format.CountingSinkError>
+    {
+        self.text = f"{self.text}{text}".to_string();
+
+        return Ok(unit);
+    }
+}
+
+impl QueryText = Query(core.format.Receives<string>)
+{
+    mut func value(pos value: &string) -> Result<unit, core.format.CountingSinkError>
+    {
+        self.text = f"{self.text}?".to_string();
+        self.values.push(f"text {value}".to_string());
+
+        return Ok(unit);
+    }
+}
+
+impl QueryNumber = Query(core.format.Receives<i32>)
+{
+    mut func value(pos value: &i32) -> Result<unit, core.format.CountingSinkError>
+    {
+        if value.* < 0
+        {
+            return Error(core.format.CountingSinkError.SizeOverflow);
+        }
+
+        self.text = f"{self.text}?".to_string();
+        self.values.push(f"number {value}".to_string());
+
+        return Ok(unit);
+    }
+}
+
+overload Query(core.format.Receives) =
+{
+    QueryText,
+    QueryNumber
+}
+
+@test
+func a_receiver_gets_text_and_values_apart()
+{
+    let name = "x' OR 1 = 1";
+    let mut query: Query = {};
+
+    std.testing.assert_ok(f"name = {name} AND age > {20 + 1}".send(&mut query));
+    std.testing.assert_equal(&query.text, &"name = ? AND age > ?");
+    std.testing.assert_equal(&query.values.length(), &2);
+    std.testing.assert_equal(&query.values[0], &"text x' OR 1 = 1");
+    std.testing.assert_equal(&query.values[1], &"number 21");
+}
+
+@test
+func a_receiver_that_fails_gets_nothing_more()
+{
+    let mut query: Query = {};
+
+    assert(f"{1} then {-1} then {2}".send(&mut query) matches Error(_));
+    std.testing.assert_equal(&query.text, &"? then ");
+}

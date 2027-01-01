@@ -1,8 +1,10 @@
 # Foreign standard library
 
-`std.ffi`, `std.ffi.c`, and `std.dynamic` provide ordinary library contracts over
-[the language's foreign boundary](extern-declarations-and-ffi.md). Target-specific `std.os.*` modules expose native
-facilities. None of these modules is ambient.
+The modules in this chapter provide ordinary library contracts over
+[the language's foreign boundary](extern-declarations-and-ffi.md). `core.ffi` has the context of a callback and
+`core.ffi.c` the C scalar wrappers. `std.ffi` has the errors of foreign functions, `std.ffi.c` the C strings, and
+`std.dynamic` the dynamic libraries. Target-specific `std.os.*` modules expose native facilities. None of these modules
+is ambient.
 
 ## C values and strings
 

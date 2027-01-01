@@ -1,78 +1,14 @@
 //! What a template literal takes in, and what its errors say.
 
-use bray_compilation::{Compilation, CompilationRequest};
+use bray_compilation::{Compilation, CompilationRequest, SelectedTarget};
 use bray_diagnostics::DiagnosticKind::{
     self, BindingUnresolvedName, CheckingConflictingBorrow, CheckingEscapingStorageDependency,
     CheckingIncompatibleExpressionType, CheckingTypeLacksTrait,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticNoteKind, SeverityKind};
-use bray_source::SourceId;
-use bray_symbols::PackageIdentity;
 
-use crate::test_support::source_inputs;
-
-/// The declarations of the standard library that templates build on, reduced to what these tests need.
-const FORMAT: &str = r#"
-module std.format;
-
-trait Sink
-{
-    type Failure;
-
-    mut func write(pos source: &[u8]) -> Result<unit, Failure>;
-
-    mut func write_text(pos text: &string) -> Result<unit, Failure>
-    {
-        return self.write(text.as_bytes());
-    }
-}
-
-struct TextSink
-{
-    construct(capacity: usize) -> Self { return {}; }
-
-    func to_string() -> string { return ""; }
-}
-
-impl TextSinkFormatting = TextSink(Sink)
-{
-    type Failure = never;
-
-    mut func write(pos source: &[u8]) -> Result<unit, never>
-    {
-        return Ok(unit);
-    }
-}
-
-impl I32Format = i32(Format<Destination>)
-    with(Destination: Sink)
-{
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
-    {
-        return Ok(unit);
-    }
-}
-
-impl StringFormat = string(Format<Destination>)
-    with(Destination: Sink)
-{
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
-    {
-        return destination.write(self.as_bytes());
-    }
-}
-"#;
-
-const STRING: &str = r#"
-module std.string;
-
-impl string
-{
-    func is_empty() -> bool { panic("only checked"); }
-
-    func as_bytes() -> &[u8] { panic("only checked"); }
-}
-"#;
+use crate::core_library::core_library_dependency;
+use crate::test_support::{package_identity, source_input};
 
 /// Checks `body` as the body of a function and returns its errors with the text that each one points at.
 fn errors(body: &str) -> Vec<(DiagnosticKind, String, Diagnostic)> {
@@ -98,27 +34,8 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String, Diagnostic)> {
         }}"
     );
 
-    // Nothing in these parts of the library needs a trusted module.
-    let library = [
-        repository_text!("standard-library/std/src/format/options.bray"),
-        repository_text!("standard-library/std/src/format/argument.bray"),
-        repository_text!("standard-library/std/src/format/template.bray"),
-        FORMAT,
-        STRING,
-    ]
-    .map(|text| text.replace("trusted module", "module"));
-
-    let sources = library.iter().chain([&source]).map(String::as_str).collect::<Vec<_>>();
-    let tested = SourceId::new(u32::try_from(library.len()).expect("the library has few sources"));
-
-    let request = CompilationRequest::new(
-        PackageIdentity::try_new("std").expect("the name of the package is valid"),
-        source_inputs(&sources),
-    )
-    .with_standard_library_source_authority()
-    .with_dependency_interfaces([crate::core_library::core_library_dependency(
-        &bray_compilation::SelectedTarget::baseline(),
-    )]);
+    let request = CompilationRequest::new(package_identity(), vec![source_input(&source, 0)])
+        .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]);
 
     let compilation = Compilation::load(request);
 
@@ -129,9 +46,6 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String, Diagnostic)> {
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error has a source");
             let span = compilation.text_span(span);
-
-            assert_eq!(span.source_id(), tested, "only the test source has errors: {diagnostic:?}");
-
             let text = span.range().slice_str(&source).expect("an error lies in the source");
 
             (diagnostic.kind(), text.to_owned(), diagnostic.clone())

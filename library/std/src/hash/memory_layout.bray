@@ -1,0 +1,22 @@
+module std.hash;
+
+using core.memory;
+
+impl MemoryLayoutHashable = core.memory.MemoryLayout(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.bytes(Hashable<Sink>).contribute(&mut sink.*);
+        self.align(Hashable<Sink>).contribute(&mut sink.*);
+    }
+}
+
+impl MemoryLayoutErrorHashable = core.memory.MemoryLayoutError(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self matches core.memory.MemoryLayoutError.SizeOverflow)(Hashable<Sink>).contribute(sink);
+    }
+}

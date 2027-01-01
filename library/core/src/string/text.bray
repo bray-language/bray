@@ -1,0 +1,173 @@
+module core.string;
+
+using internal core.runtime.text;
+
+/// Says that bytes aren't valid UTF-8, and where.
+@parts(Copyable, Equatable)
+struct Utf8Error
+{
+    internal invalid_from: usize;
+
+    /// Returns the index of the first byte that doesn't begin a complete, valid character. All bytes before it are
+    /// valid text.
+    func offset() -> usize
+    {
+        return self.invalid_from;
+    }
+}
+
+impl string
+{
+    /// Returns the number of characters. Counting them goes through the whole text.
+    func length() -> usize
+    {
+        return internal scalar_count(&self);
+    }
+
+    /// Reports whether the text has no characters.
+    func is_empty() -> bool
+    {
+        return internal empty(&self);
+    }
+
+    internal func get_character(pos index: usize) -> char?
+    {
+        return internal scalar_at(&self, index = index);
+    }
+
+    internal func get_character_or(pos index: usize, default: char) -> char
+    {
+        return match self.get_character(index)
+        {
+            case ?character { yield character; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the character at `index`. When the text has fewer characters, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_character,
+        get_character_or,
+    }
+
+    /// Goes through the characters from the first to the last.
+    func characters() -> Characters
+    {
+        return Characters
+        {
+            bytes = self.as_bytes(),
+        };
+    }
+
+    /// Views the text as UTF-8.
+    func as_bytes() -> &[u8]
+    {
+        return internal utf8(&self);
+    }
+
+    /// Copies UTF-8 into a string.
+    static func from_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
+    {
+        if let ?offset = internal core.runtime.text.invalid_utf8_offset(bytes)
+        {
+            return Error(
+                Utf8Error
+                {
+                    invalid_from = offset
+                }
+            );
+        }
+
+        return Ok(internal decode_utf8(bytes));
+    }
+}
+
+extern internal func scalar_count(pos value: &string) -> usize;
+
+extern internal func empty(pos value: &string) -> bool;
+
+extern internal func scalar_at(pos value: &string, index: usize) -> char?;
+
+extern internal func utf8(pos value: &string) -> &[u8];
+
+/// Copies bytes into a string. They have to be valid UTF-8.
+extern internal func decode_utf8(pos bytes: &[u8]) -> string
+    borrows();
+
+/// Walks over the characters of a string.
+struct Characters
+{
+    internal bytes: &[u8];
+    internal mut offset: usize = 0;
+}
+
+impl CharactersIterator = Characters(Iterator)
+{
+    type Element = char;
+
+    mut func next() -> char?
+        borrows()
+    {
+        let bytes: &[u8] = self.bytes;
+        let start: usize = self.offset;
+
+        if start >= bytes.length()
+        {
+            return none;
+        }
+
+        let first: u32 = bytes[start] as u32;
+
+        if first < 0x80
+        {
+            self.offset = start + 1;
+
+            return char.from_code_point(first);
+        }
+
+        // The first byte of a longer character has as many leading ones as the character has bytes. Every byte after it
+        // adds six bits.
+        let second: u32 = bytes[start + 1] as u32 & 0x3f;
+
+        if first < 0xe0
+        {
+            self.offset = start + 2;
+
+            return char.from_code_point((first & 0x1f) << 6 | second);
+        }
+
+        let third: u32 = second << 6 | bytes[start + 2] as u32 & 0x3f;
+
+        if first < 0xf0
+        {
+            self.offset = start + 3;
+
+            return char.from_code_point((first & 0x0f) << 12 | third);
+        }
+
+        let fourth: u32 = third << 6 | bytes[start + 3] as u32 & 0x3f;
+
+        self.offset = start + 4;
+
+        return char.from_code_point((first & 0x07) << 18 | fourth);
+    }
+}
+
+impl CharactersFinite = Characters(FiniteIterator) {}
+
+/// Goes through the characters that are left. The value itself stays where it is.
+impl CharactersReadIterable = &Characters(Iterable)
+{
+    type Element = char;
+    type Cursor = Characters;
+
+    consume func iterate() -> Characters
+    {
+        return
+        {
+            bytes = self.bytes,
+            offset = self.offset,
+        };
+    }
+}

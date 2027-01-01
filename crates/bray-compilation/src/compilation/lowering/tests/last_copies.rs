@@ -1,7 +1,7 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::MirOperand;
 
-use super::support::{lowered_mir, standard_text_compilation};
+use super::support::{lowered_mir, standard_library_part};
 
 const DECLARATIONS: &str = r#"
     struct Pair { left: string; right: string; }
@@ -27,7 +27,7 @@ fn text_copies(function: &str) -> usize {
     };
 
     let source = format!("{module}\n{DECLARATIONS}\n{function}");
-    let compilation = standard_text_compilation(&[&source]);
+    let compilation = standard_library_part(&[&source]);
     let errors = compilation.check_diagnostics();
 
     assert!(

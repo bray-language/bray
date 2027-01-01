@@ -1,0 +1,478 @@
+trusted module std.time;
+
+using core.format;
+using internal core.format;
+using std.hash;
+using internal std.text;
+
+/// The position of the first byte where a text stops being a valid date or time.
+@parts(Copyable, Equatable)
+struct ParseError
+{
+    internal position: usize;
+
+    /// Returns the index of the byte at which the text stops being valid.
+    func offset() -> usize
+        executes(pure, total)
+    {
+        return self.position;
+    }
+}
+
+impl ParseErrorHashable = ParseError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.position(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl ParseErrorFormat = ParseError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_failure<Destination>(
+            destination,
+            "no date or time",
+            offset = self.position,
+            options = options,
+        );
+    }
+}
+
+impl std.text.AsciiText
+{
+    internal mut func append_signed_number(pos value: i64)
+    {
+        if value < 0
+        {
+            self.append_byte(b"-"[0]);
+        }
+
+        self.append_number(magnitude(value), width = 1);
+    }
+
+    internal mut func append_period_part(pos value: i32, suffix: u8)
+    {
+        if value != 0
+        {
+            self.append_signed_number(value as i64);
+            self.append_byte(suffix);
+        }
+    }
+
+    /// Appends a part of a second with as many digits as it needs.
+    internal mut func append_fraction(pos nanoseconds: u32)
+    {
+        if nanoseconds == 0
+        {
+            return;
+        }
+
+        let mut value: u32 = nanoseconds;
+        let mut width: usize = 9;
+
+        while value % 10 == 0
+        {
+            value /= 10;
+            width -= 1;
+        }
+
+        self.append_byte(b"."[0]);
+        self.append_number(value as u64, width = width);
+    }
+
+    internal mut func append_date(pos date: Date)
+    {
+        self.append_calendar_day(date.year() as i64, month = date.month(), day = date.day());
+    }
+
+    /// Appends a day, whose year needs a sign and six digits if four digits are too few.
+    internal mut func append_calendar_day(pos year: i64, month: u32, day: u32)
+    {
+        let is_long: bool = year < -(LAST_SHORT_YEAR as i64) || year > LAST_SHORT_YEAR as i64;
+
+        if year < 0
+        {
+            self.append_byte(b"-"[0]);
+        }
+        else if is_long
+        {
+            self.append_byte(b"+"[0]);
+        }
+
+        self.append_number(
+            magnitude(year),
+            width = if is_long
+            {
+                yield 6;
+            }
+            else
+            {
+                yield 4;
+            }
+        );
+
+        self.append_byte(b"-"[0]);
+        self.append_number(month as u64, width = 2);
+        self.append_byte(b"-"[0]);
+        self.append_number(day as u64, width = 2);
+    }
+
+    internal mut func append_time(pos time: TimeOfDay)
+    {
+        self.append_number(time.hour() as u64, width = 2);
+        self.append_byte(b":"[0]);
+        self.append_number(time.minute() as u64, width = 2);
+        self.append_byte(b":"[0]);
+        self.append_number(time.second() as u64, width = 2);
+        self.append_fraction(time.nanosecond());
+    }
+
+    internal mut func append_local(pos local: LocalDateTime)
+    {
+        self.append_date(local.date());
+        self.append_byte(b"T"[0]);
+        self.append_time(local.time());
+    }
+
+    internal mut func append_offset(pos offset: UtcOffset)
+    {
+        let seconds: i32 = offset.seconds();
+
+        if seconds == 0
+        {
+            self.append_byte(b"Z"[0]);
+
+            return;
+        }
+
+        let distance: u64 = magnitude(seconds as i64);
+
+        self.append_byte(
+            if seconds < 0
+            {
+                yield b"-"[0];
+            }
+            else
+            {
+                yield b"+"[0];
+            }
+        );
+
+        self.append_number(distance / 3600, width = 2);
+        self.append_byte(b":"[0]);
+        self.append_number(distance % 3600 / 60, width = 2);
+
+        // Old local times can differ from UTC by seconds, which RFC 3339 can't express.
+        if distance % 60 != 0
+        {
+            self.append_byte(b":"[0]);
+            self.append_number(distance % 60, width = 2);
+        }
+    }
+}
+
+internal func magnitude(pos value: i64) -> u64
+{
+    let bits: u64 = value.truncate_to<u64>();
+
+    return if value < 0
+    {
+        yield (0 as u64).wrapping_subtract(bits);
+    }
+    else
+    {
+        yield bits;
+    };
+}
+
+/// Reads the parts of a date or time from the start of a text. An error has the position of the part that is wrong.
+internal struct TemporalReader
+{
+    bytes: &[u8];
+    mut position: usize;
+
+    construct(pos bytes: &[u8]) -> Self
+    {
+        return
+        {
+            bytes = bytes,
+            position = 0,
+        };
+    }
+
+    func error(pos position: usize) -> ParseError
+    {
+        return
+        {
+            position = position
+        };
+    }
+
+    func is_next(pos expected: u8) -> bool
+    {
+        return self.position < self.bytes.length() && self.bytes[self.position] == expected;
+    }
+
+    /// Returns the value of the next byte if it is a digit.
+    func next_digit() -> u32?
+    {
+        if self.position == self.bytes.length()
+        {
+            return none;
+        }
+
+        let byte: u8 = self.bytes[self.position];
+
+        if byte < b"0"[0] || byte > b"9"[0]
+        {
+            return none;
+        }
+
+        return (byte - b"0"[0]) as u32;
+    }
+
+    mut func expect(pos expected: u8) -> Result<unit, ParseError>
+    {
+        if !self.is_next(expected)
+        {
+            return Error(self.error(self.position));
+        }
+
+        self.position += 1;
+
+        return Ok(unit);
+    }
+
+    /// Reads a number that has exactly `width` digits.
+    mut func read_number(width: usize) -> Result<u32, ParseError>
+    {
+        let mut value: u32 = 0;
+
+        for _ in 0..width
+        {
+            match self.next_digit()
+            {
+                case ?digit { value = value * 10 + digit; }
+                case none { return Error(self.error(self.position)); }
+            }
+
+            self.position += 1;
+        }
+
+        return Ok(value);
+    }
+
+    /// Reads a year. Four digits are enough up to the year 9999, and ISO 8601 also has a sign and six digits.
+    mut func read_year(has_long_years: bool) -> Result<i32, ParseError>
+    {
+        let start: usize = self.position;
+        let is_negative: bool = has_long_years && self.is_next(b"-"[0]);
+        let has_plus: bool = has_long_years && self.is_next(b"+"[0]);
+
+        if !is_negative && !has_plus
+        {
+            return self.read_year_digits(width = 4);
+        }
+
+        self.position += 1;
+
+        let mut year: i32 = try self.read_year_digits(
+            width = if has_plus
+            {
+                yield 6;
+            }
+            else
+            {
+                yield 4;
+            }
+        );
+
+        // A negative year has six digits only when it needs them.
+        if is_negative && self.next_digit() matches ?_
+        {
+            year = year * 100 + try self.read_year_digits(width = 2);
+
+            if year <= LAST_SHORT_YEAR
+            {
+                return Error(self.error(start));
+            }
+        }
+
+        let is_short: bool = has_plus && year <= LAST_SHORT_YEAR;
+
+        if is_short || year > LAST_YEAR || is_negative && year == 0
+        {
+            return Error(self.error(start));
+        }
+
+        return Ok(
+            if is_negative
+            {
+                yield -year;
+            }
+            else
+            {
+                yield year;
+            }
+        );
+    }
+
+    mut func read_year_digits(width: usize) -> Result<i32, ParseError>
+    {
+        return Ok((try self.read_number(width = width)).truncate_to<i32>());
+    }
+
+    mut func read_date(has_long_years: bool) -> Result<Date, ParseError>
+    {
+        let year: i32 = try self.read_year(has_long_years = has_long_years);
+
+        try self.expect(b"-"[0]);
+
+        let month_start: usize = self.position;
+        let month: u32 = try self.read_number(width = 2);
+
+        if month < 1 || month > 12
+        {
+            return Error(self.error(month_start));
+        }
+
+        try self.expect(b"-"[0]);
+
+        let day_start: usize = self.position;
+
+        match Date(year, month, try self.read_number(width = 2))
+        {
+            case ?date { return Ok(date); }
+            case none { return Error(self.error(day_start)); }
+        }
+    }
+
+    /// Reads a two-digit number that is less than `limit`.
+    mut func read_part(limit: u32) -> Result<u8, ParseError>
+    {
+        let start: usize = self.position;
+        let value: u32 = try self.read_number(width = 2);
+
+        if value >= limit
+        {
+            return Error(self.error(start));
+        }
+
+        return Ok(value.truncate_to<u8>());
+    }
+
+    mut func read_time() -> Result<TimeOfDay, ParseError>
+    {
+        let hour: u8 = try self.read_part(limit = 24);
+
+        try self.expect(b":"[0]);
+
+        let minute: u8 = try self.read_part(limit = 60);
+
+        try self.expect(b":"[0]);
+
+        let second: u8 = try self.read_part(limit = 60);
+
+        return Ok(
+            {
+                hour_of_day = hour,
+                minute_of_hour = minute,
+                second_of_minute = second,
+                subsecond = try self.read_fraction(),
+            }
+        );
+    }
+
+    /// Reads a part of a second with one to nine digits, if there is one.
+    mut func read_fraction() -> Result<u32, ParseError>
+    {
+        if !self.is_next(b"."[0])
+        {
+            return Ok(0);
+        }
+
+        self.position += 1;
+
+        let mut nanoseconds: u32 = try self.read_number(width = 1);
+
+        for _ in 1..9
+        {
+            nanoseconds *= 10;
+
+            if let ?digit = self.next_digit()
+            {
+                nanoseconds += digit;
+                self.position += 1;
+            }
+        }
+
+        return Ok(nanoseconds);
+    }
+
+    mut func read_local(has_long_years: bool) -> Result<LocalDateTime, ParseError>
+    {
+        let date: Date = try self.read_date(has_long_years = has_long_years);
+
+        try self.expect(b"T"[0]);
+
+        return Ok(LocalDateTime(date, try self.read_time()));
+    }
+
+    mut func read_offset() -> Result<UtcOffset, ParseError>
+    {
+        if self.is_next(b"Z"[0])
+        {
+            self.position += 1;
+
+            return Ok(UtcOffset.utc());
+        }
+
+        let is_negative: bool = self.is_next(b"-"[0]);
+
+        if !is_negative
+        {
+            try self.expect(b"+"[0]);
+        }
+        else
+        {
+            self.position += 1;
+        }
+
+        let hours: u8 = try self.read_part(limit = 24);
+
+        try self.expect(b":"[0]);
+
+        let minutes: u8 = try self.read_part(limit = 60);
+        let seconds: i32 = hours as i32 * 3600 + minutes as i32 * 60;
+
+        return Ok(
+            offset_from_seconds(
+                if is_negative
+                {
+                    yield -seconds;
+                }
+                else
+                {
+                    yield seconds;
+                }
+            )
+        );
+    }
+
+    func finish() -> Result<unit, ParseError>
+    {
+        if self.position != self.bytes.length()
+        {
+            return Error(self.error(self.position));
+        }
+
+        return Ok(unit);
+    }
+}

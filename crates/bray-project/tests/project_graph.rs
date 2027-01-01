@@ -40,10 +40,7 @@ fn project_graphs_are_safe_to_share_between_workers() {
 
 #[test]
 fn repository_standard_library_workspace_uses_the_reserved_source_boundary() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("standard-library");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("library");
 
     let graph = load_standard_library_project_graph(&root)
         .unwrap_or_else(|error| panic!("repository standard library must load: {error:?}"));
@@ -755,13 +752,13 @@ fn standard_library_projects_require_the_public_std_root() {
     replace(
         workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""identity": "example.math""#,
-        r#""identity": "std.runtime""#,
+        r#""identity": "core.runtime""#,
     );
 
     replace(
         workspace.path().join("app").join("bray-package.json"),
         r#""package": "example.math""#,
-        r#""package": "std.runtime""#,
+        r#""package": "core.runtime""#,
     );
 
     let Err(error) = load_standard_library_project_graph(workspace.path()) else {

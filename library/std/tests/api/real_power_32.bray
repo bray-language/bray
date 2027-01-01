@@ -1,0 +1,55 @@
+trusted module bray.standard_library_tests.real_power;
+
+using core.format;
+using std.testing;
+
+func power_32(pos base: r32, pos exponent: r32) -> r32
+{
+    return base ** exponent;
+}
+
+const CLOSED_POWER_32: r32 = (-2.0) ** 3.0;
+
+const CLOSED_ROOT_32: r32 = 9.0 ** 0.5;
+
+const CLOSED_DOMAIN_32: r32 = (-2.0) ** 0.5;
+
+@test
+func real_32_powers_preserve_domain_and_dispatch()
+{
+    let base: r32 = -2.0;
+    let exponent: r32 = 3.0;
+    let expected: r32 = -8.0;
+    let mut assigned = base;
+
+    std.testing.assert_equal(&power_32(base, exponent), &expected);
+    std.testing.assert_equal(&generic_power<r32>(base, exponent), &expected);
+    std.testing.assert_equal(&CLOSED_POWER_32, &expected);
+    std.testing.assert_equal(&CLOSED_ROOT_32, &3.0);
+    assert(CLOSED_DOMAIN_32 != CLOSED_DOMAIN_32);
+    assigned **= exponent;
+    std.testing.assert_equal(&assigned, &expected);
+    std.testing.assert_equal(&power_32(16.0, 0.25), &2.0);
+    std.testing.assert_equal(&power_32(2.0, -3.0), &0.125);
+}
+
+// The expected bits come from a computation with 120 decimal digits.
+@test
+trusted func real_32_powers_have_their_closest_value()
+{
+    let cases: [(r32, r32, u32); 6] = [
+        (1.1, 10.0, 0x4025ffe3),
+        (0.3, -7.5, 0x4602709e),
+        (-1.7, 33.0, 0xcc198f12),
+        (1.0000001, 1e8, 0x4812db49),
+        (4097.0, 2.0, 0x4b801000),
+        (1e-45, 0.25, 0x2cd744fd),
+    ];
+
+    for (base, exponent, bits) in cases
+    {
+        let power: r32 = power_32(base, exponent);
+
+        std.testing.assert_equal(&(internal core.format.real32_bits(&power)), &(bits as u128));
+    }
+}

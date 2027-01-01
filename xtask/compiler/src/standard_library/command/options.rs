@@ -53,7 +53,7 @@ impl BuildOptions {
 
         let source = match source {
             Some(source) => source,
-            None => workspace::root().map_err(BuildError::Workspace)?.join("standard-library"),
+            None => workspace::root().map_err(BuildError::Workspace)?.join("library"),
         };
 
         let profile = match (selected_profile_mode, profile_output) {

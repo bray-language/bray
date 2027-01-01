@@ -1,0 +1,86 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.deadline;
+
+using core.memory;
+using std.sync;
+using internal bray.runtime.bootstrap.scheduler;
+
+@layout(c)
+internal struct Marker {}
+
+@layout(c)
+internal struct Reference
+{
+    acquisition: Marker;
+    pointer: core.memory.SharedOwner<Domain>;
+}
+
+internal struct Domain
+{
+    scheduler: bray.runtime.bootstrap.scheduler.Reference;
+    execution: bray.runtime.bootstrap.execution.Reference?;
+    poll_service: Poll;
+    wait_service: Wait;
+    retire_service: Retire;
+    destroy_service: Destroy;
+    state: std.sync.SpinLock<State>;
+}
+
+internal struct State
+{
+    mut next: u64;
+    mut entries: core.memory.RawBuffer<Entry>?;
+    mut workers: Sleep;
+    mut others: Sleep;
+}
+
+// The idle threads that saw this number of changes sleep until this deadline at most. An earlier deadline wakes them,
+// so a thread that joins them never sleeps towards an earlier one. Once the number has grown, they are awake and look
+// at the deadlines again.
+@parts(Copyable)
+internal struct Sleep
+{
+    seen: u32;
+    deadline: u64;
+}
+
+// The entry names the event that its deadline signals. The directory never reuses the name, so a deadline that passes
+// after the event ended has no effect.
+@parts(Copyable)
+internal struct Entry
+{
+    deadline: u64;
+    identity: u64;
+    event: usize;
+}
+
+trusted internal predicate storage_retained(owner: &Marker);
+
+internal predicate retained(owner: &Reference) = storage_retained(owner = &owner.acquisition);
+
+trusted internal predicate retirement_owned(owner: &Marker);
+
+internal predicate retiring(owner: &Reference) = retirement_owned(owner = &owner.acquisition);
+
+trusted internal predicate reference_slot(pointer: DataPointer<Reference>);
+
+trusted internal predicate retirement_entry(pointer: DataPointer<Reference>);
+
+trusted internal predicate heap_owned(owner: &State);
+
+trusted internal predicate domain_owned(owner: &Domain);
+
+trusted internal predicate acquisition_for(owner: &Domain, marker: &std.sync.spin_lock.Marker);
+
+trusted internal const func count(pos state: &State) -> usize
+    executes(pure, total)
+{
+    return if let ?entries = state.entries
+    {
+        yield entries.initialized;
+    }
+    else
+    {
+        yield 0;
+    };
+}

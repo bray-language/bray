@@ -50,7 +50,7 @@ fn verify_bundle(bundle: &Path, scratch: &Path) -> Result<(), BuildError> {
 
 fn verify_unicode_metadata(bundle: &Path, manifest: &StandardLibraryBundleManifest) -> Result<(), BuildError> {
     let root = xtask::workspace::root().map_err(BuildError::Workspace)?;
-    let path = root.join("standard-library/targets/unicode/metadata.json");
+    let path = root.join("library/targets/unicode/metadata.json");
     let expected = fs::read(&path).map_err(|error| BuildError::read(&path, error))?;
 
     for target in manifest.targets() {

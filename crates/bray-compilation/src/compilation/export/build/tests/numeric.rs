@@ -2,7 +2,13 @@ use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
 use super::fixtures::{execution_consumer, source_constant_value};
-use crate::test_support::core_library_with;
+use crate::test_support::{compilation_with_dependencies, core_library_dependency, core_library_with};
+use crate::{Compilation, SelectedTarget};
+
+/// Compiles a program that uses the package `core`.
+fn core_consumer(source: &str) -> Compilation {
+    compilation_with_dependencies(source, [core_library_dependency(&SelectedTarget::default())])
+}
 
 #[test]
 fn numeric_truncation_values_agree_in_source_and_imported_constants() {
@@ -255,24 +261,20 @@ fn integer_truncation_has_no_runtime_requirement_helper_before_llvm() {
         }
     "#;
 
-    let provider = core_library_with("module app;");
-    let local = core_library_with(source);
-    let imported = execution_consumer(&provider, source);
+    let compilation = core_consumer(source);
 
-    for compilation in [&local, &imported] {
-        assert!(
-            !compilation.check_diagnostics().has_errors(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-        assert_eq!(
-            compilation
-                .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
-                .expect("fixture `codegen_instance_count_for_test` call must succeed"),
-            0
-        );
-    }
+    assert_eq!(
+        compilation
+            .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
+            .expect("fixture `codegen_instance_count_for_test` call must succeed"),
+        0
+    );
 }
 
 #[test]
@@ -539,32 +541,28 @@ fn numeric_truncation_unsupported_support_queries_are_false_without_runtime_help
         }
     "#;
 
-    let provider = core_library_with("module app;");
-    let local = core_library_with(source);
-    let imported = execution_consumer(&provider, source);
+    let compilation = core_consumer(source);
 
-    for compilation in [&local, &imported] {
-        assert!(
-            !compilation.check_diagnostics().has_errors(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-        assert_eq!(
-            source_constant_value(compilation, "SUPPORTED").kind(),
-            &ConstantValueKind::Boolean(false)
-        );
+    assert_eq!(
+        source_constant_value(&compilation, "SUPPORTED").kind(),
+        &ConstantValueKind::Boolean(false)
+    );
 
-        assert_eq!(
-            compilation
-                .codegen_instance_count_for_test(|key| matches!(
-                    key,
-                    bray_ir::MirUnitKey::CompilerProvidedCallable(_) | bray_ir::MirUnitKey::Predicate(_)
-                ))
-                .expect("fixture `codegen_instance_count_for_test` call must succeed"),
-            0
-        );
-    }
+    assert_eq!(
+        compilation
+            .codegen_instance_count_for_test(|key| matches!(
+                key,
+                bray_ir::MirUnitKey::CompilerProvidedCallable(_) | bray_ir::MirUnitKey::Predicate(_)
+            ))
+            .expect("fixture `codegen_instance_count_for_test` call must succeed"),
+        0
+    );
 }
 
 #[test]
@@ -773,7 +771,7 @@ fn integer_policies_are_one_operation_or_have_a_body_for_each_integer_type() {
     "#
     );
 
-    let compilation = core_library_with(&source);
+    let compilation = core_consumer(&source);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -825,7 +823,7 @@ fn checked_integer_conversion_is_built_in() {
 
     let source = format!("module app;\nusing core.convert;\n{functions}");
 
-    let compilation = core_library_with(&source);
+    let compilation = core_consumer(&source);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),

@@ -100,7 +100,7 @@ fn recognized_implementations() -> BTreeSet<String> {
 
 /// Returns the source files of the packages `core` and `std`.
 fn library_source_files() -> Vec<PathBuf> {
-    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library");
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
 
     ["core/src", "std/src"]
         .map(|package| source_files(&library.join(package)))

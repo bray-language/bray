@@ -1,0 +1,420 @@
+module bray.standard_library_tests.process;
+
+using core.bytes;
+using core.format;
+using core.string;
+using std.collection;
+using std.hash;
+using std.io;
+using std.path;
+using std.process;
+using std.testing;
+
+@test
+func process_context_accessors_observe_one_snapshot()
+{
+    _ = std.process.current_id();
+    _ = std.process.current_directory();
+
+    let arguments: &std.collection.List<std.path.NativeText> = std.process.arguments();
+
+    assert(arguments.get(arguments.length()) matches none);
+
+    let environment: std.process.Environment = std.process.environment();
+    let entries: &[std.process.EnvironmentEntry] = environment.entries();
+    let missing: std.path.NativeText = required_native_text("BRAY_A_VARIABLE_THAT_NOBODY_SETS");
+
+    assert(entries.length() > 0);
+    assert(environment.get(&missing) matches none);
+    std.testing.assert_equal(environment.get(&missing, default = &missing), &missing);
+
+    for index in 0..entries.length()
+    {
+        assert(environment.get(&entries[index].key) matches ?_);
+        assert(index == 0 || entries[index - 1].key <= entries[index].key);
+    }
+}
+
+@test
+func direct_environment_lookup_matches_the_process_snapshot()
+{
+    let key: std.path.NativeText = required_native_text("BRAY_STANDARD_LIBRARY_TEST_EXECUTABLE");
+
+    let environment: std.process.Environment = std.process.environment();
+    let snapshot: &std.path.NativeText = std.testing.assert_present<&std.path.NativeText>(environment.get(&key));
+
+    let direct: std.path.NativeText? = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
+        std.process.environment_value(&key)
+    );
+
+    let direct_value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(direct);
+
+    std.testing.assert_equal(snapshot, &direct_value);
+}
+
+@test(serial)
+func child_processes_capture_output_and_reap_cleanly()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let output: std.process.ChildOutput = required_output(child.take_standard_output());
+    let observed: usize = std.testing.assert_ok<usize, std.io.IoError>(read_to_end(output));
+
+    let status: std.process.ExitStatus = required_wait(child);
+
+    assert(observed > 0);
+
+    assert(status matches Code(0));
+}
+
+@test(serial)
+func child_pipe_can_be_taken_once()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let output: std.process.ChildOutput = required_output(child.take_standard_output());
+
+    std.testing.assert_absent<std.process.ChildOutput>(child.take_standard_output());
+    required_close(output);
+
+    _ = required_wait(child);
+}
+
+@test(serial)
+func pipe_keeps_working_after_its_process_was_reaped()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let output: std.process.ChildOutput = required_output(child.take_standard_output());
+
+    _ = required_wait(child);
+
+    assert(std.testing.assert_ok<usize, std.io.IoError>(read_to_end(output)) > 0);
+}
+
+@test(serial)
+func a_write_to_a_child_that_has_ended_is_an_error()
+{
+    let mut command: std.process.ChildCommand = piped_command();
+
+    command.set_standard_input(policy = Piped);
+
+    let mut child: std.process.ChildProcess = required_child(command);
+
+    let mut input: std.process.ChildInput = std.testing.assert_present<std.process.ChildInput>(
+        child.take_standard_input()
+    );
+
+    _ = required_wait(child);
+
+    let failure = std.testing.assert_error<unit, std.io.IoError>(input.write_all(&b"text"[..]));
+
+    assert(failure.kind matches BrokenStream);
+
+    std.testing.assert_ok<unit, std.io.IoError>(input.close());
+}
+
+@test(serial)
+func the_id_of_a_child_stays_the_same_after_it_was_reaped()
+{
+    let mut child: std.process.ChildProcess = required_child(piped_command());
+    let other: std.process.ChildProcess = required_child(piped_command());
+    let running: std.process.Id = child.id();
+
+    std.testing.assert_equal(&running, &child.id());
+    assert(running != other.id());
+    assert(running != std.process.current_id());
+    std.testing.assert_equal(&std.process.current_id(), &std.process.current_id());
+
+    _ = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(child.wait());
+
+    assert(child.is_complete());
+    std.testing.assert_equal(&running, &child.id());
+
+    _ = required_wait(other);
+}
+
+@test(serial)
+func panic_ends_a_child_and_its_pipe_without_a_cleanup_error()
+{
+    let abandoned: Result<unit, PanicReport> = catch
+    {
+        let child: std.process.ChildProcess = required_child(piped_command());
+
+        panic("abandon a running child");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(abandoned);
+}
+
+@test(serial)
+func an_environment_key_of_a_child_has_no_equals_sign()
+{
+    // Each `=` is at another position, because the search compares several bytes at once.
+    for key in ["=LANGUAGE", "LANG=UAGE", "A_KEY_THAT_IS_LONGER=THAN_ONE_STEP"]
+    {
+        let mut command: std.process.ChildCommand = std.process.ChildCommand(required_child_executable());
+
+        command.set_environment(required_native_text(key), required_native_text("value"));
+
+        let failure = std.testing.assert_error<std.process.ChildProcess, std.process.ChildError>(command.spawn());
+
+        assert(failure.io.kind matches InvalidInput);
+    }
+}
+
+/// A command that writes a short text to its piped output and ends.
+func piped_command() -> std.process.ChildCommand
+{
+    let mut command: std.process.ChildCommand = std.process.ChildCommand(required_child_executable());
+
+    command.add_argument(required_native_text("--help"));
+    command.set_standard_input(policy = Null);
+    command.set_standard_output(policy = Piped);
+    command.set_standard_error(policy = Null);
+
+    return command;
+}
+
+func required_child_executable() -> std.path.Path
+{
+    let key: std.path.NativeText = required_native_text("BRAY_STANDARD_LIBRARY_TEST_EXECUTABLE");
+
+    let value: std.path.NativeText? = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
+        std.process.environment_value(&key)
+    );
+
+    return std.testing.assert_present<std.path.Path>(
+        std.path.Path.from_native(std.testing.assert_present<std.path.NativeText>(value))
+    );
+}
+
+func required_native_text(pos value: string) -> std.path.NativeText
+{
+    return std.path.NativeText.from_string(&value);
+}
+
+func required_child(pos command: std.process.ChildCommand) -> std.process.ChildProcess
+{
+    return std.testing.assert_ok<std.process.ChildProcess, std.process.ChildError>(command.spawn());
+}
+
+func required_output(pos output: std.process.ChildOutput?) -> std.process.ChildOutput
+{
+    return std.testing.assert_present<std.process.ChildOutput>(output);
+}
+
+func read_to_end(pos output: std.process.ChildOutput) -> Result<usize, std.io.IoError>
+{
+    return with mut pipe = output
+    {
+        yield (try pipe.read_all()).length();
+    };
+}
+
+func required_close(pos mut output: std.process.ChildOutput)
+{
+    std.testing.assert_ok<unit, std.io.IoError>(output.close());
+}
+
+func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitStatus
+{
+    let status = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(child.wait());
+
+    assert(child.is_complete());
+
+    _ = std.testing.assert_error<std.process.ExitStatus, std.process.ChildError>(child.wait());
+
+    assert(child.is_complete());
+
+    return status;
+}
+
+/// Returns the text of a variable without keeping the `Environment` or the key.
+func environment_text(pos name: string) -> (&std.path.NativeText)?
+{
+    let key: std.path.NativeText = required_native_text(name);
+    let environment: std.process.Environment = std.process.environment();
+
+    return environment.get(&key);
+}
+
+@test
+func environment_texts_outlive_the_value_that_returned_them()
+{
+    let name: string = "BRAY_STANDARD_LIBRARY_TEST_EXECUTABLE";
+    let text: &std.path.NativeText = std.testing.assert_present<&std.path.NativeText>(environment_text(name));
+    let empty: std.path.NativeText = required_native_text("");
+
+    assert(text.* != empty);
+    std.testing.assert_equal(std.process.environment().get(&required_native_text(name), default = &empty), text);
+}
+
+/// Returns the texts as the system stores them, each with a zero unit at its end.
+func system_texts(pos texts: &[string]) -> std.collection.List<u8>
+{
+    let mut storage: std.collection.List<u8> = std.collection.List<u8>();
+
+    for text in texts.*
+    {
+        let native: std.path.NativeText = required_native_text(text.*);
+
+        storage.append(internal std.path.native_bytes(&native));
+        storage.append(0, count = internal std.path.native_unit_bytes());
+    }
+
+    return storage;
+}
+
+@test
+func arguments_keep_their_order_and_empty_texts()
+{
+    let texts: [string; 4] = ["/bin/program", "second", "", "first"];
+    let system: std.collection.List<u8> = system_texts(&texts[..]);
+
+    let arguments: std.collection.List<std.path.NativeText> = internal std.process.arguments_from(
+        &internal system.storage
+    );
+
+    std.testing.assert_equal(&arguments.length(), &3);
+    std.testing.assert_equal(&arguments[0], &required_native_text("second"));
+    std.testing.assert_equal(&arguments[1], &required_native_text(""));
+    std.testing.assert_equal(&arguments[2], &required_native_text("first"));
+
+    let nothing: std.collection.List<u8> = std.collection.List<u8>();
+
+    let no_arguments: std.collection.List<std.path.NativeText> = internal std.process.arguments_from(
+        &internal nothing.storage
+    );
+
+    std.testing.assert_equal(&no_arguments.length(), &0);
+}
+
+@test
+func environment_entries_are_ordered_and_the_first_of_a_repeated_key_counts()
+{
+    let texts: [string; 10] = [
+        "TWICE=first",
+        "b=2",
+        "BROKEN",
+        "=EMPTY KEY",
+        "EMPTY=",
+        "TWICE=second",
+        "PARTS=b=c",
+        "a=1",
+        "TWICE=third",
+        "C=3",
+    ];
+
+    let system: std.collection.List<u8> = system_texts(&texts[..]);
+
+    let entries: std.collection.List<std.process.EnvironmentEntry> = internal std.process.environment_from(
+        &internal system.storage
+    );
+
+    let expected: [string; 6] = ["C=3", "EMPTY=", "PARTS=b=c", "TWICE=first", "a=1", "b=2"];
+
+    std.testing.assert_equal(&entries.length(), &6);
+
+    for index in 0..entries.length()
+    {
+        std.testing.assert_equal(&f"{entries[index]}".to_string(), &expected[index]);
+    }
+
+    std.testing.assert_equal(&entries[1].value, &required_native_text(""));
+    std.testing.assert_equal(&entries[2].key, &required_native_text("PARTS"));
+}
+
+@test
+func keys_that_differ_only_in_case_are_one_key_on_windows()
+{
+    let texts: [string; 2] = ["Path=first", "PATH=second"];
+    let system: std.collection.List<u8> = system_texts(&texts[..]);
+
+    let entries: std.collection.List<std.process.EnvironmentEntry> = internal std.process.environment_from(
+        &internal system.storage
+    );
+
+    // Only Windows stores a text in units of two bytes.
+    if internal std.path.native_unit_bytes() == 2
+    {
+        std.testing.assert_equal(&entries.length(), &1);
+        std.testing.assert_equal(&f"{entries[0]}".to_string(), &"Path=first");
+    }
+    else
+    {
+        std.testing.assert_equal(&entries.length(), &2);
+        std.testing.assert_equal(&f"{entries[0]}".to_string(), &"PATH=second");
+        std.testing.assert_equal(&f"{entries[1]}".to_string(), &"Path=first");
+    }
+}
+
+@test
+func process_values_print_and_compare()
+{
+    let entry: std.process.EnvironmentEntry =
+    {
+        key = required_native_text("HOME"),
+        value = required_native_text("/home/bray"),
+    };
+
+    std.testing.assert_equal(&f"{entry}".to_string(), &"HOME=/home/bray");
+    std.testing.assert_equal(&entry, &entry.clone());
+
+    let other: std.process.EnvironmentEntry =
+    {
+        key = required_native_text("HOME"),
+        value = required_native_text("a\nb"),
+    };
+
+    assert(entry != other);
+
+    std.testing.assert_equal(&f"{other: escaping = core.format.Escaping.Quoted}".to_string(), &"\"HOME=a\\nb\"");
+
+    let success: std.process.ExitStatus = .Code(0);
+    let killed: std.process.ExitStatus = .TargetTermination(9);
+
+    std.testing.assert_equal(&f"{success}".to_string(), &"exit code 0");
+    std.testing.assert_equal(&f"{killed}".to_string(), &"ended by the system with code 9");
+    std.testing.assert_equal(&success, &std.process.ExitStatus.Code(0));
+    assert(success != std.process.ExitStatus.TargetTermination(0));
+
+    std.testing.assert_equal(&f"{success: width = 13}".to_string(), &"  exit code 0");
+
+    assert(
+        std.hash.stable_hash<std.process.ExitStatus>(&success) != std.hash.stable_hash<std.process.ExitStatus>(&killed)
+    );
+
+    let error: std.process.ChildError =
+    {
+        kind = Creation,
+        io = std.io.IoError(NotFound, native_code = 2),
+    };
+
+    std.testing.assert_equal(&f"{error}".to_string(), &"the child process couldn't be created: not found (error 2)");
+
+    std.testing.assert_equal(&f"{error.io}".to_string(), &"not found (error 2)");
+    std.testing.assert_equal(&error, &error);
+
+    let other_kind: std.process.ChildError =
+    {
+        kind = Waiting,
+        io = error.io,
+    };
+
+    let other_cause: std.process.ChildError =
+    {
+        kind = Creation,
+        io = std.io.IoError(NotFound, native_code = 3),
+    };
+
+    assert(error != other_kind);
+    assert(error != other_cause);
+
+    let id: std.process.Id = std.process.current_id();
+
+    std.testing.assert_equal(&f"{id}".to_string(), &f"{std.process.current_id()}".to_string());
+    assert(f"{id}".to_string() != "0");
+
+    std.testing.assert_equal(
+        &std.hash.stable_hash<std.process.Id>(&id),
+        &std.hash.stable_hash<std.process.Id>(&std.process.current_id())
+    );
+}

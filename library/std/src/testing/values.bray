@@ -1,0 +1,44 @@
+module std.testing;
+
+using core.format;
+using internal core.format;
+
+/// Fails the current test when two values differ, and shows both.
+func assert_equal<T>(pos actual: &T, pos expected: &T)
+    with(T: Equatable<T>, T: core.format.Format<core.format.TextSink>)
+{
+    if actual.* == expected.*
+    {
+        return;
+    }
+
+    let first: string = f"{expected: escaping = core.format.Escaping.Quoted}".to_string();
+    let second: string = f"{actual: escaping = core.format.Escaping.Quoted}".to_string();
+
+    fail_with_text(&"expected ", &first, &", but found ", &second);
+}
+
+/// Returns the successful value. When the result is an error, fails the current test and shows the error.
+///
+/// Use `match` for an error that can't be printed.
+func assert_ok<T, E>(pos result: Result<T, E>) -> T
+    with(E: core.format.Format<core.format.TextSink>)
+    when(result matches Error(_))
+    {
+        ensures(false)
+    }
+{
+    match consume result
+    {
+        case Ok(value) { return value; }
+        case Error(error)
+        {
+            fail_with_text(&"expected Result.Ok, but the error is: ", &f"{error}".to_string(), &"", &"");
+        }
+    }
+}
+
+internal func fail_with_text(pos start: &string, pos first: &string, pos middle: &string, pos second: &string) -> never
+{
+    fail(&f"{start}{first}{middle}{second}".to_string());
+}

@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_standard_library_test_product_compiles_its_own_source_package_from_source() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
         let graph = load_standard_library_project_graph(&root).expect("the repository standard library loads");
 
         let api = graph
@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn a_test_product_depends_on_the_library_it_tests() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
         let graph = load_standard_library_project_graph(&root).expect("the repository standard library loads");
 
         let api = graph

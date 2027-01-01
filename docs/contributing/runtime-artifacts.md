@@ -25,10 +25,10 @@ the metadata and every component archive, then reuse a current runtime without r
 `--inspect <artifact>` retains backend inspection files for every code generation unit of the Bray runtime products. It
 accepts the artifacts that `bray build --inspect` accepts and can be repeated. An inspected build always rebuilds the
 runtime, because the files come from code generation. Each product keeps its files in the release product directory of
-the runtime workspace, such as `runtime/build/x86-64-linux/release/bray_runtime_bootstrap`. That is the directory that
-`bray build --release` uses for the product, and the files are named as in a
-[project build](../tools/bray.md#inspect-generated-code).
-For example, this keeps the IR of the bootstrap before and after the LLVM pipeline:
+the runtime workspace, such as `library/runtime/build/x86-64-linux/release/bray_runtime_bootstrap`. That is the
+directory that `bray build --release` uses for the product, and the files are named as in a [project
+build](../tools/bray.md#inspect-generated-code). For example, this keeps the IR of the bootstrap before and after the
+LLVM pipeline:
 
 ```text
 cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime --inspect unoptimized-backend-ir --inspect backend-ir
@@ -95,9 +95,9 @@ controller does not simulate memory reordering.
 
 ### Test the runtime in Bray
 
-The last step of the smoke test runs the tests in `runtime/bootstrap/tests`. They are an ordinary Bray test product that
-reaches the internals of the bootstrap package, such as the scheduler. To run only those tests, use the toolchain that
-`cargo xtask composition` [assembles](testing.md#native-composition-tests):
+The last step of the smoke test runs the tests in `library/runtime/bootstrap/tests`. They are an ordinary Bray test
+product that reaches the internals of the bootstrap package, such as the scheduler. To run only those tests, use the
+toolchain that `cargo xtask composition` [assembles](testing.md#native-composition-tests):
 
 ```text
 target/tooling/bray --workspace runtime --toolchain-root target/composition/toolchain test --package bray_runtime_bootstrap --product tests --target x86-64-linux

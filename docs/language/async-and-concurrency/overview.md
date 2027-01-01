@@ -35,7 +35,7 @@ lifecycles resolve.
 Product-static storage can outlive every individual run while remaining owned by the product. A static carrying
 `@thread_local` is owned by one exact native-thread attachment. Dependency contracts retain those roots, constrain run
 transfer and task migration, and delay detachment or product shutdown while storage remains reachable. State that
-belongs only to one child thread can instead be transferred explicitly through `std.thread.start` or `std.thread.run`.
+belongs only to one child thread can instead be transferred explicitly when the thread is created.
 
 Operating-system threads, child processes, parallel algorithms, channels, synchronization types, timers, task
 combinators, and other concurrency facilities are ordinary standard-library declarations implemented over trusted ABI

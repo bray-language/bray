@@ -96,7 +96,7 @@ pub(in crate::compilation::product) fn library_dependency(
         )
         .with_package_interface_export(export)
         .with_dependency_interfaces(dependencies.into_iter().chain([
-            crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
+            crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline()),
         ])),
     );
 
@@ -136,7 +136,6 @@ pub(in crate::compilation::product) fn consumer_of(
             .with_native_link_inputs(native_links.iter().cloned()),
         )
         .with_dependency_interfaces(dependencies.into_iter().chain([
-            crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
             crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline()),
         ])),
     )

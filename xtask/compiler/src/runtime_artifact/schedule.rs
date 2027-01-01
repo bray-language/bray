@@ -173,12 +173,9 @@ fn controlled_archives(target: NativeTarget, directory: &Path) -> Result<[PathBu
     let runtime = super::bootstrap::compile_bitcode(&root, target, &directory.join("controlled-runtime"))
         .map_err(CommandError::Bootstrap)?;
 
-    let library = crate::standard_library::compile_bitcode(
-        &root.join("standard-library"),
-        target,
-        &directory.join("controlled-library"),
-    )
-    .map_err(CommandError::EntrySmoke)?;
+    let library =
+        crate::standard_library::compile_bitcode(&root.join("library"), target, &directory.join("controlled-library"))
+            .map_err(CommandError::EntrySmoke)?;
 
     Ok([
         controlled_archive(&runtime, directory, "controlled-runtime.a")?,

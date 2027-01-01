@@ -1,0 +1,194 @@
+module std.ffi;
+
+using core.format;
+using std.hash;
+using internal std.platform;
+
+/// The reasons why the use of a foreign library fails.
+@parts(Copyable, Equatable)
+union ForeignErrorKind
+{
+    Unsupported;
+    InvalidInput;
+    UnavailableSymbol;
+    UnavailableLibrary;
+    PermissionDenied;
+    Exhausted;
+    Interrupted;
+    /// The library answered in a form that this program doesn't know.
+    IncompatibleAbi;
+    InvalidResource;
+    Other;
+}
+
+/// Returns a number that tells the cases apart.
+internal func foreign_error_number(pos value: &ForeignErrorKind) -> u8
+{
+    return match value
+    {
+        case ForeignErrorKind.Unsupported { yield 0; }
+        case ForeignErrorKind.InvalidInput { yield 1; }
+        case ForeignErrorKind.UnavailableSymbol { yield 2; }
+        case ForeignErrorKind.UnavailableLibrary { yield 3; }
+        case ForeignErrorKind.PermissionDenied { yield 4; }
+        case ForeignErrorKind.Exhausted { yield 5; }
+        case ForeignErrorKind.Interrupted { yield 6; }
+        case ForeignErrorKind.IncompatibleAbi { yield 7; }
+        case ForeignErrorKind.InvalidResource { yield 8; }
+        case ForeignErrorKind.Other { yield 9; }
+    };
+}
+
+impl ForeignErrorKindHashable = ForeignErrorKind(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write(foreign_error_number(&self) as u128);
+    }
+}
+
+impl ForeignErrorKindFormat = ForeignErrorKind(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_failure<Destination>(
+            destination,
+            foreign_failure_text(&self),
+            options = options,
+        );
+    }
+}
+
+internal func foreign_failure_text(pos kind: &ForeignErrorKind) -> string
+{
+    return match kind
+    {
+        case ForeignErrorKind.Unsupported { yield "the target doesn't support this"; }
+        case ForeignErrorKind.InvalidInput { yield "an argument isn't valid"; }
+        case ForeignErrorKind.UnavailableSymbol { yield "the library has no such symbol"; }
+        case ForeignErrorKind.UnavailableLibrary { yield "the library was not found"; }
+        case ForeignErrorKind.PermissionDenied { yield "the system denied the access"; }
+        case ForeignErrorKind.Exhausted { yield "the system ran out of a resource"; }
+        case ForeignErrorKind.Interrupted { yield "the operation was interrupted"; }
+        case ForeignErrorKind.IncompatibleAbi { yield "the library doesn't fit this program"; }
+        case ForeignErrorKind.InvalidResource { yield "the library isn't open"; }
+        case ForeignErrorKind.Other { yield "the foreign code failed"; }
+    };
+}
+
+/// Why the use of a foreign library failed.
+@parts(Copyable, Equatable)
+struct ForeignError
+{
+    kind: ForeignErrorKind;
+
+    /// The error number of the system, or `none` when it gave none.
+    native_code: i64?;
+
+    /// Creates an error with the error number of the system, if there is one.
+    construct(pos kind: ForeignErrorKind, native_code: i64? = none) -> Self
+    {
+        return
+        {
+            kind = kind,
+            native_code = native_code,
+        };
+    }
+}
+
+impl ForeignErrorHashable = ForeignError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.native_code(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl ForeignErrorFormat = ForeignError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_failure<Destination>(
+            destination,
+            foreign_failure_text(&self.kind),
+            code = self.native_code,
+            options = options,
+        );
+    }
+}
+
+internal func platform_foreign_error_kind(pos category: u32, not_found_kind: ForeignErrorKind) -> ForeignErrorKind
+{
+    match category
+    {
+        case 1 { return ForeignErrorKind.Unsupported; }
+        case 2 { return ForeignErrorKind.PermissionDenied; }
+        case 3 { return not_found_kind; }
+        case 5 { return ForeignErrorKind.InvalidInput; }
+        case 6 { return ForeignErrorKind.Interrupted; }
+        case 7 { return ForeignErrorKind.Exhausted; }
+        case _ { return ForeignErrorKind.Other; }
+    }
+}
+
+internal func platform_foreign_error(
+    pos status: std.platform.PlatformStatus,
+    not_found_kind: ForeignErrorKind,
+) -> ForeignError
+{
+    let mut native_code: i64? = none;
+
+    if status.native_code != 0
+    {
+        native_code = status.native_code;
+    }
+
+    return ForeignError(
+        platform_foreign_error_kind(status.category, not_found_kind = not_found_kind),
+        native_code = native_code,
+    );
+}
+
+internal func checked_foreign_status(pos status: std.platform.PlatformStatus) -> Result<unit, ForeignError>
+{
+    return checked_foreign_status_with_not_found(status, not_found_kind = ForeignErrorKind.Other);
+}
+
+internal func checked_foreign_library_status(pos status: std.platform.PlatformStatus) -> Result<unit, ForeignError>
+{
+    return checked_foreign_status_with_not_found(status, not_found_kind = ForeignErrorKind.UnavailableLibrary);
+}
+
+internal func checked_foreign_symbol_status(pos status: std.platform.PlatformStatus) -> Result<unit, ForeignError>
+{
+    return checked_foreign_status_with_not_found(status, not_found_kind = ForeignErrorKind.UnavailableSymbol);
+}
+
+internal func checked_foreign_status_with_not_found(
+    pos status: std.platform.PlatformStatus,
+    not_found_kind: ForeignErrorKind,
+) -> Result<unit, ForeignError>
+{
+    if status.reserved != 0
+    {
+        return Error(ForeignError(ForeignErrorKind.IncompatibleAbi));
+    }
+
+    if status.category != 0
+    {
+        return Error(platform_foreign_error(status, not_found_kind = not_found_kind));
+    }
+
+    return Ok(unit);
+}

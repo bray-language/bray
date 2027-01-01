@@ -1,0 +1,214 @@
+trusted module std.process;
+
+using core.format;
+using core.memory;
+using std.clone;
+using std.collection;
+using std.hash;
+using std.io;
+using std.path;
+using internal std.platform;
+
+/// Names one lifetime of a process.
+@parts(Copyable, Equatable)
+struct Id
+{
+    internal identity: std.platform.ProcessIdentity;
+}
+
+impl IdHashable = Id(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.identity.number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.identity.child(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Prints the number that the system gave to the process.
+impl IdFormat = Id(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return self.identity.number(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+/// An environment variable.
+@parts(Equatable)
+struct EnvironmentEntry
+{
+    key: std.path.NativeText;
+    value: std.path.NativeText;
+}
+
+impl EnvironmentEntryCloneable = EnvironmentEntry(std.clone.Cloneable)
+{
+    func clone() -> EnvironmentEntry
+    {
+        return
+        {
+            key = self.key.clone(),
+            value = self.value.clone(),
+        };
+    }
+}
+
+impl EnvironmentEntryHashable = EnvironmentEntry(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.key(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.value(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Prints `key=value`.
+impl EnvironmentEntryFormat = EnvironmentEntry(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let text = f"{self.key}={self.value}".to_string();
+
+        return text(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+/// The environment variables of the process at its start.
+struct Environment
+{
+    internal values: &[EnvironmentEntry];
+
+    /// Returns all variables, ordered by the native units of their keys.
+    func entries() -> &[EnvironmentEntry]
+        borrows(self)
+    {
+        return self.values;
+    }
+
+    internal func get_stored(pos key: &std.path.NativeText) -> (&std.path.NativeText)?
+        borrows(self)
+    {
+        return internal stored_environment_value(self.values, key = internal std.path.native_bytes(key));
+    }
+
+    internal func get_stored_or(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText
+        borrows(self, default)
+    {
+        return match self.get_stored(key)
+        {
+            case ?stored { yield stored; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the value of the variable `key`. When there is none, returns `default`, or `none` without one. The
+    /// target decides which keys are equal. On Windows, upper and lower case make no difference.
+    overload get =
+    {
+        get_stored,
+        get_stored_or,
+    }
+}
+
+internal func stored_environment_value(pos entries: &[EnvironmentEntry], key: &[u8]) -> (&std.path.NativeText)?
+    borrows(entries)
+{
+    for entry in entries.*
+    {
+        if internal std.platform.environment_keys_equal(key, internal std.path.native_bytes(&entry.key))
+        {
+            let value: &std.path.NativeText = &entry.value;
+
+            return value;
+        }
+    }
+
+    return none;
+}
+
+/// Returns the value that the environment variable `key` has right now, or `none` when there is none.
+///
+/// `environment` returns the variables that the process had at its start.
+func environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeText?, std.io.IoError>
+{
+    let expected: &[u8] = internal std.path.native_bytes(key);
+
+    let storage: core.memory.RawBuffer<u8> = match consume internal std.platform.environment_storage()
+    {
+        case Ok(value) { yield value; }
+        case Error(status)
+        {
+            match internal std.io.checked_status(status)
+            {
+                case Ok(_) { return Error(std.io.IoError(std.io.IoErrorKind.Other)); }
+                case Error(error) { return Error(error); }
+            }
+        }
+    };
+
+    let mut texts: ContextTexts = internal context_texts(&storage);
+
+    while let ?text = texts.next()
+    {
+        if let ?(candidate, value) = internal environment_parts(text)
+        {
+            if internal std.platform.environment_keys_equal(expected, candidate)
+            {
+                return Ok(internal required_native_text(value));
+            }
+        }
+    }
+
+    return Ok(none);
+}
+
+/// Returns the id of this process.
+func current_id() -> Id
+{
+    return
+    {
+        identity =
+        {
+            number = internal std.platform.process_number(),
+            child = 0,
+        },
+    };
+}
+
+/// Returns the arguments of the program at its start, without the path of the program.
+func arguments() -> &std.collection.List<std.path.NativeText>
+{
+    return internal argument_context();
+}
+
+/// Returns the environment variables that this program had at its start.
+func environment() -> Environment
+{
+    return
+    {
+        values = internal environment_context(),
+    };
+}
+
+/// Returns the directory in which this program started.
+func current_directory() -> std.path.Path
+{
+    let bytes: &[u8] = internal directory_context();
+
+    match consume internal std.path.path_from_bytes(bytes)
+    {
+        case ?path { return path; }
+        case none { panic("the platform startup working directory is invalid"); }
+    }
+}

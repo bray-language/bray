@@ -122,7 +122,7 @@ A recognized standard-library declaration is ordinary `std` source with a stable
 ```bray
 module text_summary;
 
-using std.string;
+using core.string;
 
 func summarize(pos value: &string) -> (usize, bool)
 {
@@ -137,7 +137,7 @@ These calls reach recognized behavior only because the selected inherent impleme
 
 Recognition can provide specified checking, const eligibility, or contract behavior without making a declaration ambient. Current recognized families include numeric conversion policy, string operations, callback state, and the standard-library memory, layout, allocation, uninitialized-storage, and anchored-borrow surfaces listed by the conformance catalog. Safe atomic wrappers, channels, operating-system threads, child processes, task combinators, synchronization owners, run checkpoints, and runtime-selection types remain ordinary standard-library declarations rather than recognized names.
 
-Internal string and character primitives and internal `std.runtime` allocation, owned-text, and character declarations are recognized by identity. Their public methods are ordinary Bray bodies over those primitives and keep the contracts of the owning visible declarations.
+Internal string and character primitives and internal `core.runtime` allocation, owned-text, and character declarations are recognized by identity. Their public methods are ordinary Bray bodies over those primitives and keep the contracts of the owning visible declarations.
 
 A bodyless standard-library declaration shown in the specification describes the required surface. It is not special declaration syntax for a standard-library package.
 

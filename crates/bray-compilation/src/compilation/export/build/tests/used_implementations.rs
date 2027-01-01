@@ -243,7 +243,7 @@ fn the_implementations_of_the_standard_library_for_scalar_types_need_no_using() 
 #[test]
 fn a_template_literal_needs_no_using() {
     let provider = standard_library_compilation([r#"
-        module std.format;
+        module core.format;
 
         trait Parts {}
 

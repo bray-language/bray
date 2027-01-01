@@ -1,0 +1,143 @@
+trusted module core.format;
+
+/// Writes the parts of a value between two brackets, with a comma after each part but the last.
+internal struct PartWriter<Destination>
+    with(Destination: Sink)
+{
+    mut destination: &mut Destination;
+    options: Options;
+    mut is_first: bool = true;
+
+    mut func write_separator() -> Result<unit, Destination(Sink).Failure>
+    {
+        if self.is_first
+        {
+            self.is_first = false;
+
+            return Ok(unit);
+        }
+
+        return self.destination.write(&b", "[..]);
+    }
+
+    mut func write<Value>(pos value: &Value) -> Result<unit, Destination(Sink).Failure>
+        with(Value: Format<Destination>)
+    {
+        try self.write_separator();
+
+        return value.format(&mut self.destination.*, &self.options);
+    }
+
+    mut func write_entry<Key, Value>(pos key: &Key, pos value: &Value) -> Result<unit, Destination(Sink).Failure>
+        with(Key: Format<Destination>, Value: Format<Destination>)
+    {
+        try self.write(key);
+        try self.destination.write(&b": "[..]);
+
+        return value.format(&mut self.destination.*, &self.options);
+    }
+
+    mut func write_bracket(pos bracket: &[u8]) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.destination.write(bracket);
+    }
+}
+
+internal func part_writer<Destination>(pos destination: &mut Destination, options: &Options) -> PartWriter<Destination>
+    with(Destination: Sink)
+{
+    // Texts are quoted, so that a comma in a text can't be taken for the end of a part.
+    return
+    {
+        destination = destination,
+        options = Options(
+            radix = options.radix,
+            precision = options.precision,
+            width = options.width,
+            alignment = options.alignment,
+            sign = options.sign,
+            escaping = Escaping.Quoted
+        ),
+    };
+}
+
+impl SliceFormat = [T](Format<Destination>)
+    with(T: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let mut parts: PartWriter<Destination> = part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"["[..]);
+
+        for element in self
+        {
+            try parts.write<T>(element);
+        }
+
+        return parts.write_bracket(&b"]"[..]);
+    }
+}
+
+impl ArrayFormat = [T; N](Format<Destination>)
+    with(T: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self[..](Format<Destination>).format(destination, options);
+    }
+}
+
+/// A borrow is written like the value that it reaches.
+impl BorrowFormat = &Value(Format<Destination>)
+    with(Value: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.*(Format<Destination>).format(destination, options);
+    }
+}
+
+impl NullableFormat = T?(Format<Destination>)
+    with(T: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        match &self
+        {
+            case ?value { return value.format(destination, options); }
+            case none { return write_aligned<Destination>(destination, &b"none"[..], options = options); }
+        }
+    }
+}
+
+impl PairFormat = (First, Second)(Format<Destination>)
+    with(First: Format<Destination>, Second: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let mut parts: PartWriter<Destination> = part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"("[..]);
+        try parts.write<First>(&self.0);
+        try parts.write<Second>(&self.1);
+
+        return parts.write_bracket(&b")"[..]);
+    }
+}
+
+impl TripleFormat = (First, Second, Third)(Format<Destination>)
+    with(First: Format<Destination>, Second: Format<Destination>, Third: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let mut parts: PartWriter<Destination> = part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"("[..]);
+        try parts.write<First>(&self.0);
+        try parts.write<Second>(&self.1);
+        try parts.write<Third>(&self.2);
+
+        return parts.write_bracket(&b")"[..]);
+    }
+}

@@ -1,0 +1,223 @@
+trusted module std.time;
+
+using core.convert;
+using core.format;
+using std.hash;
+using internal std.text;
+
+/// An exact span of time, which can be negative.
+///
+/// The nanoseconds always count forward from the seconds. Half a second backward is -1 second and 500,000,000
+/// nanoseconds.
+@parts(Copyable, Equatable, TotalOrder)
+struct Duration
+{
+    internal whole_seconds: i64;
+    internal subsecond: u32;
+
+    /// Creates a duration from seconds and a part of a second.
+    const construct(pos seconds: i64, nanoseconds: u32 = 0) -> Self
+        requires(assert(nanoseconds < NANOSECONDS_PER_SECOND, "the nanoseconds are less than a second"))
+    {
+        return
+        {
+            whole_seconds = seconds,
+            subsecond = nanoseconds,
+        };
+    }
+
+    /// Creates a duration from hours.
+    const construct hours(pos count: i64) -> Self
+        requires(assert(count >= i64.MIN / 3600 && count <= i64.MAX / 3600, "a duration can hold the hours"))
+    {
+        return Self(count * 3600);
+    }
+
+    /// Creates a duration from minutes.
+    const construct minutes(pos count: i64) -> Self
+        requires(assert(count >= i64.MIN / 60 && count <= i64.MAX / 60, "a duration can hold the minutes"))
+    {
+        return Self(count * 60);
+    }
+
+    /// Creates a duration from thousandths of a second.
+    const construct milliseconds(pos count: i64) -> Self
+    {
+        return duration_of_parts<1_000>(count);
+    }
+
+    /// Creates a duration from millionths of a second.
+    const construct microseconds(pos count: i64) -> Self
+    {
+        return duration_of_parts<1_000_000>(count);
+    }
+
+    /// Returns the whole seconds, rounded down.
+    func seconds() -> i64
+        executes(pure, total)
+    {
+        return self.whole_seconds;
+    }
+
+    /// Returns the nanoseconds that come on top of the whole seconds, always less than a second.
+    func nanoseconds() -> u32
+        executes(pure, total)
+    {
+        return self.subsecond;
+    }
+
+    internal func total_nanoseconds() -> i128
+    {
+        return self.whole_seconds as i128 * NANOSECONDS_PER_SECOND as i128 + self.subsecond as i128;
+    }
+
+    /// Returns the sum, or none when a duration can't hold it.
+    func checked_add(pos other: Duration) -> Duration?
+    {
+        if let ?(seconds, nanoseconds) = moved_forward(self.whole_seconds, nanoseconds = self.subsecond, by = other)
+        {
+            return Self(seconds, nanoseconds = nanoseconds);
+        }
+
+        return none;
+    }
+
+    /// Returns the difference, or none when a duration can't hold it.
+    func checked_subtract(pos other: Duration) -> Duration?
+    {
+        if let ?(seconds, nanoseconds) = moved_back(self.whole_seconds, nanoseconds = self.subsecond, by = other)
+        {
+            return Self(seconds, nanoseconds = nanoseconds);
+        }
+
+        return none;
+    }
+}
+
+/// Adds two durations. Panics when a duration can't hold the sum.
+impl DurationAdd = Duration(Add<Duration>)
+{
+    type Output = Duration;
+
+    func add(pos rhs: &Duration) -> Duration
+    {
+        return match self.checked_add(rhs.*)
+        {
+            case ?sum { yield sum; }
+            case none { panic("a duration must be able to hold the sum"); }
+        };
+    }
+}
+
+/// Subtracts a duration from another. Panics when a duration can't hold the difference.
+impl DurationSubtract = Duration(Subtract<Duration>)
+{
+    type Output = Duration;
+
+    func subtract(pos rhs: &Duration) -> Duration
+    {
+        return match self.checked_subtract(rhs.*)
+        {
+            case ?difference { yield difference; }
+            case none { panic("a duration must be able to hold the difference"); }
+        };
+    }
+}
+
+impl DurationHashable = Duration(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.whole_seconds(std.hash.Hashable<Sink>).contribute(sink);
+        self.subsecond(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl DurationFormat = Duration(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let mut text: std.text.AsciiText = std.text.AsciiText();
+
+        // The nanoseconds of a negative duration count toward zero, but its text counts away from zero.
+        if self.whole_seconds < 0
+        {
+            let total: i128 = -self.total_nanoseconds();
+
+            text.append_byte(b"-"[0]);
+
+            text.append_number((total / NANOSECONDS_PER_SECOND as i128).truncate_to<u64>(), width = 1);
+
+            text.append_fraction((total % NANOSECONDS_PER_SECOND as i128).truncate_to<u32>());
+        }
+        else
+        {
+            text.append_number(self.whole_seconds.truncate_to<u64>(), width = 1);
+            text.append_fraction(self.subsecond);
+        }
+
+        text.append_byte(b"s"[0]);
+
+        return text.write<Destination>(destination, options = options);
+    }
+}
+
+/// Adds a duration to seconds and nanoseconds.
+internal func moved_forward(pos seconds: i64, nanoseconds: u32, by: Duration) -> (i64, u32)?
+{
+    let sum: u32 = nanoseconds + by.subsecond;
+
+    return fitting_time(
+        seconds as i128 + by.whole_seconds as i128 + (sum / NANOSECONDS_PER_SECOND) as i128,
+        nanoseconds = sum % NANOSECONDS_PER_SECOND,
+    );
+}
+
+/// Subtracts a duration from seconds and nanoseconds.
+internal func moved_back(pos seconds: i64, nanoseconds: u32, by: Duration) -> (i64, u32)?
+{
+    // One second is borrowed first, so the nanoseconds can't be negative.
+    let difference: u32 = NANOSECONDS_PER_SECOND + nanoseconds - by.subsecond;
+
+    return fitting_time(
+        seconds as i128 - 1 - by.whole_seconds as i128 + (difference / NANOSECONDS_PER_SECOND) as i128,
+        nanoseconds = difference % NANOSECONDS_PER_SECOND,
+    );
+}
+
+internal func fitting_time(pos seconds: i128, nanoseconds: u32) -> (i64, u32)?
+{
+    let converted: Result<i64, ConversionError> = core.convert<i64>(seconds);
+
+    match converted
+    {
+        case Ok(fitting) { return (fitting, nanoseconds); }
+        case Error(_) { return none; }
+    }
+}
+
+/// Returns a duration of `count` parts of which a second has `PER_SECOND`.
+internal func duration_of_nanoseconds(pos count: u64) -> Duration
+{
+    return Duration(
+        (count / NANOSECONDS_PER_SECOND as u64).truncate_to<i64>(),
+        nanoseconds = (count % NANOSECONDS_PER_SECOND as u64).truncate_to<u32>(),
+    );
+}
+
+internal const func duration_of_parts<const PER_SECOND: i64>(pos count: i64) -> Duration
+    with(PER_SECOND > 0)
+{
+    let part: i64 = floor_remainder<PER_SECOND>(count) * (NANOSECONDS_PER_SECOND as i64 / PER_SECOND);
+
+    return
+    {
+        whole_seconds = floor_divide<PER_SECOND>(count),
+        subsecond = part.truncate_to<u32>(),
+    };
+}

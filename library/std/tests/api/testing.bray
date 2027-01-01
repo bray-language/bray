@@ -1,0 +1,119 @@
+module bray.standard_library_tests.testing;
+
+using core.format;
+using std.testing;
+
+@test
+func testing_result_assertions_return_the_selected_payload()
+{
+    let ok: i32 = std.testing.assert_ok<i32, i32>(Ok(41));
+    let error: i32 = std.testing.assert_error<unit, i32>(Error(42));
+
+    std.testing.assert_equal(&ok, &41);
+    std.testing.assert_equal(&error, &42);
+}
+
+@test
+func testing_nullable_assertions_select_the_expected_state()
+{
+    let nullable: i32? = 43;
+    let present: i32 = std.testing.assert_present<i32>(nullable);
+
+    std.testing.assert_absent<i32>(none);
+
+    std.testing.assert_equal(&present, &43);
+}
+
+@test
+func testing_completed_assertion_returns_the_selected_payload()
+{
+    let completed: i32 = std.testing.assert_completed<i32>(RunResult.Completed(43));
+
+    std.testing.assert_equal(&completed, &43);
+}
+
+async func completed_payload() -> i32
+{
+    return 47;
+}
+
+@test
+async func testing_completed_assertion_transfers_an_async_owner()
+{
+    let pending = std.testing.assert_completed<Future<i32>>(RunResult.Completed(completed_payload()));
+
+    let value = await pending;
+
+    std.testing.assert_equal(&value, &47);
+}
+
+@test
+func testing_panicked_assertion_returns_the_selected_report()
+{
+    let caught_for_panicked: Result<unit, PanicReport> = catch
+    {
+        panic("expected panic");
+
+        yield unit;
+    };
+
+    let panicked_report: PanicReport = std.testing.assert_error<unit, PanicReport>(caught_for_panicked);
+    let returned_report: PanicReport = std.testing.assert_panicked<unit>(RunResult.Panicked(panicked_report));
+
+    _ = returned_report;
+}
+
+@test
+func testing_not_completed_assertion_accepts_a_panicked_run()
+{
+    let caught_for_not_completed: Result<unit, PanicReport> = catch
+    {
+        panic("expected panic");
+
+        yield unit;
+    };
+
+    let not_completed_report: PanicReport = std.testing.assert_error<unit, PanicReport>(caught_for_not_completed);
+
+    std.testing.assert_not_completed<unit>(RunResult.Panicked(not_completed_report));
+}
+
+@test
+func testing_caught_panic_selects_a_conditional_branch()
+{
+    if match consume (catch
+    {
+        panic("expected panic");
+
+        yield unit;
+    }
+    )
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    }
+    {
+        assert(true);
+    }
+    else
+    {
+        assert(false);
+    }
+}
+
+@test
+func testing_cancelled_assertions_accept_a_cancelled_run()
+{
+    std.testing.assert_cancelled<unit>(RunResult.Cancelled);
+    std.testing.assert_not_completed<unit>(RunResult.Cancelled);
+}
+
+@test
+func equal_values_pass()
+{
+    let numbers: [i32; 2] = [1, 2];
+
+    std.testing.assert_equal(&3, &3);
+    std.testing.assert_equal(&"text", &"text");
+    std.testing.assert_equal(&numbers, &numbers);
+}
