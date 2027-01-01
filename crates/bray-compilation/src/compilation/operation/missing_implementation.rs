@@ -373,11 +373,13 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<GenericSubstitutionId>, FactQueryError> {
         match self.fitting_candidate(requirement, cancellation)? {
-            Some(candidate) => self.element_substitutions(
-                candidate.implementation().into_any(),
-                candidate.substitution(),
-                cancellation,
-            ),
+            Some(candidate) => Ok(self
+                .constraint_substitutions(
+                    candidate.implementation().into_any(),
+                    candidate.substitution(),
+                    cancellation,
+                )?
+                .into_each()),
             None => Ok(Vec::new()),
         }
     }

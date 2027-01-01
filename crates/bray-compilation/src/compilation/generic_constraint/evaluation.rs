@@ -52,9 +52,13 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        for substitution in self.element_substitutions(template.owner().symbol(), substitution, cancellation)? {
-            if self.generic_constraint_disproven(template, substitution, cancellation)? {
-                return Ok(true);
+        let substitutions = self.constraint_substitutions(template.owner().symbol(), substitution, cancellation)?;
+
+        for constraint in template.constraints() {
+            for substitution in substitutions.of_constraint(constraint).iter().copied() {
+                if self.generic_constraint_disproven(template.owner(), constraint, substitution, cancellation)? {
+                    return Ok(true);
+                }
             }
         }
 
@@ -73,8 +77,10 @@ impl Compilation {
             return Ok(true);
         }
 
-        for substitution in self.element_substitutions(template.owner().symbol(), substitution, cancellation)? {
-            for constraint in template.constraints() {
+        let substitutions = self.constraint_substitutions(template.owner().symbol(), substitution, cancellation)?;
+
+        for constraint in template.constraints() {
+            for substitution in substitutions.of_constraint(constraint).iter().copied() {
                 if let Some((subject, application)) =
                     self.substituted_trait_constraint(constraint, substitution, cancellation)?
                     && self.is_never_implemented(subject, application, cancellation)?
@@ -138,54 +144,47 @@ impl Compilation {
 
     fn generic_constraint_disproven(
         &self,
-        template: &GenericDeclarationTemplate,
+        owner: bray_symbols::GenericOwnerId,
+        constraint: &GenericConstraintTemplate,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        for constraint in template.constraints() {
-            if let Some(equality) = self.substituted_type_equality(constraint, substitution, cancellation)? {
-                match *equality.value() {
-                    Some((left, right)) if !types_may_be_equal(values, left, right) => return Ok(true),
-                    _ => continue,
-                }
-            }
-
-            let trait_constraint = self.substituted_trait_constraint(constraint, substitution, cancellation)?;
-
-            let outcome = match trait_constraint {
-                Some((subject, application))
-                    if values.type_is_concrete(subject)
-                        && values
-                            .substitution_is_concrete(values.trait_application_data(application).substitution()) =>
-                {
-                    self.evaluate_resolved_trait_satisfaction(
-                        None,
-                        subject,
-                        application,
-                        substitution,
-                        cancellation,
-                        DiagnosticBag::new(),
-                    )?
-                }
-                // The evaluation of these constraints decides what holds for no choice of the open parameters.
-                _ if is_predicate_or_condition(constraint) => {
-                    self.evaluate_constraint_once(template.owner(), constraint, substitution, cancellation)?
-                }
-                _ => continue,
-            };
-
-            if *outcome.value() == ProofOutcome::Disproven {
-                return Ok(true);
-            }
+        if let Some(equality) = self.substituted_type_equality(constraint, substitution, cancellation)? {
+            return Ok(equality
+                .value()
+                .is_some_and(|(left, right)| !types_may_be_equal(values, left, right)));
         }
 
-        Ok(false)
+        let trait_constraint = self.substituted_trait_constraint(constraint, substitution, cancellation)?;
+
+        let outcome = match trait_constraint {
+            Some((subject, application))
+                if values.type_is_concrete(subject)
+                    && values.substitution_is_concrete(values.trait_application_data(application).substitution()) =>
+            {
+                self.evaluate_resolved_trait_satisfaction(
+                    None,
+                    subject,
+                    application,
+                    substitution,
+                    cancellation,
+                    DiagnosticBag::new(),
+                )?
+            }
+            // The evaluation of these constraints decides what holds for no choice of the open parameters.
+            _ if is_predicate_or_condition(constraint) => {
+                self.evaluate_constraint_once(owner, constraint, substitution, cancellation)?
+            }
+            _ => return Ok(false),
+        };
+
+        Ok(*outcome.value() == ProofOutcome::Disproven)
     }
 
-    /// Returns whether `constraint` of `owner` holds under `substitution`. The constraint of a built-in implementation
-    /// for types with parts holds when it holds for each part.
+    /// Returns whether `constraint` of `owner` holds under `substitution`. A constraint on the parts of a type
+    /// holds when it holds for each part.
     pub(super) fn evaluate_constraint(
         &self,
         owner: bray_symbols::GenericOwnerId,
@@ -196,7 +195,9 @@ impl Compilation {
         let mut outcome = ProofOutcome::Proven;
         let mut diagnostics = DiagnosticBag::new();
 
-        for substitution in self.element_substitutions(owner.symbol(), substitution, cancellation)? {
+        let substitutions = self.constraint_substitutions(owner.symbol(), substitution, cancellation)?;
+
+        for substitution in substitutions.of_constraint(constraint).iter().copied() {
             let (element, element_diagnostics) = self
                 .evaluate_constraint_once(owner, constraint, substitution, cancellation)?
                 .into_parts();

@@ -72,7 +72,7 @@ impl PartsImplementation {
         substitution: GenericSubstitutionId,
         ty: TypeId,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
-        if self.part != self.whole {
+        if self.has_own_part() {
             return with_arguments(values, substitution, |parameter| {
                 (parameter == self.part).then_some(GenericArgument::Type(ty))
             });
@@ -85,7 +85,7 @@ impl PartsImplementation {
     /// Whether some arguments of the implementation are for one part. Arguments for all parts give the parameter for a part
     /// the whole type too, which no part of a type has. A built-in implementation has no parameter that tells them apart.
     pub(super) fn names_part(self, values: &SemanticValueStore, substitution: GenericSubstitutionId) -> bool {
-        self.part != self.whole
+        self.has_own_part()
             && argument_of(values, substitution, self.part) != argument_of(values, substitution, self.whole)
     }
 
@@ -121,11 +121,22 @@ impl PartsImplementation {
         self,
         values: &SemanticValueStore,
     ) -> Result<ImplementationRequirementKey, SemanticValueStoreError> {
+        self.requirement(values, self.part_type(values))
+    }
+
+    /// Returns the parameter for a part as a type.
+    pub(super) fn part_type(self, values: &SemanticValueStore) -> TypeId {
         let Some(GenericArgument::Type(part)) = argument_of(values, self.identity, self.part) else {
             panic!("the parameter for a part stands for a type: {:?}", self.part);
         };
 
-        self.requirement(values, part)
+        part
+    }
+
+    /// Whether the implementation has a parameter for a part beside the one for the whole type. Every constraint of an
+    /// implementation that has none is about the parts.
+    pub(super) fn has_own_part(self) -> bool {
+        self.part != self.whole
     }
 
     /// Whether a constraint of the implementation is about the parts.

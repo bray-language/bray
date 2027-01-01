@@ -6,6 +6,7 @@ mod copies;
 mod model;
 mod named;
 mod requirements;
+mod substitutions;
 
 pub(in crate::compilation) use copies::PartCopy;
 
