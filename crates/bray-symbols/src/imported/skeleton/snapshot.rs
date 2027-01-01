@@ -5,11 +5,10 @@ use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider}
 use crate::record::for_each_declaration_symbol;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
-    ImportedSemanticAddress, MemberEntry, MemberLookupIndex,
-    MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol, PackageSymbolId,
-    ReceiverParameterSymbol, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
-    StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider, UnionPayloadDefaultProviderSymbol,
-    UnionPayloadDefaultProviderSymbolId,
+    ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol,
+    ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
+    StructFieldDefaultProviderSymbol, StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider,
+    UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
 };
 
 use super::surfaces::ImportedSurfaces;

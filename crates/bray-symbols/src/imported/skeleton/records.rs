@@ -230,8 +230,7 @@ pub(super) fn build_records(
             _ => {
                 let container = container.expect("every imported symbol except a package has a container");
 
-                let identity =
-                    DeclarationSymbolIdentity::imported(key, container, backing, identity.visibility());
+                let identity = DeclarationSymbolIdentity::imported(key, container, backing, identity.visibility());
 
                 records.push_declaration(symbol, identity, relationship_index)?;
             }

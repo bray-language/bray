@@ -149,7 +149,12 @@ fn member_entry(surface: &ImportedSurface, member: AnySymbolId) -> Option<Member
     };
 
     // The name is Arc-backed.
-    Some(MemberEntry::new(member, name.clone(), identity.visibility(), MemberValidity::Valid))
+    Some(MemberEntry::new(
+        member,
+        name.clone(),
+        identity.visibility(),
+        MemberValidity::Valid,
+    ))
 }
 
 fn lookup_symbol(
