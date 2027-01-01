@@ -332,12 +332,6 @@
           "value": 57
         },
         {
-          "name": "MSG_TRUNC",
-          "native": "MSG_TRUNC",
-          "type": "i32",
-          "value": 16
-        },
-        {
           "name": "EMSGSIZE",
           "native": "EMSGSIZE",
           "type": "i32",
