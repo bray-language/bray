@@ -64,6 +64,12 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         &self,
         selected: &bray_bound_tree::CheckedTemplateIndexCall,
     ) -> Result<TypeId, Self::Error>;
+    /// Returns the call of a storage policy that borrows the value of type `target` in a box.
+    fn predicate_storage_borrow(
+        &self,
+        storage: TypeId,
+        target: TypeId,
+    ) -> Result<bray_bound_tree::StorageProtocolCall, Self::Error>;
     /// Resolves a declared projection after substituting its subject type.
     fn predicate_field_type(&self, subject: TypeId, field: bray_ir::MirFieldReference) -> Result<TypeId, Self::Error>;
     /// Concretizes the already-selected callable or predicate and optional implementation.

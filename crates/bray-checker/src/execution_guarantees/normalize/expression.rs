@@ -136,15 +136,17 @@ where
             .unwrap_or_else(ExecutionCondition::unknown),
         BoundExpression::MemberAccess(member) => {
             if member.selector() == Some(&bray_bound_tree::BoundMemberSelector::Target) {
-                if is_box(semantics, values, member.receiver()) {
-                    return ExecutionCondition::unknown();
-                }
+                let receiver = expression_condition(normalization, member.receiver());
 
-                return expression_condition(normalization, member.receiver());
+                return if is_box(semantics, values, member.receiver()) {
+                    receiver.project(bray_bound_tree::StorageProjection::OwnedTarget)
+                } else {
+                    receiver
+                };
             }
 
             if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
-                return expression_condition(normalization, member.receiver()).project(
+                return owned_condition(normalization, member.receiver(), None).project(
                     bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)),
                 );
             }
@@ -169,9 +171,7 @@ where
                 return ExecutionCondition::unknown();
             };
 
-            let receiver = expression_condition(normalization, member.receiver());
-
-            receiver.project(projection)
+            owned_condition(normalization, member.receiver(), None).project(projection)
         }
         BoundExpression::Unary(_) | BoundExpression::Binary(_) => {
             let (operator, operands) = match bound {
@@ -274,8 +274,49 @@ where
     ExecutionCondition::operation(operator, vec![left, right])
 }
 
-/// Returns whether `receiver.*` names the target of a box. A place names a borrow and its target by the same path, but
-/// it has no component for the target of a box, so conditions about one stay unknown.
+/// Returns the condition of the value of type `expected`, or of the innermost value, that the boxes and borrows in
+/// `receiver` lead to. A condition names a borrow and its target the same way, but a box and its target differ.
+pub(super) fn owned_condition<V, E>(
+    normalization: &Normalization<'_, V, E>,
+    receiver: BoundExpressionId,
+    expected: Option<bray_symbols::TypeId>,
+) -> ExecutionCondition
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    owned_targets(normalization.semantics, normalization.values, receiver, expected)
+        .fold(expression_condition(normalization, receiver), ExecutionCondition::project)
+}
+
+/// Returns one step for each box between `receiver` and the value of type `expected`, or the innermost value.
+fn owned_targets(
+    semantics: &CheckedExpressionSemantics,
+    values: &SemanticValueStore,
+    receiver: BoundExpressionId,
+    expected: Option<bray_symbols::TypeId>,
+) -> impl Iterator<Item = bray_bound_tree::StorageProjection> {
+    let boxes = semantics
+        .types()
+        .expression(receiver)
+        .map_or(0, |ty| values.boxes_around(ty.ty(), expected));
+
+    std::iter::repeat_n(bray_bound_tree::StorageProjection::OwnedTarget, boxes)
+}
+
+/// Returns `receiver` when its member is a part of the same place. What a box owns is a place of its own.
+fn direct_receiver(
+    semantics: &CheckedExpressionSemantics,
+    values: &SemanticValueStore,
+    receiver: BoundExpressionId,
+) -> Option<BoundExpressionId> {
+    owned_targets(semantics, values, receiver, None)
+        .next()
+        .is_none()
+        .then_some(receiver)
+}
+
+/// Returns whether `receiver.*` names the target of a box.
 fn is_box(semantics: &CheckedExpressionSemantics, values: &SemanticValueStore, receiver: BoundExpressionId) -> bool {
     semantics
         .types()
@@ -344,8 +385,7 @@ pub(crate) fn expression_place(
 
                 if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
                     projections.push(StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)));
-
-                    expression = member.receiver();
+                    expression = direct_receiver(semantics, values, member.receiver())?;
 
                     continue;
                 }
@@ -358,7 +398,7 @@ pub(crate) fn expression_place(
 
                 projections.push(target.projection()?);
 
-                expression = member.receiver();
+                expression = direct_receiver(semantics, values, member.receiver())?;
             }
             BoundExpression::Structured(operation)
                 if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex

@@ -54,6 +54,26 @@ impl SemanticValueStore {
 
         Some(borrow)
     }
+
+    /// Returns how many boxes are between a value of type `ty` and the `expected` type, or the innermost value that
+    /// its borrows and boxes lead to.
+    pub fn boxes_around(&self, mut ty: TypeId, expected: Option<TypeId>) -> usize {
+        let mut boxes = 0;
+
+        while Some(ty) != expected {
+            ty = match self.type_data(ty) {
+                TypeData::Borrow { target, .. } => *target,
+                TypeData::OwnedIndirection { target, .. } => {
+                    boxes += 1;
+
+                    *target
+                }
+                _ => break,
+            };
+        }
+
+        boxes
+    }
 }
 
 #[cfg(test)]
@@ -95,5 +115,23 @@ mod tests {
         let foreign = store().intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| values.unborrowed_type(foreign))).is_err());
+    }
+
+    #[test]
+    fn boxes_are_counted_up_to_the_expected_type() {
+        let values = store();
+
+        let intern = |data| values.intern_type(data).expect("fixture type must be interned");
+
+        let unit = intern(TypeData::tuple([]));
+        let inner = intern(TypeData::OwnedIndirection { storage: unit, target: unit });
+        let shared = intern(TypeData::Borrow { kind: crate::BorrowKind::Shared, target: inner });
+        let outer = intern(TypeData::OwnedIndirection { storage: unit, target: shared });
+
+        assert_eq!(values.boxes_around(unit, None), 0);
+        assert_eq!(values.boxes_around(shared, None), 1);
+        assert_eq!(values.boxes_around(outer, None), 2);
+        assert_eq!(values.boxes_around(outer, Some(shared)), 1);
+        assert_eq!(values.boxes_around(shared, Some(inner)), 0);
     }
 }

@@ -28,6 +28,7 @@ mod borrowed_writes;
 mod borrows_between_parts;
 mod borrows_entries;
 mod box_storage;
+mod boxed_conditions;
 mod broken_requirements;
 mod call_requirements;
 mod call_result_lowering;

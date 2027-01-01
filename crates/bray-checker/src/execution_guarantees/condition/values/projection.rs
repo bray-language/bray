@@ -113,7 +113,7 @@ impl ExecutionCondition {
             return value.clone().project(projection).borrowed();
         }
 
-        // A contract can't name the target of an owned indirection, so only the terms of a body do.
+        // The target of a box is a value of its own, which only the box that holds it names.
         if projection == StorageProjection::OwnedTarget {
             return match self.kind() {
                 K::Unknown => self,

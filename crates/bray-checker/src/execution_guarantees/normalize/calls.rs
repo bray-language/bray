@@ -6,7 +6,7 @@ use bray_symbols::SemanticValueStore;
 use crate::ExecutionCondition;
 use crate::execution_guarantees::{ExecutionCallResult, ExecutionCallee};
 
-use super::expression::{Normalization, expression_condition};
+use super::expression::{Normalization, expression_condition, owned_condition};
 
 pub(super) fn selected_condition<V, E>(
     normalization: &Normalization<'_, V, E>,
@@ -210,7 +210,15 @@ where
     let mut arguments = Vec::new();
 
     if let Some(receiver) = call.receiver() {
-        arguments.push(expression_condition(normalization, receiver.expression()));
+        let input = receiver
+            .input_type(normalization.values)
+            .expect("a checked receiver input belongs to this store");
+
+        arguments.push(owned_condition(
+            normalization,
+            receiver.expression(),
+            Some(normalization.values.unborrowed_type(input)),
+        ));
     }
 
     let mut parameters = call.arguments().iter().collect::<Vec<_>>();
