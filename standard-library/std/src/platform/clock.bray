@@ -1,7 +1,6 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
 
 @abi(c)
 trusted internal func clock_monotonic_now(pos ticks: DataPointer<u64>) -> PlatformStatus
@@ -17,7 +16,7 @@ trusted internal func clock_monotonic_now(pos ticks: DataPointer<u64>) -> Platfo
     {
         case Ok(value)
         {
-            trusted std.memory.write<u64>(ticks, value = value);
+            trusted core.memory.write<u64>(ticks, value = value);
 
             return success_status();
         }
@@ -44,8 +43,8 @@ trusted internal func clock_wall_now(pos seconds: DataPointer<i64>, nanoseconds:
     {
         case Ok(value)
         {
-            trusted std.memory.write<i64>(seconds, value = value.0);
-            trusted std.memory.write<u32>(nanoseconds, value = value.1);
+            trusted core.memory.write<i64>(seconds, value = value.0);
+            trusted core.memory.write<u32>(nanoseconds, value = value.1);
 
             return success_status();
         }

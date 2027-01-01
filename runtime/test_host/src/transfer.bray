@@ -2,9 +2,8 @@ trusted internal module bray.runtime.test_host.session;
 
 using core.memory;
 using std.fs;
-using std.memory;
 using std.path;
-using internal std.memory;
+using internal core.memory;
 using internal std.platform;
 using internal bray.runtime.test_host.capture;
 using internal bray.runtime.test_host.native;
@@ -18,12 +17,12 @@ trusted internal func read_exactly(pos destination: &mut [u8]) -> bool
     {
         let length = destination.length() - filled;
         let mut transferred: u64 = 0;
-        let pointer = internal std.memory.slice_pointer_mut<u8>(&mut destination[filled..], count = length);
+        let pointer = internal core.memory.slice_pointer_mut<u8>(&mut destination[filled..], count = length);
 
         let status = trusted bray.runtime.test_host.native.read(
             pointer,
             length as u64,
-            std.memory.address_of_mut<u64>(&mut transferred)
+            core.memory.address_of_mut<u64>(&mut transferred)
         );
 
         if !(internal std.platform.successful_status(status)) || transferred == 0
@@ -44,9 +43,9 @@ trusted internal func write_error(pos text: &[u8])
 
     _ = trusted bray.runtime.test_host.native.write(
         bray.runtime.test_host.capture.STREAM_ERROR,
-        internal std.memory.slice_pointer<u8>(text, count = text.length()),
+        internal core.memory.slice_pointer<u8>(text, count = text.length()),
         text.length() as u64,
-        std.memory.address_of_mut<u64>(&mut transferred)
+        core.memory.address_of_mut<u64>(&mut transferred)
     );
 }
 

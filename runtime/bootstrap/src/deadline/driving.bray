@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.deadline;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal std.platform;
 
 internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>
@@ -71,7 +70,7 @@ trusted internal func close(pos owner: &Reference)
 trusted internal func monotonic_now() -> Result<u64, std.platform.PlatformStatus>
 {
     let mut ticks: u64 = 0;
-    let status = trusted std.platform.clock_monotonic_now(std.memory.address_of_mut<u64>(&mut ticks));
+    let status = trusted std.platform.clock_monotonic_now(core.memory.address_of_mut<u64>(&mut ticks));
 
     if status.category != 0
     {

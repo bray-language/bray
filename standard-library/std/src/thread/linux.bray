@@ -1,7 +1,7 @@
 @target(target.platform.native_threads && target.identity.SYSTEM == "linux")
 trusted module std.thread;
 
-using std.memory;
+using core.memory;
 using std.os.linux;
 
 /// Returns the current native thread's opaque platform identity.
@@ -27,7 +27,7 @@ trusted internal func platform_available_processors() -> usize
     let status = trusted std.os.linux.sched_getaffinity(
         0,
         size = 1024,
-        mask = std.memory.address_of_mut<u64>(&mut mask[0])
+        mask = core.memory.address_of_mut<u64>(&mut mask[0])
     );
 
     if status != 0

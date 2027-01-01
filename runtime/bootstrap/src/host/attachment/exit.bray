@@ -5,7 +5,6 @@ using internal bray.runtime.bootstrap.domain;
 using core.target;
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal std.platform;
 using internal std.thread;
@@ -32,7 +31,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
     let retire = trusted lambda(
         pos identity: u64,
         pos native_thread: u64,
-        pos retired_domains: &mut(std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?)
+        pos retired_domains: &mut(core.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?)
     ) -> AttachmentRetirement
         borrows(retired_domains, &bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
         requires(
@@ -88,8 +87,8 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
                             trusted core.target.abort();
                         }
 
-                        internal std.memory.swap_values<
-                            (std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?)
+                        internal core.memory.swap_values<
+                            (core.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?)
                         >(&mut entry.domains, retired_domains);
 
                         yield trusted resident_pointer<Attachment>(&lease, entry);
@@ -137,7 +136,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
         failures += trusted retire_attachment_execution(execution, &owner);
     }
 
-    let mut retired_domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>? = none;
+    let mut retired_domains: core.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>? = none;
 
     {
         let completed: AttachmentRetirement = trusted retire(owner.identity, owner.native_thread, &mut retired_domains);
@@ -167,7 +166,7 @@ internal struct AttachmentRetirement
 
         let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&self.lease);
 
-        trusted std.memory.write<Attachment>(
+        trusted core.memory.write<Attachment>(
             pointer,
             Attachment
             {
@@ -181,7 +180,7 @@ internal struct AttachmentRetirement
             }
         );
 
-        trusted std.memory.write<usize>(active_pointer, self.remaining_active);
+        trusted core.memory.write<usize>(active_pointer, self.remaining_active);
 
         _ = core.atomic.compare_exchange<u64, 3, 1>(&synchronization.main, expected = identity, desired = 0);
     }
@@ -312,7 +311,7 @@ trusted internal func select_attachment_exit(
 
                 if !scope.native
                 {
-                    let cleared = internal std.thread.platform_thread_storage_store(key, std.memory.null<u8>());
+                    let cleared = internal std.thread.platform_thread_storage_store(key, core.memory.null<u8>());
 
                     if cleared.category != 0
                     {
@@ -448,7 +447,7 @@ trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit)
 
     if callback_key != 0
     {
-        let status = internal std.thread.platform_thread_storage_store(callback_key - 1, std.memory.null<u8>());
+        let status = internal std.thread.platform_thread_storage_store(callback_key - 1, core.memory.null<u8>());
 
         if status.category != 0
         {
@@ -458,7 +457,7 @@ trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit)
 
     if context_key != 0
     {
-        let status = internal std.thread.platform_thread_storage_store(context_key - 1, std.memory.null<u8>());
+        let status = internal std.thread.platform_thread_storage_store(context_key - 1, core.memory.null<u8>());
 
         if status.category != 0
         {

@@ -3,7 +3,7 @@ trusted module sync_async_finalizers;
 
 using core.atomic;
 using std.collection;
-using std.memory;
+using core.memory;
 using std.task;
 
 // Each async finalizer that a failing exit of synchronous code runs, from its start to its end.

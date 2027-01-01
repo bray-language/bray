@@ -42,7 +42,7 @@ fn implicit_receiver_reborrows_do_not_escape_local_owners() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_owner_transfers_do_not_run_disposal_inside_the_transfer() {
-    let compilation = production_host_compilation("module app;");
+    let compilation = crate::test_support::core_library_with("module app;");
 
     for name in ["replace", "swap_values"] {
         let checked =

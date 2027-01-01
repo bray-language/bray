@@ -252,33 +252,33 @@ fn constant_evaluation_does_not_drop_an_owner_in_a_default() {
 fn a_const_call_creates_an_owner_of_values_whose_type_is_a_parameter() {
     let declarations = "module std.test;
 
-        using std.memory;
+        using core.memory;
 
         struct Loud { value: i32; destruct() { panic(\"cleanup\"); } }
 
-        const func empty<T>() -> std.memory.RawBuffer<T> { return std.memory.RawBuffer<T>(); }
-        const func numbers() -> std.memory.RawBuffer<u32> { return empty<u32>(); }
+        const func empty<T>() -> core.memory.RawBuffer<T> { return core.memory.RawBuffer<T>(); }
+        const func numbers() -> core.memory.RawBuffer<u32> { return empty<u32>(); }
 
-        static NUMBERS: std.memory.RawBuffer<u32> = empty<u32>();
-        static LOUD: std.memory.RawBuffer<Loud> = empty<Loud>();
+        static NUMBERS: core.memory.RawBuffer<u32> = empty<u32>();
+        static LOUD: core.memory.RawBuffer<Loud> = empty<Loud>();
         ";
 
     for (function, is_total) in [
         (
-            "func build() -> std.memory.RawBuffer<u32> executes(total) { return empty<u32>(); }",
+            "func build() -> core.memory.RawBuffer<u32> executes(total) { return empty<u32>(); }",
             true,
         ),
         (
-            "func build() -> std.memory.RawBuffer<u32> executes(total) { return numbers(); }",
+            "func build() -> core.memory.RawBuffer<u32> executes(total) { return numbers(); }",
             true,
         ),
         // Each value in the buffer needs capacity to end, so a buffer of them secures some for itself.
         (
-            "func build() -> std.memory.RawBuffer<Loud> executes(total) { return empty<Loud>(); }",
+            "func build() -> core.memory.RawBuffer<Loud> executes(total) { return empty<Loud>(); }",
             false,
         ),
         (
-            "func build<T>() -> std.memory.RawBuffer<T> executes(total) { return empty<T>(); }",
+            "func build<T>() -> core.memory.RawBuffer<T> executes(total) { return empty<T>(); }",
             false,
         ),
     ] {

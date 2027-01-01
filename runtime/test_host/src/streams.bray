@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.test_host.streams;
 
 using core.memory;
-using std.memory;
 using internal std.platform;
 using internal bray.runtime.test_host.capture;
 using internal bray.runtime.test_host.native;
@@ -34,14 +33,14 @@ trusted internal func platform_standard_input_read(
     )
     uses(raw_memory, unchecked_init)
 {
-    if length != 0 && std.memory.is_null<u8>(destination) || !bray.runtime.test_host.capture.holds(
+    if length != 0 && core.memory.is_null<u8>(destination) || !bray.runtime.test_host.capture.holds(
         bray.runtime.test_host.capture.STREAM_INPUT
     )
     {
         return internal std.platform.invalid_input_status();
     }
 
-    trusted std.memory.write<u64>(transferred, 0);
+    trusted core.memory.write<u64>(transferred, 0);
 
     return internal std.platform.unsupported_status();
 }
@@ -155,14 +154,14 @@ trusted internal func write_stream(
     ensures(length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize))
     uses(raw_memory, unchecked_init)
 {
-    if length != 0 && std.memory.is_null<u8>(source) || !bray.runtime.test_host.capture.holds(stream)
+    if length != 0 && core.memory.is_null<u8>(source) || !bray.runtime.test_host.capture.holds(stream)
     {
         return internal std.platform.invalid_input_status();
     }
 
     if length == 0
     {
-        trusted std.memory.write<u64>(transferred, 0);
+        trusted core.memory.write<u64>(transferred, 0);
 
         return internal std.platform.success_status();
     }
@@ -171,7 +170,7 @@ trusted internal func write_stream(
 
     if bray.runtime.test_host.capture.keep(stream, bytes)
     {
-        trusted std.memory.write<u64>(transferred, length);
+        trusted core.memory.write<u64>(transferred, length);
 
         return internal std.platform.success_status();
     }

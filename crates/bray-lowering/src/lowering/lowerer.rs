@@ -1079,7 +1079,7 @@ mod tests {
         type Kind = CheckedMemoryOperationKind;
         type MemoryCase = (usize, fn(TypeId) -> Kind);
 
-        let cases: [MemoryCase; 19] = [
+        let cases: [MemoryCase; 17] = [
             (1, |ty| Kind::Address { kind: MemoryAddressKind::Shared, pointee: ty }),
             (1, |ty| Kind::Address { kind: MemoryAddressKind::Mutable, pointee: ty }),
             (0, |ty| Kind::Null { pointee: ty }),
@@ -1097,8 +1097,6 @@ mod tests {
             (1, |ty| Kind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout }),
             (2, |_| Kind::RawAllocate),
             (3, |_| Kind::RawDeallocate),
-            (1, |_| Kind::Allocate),
-            (1, |_| Kind::Deallocate),
         ];
 
         for (index, (argument_count, kind)) in cases.into_iter().enumerate() {

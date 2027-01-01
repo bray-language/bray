@@ -2,12 +2,11 @@ use hashbrown::{HashMap, HashSet};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirOperand, MirOperation, MirOperationId, MirOperationKind,
-    MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnit,
+    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirOperation, MirOperationId, MirOperationKind, MirPlace,
+    MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData,
-    TypeId,
+    CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData, TypeId,
 };
 
 use super::ends::{changes_at_end, made_futures};
@@ -17,6 +16,7 @@ use super::supports::is_mutable_input;
 use super::written::{GivenLoans, Giver, WrittenLoan, find_routes};
 use crate::ExecutionCondition;
 use crate::execution_guarantees::decode_condition;
+use crate::flow::cleanup::destructor_call;
 use crate::flow::dataflow::{BodyLocation, body_operation, solve_backward};
 use crate::flow::dense::DenseSet;
 use crate::flow::facts::BodyFacts;
@@ -400,27 +400,9 @@ fn live_at_stops(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>) -> HashMa
 /// Returns the borrow of its receiver that the call of a destructor gets, when the destructor promises something about
 /// the receiver. A postcondition can't mention an owned input that the body changes, so the receiver stays as it is.
 fn settled_receiver(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -> Option<LoanId> {
-    let MirOperationKind::Call(call) = operation else {
-        return None;
-    };
+    let (call, borrow) = destructor_call(operation)?;
 
-    let MirCallTarget::Direct(callee) = call.target() else {
-        return None;
-    };
-
-    let [receiver] = call.arguments() else {
-        return None;
-    };
-
-    let MirOperand::Value(borrow) = receiver.value() else {
-        return None;
-    };
-
-    if !matches!(callee.instance().definition().symbol(), AnySymbolId::Destructor(_)) {
-        return None;
-    }
-
-    let input = BodyTerms::unused_input(0, unit.value(*borrow)?.ty());
+    let input = BodyTerms::unused_input(0, unit.value(borrow)?.ty());
 
     let is_mentioned = call.phase_behaviors()?.body().predicate_guarantees().iter().any(|promise| {
         promise.condition().is_some_and(|condition| {
@@ -431,7 +413,7 @@ fn settled_receiver(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationK
         })
     });
 
-    is_mentioned.then(|| loans.created_by(*borrow)).flatten()
+    is_mentioned.then(|| loans.created_by(borrow)).flatten()
 }
 
 fn mentions(condition: &ExecutionCondition, input: &ExecutionCondition) -> bool {

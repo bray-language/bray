@@ -614,7 +614,7 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
     let source = r#"
         module app;
 
-        using std.memory;
+        using core.memory;
 
         struct Holder
         {
@@ -624,7 +624,7 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
 
             async consume mut func take() -> Future<unit>
             {
-                match consume std.memory.replace(&mut self.pending, none)
+                match consume core.memory.replace(&mut self.pending, none)
                 {
                     case ?pending { return pending; }
                     case none { panic("taken twice"); }
@@ -633,7 +633,7 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
         }
     "#;
 
-    let application = super::fixtures::memory_library_compilation([source]);
+    let application = super::fixtures::standard_library_compilation([source]);
 
     assert!(
         application.check_diagnostics().is_empty(),

@@ -10,19 +10,19 @@ use crate::workspace::DocumentSnapshot;
 
 use super::client::ClientConfiguration;
 
-/// A query for a worker.
-pub(super) struct PendingTask {
+/// The query of a request, for a worker.
+pub(super) struct PendingRequest {
     /// Distinguishes the task from every other one.
     pub(super) task: u64,
-    /// The request that the result answers. Diagnostics that the server publishes on its own have none.
-    pub(super) id: Option<Value>,
+    /// The request that the result answers.
+    pub(super) id: Value,
     pub(super) document: DocumentSnapshot,
     pub(super) query: Query,
     pub(super) cancellation: CancellationToken,
 }
 
-impl PendingTask {
-    pub(super) fn new(task: u64, id: Option<Value>, document: DocumentSnapshot, query: Query) -> Self {
+impl PendingRequest {
+    pub(super) fn new(task: u64, id: Value, document: DocumentSnapshot, query: Query) -> Self {
         Self {
             task,
             id,
@@ -124,11 +124,6 @@ pub(super) fn parse_request(
                     multiline_support: client.multiline_semantic_tokens,
                 },
             )
-        }
-        "textDocument/diagnostic" => {
-            let params = parameters::<DocumentParams>(params)?;
-
-            (params.text_document.uri, Query::Diagnostics)
         }
         _ => return Err(RequestError::MethodNotFound),
     };

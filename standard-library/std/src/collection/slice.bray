@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 
 /// Reaches, exchanges and reverses the elements of a slice.
 ///
@@ -107,12 +107,12 @@ impl SliceElementAccess = [T](SliceElements)
 
     mut func replace(pos index: usize, pos value: T) -> T
     {
-        return std.memory.replace<T>(&mut self[index], value);
+        return core.memory.replace<T>(&mut self[index], value);
     }
 
     mut func swap(pos left: usize, pos right: usize)
     {
-        internal std.memory.swap_elements<T>(&mut self, left = left, right = right);
+        internal core.memory.swap_elements<T>(&mut self, left = left, right = right);
     }
 
     mut func reverse()

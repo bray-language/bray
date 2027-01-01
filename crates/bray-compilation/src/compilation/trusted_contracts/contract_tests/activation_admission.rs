@@ -26,7 +26,7 @@ fn activation_cursor_fields_do_not_create_or_repair_selection_authority() {
             trusted internal module bray.runtime.bootstrap;
 
             using internal bray.runtime.bootstrap.activation;
-            using std.memory;
+            using core.memory;
             trusted func production_probe_{case}(
                 pos original: &mut bray.runtime.bootstrap.activation.run.Cursor,
                 pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
@@ -176,7 +176,6 @@ fn inactive_execution_requires_the_exact_native_frame_and_outcome_pair() {
 
             using internal bray.runtime.bootstrap;
             using core.memory;
-            using std.memory;
 
             func production_probe_{case}(
                 pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,

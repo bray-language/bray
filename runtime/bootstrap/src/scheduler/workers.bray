@@ -1,12 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-using core.atomic;
-using core.target;
-using std.memory;
-using std.order;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.readiness;
+using core.atomic;
+using core.memory;
+using core.target;
+using std.order;
 
 // The watcher sleeps until a worker gets a task again after it has found no active worker this often.
 internal const QUIET_LOOKS: u32 = 16;
@@ -301,7 +301,7 @@ trusted internal func claim_socket_watcher(pos owner: &Reference) -> bool
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
 
-    return !std.memory.replace<bool>(&mut guard.get_mut().has_watcher, true);
+    return !core.memory.replace<bool>(&mut guard.get_mut().has_watcher, true);
 }
 
 // The watcher that the caller claimed could not start.

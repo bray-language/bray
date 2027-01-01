@@ -76,7 +76,7 @@ fn production_report_pool_mutation_requires_protocol_authority() {
     ] {
         let source = format!(
             r#"module app;
-            using std.memory;
+            using core.memory;
             using internal bray.runtime.bootstrap;
             using internal bray.runtime.bootstrap.pool;
             func production_probe()

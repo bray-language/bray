@@ -6,7 +6,6 @@ using core.run;
 using core.target;
 using std.collection;
 using std.io;
-using std.memory;
 using std.net;
 using internal std.net.system;
 using std.os.darwin;
@@ -65,7 +64,7 @@ struct Request
         let mut entry: [u32; 2] = [self.descriptor().truncate_to<u32>(), std.os.darwin.POLLIN.truncate_to<u32>()];
 
         return trusted std.os.darwin.poll_sockets(
-            std.memory.address_of_mut<u32>(&mut entry[0]),
+            core.memory.address_of_mut<u32>(&mut entry[0]),
             count = 1,
             milliseconds = milliseconds,
         ) > 0;
@@ -127,18 +126,20 @@ trusted func request(pos name: &[u8]) -> Result<Request, std.io.IoError>
         }
     );
 
-    let mut service: DataPointer<u8> = std.memory.null<u8>();
+    let mut service: DataPointer<u8> = core.memory.null<u8>();
 
     // The system says that a kind of address doesn't exist only when it is asked for everything that it finds out.
     try succeeded(
         trusted std.os.darwin.dns_service_get_address_info(
-            std.memory.address_of_mut<DataPointer<u8>>(&mut service),
+            core.memory.address_of_mut<DataPointer<u8>>(&mut service),
             flags = std.os.darwin.DNS_SERVICE_FLAG_RETURN_INTERMEDIATES | std.os.darwin.DNS_SERVICE_FLAG_TIMEOUT,
             interface = 0,
             protocols = std.os.darwin.DNS_SERVICE_PROTOCOL_IPV4 | std.os.darwin.DNS_SERVICE_PROTOCOL_IPV6,
-            name = std.memory.address_of<u8>(&text[0]),
+            name = core.memory.address_of<u8>(&text[0]),
             reply = take_reply,
-            context = trusted std.memory.reinterpret<u8, Answers>(std.memory.address_of_mut<Answers>(&mut answers[0])),
+            context = trusted core.memory.reinterpret<u8, Answers>(
+                core.memory.address_of_mut<Answers>(&mut answers[0])
+            ),
         )
     );
 
@@ -169,7 +170,7 @@ trusted func take_reply(
     _ = name;
     _ = time_to_live;
 
-    let place: DataPointer<Answers> = trusted std.memory.reinterpret<Answers, u8>(context);
+    let place: DataPointer<Answers> = trusted core.memory.reinterpret<Answers, u8>(context);
 
     let authorize_read = trusted lambda(pos pointer: DataPointer<Answers>)
         ensures(
@@ -185,13 +186,13 @@ trusted func take_reply(
 
     authorize_read(place);
 
-    let mut answers: Answers = trusted std.memory.read<Answers>(place);
+    let mut answers: Answers = trusted core.memory.read<Answers>(place);
 
     add_reply(&mut answers, flags = flags, error = error, address = address);
 
     authorize_write(place);
 
-    trusted std.memory.write<Answers>(place, answers);
+    trusted core.memory.write<Answers>(place, answers);
 }
 
 func add_reply(pos answers: &mut Answers, flags: u32, error: i32, address: DataPointer<u8>)
@@ -206,7 +207,7 @@ func add_reply(pos answers: &mut Answers, flags: u32, error: i32, address: DataP
     }
 
     // An answer without an address is about both kinds.
-    let family: i32 = if std.memory.is_null<u8>(address)
+    let family: i32 = if core.memory.is_null<u8>(address)
     {
         yield 0;
     }

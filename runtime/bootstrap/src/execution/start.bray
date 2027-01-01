@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.entry.test_host;
@@ -48,7 +47,7 @@ trusted internal func root_execution(
     ensures(result.status != 0 || trusted resolution_input(owner = &result.task), !trusted frame_input(owner = &frame))
     uses(intrinsic)
 {
-    if frame == 0 || frame % std.memory.align_of<bray.runtime.bootstrap.activation.Header>() != 0
+    if frame == 0 || frame % core.memory.align_of<bray.runtime.bootstrap.activation.Header>() != 0
     {
         return
         {
@@ -57,7 +56,7 @@ trusted internal func root_execution(
         };
     }
 
-    let mut nested = std.memory.uninit<Context>();
+    let mut nested = core.memory.uninit<Context>();
     let scope = trusted root_scope(&mut nested);
 
     let result = if scope.status == 0

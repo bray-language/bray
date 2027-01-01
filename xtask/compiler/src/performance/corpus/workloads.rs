@@ -32,7 +32,7 @@ func main() {}
         source: r#"module incremental_bytes_small;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 func main()
 {
@@ -67,7 +67,6 @@ func main()
         source: r#"module incremental_bytes;
 
 using std.collection;
-using std.memory;
 
 func main()
 {
@@ -191,7 +190,6 @@ func main()
 
 using std.collection;
 using std.format;
-using std.memory;
 
 func main()
 {
@@ -230,7 +228,6 @@ func main()
 
 using std.collection;
 using std.format;
-using std.memory;
 
 func main()
 {

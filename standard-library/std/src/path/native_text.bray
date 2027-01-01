@@ -6,7 +6,7 @@ using std.clone;
 using std.collection;
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 using internal std.platform;
 
 internal const REPLACEMENT: char = '\u{FFFD}';
@@ -182,7 +182,7 @@ trusted internal func terminate_native_text(pos value: &mut NativeText)
 
     value.bytes.reserve_exact(additional = extra);
 
-    if width == 2 && internal std.platform.pointer_handle(std.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
+    if width == 2 && internal std.platform.pointer_handle(core.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
     {
         value.bytes.push(0);
 
@@ -263,7 +263,7 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
 }
 
 /// Hands over the storage of a path and the index at which its terminated text starts.
-internal func path_storage(pos path: Path) -> (std.memory.RawBuffer<u8>, isize)
+internal func path_storage(pos path: Path) -> (core.memory.RawBuffer<u8>, isize)
 {
     let start: isize = path.native.start.truncate_to<isize>();
 

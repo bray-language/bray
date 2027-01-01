@@ -2,7 +2,6 @@
 trusted module std.fs;
 
 using core.memory;
-using std.memory;
 using std.os.windows;
 using internal std.platform;
 
@@ -104,10 +103,10 @@ trusted internal func prepare_file_seek(
 
     let mut native_position: i64 = 0;
 
-    let native_position_pointer: DataPointer<std.os.windows.LargeInteger> = trusted std.memory.reinterpret<
+    let native_position_pointer: DataPointer<std.os.windows.LargeInteger> = trusted core.memory.reinterpret<
         std.os.windows.LargeInteger,
         i64,
-    >(std.memory.address_of_mut<i64>(&mut native_position));
+    >(core.memory.address_of_mut<i64>(&mut native_position));
 
     if trusted std.os.windows.set_file_pointer_ex(
         internal std.platform.handle_pointer(handle),
@@ -190,7 +189,7 @@ trusted internal func prepare_file_open(
     {
         case Ok(terminated_path)
         {
-            let path_text: DataPointer<u16> = trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer);
+            let path_text: DataPointer<u16> = trusted core.memory.reinterpret<u16, u8>(terminated_path.pointer);
             let mut attributes: u32 = std.os.windows.FILE_ATTRIBUTE_NORMAL;
 
             // Windows replaces the content of a hidden or system file only when the call names the same attributes.
@@ -210,10 +209,10 @@ trusted internal func prepare_file_open(
                 access = access,
                 share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE |
                     std.os.windows.FILE_SHARE_DELETE,
-                security = std.memory.null<u8>(),
+                security = core.memory.null<u8>(),
                 creation = creation,
                 attributes = attributes,
-                template_file = std.memory.null<u8>(),
+                template_file = core.memory.null<u8>(),
             );
 
             let native_value: u64 = internal std.platform.pointer_handle(native_handle);

@@ -50,15 +50,8 @@ func main(pos value: i32?) -> i32
 #[test]
 fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
     let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/allocation.bray"),
-        include_str!("../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/buffer.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/function.bray"),
         include_str!("../../../../../../standard-library/std/src/order/ordering.bray"),
         include_str!("../../../../../../standard-library/std/src/order/sequence.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/list.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/deque.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/ring.bray"),
@@ -66,7 +59,7 @@ fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
         r#"module app;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 struct Probe
 {

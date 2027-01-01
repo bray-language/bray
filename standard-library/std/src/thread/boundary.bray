@@ -5,7 +5,6 @@ using core.target;
 using core.memory;
 using internal std.platform;
 using std.atomic;
-using std.memory;
 
 // Returns zero for a thread that ended without running its entry.
 trusted internal func await_thread_identity<T>(pos pointer: DataPointer<ThreadStorage<T>>) -> u64
@@ -50,33 +49,33 @@ trusted internal func thread_storage_control_pointer<T>(
 {
     let control: &ThreadControl = internal thread_control<T>(pointer);
 
-    return std.memory.address_of<ThreadControl>(control);
+    return core.memory.address_of<ThreadControl>(control);
 }
 
-/// Moves a value out of memory that `std.memory.allocate_value` made, and releases that memory.
+/// Moves a value out of memory that `core.memory.allocate_value` made, and releases that memory.
 trusted internal func take_transferred_value<T>(pos pointer: DataPointer<T>) -> T
     uses(raw_memory)
 {
     let storage: &mut T = trusted internal transferred_value<T>(pointer);
-    let value: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(storage));
+    let value: T = trusted core.memory.read<T>(core.memory.address_of_mut<T>(storage));
 
     let vouch = trusted lambda(pos pointer: DataPointer<T>)
         ensures(
             trusted core.memory.owned_allocation(
-                pointer = std.memory.byte_address<T>(pointer),
-                bytes = internal std.memory.value_allocation_bytes<T>(),
-                align = std.memory.align_of<T>(),
+                pointer = core.memory.byte_address<T>(pointer),
+                bytes = internal core.memory.value_allocation_bytes<T>(),
+                align = core.memory.align_of<T>(),
             ),
             trusted core.memory.cleanup_resolved(
-                pointer = std.memory.byte_address<T>(pointer),
-                count = internal std.memory.value_allocation_bytes<T>(),
+                pointer = core.memory.byte_address<T>(pointer),
+                count = internal core.memory.value_allocation_bytes<T>(),
             ),
         )
         executes(pure, total) {};
 
     vouch(pointer);
 
-    trusted internal std.memory.deallocate_value<T>(pointer);
+    trusted internal core.memory.deallocate_value<T>(pointer);
 
     return value;
 }
@@ -110,7 +109,7 @@ trusted internal func thread_report_destination<T>(
 
     // The native producer initializes the report only for a panicked outcome.
     // Completed and cancelled outcomes never read or dispose this storage.
-    return internal std.memory.open_slot_pointer<PanicReport>(&storage.report);
+    return internal core.memory.open_slot_pointer<PanicReport>(&storage.report);
 }
 
 @abi(c)
@@ -135,7 +134,7 @@ trusted internal func platform_thread_storage_load(
     {
         case Ok(pointer)
         {
-            trusted std.memory.write<DataPointer<u8>>(value, pointer);
+            trusted core.memory.write<DataPointer<u8>>(value, pointer);
 
             return internal std.platform.success_status();
         }

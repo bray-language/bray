@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 using std.hash;
 using internal std.iteration;
 

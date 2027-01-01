@@ -8,13 +8,6 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 #[test]
 fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
     let sources = [
-        repository_text!("standard-library/std/src/memory/pointer.bray"),
-        repository_text!("standard-library/std/src/memory/storage.bray"),
-        repository_text!("standard-library/std/src/memory/allocation.bray"),
-        repository_text!("standard-library/std/src/numeric/policy.bray"),
-        repository_text!("standard-library/std/src/numeric/limits.bray"),
-        repository_text!("standard-library/std/src/memory/buffer.bray"),
-        repository_text!("standard-library/std/src/memory/function.bray"),
         repository_text!("runtime/bootstrap/src/records.bray"),
         repository_text!("runtime/bootstrap/src/panic.bray"),
         r#"module app;
@@ -37,7 +30,10 @@ fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
             })
             .collect(),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::core_library::core_library_dependency(
+        &bray_compilation::SelectedTarget::baseline(),
+    )]);
 
     let compilation = Compilation::load(request);
 
@@ -132,18 +128,14 @@ fn standard_callback_compilation(source: &str) -> Compilation {
     let request = CompilationRequest::new(
         package,
         crate::test_support::source_inputs(&[
-            repository_text!("standard-library/std/src/memory/pointer.bray"),
-            repository_text!("standard-library/std/src/memory/storage.bray"),
-            repository_text!("standard-library/std/src/memory/allocation.bray"),
-            repository_text!("standard-library/std/src/numeric/policy.bray"),
-            repository_text!("standard-library/std/src/numeric/limits.bray"),
-            repository_text!("standard-library/std/src/memory/buffer.bray"),
-            repository_text!("standard-library/std/src/memory/function.bray"),
             repository_text!("standard-library/std/src/ffi/callback.bray"),
             source,
         ]),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::core_library::core_library_dependency(
+        &bray_compilation::SelectedTarget::baseline(),
+    )]);
 
     Compilation::load(request)
 }

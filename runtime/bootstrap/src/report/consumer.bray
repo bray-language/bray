@@ -6,8 +6,6 @@ using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.report.incident;
 using internal bray.runtime.bootstrap.report.output;
 using core.memory;
-using std.memory;
-using std.memory.function;
 using internal bray.runtime.bootstrap.domain;
 
 @layout(c)
@@ -51,8 +49,8 @@ trusted internal func local_consume_address() -> usize
     let consumer: ReportConsumer = consume_report;
 
     return trusted core.target.expose_address<u8>(
-        trusted std.memory.function.to_data<ReportConsumer>(
-            trusted std.memory.function_address<ReportConsumer>(consumer)
+        trusted core.memory.function.to_data<ReportConsumer>(
+            trusted core.memory.function_address<ReportConsumer>(consumer)
         )
     );
 }
@@ -114,7 +112,7 @@ trusted internal func primary_release(pos primary: &ReportPrimary) -> PanicMessa
     {
         let pointer: FunctionPointer<PanicMessageRelease> = trusted native_release_address(primary);
 
-        callback = trusted std.memory.callable_from_pointer<PanicMessageRelease>(pointer);
+        callback = trusted core.memory.callable_from_pointer<PanicMessageRelease>(pointer);
     }
 
     return callback;
@@ -131,7 +129,7 @@ trusted internal func primary_copy(pos primary: &ReportPrimary) -> PanicMessageC
     {
         let pointer: FunctionPointer<PanicMessageCopy> = trusted native_copy_address(primary);
 
-        callback = trusted std.memory.callable_from_pointer<PanicMessageCopy>(pointer);
+        callback = trusted core.memory.callable_from_pointer<PanicMessageCopy>(pointer);
     }
 
     return callback;
@@ -142,7 +140,7 @@ trusted internal func native_copy_address(pos primary: &ReportPrimary) -> Functi
     ensures(trusted core.memory.callable_address_valid<PanicMessageCopy>(pointer = result))
     uses(intrinsic, layout_reinterpret)
 {
-    return trusted std.memory.function.from_data<PanicMessageCopy>(
+    return trusted core.memory.function.from_data<PanicMessageCopy>(
         trusted core.target.from_exposed_address<u8>(address = primary.copy_message)
     );
 }
@@ -155,7 +153,7 @@ trusted internal func native_release_address(pos primary: &ReportPrimary) -> Fun
     // The native protocol supplies exact callback identity and keeps its provider
     // alive through consumption. This projection copies code-address bits without
     // borrowing the C header that carries them.
-    return trusted std.memory.function.from_data<PanicMessageRelease>(
+    return trusted core.memory.function.from_data<PanicMessageRelease>(
         trusted core.target.from_exposed_address<u8>(address = primary.release_message)
     );
 }
@@ -177,8 +175,8 @@ trusted internal func release_primary(
 
     if let ?release = callback
     {
-        let output: DataPointer<u8> = trusted std.memory.reinterpret<u8, ReportOutcome>(
-            std.memory.address_of_mut<ReportOutcome>(&mut outcome)
+        let output: DataPointer<u8> = trusted core.memory.reinterpret<u8, ReportOutcome>(
+            core.memory.address_of_mut<ReportOutcome>(&mut outcome)
         );
 
         trusted release(primary.message, primary.message_length, output);
@@ -335,7 +333,7 @@ trusted internal func take_provider(pos primary: &mut StoredReportPrimary) -> br
     )
     borrows(primary.provider)
 {
-    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
+    return core.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut primary.provider,
         bray.runtime.bootstrap.provider.resident_reference()
     );

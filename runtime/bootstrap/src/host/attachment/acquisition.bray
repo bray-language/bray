@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.host.attachment;
 
 using internal bray.runtime.bootstrap;
-using std.memory;
+using core.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.thread.destruction;
 
@@ -69,7 +69,7 @@ trusted internal func acquire() -> Owner
         return outcome(status, 0);
     }
 
-    let mut prepared: std.memory.RawBuffer<bray.runtime.bootstrap.host.Attachment>? = none;
+    let mut prepared: core.memory.RawBuffer<bray.runtime.bootstrap.host.Attachment>? = none;
 
     let attached = bray.runtime.bootstrap.host.current_native_thread_identity() != 0;
 

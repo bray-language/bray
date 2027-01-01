@@ -14,9 +14,10 @@ fn compilation(program: &str) -> crate::Compilation {
             target.clone(),
         ),
     )
-    .with_dependency_interfaces([crate::test_support::runtime_standard_library_dependency(
-        &target,
-    )]);
+    .with_dependency_interfaces([
+        crate::test_support::runtime_standard_library_dependency(&target),
+        crate::test_support::core_library_dependency(&target),
+    ]);
 
     crate::Compilation::load(request)
 }

@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.host;
 
 // The stack scope owns its descriptor through attachment and service cleanup.
@@ -33,7 +32,7 @@ trusted internal func execution_storage(pos owner: &Scope) -> DataPointer<(bray.
     )
     executes(pure, total)
 {
-    return internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&owner.execution);
+    return internal core.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&owner.execution);
 }
 
 trusted internal func install_execution(pos owner: &Scope, pos execution: bray.runtime.bootstrap.host.ExecutionOwner)
@@ -45,7 +44,7 @@ trusted internal func install_execution(pos owner: &Scope, pos execution: bray.r
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let pointer = trusted execution_storage(owner);
-    let previous = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
+    let previous = trusted core.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
 
     if previous matches ?_
     {
@@ -54,7 +53,7 @@ trusted internal func install_execution(pos owner: &Scope, pos execution: bray.r
 
     let installed: bray.runtime.bootstrap.host.ExecutionOwner? = execution;
 
-    trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, installed);
+    trusted core.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, installed);
 }
 
 // Entry transfers the actual context through its native callback, then restores
@@ -73,9 +72,9 @@ trusted internal func enter_scope_execution(pos owner: &Scope)
         uses(raw_memory, unchecked_init)
     {
         let pointer = trusted execution_storage(owner);
-        let previous = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
+        let previous = trusted core.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
 
-        trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, none);
+        trusted core.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, none);
 
         return previous;
     };
@@ -84,7 +83,7 @@ trusted internal func enter_scope_execution(pos owner: &Scope)
 
     trusted bray.runtime.bootstrap.host.enter_attachment_execution(&mut entered);
 
-    trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(trusted execution_storage(owner), entered);
+    trusted core.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(trusted execution_storage(owner), entered);
 }
 
 trusted internal predicate scope_descriptor_retired(owner: &bray.runtime.bootstrap.host.ExecutionOwner);
@@ -157,7 +156,7 @@ trusted internal func take_scope_execution(
         )
         uses(raw_memory, layout_reinterpret, unchecked_alias)
     {
-        let address = trusted std.memory.reinterpret<Scope, u8>(owner.resource.address);
+        let address = trusted core.memory.reinterpret<Scope, u8>(owner.resource.address);
 
         let permit = trusted lambda(
             pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,
@@ -183,13 +182,13 @@ trusted internal func take_scope_execution(
 
         let scope = trusted &address.*;
 
-        return internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&scope.execution);
+        return internal core.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&scope.execution);
     };
 
     let storage = trusted pointer(owner);
-    let execution = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(storage);
+    let execution = trusted core.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(storage);
 
-    trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(storage, none);
+    trusted core.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(storage, none);
 
     return execution;
 }

@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.entry.bridge;
 using internal bray.runtime.bootstrap.task;
@@ -129,7 +128,7 @@ trusted internal func dispatch_task(
 
     let (claim, mut failure) = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
-        driver = trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
+        driver = trusted core.target.expose_address<Context>(core.memory.address_of<Context>(value)),
         follower = trusted follower(selected),
         takes = takes
     );
@@ -147,7 +146,7 @@ trusted internal func dispatch_task(
     let active_reference = trusted bray.runtime.bootstrap.task.dispatch_reference(&claim);
 
     let address = trusted core.target.expose_address<bray.runtime.bootstrap.task.Reference>(
-        std.memory.address_of<bray.runtime.bootstrap.task.Reference>(active_reference)
+        core.memory.address_of<bray.runtime.bootstrap.task.Reference>(active_reference)
     );
 
     // Only this thread changes its context, so these need no exchange.

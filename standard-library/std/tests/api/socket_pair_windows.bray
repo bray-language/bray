@@ -1,8 +1,8 @@
 @target(target.platform.native_threads && target.identity.SYSTEM == "windows")
 trusted module bray.standard_library_tests.socket_pair;
 
-using std.memory;
-using internal std.memory;
+using core.memory;
+using internal core.memory;
 using std.os.windows;
 
 /// One end of a connection. It doesn't block.
@@ -24,7 +24,7 @@ struct Socket
 
         let count = trusted std.os.windows.send_socket(
             self.handle,
-            source = internal std.memory.slice_pointer<u8>(&content[..], count = 1),
+            source = internal core.memory.slice_pointer<u8>(&content[..], count = 1),
             length = 1,
             flags = 0
         );
@@ -40,7 +40,7 @@ struct Socket
 
         let count = trusted std.os.windows.receive_socket(
             self.handle,
-            destination = internal std.memory.slice_pointer_mut<u8>(&mut content[..], count = 1),
+            destination = internal core.memory.slice_pointer_mut<u8>(&mut content[..], count = 1),
             length = 1,
             flags = 0
         );
@@ -62,7 +62,7 @@ trusted func pair() -> (Socket, Socket)
 {
     let mut library: [usize; 64] = [0; 64];
 
-    assert(trusted std.os.windows.wsa_startup(0x202, data = std.memory.address_of_mut<usize>(&mut library[0])) == 0);
+    assert(trusted std.os.windows.wsa_startup(0x202, data = core.memory.address_of_mut<usize>(&mut library[0])) == 0);
 
     // The family, a port that the system chooses, and the address 127.0.0.1 in network order.
     let mut address: [u32; 4] = [std.os.windows.AF_INET.truncate_to<u32>(), 0x0100007F, 0, 0];
@@ -77,7 +77,7 @@ trusted func pair() -> (Socket, Socket)
     assert(
         trusted std.os.windows.bind_socket(
             listener.handle,
-            address = std.memory.address_of<u32>(&address[0]),
+            address = core.memory.address_of<u32>(&address[0]),
             length = 16
         ) == 0
     );
@@ -87,8 +87,8 @@ trusted func pair() -> (Socket, Socket)
     assert(
         trusted std.os.windows.get_socket_name(
             listener.handle,
-            address = std.memory.address_of_mut<u32>(&mut address[0]),
-            length = std.memory.address_of_mut<i32>(&mut length[0])
+            address = core.memory.address_of_mut<u32>(&mut address[0]),
+            length = core.memory.address_of_mut<i32>(&mut length[0])
         ) == 0
     );
 
@@ -100,7 +100,7 @@ trusted func pair() -> (Socket, Socket)
     assert(
         trusted std.os.windows.connect_socket(
             near.handle,
-            address = std.memory.address_of<u32>(&address[0]),
+            address = core.memory.address_of<u32>(&address[0]),
             length = 16
         ) == 0
     );
@@ -109,8 +109,8 @@ trusted func pair() -> (Socket, Socket)
     {
         handle = trusted std.os.windows.accept_socket(
             listener.handle,
-            address = std.memory.null<u32>(),
-            length = std.memory.null<i32>()
+            address = core.memory.null<u32>(),
+            length = core.memory.null<i32>()
         )
     };
 
@@ -143,7 +143,7 @@ trusted func create() -> usize
                 handle,
                 level = std.os.windows.SOL_SOCKET,
                 option = option,
-                value = std.memory.address_of<i32>(&size[0]),
+                value = core.memory.address_of<i32>(&size[0]),
                 length = 4
             ) == 0
         );
@@ -161,7 +161,7 @@ trusted func set_non_blocking(pos socket: &Socket)
         trusted std.os.windows.control_socket(
             socket.handle,
             command = std.os.windows.FIONBIO,
-            value = std.memory.address_of_mut<u32>(&mut enabled[0])
+            value = core.memory.address_of_mut<u32>(&mut enabled[0])
         ) == 0
     );
 }

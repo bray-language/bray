@@ -2,8 +2,6 @@
 trusted internal module bray.runtime.bootstrap.thread.destruction;
 
 using core.memory;
-using std.memory;
-using std.memory.function;
 using internal std.os.unix;
 
 internal callable ExitCallback =
@@ -24,8 +22,8 @@ trusted internal func attachment_destructor_address() -> FunctionPointer<std.os.
 {
     let callback: ExitCallback = thread_storage_exit;
 
-    return trusted std.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ExitCallback>(
-        trusted std.memory.function_address(callback)
+    return trusted core.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ExitCallback>(
+        trusted core.memory.function_address(callback)
     );
 }
 
@@ -49,7 +47,7 @@ trusted internal func context_destructor_address() -> FunctionPointer<std.os.uni
 {
     let callback: ContextExitCallback = context_storage_exit;
 
-    return trusted std.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ContextExitCallback>(
-        trusted std.memory.function_address(callback)
+    return trusted core.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ContextExitCallback>(
+        trusted core.memory.function_address(callback)
     );
 }

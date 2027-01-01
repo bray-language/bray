@@ -3,8 +3,7 @@ trusted internal module bray.runtime.bootstrap.deadline;
 
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 
 trusted internal func earlier(pos left: &Entry, pos right: &Entry) -> bool
 {
@@ -67,13 +66,13 @@ trusted internal func remove_at(pos owner: &mut State, pos index: usize) -> Entr
     {
         let last = entries.initialized - 1;
 
-        swap(trusted std.memory.initialized_slice_mut<Entry>(&mut entries), left = index, right = last);
+        swap(trusted core.memory.initialized_slice_mut<Entry>(&mut entries), left = index, right = last);
 
-        let removed = internal std.memory.take_last<Entry>(&mut entries);
+        let removed = internal core.memory.take_last<Entry>(&mut entries);
 
         if index < entries.initialized
         {
-            let rows = trusted std.memory.initialized_slice_mut<Entry>(&mut entries);
+            let rows = trusted core.memory.initialized_slice_mut<Entry>(&mut entries);
 
             sift_up(rows, index);
             sift_down(rows, index);

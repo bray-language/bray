@@ -7,8 +7,7 @@ const HEADER: &str = r#"
 trusted module std.test;
 
 using core.memory;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 
 struct Node
 {
@@ -87,7 +86,7 @@ func use_kept(pos kept: &Kept) executes(pure, total) {}
 
 func use_maybe(pos maybe: &Maybe) executes(pure, total) {}
 
-func use_buffer(pos buffer: &std.memory.RawBuffer<Node>) executes(pure, total) {}
+func use_buffer(pos buffer: &core.memory.RawBuffer<Node>) executes(pure, total) {}
 
 trusted func bytes(pos pointer: DataPointer<Node>) -> DataPointer<u32>
     ensures(
@@ -97,7 +96,7 @@ trusted func bytes(pos pointer: DataPointer<Node>) -> DataPointer<u32>
     executes(pure, total)
     uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<u32, Node>(pointer);
+    return trusted core.memory.reinterpret<u32, Node>(pointer);
 }
 "#;
 
@@ -239,11 +238,11 @@ fn a_value_is_not_usable_while_its_memory_is_broken() {
         ),
         (
             "trusted func f(maybe: Maybe, node: &mut Node) uses(raw_memory, unchecked_init) {
-                let moved = trusted core.memory.read<Node>(std.memory.address_of_mut<Node>(node));
+                let moved = trusted core.memory.read<Node>(core.memory.address_of_mut<Node>(node));
                 use_maybe(&maybe);
-                trusted core.memory.write<Node>(std.memory.address_of_mut<Node>(node), moved);
+                trusted core.memory.write<Node>(core.memory.address_of_mut<Node>(node), moved);
             }",
-            "core.memory.read<Node>(std.memory.address_of_mut<Node>(node))",
+            "core.memory.read<Node>(core.memory.address_of_mut<Node>(node))",
             "&maybe",
         ),
     ]);
@@ -272,7 +271,7 @@ fn a_value_ends_or_returns_to_its_caller_only_with_what_its_type_requires() {
             "may_fail()",
         ),
         (
-            "trusted func f(buffer: std.memory.RawBuffer<Node>) uses(raw_memory, unchecked_init) { trusted core.memory.write<u32>(bytes(buffer.pointer.address), 7); }",
+            "trusted func f(buffer: core.memory.RawBuffer<Node>) uses(raw_memory, unchecked_init) { trusted core.memory.write<u32>(bytes(buffer.pointer.address), 7); }",
             "core.memory.write<u32>(bytes(buffer.pointer.address), 7)",
             "}",
         ),
@@ -333,16 +332,16 @@ fn a_value_is_usable_again_once_its_memory_is_restored() {
             may_fail();
             use_kept(&kept);
         }",
-        "trusted func f(buffer: &mut std.memory.RawBuffer<Node>)
+        "trusted func f(buffer: &mut core.memory.RawBuffer<Node>)
             requires(buffer.initialized > 1)
             uses(raw_memory, unchecked_init)
         {
-            let nodes: &mut [Node] = trusted std.memory.initialized_slice_mut<Node>(buffer);
-            let first = trusted core.memory.read<Node>(std.memory.address_of_mut<Node>(&mut nodes[0]));
-            let second = trusted core.memory.read<Node>(std.memory.address_of_mut<Node>(&mut nodes[1]));
+            let nodes: &mut [Node] = trusted core.memory.initialized_slice_mut<Node>(buffer);
+            let first = trusted core.memory.read<Node>(core.memory.address_of_mut<Node>(&mut nodes[0]));
+            let second = trusted core.memory.read<Node>(core.memory.address_of_mut<Node>(&mut nodes[1]));
 
-            trusted core.memory.write<Node>(std.memory.address_of_mut<Node>(&mut nodes[0]), second);
-            trusted core.memory.write<Node>(std.memory.address_of_mut<Node>(&mut nodes[1]), first);
+            trusted core.memory.write<Node>(core.memory.address_of_mut<Node>(&mut nodes[0]), second);
+            trusted core.memory.write<Node>(core.memory.address_of_mut<Node>(&mut nodes[1]), first);
 
             let authorize = trusted lambda(pos pointer: DataPointer<Node>, pos count: usize)
                 ensures(trusted core.memory.initialized_range_as<Node>(pointer = pointer, count = count))
@@ -356,16 +355,16 @@ fn a_value_is_usable_again_once_its_memory_is_restored() {
 #[test]
 fn memory_that_a_value_owns_stays_apart_from_what_the_body_borrows_or_stores_itself() {
     assert_accepted(&[
-        "trusted func f(buffer: std.memory.RawBuffer<Node>, node: &mut Node) uses(raw_memory, unchecked_init) {
-            let moved = trusted core.memory.read<Node>(std.memory.address_of_mut<Node>(node));
+        "trusted func f(buffer: core.memory.RawBuffer<Node>, node: &mut Node) uses(raw_memory, unchecked_init) {
+            let moved = trusted core.memory.read<Node>(core.memory.address_of_mut<Node>(node));
             use_buffer(&buffer);
-            trusted core.memory.write<Node>(std.memory.address_of_mut<Node>(node), moved);
+            trusted core.memory.write<Node>(core.memory.address_of_mut<Node>(node), moved);
         }",
-        "trusted func filled(pos address: DataPointer<u32>) -> (std.memory.RawBuffer<Node>)? { return none; }
+        "trusted func filled(pos address: DataPointer<u32>) -> (core.memory.RawBuffer<Node>)? { return none; }
         trusted func f() uses(raw_memory, unchecked_init) {
             let mut count: u32 = 0;
-            let buffer: (std.memory.RawBuffer<Node>)? = filled(std.memory.address_of_mut<u32>(&mut count));
-            trusted core.memory.write<u32>(std.memory.address_of_mut<u32>(&mut count), 1);
+            let buffer: (core.memory.RawBuffer<Node>)? = filled(core.memory.address_of_mut<u32>(&mut count));
+            trusted core.memory.write<u32>(core.memory.address_of_mut<u32>(&mut count), 1);
 
             match buffer
             {
@@ -383,7 +382,7 @@ fn a_value_from_a_call_may_lead_to_a_variable_that_other_code_got_before() {
             "trusted func share(pos address: DataPointer<Node>) {{}}
             trusted func f() {{
                 let mut node = make();
-                let address = std.memory.address_of_mut<Node>(&mut node);
+                let address = core.memory.address_of_mut<Node>(&mut node);
                 {before}
                 let kept = get();
                 {after}
@@ -404,7 +403,7 @@ fn an_input_never_leads_to_a_variable_of_the_body() {
             requires(trusted core.memory.initialized_as<Node>(pointer = pointer))
         {
             let mut node = make();
-            share(std.memory.address_of_mut<Node>(&mut node));
+            share(core.memory.address_of_mut<Node>(&mut node));
             let moved = node;
             use_kept(kept);
         }"]);
@@ -413,12 +412,12 @@ fn an_input_never_leads_to_a_variable_of_the_body() {
 #[test]
 fn storage_for_a_value_stays_valid_when_the_value_moves_out() {
     assert_accepted(&[
-        "trusted func f(buffer: &mut std.memory.RawBuffer<Uninit<Node>>) -> Node
+        "trusted func f(buffer: &mut core.memory.RawBuffer<Uninit<Node>>) -> Node
             requires(buffer.initialized > 0)
             uses(raw_memory)
         {
-            let slots: &mut [Uninit<Node>] = trusted std.memory.initialized_slice_mut<Uninit<Node>>(buffer);
-            let pointer = std.memory.uninit_pointer_mut<Node>(&mut slots[0]);
+            let slots: &mut [Uninit<Node>] = trusted core.memory.initialized_slice_mut<Uninit<Node>>(buffer);
+            let pointer = core.memory.uninit_pointer_mut<Node>(&mut slots[0]);
 
             let authorize = trusted lambda(pos pointer: DataPointer<Node>)
                 ensures(
@@ -527,7 +526,7 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
     let body = format!("{{ {overwrite} }}");
 
     let declarations = "struct Pair { first: u32; second: Ending; }
-        struct Owner { id: u32; nodes: std.memory.RawBuffer<Node>; }
+        struct Owner { id: u32; nodes: core.memory.RawBuffer<Node>; }
         struct Generic<T> { value: T; }
         union Choice { Nothing; Something(value: Ending); }
         union Chain { End; More(value: Ending, next: box[Heap] Chain); }";
@@ -600,7 +599,7 @@ const OWNERS: &str = "
         address: DataPointer<Node>;
     }
 
-    struct Slots { mut free: std.memory.RawBuffer<Uninit<Node>>; mut used: Owner; }
+    struct Slots { mut free: core.memory.RawBuffer<Uninit<Node>>; mut used: Owner; }
 
     trusted func look<T>(pos pointer: DataPointer<T>)
         ensures(
@@ -630,7 +629,7 @@ fn a_value_never_lies_in_the_memory_that_its_type_describes() {
             {{
                 look(pointer);
                 let owner = trusted core.memory.read<Owner>(pointer);
-                let words = trusted std.memory.reinterpret<u32, Owner>(pointer);
+                let words = trusted core.memory.reinterpret<u32, Owner>(pointer);
                 look(words);
                 trusted core.memory.write<u32>(words, 7);
             }}"
@@ -646,7 +645,7 @@ fn values_that_exist_at_the_same_time_own_different_memory() {
                 uses(raw_memory, unchecked_init, layout_reinterpret)
             {{
                 let address = {address};
-                let words = trusted std.memory.reinterpret<u32, Node>(address);
+                let words = trusted core.memory.reinterpret<u32, Node>(address);
                 look(words);
                 trusted core.memory.write<u32>(words, 7);
                 use_owner({used});
@@ -662,8 +661,8 @@ fn values_that_exist_at_the_same_time_own_different_memory() {
                 uses(raw_memory)
             {{
                 let free: &mut [Uninit<Node>] =
-                    trusted std.memory.initialized_slice_mut<Uninit<Node>>(&mut slots.free);
-                let pointer = std.memory.uninit_pointer_mut<Node>(&mut free[{index}]);
+                    trusted core.memory.initialized_slice_mut<Uninit<Node>>(&mut slots.free);
+                let pointer = core.memory.uninit_pointer_mut<Node>(&mut free[{index}]);
                 look(pointer);
                 return trusted core.memory.read<Node>(pointer);
             }}"
@@ -701,10 +700,10 @@ fn values_that_exist_at_the_same_time_own_different_memory() {
 fn a_value_that_moved_to_another_place_still_owns_its_memory() {
     let body = "{
         let address = pair.first.address;
-        let first = std.memory.replace<Owner>(&mut pair.first, get_owner());
-        let second = std.memory.replace<Owner>(&mut pair.second, first);
+        let first = core.memory.replace<Owner>(&mut pair.first, get_owner());
+        let second = core.memory.replace<Owner>(&mut pair.second, first);
         pair.first = second;
-        let words = trusted std.memory.reinterpret<u32, Node>(address);
+        let words = trusted core.memory.reinterpret<u32, Node>(address);
         look(words);
         trusted core.memory.write<u32>(words, 7);
     }";
@@ -725,7 +724,7 @@ const CELLS: &str = "
         executes(pure, total)
         uses(layout_reinterpret)
     {
-        return trusted std.memory.reinterpret<DataPointer<Node>, u8>(memory);
+        return trusted core.memory.reinterpret<DataPointer<Node>, u8>(memory);
     }
 
     trusted const func fill(pos cell: DataPointer<DataPointer<Node>>, pos value: DataPointer<Node>) {}
@@ -740,7 +739,7 @@ fn a_value_read_back_from_memory_leads_where_it_led_before() {
             "{OWNERS} trusted func f(kept: Kept) uses(manual_alloc, raw_memory, unchecked_init, layout_reinterpret) {{
                 let address = kept.address;
                 let raw = trusted core.memory.allocate(bytes = 8, align = 8);
-                let memory = trusted std.memory.reinterpret<Kept, u8>(raw);
+                let memory = trusted core.memory.reinterpret<Kept, u8>(raw);
                 look(memory);
                 trusted core.memory.write<Kept>(memory, kept);
                 let back = trusted core.memory.read<Kept>(memory);
@@ -850,7 +849,7 @@ fn a_pointer_from_a_call_may_lead_to_memory_that_other_code_got() {
             trusted const func change(pos pointer: DataPointer<Node>) {{}}
             trusted func f() uses(manual_alloc, raw_memory, layout_reinterpret) {{
                 let raw = trusted core.memory.allocate(bytes = 4, align = 4);
-                let node = trusted std.memory.reinterpret<Node, u8>(raw);
+                let node = trusted core.memory.reinterpret<Node, u8>(raw);
                 {given}
                 let other = give();
                 look(node);

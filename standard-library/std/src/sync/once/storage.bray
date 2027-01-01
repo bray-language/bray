@@ -3,7 +3,6 @@ trusted module std.sync;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal std.sync.once;
 
 impl Once<T>
@@ -62,7 +61,7 @@ impl Once<T>
 
             trusted permit(owner, pointer);
 
-            return trusted std.memory.read<T>(pointer);
+            return trusted core.memory.read<T>(pointer);
         };
 
         let value = trusted take(&self);

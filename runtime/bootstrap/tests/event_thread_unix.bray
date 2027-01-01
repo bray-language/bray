@@ -1,9 +1,9 @@
 @target(target.platform.native_threads && (target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin"))
 trusted module bray.runtime.bootstrap.tests.event_thread;
 
-using std.memory;
-using internal std.os.unix;
 using internal bray.runtime.bootstrap.tests.event;
+using core.memory;
+using internal std.os.unix;
 
 @abi(c)
 trusted func run(pos context: DataPointer<u8>) -> DataPointer<u8>
@@ -12,7 +12,7 @@ trusted func run(pos context: DataPointer<u8>) -> DataPointer<u8>
 
     internal bray.runtime.bootstrap.tests.event.send_requested_signals();
 
-    return std.memory.null<u8>();
+    return core.memory.null<u8>();
 }
 
 /// Sends the signals that a test requests, from a thread that the runtime doesn't know. Returns zero, or the failure of
@@ -22,9 +22,9 @@ trusted internal func start() -> i64
     let entry: std.os.unix.ThreadStartRoutine = run;
 
     let (status, thread) = std.os.unix.pthread_create(
-        attributes = std.memory.null<std.os.unix.PThreadAttribute>(),
+        attributes = core.memory.null<std.os.unix.PThreadAttribute>(),
         entry = entry,
-        context = std.memory.null<u8>()
+        context = core.memory.null<u8>()
     );
 
     if status == 0

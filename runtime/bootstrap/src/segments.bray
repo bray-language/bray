@@ -1,11 +1,11 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.segments;
 
+using internal bray.runtime.bootstrap.heap;
 using core.atomic;
 using core.memory;
+using internal core.memory;
 using core.target;
-using internal std.memory;
-using internal bray.runtime.bootstrap.heap;
 
 // Storage for elements that never move, so that reading one needs no lock. It has the addresses of its segments. The
 // first one has `FIRST_SEGMENT` elements and every other one twice as many as the one before it. Positions start at
@@ -53,7 +53,7 @@ internal func address_of<T>(pos segments: &Segments, pos position: usize) -> usi
 {
     let (segment, index) = place_of(position);
 
-    return core.atomic.load<usize, 1>(&segments.starts[segment]) + index * std.memory.stride_of<T>();
+    return core.atomic.load<usize, 1>(&segments.starts[segment]) + index * core.memory.stride_of<T>();
 }
 
 // Borrows the element at an address from `address_of`. The segments stay at least as long as their owner uses them.
@@ -88,7 +88,7 @@ trusted internal func opened<T>(pos slot: &core.memory.Guarded<Uninit<T>>) -> &m
     writes()
     uses(raw_memory, unchecked_alias)
 {
-    let pointer = internal std.memory.open_slot_pointer<T>(slot);
+    let pointer = internal core.memory.open_slot_pointer<T>(slot);
 
     let permit = trusted lambda(pos pointer: DataPointer<T>)
         ensures(
@@ -131,10 +131,10 @@ trusted func add<T>(pos segments: &Segments, pos segment: usize, vacant: func() 
     uses(intrinsic, raw_memory, unchecked_init)
 {
     let length = FIRST_SEGMENT << segment;
-    let stride = std.memory.stride_of<T>();
-    let memory = bray.runtime.bootstrap.heap.allocate(stride * length, align = std.memory.align_of<T>());
+    let stride = core.memory.stride_of<T>();
+    let memory = bray.runtime.bootstrap.heap.allocate(stride * length, align = core.memory.align_of<T>());
 
-    if std.memory.is_null<u8>(memory)
+    if core.memory.is_null<u8>(memory)
     {
         return false;
     }
@@ -157,7 +157,7 @@ trusted func add<T>(pos segments: &Segments, pos segment: usize, vacant: func() 
 
         permit(pointer);
 
-        trusted std.memory.write<T>(pointer, value);
+        trusted core.memory.write<T>(pointer, value);
     }
 
     let (_, added) = core.atomic.compare_exchange<usize, 3, 0>(
@@ -192,8 +192,8 @@ trusted func free<T>(pos start: usize, length: usize)
     uses(intrinsic, manual_alloc)
 {
     let address = trusted core.target.from_exposed_address<u8>(address = start);
-    let bytes = std.memory.stride_of<T>() * length;
-    let align = std.memory.align_of<T>();
+    let bytes = core.memory.stride_of<T>() * length;
+    let align = core.memory.align_of<T>();
 
     // Nothing else owns this memory.
     let claim = trusted lambda(pos address: DataPointer<u8>, pos bytes: usize, pos align: usize)

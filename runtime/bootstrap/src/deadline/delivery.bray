@@ -1,7 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.deadline;
 
-using std.memory;
+using core.memory;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
@@ -42,7 +42,7 @@ trusted internal func take_expired(pos owner: &Reference, now: u64) -> Entry?
 
     if let ?entries = current.entries
     {
-        if entries.initialized != 0 && (trusted std.memory.initialized_slice<Entry>(&entries))[0].deadline <= now
+        if entries.initialized != 0 && (trusted core.memory.initialized_slice<Entry>(&entries))[0].deadline <= now
         {
             return trusted remove_at(current, 0);
         }
@@ -81,7 +81,7 @@ trusted internal func find(pos owner: &State, identity: u64) -> usize
 {
     if let ?entries = owner.entries
     {
-        let rows = trusted std.memory.initialized_slice<Entry>(&entries);
+        let rows = trusted core.memory.initialized_slice<Entry>(&entries);
 
         for index in 0..entries.initialized
         {
@@ -111,7 +111,7 @@ trusted internal func next_deadline(pos owner: &Reference, lanes: u32, seen: u32
     {
         yield if entries.initialized != 0
         {
-            yield (trusted std.memory.initialized_slice<Entry>(&entries))[0].deadline;
+            yield (trusted core.memory.initialized_slice<Entry>(&entries))[0].deadline;
         }
         else
         {

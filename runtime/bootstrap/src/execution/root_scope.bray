@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 
@@ -110,7 +109,7 @@ trusted internal func install_context(
         return scope;
     }
 
-    let pointer = std.memory.uninit_pointer_mut<Context>(storage);
+    let pointer = core.memory.uninit_pointer_mut<Context>(storage);
 
     let lend = trusted lambda(pos pointer: DataPointer<Context>)
         ensures(
@@ -174,7 +173,7 @@ trusted internal func nested_context(
     value.blocking = core.atomic.initialize<u32>(core.atomic.load<u32, 0>(&active.blocking));
     value.stranded = core.atomic.initialize<u32>(core.atomic.load<u32, 0>(&active.stranded));
 
-    value.binding = internal std.memory.open_slot<(Binding?)>(
+    value.binding = internal core.memory.open_slot<(Binding?)>(
         trusted pin_binding(trusted pin(bound_execution(parent)))
     );
 

@@ -2,7 +2,7 @@
 trusted module std.atomic;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using std.os.linux;
 
 trusted internal func platform_wait_word_for(
@@ -25,8 +25,8 @@ trusted internal func platform_wait_word_for(
         address,
         std.os.linux.FUTEX_WAIT_PRIVATE,
         expected,
-        std.memory.address_of<std.os.linux.Timespec>(&timeout),
-        std.memory.null<u8>(),
+        core.memory.address_of<std.os.linux.Timespec>(&timeout),
+        core.memory.null<u8>(),
         0,
     );
 }

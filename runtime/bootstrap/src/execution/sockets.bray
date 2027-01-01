@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.readiness;
 using internal bray.runtime.bootstrap.scheduler;
@@ -54,7 +53,7 @@ trusted internal func task_readiness_registration(
     {
         case Ok(watched)
         {
-            trusted std.memory.write<[usize; 3]>(names, [watched.registration, watched.readable, watched.writable]);
+            trusted core.memory.write<[usize; 3]>(names, [watched.registration, watched.readable, watched.writable]);
 
             return 0;
         }

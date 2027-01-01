@@ -2,7 +2,7 @@
 
 use bray_diagnostics::DiagnosticKind;
 
-use super::fixtures::{compilation, execution_consumer, export, implementation_dependency, memory_library_compilation};
+use super::fixtures::{compilation, execution_consumer, export, implementation_dependency};
 use crate::test_support::compilation_with_dependencies;
 
 const PROVIDER: &str = r#"
@@ -78,7 +78,7 @@ fn a_call_that_the_body_in_another_package_can_run_is_accepted() {
 
 #[test]
 fn a_generic_body_that_measures_a_type_cannot_get_a_slice() {
-    let library = memory_library_compilation([]);
+    let library = crate::test_support::core_library_with("module app;");
 
     for query in [
         "size_of<T>()",
@@ -89,8 +89,8 @@ fn a_generic_body_that_measures_a_type_cannot_get_a_slice() {
         let consumer = execution_consumer(
             &library,
             &format!(
-                "module app; using std.memory;
-                func measure<T>() {{ _ = std.memory.{query}; }}
+                "module app; using core.memory;
+                func measure<T>() {{ _ = core.memory.{query}; }}
                 func run() {{ measure<[u8]>(); measure<u8>(); }}"
             ),
         );

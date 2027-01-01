@@ -5,7 +5,7 @@ using std.format;
 using std.bytes;
 using std.hash;
 using std.io;
-using std.memory;
+using core.memory;
 using std.string;
 using std.testing;
 
@@ -679,9 +679,10 @@ func options_and_layouts_print_and_hash_their_parts()
         sign = std.format.Sign.Always,
     );
 
-    let layout: std.memory.MemoryLayout = std.testing.assert_ok<std.memory.MemoryLayout, std.memory.MemoryLayoutError>(
-        std.memory.layout_of<u64>(count = 2)
-    );
+    let layout: core.memory.MemoryLayout = std.testing.assert_ok<
+        core.memory.MemoryLayout,
+        core.memory.MemoryLayoutError
+    >(core.memory.layout_of<u64>(count = 2));
 
     let mut text: std.collection.List<u8> = std.collection.List<u8>();
 
@@ -697,7 +698,7 @@ func options_and_layouts_print_and_hash_their_parts()
     assert(hash != std.hash.stable_hash<std.format.Options>(&wide));
 
     assert(
-        std.hash.stable_hash<std.memory.MemoryLayoutError>(&std.memory.MemoryLayoutError.SizeOverflow) !=
-            std.hash.stable_hash<std.memory.MemoryLayoutError>(&std.memory.MemoryLayoutError.UnsupportedAlignment)
+        std.hash.stable_hash<core.memory.MemoryLayoutError>(&core.memory.MemoryLayoutError.SizeOverflow) !=
+            std.hash.stable_hash<core.memory.MemoryLayoutError>(&core.memory.MemoryLayoutError.UnsupportedAlignment)
     );
 }

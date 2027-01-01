@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
@@ -85,7 +84,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
         return pointer;
     };
 
-    let registration = trusted std.memory.read<ThreadRegistration>(trusted source(pointer));
+    let registration = trusted core.memory.read<ThreadRegistration>(trusted source(pointer));
     let key = registration.product;
 
     if bray.runtime.bootstrap.host.current_native_thread_identity() == 0
@@ -121,7 +120,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
 
         if let ?mut statics = domain.statics
         {
-            let entries = trusted std.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
+            let entries = trusted core.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
 
             for entry in mut entries.*
             {
@@ -150,7 +149,7 @@ trusted internal func prepare_storage(pos entry: Static) -> bool
 
     authorize(entry.access);
 
-    let access = trusted std.memory.callable_from_pointer<Access>(entry.access);
+    let access = trusted core.memory.callable_from_pointer<Access>(entry.access);
 
     return trusted access() != 0;
 }

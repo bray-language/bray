@@ -2,13 +2,12 @@ trusted internal module std.platform;
 
 using core.memory;
 using core.target;
-using std.memory;
 
 /// The process state that one product instance starts with. A part that the system refused keeps its error, which
 /// belongs to the first operation that needs the part.
 internal struct ProcessStart
 {
-    environment: Result<std.memory.RawBuffer<u8>, PlatformStatus>;
+    environment: Result<core.memory.RawBuffer<u8>, PlatformStatus>;
     directory: StartDirectory;
 }
 
@@ -23,8 +22,8 @@ trusted internal func record_process_start() -> ProcessStart
 }
 
 internal func recorded_text(
-    pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
-) -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+    pos observed: Result<Result<core.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
+) -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
 {
     match consume observed
     {
@@ -58,13 +57,13 @@ trusted internal func start_directory_text() -> Result<&[u8], PlatformStatus>
 
     match &start.directory.text
     {
-        case Ok(text) { return Ok(trusted std.memory.initialized_slice<u8>(&text)); }
+        case Ok(text) { return Ok(trusted core.memory.initialized_slice<u8>(&text)); }
         case Error(status) { return Error(status); }
     }
 }
 
 /// Copies the recorded environment text.
-trusted internal func start_environment() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+trusted internal func start_environment() -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
     uses(raw_memory, unchecked_init)
 {
     let start: &ProcessStart = try internal process_start();
@@ -73,18 +72,18 @@ trusted internal func start_environment() -> Result<std.memory.RawBuffer<u8>, Pl
     {
         case Ok(recorded)
         {
-            let text: &[u8] = trusted std.memory.initialized_slice<u8>(&recorded);
-            let mut copy: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(text.length());
+            let text: &[u8] = trusted core.memory.initialized_slice<u8>(&recorded);
+            let mut copy: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(text.length());
 
             assert(text.length() <= copy.capacity - copy.initialized);
 
-            let initialized: usize = internal std.memory.copy_spare_bytes(
+            let initialized: usize = internal core.memory.copy_spare_bytes(
                 &mut copy,
                 bytes = text,
                 count = text.length()
             );
 
-            trusted std.memory.set_initialized_count<u8>(&mut copy, count = initialized);
+            trusted core.memory.set_initialized_count<u8>(&mut copy, count = initialized);
 
             return Ok(copy);
         }

@@ -4,7 +4,7 @@ using core.convert;
 using std.format;
 using std.hash;
 using std.io;
-using std.memory;
+using core.memory;
 using core.run;
 using internal std.platform;
 using internal std.task;
@@ -178,7 +178,7 @@ trusted internal func monotonic_nanoseconds() -> Result<u64, ClockError>
     let mut ticks: u64 = 0;
 
     let status: std.platform.PlatformStatus = trusted internal std.platform.clock_monotonic_now(
-        std.memory.address_of_mut<u64>(&mut ticks)
+        core.memory.address_of_mut<u64>(&mut ticks)
     );
 
     try checked_clock_status(status);

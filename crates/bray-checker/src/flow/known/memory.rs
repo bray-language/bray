@@ -473,9 +473,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     fn add_operation(&mut self, id: MirOperationId, operation: &MirOperation, terms: &TermsAt<'_>) -> bool {
         let pointed = match (operation.kind(), operation.result()) {
             (MirOperationKind::Memory(memory), Some(result)) => match memory.kind() {
-                CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::RawAllocate => {
-                    Some(Origin::Allocation(result).into())
-                }
+                CheckedMemoryOperationKind::RawAllocate => Some(Origin::Allocation(result).into()),
                 CheckedMemoryOperationKind::FromExposedAddress { .. } => Some(self.held.known_outside()),
                 _ => None,
             },

@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.readiness;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
@@ -133,7 +132,7 @@ trusted internal func retire_place()
 {
     let value = place();
 
-    let records: std.memory.RawBuffer<Record>? =
+    let records: core.memory.RawBuffer<Record>? =
     {
         let lease = bray.runtime.bootstrap.host.host_access();
 
@@ -152,7 +151,7 @@ trusted internal func retire_place()
 
         host.empty_record = 0;
 
-        yield std.memory.take<std.memory.RawBuffer<Record>>(&mut host.records);
+        yield core.memory.take<core.memory.RawBuffer<Record>>(&mut host.records);
     };
 
     _ = records;
@@ -189,7 +188,7 @@ trusted internal func deliver(pos notices: &[Notice])
 
         if let ?mut buffer = host.records
         {
-            let rows = trusted std.memory.initialized_slice_mut<Record>(&mut buffer);
+            let rows = trusted core.memory.initialized_slice_mut<Record>(&mut buffer);
 
             for index in 0..notices.length()
             {

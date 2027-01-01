@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
@@ -100,7 +99,7 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
 
     if trusted core.target.address_equal<u8>(installed, owner.resource.address)
     {
-        match consume bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>())
+        match consume bray.runtime.bootstrap.host.execution_context(core.memory.null<u8>())
         {
             case Ok(_) {}
             case Error(_) { trusted core.target.abort(); }
@@ -196,10 +195,10 @@ trusted internal func retire_context(pos owner: bray.runtime.bootstrap.host.Exec
             trusted core.target.abort();
         }
 
-        yield std.memory.address_of<Context>(value);
+        yield core.memory.address_of<Context>(value);
     };
 
-    let retired = trusted std.memory.read<Context>(pointer);
+    let retired = trusted core.memory.read<Context>(pointer);
     let status = trusted retire_driver_resources(attachment, previous = previous, identity = identity);
     _ = retired;
 

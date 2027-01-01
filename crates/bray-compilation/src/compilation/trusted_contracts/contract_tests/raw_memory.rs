@@ -107,7 +107,7 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
             true,
         ),
         (
-            "let owner = borrow_owner(&pointer, pointer); pointer = std.memory.null<Owner>(); visit(owner, callback);",
+            "let owner = borrow_owner(&pointer, pointer); pointer = core.memory.null<Owner>(); visit(owner, callback);",
             false,
         ),
     ];
@@ -212,7 +212,9 @@ fn typed_raw_transfers_keep_shared_borrowed_owners_but_not_their_pointees() {
             ("u64", "trusted core.memory.write<u64>(address, 0);"),
         ] {
             let source = r#"trusted module app;
+
 using core.memory;
+
 struct Owner
 {
     address: $FIELD;
@@ -917,7 +919,6 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
         trusted module app;
 
         using core.memory;
-        using std.memory;
         func within_limit(pos count: usize)
             requires(count <= 9223372036854775807)
             executes(pure, total)
@@ -929,7 +930,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
         {
         }
         func within_bytes<T>(pos count: usize)
-            requires(count * std.memory.stride_of<T>() <= 9223372036854775807)
+            requires(count * core.memory.stride_of<T>() <= 9223372036854775807)
             executes(pure, total)
         {
         }
@@ -964,7 +965,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
         func laid_out<T>(pos count: usize)
             executes(total)
         {
-            match std.memory.layout_of<T>(count = count)
+            match core.memory.layout_of<T>(count = count)
             {
                 case Ok(_) { within_limit(count); within_bytes<T>(count); }
                 case Error(_) {}

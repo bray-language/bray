@@ -2,7 +2,7 @@
 trusted module task_start_rejection;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 
 @abi(c)
 @symbol(name = "bray_allocation_probe_begin")
@@ -82,7 +82,7 @@ trusted async func main()
 
     while index < 32
     {
-        let selected = std.memory.replace(&mut tasks[index], none);
+        let selected = core.memory.replace(&mut tasks[index], none);
 
         match consume selected
         {

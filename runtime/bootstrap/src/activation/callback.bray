@@ -1,11 +1,9 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.activation.callback;
 
-using core.memory;
-using std.memory;
-using std.memory.function;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
+using core.memory;
 
 // What a callback of a frame does. The numbers are part of the runtime ABI.
 internal const RESUME: u32 = 0;
@@ -57,7 +55,7 @@ trusted internal func action<F>(pos callback: DataPointer<u8>) -> FunctionPointe
     executes(pure, total)
     uses(layout_reinterpret)
 {
-    return trusted std.memory.function.from_data<F>(callback);
+    return trusted core.memory.function.from_data<F>(callback);
 }
 
 // Calls the callback of the frame for the operation, which writes its progress. `MOVE` has no progress.
@@ -90,11 +88,11 @@ trusted internal func call(
 
     trusted permit(descriptor);
 
-    let callbacks = trusted std.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
+    let callbacks = trusted core.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
 
     if operation == MOVE
     {
-        let callback = trusted std.memory.callable_from_pointer<MoveAction>(
+        let callback = trusted core.memory.callable_from_pointer<MoveAction>(
             action<MoveAction>(callbacks.move_completion.address)
         );
 
@@ -109,14 +107,14 @@ trusted internal func call(
         invocation.progress.kind = 1;
     }
 
-    let progress = trusted std.memory.reinterpret<
+    let progress = trusted core.memory.reinterpret<
         bray.runtime.bootstrap.activation.Progress,
         bray.runtime.bootstrap.activation.Invocation
-    >(std.memory.address_of_mut<bray.runtime.bootstrap.activation.Invocation>(invocation));
+    >(core.memory.address_of_mut<bray.runtime.bootstrap.activation.Invocation>(invocation));
 
     if operation == RESOLVE
     {
-        let callback = trusted std.memory.callable_from_pointer<ResolveAction>(
+        let callback = trusted core.memory.callable_from_pointer<ResolveAction>(
             action<ResolveAction>(callbacks.resolve.address)
         );
 
@@ -138,7 +136,7 @@ trusted internal func call(
         yield callbacks.broadcast.address;
     };
 
-    let callback = trusted std.memory.callable_from_pointer<ProgressAction>(action<ProgressAction>(selected));
+    let callback = trusted core.memory.callable_from_pointer<ProgressAction>(action<ProgressAction>(selected));
 
     trusted callback(progress, frame);
 }
@@ -172,7 +170,7 @@ trusted internal func invocation(
     )
     uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<
+    return trusted core.memory.reinterpret<
         bray.runtime.bootstrap.activation.Invocation,
         bray.runtime.bootstrap.activation.Progress
     >(progress);

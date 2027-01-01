@@ -260,18 +260,18 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
     #[test]
     fn source_standard_library_recognizes_numeric_truncation() {
         let package =
-            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
+            PackageIdentity::try_new("core").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/std/src/numeric/policy.bray"), 0),
+                source_input(include_str!("../../../../../standard-library/core/src/numeric/policy.bray"), 0),
                 source_input(
                     concat!(
-                        "module std.numeric;\n",
+                        "module core.numeric;\n",
                         "func exercise() -> bool\n",
                         "{\n",
-                        "    return std.numeric.supports_truncation<u8, u128>();\n",
+                        "    return core.numeric.supports_truncation<u8, u128>();\n",
                         "}\n",
                     ),
                     1,
@@ -472,7 +472,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
     }
 
     fn standard_library_hook_dependency() -> crate::DependencyInterfaceInput {
-        let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        let package = PackageIdentity::try_new(bray_standard_library::CORE_PACKAGE_IDENTITY)
             .expect("standard-library package must be valid");
 
         let product = bray_package_interface::InterfaceProductIdentity::try_new(
@@ -494,7 +494,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(
             package.clone(),
             vec![source_input(
-                "module std.numeric; extern const func supports_truncation<Target, Source>() -> bool;",
+                "module core.numeric; extern const func supports_truncation<Target, Source>() -> bool;",
                 0,
             )],
         )
@@ -514,7 +514,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let interface =
             bray_package_interface::encode_package_interface(bundle).expect("standard-library interface must encode");
 
-        crate::DependencyInterfaceInput::new(package, product, "std.brayi", interface.shared_bytes(), revision)
+        crate::DependencyInterfaceInput::new(package, product, "core.brayi", interface.shared_bytes(), revision)
     }
 
     #[test]
@@ -526,14 +526,14 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
 
     #[test]
     fn updated_sources_recognize_their_own_hooks() {
-        let previous = standard_library_compilation("std");
+        let previous = standard_library_compilation("core");
 
         assert!(source_hooks(&previous).is_empty());
 
         let request = CompilationRequest::new(
-            PackageIdentity::try_new("std").expect("standard library identity must be valid"),
+            PackageIdentity::try_new("core").expect("standard library identity must be valid"),
             vec![source_input(
-                include_str!("../../../../../standard-library/std/src/numeric/policy.bray"),
+                include_str!("../../../../../standard-library/core/src/numeric/policy.bray"),
                 0,
             )],
         )
@@ -556,8 +556,10 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let package =
             PackageIdentity::try_new(package).unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        let request = CompilationRequest::new(package, vec![source_input("module std;", 0)])
-            .with_standard_library_source_authority();
+        let root = format!("module {};", package.as_str());
+
+        let request =
+            CompilationRequest::new(package, vec![source_input(&root, 0)]).with_standard_library_source_authority();
 
         Compilation::load(request)
     }
