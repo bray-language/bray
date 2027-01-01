@@ -487,8 +487,9 @@ fn layout_provider() -> Compilation {
 /// Returns the target facts that a provider declaration's checked results read.
 fn result_targets(provider: &Compilation, owner: AnySymbolId) -> bray_symbols::TargetInputs {
     provider
-        .exported_targets(owner, &crate::CancellationToken::new())
-        .expect("provider result targets")
+        .exported_targets([owner], &crate::CancellationToken::new())
+        .expect("provider result targets")[&owner]
+        .clone()
 }
 
 /// Checks a provider whose source names the host system as `{system}`.
