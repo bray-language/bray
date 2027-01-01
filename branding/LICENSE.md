@@ -1,6 +1,6 @@
 # License of the Bray logo
 
-Copyright © 2027 The Bray authors. All rights reserved.
+Copyright 2027 The Bray authors. All rights reserved.
 
 The images in this directory are Bray's logo. The [GNU Affero General Public License](../LICENSE) that applies to Bray
 doesn't apply to them.
