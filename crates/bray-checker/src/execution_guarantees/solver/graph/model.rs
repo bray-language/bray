@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_symbols::UnionVariantSymbolId;
@@ -73,6 +73,7 @@ struct Mark {
     seen: Compared,
     compared: bool,
     contradiction: bool,
+    names_positions: bool,
 }
 
 /// What the limits took into account.
@@ -93,8 +94,8 @@ impl Compared {
     }
 }
 
-/// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again, so
-/// that the graph can go on to another point that shares the older ones.
+/// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again,
+/// so that the graph can go on to another point that shares the older ones.
 pub(in crate::execution_guarantees::solver) struct Graph {
     pub(super) facts: Vec<Fact>,
     /// Whether a fact is about each integer of a range.
@@ -130,8 +131,10 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     /// The integers inside them, as soon as two calls differ in nothing else.
     pub(super) arguments: Interned<(ExecutionCondition, Term)>,
     pub(super) terms: Terms,
-    /// The nodes that compare integers or real numbers.
-    pub(super) comparisons: Vec<usize>,
+    /// How many nodes compare integers or real numbers.
+    pub(super) comparisons: usize,
+    /// The nodes that compare integers or real numbers, as far as they aren't decided.
+    pub(super) undecided: BTreeSet<usize>,
     /// The arguments with each sum.
     pub(super) arguments_with: Vec<Vec<usize>>,
     /// The comparisons with each sum on one of their sides.
@@ -171,7 +174,8 @@ impl Graph {
             calls: Interned::new(),
             arguments: Interned::new(),
             terms: Terms::new(names),
-            comparisons: Vec::new(),
+            comparisons: 0,
+            undecided: BTreeSet::new(),
             arguments_with: Vec::new(),
             comparisons_of: Vec::new(),
             limits: Limits::new(),
@@ -234,8 +238,6 @@ impl Graph {
             self.add_fact(fact);
         }
 
-        self.names_positions = facts.iter().any(|(condition, _)| condition.names_position());
-
         // Where facts only went away, what the others say can still be missing.
         self.conclude();
     }
@@ -247,6 +249,7 @@ impl Graph {
         }
 
         self.marks.push(self.mark());
+        self.names_positions |= fact.0.names_position();
 
         // The graph outlives the point that the fact is from.
         self.facts.push(fact.clone());
@@ -409,12 +412,17 @@ impl Graph {
             seen: self.seen,
             compared: self.compared,
             contradiction: self.contradiction,
+            names_positions: self.names_positions,
         }
     }
 
     fn undo(&mut self, mark: Mark) {
         for node in self.trail.drain(mark.trail..) {
             self.truth[node] = None;
+
+            if matches!(self.nodes.keys()[node], Node::Comparison(_)) {
+                self.undecided.insert(node);
+            }
         }
 
         for node in (mark.nodes..self.nodes.len()).rev() {
@@ -423,7 +431,8 @@ impl Graph {
             }
 
             if let Node::Comparison(comparison) = &self.nodes.keys()[node] {
-                self.comparisons.pop();
+                self.comparisons -= 1;
+                self.undecided.remove(&node);
 
                 for side in comparison.sides() {
                     self.comparisons_of[side].pop();
@@ -437,13 +446,14 @@ impl Graph {
 
         for condition in mark.conditions..self.conditions.len() {
             for value in self.arguments_of(&self.conditions.keys()[condition]) {
-                let Some(uses) = self.uses.get_mut(&value) else {
+                let Some(users) = self.uses.get_mut(&value) else {
                     continue;
                 };
 
-                uses.retain(|user| *user < mark.conditions);
+                // The newest conditions come last.
+                while users.pop_if(|user| *user >= mark.conditions).is_some() {}
 
-                if uses.is_empty() {
+                if users.is_empty() {
                     self.uses.remove(&value);
                 }
             }
@@ -473,6 +483,7 @@ impl Graph {
 
         self.next = self.trail.len();
         self.contradiction = mark.contradiction;
+        self.names_positions = mark.names_positions;
         self.assumed = false;
     }
 
@@ -506,6 +517,7 @@ impl Graph {
             None => {
                 self.truth[literal.node] = Some(literal.holds);
                 self.trail.push(literal.node);
+                self.undecided.remove(&literal.node);
             }
         }
     }
@@ -518,7 +530,8 @@ impl Graph {
             self.parents.push(Vec::new());
 
             if let Node::Comparison(comparison) = &self.nodes.keys()[id] {
-                self.comparisons.push(id);
+                self.comparisons += 1;
+                self.undecided.insert(id);
 
                 let sums = self.comparisons_of.len().max(self.terms.sums.len());
 

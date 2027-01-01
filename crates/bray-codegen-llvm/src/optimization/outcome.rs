@@ -305,7 +305,7 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
         let first = states.following(0, start);
 
         states.known.insert(0, first);
-        states.follow(BTreeSet::from([0]), |_| true);
+        states.follow([0], |_| true);
 
         states
     }
@@ -381,13 +381,23 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
     }
 
     /// Follows the outcome from blocks whose states are known to the blocks after them that need it.
-    fn follow(&mut self, mut pending: BTreeSet<usize>, needs: impl Fn(usize) -> bool) {
-        // A block runs after the blocks before it unless a loop repeats it, so most states are final when they are used.
+    fn follow(&mut self, known: impl IntoIterator<Item = usize>, needs: impl Fn(usize) -> bool) {
+        let blocks = self.blocks;
+
+        let needed_after = |position: usize| {
+            blocks.successors[position]
+                .iter()
+                .copied()
+                .filter(|successor| needs(*successor))
+        };
+
+        let mut pending = known.into_iter().flat_map(&needed_after).collect::<BTreeSet<_>>();
+
+        // A block waits until the blocks before it are done, unless a loop repeats it. So a block after many others,
+        // such as the one in which the function ends, doesn't look at all of them again for each of them.
         while let Some(position) = pending.pop_first() {
-            for successor in &self.blocks.successors[position] {
-                if needs(*successor) && self.update(*successor) {
-                    pending.insert(*successor);
-                }
+            if self.update(position) {
+                pending.extend(needed_after(position));
             }
         }
     }

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use hashbrown::hash_map::Entry;
 use hashbrown::{HashMap, HashTable};
 use num_bigint::{BigInt, Sign};
 
@@ -9,241 +10,403 @@ use super::terms::Sum;
 /// Pairs of sums with the same difference. A limit for one pair is a limit for all of them. The newest sums can be
 /// removed again.
 ///
-/// Most pairs are the only one with their difference, and a limit for them says nothing about others. A pair is separate
-/// when its sums only add and have no part in common. Each difference has at most one separate pair, so separate pairs
-/// aren't kept until another pair has the same difference.
+/// Most pairs are the only one with their difference, and a limit for them says nothing about others. Two pairs with
+/// the same difference always have parts in common, so only sums that share a part are compared.
+///
+/// When many sums add the same `h`, as in `a + h`, `b + h` and `c + h`, any two of them have the same difference as
+/// what they add it to. That would be far more pairs than sums, so they have no group. They follow from the group of
+/// `h`, which has one pair for each of these sums.
 #[derive(Default)]
 pub(super) struct Differences {
-    sums: Vec<Summary>,
-    /// The sums that aren't only one value, in order.
-    longer: Vec<usize>,
-    /// The sum with each number.
+    /// The number of each sum. A sum that only stands for an opposite has none.
+    numbers: Vec<Option<u128>>,
     by_number: HashMap<u128, usize>,
-    table: HashTable<usize>,
+    /// The sums that each part occurs in.
+    occurrences: HashMap<usize, Vec<usize>>,
     groups: Vec<Group>,
+    /// The group of each sum that is the difference of a pair, or the opposite of one.
+    by_sum: HashMap<usize, usize>,
+    /// The groups whose difference isn't a sum.
+    others: HashTable<usize>,
+    /// The place of the pair that has a sum on one side, for each group and side.
+    places: HashMap<(usize, usize, usize), usize>,
     /// The group that each pair joined.
     joined: Vec<usize>,
-    /// The same without the first pair of each group.
-    repeated: Vec<usize>,
     /// How many pairs there were when each sum was added.
     marks: Vec<usize>,
 }
 
-/// Numbers for what a sum adds and for what it subtracts. Each one adds up a number for each part. Only the last 128 bits
-/// count, and they keep sums and differences. So pairs with the same difference are found without calculating it.
-#[derive(Default)]
-struct Summary {
-    added: u128,
-    subtracted: u128,
-}
-
-impl Summary {
-    fn of(sum: &Sum) -> Self {
-        Self::from_parts(sum.iter().map(|(part, factor)| (*part, Cow::Borrowed(factor))))
-    }
-
-    fn from_parts<'a>(parts: impl Iterator<Item = (usize, Cow<'a, BigInt>)>) -> Self {
-        let mut summary = Self::default();
-
-        for (part, factor) in parts {
-            let number = if factor.sign() == Sign::Minus {
-                &mut summary.subtracted
-            } else {
-                &mut summary.added
-            };
-
-            *number = number.wrapping_add(part_number(part).wrapping_mul(magnitude(&factor)));
-        }
-
-        summary
-    }
-
-    const fn number(&self) -> u128 {
-        self.added.wrapping_sub(self.subtracted)
-    }
-
-    const fn only_adds(&self) -> bool {
-        self.subtracted == 0
-    }
-
-    /// Returns the summary of the difference of two sums that have no part in common.
-    const fn minus(&self, other: &Self) -> Self {
-        Self {
-            added: self.added.wrapping_add(other.subtracted),
-            subtracted: self.subtracted.wrapping_add(other.added),
-        }
-    }
-}
-
 struct Group {
     number: u128,
-    first: (usize, usize),
-    others: Vec<(usize, usize)>,
+    /// The sum that the difference is, when it is one.
+    sum: Option<usize>,
+    /// The sum that is the opposite of the difference, when it is one.
+    negated: Option<usize>,
+    /// A sum that stands for the opposite of the difference, when several sums add it.
+    opposite: Option<usize>,
+    pairs: Vec<(usize, usize)>,
 }
+
+/// The sum without parts.
+const ZERO: usize = 0;
 
 impl Differences {
-    /// The group that each pair joined, in order, without the first pair of each group.
-    pub(super) fn repeated(&self) -> &[usize] {
-        &self.repeated
+    /// The group that each pair joined, in order.
+    pub(super) fn joined(&self) -> &[usize] {
+        &self.joined
     }
 
-    pub(super) fn pairs(&self, group: usize) -> impl Iterator<Item = (usize, usize)> {
-        let Group { first, others, .. } = &self.groups[group];
-
-        std::iter::once(*first).chain(others.iter().copied())
+    /// The pairs of a group. The left sum minus the right one is the same for all of them.
+    pub(super) fn pairs(&self, group: usize) -> &[(usize, usize)] {
+        &self.groups[group].pairs
     }
 
-    pub(super) fn count(&self, group: usize) -> usize {
-        1 + self.groups[group].others.len()
+    /// Returns what stands for the opposite of the difference, when several sums add it.
+    pub(super) fn opposite(&self, group: usize) -> Option<usize> {
+        self.groups[group].opposite
     }
 
-    /// Adds the last sum with its pairs. Two single values have a difference of their own, so they only matter next to a
-    /// pair with a longer sum.
-    pub(super) fn add_last(&mut self, sums: &Interned<Sum>) {
+    /// Returns the place of the pair that has a sum on one side.
+    pub(super) fn place(&self, group: usize, side: usize, sum: usize) -> Option<usize> {
+        self.places.get(&(group, side, sum)).copied()
+    }
+
+    /// Adds the last sum with its pairs. Returns the groups that now need a sum that stands for the opposite of their
+    /// difference.
+    pub(super) fn add_last(&mut self, sums: &Interned<Sum>) -> Vec<usize> {
         let last = sums.len() - 1;
+        let sum = &sums.keys()[last];
+        let number = number_of(sum);
+        let first = self.joined.len();
 
-        self.marks.push(self.joined.len());
+        self.marks.push(first);
+        self.numbers.push(Some(number));
+        self.by_number.insert(number, last);
 
-        let summary = Summary::of(&sums.keys()[last]);
-
-        self.by_number.insert(summary.number(), last);
-        self.sums.push(summary);
-
-        if is_value(&sums.keys()[last]) {
-            for index in 0..self.longer.len() {
-                self.add_pair(sums, last, self.longer[index]);
-            }
-        } else {
-            for other in 0..last {
-                self.add_pair(sums, last, other);
-            }
-
-            self.longer.push(last);
+        for (part, _) in sum {
+            self.occurrences.entry(*part).or_default().push(last);
         }
+
+        let Some(part) = self.rarest(sum.iter().map(|(part, _)| *part)) else {
+            return Vec::new();
+        };
+
+        if let Some(other) = self.by_number.get(&number.wrapping_neg()).copied()
+            && is_difference(sums, other, (ZERO, last))
+        {
+            let group = self.group_of(other);
+
+            self.groups[group].negated = Some(last);
+            self.by_sum.insert(last, group);
+            self.join(group, (ZERO, last));
+        }
+
+        // In `last - a == b - c`, which is also `last + c == a + b`, one of the other sums has this part, too. So
+        // comparing the last sum with those that have it finds all pairs.
+        for index in 0..self.occurrences[&part].len() {
+            let other = self.occurrences[&part][index];
+
+            if other != last {
+                self.add_difference(sums, last, other);
+            }
+
+            self.add_total(sums, last, other);
+        }
+
+        let mut shared = self.joined[first..].to_vec();
+
+        shared.sort_unstable();
+        shared.dedup();
+        shared.retain(|group| self.groups[*group].opposite.is_none() && self.is_shared(*group));
+
+        shared
     }
 
-    pub(super) fn truncate(&mut self, sums: usize) {
-        let Some(joined) = self.marks.get(sums).copied() else {
+    /// Adds the last sum, which only stands for the opposite of a group's difference.
+    pub(super) fn add_opposite(&mut self, group: usize) {
+        self.groups[group].opposite = Some(self.numbers.len());
+        self.marks.push(self.joined.len());
+        self.numbers.push(None);
+    }
+
+    /// Removes all sums after the first ones, which are still there.
+    pub(super) fn truncate(&mut self, sums: &Interned<Sum>, count: usize) {
+        let Some(joined) = self.marks.get(count).copied() else {
             return;
         };
 
-        for group in self.joined.drain(joined..).rev() {
-            if self.groups[group].others.pop().is_some() {
-                self.repeated.pop();
+        for id in self.joined.drain(joined..).rev() {
+            let group = &mut self.groups[id];
+
+            let (left, right) = group.pairs.pop().expect("the group has the pair that joined it");
+
+            self.places.remove(&(id, 0, left));
+            self.places.remove(&(id, 1, right));
+
+            group.opposite = group.opposite.filter(|opposite| *opposite < count);
+
+            if let Some(negated) = group.negated.take_if(|negated| *negated >= count) {
+                self.by_sum.remove(&negated);
+            }
+
+            if !group.pairs.is_empty() {
+                continue;
+            }
+
+            if let Some(sum) = group.sum {
+                self.by_sum.remove(&sum);
             } else {
-                let number = self.groups[group].number;
-
-                self.table
-                    .find_entry(hash(number), |other| *other == group)
-                    .expect("each group is in the table")
+                self.others
+                    .find_entry(hash(group.number), |other| *other == id)
+                    .expect("each group without a sum is in the table")
                     .remove();
+            }
 
-                self.groups.pop();
+            self.groups.pop();
+        }
+
+        for (id, number) in self.numbers.drain(count..).enumerate() {
+            let Some(number) = number else {
+                continue;
+            };
+
+            self.by_number.remove(&number);
+
+            for (part, _) in &sums.keys()[count + id] {
+                self.occurrences.get_mut(part).expect("the sum has the part").pop();
             }
         }
 
-        while self.longer.pop_if(|sum| *sum >= sums).is_some() {}
-
-        self.marks.truncate(sums);
-
-        for summary in self.sums.drain(sums..) {
-            self.by_number.remove(&summary.number());
-        }
+        self.marks.truncate(count);
     }
 
-    fn add_pair(&mut self, sums: &Interned<Sum>, left: usize, right: usize) {
-        // The opposite pair has the opposite difference, so one of the two stands for both.
-        let number = self.sums[left].number().wrapping_sub(self.sums[right].number());
-        let opposite = number.wrapping_neg();
+    /// Whether several sums add the difference of a group.
+    pub(super) fn is_shared(&self, group: usize) -> bool {
+        let Group { sum, negated, pairs, .. } = &self.groups[group];
 
-        let (number, left, right) = if number <= opposite {
-            (number, left, right)
-        } else {
-            (opposite, right, left)
-        };
+        // The sum itself is one of the pairs, and so is its opposite.
+        sum.is_some() && pairs.len() > 2 + usize::from(negated.is_some())
+    }
 
-        let [parts, other_parts] = [left, right].map(|sum| &sums.keys()[sum]);
+    /// Adds the pairs that follow from the difference of two sums.
+    fn add_difference(&mut self, sums: &Interned<Sum>, last: usize, other: usize) {
+        let results = [(last, other), (other, last)].map(|(left, right)| {
+            let sum = self.difference_sum(sums, left, right);
 
-        let known = self.table.find(hash(number), |group| {
-            let Group { number: other, first: (first, second), .. } = &self.groups[*group];
+            if let Some(sum) = sum {
+                self.add_result(left, right, sum);
+            }
 
-            *other == number
-                && difference(parts, other_parts).eq(difference(&sums.keys()[*first], &sums.keys()[*second]))
+            sum
         });
 
-        if let Some(group) = known.copied() {
-            return self.join(group, (left, right));
-        }
-
-        let has_shared_part = share_part(parts, other_parts);
-
-        if !has_shared_part && self.sums[left].only_adds() && self.sums[right].only_adds() {
+        if results != [None, None] {
             return;
         }
 
-        let group = self.groups.len();
+        let [last_number, other_number] = [last, other].map(|sum| self.number(sum));
 
-        self.groups.push(Group { number, first: (left, right), others: Vec::new() });
+        let number = last_number.wrapping_sub(other_number);
 
-        self.joined.push(group);
+        let parts = difference(&sums.keys()[last], &sums.keys()[other]).map(|(part, _)| part);
+        let part = self.rarest(parts).expect("different sums have a difference");
 
-        self.table
-            .insert_unique(hash(number), group, |group| hash(self.groups[*group].number));
+        for index in 0..self.occurrences[&part].len() {
+            let sum = self.occurrences[&part][index];
 
-        if let Some(separate) = self.separate_pair(sums, (left, right), has_shared_part) {
-            self.join(group, separate);
+            if let Some(lower) = self.by_number.get(&self.number(sum).wrapping_sub(number)).copied() {
+                self.add_pairs(sums, [last, other, sum, lower]);
+            }
+
+            if let Some(higher) = self.by_number.get(&self.number(sum).wrapping_add(number)).copied() {
+                self.add_pairs(sums, [last, other, higher, sum]);
+            }
         }
     }
 
-    fn join(&mut self, group: usize, pair: (usize, usize)) {
-        self.groups[group].others.push(pair);
-        self.joined.push(group);
-        self.repeated.push(group);
-    }
+    /// Adds the pairs that follow from adding two sums.
+    fn add_total(&mut self, sums: &Interned<Sum>, last: usize, other: usize) {
+        let number = self.number(last).wrapping_add(self.number(other));
 
-    /// Returns the pair with the same difference whose sums only add and have no part in common, when there are such sums.
-    fn separate_pair(
-        &self,
-        sums: &Interned<Sum>,
-        (left, right): (usize, usize),
-        has_shared_part: bool,
-    ) -> Option<(usize, usize)> {
-        let difference = |left: usize, right: usize| difference(&sums.keys()[left], &sums.keys()[right]);
+        if let Some(total) = self.by_number.get(&number).copied()
+            && total != ZERO
+            && is_difference(sums, last, (total, other))
+        {
+            self.add_result(total, last, other);
+        }
 
-        let Summary { added, subtracted } = if has_shared_part {
-            Summary::from_parts(difference(left, right))
-        } else {
-            self.sums[left].minus(&self.sums[right])
+        let negated = negated(&sums.keys()[other]);
+        let parts = difference(&sums.keys()[last], &negated).map(|(part, _)| part);
+
+        let Some(part) = self.rarest(parts) else {
+            // Each sum and its opposite add up to zero like these two.
+            for group in 0..self.groups.len() {
+                if let Group { sum: Some(sum), negated: Some(negated), .. } = self.groups[group] {
+                    self.add_pairs(sums, [last, sum, negated, other]);
+                    self.add_pairs(sums, [last, negated, sum, other]);
+                }
+            }
+
+            return;
         };
 
-        let (added, subtracted) = (*self.by_number.get(&added)?, *self.by_number.get(&subtracted)?);
+        for index in 0..self.occurrences[&part].len() {
+            let sum = self.occurrences[&part][index];
+
+            if let Some(rest) = self.by_number.get(&number.wrapping_sub(self.number(sum))).copied() {
+                self.add_pairs(sums, [last, sum, rest, other]);
+            }
+        }
+    }
+
+    /// Adds the pairs of `total = left + right`.
+    fn add_result(&mut self, total: usize, left: usize, right: usize) {
+        for (sum, other) in [(left, right), (right, left)] {
+            let group = self.group_of(sum);
+
+            let pair = if self.groups[group].sum == Some(sum) {
+                (total, other)
+            } else {
+                (other, total)
+            };
+
+            self.join(group, pair);
+        }
+    }
+
+    /// Adds the pairs of `a - b == c - d`, unless they follow from the group of a sum.
+    fn add_pairs(&mut self, sums: &Interned<Sum>, [a, b, c, d]: [usize; 4]) {
+        let is_same = a == c || a == b;
 
         // Different sums can have one number.
-        difference(left, right)
-            .eq(difference(added, subtracted))
-            .then_some((added, subtracted))
+        if is_same
+            || !difference(&sums.keys()[a], &sums.keys()[b]).eq(difference(&sums.keys()[c], &sums.keys()[d]))
+            || [(a, b), (b, a), (a, c), (c, a)]
+                .into_iter()
+                .any(|(left, right)| self.difference_sum(sums, left, right).is_some())
+        {
+            return;
+        }
+
+        for [first, second] in [[(a, b), (c, d)], [(a, c), (b, d)]] {
+            let number = self.number(first.0).wrapping_sub(self.number(first.1));
+            let is_opposite = number > number.wrapping_neg();
+
+            // The opposite pair has the opposite difference, so one of the two stands for both.
+            let number = number.min(number.wrapping_neg());
+
+            let pairs = [first, second].map(|(left, right)| {
+                if is_opposite {
+                    (right, left)
+                } else {
+                    (left, right)
+                }
+            });
+
+            let known = self.others.find(hash(number), |group| {
+                let Group { number: other, pairs: known, .. } = &self.groups[*group];
+
+                let [(left, right), (known_left, known_right)] = [pairs[0], known[0]];
+
+                *other == number
+                    && difference(&sums.keys()[left], &sums.keys()[right])
+                        .eq(difference(&sums.keys()[known_left], &sums.keys()[known_right]))
+            });
+
+            let group = known.copied().unwrap_or_else(|| {
+                let group = self.add_group(number, None);
+
+                self.others
+                    .insert_unique(hash(number), group, |group| hash(self.groups[*group].number));
+
+                group
+            });
+
+            for pair in pairs {
+                self.join(group, pair);
+            }
+        }
+    }
+
+    /// Returns the group of a sum, which starts with the sum itself.
+    fn group_of(&mut self, sum: usize) -> usize {
+        if let Some(group) = self.by_sum.get(&sum) {
+            return *group;
+        }
+
+        let group = self.add_group(self.number(sum), Some(sum));
+
+        self.by_sum.insert(sum, group);
+        self.join(group, (sum, ZERO));
+
+        group
+    }
+
+    fn add_group(&mut self, number: u128, sum: Option<usize>) -> usize {
+        self.groups.push(Group {
+            number,
+            sum,
+            negated: None,
+            opposite: None,
+            pairs: Vec::new(),
+        });
+
+        self.groups.len() - 1
+    }
+
+    fn join(&mut self, group: usize, (left, right): (usize, usize)) {
+        let Entry::Vacant(place) = self.places.entry((group, 0, left)) else {
+            return;
+        };
+
+        let pairs = &mut self.groups[group].pairs;
+
+        place.insert(pairs.len());
+        self.places.insert((group, 1, right), pairs.len());
+        pairs.push((left, right));
+        self.joined.push(group);
+    }
+
+    /// Returns the sum that is the difference of two others.
+    fn difference_sum(&self, sums: &Interned<Sum>, left: usize, right: usize) -> Option<usize> {
+        let number = self.number(left).wrapping_sub(self.number(right));
+        let sum = *self.by_number.get(&number)?;
+
+        is_difference(sums, sum, (left, right)).then_some(sum)
+    }
+
+    fn rarest(&self, parts: impl Iterator<Item = usize>) -> Option<usize> {
+        parts.min_by_key(|part| self.occurrences[part].len())
+    }
+
+    fn number(&self, sum: usize) -> u128 {
+        self.numbers[sum].expect("only sums with parts are compared")
     }
 }
 
-fn share_part(left: &Sum, right: &Sum) -> bool {
-    let (short, long) = if left.len() < right.len() {
-        (left, right)
-    } else {
-        (right, left)
-    };
+/// Whether a sum is the difference of two others.
+fn is_difference(sums: &Interned<Sum>, sum: usize, (left, right): (usize, usize)) -> bool {
+    let sum = sums.keys()[sum].iter().map(|(part, factor)| (*part, Cow::Borrowed(factor)));
 
-    short
-        .iter()
-        .any(|(part, _)| long.binary_search_by_key(part, |(other, _)| *other).is_ok())
+    difference(&sums.keys()[left], &sums.keys()[right]).eq(sum)
 }
 
-/// Whether a sum is zero or a single value.
-fn is_value(sum: &Sum) -> bool {
-    match sum.as_slice() {
-        [] => true,
-        [(_, factor)] => *factor == BigInt::from(1),
-        _ => false,
-    }
+fn negated(sum: &Sum) -> Sum {
+    sum.iter().map(|(part, factor)| (*part, -factor)).collect()
+}
+
+/// Adds up a number for each part of a sum. Only the last 128 bits count, and they keep sums and differences. So sums
+/// are found without calculating them.
+fn number_of(sum: &Sum) -> u128 {
+    sum.iter().fold(0, |number: u128, (part, factor)| {
+        let value = part_number(*part).wrapping_mul(magnitude(factor));
+
+        if factor.sign() == Sign::Minus {
+            number.wrapping_sub(value)
+        } else {
+            number.wrapping_add(value)
+        }
+    })
 }
 
 /// Returns the parts of `left - right` in order.
@@ -310,7 +473,7 @@ mod tests {
 
     use super::super::super::interned::Interned;
     use super::super::terms::Sum;
-    use super::{Differences, Summary, difference};
+    use super::{Differences, difference, number_of};
 
     const PARTS: usize = 4;
 
@@ -335,31 +498,51 @@ mod tests {
         }
     }
 
-    /// The groups of two or more pairs, with the pair that stands for the positive difference.
-    fn shared(differences: &Differences) -> BTreeSet<BTreeSet<(usize, usize)>> {
-        let groups = (0..differences.groups.len()).map(|group| differences.pairs(group).collect());
-
-        groups.filter(|pairs: &BTreeSet<_>| pairs.len() > 1).collect()
-    }
-
-    fn expected(sums: &Interned<Sum>, differences: &Differences) -> BTreeSet<BTreeSet<(usize, usize)>> {
-        let mut groups = BTreeMap::<Vec<(usize, BigInt)>, BTreeSet<_>>::new();
+    /// Every two pairs with the same difference, in both directions.
+    fn expected(sums: &Interned<Sum>) -> BTreeSet<[(usize, usize); 2]> {
+        let mut pairs = BTreeMap::<Vec<(usize, BigInt)>, Vec<_>>::new();
 
         for left in 0..sums.len() {
             for right in (0..sums.len()).filter(|right| *right != left) {
-                let number = |sum: usize| differences.sums[sum].number();
+                let difference = difference(&sums.keys()[left], &sums.keys()[right])
+                    .map(|(part, factor)| (part, factor.into_owned()))
+                    .collect();
 
-                if number(left).wrapping_sub(number(right)) < number(right).wrapping_sub(number(left)) {
-                    let difference = difference(&sums.keys()[left], &sums.keys()[right])
-                        .map(|(part, factor)| (part, factor.into_owned()))
-                        .collect();
-
-                    groups.entry(difference).or_default().insert((left, right));
-                }
+                pairs.entry(difference).or_default().push((left, right));
             }
         }
 
-        groups.into_values().filter(|pairs| pairs.len() > 1).collect()
+        pairs.into_values().flat_map(|pairs| two_of(&pairs)).collect()
+    }
+
+    /// Every two pairs that a group says have the same difference. Two pairs of a sum's group say it about their left
+    /// and their right sides, too.
+    fn found(differences: &Differences) -> BTreeSet<[(usize, usize); 2]> {
+        let groups = differences.groups.iter().flat_map(|group| {
+            assert!(group.pairs.len() > 1, "a group has pairs to share its limits with");
+
+            let sides = two_of(&group.pairs)
+                .into_iter()
+                .filter(|_| group.sum.is_some())
+                .map(|[(left, right), (other_left, other_right)]| [(left, other_left), (right, other_right)])
+                .filter(|[(left, other), _]| left != other);
+
+            two_of(&group.pairs).into_iter().chain(sides).collect::<Vec<_>>()
+        });
+
+        groups
+            .flat_map(|pairs| [pairs, pairs.map(|(left, right)| (right, left))])
+            .flat_map(|[pair, other]| [[pair, other], [other, pair]])
+            .collect()
+    }
+
+    fn two_of(pairs: &[(usize, usize)]) -> Vec<[(usize, usize); 2]> {
+        let others = |pair: (usize, usize)| pairs.iter().filter(move |other| **other != pair);
+
+        pairs
+            .iter()
+            .flat_map(|pair| others(*pair).map(|other| [*pair, *other]))
+            .collect()
     }
 
     #[test]
@@ -379,12 +562,12 @@ mod tests {
                 for (count, kept) in [(20, 12), (24, 9), (16, 16)] {
                     add_sums(&mut sums, &mut differences, least, count, &mut state);
 
-                    assert_eq!(shared(&differences), expected(&sums, &differences));
+                    assert_eq!(found(&differences), expected(&sums));
 
+                    differences.truncate(&sums, kept);
                     sums.truncate(kept);
-                    differences.truncate(kept);
 
-                    assert_eq!(shared(&differences), expected(&sums, &differences));
+                    assert_eq!(found(&differences), expected(&sums));
                 }
             }
         }
@@ -396,7 +579,7 @@ mod tests {
             for factor in 2..=4 {
                 for other in (0..256).filter(|other| *other != part) {
                     let [multiple, other] = [(part, factor), (other, 1)]
-                        .map(|(part, factor)| Summary::of(&vec![(part, BigInt::from(factor))]).number());
+                        .map(|(part, factor)| number_of(&vec![(part, BigInt::from(factor))]));
 
                     assert_ne!(multiple, other);
                 }
