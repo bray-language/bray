@@ -3,14 +3,16 @@ use std::path::Path;
 
 use bray_compilation::{CompilationOptions, CompilationRequest, PackageSourceAuthority};
 use bray_diagnostics::DiagnosticBag;
-use bray_project::{ProjectGraph, ProjectProduct, load_project_graph, load_standard_library_project_graph};
+use bray_project::{ProjectGraph, ProjectProduct, load_project_graph_for};
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_source::SourceInput;
 use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryRoot, is_toolchain_library_package,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
-use bray_target::BuildTarget;
+use bray_target::{BuildTarget, NativeTarget};
+
+use crate::CommandLineText;
 
 /// The inputs apart from sources that decide how one product compiles.
 ///
@@ -134,18 +136,24 @@ fn accepts_trusted_code(graph: &ProjectGraph, package: &PackageIdentity) -> bool
             .accepts_trusted_code()
 }
 
+/// Returns the target of a workspace that lists none. It is the selected target triple, or else the system that runs
+/// the command.
+pub fn default_target(selected: Option<&CommandLineText>) -> Option<NativeTarget> {
+    selected
+        .and_then(|selected| NativeTarget::for_triple(selected.as_str()))
+        .or_else(NativeTarget::current)
+}
+
 /// Loads the workspace at `workspace_root` with the package source authority that the command selected.
+///
+/// A workspace that lists no targets is built for `default_target`.
 pub fn load_workspace_graph(
     workspace_root: &Path,
     source_authority: PackageSourceAuthority,
+    default_target: Option<NativeTarget>,
 ) -> Result<ProjectGraph, DiagnosticBag> {
-    let graph = if source_authority.is_standard_library() {
-        load_standard_library_project_graph(workspace_root)
-    } else {
-        load_project_graph(workspace_root)
-    };
-
-    graph.map_err(|error| DiagnosticBag::single(error.into_diagnostic()))
+    load_project_graph_for(workspace_root, source_authority, default_target)
+        .map_err(|error| DiagnosticBag::single(error.into_diagnostic()))
 }
 
 /// Returns the products whose interfaces `product` compiles against for `target`, directly or through another

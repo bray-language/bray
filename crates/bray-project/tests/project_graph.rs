@@ -6,13 +6,13 @@ use bray_diagnostics::{
     DiagnosticProjectDependencyCycleMember, DiagnosticProjectManifestField,
 };
 use bray_project::{
-    PackageRole, ProjectGraph, ProjectLoadError, ProjectManifestProblemKind, TargetPredicate, TargetPredicateValue,
-    canonicalize_package_manifest, canonicalize_workspace_manifest, load_project_graph,
-    load_standard_library_project_graph,
+    PackageRole, ProjectGraph, ProjectLoadError, ProjectManifestProblemKind, ProjectPackage, ProjectTarget,
+    TargetPredicate, TargetPredicateValue, canonicalize_package_manifest, canonicalize_workspace_manifest,
+    load_project_graph, load_project_graph_for, load_standard_library_project_graph,
 };
 use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::PackageIdentity;
-use bray_target::{TargetCpu, TargetOutputKind, TargetPropertyKind};
+use bray_target::{NativeTarget, TargetCpu, TargetOutputKind, TargetPropertyKind};
 use tempfile::TempDir;
 
 fn assert_manifest_problem(result: Result<ProjectGraph, ProjectLoadError>, expected: ProjectManifestProblemKind) {
@@ -1129,6 +1129,96 @@ fn one_target_identity_can_be_selected_for_several_cpus() {
     );
 
     assert_eq!(graph.build_plans().len(), 2);
+}
+
+#[test]
+fn a_workspace_without_targets_is_built_for_the_default_target() {
+    let workspace = TestWorkspace::new();
+
+    write_valid_workspace(workspace.path(), false);
+
+    for (path, targets) in [
+        (
+            "bray-workspace.json",
+            r#""targets": [
+            {"name": "portable", "identity": "aarch64-pc-windows-msvc"},
+            {"name": "native", "identity": "x86_64-unknown-linux-gnu"}
+        ],"#,
+        ),
+        ("app/bray-package.json", r#""targets": ["portable", "native"],"#),
+        ("vendor/math/bray-package.json", r#""targets": ["native", "portable"],"#),
+    ] {
+        replace(workspace.path().join(path), targets, "");
+    }
+
+    let load = |target| load_project_graph_for(workspace.path(), PackageSourceAuthority::Ordinary, target);
+
+    for target in NativeTarget::ALL {
+        let graph = load(Some(target)).unwrap_or_else(|error| panic!("a list of targets is optional: {error:?}"));
+
+        assert_eq!(
+            graph
+                .targets()
+                .iter()
+                .map(|target| (target.name(), target.selection()))
+                .collect::<Vec<_>>(),
+            [(target.as_str(), target.into())]
+        );
+
+        for product in graph.packages().iter().flat_map(ProjectPackage::products) {
+            assert_eq!(product.targets(), [target.into()]);
+        }
+    }
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        &manifest_diagnostic(load(None)),
+        DiagnosticKind::ProjectManifestMissingSelection,
+    );
+}
+
+#[test]
+fn a_product_without_targets_has_every_target_of_the_workspace() {
+    let workspace = TestWorkspace::new();
+
+    write_valid_workspace(workspace.path(), false);
+
+    let listed = load_project_graph(workspace.path()).unwrap_or_else(|error| panic!("targets must load: {error:?}"));
+
+    replace(
+        workspace.path().join("app").join("bray-package.json"),
+        r#""targets": ["portable", "native"],"#,
+        "",
+    );
+
+    let graph = load_project_graph(workspace.path())
+        .unwrap_or_else(|error| panic!("the targets of a product are optional: {error:?}"));
+
+    assert_eq!(graph, listed);
+}
+
+#[test]
+fn a_target_is_found_by_its_name_or_its_triple() {
+    let workspace = TestWorkspace::new();
+
+    write_valid_workspace(workspace.path(), false);
+
+    replace(
+        workspace.path().join("bray-workspace.json"),
+        r#"{"name": "portable", "identity": "aarch64-pc-windows-msvc"}"#,
+        r#"{"name": "portable", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64-v3"}"#,
+    );
+
+    let graph = load_project_graph(workspace.path()).unwrap_or_else(|error| panic!("CPU targets must load: {error:?}"));
+
+    for (selected, expected) in [
+        ("portable", Some("portable")),
+        ("native", Some("native")),
+        ("x86_64-unknown-linux-gnu", Some("native")),
+        ("aarch64-pc-windows-msvc", None),
+        ("x86-64-v3", None),
+    ] {
+        assert_eq!(graph.target_named(selected).map(ProjectTarget::name), expected, "{selected}");
+    }
 }
 
 #[test]

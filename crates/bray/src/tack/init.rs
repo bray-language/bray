@@ -10,7 +10,6 @@ use bray_project::{
     PACKAGE_MANIFEST_FILE_NAME, ProjectLoadError, WORKSPACE_MANIFEST_FILE_NAME, canonicalize_package_manifest,
     canonicalize_workspace_manifest, is_valid_ordinary_package_identity,
 };
-use bray_target::NativeTarget;
 use bray_tooling::CommandLineText;
 use serde::Serialize;
 
@@ -19,23 +18,16 @@ const ENTRYPOINT_FILE_NAME: &str = "main.bray";
 const STARTER_SOURCE: &str = "module app;\n\nfunc main()\n{\n}\n";
 
 #[derive(Serialize)]
-struct WorkspaceManifest<'a> {
+struct WorkspaceManifest {
     format: u32,
     package: WorkspacePackageMetadata,
     output_root: &'static str,
-    targets: [WorkspaceTarget<'a>; 1],
     packages: [WorkspacePackage; 1],
 }
 
 #[derive(Serialize)]
 struct WorkspacePackageMetadata {
     version: &'static str,
-}
-
-#[derive(Serialize)]
-struct WorkspaceTarget<'a> {
-    name: &'static str,
-    identity: &'a str,
 }
 
 #[derive(Serialize)]
@@ -71,7 +63,6 @@ struct Product {
     name: &'static str,
     kind: &'static str,
     source_roots: [&'static str; 1],
-    targets: [&'static str; 1],
     dependencies: [&'static str; 0],
     outputs: [&'static str; 1],
 }
@@ -80,22 +71,10 @@ pub(super) fn initialize_project(
     workspace_root: &Path,
     package: Option<&CommandLineText>,
 ) -> Result<(), DiagnosticBag> {
-    initialize_project_for_target(workspace_root, package, NativeTarget::current())
-}
-
-fn initialize_project_for_target(
-    workspace_root: &Path,
-    package: Option<&CommandLineText>,
-    target: Option<NativeTarget>,
-) -> Result<(), DiagnosticBag> {
     let package = match package {
         Some(package) if is_valid_ordinary_package_identity(package.as_str()) => package.as_str().to_owned(),
         Some(package) => return Err(invalid_identity(DiagnosticSnippet::of(package))),
         None => derived_package_identity(workspace_root)?,
-    };
-
-    let Some(target) = target else {
-        return Err(target_unsupported());
     };
 
     let workspace_manifest_path = workspace_root.join(WORKSPACE_MANIFEST_FILE_NAME);
@@ -118,7 +97,6 @@ fn initialize_project_for_target(
         format: 1,
         package: WorkspacePackageMetadata { version: "0.1.0" },
         output_root: "build",
-        targets: [WorkspaceTarget { name: "native", identity: target.as_str() }],
         packages: [WorkspacePackage { path: ".", role: "root", features: [] }],
     };
 
@@ -132,7 +110,6 @@ fn initialize_project_for_target(
             name: "application",
             kind: "executable",
             source_roots: ["main"],
-            targets: ["native"],
             dependencies: [],
             outputs: ["executable"],
         }],
@@ -243,10 +220,6 @@ fn write_failed(path: &Path, kind: io::ErrorKind) -> DiagnosticBag {
     )
 }
 
-fn target_unsupported() -> DiagnosticBag {
-    diagnostic(DiagnosticKind::ProjectInitializationTargetUnsupported, [])
-}
-
 fn diagnostic<const ARGUMENT_COUNT: usize>(
     kind: DiagnosticKind,
     arguments: [DiagnosticArg; ARGUMENT_COUNT],
@@ -264,7 +237,7 @@ mod tests {
     use bray_project::load_project_graph;
     use bray_target::NativeTarget;
 
-    use super::{initialize_project, initialize_project_for_target};
+    use super::initialize_project;
 
     #[test]
     fn initialization_produces_a_loadable_root_package() {
@@ -285,6 +258,15 @@ mod tests {
         assert_eq!(package.version().to_string(), "0.1.0");
         assert_eq!(package.path().as_str(), ".");
         assert_eq!(package.products().len(), 1);
+
+        assert_eq!(
+            graph
+                .targets()
+                .iter()
+                .map(|target| target.selection().native())
+                .collect::<Vec<_>>(),
+            NativeTarget::current().into_iter().collect::<Vec<_>>()
+        );
 
         let source = std::fs::read_to_string(workspace.join("src/main.bray"))
             .unwrap_or_else(|error| panic!("starter source should be readable: {error:?}"));
@@ -359,33 +341,6 @@ mod tests {
     }
 
     #[test]
-    fn initialization_reports_unsupported_hosts_through_the_target_boundary() {
-        let directory = bray_testing::temporary_directory();
-        let workspace = directory.path().join("unsupported-project");
-
-        let Err(diagnostics) = initialize_project_for_target(
-            &workspace,
-            Some(&crate::test_support::command_line_text("example.application")),
-            None,
-        ) else {
-            panic!("missing native target must reject initialization");
-        };
-
-        let diagnostic = bray_testing::single_diagnostic(&diagnostics);
-
-        assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectInitializationTargetUnsupported);
-
-        assert!(diagnostic.args().is_empty());
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::ProjectInitializationTargetUnsupported,
-        );
-
-        assert!(!workspace.exists());
-    }
-
-    #[test]
     fn initialization_reports_filesystem_failures_with_path_and_error_kind() {
         let parent = bray_testing::temporary_directory();
         let blocking_file = parent.path().join("blocking-file");
@@ -395,11 +350,9 @@ mod tests {
 
         let workspace = blocking_file.join("project");
 
-        let Err(diagnostics) = initialize_project_for_target(
-            &workspace,
-            Some(&crate::test_support::command_line_text("example.application")),
-            Some(NativeTarget::X86_64LinuxGnu),
-        ) else {
+        let Err(diagnostics) =
+            initialize_project(&workspace, Some(&crate::test_support::command_line_text("example.application")))
+        else {
             panic!("filesystem failure must reject initialization");
         };
 

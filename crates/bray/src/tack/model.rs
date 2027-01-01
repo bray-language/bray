@@ -238,6 +238,24 @@ impl TackCommand {
         }
     }
 
+    /// Returns what the command selects with `--target`.
+    pub(crate) const fn target(&self) -> Option<&CommandLineText> {
+        match self {
+            Self::Check(selection)
+            | Self::Build { selection, .. }
+            | Self::Run { selection, .. }
+            | Self::Test { selection, .. }
+            | Self::Inspect { selection, .. } => selection.target.as_ref(),
+            Self::LanguageServer { target } => target.as_ref(),
+            Self::Storage { options, .. } => options.target.as_ref(),
+            Self::Init { .. }
+            | Self::Format { .. }
+            | Self::ProfileShow { .. }
+            | Self::ProfileCompare { .. }
+            | Self::VendorInstall { .. } => None,
+        }
+    }
+
     pub(crate) const fn invokes_compiler(&self) -> bool {
         match self {
             Self::Check(_) | Self::Build { .. } | Self::Run { .. } => true,

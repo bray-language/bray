@@ -431,21 +431,26 @@ fn select_targets(
     targets: &[ProjectTarget],
     manifest_path: &Path,
 ) -> Result<Arc<[BuildTarget]>, ProjectLoadError> {
-    let names = require_names(selections, manifest_path, Field::ProductTargets)?;
-    let mut selected = Vec::with_capacity(names.len());
+    let mut selected = if selections.is_empty() {
+        targets.iter().map(ProjectTarget::selection).collect()
+    } else {
+        let mut selected = Vec::with_capacity(selections.len());
 
-    for name in names {
-        let target = select_named(
-            targets,
-            name,
-            ProjectTarget::name,
-            manifest_path,
-            Field::ProductTargets,
-            ProjectLoadError::unknown_target,
-        )?;
+        for name in require_names(selections, manifest_path, Field::ProductTargets)? {
+            let target = select_named(
+                targets,
+                name,
+                ProjectTarget::name,
+                manifest_path,
+                Field::ProductTargets,
+                ProjectLoadError::unknown_target,
+            )?;
 
-        selected.push(target.selection());
-    }
+            selected.push(target.selection());
+        }
+
+        selected
+    };
 
     selected.sort_unstable();
 

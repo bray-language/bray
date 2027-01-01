@@ -57,6 +57,7 @@ pub(crate) struct WorkspaceManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formatter_configuration: Option<ProjectDocumentText>,
     pub output_root: ProjectDocumentText,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<TargetManifest>,
     pub packages: Vec<WorkspacePackageManifest>,
 }
@@ -187,6 +188,7 @@ pub(crate) struct ProductManifest {
     pub source_roots: Vec<ProjectDocumentText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub generated_sources: Vec<ProjectDocumentText>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<ProjectDocumentText>,
     #[serde(default)]
     pub dependencies: Vec<DependencyManifest>,

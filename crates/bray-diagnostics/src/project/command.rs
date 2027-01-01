@@ -53,7 +53,7 @@ pub enum DiagnosticProjectSelectionProblem {
         /// Selected target, when the command selected one.
         target: Option<crate::DiagnosticSnippet>,
     },
-    /// A command requiring one product and target matched more than one.
+    /// A command requiring one product matched more than one.
     SingleProductRequired {
         actual: u32,
     },
@@ -65,8 +65,8 @@ pub enum DiagnosticProjectSelectionProblem {
     UnknownTarget(crate::DiagnosticSnippet),
     /// The selected target has no CPU of the selected name.
     UnavailableCpu(DiagnosticUnavailableCpu),
-    /// A test run selected one test product for several targets.
-    TestTargetAmbiguous {
+    /// A command takes one target of a product, and none of the product's targets is this computer.
+    NoTargetForThisComputer {
         product: crate::DiagnosticName,
         targets: Box<[crate::DiagnosticName]>,
     },
@@ -92,8 +92,6 @@ pub enum DiagnosticProjectSelectionProblem {
         product: crate::DiagnosticName,
         part: DiagnosticReusableBuildIdentityPart,
     },
-    /// A command requires an explicit target selection.
-    TargetRequired,
     /// A test name filter is empty or otherwise violates the selection grammar.
     InvalidTestFilter(crate::DiagnosticSnippet),
     /// A requested message locale is not a BCP 47 language tag.

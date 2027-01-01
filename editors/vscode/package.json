@@ -51,7 +51,7 @@
         "bray.target": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The workspace target to analyze. When empty, `bray lsp` uses the first target of the workspace."
+          "markdownDescription": "The target to analyze, by its workspace name or its target triple. When empty, `bray lsp` uses the one for this computer."
         },
         "bray.standardLibrarySource": {
           "type": "boolean",
