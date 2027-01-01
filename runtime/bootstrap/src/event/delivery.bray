@@ -1,138 +1,211 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.event;
 
-using core.memory;
-using core.target;
-using std.memory;
-using internal bray.runtime.bootstrap.host;
+using core.atomic;
+using internal std.sync;
+using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.task;
-using internal bray.runtime.bootstrap.execution;
 
-// Closes the event and wakes its waiters. A closed event has none.
-trusted internal func close(pos owner: &Reference)
-    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
-    ensures(trusted retained(owner = owner))
-    when(trusted owned_reference(owner = owner))
-    {
-        ensures(trusted owned_reference(owner = owner))
-    }
+trusted internal func signal(pos identity: usize) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    let mut delivery = trusted commit(owner);
-
-    while !delivery.next.empty()
+    if let ?entry = find(identity)
     {
-        delivery = trusted deliver_one(owner, delivery);
+        let mut wait = std.sync.ActiveWait {};
+
+        loop
+        {
+            let word = core.atomic.load<u64, 1>(&entry.word);
+
+            if !is_named(entry, identity, runtime = EVERY_RUNTIME)
+            {
+                return 3;
+            }
+
+            if word & LOCKED == 0
+            {
+                // Without a waiter, this change is the whole signal.
+                let signaled = (word + ONE_SIGNAL) | CLOSED;
+
+                let (_, changed) = core.atomic.compare_exchange<u64, 3, 0>(
+                    &entry.word,
+                    expected = word,
+                    desired = if word & WAITED == 0
+                    {
+                        yield signaled;
+                    }
+                    else
+                    {
+                        yield signaled | LOCKED;
+                    }
+                );
+
+                if changed
+                {
+                    if word & WAITED != 0
+                    {
+                        trusted deliver(
+                            {
+                                entry = entry,
+                                word = signaled
+                            }
+                        );
+                    }
+
+                    return 0;
+                }
+            }
+
+            wait.pause();
+        }
+    }
+
+    return 3;
+}
+
+// Opens the event again when it has had `seen` signals, and returns how many it has had. Zero stands for an unknown
+// event. A task counts the signals before it tries what the event is about. Another signal since then stays, so neither
+// this task nor another one that waits for the event misses it.
+trusted internal func reset(pos identity: usize, seen: usize) -> usize
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if let ?entry = find(identity)
+    {
+        let mut wait = std.sync.ActiveWait {};
+
+        loop
+        {
+            let word = core.atomic.load<u64, 1>(&entry.word);
+
+            if !is_named(entry, identity, runtime = EVERY_RUNTIME)
+            {
+                return 0;
+            }
+
+            let signals = signals_of(word);
+
+            if signals != seen || word & CLOSED == 0
+            {
+                return signals;
+            }
+
+            if word & LOCKED == 0
+            {
+                let (_, changed) = core.atomic.compare_exchange<u64, 3, 0>(
+                    &entry.word,
+                    expected = word,
+                    desired = word & ~CLOSED
+                );
+
+                if changed
+                {
+                    return signals;
+                }
+            }
+
+            wait.pause();
+        }
+    }
+
+    return 0;
+}
+
+internal func signals_of(pos word: u64) -> usize
+{
+    return (word / ONE_SIGNAL).truncate_to<usize>();
+}
+
+trusted internal func destruction(pos runtime: u64, identity: usize) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if runtime == EVERY_RUNTIME
+    {
+        return 3;
+    }
+
+    return trusted end(runtime, identity = identity);
+}
+
+// Ends an event and wakes its waiters.
+trusted internal func end(pos runtime: u64, identity: usize) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if let ?entry = find(identity)
+    {
+        let mut held = lock(entry);
+
+        if !is_named(entry, identity, runtime = runtime)
+        {
+            return 3;
+        }
+
+        // The highest generation has no successor.
+        core.atomic.store<u32, 0>(&entry.generation, core.atomic.load<u32, 0>(&entry.generation).wrapping_add(1));
+
+        core.atomic.store<u64, 0>(&entry.runtime, NO_RUNTIME);
+
+        held.word = (held.word + ONE_SIGNAL) | CLOSED;
+
+        trusted deliver(held);
+
+        offer(entry, position = position_of(identity));
+
+        return 0;
+    }
+
+    return 3;
+}
+
+// Wakes every task that waited before the signal that the holder of the lock has just counted. The event can open
+// again meanwhile, and the tasks that come then wait for the next signal.
+trusted internal func deliver(pos held: Held)
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    let entry = held.entry;
+    let signals = held.word / ONE_SIGNAL;
+    let mut current = held;
+
+    loop
+    {
+        let (taken, remaining) = take_next(current, before = signals);
+
+        match consume taken
+        {
+            case none { return; }
+            case ?waiter
+            {
+                // The list owned this reference.
+                let permit = trusted lambda(pos waiter: &bray.runtime.bootstrap.task.Reference)
+                    ensures(
+                        trusted bray.runtime.bootstrap.task.retained(owner = waiter),
+                        trusted bray.runtime.bootstrap.task.owned_reference(owner = waiter)
+                    )
+                    executes(pure, total) {};
+
+                permit(&waiter);
+
+                _ = trusted bray.runtime.bootstrap.execution.wake_reference(&waiter);
+
+                trusted bray.runtime.bootstrap.task.dispose_reference(waiter);
+            }
+        }
+
+        if !remaining
+        {
+            return;
+        }
+
+        current = lock(entry);
     }
 }
 
-trusted internal func commit(pos owner: &Reference) -> bray.runtime.bootstrap.task.Delivery
-    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
-    ensures(trusted retained(owner = owner))
-    when(trusted owned_reference(owner = owner))
-    {
-        ensures(trusted owned_reference(owner = owner))
-    }
-    ensures(trusted bray.runtime.bootstrap.task.delivery_owned(owner = &result))
-    borrows(owner)
-    uses(intrinsic)
+// Takes the first task that waited before the signal. The second value tells whether the event has other waiters. The
+// lock ends with this call, because waking a task takes other locks.
+internal func take_next(mut pos held: Held, before: u64) -> (bray.runtime.bootstrap.task.Reference?, bool)
+    borrows()
 {
-    let lease = trusted event_access(owner);
+    let taken = bray.runtime.bootstrap.task.take_waiter(&mut held, before = before);
 
-    if !lease.active
-    {
-        trusted core.target.abort();
-    }
-
-    let mut anchor = trusted event_anchor(owner, &lease);
-    let state = trusted event_state(&lease, &mut anchor);
-
-    let delivery = trusted detach(state);
-
-    state.closed = true;
-    state.signals += 1;
-
-    return delivery;
-}
-
-trusted internal func open(pos owner: &Reference, seen: usize) -> usize
-    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
-    ensures(trusted retained(owner = owner))
-    when(trusted owned_reference(owner = owner))
-    {
-        ensures(trusted owned_reference(owner = owner))
-    }
-    uses(intrinsic)
-{
-    let lease = trusted event_access(owner);
-
-    if !lease.active
-    {
-        trusted core.target.abort();
-    }
-
-    let mut anchor = trusted event_anchor(owner, &lease);
-
-    let state = trusted event_state(&lease, &mut anchor);
-
-    if state.signals == seen
-    {
-        state.closed = false;
-    }
-
-    return state.signals;
-}
-
-trusted internal func detach(pos owner: &mut State) -> bray.runtime.bootstrap.task.Delivery
-    requires(trusted collection_owned(owner = &owner.*))
-    ensures(trusted bray.runtime.bootstrap.task.delivery_owned(owner = &result))
-    borrows(owner.head)
-{
-    let next = owner.head;
-
-    owner.head = bray.runtime.bootstrap.task.no_wait_link();
-    owner.tail = bray.runtime.bootstrap.task.no_wait_link();
-
-    return
-    {
-        next = next
-    };
-}
-
-trusted internal func deliver_one(
-    pos event: &Reference,
-    pos delivery: bray.runtime.bootstrap.task.Delivery
-) -> bray.runtime.bootstrap.task.Delivery
-    requires(
-        trusted retained(owner = event),
-        !delivery.next.empty(),
-        trusted bray.runtime.bootstrap.task.delivery_owned(owner = &delivery),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(
-        trusted retained(owner = event),
-        trusted bray.runtime.bootstrap.task.delivery_owned(owner = &result),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    borrows(delivery)
-    when(trusted owned_reference(owner = event))
-    {
-        ensures(trusted owned_reference(owner = event))
-    }
-{
-    let (wait, remaining) = trusted bray.runtime.bootstrap.task.pop_delivery(delivery);
-
-    trusted wake_waiter(&wait);
-    trusted bray.runtime.bootstrap.task.release_wait(wait);
-
-    return remaining;
-}
-
-trusted internal func wake_waiter(pos owner: &bray.runtime.bootstrap.task.WaitRegistration)
-    requires(trusted bray.runtime.bootstrap.task.registration_owned(owner = &owner.resources))
-    ensures(trusted bray.runtime.bootstrap.task.registration_owned(owner = &owner.resources))
-{
-    _ = trusted bray.runtime.bootstrap.execution.wake_reference(
-        trusted bray.runtime.bootstrap.task.registration_waiter(owner)
-    );
+    return (taken, held.word & WAITED != 0);
 }

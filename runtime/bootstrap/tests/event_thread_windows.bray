@@ -9,15 +9,17 @@ using internal bray.runtime.bootstrap.tests.event;
 
 @abi(system)
 trusted func run(pos context: DataPointer<u8>) -> u32
-    uses(intrinsic)
 {
-    internal bray.runtime.bootstrap.tests.event.signal_from_thread(trusted core.target.expose_address<u8>(context));
+    _ = context;
+
+    internal bray.runtime.bootstrap.tests.event.send_requested_signals();
 
     return 0;
 }
 
-/// Signals the event from a thread that the runtime doesn't know. Returns zero, or the failure of the platform.
-trusted internal func start(pos name: usize) -> i64
+/// Sends the signals that a test requests, from a thread that the runtime doesn't know. Returns zero, or the failure of
+/// the platform.
+trusted internal func start() -> i64
     uses(foreign_call, intrinsic, layout_reinterpret)
 {
     let entry: std.os.windows.BeginThreadRoutine = run;
@@ -26,7 +28,7 @@ trusted internal func start(pos name: usize) -> i64
         std.memory.null<u8>(),
         stack_size = 0,
         entry = trusted std.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
-        context = trusted core.target.from_exposed_address<u8>(address = name),
+        context = std.memory.null<u8>(),
         creation_flags = 0,
         thread_identifier = std.memory.null<u32>()
     );

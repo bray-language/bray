@@ -206,7 +206,6 @@ trusted internal func release_arena(pos owner: ArenaReference)
 
     {
         // No cell can be in use when the owner of the arena ends.
-        // The resident lease also waits for every scoped intrusive-link access.
         let retired =
         {
             let lease = bray.runtime.bootstrap.host.host_access();

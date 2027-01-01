@@ -11,7 +11,7 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.scheduler;
 
-// No task has this address.
+// Marks the address of an event in `waiting`. The address of a task is even.
 internal const WAITS_FOR_EVENT: usize = 1;
 
 // A slab never moves, so the address of a slot stands for its task as long as something retains the task.
@@ -28,10 +28,10 @@ internal struct Slot
     producer: core.atomic.Atomic<usize>;
     // The pin of the execution, which exists while the cell is in use.
     mut execution_owner: core.memory.Guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>;
-    // The wait for an event. The lock of the host guards it.
+    // The wait for an event. The lock of the event guards it.
     mut registration: WaitRegistration?;
-    // The address of the task that this one waits for, `WAITS_FOR_EVENT` with a registration, or zero. A dispatch reads
-    // it without a lock, because only the dispatches of a task start a wait.
+    // The address of the task that this one waits for, the address of the entry of an event with `WAITS_FOR_EVENT`, or
+    // zero. A dispatch reads it without a lock, because only the dispatches of a task start a wait.
     waiting: core.atomic.Atomic<usize>;
 }
 
