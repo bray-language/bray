@@ -4,8 +4,8 @@ use bray_symbols::{CallablePosition, ExternalSymbolKey, InterfaceSymbolId, Membe
 
 use crate::{
     DependencyInterfaceId, InterfaceLanguageRevision, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
-    InterfaceSemantics, InterfaceValidationError, PackageInterfaceSurface,
-    PackageInterfaceSurfaceBuildError, SymbolRelationshipKind,
+    InterfaceSemantics, InterfaceValidationError, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
+    SymbolRelationshipKind,
 };
 
 /// One symbol selected for a library product's public identity surface.
@@ -496,9 +496,9 @@ mod tests {
 
         for symbol in bundle.surface().symbols().symbols() {
             for kind in kinds.iter().copied() {
-                let present = records.iter().any(|record| {
-                    record.owner() == symbol.id() && record.kind() == kind
-                });
+                let present = records
+                    .iter()
+                    .any(|record| record.owner() == symbol.id() && record.kind() == kind);
 
                 let expected = if present {
                     Ok(())

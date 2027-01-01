@@ -53,7 +53,10 @@ fn inspect_semantic_directory(
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
     let entries = SemanticDirectory::read(section)?.entries(context)?;
 
-    Ok(vec![record(InterfaceInspectionRecordKind::SymbolSemantics, entries.len())])
+    Ok(vec![record(
+        InterfaceInspectionRecordKind::SymbolSemantics,
+        entries.len(),
+    )])
 }
 
 fn inspect_types(

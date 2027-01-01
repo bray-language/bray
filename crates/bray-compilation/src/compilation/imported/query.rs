@@ -405,7 +405,7 @@ pub(super) mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
     use bray_package_interface::{
         ImportedSemanticRecord, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceSemanticRecordKind,
-        InterfaceSymbolReference, test_support::encoded_semantic_test_interface,
+        test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::{

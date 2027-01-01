@@ -7,9 +7,9 @@ use bray_symbols::InterfaceSymbolId;
 
 use super::tables::SelectedTables;
 use crate::semantic::codec::common::SemanticDecodeContext;
-use crate::semantic::codec::decoding::selection::model::SelectedRecords;
 use crate::semantic::codec::decoding::bundle;
 use crate::semantic::codec::decoding::directory::SemanticDirectory;
+use crate::semantic::codec::decoding::selection::model::SelectedRecords;
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceType,
 };
@@ -203,10 +203,7 @@ fn requested_records(
     Ok(records)
 }
 
-fn records_of_kind(
-    owned: &[InterfaceSemanticRecord],
-    kind: InterfaceSemanticRecordKind,
-) -> impl Iterator<Item = u32> {
+fn records_of_kind(owned: &[InterfaceSemanticRecord], kind: InterfaceSemanticRecordKind) -> impl Iterator<Item = u32> {
     owned
         .iter()
         .filter(move |record| record.kind() == kind)

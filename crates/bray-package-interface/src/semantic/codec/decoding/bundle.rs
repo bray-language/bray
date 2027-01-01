@@ -734,12 +734,8 @@ mod tests {
         let sections = semantic_sections(bundle.semantics(), &surface);
         let sections = owned_section_views(&sections);
 
-        let decoded = decode_selected_semantic_graph(
-            &sections,
-            &surface,
-            owner,
-            InterfaceSemanticRecordKind::GenericDeclaration,
-        );
+        let decoded =
+            decode_selected_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::GenericDeclaration);
 
         assert_eq!(decoded, Ok(None));
     }
@@ -1153,16 +1149,20 @@ mod tests {
     fn records_of_other_packages_are_rejected() {
         let bundle = package_interface_export_bundle();
 
-        let semantics = bundle.semantics().clone().with_target_dependencies([], [crate::InterfaceAbiDependency::new(
-            InterfaceSymbolReference::Dependency {
-                dependency: crate::DependencyInterfaceId::new(0),
-                key: crate::test_support::module_key(
-                    bray_symbols::PackageIdentity::try_new("example.dependency").expect("test package must be valid"),
-                    "module",
-                ),
-            },
-            bray_symbols::CallableAbi::C,
-        )]);
+        let semantics = bundle.semantics().clone().with_target_dependencies(
+            [],
+            [crate::InterfaceAbiDependency::new(
+                InterfaceSymbolReference::Dependency {
+                    dependency: crate::DependencyInterfaceId::new(0),
+                    key: crate::test_support::module_key(
+                        bray_symbols::PackageIdentity::try_new("example.dependency")
+                            .expect("test package must be valid"),
+                        "module",
+                    ),
+                },
+                bray_symbols::CallableAbi::C,
+            )],
+        );
 
         assert_eq!(
             encode_semantics(&semantics, bundle.surface()),

@@ -165,10 +165,7 @@ impl ValidatedPackageInterface {
     ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
-        crate::semantic::decode_semantics(
-            &sections,
-            surface,
-        )
+        crate::semantic::decode_semantics(&sections, surface)
     }
 
     /// Decodes only the interface values that one executable template references. They keep their slots.
@@ -180,12 +177,7 @@ impl ValidatedPackageInterface {
     ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
-        crate::semantic::decode_selected_template_values(
-            &sections,
-            surface,
-            owner,
-            references,
-        )
+        crate::semantic::decode_selected_template_values(&sections, surface, owner, references)
     }
 
     /// Decodes only the interface values that one checked template references. They keep their slots.
@@ -197,12 +189,7 @@ impl ValidatedPackageInterface {
     ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
 
-        crate::semantic::decode_selected_checked_template(
-            &sections,
-            surface,
-            owner,
-            template,
-        )
+        crate::semantic::decode_selected_checked_template(&sections, surface, owner, template)
     }
 
     /// Decodes the records of one kind that a symbol owns, with everything that they refer to. Returns nothing when the
@@ -215,12 +202,7 @@ impl ValidatedPackageInterface {
     ) -> Result<Option<crate::InterfaceSemantics>, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::selected_semantic_sections(kind))?;
 
-        crate::semantic::decode_selected_semantic_graph(
-            &sections,
-            surface,
-            owner,
-            kind,
-        )
+        crate::semantic::decode_selected_semantic_graph(&sections, surface, owner, kind)
     }
 
     /// Decodes the traits that the given implementations implement, and which implementations of the package overlap
@@ -238,11 +220,7 @@ impl ValidatedPackageInterface {
             unreachable!("a request for two sections returns both or an error");
         };
 
-        crate::semantic::decode_implementation_outline(
-            types,
-            records,
-            implementations,
-        )
+        crate::semantic::decode_implementation_outline(types, records, implementations)
     }
 
     /// Decodes the source locations of the declarations that can fail in cleanup. Only reports of such failures need
