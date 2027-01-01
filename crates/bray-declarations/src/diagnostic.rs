@@ -863,6 +863,7 @@ mod tests {
         };
 
         assert_eq!(order("pos reason: Int, at: Int"), []);
+
         assert_eq!(
             order("at: Int, pos reason: Int"),
             [DiagnosticKind::DeclarationInvalidParameterOrder]
