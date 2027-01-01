@@ -298,7 +298,8 @@ impl Compilation {
             None => Vec::new(),
         };
 
-        let storage = self.isolated_types(&body, &callee, &declared, &isolated)?;
+        let written = parts.paths().flat_map(PlacedPath::types);
+        let storage = self.isolated_types(&body, &callee, &declared, &isolated, written)?;
 
         // The proof that a body changes only what its write set names asks the same about the types on the way there.
         // A default value states no write set, but its body tells which ones it keeps.

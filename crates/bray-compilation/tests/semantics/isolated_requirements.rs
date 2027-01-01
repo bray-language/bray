@@ -744,6 +744,67 @@ fn an_isolation_behind_a_reference_ends_when_the_body_replaces_that_reference() 
 }
 
 #[test]
+fn a_change_that_leads_nowhere_keeps_an_isolation_behind_a_reference() {
+    let change = |body: &str| {
+        format!(
+            "struct Pair {{ mut left: usize; }}
+            struct Entry {{ mut count: usize; mut pair: Pair; mut owned: box Bytes; mut item: &mut Bytes; mut first: &Bytes; }}
+            struct Outer {{ mut count: usize; mut entry: &mut Entry; }}
+
+            func count(pos entry: &mut Entry) writes(entry.count) {{ entry.count = 1; }}
+            func put(pos place: &mut usize) writes(place) {{ place.* = 1; }}
+            func anything(pos entry: &mut Entry) {{}}
+
+            func use_item(pos entry: &mut Entry, pos other: &mut Slot)
+                requires(isolated(storage = entry.item.*, from = other)) {{}}
+
+            func use_first(pos entry: &mut Entry, pos other: &mut Slot)
+                requires(isolated(storage = entry.first.*, from = other)) {{}}
+
+            func use_outer(pos outer: &mut Outer, pos other: &mut Slot)
+                requires(isolated(storage = outer.entry.item.*, from = other)) {{}}
+
+            func change(pos outer: &mut Outer, pos entry: &mut Entry, pos other: &mut Slot, pos given: &mut Bytes, pos shared: &Bytes)
+                requires(
+                    isolated(storage = outer.entry.item.*, from = other),
+                    isolated(storage = entry.item.*, from = other),
+                    isolated(storage = entry.first.*, from = other)
+                )
+            {{ {body} }}"
+        )
+    };
+
+    for body in [
+        "use_item(entry, other);",
+        "use_first(entry, other);",
+        "use_outer(outer, other);",
+        "entry.count = 1; use_item(entry, other);",
+        "entry.item.count = 1; use_item(entry, other);",
+        "entry.count = 1; entry.item.count = 1; use_first(entry, other);",
+        "entry.pair.left = 1; use_item(entry, other);",
+        "entry.owned.count = 1; use_item(entry, other);",
+        "count(entry); use_item(entry, other);",
+        "put(&mut entry.pair.left); use_item(entry, other);",
+        "if entry.count > 1 { entry.count = 1; } use_item(entry, other);",
+        "outer.count = 1; outer.entry.count = 1; outer.entry.item.count = 1; use_outer(outer, other);",
+    ] {
+        assert_accepted(&change(body));
+    }
+
+    for body in [
+        "entry.item = given; use_item(entry, other);",
+        "entry.item = given; entry.item.count = 1; use_item(entry, other);",
+        "entry.first = shared; use_first(entry, other);",
+        "entry.count = 1; entry.first = shared; use_first(entry, other);",
+        "anything(entry); use_item(entry, other);",
+        "outer.entry.item = given; outer.entry.count = 1; use_outer(outer, other);",
+        "other.item = entry.first; use_first(entry, other);",
+    ] {
+        assert_not_isolated(&change(body));
+    }
+}
+
+#[test]
 fn a_destructor_can_give_an_address_away() {
     let publish = |body: &str| {
         format!(
