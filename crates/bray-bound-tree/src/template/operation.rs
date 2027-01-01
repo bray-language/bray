@@ -44,14 +44,12 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// The value observed at this evaluation boundary.
         value: CheckedTemplateNodeId,
     },
-    /// Replaces one inline component of the current value using an evaluated destination path.
+    /// Replaces one inline component of the current value, which is found after the replacement value is known.
     #[semantic(tag = 28)]
     Update {
-        /// Current root, evaluated after the replacement expression.
+        /// Current root, evaluated after the replacement value.
         subject: CheckedTemplateNodeId,
-        /// Root used when evaluating the destination.
-        base: CheckedTemplateNodeId,
-        /// Inline projection chain whose indices were evaluated before the replacement.
+        /// Inline projection chain from the root, whose indices are evaluated last.
         component: CheckedTemplateNodeId,
         /// Replacement value.
         value: CheckedTemplateNodeId,
@@ -601,9 +599,8 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 *before = map(*before);
                 *value = map(*value);
             }
-            Self::Update { subject, base, component, value } => {
+            Self::Update { subject, component, value } => {
                 *subject = map(*subject);
-                *base = map(*base);
                 *component = map(*component);
                 *value = map(*value);
             }
@@ -726,11 +723,10 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
                 visit(*before)?;
                 visit(*value)?;
             }
-            Self::Update { subject, base, component, value } => {
-                visit(*base)?;
-                visit(*component)?;
+            Self::Update { subject, component, value } => {
                 visit(*value)?;
                 visit(*subject)?;
+                visit(*component)?;
             }
             Self::StateAfter { operation, .. } => visit(*operation)?,
             Self::Snapshot { value } | Self::Convert { value, .. } => visit(*value)?,

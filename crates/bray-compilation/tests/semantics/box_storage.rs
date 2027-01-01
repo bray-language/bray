@@ -479,23 +479,23 @@ fn a_place_in_a_box_keeps_the_box_until_it_was_used() {
             "holders[index].counter.value = { holders[index].spare = make(); yield 1; };",
             true,
         ),
-        // It can't replace the box that the place lies in.
-        ("counter.value = { counter = make(); yield 1; };", false),
-        ("counter.value += { counter = make(); yield 1; };", false),
-        ("counter.value = { if choose { counter = make(); } yield 1; };", false),
-        ("row.cells[{ row = box({ cells = [3, 4] }); yield 0; }] = 3;", false),
-        ("let cell = row.cells[{ row = box({ cells = [3, 4] }); yield 0; }];", false),
-        ("holder.counter.value = holder.renew();", false),
+        // It can also replace the box that the place lies in, because the place is found afterwards.
+        ("counter.value = { counter = make(); yield 1; };", true),
+        ("counter.value += { counter = make(); yield 1; };", true),
+        ("counter.value = { if choose { counter = make(); } yield 1; };", true),
+        ("holder.counter.value = holder.renew();", true),
         (
             "holders[index].counter.value = { holders[index].counter = make(); yield 1; };",
-            false,
+            true,
         ),
-        ("let lent = &mut counter; counter.value = { lent.* = make(); yield 1; };", false),
-        // A reference on the way must stay for the same reason.
+        ("let lent = &mut counter; counter.value = { lent.* = make(); yield 1; };", true),
         (
             "let mut chosen = holder; chosen.counter.value = { chosen = other; yield 1; };",
-            false,
+            true,
         ),
+        // An index can't, because it runs between the box and its element.
+        ("row.cells[{ row = box({ cells = [3, 4] }); yield 0; }] = 3;", false),
+        ("let cell = row.cells[{ row = box({ cells = [3, 4] }); yield 0; }];", false),
     ] {
         let compilation = compilation(&format!(
             "{BOXED_COUNTERS}

@@ -21,6 +21,7 @@ mod argument_types;
 mod argument_values;
 mod array_generators;
 mod array_repetition;
+mod assignment_order;
 mod associated_constants;
 mod asynchronous;
 mod atomic_operations;

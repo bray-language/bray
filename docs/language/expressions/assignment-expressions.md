@@ -37,8 +37,16 @@ the operation result back to the destination. Bray provides `+=`, `-=`, `*=`, `/
 Each compound assignment uses the same built-in or trait-backed operation as its binary operator. The operation result
 must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the destination type.
 
-The destination access path is evaluated exactly once. Compound assignment reads the established destination before
-evaluating the right side and writes the operation result after the right side completes normally.
+The destination access path is evaluated exactly once, after the right side. Compound assignment then reads the
+destination, applies the operation and writes its result.
+
+The left operand of a trait-backed operation is a shared borrow of the destination. The right operand is a shared borrow
+of a copy of the right-side value when its type is copyable. Otherwise, it is a shared borrow of the right side itself,
+which stays borrowed while the destination is evaluated.
+
+```bray
+positions[0] += positions[1];
+```
 
 The destination access path can be a local binding access path, field access path, indexed access path, active union
 payload field access path, [target path](path-expressions.md#target-paths), or another expression form that produces an
@@ -122,12 +130,18 @@ Assignment preserves conditions that remain true after the destination is reinit
 
 Assignment participates in effect and capability checking.
 
-The destination expression is evaluated first and establishes the destination access path.
+The assigned value expression is evaluated first. If it does not complete normally, the destination expression is not
+evaluated and the destination keeps its value.
 
-The assigned value expression is evaluated after the destination access path is established.
+The destination expression is evaluated next and establishes the destination access path. Code of the assigned value can
+therefore read and change what the destination expression uses, such as the collection that holds the destination.
 
-The assignment operation itself requires the destination access path and assigned value to be established before the
-destination is reinitialized.
+```bray
+best[1] = best[0];
+```
+
+The assignment then ends the previous value and reinitializes the destination. No other code runs between establishing
+the destination access path and these steps.
 
 ## Navigation
 

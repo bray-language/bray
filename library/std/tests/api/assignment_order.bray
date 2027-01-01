@@ -1,0 +1,162 @@
+module bray.standard_library_tests.assignment_order;
+
+using core.numeric;
+using std.collection;
+using std.testing;
+
+@parts(Copyable)
+struct Point
+{
+    mut x: u32;
+    mut y: u32;
+}
+
+impl PointSum = Point(Add<Point>)
+{
+    type Output = Point;
+
+    func add(pos rhs: &Point) -> Point
+    {
+        return
+        {
+            x = self.x + rhs.x,
+            y = self.y + rhs.y
+        };
+    }
+}
+
+@test
+func a_value_that_grows_the_collection_reaches_its_new_place()
+{
+    let mut values: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);
+
+    values[1] =
+    {
+        for number in 0 as u64..1000
+        {
+            values.push(number);
+        }
+
+        yield 77;
+    };
+
+    std.testing.assert_equal(&values[1], &77);
+    std.testing.assert_equal(&values.length(), &1003);
+}
+
+@test
+func a_compound_assignment_reads_the_destination_last()
+{
+    let mut values: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);
+
+    values[1] +=
+    {
+        values[1] = 10;
+
+        yield 5;
+    };
+
+    std.testing.assert_equal(&values[1], &15);
+
+    values[2] += values[1];
+
+    std.testing.assert_equal(&values[2], &18);
+}
+
+@test
+func an_operator_implementation_reads_another_element()
+{
+    let mut points: std.collection.List<Point> = std.collection.List<Point>.from(
+        [
+            Point
+            {
+                x = 1,
+                y = 2
+            },
+            Point
+            {
+                x = 10,
+                y = 20
+            }
+        ]
+    );
+
+    points[0] += points[1];
+
+    std.testing.assert_equal(&points[0].x, &11);
+    std.testing.assert_equal(&points[0].y, &22);
+}
+
+@test
+func the_right_side_runs_before_the_index()
+{
+    let mut values: [u32; 3] = [0, 0, 0];
+    let mut next: usize = 0;
+
+    values[
+        {
+            next += 1;
+
+            yield next;
+        }
+    ] =
+    {
+        next += 1;
+
+        yield 7;
+    };
+
+    std.testing.assert_equal(&values, &[0, 0, 7]);
+}
+
+func store(pos texts: &mut std.collection.List<string>, pos number: u32)
+{
+    texts[3] = f"{number}".to_string();
+}
+
+@test
+func a_value_ends_when_its_destination_does_not_exist()
+{
+    let mut texts: std.collection.List<string> = std.collection.List<string>();
+    let result = catch store(&mut texts, 1);
+
+    assert(result matches Error(_));
+}
+
+const func reordered() -> [u32; 3]
+{
+    let mut values: [u32; 3] = [1, 2, 3];
+    let mut next: usize = 0;
+
+    values[
+        {
+            next += 1;
+
+            yield next;
+        }
+    ] =
+    {
+        next += 1;
+        values[1] = 9;
+
+        yield 7;
+    };
+
+    values[0] +=
+    {
+        values[0] = 10;
+
+        yield 5;
+    };
+
+    return values;
+}
+
+const REORDERED: [u32; 3] = reordered();
+
+@test
+func constant_evaluation_uses_the_same_order()
+{
+    std.testing.assert_equal(&REORDERED, &[15, 9, 7]);
+    std.testing.assert_equal(&reordered(), &[15, 9, 7]);
+}

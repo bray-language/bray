@@ -39,6 +39,9 @@ Function call callee expressions are evaluated before call arguments.
 
 Method receiver expressions are evaluated before method arguments.
 
+Assignments evaluate the right side before the destination, as
+[assignment expressions](assignment-expressions.md) describe.
+
 Static function callee path resolution is checked before runtime evaluation and has no runtime evaluation step.
 
 Async invocation evaluates the receiver or callee, explicit arguments, and omitted defaults before the resulting

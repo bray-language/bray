@@ -2,74 +2,13 @@ use bray_bound_tree::BoundExpressionId;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind, MirPlace,
-    MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, TypeData};
 
 use super::LoweringError;
 use super::lowerer::Lowerer;
 
 impl Lowerer<'_> {
-    pub(super) fn capture_replacement_place(
-        &mut self,
-        expression: BoundExpressionId,
-        block: MirBlockId,
-        place: MirPlace,
-    ) -> Result<MirPlace, LoweringError> {
-        if !place
-            .projections()
-            .iter()
-            .any(|projection| projection.kind() == &MirProjectionKind::Dereference)
-        {
-            return Ok(place);
-        }
-
-        let original = self.ownership_place(&place);
-        let access = place.access();
-        let ty = place.ty();
-        let source = self.expression_source(expression);
-        let kind = BorrowKind::Mutable;
-
-        let address_type = self
-            .input
-            .semantic_values()
-            .intern_type(TypeData::Borrow { kind, target: ty })?;
-
-        let address = self.push_typed_value_operation(
-            expression,
-            block,
-            Self::retained_source(&source),
-            MirOperationKind::Borrow { kind, place },
-            address_type,
-        )?;
-
-        let storage = self
-            .builder
-            .push_address_storage(Self::retained_source(&source), address_type, original)?;
-
-        self.builder.push_operation(
-            block,
-            Self::retained_source(&source),
-            MirOperationKind::Store {
-                kind: MirStoreKind::Initialize,
-                destination: MirPlace::new(storage, [], address_type),
-                value: address,
-            },
-            None,
-        )?;
-
-        Ok(MirPlace::new(
-            storage,
-            [MirProjection::new(
-                MirProjectionKind::Dereference,
-                address_type,
-                ty,
-            )],
-            ty,
-        )
-        .with_access(access))
-    }
-
     pub(super) fn replace_value(
         &mut self,
         expression: BoundExpressionId,

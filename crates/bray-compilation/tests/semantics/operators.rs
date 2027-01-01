@@ -295,22 +295,16 @@ fn a_compound_assignment_with_an_implementation_accepts_a_checked_right_operand(
 fn a_compound_assignment_accepts_the_right_operands_of_its_operator() {
     let declarations = addable(&["u8"]);
 
-    for (body, expected) in [
-        ("b += given();", None),
-        ("b = b + given();", None),
-        ("b += { yield given(); };", None),
-        ("count += given();", None),
-        ("rest %= 3.0;", None),
-        ("rest = rest % 3.0;", None),
-        // The operator borrows the target while its right operand runs.
-        (
-            "b += { b = other; yield given(); };",
-            Some((DiagnosticKind::CheckingConflictingBorrow, "b")),
-        ),
-        (
-            "b += { bump(&mut b); yield given(); };",
-            Some((DiagnosticKind::CheckingConflictingBorrow, "b")),
-        ),
+    for body in [
+        "b += given();",
+        "b = b + given();",
+        "b += { yield given(); };",
+        "count += given();",
+        "rest %= 3.0;",
+        "rest = rest % 3.0;",
+        // The operator borrows the target after its right operand has run.
+        "b += { b = other; yield given(); };",
+        "b += { bump(&mut b); yield given(); };",
     ] {
         let source = format!(
             "{declarations}
@@ -336,9 +330,7 @@ fn a_compound_assignment_accepts_the_right_operands_of_its_operator() {
             }}"
         );
 
-        let expected = expected.map(|(kind, text)| (kind, text.to_owned()));
-
-        assert_eq!(source_errors(&source), Vec::from_iter(expected), "{body}");
+        assert_eq!(source_errors(&source), [], "{body}");
     }
 }
 

@@ -108,9 +108,8 @@ pub(super) fn validate_operation_type(
 
             ensure(node_type(template, value) == Some(ty), Rule::PassedValueType)
         }
-        InterfaceCheckedTemplateOperation::Update { subject, base, component, value } => {
+        InterfaceCheckedTemplateOperation::Update { subject, component, value } => {
             passes_on(*subject)?;
-            passes_on(*base)?;
 
             ensure(
                 node_type(template, *component) == node_type(template, *value),
@@ -118,7 +117,7 @@ pub(super) fn validate_operation_type(
             )?;
 
             ensure(
-                InterfaceCheckedTemplateOperation::is_inline_component(*base, *component, |id| {
+                InterfaceCheckedTemplateOperation::is_inline_component(*subject, *component, |id| {
                     let node = template.nodes().get(usize::try_from(id.raw()).ok()?)?;
                     let operation = node.operation();
                     let parent = operation.inline_projection_subject()?;

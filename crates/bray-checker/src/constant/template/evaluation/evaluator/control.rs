@@ -309,14 +309,13 @@ where
                         .expect("an owner state is read only on a path where it is initialized"),
                 )
             }
-            CheckedTemplateOperation::Update { subject, base, component, value } => {
-                self.evaluate_node(*base)?;
+            CheckedTemplateOperation::Update { subject: root, component, value } => {
+                let value = self.evaluate_node(*value)?;
+                let subject = self.evaluate_node(*root)?;
+
                 self.evaluate_node(*component)?;
 
-                let value = self.evaluate_node(*value)?;
-                let subject = self.evaluate_node(*subject)?;
-
-                self.replace_component(subject, *base, *component, value)
+                self.replace_component(subject, *root, *component, value)
             }
             CheckedTemplateOperation::Input(input) => self.evaluate_input(*input),
             CheckedTemplateOperation::Constant { term } => {
