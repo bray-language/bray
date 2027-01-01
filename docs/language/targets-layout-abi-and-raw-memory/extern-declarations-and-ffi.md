@@ -73,6 +73,8 @@ It selects a dependency graph node supplied by package metadata, build configura
 
 If no matching dependency graph node exists for the selected target, the declaration is rejected.
 
+The target profile supplies the system libraries of the target, so `kind = system` needs no other declaration.
+
 The required `@link(...)` arguments are:
 
 - `name = "..."`.

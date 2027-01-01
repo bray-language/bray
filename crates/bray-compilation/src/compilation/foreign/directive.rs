@@ -429,7 +429,12 @@ fn native_link_requirement(
         .filter(|input| kind.is_none_or(|kind| input.kind() == kind));
 
     let mut available = available.cloned();
-    let requirement = available.next();
+
+    // Every target comes with its system libraries, so a program doesn't have to supply them.
+    let requirement = available.next().or_else(|| {
+        kind.filter(|kind| *kind == NativeLinkKind::System)
+            .map(|kind| NativeLinkRequirement::new(name.clone(), kind))
+    });
 
     if requirement.is_none() {
         diagnostics.add(
