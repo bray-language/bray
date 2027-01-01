@@ -5,9 +5,9 @@ mod model;
 mod validation;
 
 pub(crate) use codec::{
-    COMPLETE_SEMANTIC_SECTIONS, SemanticDecodeContext, SemanticRecordIndex, decode_implementation_outline,
+    COMPLETE_SEMANTIC_SECTIONS, SemanticDecodeContext, decode_implementation_outline,
     decode_inspection_records, decode_selected_checked_template, decode_selected_semantic_graph,
-    decode_selected_template_values, decode_semantics_with_context, decode_source_provenance, decode_template_payload,
+    decode_selected_template_values, decode_source_provenance, decode_template_payload,
     decode_variant, encode_template_payload, encode_validated_semantics, encode_value, read_symbol_reference,
     selected_semantic_sections, write_symbol_reference,
 };

@@ -1,6 +1,5 @@
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use bray_symbols::{SemanticReference, SemanticValue};
 
@@ -9,7 +8,8 @@ use bray_symbols::InterfaceSymbolId;
 use super::tables::SelectedTables;
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::semantic::codec::decoding::selection::model::SelectedRecords;
-use crate::semantic::codec::decoding::{bundle, directory};
+use crate::semantic::codec::decoding::bundle;
+use crate::semantic::codec::decoding::directory::SemanticDirectory;
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceType,
 };
@@ -24,17 +24,17 @@ pub(crate) fn decode_selected_semantic_graph(
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
-    mut context: SemanticDecodeContext,
 ) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
-    let directory = read_directory(sections, &mut context)?;
-    let requested = requested_records(&directory, owner, kind)?;
+    let mut context = SemanticDecodeContext::new();
+    let directory = read_directory(sections)?;
+    let requested = requested_records(&directory, owner, kind, &mut context)?;
 
     if requested.is_empty() {
         return Ok(None);
     }
 
     let tables = SelectedTables::read(sections, kind)?;
-    let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
+    let mut builder = SelectionBuilder::new(tables, context, owner, directory);
 
     for record in requested {
         builder.enqueue(record);
@@ -56,11 +56,10 @@ pub(crate) fn decode_selected_template_values(
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     references: &crate::ExecutableTemplateReferences,
-    context: SemanticDecodeContext,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
     use crate::implementation::TemplateTable;
 
-    let semantics = select_values(sections, owner, context, |builder| {
+    let semantics = select_values(sections, owner, |builder| {
         for (table, record) in [
             (TemplateTable::Type, PendingRecord::Type as fn(u32) -> PendingRecord),
             (TemplateTable::ConstantValue, PendingRecord::ConstantValue),
@@ -88,9 +87,8 @@ pub(crate) fn decode_selected_checked_template(
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     template: &InterfaceCheckedTemplate,
-    context: SemanticDecodeContext,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let semantics = select_values(sections, owner, context, |builder| {
+    let semantics = select_values(sections, owner, |builder| {
         builder.include_value(template);
 
         builder.include_pending_records()
@@ -107,39 +105,39 @@ const VALUE_SELECTION: InterfaceSemanticRecordKind = InterfaceSemanticRecordKind
 fn select_values(
     sections: &[ValidatedInterfaceSection<'_>],
     owner: InterfaceSymbolId,
-    mut context: SemanticDecodeContext,
-    include: impl FnOnce(&mut SelectionBuilder<'_, '_>) -> Result<(), InterfaceValidationError>,
+    include: impl FnOnce(&mut SelectionBuilder<'_>) -> Result<(), InterfaceValidationError>,
 ) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let directory = read_directory(sections, &mut context)?;
+    let directory = read_directory(sections)?;
     let tables = SelectedTables::read(sections, VALUE_SELECTION)?;
-    let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
+    let mut builder = SelectionBuilder::new(tables, SemanticDecodeContext::new(), owner, directory);
 
     include(&mut builder)?;
 
     Ok(builder.records.into_semantics())
 }
 
-fn read_directory(
-    sections: &[ValidatedInterfaceSection<'_>],
-    context: &mut SemanticDecodeContext,
-) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
-    let directory = bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
-
-    directory::decode_semantic_directory(directory, context)
+fn read_directory<'bytes>(
+    sections: &[ValidatedInterfaceSection<'bytes>],
+) -> Result<SemanticDirectory<'bytes>, InterfaceValidationError> {
+    SemanticDirectory::read(bundle::required_section(
+        sections,
+        InterfaceSectionTag::SemanticRecordDirectory,
+    )?)
 }
 
 /// Finds the records that a request for one kind starts with. A symbol can lack a record of an optional kind.
 fn requested_records(
-    directory: &[InterfaceSemanticRecord],
+    directory: &SemanticDirectory<'_>,
     owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
+    context: &mut SemanticDecodeContext,
 ) -> Result<Vec<PendingRecord>, InterfaceValidationError> {
     use InterfaceSemanticRecordKind as Kind;
 
-    let reference = InterfaceSymbolReference::Local(owner);
-    let all = |kind| owned_records(directory, &reference, kind);
-    let one = |kind| one_owned_record(directory, &reference, kind);
-    let optional = |kind| optional_owned_record(directory, &reference, kind);
+    let owned = directory.records_of(owner, context)?;
+    let all = |kind| records_of_kind(&owned, kind);
+    let one = |kind| one_record(&owned, owner, kind);
+    let optional = |kind| optional_record(&owned, owner, kind);
 
     let mut records = Vec::new();
 
@@ -205,36 +203,41 @@ fn requested_records(
     Ok(records)
 }
 
-fn owned_records(
-    directory: &[InterfaceSemanticRecord],
-    owner: &InterfaceSymbolReference,
+fn records_of_kind(
+    owned: &[InterfaceSemanticRecord],
     kind: InterfaceSemanticRecordKind,
-) -> impl ExactSizeIterator<Item = u32> {
-    directory::records_for_owner(directory, owner, kind)
+) -> impl Iterator<Item = u32> {
+    owned
         .iter()
+        .filter(move |record| record.kind() == kind)
         .map(InterfaceSemanticRecord::record)
 }
 
-fn optional_owned_record(
-    directory: &[InterfaceSemanticRecord],
-    owner: &InterfaceSymbolReference,
+fn optional_record(
+    owned: &[InterfaceSemanticRecord],
+    owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
 ) -> Result<Option<u32>, InterfaceValidationError> {
-    let mut records = owned_records(directory, owner, kind);
+    let mut records = records_of_kind(owned, kind);
+    let record = records.next();
 
-    if records.len() > 1 {
-        return Err(directory_rule(Rule::DirectoryRecordDuplicate, owner));
+    if records.next().is_some() {
+        return Err(directory_rule(
+            Rule::DirectoryRecordDuplicate,
+            &InterfaceSymbolReference::Local(owner),
+        ));
     }
 
-    Ok(records.next())
+    Ok(record)
 }
 
-fn one_owned_record(
-    directory: &[InterfaceSemanticRecord],
-    owner: &InterfaceSymbolReference,
+fn one_record(
+    owned: &[InterfaceSemanticRecord],
+    owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
 ) -> Result<u32, InterfaceValidationError> {
-    optional_owned_record(directory, owner, kind)?.ok_or_else(|| directory_rule(Rule::DirectoryRecordMissing, owner))
+    optional_record(owned, owner, kind)?
+        .ok_or_else(|| directory_rule(Rule::DirectoryRecordMissing, &InterfaceSymbolReference::Local(owner)))
 }
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -265,22 +268,22 @@ pub(super) enum PendingRecord {
     DeclarationTemplate(u32),
 }
 
-pub(super) struct SelectionBuilder<'bytes, 'records> {
+pub(super) struct SelectionBuilder<'bytes> {
     pub(super) tables: SelectedTables<'bytes>,
     pub(super) context: SemanticDecodeContext,
     pub(super) owner: InterfaceSymbolReference,
     pending: Vec<PendingRecord>,
     scheduled: BTreeSet<PendingRecord>,
     pub(super) records: SelectedRecords,
-    directory: &'records [InterfaceSemanticRecord],
+    directory: SemanticDirectory<'bytes>,
 }
 
-impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
+impl<'bytes> SelectionBuilder<'bytes> {
     fn new(
         tables: SelectedTables<'bytes>,
         context: SemanticDecodeContext,
         owner: InterfaceSymbolId,
-        directory: &'records [InterfaceSemanticRecord],
+        directory: SemanticDirectory<'bytes>,
     ) -> Self {
         Self {
             tables,
@@ -390,7 +393,8 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             _ => unreachable!("only callable signatures and contracts join an execution proof graph"),
         };
 
-        let index = one_owned_record(self.directory, &InterfaceSymbolReference::Local(owner), kind)?;
+        let owned = self.directory.records_of(owner, &mut self.context)?;
+        let index = one_record(&owned, owner, kind)?;
 
         self.enqueue(record(index, owner));
 

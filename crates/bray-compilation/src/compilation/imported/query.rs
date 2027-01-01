@@ -970,11 +970,7 @@ pub(super) mod tests {
         assert!(complete.value().is_some());
 
         for record in records.iter() {
-            let InterfaceSymbolReference::Local(owner) = *record.owner() else {
-                panic!("an interface describes its own symbols: {record:?}");
-            };
-
-            let key = ImportedSemanticRecordKey::new(interface, owner, record.kind());
+            let key = ImportedSemanticRecordKey::new(interface, record.owner(), record.kind());
 
             let expected = compilation
                 .imported_semantics_from_graph(key, &complete, &cancellation)

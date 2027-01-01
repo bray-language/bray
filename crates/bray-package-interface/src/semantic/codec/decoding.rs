@@ -13,7 +13,7 @@ pub(super) mod value;
 
 pub use bundle::decode_semantics;
 pub(crate) use bundle::{
-    COMPLETE_SEMANTIC_SECTIONS, decode_implementation_outline, decode_semantics_with_context,
+    COMPLETE_SEMANTIC_SECTIONS, decode_implementation_outline,
     selected_semantic_sections,
 };
 pub(crate) use inspection::{decode_inspection_records, decode_source_provenance};
