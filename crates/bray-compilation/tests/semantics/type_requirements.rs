@@ -2,6 +2,7 @@ use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_outcome;
 
+use crate::support::fixtures::source_errors;
 use crate::test_support::compilation;
 
 const SPAN: &str = "struct Span requires(self.start <= self.end) { mut start: u32; mut end: u32; }
@@ -1129,5 +1130,73 @@ fn a_call_leaves_a_value_valid_that_it_gets_whole() {
             [DiagnosticKind::CheckingRequirementNotProven],
             "{function}"
         );
+    }
+}
+
+#[test]
+fn a_trusted_function_vouches_for_its_result_where_branches_give_it() {
+    let declarations = "trusted module app;
+trusted predicate live(raw: usize);
+struct Handle requires(trusted live(raw = self.raw)) { raw: usize; }
+func look(pos handle: &Handle) {}
+";
+
+    let choice = "if raw == 0 { yield { raw = 1 }; } else { yield { raw = raw }; }";
+    let promise = "-> Handle ensures(trusted live(raw = result.raw))";
+    let made = ["{ raw = 1 }", "{ raw = raw }"];
+
+    for (function, expected) in [
+        (
+            format!("trusted func wrap(pos raw: usize) {promise} {{ return {choice}; }}"),
+            &[][..],
+        ),
+        (
+            format!("trusted func wrap(pos raw: usize) {promise} {{ let made: Handle = {choice}; return made; }}"),
+            &[],
+        ),
+        (
+            format!(
+                "trusted func wrap(pos raw: usize, pos kind: i32) {promise}
+                {{
+                    return if kind == 0 {{ yield {{ raw = 2 }}; }} else {{ yield {choice}; }};
+                }}"
+            ),
+            &[],
+        ),
+        // Something uses the value before the function promises anything.
+        (
+            format!(
+                "trusted func wrap(pos raw: usize) {promise}
+                {{
+                    let made: Handle = {choice};
+                    look(&made);
+                    return made;
+                }}"
+            ),
+            &made,
+        ),
+        // The promise is about something else.
+        (
+            format!(
+                "trusted func wrap(pos raw: usize) -> Handle ensures(trusted live(raw = raw)) {{ return {choice}; }}"
+            ),
+            &made[..1],
+        ),
+        (
+            format!("trusted func wrap(pos raw: usize) -> Handle {{ return {choice}; }}"),
+            &made,
+        ),
+        // Only a trusted declaration vouches for its promise.
+        (format!("func wrap(pos raw: usize) {promise} {{ return {choice}; }}"), &made),
+    ] {
+        let errors = source_errors(&format!("{declarations}{function}"));
+
+        let found = errors
+            .iter()
+            .filter(|(kind, _)| *kind == DiagnosticKind::CheckingTrustedObligationNotProven)
+            .map(|(_, text)| text.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+
+        assert_eq!(found, expected.iter().copied().collect(), "{function}\n{errors:#?}");
     }
 }

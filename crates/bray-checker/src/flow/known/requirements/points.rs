@@ -403,7 +403,7 @@ impl BodyPremises<'_> {
     /// Whether an operation only passes a value on to where the source uses it: it stores a new value in a variable,
     /// which creates the value there, or it moves a value through a temporary that lowering makes or into the storage of
     /// the result, which the return uses.
-    fn passes_on(&self, operation: &MirOperation) -> bool {
+    pub(in crate::flow::known) fn passes_on(&self, operation: &MirOperation) -> bool {
         let MirOperationKind::Store { destination, value, .. } = operation.kind() else {
             return false;
         };
