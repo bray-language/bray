@@ -3,8 +3,8 @@
 An atomic operation is an operation whose declaration contract states that it atomically observes or mutates a specific
 storage location.
 
-The protected `core.atomic.Atomic<T>` representation and its primitive operations are built-in. `std.atomic` is an
-ordinary safe wrapper module and is not recognized by declaration name.
+The protected `core.atomic.Atomic<T>` representation and its primitive operations are built-in. A library can wrap them
+in ordinary types and functions, which get no special meaning from their names.
 
 `Atomic<T>` requires that `T` is [atomic](../contracts-and-trust/static-constraints.md#atomic-types), and a fetch
 operation also requires that `T` is an [integer type](../contracts-and-trust/static-constraints.md#integer-types).

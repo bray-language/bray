@@ -1,0 +1,357 @@
+module bray.standard_library_tests.filesystem_whole;
+
+using core.bytes;
+using core.format;
+using core.string;
+using std.collection;
+using std.fs;
+using std.io;
+using std.path;
+using std.process;
+using std.testing;
+using std.time;
+
+@test(serial)
+func a_whole_file_is_written_and_read_in_one_call()
+{
+    let path: std.path.Path = test_path("bray-whole-file-conformance");
+
+    assert_transfer(&path, count = 0);
+    assert_transfer(&path, count = 10_000);
+
+    // A shorter content replaces the longer one completely.
+    assert_transfer(&path, count = 3);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+
+    let error: std.io.IoError = std.testing.assert_error<std.collection.List<u8>, std.io.IoError>(std.fs.read(&path));
+
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.NotFound);
+}
+
+func assert_transfer(pos path: &std.path.Path, count: usize)
+{
+    let mut content: std.collection.List<u8> = std.collection.List<u8>();
+
+    for index in 0..count
+    {
+        content.push(index.truncate_to<u8>());
+    }
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(path, content.as_slice()));
+
+    let read: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+        std.fs.read(path)
+    );
+
+    assert(core.bytes.equals(read.as_slice(), content.as_slice()));
+}
+
+@test(serial)
+async func asynchronous_calls_transfer_whole_files_and_directories()
+{
+    let directory: std.path.Path = test_path("bray-whole-directory-async");
+    let path: std.path.Path = test_path("bray-whole-directory-async/only");
+
+    _ = std.fs.remove_file(&path);
+    _ = std.fs.remove_directory(&directory);
+
+    std.testing.assert_ok<unit, std.io.IoError>(await std.fs.create_directory_async(&directory));
+    std.testing.assert_ok<unit, std.io.IoError>(await std.fs.write_async(&path, &b"content"[..]));
+
+    let read: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+        await std.fs.read_async(&path)
+    );
+
+    assert(core.bytes.equals(read.as_slice(), &b"content"[..]));
+
+    let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
+        std.collection.List<std.fs.DirectoryEntry>,
+        std.io.IoError
+    >(await std.fs.entries_async(&directory));
+
+    std.testing.assert_equal(&entries.length(), &1);
+    std.testing.assert_equal(&entries[0].name, &test_path("only"));
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
+}
+
+@test(serial)
+func entries_of_a_directory_are_ordered_by_name()
+{
+    let directory: std.path.Path = test_path("bray-whole-directory-conformance");
+    let names: [string; 5] = ["m", "B", "z", "a", "aa"];
+
+    // An earlier run that stopped can have left them.
+    for name in names
+    {
+        _ = std.fs.remove_file(&directory.join(&test_path(name.*)));
+    }
+
+    _ = std.fs.remove_directory(&directory);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.create_directory(&directory));
+
+    for name in names
+    {
+        let path: std.path.Path = directory.join(&test_path(name.*));
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&path, name.as_bytes()));
+    }
+
+    let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
+        std.collection.List<std.fs.DirectoryEntry>,
+        std.io.IoError
+    >(std.fs.entries(&directory));
+
+    let expected: [string; 5] = ["B", "a", "aa", "m", "z"];
+
+    std.testing.assert_equal(&entries.length(), &5);
+
+    for index in 0..entries.length()
+    {
+        let entry: &std.fs.DirectoryEntry = &entries[index];
+        let path: std.path.Path = directory.join(&entry.name);
+
+        std.testing.assert_equal(&entry.name, &test_path(expected[index]));
+        assert(entry.metadata.kind matches std.fs.FileKind.File);
+        std.testing.assert_equal(&entry.metadata.bytes, &(expected[index].as_bytes().length() as u64));
+        std.testing.assert_equal(&f"{entry}".to_string(), &expected[index]);
+        std.testing.assert_equal(entry, entry);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+    }
+
+    assert(entries[0] != entries[1]);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
+}
+
+@test
+func file_descriptions_print_and_compare()
+{
+    let reading: std.fs.OpenOptions = std.fs.OpenOptions();
+
+    let replacing: std.fs.OpenOptions = std.fs.OpenOptions(
+        access = std.fs.FileAccess.Write,
+        creation = std.fs.FileCreation.CreateOrTruncate,
+    );
+
+    std.testing.assert_equal(&f"{reading}".to_string(), &"read, open existing");
+    std.testing.assert_equal(&f"{replacing}".to_string(), &"write, create or truncate");
+    std.testing.assert_equal(&reading, &std.fs.OpenOptions(access = std.fs.FileAccess.Read));
+    assert(reading != replacing);
+
+    let unknown_time: std.fs.FileMetadata =
+    {
+        kind = Directory,
+        bytes = 0,
+        modified = none,
+    };
+
+    let known_time: std.fs.FileMetadata =
+    {
+        kind = File,
+        bytes = 12,
+        modified = std.time.Timestamp(0),
+    };
+
+    std.testing.assert_equal(&f"{unknown_time}".to_string(), &"directory, 0 bytes");
+    std.testing.assert_equal(&f"{known_time}".to_string(), &"file, 12 bytes, modified 1970-01-01T00:00:00Z");
+    std.testing.assert_equal(&known_time, &known_time);
+    assert(known_time != unknown_time);
+}
+
+@test
+func entries_can_be_counted_by_kind()
+{
+    let kinds: [std.fs.FileKind; 3] = [File, Directory, File];
+    let mut counts: std.collection.HashMap<std.fs.FileKind, u32> = std.collection.HashMap<std.fs.FileKind, u32>();
+
+    for kind in kinds
+    {
+        counts.get_or_insert(kind.*, 0).* += 1;
+    }
+
+    std.testing.assert_equal(&counts.length(), &2);
+    std.testing.assert_equal(counts.get(&std.fs.FileKind.File, default = &0), &2);
+}
+
+func test_path(pos value: string) -> std.path.Path
+{
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&value));
+}
+
+func assert_missing(pos path: &std.path.Path)
+{
+    let error: std.io.IoError = std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(std.fs.metadata(path));
+
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.NotFound);
+}
+
+func run_tool(pos executable: std.path.Path, pos arguments: &[string])
+{
+    let mut command: std.process.ChildCommand = std.process.ChildCommand(executable);
+
+    for argument in arguments.*
+    {
+        command.add_argument(std.path.NativeText.from_string(argument));
+    }
+
+    let mut child: std.process.ChildProcess = std.testing.assert_ok<std.process.ChildProcess, std.process.ChildError>(
+        command.spawn()
+    );
+
+    let status: std.process.ExitStatus = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(
+        child.wait()
+    );
+
+    assert(status matches std.process.ExitStatus.Code(0));
+}
+
+@target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
+module bray.standard_library_tests.filesystem_whole
+{
+    @test(serial)
+    func a_link_without_a_target_is_an_entry()
+    {
+        let directory: std.path.Path = test_path("bray-broken-link-conformance");
+        let link: std.path.Path = test_path("bray-broken-link-conformance/dangling");
+        let file: std.path.Path = test_path("bray-broken-link-conformance/ok");
+        let destination: std.path.Path = test_path("bray-broken-link-conformance/missing");
+
+        _ = std.fs.remove_file(&destination);
+        _ = std.fs.remove_file(&link);
+        _ = std.fs.remove_file(&file);
+        _ = std.fs.remove_directory(&directory);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.create_directory(&directory));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&file, &b""[..]));
+
+        run_tool(test_path("/bin/ln"), &["-s", "missing", "bray-broken-link-conformance/dangling"][..]);
+
+        let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
+            std.collection.List<std.fs.DirectoryEntry>,
+            std.io.IoError
+        >(std.fs.entries(&directory));
+
+        std.testing.assert_equal(&entries.length(), &2);
+        std.testing.assert_equal(&entries[0].name, &test_path("dangling"));
+        assert(entries[0].metadata.kind matches std.fs.FileKind.Other);
+        std.testing.assert_equal(&entries[1].name, &test_path("ok"));
+        assert_missing(&link);
+
+        // The same link leads somewhere as soon as its target exists.
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&destination, &b"content"[..]));
+
+        let described: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
+            std.fs.metadata(&link)
+        );
+
+        assert(described.kind matches std.fs.FileKind.File);
+        std.testing.assert_equal(&described.bytes, &7);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&destination));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&link));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&file));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
+    }
+}
+
+@target(target.identity.SYSTEM == "linux")
+module bray.standard_library_tests.filesystem_whole
+{
+    @test
+    func files_that_claim_to_be_empty_are_read_whole()
+    {
+        // This file returns its content only to the first read.
+        let limit: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+            std.fs.read(&test_path("/proc/sys/kernel/pid_max"))
+        );
+
+        assert(limit.length() > 1 && limit.last() matches ?10);
+
+        // This file is longer than the first read.
+        let symbols: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+            std.fs.read(&test_path("/proc/kallsyms"))
+        );
+
+        assert(symbols.length() > 10_000 && symbols.last() matches ?10);
+    }
+}
+
+@target(target.identity.SYSTEM == "windows")
+module bray.standard_library_tests.filesystem_whole
+{
+    @test(serial)
+    func a_link_is_an_entry_and_its_metadata_describes_the_target()
+    {
+        let directory: std.path.Path = test_path("bray-link-conformance");
+        let destination: std.path.Path = test_path("bray-link-conformance\\target");
+        let link: std.path.Path = test_path("bray-link-conformance\\link");
+
+        _ = std.fs.remove_directory(&link);
+        _ = std.fs.remove_directory(&destination);
+        _ = std.fs.remove_directory(&directory);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.create_directory(&directory));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.create_directory(&destination));
+
+        // A junction is a link that needs no privilege.
+        run_tool(
+            test_path("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+            &[
+                "-NoProfile",
+                "-Command",
+                "New-Item",
+                "-ItemType",
+                "Junction",
+                "-Path",
+                "bray-link-conformance\\link",
+                "-Target",
+                "(Resolve-Path bray-link-conformance\\target).Path",
+            ][..]
+        );
+
+        let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
+            std.collection.List<std.fs.DirectoryEntry>,
+            std.io.IoError
+        >(std.fs.entries(&directory));
+
+        std.testing.assert_equal(&entries.length(), &2);
+        std.testing.assert_equal(&entries[0].name, &test_path("link"));
+        assert(entries[0].metadata.kind matches std.fs.FileKind.Other);
+
+        let described: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
+            std.fs.metadata(&link)
+        );
+
+        assert(described.kind matches std.fs.FileKind.Directory);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&destination));
+        assert_missing(&link);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&link));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
+    }
+
+    @test(serial)
+    func the_content_of_a_hidden_file_is_replaced()
+    {
+        let path: std.path.Path = test_path("bray-hidden-file-conformance");
+
+        _ = std.fs.remove_file(&path);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&path, &b"first"[..]));
+        run_tool(test_path("C:\\Windows\\System32\\attrib.exe"), &["+h", "bray-hidden-file-conformance"][..]);
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&path, &b"new"[..]));
+
+        let content: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+            std.fs.read(&path)
+        );
+
+        assert(core.bytes.equals(content.as_slice(), &b"new"[..]));
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+    }
+}

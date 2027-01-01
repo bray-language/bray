@@ -6,18 +6,18 @@ that ultimately completes normally, panics, or is cancelled.
 Ordinary synchronous calls and direct awaits remain in the current run. The following operations create child runs:
 
 - `Future<T>.start()` creates a runtime-scheduled child task,
-- `std.thread.start(...)` creates a child operating-system thread,
-- `std.process.start(...)` creates a child operating-system process.
+- an operation of a library that creates a child operating-system thread,
+- an operation of a library that creates a child operating-system process.
 
-The corresponding owned observation values are `Task<T>`, `std.thread.Thread<T>`, and `std.process.Process<T>`. The
-standard-library types are not built-in. Every child run has exactly one source-level owner until its terminal outcome
-and payload lifecycle are resolved.
+A value owns each child run. For a task, it has the built-in type `Task<T>`. The types of the owners of threads and
+processes are ordinary library types. Every child run has exactly one source-level owner until its terminal outcome and
+payload lifecycle are resolved.
 
 ## Executable root
 
 The host operating system or embedding environment creates the executable's process and initial operating-system thread.
-Those two roots are not represented by a source-visible `std.process.Process<T>` or `std.thread.Thread<T>` value: no
-Bray owner inside the same process created them and no such owner can join itself.
+No source-visible value owns those two roots: no Bray owner inside the same process created them and no such owner can
+join itself.
 
 The product host owns one root run:
 
@@ -36,8 +36,8 @@ An async entrypoint invocation creates `Future<T>`. The product host transfers t
 task and drives it to terminal completion. The root task is a task run boundary but has no
 source-visible `Task<T>` because the product host, rather than Bray source, owns its resolution obligation.
 
-The threads that run tasks are product infrastructure. They are not source-visible `std.thread.Thread<T>` children and
-cannot be joined, detached, or retained by source.
+The threads that run tasks are product infrastructure. They have no source-visible owner and cannot be joined, detached,
+or retained by source.
 
 A build sets no limit for tasks, threads or child processes, because the same program can run on computers of any size.
 When the target can't create another thread or child process, the creation returns its ordinary error.
@@ -56,26 +56,14 @@ task](execution-requirements.md#which-thread-runs-a-task) defines when a child t
 `main_thread_execution()` is an execution-context requirement, not ownership of a `MainThread` handle. Standard-library
 or user APIs that must execute on the initial thread state that requirement in `requires(...)`.
 
-`std.thread.Id` is a nonforgeable observational value type with no public primary construction. `std.thread` provides
-these public thread-identity declarations:
-
-```bray
-func current_id() -> Id;
-func main_id() -> Id;
-func is_main() -> bool;
-```
-
-These declarations belong to `std.thread`. Their values do not grant execution authority, establish
-`main_thread_execution()`, keep a thread alive, or permit joining it. Two `Id` values are equal exactly when they
-identify the same operating-system thread lifetime in the same process. Reuse of a target-native thread number for a
-later thread does not make the identities equal.
+The identity of a thread, such as one that a library returns for the current thread, does not establish
+`main_thread_execution()`.
 
 ## Current-process facilities
 
-The current process is observed through the `std.process` identity, arguments, environment, and working-directory
-declarations defined by [I/O and platform services](../io-and-platform-services.md#process-context). These operations
-do not manufacture an owning `std.process.Process<T>` for the current process and do not grant child-process creation,
-termination, raw-handle, or shared-memory authority.
+[I/O and platform services](../io-and-platform-services.md#process-context) define how a program observes the identity,
+arguments, environment, and working directory of its process. Observing them does not create an owner of the current
+process and does not grant child-process creation, termination, raw-handle, or shared-memory authority.
 
 Normal process termination occurs only after the executable root run and its owned lifecycle obligations resolve. A safe
 ordinary process-exit operation cannot silently bypass structured cleanup. A platform may expose an explicitly aborting

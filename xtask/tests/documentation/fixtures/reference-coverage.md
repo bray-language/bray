@@ -331,7 +331,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | Grammar nonterminal   | Reference      | Example                                          |
 |-----------------------|----------------|--------------------------------------------------|
 | `parameter-list`      | `callables.md` | `(pos value: T)`                                 |
-| `variadic-parameter`  | `callables.md` | `(pos format: DataPointer<std.ffi.c.Char>, ...)` |
+| `variadic-parameter`  | `callables.md` | `(pos format: DataPointer<core.ffi.c.Char>, ...)` |
 | `parameter-sequence`  | `callables.md` | `(pos left: i32, pos right: i32)`                |
 | `parameter`           | `callables.md` | `index: usize`                                   |
 | `parameter-modifiers` | `callables.md` | `pos mut`                                        |

@@ -1,0 +1,36 @@
+@target(target.scalar.R16)
+trusted module core.format;
+
+using core.memory;
+using internal core.memory;
+using core.numeric;
+
+internal func real16_bits(pos value: &r16) -> u128
+{
+    return internal core.memory.same_bits<u16, r16>(value.*) as u128;
+}
+
+internal func real16_from_bits(pos bits: u16) -> r16
+{
+    return internal core.memory.same_bits<r16, u16>(bits);
+}
+
+internal func read_real16(pos bytes: &[u8]) -> Result<r16, core.numeric.ParseError>
+{
+    let bits: u128 = try read_real_bits<10, 5, REAL_16_WORDS>(bytes);
+
+    return Ok(real16_from_bits(bits.truncate_to<u16>()));
+}
+
+impl R16Format = r16(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_real_bits<Destination, 10, 5, REAL_16_WORDS>(
+            destination,
+            bits = real16_bits(&self),
+            options = options
+        );
+    }
+}

@@ -1,4 +1,4 @@
-module std.character;
+module core.character;
 
 func exercise_character_operations(value: char, scalar: u32)
 {

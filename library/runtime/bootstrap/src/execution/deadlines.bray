@@ -1,0 +1,106 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.execution;
+
+using core.atomic;
+using core.memory;
+using internal std.sync;
+using internal std.sync.once;
+using internal bray.runtime.bootstrap.deadline;
+
+trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execution.Reference) -> u32
+    requires(
+        trusted retained(owner = owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+
+    if core.atomic.load<usize, 1>(&value.owners) == 0
+    {
+        return 4;
+    }
+
+    match consume value.deadlines.claim()
+    {
+        case none { return 0; }
+        case ?attempt
+        {
+            match consume trusted bray.runtime.bootstrap.deadline.create_execution(trusted pin(owner))
+            {
+                case Ok(service)
+                {
+                    _ = attempt.publish(service);
+
+                    // A thread that already sleeps could not say until when, so a deadline would not wake it.
+                    trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(owner));
+
+                    return 0;
+                }
+                case Error(rejected)
+                {
+                    trusted release_pin(rejected);
+
+                    return 1;
+                }
+            }
+        }
+    }
+}
+
+// Returns the identity of the registration, or zero when the execution can't wait for the deadline.
+@abi(c)
+trusted internal func task_event_deadline_registration(pos event: usize, deadline: u64) -> u64
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    let selected = trusted entered_current();
+
+    if selected.status != 0 || !trusted has_execution(&selected)
+    {
+        return 0;
+    }
+
+    let owner = trusted bound_execution(&selected);
+
+    if trusted ensure_deadlines(owner) != 0
+    {
+        return 0;
+    }
+
+    if let ?service = trusted deadlines(owner)
+    {
+        return trusted bray.runtime.bootstrap.deadline.register(service, deadline = deadline, event = event);
+    }
+
+    return 0;
+}
+
+@abi(c)
+trusted internal func task_event_deadline_withdrawal(pos identity: u64) -> u32
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    let selected = current();
+
+    if selected.status != 0
+    {
+        return selected.status;
+    }
+
+    if !trusted has_execution(&selected)
+    {
+        return 1;
+    }
+
+    if let ?service = trusted deadlines(trusted bound_execution(&selected))
+    {
+        _ = trusted bray.runtime.bootstrap.deadline.withdraw(service, identity = identity);
+    }
+
+    return 0;
+}

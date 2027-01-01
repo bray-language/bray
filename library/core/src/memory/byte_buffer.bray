@@ -1,0 +1,119 @@
+trusted module core.memory;
+
+using core.memory;
+
+// Makes room for more bytes, or returns `none` and leaves the buffer alone when no memory is available.
+trusted internal func try_reserve_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> unit?
+    ensures(
+        buffer.initialized == old.buffer.initialized,
+        result matches none || buffer.initialized + additional <= buffer.capacity,
+    )
+{
+    if additional <= buffer.capacity - buffer.initialized
+    {
+        return unit;
+    }
+
+    return try_grow_bytes(&mut buffer.*, additional = additional);
+}
+
+trusted internal func try_grow_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> unit?
+    ensures(
+        buffer.initialized == old.buffer.initialized,
+        result matches none || buffer.initialized + additional <= buffer.capacity,
+    )
+    uses(manual_alloc)
+{
+    if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
+    {
+        return none;
+    }
+
+    let grown: usize = growth_capacity(
+        current_length = buffer.initialized,
+        current_capacity = buffer.capacity,
+        additional = additional,
+        growth = CapacityGrowth.Amortized,
+        smallest = smallest_growth<u8>(),
+    );
+
+    if !(trusted internal raw_buffer_grow<u8>(&mut buffer.*, capacity = grown))
+    {
+        return none;
+    }
+
+    return unit;
+}
+
+/// Copies the bytes to the end of the buffer.
+trusted internal func append_bytes(pos buffer: &mut RawBuffer<u8>, pos bytes: &[u8])
+    uses(unchecked_init)
+{
+    let count: usize = bytes.length();
+
+    // Texts are often put together from parts that are empty.
+    if count == 0
+    {
+        return;
+    }
+
+    internal reserve_raw_buffer<u8>(&mut buffer.*, additional = count, growth = CapacityGrowth.Amortized);
+
+    let initialized: usize = internal copy_spare_bytes(&mut buffer.*, bytes = bytes, count = count);
+
+    trusted core.memory.set_initialized_count<u8>(buffer = &mut buffer.*, count = initialized);
+}
+
+/// Collects bytes next to each other in memory and grows at the end.
+internal struct ByteBuffer
+{
+    internal mut storage: RawBuffer<u8>;
+
+    /// Creates an empty buffer with room for `capacity` bytes.
+    trusted construct(capacity: usize = 0) -> Self
+    {
+        return
+        {
+            storage = RawBuffer<u8>.with_capacity(capacity),
+        };
+    }
+
+    func length() -> usize
+    {
+        return self.storage.initialized;
+    }
+
+    trusted func as_slice() -> &[u8]
+        uses(raw_memory)
+    {
+        return trusted core.memory.initialized_slice<u8>(&self.storage);
+    }
+
+    trusted mut func as_slice_mut() -> &mut [u8]
+        uses(raw_memory)
+    {
+        return trusted core.memory.initialized_slice_mut<u8>(&mut self.storage);
+    }
+
+    /// Makes room for at least `additional` more bytes.
+    trusted mut func reserve(additional: usize)
+    {
+        internal reserve_raw_buffer<u8>(&mut self.storage, additional = additional, growth = CapacityGrowth.Amortized);
+    }
+
+    mut func append(pos bytes: &[u8])
+    {
+        append_bytes(&mut self.storage, bytes);
+    }
+
+    /// Adds `value` at the end `count` times.
+    trusted mut func append_repeated(pos value: u8, count: usize)
+        uses(unchecked_init)
+    {
+        self.reserve(additional = count);
+
+        let initialized: usize = internal fill_spare_bytes(&mut self.storage, value = value, count = count);
+
+        trusted core.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
+    }
+}

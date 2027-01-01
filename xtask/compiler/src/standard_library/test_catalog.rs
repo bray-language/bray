@@ -589,7 +589,7 @@ mod tests {
 
     #[test]
     fn all_native_target_inventories_account_for_the_windows_only_file_test() {
-        let root = xtask::workspace::root().expect("workspace root").join("standard-library");
+        let root = xtask::workspace::root().expect("workspace root").join("library");
 
         let graph = load_standard_library_project_graph(&root).expect("standard library graph");
         let package = PackageIdentity::try_new("std").expect("standard library package");

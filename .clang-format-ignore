@@ -2,4 +2,4 @@
 third-party/**
 **/third-party/**
 # `cargo xtask standard-library os-bindings generate` writes these files.
-standard-library/targets/probes/**
+library/targets/probes/**

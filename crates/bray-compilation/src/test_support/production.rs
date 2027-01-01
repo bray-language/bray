@@ -172,7 +172,7 @@ pub(crate) fn production_native_link_inputs(
 }
 
 fn build_production_standard_library(caller: &str, target: crate::SelectedTarget) -> Compilation {
-    let sources = production_source_inputs(&["standard-library/std/src"], caller);
+    let sources = production_source_inputs(&["library/std/src"], caller);
     let core = core_library_dependency(&target);
 
     let options =

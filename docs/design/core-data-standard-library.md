@@ -6,17 +6,16 @@ library declaration compiler-known.
 
 ## Modules and dependencies
 
-| Module                        | Responsibility                                       |
-|-------------------------------|------------------------------------------------------|
-| `std.string`, `std.character` | Text observation, conversion, and Unicode operations |
-| `std.bytes`                   | Byte storage, search, and encoding support           |
-| `std.iteration`               | Lazy adapters and traversal algorithms               |
-| `std.collection`              | Owning containers and their borrowed views           |
-| `std.format`                  | Typed formatting requests and sinks                  |
-| `std.hash`, `std.order`       | Hashing and ordering policies and algorithms         |
-| `core.numeric`                | Number limits, conversions and integer arithmetic    |
-| `std.numeric`                 | Numbers read from text                               |
-| `std.simd`                    | Operations on several numbers at once                |
+| Module                          | Responsibility                                                            |
+|---------------------------------|---------------------------------------------------------------------------|
+| `core.string`, `core.character` | Text observation, conversion, and Unicode operations                      |
+| `core.bytes`                    | Byte storage, search, and encoding support                                |
+| `core.format`                   | Typed formatting requests and sinks                                       |
+| `core.numeric`                  | Number limits, conversions, integer arithmetic and numbers read from text |
+| `core.simd`                     | Operations on several numbers at once                                     |
+| `std.iteration`                 | Lazy adapters and traversal algorithms                                    |
+| `std.collection`                | Owning containers and their borrowed views                                |
+| `std.hash`, `std.order`         | Hashing and ordering policies and algorithms                              |
 
 Compiler-known contracts and `core.memory` support bytes, text, and traversal. Hashing and ordering support collections.
 Formatting consumes these lower-level abstractions, and I/O and other service libraries adapt them. Shared contracts

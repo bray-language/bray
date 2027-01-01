@@ -1,0 +1,447 @@
+module bray.standard_library_tests.io_print;
+
+using core.bytes;
+using std.io;
+using std.testing;
+
+struct CountingWriter
+{
+    mut calls: usize;
+    mut flushes: usize;
+    mut total: usize;
+    mut last_request: usize;
+    limit: usize;
+
+    construct(limit: usize) -> Self
+    {
+        return
+        {
+            calls = 0,
+            flushes = 0,
+            total = 0,
+            last_request = 0,
+            limit = limit,
+        };
+    }
+}
+
+impl CountingWriterIo = CountingWriter(std.io.Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        let requested: usize = source.length();
+        let accepted: usize = internal std.io.smaller(requested, self.limit);
+
+        self.calls += 1;
+        self.total += accepted;
+        self.last_request = requested;
+
+        return Ok(accepted);
+    }
+
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        self.flushes += 1;
+
+        return Ok(unit);
+    }
+}
+
+struct FailingTransfer
+{
+    mut calls: usize;
+    interrupted: bool;
+    mut accepted: [u8; 3] = [0; 3];
+}
+
+impl FailingTransferIo = FailingTransfer(std.io.Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        self.calls += 1;
+
+        if self.calls == 1
+        {
+            self.accepted[0] = source[0];
+            self.accepted[1] = source[1];
+
+            return Ok(2);
+        }
+
+        self.accepted[2] = source[0];
+
+        let kind: std.io.IoErrorKind = if self.interrupted
+        {
+            yield std.io.IoErrorKind.Interrupted;
+        }
+        else
+        {
+            yield std.io.IoErrorKind.Exhausted;
+        };
+
+        return Error(std.io.IoError(kind, transferred = 1));
+    }
+
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        return Ok(unit);
+    }
+}
+
+impl FailingReaderIo = FailingTransfer(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        self.calls += 1;
+
+        if self.calls == 1
+        {
+            destination[0] = 65;
+            destination[1] = 66;
+
+            return Ok(2);
+        }
+
+        destination[0] = 67;
+
+        let kind: std.io.IoErrorKind = if self.interrupted
+        {
+            yield std.io.IoErrorKind.Interrupted;
+        }
+        else
+        {
+            yield std.io.IoErrorKind.Exhausted;
+        };
+
+        return Error(std.io.IoError(kind, transferred = 1));
+    }
+}
+
+struct CountingReader
+{
+    mut calls: usize;
+    mut remaining: usize;
+    mut last_request: usize;
+    limit: usize;
+
+    construct(remaining: usize, limit: usize) -> Self
+    {
+        return
+        {
+            calls = 0,
+            remaining = remaining,
+            last_request = 0,
+            limit = limit,
+        };
+    }
+}
+
+struct RecoveringWriter
+{
+    mut bytes: bytes<8>;
+    mut length: usize;
+    mut fail_drain: bool;
+    mut fail_flush: bool;
+}
+
+impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
+{
+    mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
+    {
+        let requested: usize = source.length();
+        let mut accepted: usize = requested;
+
+        if self.fail_drain
+        {
+            accepted = 2;
+        }
+
+        for index in 0..accepted
+        {
+            self.bytes[self.length + index] = source[index];
+        }
+
+        self.length += accepted;
+
+        if self.fail_drain
+        {
+            self.fail_drain = false;
+
+            return Error(std.io.IoError(std.io.IoErrorKind.Exhausted, transferred = accepted));
+        }
+
+        return Ok(accepted);
+    }
+
+    mut func flush() -> Result<unit, std.io.IoError>
+    {
+        if self.fail_flush
+        {
+            self.fail_flush = false;
+
+            return Error(std.io.IoError(std.io.IoErrorKind.Exhausted));
+        }
+
+        return Ok(unit);
+    }
+}
+
+impl CountingReaderIo = CountingReader(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        let requested: usize = destination.length();
+        let available: usize = internal std.io.smaller(self.remaining, self.limit);
+        let transferred: usize = internal std.io.smaller(requested, available);
+
+        for index in 0..transferred
+        {
+            destination[index] = (self.remaining - index).truncate_to<u8>();
+        }
+
+        self.calls += 1;
+        self.remaining -= transferred;
+        self.last_request = requested;
+
+        return Ok(transferred);
+    }
+}
+
+@test
+func standard_output_is_captured()
+{
+    let message: string = "captured-standard-output";
+
+    std.io.print(message);
+
+    let retained: string = message;
+}
+
+@test
+func standard_error_is_captured() -> Result<unit, std.io.IoError>
+{
+    let text: string = "captured-standard-error";
+    let bytes: &[u8] = text.as_bytes();
+    let mut error: std.io.StandardError = std.io.standard_error();
+    let written: usize = try error(std.io.Writer).write(bytes);
+
+    std.testing.assert_equal(&written, &bytes.length());
+
+    return error(std.io.Writer).flush();
+}
+
+@test
+func complete_transfers_use_one_call_and_empty_transfers_use_none() -> Result<unit, std.io.IoError>
+{
+    let source: bytes<5> = [1, 2, 3, 4, 5];
+    let mut writer: CountingWriter = CountingWriter(limit = 5);
+
+    try writer.write_all(&source[..]);
+    try writer.write_all(&source[0..0]);
+    std.testing.assert_equal(&writer.calls, &1);
+    std.testing.assert_equal(&writer.total, &5);
+
+    let mut reader: CountingReader = CountingReader(remaining = 5, limit = 5);
+    let mut destination: bytes<5> = [0; 5];
+
+    try reader.read_exact(&mut destination[..]);
+    try reader.read_exact(&mut destination[0..0]);
+    std.testing.assert_equal(&reader.calls, &1);
+    assert(core.bytes.equals(&destination[..], &b"\x05\x04\x03\x02\x01"[..]));
+
+    return Ok(unit);
+}
+
+@test
+func complete_transfers_preserve_partial_progress() -> Result<unit, std.io.IoError>
+{
+    let source: bytes<5> = [1, 2, 3, 4, 5];
+    let mut writer: CountingWriter = CountingWriter(limit = 2);
+
+    try writer.write_all(&source[..]);
+
+    std.testing.assert_equal(&writer.calls, &3);
+    std.testing.assert_equal(&writer.total, &5);
+
+    let mut failing: FailingTransfer =
+    {
+        calls = 0,
+        interrupted = false,
+    };
+
+    let write_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(failing.write_all(&source[..]));
+
+    std.testing.assert_equal(&write_error.kind, &std.io.IoErrorKind.Exhausted);
+    std.testing.assert_equal(&write_error.transferred, &3);
+
+    let mut exact: CountingReader = CountingReader(remaining = 5, limit = 2);
+    let mut destination: bytes<5> = [0; 5];
+
+    try exact.read_exact(&mut destination[..]);
+    std.testing.assert_equal(&exact.calls, &3);
+    assert(core.bytes.equals(&destination[..], &b"\x05\x04\x03\x02\x01"[..]));
+
+    let mut short: CountingReader = CountingReader(remaining = 2, limit = 2);
+    let mut partial: bytes<5> = [0; 5];
+
+    let read_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(short.read_exact(&mut partial[..]));
+
+    std.testing.assert_equal(&read_error.kind, &std.io.IoErrorKind.BrokenStream);
+    std.testing.assert_equal(&read_error.transferred, &2);
+    assert(core.bytes.equals(&partial[..], &b"\x02\x01\x00\x00\x00"[..]));
+
+    return Ok(unit);
+}
+
+@test
+func bulk_transfers_report_interrupted_progress_without_repeating_the_prefix()
+{
+    let source: bytes = b"ABCDE";
+    let mut destination: bytes<5> = [0; 5];
+
+    let mut writer: FailingTransfer =
+    {
+        calls = 0,
+        interrupted = true,
+    };
+
+    let mut reader: FailingTransfer =
+    {
+        calls = 0,
+        interrupted = true,
+    };
+
+    let write_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(writer.write_all(&source[..]));
+
+    let read_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(
+        reader.read_exact(&mut destination[..])
+    );
+
+    std.testing.assert_equal(&write_error.kind, &std.io.IoErrorKind.Interrupted);
+    std.testing.assert_equal(&write_error.transferred, &3);
+    std.testing.assert_equal(&writer.calls, &2);
+    assert(writer.accepted[0] == 65 && writer.accepted[1] == 66 && writer.accepted[2] == 67);
+    std.testing.assert_equal(&read_error.kind, &std.io.IoErrorKind.Interrupted);
+    std.testing.assert_equal(&read_error.transferred, &3);
+    std.testing.assert_equal(&reader.calls, &2);
+    std.testing.assert_equal(&destination[0], &65);
+    std.testing.assert_equal(&destination[1], &66);
+    std.testing.assert_equal(&destination[2], &67);
+}
+
+@test
+func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<unit, std.io.IoError>
+{
+    let sink: CountingWriter = CountingWriter(limit = 16);
+
+    let mut writer: std.io.BufferedWriter<CountingWriter> = std.io.BufferedWriter<CountingWriter>(sink, capacity = 4);
+
+    let pair: bytes<2> = [1, 2];
+    let single: bytes<1> = [3];
+
+    _ = try writer(std.io.Writer).write(&pair[..]);
+    _ = try writer(std.io.Writer).write(&pair[..]);
+    _ = try writer(std.io.Writer).write(&single[..]);
+
+    let completed_sink: CountingWriter = try writer.into_sink();
+
+    std.testing.assert_equal(&completed_sink.calls, &2);
+    std.testing.assert_equal(&completed_sink.flushes, &1);
+    std.testing.assert_equal(&completed_sink.total, &5);
+
+    let large_sink: CountingWriter = CountingWriter(limit = 16);
+
+    let mut large_writer: std.io.BufferedWriter<CountingWriter> = std.io.BufferedWriter<CountingWriter>(
+        large_sink,
+        capacity = 4
+    );
+
+    let large: bytes<8> = [7; 8];
+
+    let written: usize = try large_writer(std.io.Writer).write(&large[..]);
+    let completed_large_sink: CountingWriter = try large_writer.into_sink();
+
+    std.testing.assert_equal(&written, &8);
+    std.testing.assert_equal(&completed_large_sink.calls, &1);
+    std.testing.assert_equal(&completed_large_sink.last_request, &8);
+    std.testing.assert_equal(&completed_large_sink.flushes, &1);
+
+    let direct_source: CountingReader = CountingReader(remaining = 8, limit = 8);
+
+    let mut direct_reader: std.io.BufferedReader<CountingReader> = std.io.BufferedReader<CountingReader>(
+        direct_source,
+        capacity = 4
+    );
+
+    let mut direct_destination: bytes<8> = [0; 8];
+
+    let direct_read: usize = try direct_reader(std.io.Reader).read(&mut direct_destination[..]);
+    let completed_direct_source: CountingReader = direct_reader.into_source();
+
+    std.testing.assert_equal(&direct_read, &8);
+    std.testing.assert_equal(&completed_direct_source.calls, &1);
+    std.testing.assert_equal(&completed_direct_source.last_request, &8);
+    assert(core.bytes.equals(&direct_destination[..], &b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]));
+
+    let buffered_source: CountingReader = CountingReader(remaining = 4, limit = 4);
+
+    let mut buffered_reader: std.io.BufferedReader<CountingReader> = std.io.BufferedReader<CountingReader>(
+        buffered_source,
+        capacity = 4
+    );
+
+    let mut buffered_destination: bytes<2> = [0; 2];
+
+    let buffered_read: usize = try buffered_reader(std.io.Reader).read(&mut buffered_destination[..]);
+    let completed_buffered_source: CountingReader = buffered_reader.into_source();
+
+    std.testing.assert_equal(&buffered_read, &2);
+    std.testing.assert_equal(&completed_buffered_source.calls, &1);
+    std.testing.assert_equal(&completed_buffered_source.last_request, &4);
+    assert(core.bytes.equals(&buffered_destination[..], &b"\x04\x03"[..]));
+
+    let recovering_sink: RecoveringWriter =
+    {
+        bytes = [0; 8],
+        length = 0,
+        fail_drain = true,
+        fail_flush = true,
+    };
+
+    let mut recovering: std.io.BufferedWriter<RecoveringWriter> = std.io.BufferedWriter<RecoveringWriter>(
+        recovering_sink,
+        capacity = 4
+    );
+
+    let full: bytes<4> = [1, 2, 3, 4];
+    let trailing: bytes<1> = [5];
+
+    _ = try recovering(std.io.Writer).write(&full[..]);
+
+    let write_error: std.io.IoError = std.testing.assert_error<usize, std.io.IoError>(
+        recovering(std.io.Writer).write(&trailing[..]),
+    );
+
+    std.testing.assert_equal(&write_error.transferred, &0);
+
+    let retried: usize = try recovering(std.io.Writer).write(&trailing[..]);
+
+    std.testing.assert_equal(&retried, &1);
+
+    let flush_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(recovering(std.io.Writer).flush());
+
+    std.testing.assert_equal(&flush_error.transferred, &1);
+
+    try recovering(std.io.Writer).flush();
+
+    let recovered: RecoveringWriter = try recovering.into_sink();
+
+    std.testing.assert_equal(&recovered.length, &5);
+    std.testing.assert_equal(&recovered.bytes[0], &1);
+    std.testing.assert_equal(&recovered.bytes[1], &2);
+    std.testing.assert_equal(&recovered.bytes[2], &3);
+    std.testing.assert_equal(&recovered.bytes[3], &4);
+    std.testing.assert_equal(&recovered.bytes[4], &5);
+
+    return Ok(unit);
+}

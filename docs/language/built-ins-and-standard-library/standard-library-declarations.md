@@ -6,9 +6,11 @@ A **standard-library declaration** is an ordinary declaration supplied by a stan
 
 The standard library consists of the root packages `core` and `std`.
 
-`core` declares what the language itself relies on, such as the logical run of a program and the checked conversion. It
-has no dependencies. It shares its namespace with the [built-in modules](built-in-declarations.md), such as
-`core.memory`, and a path under `core` resolves the same way for both.
+`core` declares what the language itself relies on, such as the logical run of a program, conversions, the methods of
+numbers, characters and texts, and the types behind [template
+literals](../expressions/literal-expressions.md#template-literals). It has no dependencies. It shares its namespace with
+the [built-in modules](built-in-declarations.md), such as `core.memory`, and a path under `core` resolves the same way
+for both.
 
 `std` declares everything else, such as collections, files, threads and tasks. It depends on `core`.
 

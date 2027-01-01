@@ -1,15 +1,15 @@
 module api;
 
-using std.simd;
+using core.simd;
 
 @parts(Copyable)
 struct Samples
 {
-    values: std.simd.Simd<i32, 16>;
-    valid: std.simd.SimdMask<16>;
+    values: core.simd.Simd<i32, 16>;
+    valid: core.simd.SimdMask<16>;
 }
 
-func add_samples(pos left: Samples, pos right: std.simd.Simd<i32, 16>) -> Samples
+func add_samples(pos left: Samples, pos right: core.simd.Simd<i32, 16>) -> Samples
 {
     return
     {

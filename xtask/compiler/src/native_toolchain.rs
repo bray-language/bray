@@ -89,8 +89,7 @@ pub(crate) fn prepare_bundles(
     let standard_library = crate::runtime_artifact::standard_library_directory(root, target);
 
     xtask::progress::run("Preparing the standard library bundle", || {
-        crate::standard_library::build_target_bundle(&root.join("standard-library"), &standard_library, target)
-            .map(|_| ())
+        crate::standard_library::build_target_bundle(&root.join("library"), &standard_library, target).map(|_| ())
     })?;
 
     let runtime = xtask::progress::run("Preparing the native runtime artifacts", || {

@@ -1,0 +1,123 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.failure_text;
+
+using std.collection;
+using std.testing;
+using std.thread;
+
+@test
+func thread_errors_name_the_code_of_the_system() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let capacity: std.thread.ThreadError = .Capacity;
+
+    let creation: std.thread.ThreadError = std.thread.ThreadError.Creation(
+        internal std.thread.ThreadFailure
+        {
+            code = 11
+        }
+    );
+
+    let unknown: std.thread.ThreadError = std.thread.ThreadError.Creation(
+        internal std.thread.ThreadFailure
+        {
+            code = none
+        }
+    );
+
+    let invalid: std.thread.ThreadNameError = .Invalid;
+
+    let refused: std.thread.ThreadNameError = std.thread.ThreadNameError.Platform(
+        internal std.thread.ThreadFailure
+        {
+            code = 22
+        }
+    );
+
+    try assert_text<std.thread.ThreadError>(&capacity, "the system has no room for another thread");
+    try assert_text<std.thread.ThreadError>(&creation, "the system couldn't create the thread (error 11)");
+    try assert_text<std.thread.ThreadError>(&unknown, "the system couldn't create the thread");
+
+    try assert_text<std.thread.ThreadError>(
+        &creation,
+        "   the system couldn't create the thread (error 11)",
+        width = 51
+    );
+
+    try assert_text<std.thread.ThreadNameError>(&invalid, "the system can't represent the name of the thread");
+    try assert_text<std.thread.ThreadNameError>(&refused, "the system refused the name of the thread (error 22)");
+
+    return Ok(unit);
+}
+
+@test
+func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let identity: std.thread.Id = std.thread.current_id();
+    let number: u64 = internal identity.value;
+    let mut from_identity: std.collection.List<u8> = std.collection.List<u8>();
+    let mut from_number: std.collection.List<u8> = std.collection.List<u8>();
+
+    try from_identity.write_value(&identity);
+    try from_number.write_value(&number);
+
+    assert(core.bytes.equals(from_identity.as_slice(), from_number.as_slice()));
+
+    let mut names: std.collection.HashMap<std.thread.Id, i32> = std.collection.HashMap<std.thread.Id, i32>();
+
+    names.insert(identity, 7);
+
+    assert(names.contains(&identity));
+
+    return Ok(unit);
+}
+
+@test
+func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit, core.memory.MemoryLayoutError>
+{
+    let failure: std.thread.ThreadFailure = internal std.thread.ThreadFailure
+    {
+        code = 11
+    };
+
+    let unknown: std.thread.ThreadFailure = internal std.thread.ThreadFailure
+    {
+        code = none
+    };
+
+    let refused: std.thread.ThreadError = std.thread.ThreadError.Creation(failure);
+
+    std.testing.assert_equal(&refused, &std.thread.ThreadError.Creation(failure));
+    assert(refused != std.thread.ThreadError.Creation(unknown));
+    assert(std.thread.ThreadError.Capacity != std.thread.ThreadError.Creation(unknown));
+    std.testing.assert_equal(&std.thread.ThreadError.Capacity, &std.thread.ThreadError.Capacity);
+
+    let unnamed: std.thread.ThreadNameError = std.thread.ThreadNameError.Platform(unknown);
+
+    std.testing.assert_equal(&unnamed, &std.thread.ThreadNameError.Platform(unknown));
+    assert(unnamed != std.thread.ThreadNameError.Platform(failure));
+    assert(unnamed != std.thread.ThreadNameError.Invalid);
+
+    let mut counts: std.collection.HashMap<std.thread.ThreadError, i32> = std.collection.HashMap<
+        std.thread.ThreadError,
+        i32
+    >();
+
+    counts.get_or_insert(refused, 0).* += 1;
+    counts.get_or_insert(std.thread.ThreadError.Capacity, 0).* += 1;
+    counts.get_or_insert(refused, 0).* += 1;
+
+    std.testing.assert_equal(counts.get(&refused, default = &0), &2);
+    std.testing.assert_equal(&counts.length(), &2);
+
+    let mut names: std.collection.HashMap<std.thread.ThreadNameError, i32> = std.collection.HashMap<
+        std.thread.ThreadNameError,
+        i32
+    >();
+
+    names.insert(unnamed, 1);
+
+    assert(names.contains(&unnamed));
+    assert(!names.contains(&std.thread.ThreadNameError.Invalid));
+
+    return assert_text<std.thread.ThreadFailure>(&failure, "the system reported a failure (error 11)");
+}

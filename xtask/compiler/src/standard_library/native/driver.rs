@@ -116,7 +116,7 @@ fn test_in(
             copy_standard_library_workspace(root, &workspace)
         })?;
 
-        let graph = load_standard_library_project_graph(&root.join("standard-library")).map_err(|error| {
+        let graph = load_standard_library_project_graph(&root.join("library")).map_err(|error| {
             BuildError::conformance("native test sources", format!("could not load source graph: {error:?}"))
         })?;
 
@@ -156,5 +156,5 @@ pub(super) fn source_inventory(
             BuildError::conformance("native test sources", format!("missing standard library product {name}"))
         })?;
 
-    SourceTestInventory::load(&root.join("standard-library"), product, target)
+    SourceTestInventory::load(&root.join("library"), product, target)
 }

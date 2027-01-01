@@ -1,0 +1,59 @@
+trusted module std.collection;
+
+using core.format;
+using core.memory;
+using internal core.memory;
+
+impl List<u8>
+{
+    // Copies the bytes in one step. `append` goes through every kind of source, which takes longer for a few bytes.
+    internal mut func append_bytes(pos bytes: &[u8])
+    {
+        internal core.memory.append_bytes(&mut self.storage, bytes);
+    }
+
+    // Appends bytes, or returns `none` and leaves the list alone when no memory is available.
+    trusted internal mut func try_append(pos bytes: &[u8]) -> unit?
+        uses(unchecked_init)
+    {
+        let count: usize = bytes.length();
+
+        if internal core.memory.try_reserve_bytes(&mut self.storage, additional = count) matches none
+        {
+            return none;
+        }
+
+        let initialized: usize = internal core.memory.copy_spare_bytes(&mut self.storage, bytes = bytes, count = count);
+
+        trusted core.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
+
+        return unit;
+    }
+}
+
+/// Collects formatted bytes at the end of the list.
+impl ByteListSink = List<u8>(core.format.Sink)
+{
+    type Failure = never;
+
+    mut func prepare(additional: usize) -> Result<unit, never>
+    {
+        self.reserve(additional = additional);
+
+        return Ok(unit);
+    }
+
+    mut func write(pos source: &[u8]) -> Result<unit, never>
+    {
+        self.append_bytes(source);
+
+        return Ok(unit);
+    }
+
+    mut func write_repeated(value: u8, count: usize) -> Result<unit, never>
+    {
+        self.append(value, count = count);
+
+        return Ok(unit);
+    }
+}

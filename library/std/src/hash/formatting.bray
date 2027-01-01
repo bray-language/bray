@@ -1,0 +1,110 @@
+module std.hash;
+
+using core.format;
+
+impl RadixHashable = core.format.Radix(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        radix_number(&self)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl AlignmentHashable = core.format.Alignment(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        alignment_number(&self)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl SignHashable = core.format.Sign(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sign_number(&self)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl EscapingHashable = core.format.Escaping(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        escaping_number(&self)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl OptionsHashable = core.format.Options(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.radix(Hashable<Sink>).contribute(&mut sink.*);
+        self.precision(Hashable<Sink>).contribute(&mut sink.*);
+        self.width(Hashable<Sink>).contribute(&mut sink.*);
+        self.alignment(Hashable<Sink>).contribute(&mut sink.*);
+        self.sign(Hashable<Sink>).contribute(&mut sink.*);
+        self.escaping(Hashable<Sink>).contribute(&mut sink.*);
+    }
+}
+
+/// Returns a number that tells the cases apart.
+internal func radix_number(pos value: &core.format.Radix) -> u8
+{
+    return match value
+    {
+        case core.format.Radix.Binary { yield 0; }
+        case core.format.Radix.Octal { yield 1; }
+        case core.format.Radix.Decimal { yield 2; }
+        case core.format.Radix.HexadecimalLowercase { yield 3; }
+        case core.format.Radix.HexadecimalUppercase { yield 4; }
+    };
+}
+
+/// Returns a number that tells the cases apart.
+internal func alignment_number(pos value: &core.format.Alignment) -> u8
+{
+    return match value
+    {
+        case core.format.Alignment.Left { yield 0; }
+        case core.format.Alignment.Center { yield 1; }
+        case core.format.Alignment.Right { yield 2; }
+    };
+}
+
+/// Returns a number that tells the cases apart.
+internal func sign_number(pos value: &core.format.Sign) -> u8
+{
+    return match value
+    {
+        case core.format.Sign.NegativeOnly { yield 0; }
+        case core.format.Sign.Always { yield 1; }
+        case core.format.Sign.Space { yield 2; }
+    };
+}
+
+/// Returns a number that tells the cases apart.
+internal func escaping_number(pos value: &core.format.Escaping) -> u8
+{
+    return match value
+    {
+        case core.format.Escaping.Raw { yield 0; }
+        case core.format.Escaping.Quoted { yield 1; }
+    };
+}
+
+impl CountingSinkErrorHashable = core.format.CountingSinkError(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
+}
+
+impl FixedSinkErrorHashable = core.format.FixedSinkError(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
+}

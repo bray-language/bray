@@ -1,7 +1,7 @@
 module composition.standard_library;
 
 using composition.api;
-using std.simd;
+using core.simd;
 using std.testing;
 
 @test
@@ -19,11 +19,11 @@ func vectors_pass_between_products()
 
     let left: composition.api.Samples =
     {
-        values = std.simd.Simd<i32, 16>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
-        valid = std.simd.SimdMask<16>(valid),
+        values = core.simd.Simd<i32, 16>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
+        valid = core.simd.SimdMask<16>(valid),
     };
 
-    let sum = composition.api.add_samples(left, std.simd.Simd<i32, 16>.splat(100));
+    let sum = composition.api.add_samples(left, core.simd.Simd<i32, 16>.splat(100));
 
     assert(sum.valid.all());
     assert(sum.values.to_array() == [101, 102, 103, 100, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116]);

@@ -4,35 +4,33 @@ use bray_ir::MirUnit;
 use bray_lowering::LoweredUnit;
 use bray_symbols::{PackageIdentity, ProductKind};
 
-use crate::test_support::{core_library_dependency, source_input};
-use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
+use crate::test_support::{core_library_dependency, source_inputs};
+use crate::{
+    Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget, WorkerBudget,
+};
 
-pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilation {
-    let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
+/// Compiles sources as a part of the standard library, with the package `core`.
+pub(super) fn standard_library_part(sources: &[&str]) -> Compilation {
+    library_part("std", sources, [core_library_dependency(&SelectedTarget::baseline())])
+}
 
-    let sources = [
-        include_str!("../../../../../../standard-library/std/src/string/text.bray"),
-        include_str!("../../../../../../standard-library/std/src/character/scalar.bray"),
-        include_str!("../../../../../../standard-library/std/src/runtime.bray"),
-        crate::test_support::RUNTIME_TEXT_SOURCE,
-    ]
-    .into_iter()
-    .chain(additional_sources.iter().copied())
-    .enumerate()
-    .map(|(index, source)| {
-        let version = u32::try_from(index).unwrap_or_else(|_| panic!("standard text source index must fit in u32"));
+/// Compiles a few sources of the package `core` alone.
+pub(super) fn core_library_part(sources: &[&str]) -> Compilation {
+    library_part("core", sources, [])
+}
 
-        source_input(source, version)
-    })
-    .collect();
-
+fn library_part<const N: usize>(
+    package: &str,
+    sources: &[&str],
+    dependencies: [DependencyInterfaceInput; N],
+) -> Compilation {
     let request = CompilationRequest::with_options(
-        package,
-        sources,
+        PackageIdentity::try_new(package).expect("the name of the package is valid"),
+        source_inputs(sources),
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_standard_library_source_authority()
-    .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]);
+    .with_dependency_interfaces(dependencies);
 
     Compilation::load(request)
 }

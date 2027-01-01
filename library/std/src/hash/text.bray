@@ -1,0 +1,22 @@
+module std.hash;
+
+using core.string;
+
+impl Utf8ErrorHashable = core.string.Utf8Error(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.offset()(Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// A part of a text has the same hash as a text with the same characters.
+impl TextSliceHashable = core.string.TextSlice(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_bytes<Sink>(self.as_bytes(), sink);
+    }
+}
