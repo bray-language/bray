@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use bray_linker::{
     DebugLinkPolicy, LinkInputBuildError, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
     LinkInputSource, LinkInputSpec, LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkPlanSelectionError, LinkPolicy,
-    LinkStartupMode, LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriverIdentity, PlannedLinkedArtifact,
+    LinkShape, LinkStartupMode, LinkedArtifactKind, LinkedProductKind, Linker, LinkerDriverIdentity, PlannedLinkedArtifact,
     StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
 };
 use bray_native_artifact::NativeUnitKind;
@@ -29,7 +29,8 @@ pub fn construct_link_plan(
         });
     }
 
-    let product_kind = linked_product_kind_for_plan(emission)?;
+    let product_kind =
+        linked_product_kind_for_plan(emission).ok_or(LinkPlanConstructionError::MissingLinkedProduct)?;
     let staged_artifacts = staged_artifacts_by_id(staged_artifacts)?;
     let output_staging = output_staging_by_id(output_staging)?;
 
@@ -80,6 +81,18 @@ pub fn construct_link_plan(
             LinkPlanSelectionError::Construction(error) => error,
             LinkPlanSelectionError::Link(failure) => LinkPlanConstructionError::Linker(failure),
         })
+}
+
+/// Starts the linker for a product whose code is still being generated.
+pub fn start_link_ahead(emission: &EmissionPlan, inputs: &ProductLinkInputs, linker: &Linker) {
+    if let Some(product_kind) = linked_product_kind_for_plan(emission) {
+        linker.start_ahead(LinkShape {
+            target: &inputs.target,
+            product_kind,
+            optimization: inputs.policy.optimization(),
+            search_paths: &inputs.search_paths,
+        });
+    }
 }
 
 /// A conflict between an emission plan, staged artifacts, and resolved product link inputs.
@@ -470,12 +483,11 @@ fn is_native_library_input(input: &LinkInputSpec) -> bool {
     matches!(input.kind(), LinkInputKind::NativeLibrary | LinkInputKind::Framework)
 }
 
-fn linked_product_kind_for_plan(emission: &EmissionPlan) -> Result<LinkedProductKind, LinkPlanConstructionError> {
+fn linked_product_kind_for_plan(emission: &EmissionPlan) -> Option<LinkedProductKind> {
     emission
         .artifacts()
         .iter()
         .find_map(|artifact| linked_product_kind(artifact.id().kind()))
-        .ok_or(LinkPlanConstructionError::MissingLinkedProduct)
 }
 
 const fn linked_product_kind(kind: ArtifactKind) -> Option<LinkedProductKind> {

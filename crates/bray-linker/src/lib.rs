@@ -52,7 +52,7 @@ pub use output::{
     StagingDestination, StagingDestinationBuildError, StagingDestinationId, StagingPathKey,
 };
 pub use plan::{
-    LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkSearchPath, LinkSearchPathBuildError, LinkSearchPathKind,
+    LinkPlan, LinkPlanBuildError, LinkPlanBuilder, LinkSearchPath, LinkSearchPathBuildError, LinkSearchPathKind, LinkShape,
 };
 pub use policy::{
     DeadStripPolicy, DebugLinkPolicy, LinkPolicy, LinkSubsystem, LinkTimeOptimizationKind, LinkTimeOptimizationPolicy,

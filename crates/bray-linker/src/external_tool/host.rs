@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -22,6 +23,11 @@ const FIRST_EXIT_POLL_INTERVAL: Duration = Duration::from_micros(50);
 
 /// Injectable compiler-host boundary for one external tool invocation.
 pub trait ExternalToolHost: Send + Sync {
+    /// Starts an invocation whose standard input is not known yet. Running the invocation with its input continues it.
+    ///
+    /// This only saves time. A host may ignore it.
+    fn start_ahead(&self, _invocation: &ExternalToolInvocation) {}
+
     /// Runs one explicit invocation and captures its output.
     fn run(
         &self,
@@ -34,12 +40,13 @@ pub trait ExternalToolHost: Send + Sync {
 #[derive(Clone, Debug)]
 pub struct NativeExternalToolHost {
     budget: ExternalToolProcessBudget,
+    waiting: Arc<WaitingTools>,
 }
 
 impl NativeExternalToolHost {
     /// Creates a native host using the compiler's external-tool process budget.
-    pub const fn new(budget: ExternalToolProcessBudget) -> Self {
-        Self { budget }
+    pub fn new(budget: ExternalToolProcessBudget) -> Self {
+        Self { budget, waiting: Arc::default() }
     }
 
     /// Returns the shared external-tool process budget.
@@ -48,9 +55,21 @@ impl NativeExternalToolHost {
     }
 
     fn run_process(
+        &self,
         invocation: &ExternalToolInvocation,
         cancellation: &dyn Cancellation,
     ) -> Result<ExternalToolOutput, ExternalToolFailure> {
+        let waiting = invocation.standard_input().and_then(|_| self.waiting.take(invocation));
+
+        let mut child = match waiting {
+            Some(child) => child,
+            None => Self::spawn(invocation, invocation.standard_input().is_some())?,
+        };
+
+        capture_output(&mut child, invocation.standard_input(), cancellation)
+    }
+
+    fn spawn(invocation: &ExternalToolInvocation, reads_input: bool) -> Result<NativeChildProcess, ExternalToolFailure> {
         let mut command = NativeProcessCommand::new(invocation.program()).map_err(ExternalToolFailure::Process)?;
 
         command.env_clear();
@@ -63,11 +82,7 @@ impl NativeExternalToolHost {
             command.current_dir(directory);
         }
 
-        let stdin = if invocation.standard_input().is_some() {
-            NativeStdio::Piped
-        } else {
-            NativeStdio::Null
-        };
+        let stdin = if reads_input { NativeStdio::Piped } else { NativeStdio::Null };
 
         command.stdin(stdin).stdout(NativeStdio::Piped).stderr(NativeStdio::Piped);
 
@@ -75,9 +90,7 @@ impl NativeExternalToolHost {
             command.arg(argument);
         }
 
-        let mut child = command.spawn().map_err(ExternalToolFailure::Process)?;
-
-        capture_output(&mut child, invocation.standard_input(), cancellation)
+        command.spawn().map_err(ExternalToolFailure::Process)
     }
 }
 
@@ -89,6 +102,17 @@ impl Default for NativeExternalToolHost {
 }
 
 impl ExternalToolHost for NativeExternalToolHost {
+    fn start_ahead(&self, invocation: &ExternalToolInvocation) {
+        // A waiting tool does no work, so it takes no permit from tools that run. If it can't start, the run that
+        // follows reports why.
+        if invocation.response_files().is_empty()
+            && let Ok(child) = Self::spawn(invocation, true)
+        {
+            // The waiting tool owns its invocation until the run that continues it.
+            self.waiting.push(invocation.clone(), child);
+        }
+    }
+
     fn run(
         &self,
         invocation: &ExternalToolInvocation,
@@ -105,7 +129,7 @@ impl ExternalToolHost for NativeExternalToolHost {
         let process_result = if cancellation.is_cancelled() {
             Err(ExternalToolFailure::Cancelled)
         } else {
-            Self::run_process(invocation, cancellation)
+            self.run_process(invocation, cancellation)
         };
 
         let cleanup_result = response_files.remove_all();
@@ -119,6 +143,38 @@ impl ExternalToolHost for NativeExternalToolHost {
         }
 
         Ok(output)
+    }
+}
+
+/// Started tools that wait for their standard input.
+#[derive(Debug, Default)]
+struct WaitingTools(Mutex<Vec<(ExternalToolInvocation, NativeChildProcess)>>);
+
+impl WaitingTools {
+    fn push(&self, invocation: ExternalToolInvocation, child: NativeChildProcess) {
+        self.tools().push((invocation, child));
+    }
+
+    fn take(&self, invocation: &ExternalToolInvocation) -> Option<NativeChildProcess> {
+        let mut tools = self.tools();
+        let position = tools.iter().position(|(waiting, _)| waiting.starts_like(invocation))?;
+
+        Some(tools.swap_remove(position).1)
+    }
+
+    fn tools(&self) -> MutexGuard<'_, Vec<(ExternalToolInvocation, NativeChildProcess)>> {
+        self.0.lock().expect("the list of waiting tools must remain unpoisoned")
+    }
+}
+
+impl Drop for WaitingTools {
+    fn drop(&mut self) {
+        for (_, child) in self.tools().iter_mut() {
+            // A process that the tool started only sees the end of its input.
+            drop(child.take_stdin());
+
+            let _ = terminate_and_reap(child);
+        }
     }
 }
 
@@ -351,6 +407,7 @@ mod tests {
 
     const CHILD_MARKER_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_MARKER";
     const CHILD_RESPONSE_FILE_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_RESPONSE_FILE";
+    const CHILD_START_LOG_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_START_LOG";
     const CHILD_VALUE_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_VALUE";
 
     #[test]
@@ -468,10 +525,68 @@ mod tests {
     }
 
     #[test]
+    fn a_run_continues_the_tool_that_was_started_ahead() {
+        let directory = bray_testing::temporary_directory();
+        let log = directory.path().join("starts");
+        let host = native_host();
+
+        host.start_ahead(&reading_child_invocation("first", &log));
+        host.start_ahead(&reading_child_invocation("second", &log));
+
+        for value in ["second", "first", "third"] {
+            let invocation = reading_child_invocation(value, &log).with_standard_input(value.as_bytes());
+
+            let output = host
+                .run(&invocation, &|| false)
+                .unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
+
+            let stdout = String::from_utf8_lossy(output.standard_output());
+
+            assert!(output.success(), "{stdout}");
+            assert!(stdout.contains(&format!("value={value}")), "{stdout}");
+            assert!(stdout.contains(&format!("input={value}")), "{stdout}");
+        }
+
+        let starts = std::fs::read_to_string(&log).expect("every test child reports its start");
+
+        assert_eq!(starts.lines().count(), 3, "{starts}");
+    }
+
+    #[test]
+    fn a_host_ends_the_tools_that_no_run_continued() {
+        let directory = bray_testing::temporary_directory();
+        let host = native_host();
+
+        host.start_ahead(&reading_child_invocation("unused", &directory.path().join("starts")));
+
+        let id = host.waiting.tools().first().expect("the tool waits for its input").1.id();
+
+        drop(host);
+
+        if cfg!(target_os = "linux") {
+            assert!(!std::path::Path::new("/proc").join(id.to_string()).exists());
+        }
+    }
+
+    #[test]
     fn external_tool_subprocess_fixture() {
         let Some(marker) = std::env::var_os(CHILD_MARKER_VARIABLE) else {
             return;
         };
+
+        if let Some(log) = std::env::var_os(CHILD_START_LOG_VARIABLE) {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(log)
+                .and_then(|mut log| std::io::Write::write_all(&mut log, b"started\n"))
+                .unwrap_or_else(|error| panic!("child start should be written: {error:?}"));
+
+            let input = std::io::read_to_string(std::io::stdin())
+                .unwrap_or_else(|error| panic!("child input should be readable: {error:?}"));
+
+            println!("input={input}");
+        }
 
         let value = std::env::var_os(CHILD_VALUE_VARIABLE).unwrap_or_else(|| OsString::from("missing"));
 
@@ -492,6 +607,24 @@ mod tests {
 
             std::thread::sleep(Duration::from_secs(30));
         }
+    }
+
+    fn reading_child_invocation(value: &str, log: &std::path::Path) -> ExternalToolInvocation {
+        ExternalToolInvocation::try_new(
+            std::env::current_exe().unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
+            [
+                OsString::from("external_tool_subprocess_fixture"),
+                OsString::from("--nocapture"),
+            ],
+            [
+                (OsString::from(CHILD_MARKER_VARIABLE), OsString::new()),
+                (OsString::from(CHILD_VALUE_VARIABLE), OsString::from(value)),
+                (OsString::from(CHILD_START_LOG_VARIABLE), log.as_os_str().to_owned()),
+            ],
+            None,
+            [],
+        )
+        .unwrap_or_else(|error| panic!("test invocation should be valid: {error:?}"))
     }
 
     fn native_host() -> NativeExternalToolHost {

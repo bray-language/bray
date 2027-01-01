@@ -8,7 +8,7 @@ use crate::LldFlavor;
 use crate::SystemLinkerFamily;
 use crate::{
     DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputKind, LinkInputMode, LinkInputSource, LinkModel, LinkPlan,
-    LinkPolicy, LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
+    LinkPolicy, LinkSearchPath, LinkSearchPathKind, LinkShape, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
     PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
 };
 
@@ -21,63 +21,103 @@ pub(super) fn system_arguments_for(
         SystemLinkerFamily::Gnu | SystemLinkerFamily::Microsoft | SystemLinkerFamily::Apple => {
             Ok(arguments_for_with_directory(plan, family.flavor(), current_directory))
         }
-        SystemLinkerFamily::GnuCompiler => gnu_compiler_arguments(plan, false, current_directory),
-        SystemLinkerFamily::WslGnuCompiler => gnu_compiler_arguments(plan, true, current_directory),
+        SystemLinkerFamily::GnuCompiler => gnu_linker_arguments(plan, current_directory),
+        SystemLinkerFamily::WslGnuCompiler => wsl_gnu_compiler_arguments(plan, current_directory),
         SystemLinkerFamily::MicrosoftCompiler => microsoft_compiler_arguments(plan, current_directory),
         SystemLinkerFamily::MicrosoftLld => Ok(microsoft_lld_arguments(plan, current_directory)),
         SystemLinkerFamily::AppleCompiler => apple_compiler_arguments(plan, current_directory),
     }
 }
 
-fn gnu_compiler_arguments(
-    plan: &LinkPlan,
-    through_wsl: bool,
-    current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, NonUnicodeArgument> {
-    let raw = arguments_for_with_directory(plan, LldFlavor::Elf, current_directory);
-    let input_kinds = ordinary_file_input_kinds(plan, current_directory);
-    let mut arguments = Vec::with_capacity(raw.len() + 4);
+/// The options of the GNU compiler driver itself.
+/// The library search paths are among them, because the driver searches its own paths after them.
+pub(super) fn gnu_driver_options(shape: LinkShape<'_>, through_wsl: bool) -> Vec<OsString> {
+    let mut options = vec![OsString::from("-pthread"), "-static-libgcc".into()];
 
-    if through_wsl {
-        arguments.extend(["--exec".into(), "cc".into()]);
-    }
-
-    arguments.extend(["-pthread".into(), "-static-libgcc".into()]);
-
-    let thin_lto = matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. });
+    let thin_lto = matches!(shape.optimization, LinkTimeOptimizationPolicy::ThinLto { .. });
 
     // The toolchain ships LLD beside its compiler driver. The driver inside WSL may only have the linker of its system.
     if !through_wsl || thin_lto {
-        arguments.push("-fuse-ld=lld".into());
+        options.push("-fuse-ld=lld".into());
     }
 
     if thin_lto {
-        arguments.push("-flto=thin".into());
+        options.push("-flto=thin".into());
     }
 
-    for argument in raw {
-        let Some(argument) = argument.to_str() else {
+    match shape.product_kind {
+        LinkedProductKind::Executable if shape.target.relocation_model() == RelocationModel::PositionIndependent => {
+            options.push("-pie".into());
+        }
+        LinkedProductKind::Executable => {}
+        LinkedProductKind::SharedLibrary => options.push("-shared".into()),
+        LinkedProductKind::StaticLibrary => {
+            panic!("capability validation admits only executable and shared library products to a compiler driver")
+        }
+    }
+
+    if shape.target.link_model() == LinkModel::Static {
+        options.push("-static".into());
+    }
+
+    push_search_paths(&mut options, shape.search_paths, LldFlavor::Elf, None);
+
+    options
+}
+
+/// The arguments that the GNU compiler driver passes on to the linker unchanged.
+fn gnu_linker_arguments(
+    plan: &LinkPlan,
+    current_directory: Option<&Path>,
+) -> Result<Vec<OsString>, NonUnicodeArgument> {
+    let flavor = LldFlavor::Elf;
+    let mut arguments = Vec::new();
+
+    push_determinism_arguments(&mut arguments, flavor);
+    push_output_arguments(&mut arguments, plan, flavor, current_directory);
+    push_policy_arguments(&mut arguments, plan.policy(), flavor);
+    push_loop_alignment(&mut arguments, plan, flavor);
+    push_symbol_arguments(&mut arguments, plan, flavor);
+    push_inputs(&mut arguments, plan, flavor, current_directory);
+
+    // The startup files of the system call `main`.
+    arguments.retain(|argument| argument != "--entry=main");
+
+    match arguments.iter().position(|argument| argument.to_str().is_none()) {
+        Some(position) => Err(NonUnicodeArgument(arguments.swap_remove(position))),
+        None => Ok(arguments),
+    }
+}
+
+fn wsl_gnu_compiler_arguments(
+    plan: &LinkPlan,
+    current_directory: Option<&Path>,
+) -> Result<Vec<OsString>, NonUnicodeArgument> {
+    let input_kinds = ordinary_file_input_kinds(plan, current_directory);
+
+    let mut arguments = vec!["--exec".into(), "cc".into()];
+
+    for option in gnu_driver_options(plan.shape(), true) {
+        match option.to_str() {
+            Some(option) => arguments.push(wsl_path(option).into()),
+            None => return Err(NonUnicodeArgument(option)),
+        }
+    }
+
+    for argument in gnu_linker_arguments(plan, current_directory)? {
+        let Some(text) = argument.to_str() else {
             return Err(NonUnicodeArgument(argument));
         };
 
-        if argument == "--entry=main" {
-            continue;
-        }
-
-        if input_kinds.get(OsStr::new(argument)) == Some(&LinkInputKind::Bitcode) {
+        if input_kinds.get(OsStr::new(text)) == Some(&LinkInputKind::Bitcode) {
             arguments.push("-Xlinker".into());
         }
 
-        let transformed = match argument {
-            "--static" => OsString::from("-static"),
-            "--pie" => OsString::from("-pie"),
-            "--shared" => OsString::from("-shared"),
-            argument if argument.starts_with("--") => OsString::from(format!("-Wl,{argument}")),
-            argument if through_wsl => OsString::from(wsl_path(argument)),
-            argument => OsString::from(argument),
-        };
-
-        arguments.push(transformed);
+        arguments.push(if text.starts_with("--") {
+            format!("-Wl,{text}").into()
+        } else {
+            wsl_path(text).into()
+        });
     }
 
     Ok(arguments)
@@ -254,8 +294,18 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     push_policy_arguments(&mut arguments, plan.policy(), flavor);
     push_loop_alignment(&mut arguments, plan, flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
-    push_search_paths(&mut arguments, plan, flavor, current_directory);
+    push_search_paths(&mut arguments, plan.search_paths(), flavor, current_directory);
+    push_inputs(&mut arguments, plan, flavor, current_directory);
 
+    arguments
+}
+
+fn push_inputs(
+    arguments: &mut Vec<OsString>,
+    plan: &LinkPlan,
+    flavor: LldFlavor,
+    current_directory: Option<&Path>,
+) {
     let rescan_archives = flavor == LldFlavor::Elf
         && plan
             .inputs()
@@ -269,14 +319,12 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     }
 
     for input in plan.inputs() {
-        push_input(&mut arguments, input, plan, flavor, current_directory);
+        push_input(arguments, input, plan, flavor, current_directory);
     }
 
     if rescan_archives {
         arguments.push("--end-group".into());
     }
-
-    arguments
 }
 
 fn push_determinism_arguments(arguments: &mut Vec<OsString>, flavor: LldFlavor) {
@@ -569,11 +617,11 @@ fn macho_symbol(symbol: &str) -> OsString {
 
 fn push_search_paths(
     arguments: &mut Vec<OsString>,
-    plan: &LinkPlan,
+    search_paths: &[LinkSearchPath],
     flavor: LldFlavor,
     current_directory: Option<&Path>,
 ) {
-    for search_path in plan.search_paths() {
+    for search_path in search_paths {
         let path = linker_visible_path(search_path.path(), current_directory);
 
         match (flavor, search_path.kind()) {
@@ -741,7 +789,7 @@ mod tests {
     use bray_runtime_interface::{BinarySymbolName, RuntimeArtifactId};
     use bray_target::{CodeModel, NativeTarget, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity};
 
-    use super::{LldFlavor, arguments_for, system_arguments_for};
+    use super::{LldFlavor, arguments_for, gnu_driver_options, system_arguments_for};
     use crate::test_support::{link_input, link_plan_builder, planned_output, product};
     use crate::{
         DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource,
@@ -857,6 +905,8 @@ mod tests {
     fn linux_static_runtime_link_preserves_exception_cleanup_without_dynamic_runtime_dependencies() {
         use std::process::Command;
 
+        use crate::{ResponseFileEncoding, encode_response_arguments};
+
         let source = bray_testing::TemporaryFile::write(
             "probe.cpp",
             br#"
@@ -959,9 +1009,15 @@ mod tests {
         let arguments =
             system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None).expect("production linker arguments");
 
+        let arguments = bray_testing::TemporaryFile::write(
+            "arguments",
+            &encode_response_arguments(&arguments, ResponseFileEncoding::Utf8).expect("Unicode linker arguments"),
+        );
+
         assert!(
             Command::new("clang")
-                .args(&arguments)
+                .args(gnu_driver_options(plan.shape(), false))
+                .arg(format!("-Wl,@{}", arguments.path().display()))
                 .status()
                 .expect("link static runtime")
                 .success()
@@ -1378,14 +1434,40 @@ mod tests {
     fn only_the_toolchain_driver_links_ordinary_elf_products_with_lld() {
         let plan = executable_plan(TargetArchitecture::X86_64, ObjectFormat::Elf, "application", "main.o");
 
-        for (family, expected) in [
-            (SystemLinkerFamily::GnuCompiler, true),
-            (SystemLinkerFamily::WslGnuCompiler, false),
-        ] {
-            let arguments = system_arguments_for(&plan, family, None).expect("linker arguments");
+        for (through_wsl, expected) in [(false, true), (true, false)] {
+            let options = gnu_driver_options(plan.shape(), through_wsl);
 
-            assert_eq!(arguments.contains(&OsString::from("-fuse-ld=lld")), expected, "{family:?}");
+            assert_eq!(options.contains(&OsString::from("-fuse-ld=lld")), expected, "{through_wsl}");
         }
+    }
+
+    #[test]
+    fn the_driver_gets_the_search_paths_before_its_own() {
+        let library = |path| LinkSearchPath::try_new(LinkSearchPathKind::Library, path).expect("search path");
+
+        let mut builder = link_plan_builder();
+
+        builder.push_input(link_input(0, "main.o"));
+        builder.push_search_path(library("first"));
+        builder.push_search_path(library("second"));
+
+        builder.push_output(planned_output(
+            0,
+            LinkedArtifactKind::Executable,
+            LinkedArtifactRequirement::Required,
+            "application",
+        ));
+
+        builder.set_entry_point(crate::test_support::executable_host_contract().native_entry().clone());
+
+        let plan = builder.finish().expect("link plan");
+
+        assert!(gnu_driver_options(plan.shape(), false).ends_with(&["-L", "first", "-L", "second"].map(OsString::from)));
+
+        let arguments =
+            system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None).expect("Unicode test arguments");
+
+        assert!(!arguments.contains(&OsString::from("-L")), "{arguments:?}");
     }
 
     #[test]
@@ -1456,14 +1538,6 @@ mod tests {
                 TargetArchitecture::X86_64,
                 ObjectFormat::Elf,
                 LldFlavor::Elf,
-                SystemLinkerFamily::GnuCompiler,
-                "--thinlto-jobs=3",
-                "-Wl,--thinlto-jobs=3",
-            ),
-            (
-                TargetArchitecture::X86_64,
-                ObjectFormat::Elf,
-                LldFlavor::Elf,
                 SystemLinkerFamily::WslGnuCompiler,
                 "--thinlto-jobs=3",
                 "-Wl,--thinlto-jobs=3",
@@ -1508,6 +1582,12 @@ mod tests {
 
             assert!(compiler.contains(&OsString::from("-fuse-ld=lld")), "{family:?}");
 
+            if flavor == LldFlavor::Elf {
+                let options = gnu_driver_options(plan.shape(), false);
+
+                assert!(options.contains(&OsString::from("-flto=thin")));
+            }
+
             assert!(compiler.contains(&OsString::from(compiler_job)), "{family:?}");
 
             assert!(
@@ -1530,7 +1610,7 @@ mod tests {
             (
                 ObjectFormat::Elf,
                 SystemLinkerFamily::GnuCompiler,
-                vec![format!("-Wl,--mllvm={option}")],
+                vec![format!("--mllvm={option}")],
             ),
             (
                 ObjectFormat::Coff,

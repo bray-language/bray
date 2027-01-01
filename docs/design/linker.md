@@ -40,6 +40,11 @@ process APIs.
 External processes share an explicit host process budget. A task retains its permit through termination and reaping.
 Independent products can link concurrently without hidden worker pools or premature release of process capacity.
 
+A compiler driver that only needs to know the kind of a link can start while the inputs of that link are still being
+generated. It finds the startup files and the libraries of the system and then waits for the remaining arguments. This
+only saves time: every link asks the driver anew, and a link that no waiting process fits starts its own. A waiting
+process holds no permit, because it does no work.
+
 ## Runtime and artifact boundaries
 
 Runtime compatibility is selected upstream and validated against the link target. The linker consumes exact components

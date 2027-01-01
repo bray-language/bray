@@ -4,7 +4,7 @@ use bray_base::Cancellation;
 use bray_diagnostics::DiagnosticBag;
 
 use super::debug::link_debug_information;
-use super::response::{SystemLinkerInvocationBuildError, invocation};
+use super::response::{SystemLinkerInvocationBuildError, invocation, invocation_ahead};
 use super::{SystemLinkerConfiguration, SystemLinkerFamily};
 use crate::capability::system_driver_capabilities;
 use crate::command::{NonUnicodeArgument, system_arguments_for};
@@ -12,7 +12,7 @@ use crate::optimization::OptimizationReportRequest;
 use crate::outcome::failed_outcome;
 use crate::staging::{complete_linked_outputs, validate_file_inputs};
 use crate::{
-    ExternalToolHost, LinkFailure, LinkOutcome, LinkPlan, LinkerDriver, LinkerDriverCapabilities,
+    ExternalToolHost, LinkFailure, LinkOutcome, LinkPlan, LinkShape, LinkedProductKind, LinkerDriver, LinkerDriverCapabilities,
     LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
 };
 
@@ -67,6 +67,15 @@ impl SystemLinkerDriver {
 impl LinkerDriver for SystemLinkerDriver {
     fn capabilities(&self) -> &LinkerDriverCapabilities {
         &self.capabilities
+    }
+
+    fn start_ahead(&self, shape: LinkShape<'_>) {
+        let linked = shape.product_kind != LinkedProductKind::StaticLibrary
+            && shape.target.identity() == self.configuration.target().identity();
+
+        if linked && let Some(invocation) = invocation_ahead(&self.configuration, shape) {
+            self.host.start_ahead(&invocation);
+        }
     }
 
     fn link(&self, plan: &LinkPlan, cancellation: &dyn Cancellation) -> LinkOutcome {
@@ -222,8 +231,8 @@ fn thin_lto_cache_arguments(
 
     match family {
         SystemLinkerFamily::GnuCompiler => vec![
-            format!("-Wl,--thinlto-cache-dir={}", root.display()).into(),
-            "-Wl,--thinlto-cache-policy=cache_size_bytes=1073741824".into(),
+            format!("--thinlto-cache-dir={}", root.display()).into(),
+            "--thinlto-cache-policy=cache_size_bytes=1073741824".into(),
         ],
         SystemLinkerFamily::MicrosoftCompiler => vec![
             "-Xlinker".into(),
@@ -323,12 +332,7 @@ mod tests {
             ),
             (
                 SystemLinkerFamily::GnuCompiler,
-                vec![
-                    OsString::from("-Xlinker"),
-                    OsString::from("-Map"),
-                    OsString::from("-Xlinker"),
-                    path.as_os_str().to_owned(),
-                ],
+                vec![OsString::from("-Map"), path.as_os_str().to_owned()],
             ),
             (
                 SystemLinkerFamily::WslGnuCompiler,
@@ -374,8 +378,8 @@ mod tests {
         assert_eq!(
             thin_lto_cache_arguments(SystemLinkerFamily::GnuCompiler, root, None),
             [
-                OsString::from("-Wl,--thinlto-cache-dir=cache/thin-lto"),
-                OsString::from("-Wl,--thinlto-cache-policy=cache_size_bytes=1073741824"),
+                OsString::from("--thinlto-cache-dir=cache/thin-lto"),
+                OsString::from("--thinlto-cache-policy=cache_size_bytes=1073741824"),
             ]
         );
 
