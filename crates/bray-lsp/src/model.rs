@@ -384,10 +384,3 @@ pub(crate) struct TextEdit {
     #[serde(rename = "newText")]
     pub(crate) new_text: String,
 }
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct DocumentDiagnosticReport {
-    pub(crate) kind: &'static str,
-    pub(crate) items: Vec<Diagnostic>,
-}

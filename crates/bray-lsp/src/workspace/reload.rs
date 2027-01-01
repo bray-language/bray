@@ -83,9 +83,9 @@ mod tests {
     use bray_compilation::CancellationToken;
     use bray_messages::DiagnosticRenderer;
 
-    use super::super::{Workspace, WorkspaceChange, WorkspaceError};
+    use super::super::{CompilationRevision, Workspace, WorkspaceChange, WorkspaceError};
     use crate::model::{FileChangeKind, FileEvent};
-    use crate::query::{Query, execute};
+    use crate::query::document_report;
     use crate::test_support::{ProjectFixture, apply};
 
     #[test]
@@ -97,7 +97,9 @@ mod tests {
 
         assert!(!diagnostic_codes(&workspace, &uri).is_empty());
 
-        let saved = apply(
+        let before = revision(&workspace, &uri);
+
+        apply(
             &mut workspace,
             vec![WorkspaceChange::Files(vec![event(
                 &fixture.source,
@@ -105,14 +107,18 @@ mod tests {
             )])],
         );
 
-        assert!(saved.is_empty(), "saving an open document should reload nothing");
+        assert_eq!(
+            revision(&workspace, &uri),
+            before,
+            "saving an open document should reload nothing"
+        );
 
         let helper = fixture.path().join("app").join("src").join("helper.bray");
 
         std::fs::write(&helper, "module app;\n\nfunc helper() -> i32\n{\n    return 1;\n}\n")
             .unwrap_or_else(|error| panic!("new source should write: {error}"));
 
-        let reloaded = apply(
+        apply(
             &mut workspace,
             vec![WorkspaceChange::Files(vec![event(
                 &helper,
@@ -120,8 +126,8 @@ mod tests {
             )])],
         );
 
-        assert_eq!(reloaded.iter().collect::<Vec<_>>(), [&uri]);
-        assert_eq!(diagnostic_codes(&workspace, &uri), Vec::<u64>::new());
+        assert_ne!(revision(&workspace, &uri), before);
+        assert_eq!(diagnostic_codes(&workspace, &uri), Vec::<u32>::new());
     }
 
     #[test]
@@ -174,7 +180,7 @@ mod tests {
             ])],
         );
 
-        assert_eq!(diagnostic_codes(&workspace, &uri), Vec::<u64>::new());
+        assert_eq!(diagnostic_codes(&workspace, &uri), Vec::<u32>::new());
     }
 
     #[test]
@@ -191,37 +197,35 @@ mod tests {
 
         write(&manifest, "{");
 
-        let failed = workspace.apply(vec![WorkspaceChange::Files(vec![event(
+        let errors = workspace.apply(vec![WorkspaceChange::Files(vec![event(
             &manifest,
             FileChangeKind::Changed,
         )])]);
 
         assert!(
-            matches!(failed.errors.as_slice(), [WorkspaceError::ProjectLoad(_)]),
-            "a broken manifest should fail to load: {:?}",
-            failed.errors
+            matches!(errors.as_slice(), [WorkspaceError::ProjectLoad(_)]),
+            "a broken manifest should fail to load: {errors:?}"
         );
 
         assert!(workspace.is_current(&before.compilation_revision));
     }
 
-    fn diagnostic_codes(workspace: &Workspace, uri: &str) -> Vec<u64> {
+    fn diagnostic_codes(workspace: &Workspace, uri: &str) -> Vec<u32> {
         let document = workspace.document(uri).unwrap_or_else(|| panic!("the document should be open"));
 
-        let report = execute(
-            &document,
-            Query::Diagnostics,
-            DiagnosticRenderer::english(),
-            &CancellationToken::new(),
-        )
-        .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
-
-        report["items"]
-            .as_array()
-            .unwrap_or_else(|| panic!("diagnostics should be a list: {report}"))
+        document_report(&document, DiagnosticRenderer::english(), &CancellationToken::new())
+            .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"))
+            .items
             .iter()
-            .filter_map(|item| item["code"].as_u64())
+            .map(|item| item.code)
             .collect()
+    }
+
+    fn revision(workspace: &Workspace, uri: &str) -> CompilationRevision {
+        workspace
+            .document(uri)
+            .unwrap_or_else(|| panic!("the document should be open"))
+            .compilation_revision
     }
 
     fn event(path: &Path, kind: FileChangeKind) -> FileEvent {
