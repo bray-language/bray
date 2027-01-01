@@ -1,10 +1,9 @@
 //! Checks one declaration without the rest of its package.
 
-use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, CallableContractsQuery, CallableSymbolId, ImplementationSymbolId, SymbolQueryRequest};
+use bray_symbols::{CallableSymbolId, ImplementationSymbolId};
 
 use super::publication::ordered_diagnostic_collections;
 use crate::compilation::Compilation;
@@ -63,7 +62,13 @@ impl Compilation {
                     .filter_map(|declaration| symbols.symbol_for_declaration(declaration.id()));
 
                 for declaration in declarations {
-                    bags.extend(self.surface_diagnostics(declaration)?);
+                    let found = self.check_declaration(declaration, cancellation)?;
+
+                    if let Some(callable) = CallableSymbolId::try_from_any(declaration) {
+                        bags.push(self.contract_diagnostics(callable, cancellation)?);
+                    }
+
+                    bags.extend(found.into_iter().map(|(_, diagnostics)| diagnostics));
                 }
 
                 if let Some(implementation) = symbols
@@ -104,27 +109,5 @@ impl Compilation {
         }
 
         Ok(found)
-    }
-
-    /// Checks what a declaration writes outside its body.
-    fn surface_diagnostics(&self, declaration: AnySymbolId) -> Result<Vec<DiagnosticBag>, FactQueryError> {
-        let cancellation = &self.state.cancellation;
-
-        let mut bags = vec![
-            self.declared_type_diagnostics(declaration, cancellation)?,
-            self.constraint_type_diagnostics(declaration, cancellation)?,
-        ];
-
-        if let Some(callable) = CallableSymbolId::try_from_any(declaration) {
-            let contracts = self
-                .binding_context(cancellation)?
-                .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
-                .map_err(crate::compilation::binder::binding_query_error)?;
-
-            bags.push(contracts.diagnostics().clone());
-            bags.push(self.signature_type_diagnostics(callable, cancellation)?);
-        }
-
-        Ok(bags)
     }
 }

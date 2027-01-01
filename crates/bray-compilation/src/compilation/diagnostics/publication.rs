@@ -1,35 +1,17 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
-
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::BoundUnitKind;
 use bray_declarations::DeclarationRecord;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, CallableContractSet, CallableContractsQuery, CallableDefinitionId,
-    CallableSymbolId, ConstantInstanceKey, ImplementationSymbolId, ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin,
-    SymbolQueryKind, SymbolQueryRequest,
+    AnyConstantDefinitionId, AnySymbolId, ConstantInstanceKey, ModuleSurfaceQuery, SymbolOrigin, SymbolQueryRequest,
 };
 
-use super::unit::unit_order_key;
+use super::per_source::SourceCheckPart;
 use crate::compilation::Compilation;
-use crate::compilation::source_graph::ProductSourceGraph;
 use crate::compilation::substitution::empty_substitution;
 use crate::fact::{
-    BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactQueryError,
-    OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
+    CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactQueryError, OrderedDiagnosticCollection,
+    publish_diagnostics,
 };
-
-#[derive(Debug, Hash, PartialEq)]
-pub(in crate::compilation) struct SemanticDiagnosticPublication {
-    diagnostics: DiagnosticBag,
-    callable_contracts: BTreeMap<CallableSymbolId, Arc<DiagnosticResult<CallableContractSet>>>,
-}
-
-type CheckedDeclarations = (
-    Vec<DiagnosticBag>,
-    BTreeMap<CallableSymbolId, Arc<DiagnosticResult<CallableContractSet>>>,
-);
 
 impl Compilation {
     /// Returns diagnostics produced by binding and semantic analysis of this package.
@@ -50,34 +32,6 @@ impl Compilation {
             cancellation,
             |cancellation| self.compute_semantic_diagnostics(cancellation),
         )
-        .map(|publication| &publication.diagnostics)
-    }
-
-    pub(in crate::compilation) fn published_callable_contract(
-        &self,
-        callable: CallableSymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<Arc<DiagnosticResult<CallableContractSet>>>, FactQueryError> {
-        let Some(publication) = self
-            .state
-            .semantic_diagnostics
-            .get_if_published(&CompilationFactKey::SemanticDiagnostics)
-        else {
-            return Ok(None);
-        };
-
-        let Some(contracts) = publication.callable_contracts.get(&callable) else {
-            return Ok(None);
-        };
-
-        let key =
-            CompilationFactKey::from(SymbolQueryKey::new(callable.into_any(), SymbolQueryKind::CallableContracts));
-
-        self.state.fact_runtime.check_request_cycle(&key)?;
-        cancellation.check()?;
-        self.state.fact_runtime.record_answered_request(&key)?;
-
-        Ok(Some(Arc::clone(contracts)))
     }
 
     /// Returns diagnostics for the current whole-package check request.
@@ -146,25 +100,16 @@ impl Compilation {
             .any(|syntax| has_nameless_parameter(syntax.source_unit()))
     }
 
-    fn compute_semantic_diagnostics(
-        &self,
-        cancellation: &CancellationToken,
-    ) -> Result<SemanticDiagnosticPublication, FactQueryError> {
+    fn compute_semantic_diagnostics(&self, cancellation: &CancellationToken) -> Result<DiagnosticBag, FactQueryError> {
         if !self.admits_semantic_analysis() {
-            return Ok(SemanticDiagnosticPublication {
-                diagnostics: DiagnosticBag::new(),
-                callable_contracts: BTreeMap::new(),
-            });
+            return Ok(DiagnosticBag::new());
         }
 
         // A condition that depends on itself can't be checked, so its report is the only one.
         let recursive = self.recursive_conditions(cancellation)?;
 
         if !recursive.is_empty() {
-            return Ok(SemanticDiagnosticPublication {
-                diagnostics: recursive,
-                callable_contracts: BTreeMap::new(),
-            });
+            return Ok(recursive);
         }
 
         let source_graph = self.product_source_graph()?;
@@ -173,15 +118,17 @@ impl Compilation {
 
         // Neither needs the result of the other, and both take a similar time in a small package.
         let checked = self.state.fact_runtime.map_indexed(2, |index| match index {
-            0 => self.check_declarations(source_graph, cancellation).map(Some),
-            _ => self.implementation_coherence_diagnostics(cancellation).map(|_| None),
+            0 => self.check_sources(SourceCheckPart::Declarations, cancellation),
+            _ => self.implementation_coherence_diagnostics(cancellation).map(|_| Vec::new()),
         })?;
 
-        let (sources, checked_contracts) = checked
+        let sources = checked
             .into_iter()
             .collect::<Result<Vec<_>, _>>()?
-            .swap_remove(0)
-            .expect("the first item must check the declarations");
+            .into_iter()
+            .flatten()
+            .map(|(_, diagnostics)| diagnostics)
+            .collect::<Vec<_>>();
 
         let coherence = self.implementation_coherence_diagnostics(cancellation)?;
 
@@ -198,299 +145,56 @@ impl Compilation {
 
         let package = package.into_iter().collect::<Result<Vec<_>, _>>()?;
         let trusted_modules = self.trusted_module_diagnostics()?;
+        let surfaces = self.module_surface_diagnostics(cancellation)?;
 
         let mut bags = [source_graph.diagnostics(), &trusted_modules]
             .into_iter()
+            .chain(&surfaces)
             .chain(sources.iter())
             .chain([coherence])
             .chain(package)
             .collect::<Vec<_>>();
 
-        // Incomplete binding must not turn absent reference data into warnings about unused imports and variables.
-        let mut unused = Vec::new();
+        // Incomplete binding must not turn absent reference data into warnings about unused imports.
+        let has_errors =
+            self.syntax_tree_result().diagnostics().has_errors() || bags.iter().any(|bag| bag.has_errors());
 
-        if !self.syntax_tree_result().diagnostics().has_errors() && bags.iter().all(|bag| !bag.has_errors()) {
-            unused.push(self.unused_using_diagnostics(cancellation)?);
+        let unused_usings = if has_errors {
+            DiagnosticBag::new()
+        } else {
+            self.unused_using_diagnostics(cancellation)?
+        };
 
-            let sources = self.sources().iter().map(|source| source.source_id()).collect::<Vec<_>>();
+        let unread = self.check_sources(SourceCheckPart::UnreadVariables, cancellation)?;
 
-            unused.extend(self.check_each(&sources, cancellation, |source| {
-                self.unread_variable_diagnostics(*source, cancellation)
-            })?);
-        }
-
-        bags.extend(&unused);
+        bags.push(&unused_usings);
+        bags.extend(unread.iter().map(|(_, diagnostics)| diagnostics));
 
         let collections = ordered_diagnostic_collections(bags);
         let diagnostics = publish_diagnostics(self.state.fact_runtime.profile(), collections);
 
-        Ok(SemanticDiagnosticPublication {
-            diagnostics: self.explain_unresolved_names(diagnostics, cancellation)?,
-            callable_contracts: checked_contracts,
-        })
+        self.explain_unresolved_names(diagnostics, cancellation)
     }
 
-    /// Checks the declarations of the types and statics of the source.
-    /// Checks every source declaration and its body, and returns the contracts of the callables with their diagnostics.
-    fn check_declarations(
-        &self,
-        source_graph: &ProductSourceGraph,
-        cancellation: &CancellationToken,
-    ) -> Result<CheckedDeclarations, FactQueryError> {
-        let symbols = self.symbol_graph()?;
-
-        // Publication owns diagnostic bags after their analysis results are released.
-        let mut sources = Vec::new();
-        let binder = self.binding_context(cancellation)?;
-
-        for module in symbols
-            .modules()
-            .iter()
-            .filter(|module| module.origin() == SymbolOrigin::Source)
-        {
-            let surface = binder
-                .resolve_symbol_query(SymbolQueryRequest::<ModuleSurfaceQuery>::new(module.id()))
-                .map_err(crate::compilation::binder::binding_query_error)?;
-
-            sources.push(surface.diagnostics().clone());
-        }
-
-        let callables = source_graph
-            .declarations()
-            .declarations()
-            .iter()
-            .filter_map(|declaration| symbols.symbol_for_declaration(declaration.id()))
-            .filter_map(CallableSymbolId::try_from_any)
-            .collect::<Vec<_>>();
-
-        let checked_callables = self.check_each(&callables, cancellation, |callable| {
-            let signature = self.signature_type_diagnostics(*callable, cancellation)?;
-
-            let body = match CallableDefinitionId::try_new(callable.into_any()) {
-                Some(definition) => self.callable_body_key(definition)?,
-                None => None,
-            };
-
-            // The worker that checks a body returns the contracts of its callable.
-            let contracts = match body {
-                Some(_) => None,
-                None => Some(
-                    binder
-                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(*callable))
-                        .map_err(crate::compilation::binder::binding_query_error)?,
-                ),
-            };
-
-            Ok((signature, contracts))
-        })?;
-
-        let mut callable_order = BTreeMap::new();
-        let contract_start = sources.len();
-        let mut checked_contracts = BTreeMap::new();
-        let mut signatures = Vec::new();
-
-        for (ordinal, (callable, (signature, contracts))) in callables.into_iter().zip(checked_callables).enumerate() {
-            callable_order.insert(callable, ordinal);
-            signatures.push(signature);
-
-            let Some(contracts) = contracts else {
-                sources.push(DiagnosticBag::new());
-
-                continue;
-            };
-
-            sources.push(contracts.diagnostics().clone());
-            checked_contracts.insert(callable, contracts);
-        }
-
-        sources.extend(signatures);
-
-        sources.extend(self.type_declaration_diagnostics(cancellation)?);
-
-        let implementations = symbols
-            .unnamed_trait_implementations()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .map(|symbol| ImplementationSymbolId::from(symbol.id()))
-            .chain(
-                symbols
-                    .named_trait_implementations()
-                    .iter()
-                    .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-                    .map(|symbol| ImplementationSymbolId::from(symbol.id())),
-            )
-            .collect::<Vec<_>>();
-
-        let checked_implementations = self.check_each(&implementations, cancellation, |implementation| {
-            let coherence = binder
-                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::ImplementationCoherenceQuery>::new(
-                    *implementation,
-                ))
-                .map_err(crate::compilation::binder::binding_query_error)?;
-
-            // The parser already reported a header without a trait.
-            if coherence.diagnostics().has_errors() || coherence.value().trait_application().is_none() {
-                // Diagnostic publication owns this source bag after the query result is released.
-                return Ok(vec![coherence.diagnostics().clone()]);
-            }
-
-            let conformance = self.trait_implementation_conformance(*implementation)?;
-            let mut diagnostics = vec![conformance.diagnostics().clone()];
-
-            // A trait's requirements can call functions that an implementation with errors lacks.
-            if !conformance.diagnostics().has_errors() {
-                diagnostics.push(self.implementation_requirement_diagnostics(*implementation, cancellation)?);
-            }
-
-            Ok(diagnostics)
-        })?;
-
-        sources.extend(checked_implementations.into_iter().flatten());
-
-        // Scheduled diagnostics retain shared identities independently of the inventory.
-        let mut roots = self.declared_unit_keys()?.into_iter().map(unit_order_key).collect::<Vec<_>>();
-
-        // Larger units usually take longer to check. Starting them first keeps
-        // the longest work from trailing the batch. Publication restores
-        // source order below.
-        roots.sort_by_cached_key(|(_, _, _, key)| std::cmp::Reverse(self.text_span(key.source().span()).range().len()));
-
-        let mut units = self
-            .state
-            .fact_runtime
-            .complete_batch(roots, cancellation, |(_, _, _, key)| {
-                // Contract and unit diagnostics reuse the body that this worker checks.
-                let contracts = if key.kind() == BoundUnitKind::CallableBody {
-                    let callable = symbols
-                        .symbol_for_key(key.declared_owner())
-                        .and_then(CallableSymbolId::try_from_any)
-                        .expect("declared callable body must have a callable owner");
-
-                    let contracts = binder
-                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
-                        .map_err(crate::compilation::binder::binding_query_error)?;
-
-                    let ordinal = *callable_order
-                        .get(&callable)
-                        .expect("declared callable body must have a diagnostic publication order");
-
-                    Some((ordinal, callable, contracts))
-                } else {
-                    None
-                };
-
-                let (sources, nested) = self.semantic_unit_diagnostic_work(key, cancellation)?;
-
-                // The export of an interface reads them once more.
-                if self.state.package_interface_export.is_none() {
-                    self.release_storage_results(key);
-                }
-
-                Ok::<_, FactQueryError>(BatchWork::new((contracts, sources), nested))
-            })
-            .map_err(|error| error.into_fact_query_error())?;
-
-        units.sort_unstable_by(|left, right| left.0.cmp(&right.0));
-
-        for (_, (contracts, unit_sources)) in units {
-            if let Some((ordinal, callable, contracts)) = contracts {
-                sources[contract_start + ordinal] = contracts.diagnostics().clone();
-                checked_contracts.insert(callable, contracts);
-            }
-
-            sources.extend(unit_sources);
-        }
-
-        Ok((sources, checked_contracts))
-    }
-
-    fn type_declaration_diagnostics(
+    fn module_surface_diagnostics(
         &self,
         cancellation: &CancellationToken,
     ) -> Result<Vec<DiagnosticBag>, FactQueryError> {
-        let symbols = self.symbol_graph()?;
+        let binder = self.binding_context(cancellation)?;
 
-        let types = symbols
-            .structures()
+        self.symbol_graph()?
+            .modules()
             .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .map(|symbol| NamedTypeSymbolId::from(symbol.id()))
-            .chain(
-                symbols
-                    .unions()
-                    .iter()
-                    .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-                    .map(|symbol| NamedTypeSymbolId::from(symbol.id())),
-            )
-            .collect::<Vec<_>>();
+            .filter(|module| module.origin() == SymbolOrigin::Source)
+            .map(|module| {
+                let surface = binder
+                    .resolve_symbol_query(SymbolQueryRequest::<ModuleSurfaceQuery>::new(module.id()))
+                    .map_err(crate::compilation::binder::binding_query_error)?;
 
-        let types = self.check_each(&types, cancellation, |subject| {
-            Ok(vec![
-                self.declared_type_representation(*subject)?.diagnostics().clone(),
-                self.declared_type_condition_diagnostics(*subject, cancellation)?,
-                self.field_type_diagnostics(*subject, cancellation)?,
-                self.type_cycle_diagnostics(*subject, cancellation)?,
-                self.declared_type_requirements(subject.into_any(), cancellation)?
-                    .diagnostics()
-                    .clone(),
-                self.missing_part_diagnostics(*subject, cancellation)?,
-            ])
-        })?;
-
-        let declarations = self
-            .product_source_graph()?
-            .declarations()
-            .declarations()
-            .iter()
-            .filter_map(|declaration| symbols.symbol_for_declaration(declaration.id()))
-            .collect::<Vec<_>>();
-
-        let declarations = self.check_each(&declarations, cancellation, |declaration| {
-            let mut diagnostics = vec![
-                self.declared_type_diagnostics(*declaration, cancellation)?,
-                self.constraint_type_diagnostics(*declaration, cancellation)?,
-            ];
-
-            if let AnySymbolId::TraitTypeFulfillment(member) = declaration {
-                diagnostics.push(self.type_member_cycle_diagnostics(*member, cancellation)?);
-            }
-
-            Ok(diagnostics)
-        })?;
-
-        let statics = symbols
-            .statics()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
-
-        let statics = self.check_each(&statics, cancellation, |declaration| {
-            self.static_type_condition_diagnostics(declaration.id(), cancellation)
-        })?;
-
-        let traits = symbols
-            .traits()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
-
-        let traits = self.check_each(&traits, cancellation, |subject| {
-            Ok(vec![
-                self.declared_type_requirements(subject.id().into(), cancellation)?
-                    .diagnostics()
-                    .clone(),
-                self.restated_member_diagnostics(subject.id(), cancellation)?,
-                self.total_method_diagnostics(subject.id(), cancellation)?,
-            ])
-        })?;
-
-        Ok(types
-            .into_iter()
-            .chain(declarations)
-            .flatten()
-            .chain(statics)
-            .chain(traits.into_iter().flatten())
-            .collect())
+                // Publication owns the bag after the surface is released.
+                Ok(surface.diagnostics().clone())
+            })
+            .collect()
     }
 
     /// Evaluates those of the declared definitions that can lead back to themselves, in source order.

@@ -11,7 +11,7 @@ use bray_declarations::{DeclarationChunkResult, DeclarationTableResult, ModulePa
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedSemanticRecord, PackageInterfaceExportBundle};
 use bray_parser::SyntaxTreeResult;
-use bray_source::SourceStore;
+use bray_source::{SourceId, SourceStore};
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CallableSymbolId, CallableTypeDirectiveKey, ConstantTermId,
     DeclaredTypeRepresentation, DirectiveSurface, ForeignCallableContract, ForeignStaticContract, FunctionSymbolId,
@@ -31,6 +31,7 @@ use crate::fact::{
 use crate::request::{CompilationOptions, DependencyInterfaceInput, PackageInterfaceExportRequest};
 
 use crate::compilation::binder::CompilationSymbolSemantics;
+use crate::compilation::diagnostics::{SourceCheck, SourceCheckPart};
 use crate::compilation::generic_constraint::{UseNeeds, WrittenNeeds};
 use crate::compilation::implementation::PartTraits;
 use crate::compilation::lowering::VisibleBody;
@@ -160,8 +161,8 @@ pub(in crate::compilation) struct CompilationState {
         FactCellMap<(ImplementationRequirementKey, bray_symbols::ImplementationInstanceId), bool>,
     pub(in crate::compilation) iteration_sources:
         FactCellMap<crate::fact::IterationSourceQueryKey, Arc<DiagnosticResult<Option<SelectedIterationSource>>>>,
-    pub(in crate::compilation) semantic_diagnostics:
-        FactCell<crate::compilation::diagnostics::SemanticDiagnosticPublication>,
+    pub(in crate::compilation) semantic_diagnostics: FactCell<DiagnosticBag>,
+    pub(in crate::compilation) source_checks: FactCellMap<(SourceId, SourceCheckPart), Arc<SourceCheck>>,
     pub(in crate::compilation) execution_guarantee_diagnostics: FactCell<DiagnosticBag>,
     pub(in crate::compilation) symbol_semantics: CompilationSymbolSemantics,
     pub(in crate::compilation) discovery_symbol_semantics: CompilationSymbolSemantics,

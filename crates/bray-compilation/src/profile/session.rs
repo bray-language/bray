@@ -1160,7 +1160,7 @@ mod tests {
                 .profile_report()
                 .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
 
-            let semantic_waves = report
+            let source_waves = report
                 .scheduler
                 .wave_classes
                 .iter()
@@ -1168,19 +1168,19 @@ mod tests {
                     class.query_id.is_some_and(|id| {
                         report
                             .query_descriptor(id)
-                            .is_some_and(|descriptor| descriptor.name == "semantic_diagnostics")
+                            .is_some_and(|descriptor| descriptor.name == "source_check")
                     })
                 })
-                .unwrap_or_else(|| panic!("semantic diagnostics must publish scheduling waves"));
+                .unwrap_or_else(|| panic!("the check of a source must publish scheduling waves"));
 
-            assert!(semantic_waves.waves >= 1);
+            assert!(source_waves.waves >= 1);
 
-            // The query plans the checks of declarations and of implementations. It plans the four functions as callables,
-            // as declarations and as bodies, and lists the units of the only source twice. It also plans the four checks
-            // of the whole package. The check for unread variables plans that source, and its four bodies three times: to
-            // bind them, to find what they read, and to find what is unread.
-            assert_eq!(semantic_waves.planned_items, 33);
-            assert!(semantic_waves.ready_width.maximum >= 4);
+            // The check of the only source plans its four functions as declarations, as bodies and for their contracts. The
+            // check of what they promise about their execution plans them as bodies and as declarations, and the module.
+            // The check for unread variables plans the four bodies three times: to bind them, to find what they read, and
+            // to find what is unread.
+            assert_eq!(source_waves.planned_items, 33);
+            assert!(source_waves.ready_width.maximum >= 4);
 
             let bodies = report
                 .queries

@@ -20,7 +20,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
-use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Warns about each variable and parameter of a source whose value nothing reads.
@@ -29,7 +29,7 @@ impl Compilation {
         source: SourceId,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let units = self.bound_units_for_source(source, cancellation, QueryPriority::Background)?;
+        let units = self.source_unit_families(source, cancellation)?;
 
         let read = self.check_each(&units, cancellation, |unit| self.read_names(unit.value(), cancellation))?;
         let read = read.into_iter().flatten().collect::<BTreeSet<_>>();

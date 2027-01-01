@@ -245,6 +245,7 @@ macro_rules! for_each_mapped_cell {
         $each!(declared_type_requirements, |key| CompilationFactKey::DeclaredTypeRequirements(
             *key
         ));
+        $each!(source_checks, |key| CompilationFactKey::SourceCheck(key.0, key.1));
         $each!(borrowed_inputs, |key| CompilationFactKey::BorrowedInputs(*key));
         $each!(implementation_candidate_sets, |key| {
             CompilationFactKey::ImplementationCandidateSet(*key)
