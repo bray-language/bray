@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use bray_symbols::{SymbolQueryContract, SymbolQueryRequest};
 
-use super::{CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, SymbolQueryKey};
+use super::{
+    CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, Survivors, SymbolQueryKey,
+};
 
 /// Makes the key of a fact from the query that it answers. The product and discovery have facts of their own.
 pub(crate) type SymbolFact = fn(SymbolQueryKey) -> CompilationFactKey;
@@ -30,11 +32,9 @@ where
         }
     }
 
-    pub(crate) fn updated(&self, reusable: &std::collections::BTreeSet<CompilationFactKey>) -> Self {
+    pub(crate) fn updated(&self, survivors: &Survivors) -> Self {
         Self {
-            cells: self.cells.updated(reusable, |owner| {
-                (self.fact)(SymbolQueryKey::new(C::erase_owner(*owner), C::KIND))
-            }),
+            cells: self.cells.updated(survivors),
             fact: self.fact,
             marker: PhantomData,
         }

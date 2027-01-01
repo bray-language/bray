@@ -50,6 +50,7 @@ internal struct Service
     drive_service: Drive;
     interrupt_service: Interrupt;
     prepare_service: Prepare;
+    unwatch_service: Unwatch;
     retire_service: Retire;
 }
 
@@ -69,6 +70,9 @@ internal callable Prepare = trusted func(pos owner: &bray.runtime.bootstrap.exec
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner));
+
+// Stops watching a socket. A program that only has blocking sockets doesn't get the calls of the system for this.
+internal callable Unwatch = trusted func(pos handle: usize, kind: u32);
 
 // Closes the queue once no socket is watched. The host shuts down, so no thread uses the place.
 internal callable Retire = trusted func();

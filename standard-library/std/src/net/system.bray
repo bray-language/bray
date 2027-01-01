@@ -1,0 +1,2 @@
+/// The sockets of the system.
+trusted internal module std.net.system;

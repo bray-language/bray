@@ -1,0 +1,308 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.net_udp;
+
+using std.collection;
+using std.io;
+using std.net;
+using std.testing;
+using std.time;
+
+/// The longest datagram that UDP can carry over IPv4.
+const LONGEST: usize = 65507;
+
+@test
+func a_datagram_arrives_whole_with_its_sender()
+{
+    let (near, far) = pair();
+    let mut place: [u8; 16] = [0; 16];
+
+    require<unit>(near.send(&b"one"[..], to = far.address()));
+    require<unit>(near.send(&b""[..], to = far.address()));
+    require<unit>(near.send(&b"three"[..], to = far.address()));
+
+    for expected in [&b"one"[..], &b""[..], &b"three"[..]]
+    {
+        let datagram = require<std.net.Datagram>(far.receive(&mut place[..]));
+
+        std.testing.assert_equal(&datagram.sender, &near.address());
+        assert(!datagram.is_truncated);
+        assert(holds(&place[0..datagram.length], expected));
+    }
+}
+
+@test
+func a_long_datagram_is_truncated_and_the_next_one_is_not()
+{
+    let (near, far) = pair();
+    let mut place: [u8; 4] = [0; 4];
+
+    require<unit>(near.send(&b"abcdef"[..], to = far.address()));
+    require<unit>(near.send(&b"wxyz"[..], to = far.address()));
+    require<unit>(near.send(&b"lost"[..], to = far.address()));
+    require<unit>(near.send(&b""[..], to = far.address()));
+    require<unit>(near.send(&b"end"[..], to = far.address()));
+
+    let cut = require<std.net.Datagram>(far.receive(&mut place[..]));
+
+    assert(cut.is_truncated && cut.length == 4 && cut.sender == near.address() && place == b"abcd");
+
+    let whole = require<std.net.Datagram>(far.receive(&mut place[..]));
+
+    assert(!whole.is_truncated && whole.length == 4 && place == b"wxyz");
+
+    // A buffer without room takes a datagram too.
+    let lost = require<std.net.Datagram>(far.receive(&mut place[0..0]));
+
+    assert(lost.is_truncated && lost.length == 0);
+
+    let empty = require<std.net.Datagram>(far.receive(&mut place[0..0]));
+
+    assert(!empty.is_truncated && empty.length == 0);
+
+    let last = require<std.net.Datagram>(far.receive(&mut place[..]));
+
+    assert(last.length == 3 && holds(&place[0..3], &b"end"[..]));
+}
+
+@test
+func the_longest_datagram_is_sent_and_a_longer_one_is_an_error()
+{
+    let (near, far) = pair();
+    let mut bytes = std.collection.List<u8>();
+    let mut place = std.collection.List<u8>();
+
+    for index in 0..LONGEST
+    {
+        bytes.push(index.wrap_to<u8>());
+        place.push(0);
+    }
+
+    require<unit>(near.send(bytes.as_slice(), to = far.address()));
+
+    let datagram = require<std.net.Datagram>(far.receive(place.as_slice_mut()));
+
+    assert(!datagram.is_truncated && datagram.length == LONGEST && place == bytes);
+
+    bytes.push(0);
+
+    let failure = std.testing.assert_error<unit, std.io.IoError>(near.send(bytes.as_slice(), to = far.address()));
+
+    std.testing.assert_equal(&failure.kind, &std.io.IoErrorKind.InvalidInput);
+}
+
+@test
+func a_connection_takes_datagrams_of_its_partner_only()
+{
+    let (near, far) = pair();
+    let stranger = bind();
+    let here = near.address();
+
+    // This one is there before the socket has a partner.
+    require<unit>(stranger.send(&b"early"[..], to = here));
+
+    let connection = require<std.net.UdpConnection>(near.connect(far.address()));
+
+    std.testing.assert_equal(&connection.peer_address(), &far.address());
+    std.testing.assert_equal(&require<std.net.Address>(connection.address()), &here);
+
+    _ = stranger.send(&b"late"[..], to = here);
+
+    require<unit>(connection.send(&b"ask"[..]));
+
+    let mut place: [u8; 8] = [0; 8];
+    let question = require<std.net.Datagram>(far.receive(&mut place[..]));
+
+    assert(holds(&place[0..question.length], &b"ask"[..]) && question.sender == here);
+
+    require<unit>(far.send(&b"answer"[..], to = question.sender));
+
+    let answer = require<std.net.Datagram>(connection.receive(&mut place[..]));
+
+    assert(holds(&place[0..answer.length], &b"answer"[..]) && answer.sender == far.address());
+}
+
+@test
+func a_socket_for_all_networks_exchanges_datagrams_over_ipv4()
+{
+    let mut everywhere = require<std.net.UdpSocket>(std.net.UdpSocket.bind(std.net.Address.any(port = 0)));
+
+    everywhere.set_time_limit(std.time.Duration(10));
+
+    let near = bind();
+    let mut place: [u8; 8] = [0; 8];
+    let port = everywhere.address().port();
+
+    let there = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = port);
+
+    require<unit>(near.send(&b"ask"[..], to = there));
+
+    let question = require<std.net.Datagram>(everywhere.receive(&mut place[..]));
+
+    std.testing.assert_equal(&question.sender, &near.address());
+
+    require<unit>(everywhere.send(&b"answer"[..], to = question.sender));
+
+    let answer = require<std.net.Datagram>(near.receive(&mut place[..]));
+
+    std.testing.assert_equal(&answer.sender, &there);
+
+    let connection = require<std.net.UdpConnection>(everywhere.connect(near.address()));
+
+    std.testing.assert_equal(&connection.peer_address(), &near.address());
+    require<unit>(connection.send(&b"more"[..]));
+    std.testing.assert_equal(&require<std.net.Datagram>(near.receive(&mut place[..])).length, &4);
+}
+
+@test
+func a_missing_partner_is_reported_by_a_later_call()
+{
+    let (near, far) = pair();
+    let missing = far.address();
+
+    require<unit>(far.close());
+
+    let connection = require<std.net.UdpConnection>(near.connect(missing));
+
+    require<unit>(connection.send(&b"x"[..]));
+
+    let mut place: [u8; 1] = [0];
+
+    let failure = std.testing.assert_error<std.net.Datagram, std.io.IoError>(connection.receive(&mut place[..]));
+
+    std.testing.assert_equal(&failure.kind, &std.io.IoErrorKind.ConnectionRefused);
+}
+
+@test
+func a_missing_receiver_does_not_disturb_a_socket()
+{
+    let (near, far) = pair();
+    let missing = far.address();
+
+    require<unit>(far.close());
+    require<unit>(near.send(&b"x"[..], to = missing));
+
+    let other = bind();
+
+    require<unit>(other.send(&b"y"[..], to = near.address()));
+
+    let mut place: [u8; 1] = [0];
+    let datagram = require<std.net.Datagram>(near.receive(&mut place[..]));
+
+    assert(datagram.sender == other.address() && place == b"y");
+}
+
+@test
+async func a_time_limit_and_a_cancellation_lose_no_datagram()
+{
+    let (near, mut far) = pair();
+    let limit = std.time.Duration.milliseconds(20);
+    let mut place: [u8; 1] = [0];
+
+    far.set_time_limit(limit);
+
+    let blocking = std.testing.assert_error<std.net.Datagram, std.io.IoError>(far.receive(&mut place[..]));
+
+    let suspending = std.testing.assert_error<std.net.Datagram, std.io.IoError>(
+        await far.receive_async(&mut place[..])
+    );
+
+    std.testing.assert_equal(&blocking.kind, &std.io.IoErrorKind.TimedOut);
+    std.testing.assert_equal(&suspending.kind, &std.io.IoErrorKind.TimedOut);
+
+    far.set_time_limit(std.time.Duration(10));
+
+    let receiving: Task<unit> = receive_one(&far).start();
+
+    std.testing.assert_ok<unit, std.time.ClockError>(await std.time.sleep_async(limit));
+
+    assert((await receiving.cancel()) matches Cancelled);
+
+    require<unit>(await near.send_async(&b"x"[..], to = far.address()));
+
+    let datagram = require<std.net.Datagram>(await far.receive_async(&mut place[..]));
+
+    assert(datagram.length == 1 && place == b"x");
+}
+
+async func receive_one(pos socket: &std.net.UdpSocket)
+{
+    let mut place: [u8; 1] = [0];
+
+    _ = require<std.net.Datagram>(await socket.receive_async(&mut place[..]));
+}
+
+const CLIENTS: usize = 50;
+
+const ROUNDS: usize = 10;
+
+// Each client waits for its answer, so no buffer of the system can overflow.
+@test
+async func many_clients_ask_one_socket()
+{
+    let server = bind();
+    let mut clients = std.collection.List<Task<unit>>();
+
+    for number in 0..CLIENTS
+    {
+        clients.push(ask(server.address(), number = number.wrap_to<u8>()).start());
+    }
+
+    let mut place: [u8; 2] = [0; 2];
+
+    for _ in 0..CLIENTS * ROUNDS
+    {
+        let datagram = require<std.net.Datagram>(await server.receive_async(&mut place[..]));
+
+        require<unit>(await server.send_async(&place[..], to = datagram.sender));
+    }
+
+    while let ?client = clients.pop()
+    {
+        try await client.join();
+    }
+}
+
+async func ask(pos server: std.net.Address, number: u8)
+{
+    let connection = require<std.net.UdpConnection>(bind().connect(server));
+
+    for round in 0..ROUNDS
+    {
+        let sent: [u8; 2] = [number, round.wrap_to<u8>()];
+        let mut received: [u8; 2] = [0; 2];
+
+        require<unit>(await connection.send_async(&sent[..]));
+
+        _ = require<std.net.Datagram>(await connection.receive_async(&mut received[..]));
+
+        std.testing.assert_equal(&received, &sent);
+    }
+
+    require<unit>(connection.close());
+}
+
+func pair() -> (std.net.UdpSocket, std.net.UdpSocket)
+{
+    return (bind(), bind());
+}
+
+/// Returns a socket that only this machine reaches. A test whose datagram gets lost fails instead of waiting forever.
+func bind() -> std.net.UdpSocket
+{
+    let loopback = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 0);
+    let mut socket = require<std.net.UdpSocket>(std.net.UdpSocket.bind(loopback));
+
+    socket.set_time_limit(std.time.Duration(10));
+
+    return socket;
+}
+
+func holds(pos bytes: &[u8], pos expected: &[u8]) -> bool
+{
+    return bytes == expected;
+}
+
+func require<T>(pos result: Result<T, std.io.IoError>) -> T
+{
+    return std.testing.assert_ok<T, std.io.IoError>(result);
+}

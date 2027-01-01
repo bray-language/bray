@@ -89,6 +89,66 @@
           "native": "F_SETFL",
           "type": "i32",
           "value": 4
+        },
+        {
+          "name": "AF_INET",
+          "native": "AF_INET",
+          "type": "i32",
+          "value": 2
+        },
+        {
+          "name": "IPPROTO_IPV6",
+          "native": "IPPROTO_IPV6",
+          "type": "i32",
+          "value": 41
+        },
+        {
+          "name": "IPPROTO_TCP",
+          "native": "IPPROTO_TCP",
+          "type": "i32",
+          "value": 6
+        },
+        {
+          "name": "POLLIN",
+          "native": "POLLIN",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "POLLOUT",
+          "native": "POLLOUT",
+          "type": "i32",
+          "value": 4
+        },
+        {
+          "name": "SHUT_WR",
+          "native": "SHUT_WR",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "TCP_NODELAY",
+          "native": "TCP_NODELAY",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "EMFILE",
+          "native": "EMFILE",
+          "type": "i32",
+          "value": 24
+        },
+        {
+          "name": "ENFILE",
+          "native": "ENFILE",
+          "type": "i32",
+          "value": 23
+        },
+        {
+          "name": "SOCK_DGRAM",
+          "native": "SOCK_DGRAM",
+          "type": "i32",
+          "value": 2
         }
       ],
       "functions": [
@@ -926,6 +986,265 @@
             "result >= limit || trusted core.memory.valid_read<u8>(pointer = text, count = result + 1)",
             "result >= limit || trusted core.memory.initialized_range_as<u8>(pointer = text, count = result + 1)"
           ],
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "create_socket",
+          "native": "socket",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "family",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "kind",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "protocol",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "success returns one caller-owned socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "listen_socket",
+          "native": "listen",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "backlog",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "receive_socket",
+          "native": "recv",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "destination",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            },
+            {
+              "name": "length",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "isize",
+          "native_result": "ssize_t",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the returned number of bytes",
+          "requires": [
+            "length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length)"
+          ],
+          "ensures": [
+            "result < 0 || result.truncate_to<usize>() <= length",
+            "result < 0 || trusted core.memory.valid_read<u8>(pointer = destination, count = result.truncate_to<usize>())",
+            "result < 0 || trusted core.memory.initialized_range_as<u8>(pointer = destination, count = result.truncate_to<usize>())"
+          ],
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "send_socket",
+          "native": "send",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "source",
+              "type": "DataPointer<u8>",
+              "native_type": "const void *"
+            },
+            {
+              "name": "length",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "isize",
+          "native_result": "ssize_t",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "requires": [
+            "length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length)",
+            "length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length)"
+          ],
+          "ensures": [
+            "result < 0 || result.truncate_to<usize>() <= length"
+          ],
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "set_socket_option",
+          "native": "setsockopt",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "level",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "option",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "value",
+              "type": "DataPointer<i32>",
+              "native_type": "const void *"
+            },
+            {
+              "name": "length",
+              "type": "u32",
+              "native_type": "socklen_t"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_socket_option",
+          "native": "getsockopt",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "level",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "option",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "value",
+              "type": "DataPointer<i32>",
+              "native_type": "void *"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<u32>",
+              "native_type": "socklen_t *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the value and its length",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "shutdown_socket",
+          "native": "shutdown",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "direction",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"

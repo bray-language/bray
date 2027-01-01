@@ -1,11 +1,12 @@
 use hashbrown::HashMap;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_base::ContentHashBuilder;
 use bray_bound_tree::{BoundUnitId, BoundUnitKey, BoundUnitKind};
 use bray_declarations::SyntaxAnchor;
+use bray_source::SourceId;
 use bray_syntax::{GeneratedSyntax, SyntaxTree};
 
 use super::super::{FactQueryError, FactRuntimeFailure};
@@ -18,17 +19,36 @@ use super::super::{FactQueryError, FactRuntimeFailure};
 /// them. Its other units, and the other units of such an expression, get identities that no snapshot before it has used.
 #[derive(Debug)]
 pub(crate) struct BoundUnitIdentityMap {
-    claimed: Mutex<ClaimedUnits>,
+    /// The units of each source, which a snapshot shares with the one before unless the source changes.
+    claimed: Mutex<BTreeMap<SourceId, Arc<ClaimedUnits>>>,
     /// The syntax that gives the first snapshot its identities.
     first_syntax: Option<OnceLock<SyntaxTree>>,
     /// The next identity for a unit of a revised snapshot. All revisions of one first snapshot share it.
     next: Arc<AtomicU32>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct ClaimedUnits {
     identities: HashMap<BoundUnitKey, BoundUnitId, ContentHashBuilder>,
     used: BTreeSet<BoundUnitId>,
+}
+
+impl ClaimedUnits {
+    /// Returns the units whose node satisfies `is_kept`, or none if there is no such unit.
+    fn retained(&self, is_kept: impl Fn(SyntaxAnchor) -> bool) -> Option<Self> {
+        let identities = self
+            .identities
+            .iter()
+            .filter(|(key, _)| is_kept(key.source()))
+            // The snapshots share the Arc-backed keys.
+            .map(|(key, unit)| (key.clone(), *unit))
+            .collect::<HashMap<_, _, _>>();
+
+        (!identities.is_empty()).then(|| Self {
+            used: identities.values().copied().collect(),
+            identities,
+        })
+    }
 }
 
 impl Default for BoundUnitIdentityMap {
@@ -42,27 +62,34 @@ impl Default for BoundUnitIdentityMap {
 }
 
 impl BoundUnitIdentityMap {
-    /// Returns the map of a revised snapshot, which keeps the units whose node satisfies `is_kept`.
-    pub(crate) fn updated(&self, is_kept: impl Fn(SyntaxAnchor) -> bool) -> Self {
+    /// Returns the map of a revised snapshot, which keeps the units of the unedited sources, and of the others those whose
+    /// node satisfies `is_kept`.
+    pub(crate) fn updated(
+        &self,
+        is_unedited: impl Fn(SourceId) -> bool,
+        is_kept: impl Fn(SyntaxAnchor) -> bool,
+    ) -> Self {
         let claimed = self.claimed.lock().expect("no claim of a unit identity panics");
 
-        if claimed.identities.is_empty() && self.first_syntax.is_some() {
+        if claimed.is_empty() && self.first_syntax.is_some() {
             return Self::default();
         }
 
-        let identities = claimed
-            .identities
+        let claimed = claimed
             .iter()
-            .filter(|(key, _)| is_kept(key.source()))
-            // The snapshots share the Arc-backed keys.
-            .map(|(key, unit)| (key.clone(), *unit))
-            .collect::<HashMap<_, _, _>>();
+            .filter_map(|(source, units)| {
+                let units = if is_unedited(*source) {
+                    Arc::clone(units)
+                } else {
+                    Arc::new(units.retained(&is_kept)?)
+                };
+
+                Some((*source, units))
+            })
+            .collect();
 
         Self {
-            claimed: Mutex::new(ClaimedUnits {
-                used: identities.values().copied().collect(),
-                identities,
-            }),
+            claimed: Mutex::new(claimed),
             first_syntax: None,
             next: Arc::clone(&self.next),
         }
@@ -129,6 +156,9 @@ impl BoundUnitIdentityMap {
             .lock()
             .unwrap_or_else(|_| panic!("query runtime UnitIdentityStatePoisoned contract failed: unit={:?}", key));
 
+        // Another snapshot can share the units of this source.
+        let claimed = claimed.entry(key.source().source_id()).or_default();
+
         if let Some(unit) = claimed.identities.get(key) {
             return Ok(*unit);
         }
@@ -147,6 +177,8 @@ impl BoundUnitIdentityMap {
 
             unit = self.next_unit(key)?;
         }
+
+        let claimed = Arc::make_mut(claimed);
 
         claimed.used.insert(unit);
 
@@ -191,15 +223,12 @@ const fn unit_kind_ordinal(kind: BoundUnitKind) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use hashbrown::HashMap;
-    use std::collections::BTreeSet;
     use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::Mutex;
 
     use bray_bound_tree::{BoundUnitId, BoundUnitKey};
     use bray_syntax::{GeneratedSyntax, SyntaxTree};
 
-    use super::{BoundUnitIdentityMap, ClaimedUnits, REVISED_UNIT_BASE, positioned_unit};
+    use super::{BoundUnitIdentityMap, REVISED_UNIT_BASE, positioned_unit};
     use crate::fact::{FactQueryError, FactRuntimeFailure};
     use crate::test_support::callable_body_key;
 
@@ -244,13 +273,7 @@ mod tests {
         let requested = callable_body_key(2);
         let existing = callable_body_key(3);
 
-        let identities = BoundUnitIdentityMap {
-            claimed: Mutex::new(ClaimedUnits {
-                identities: HashMap::from_iter([(existing, BoundUnitId::new(0))]),
-                used: BTreeSet::from([BoundUnitId::new(0)]),
-            }),
-            ..BoundUnitIdentityMap::default()
-        };
+        let identities = claimed_units([(existing, 0)]);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             identities.claim(&requested, || Ok(BoundUnitId::new(0)))
@@ -292,30 +315,32 @@ mod tests {
         let key = callable_body_key(5);
         let identities = claimed_units([(key.clone(), 7)]);
 
-        assert_eq!(unit_id(&identities.updated(|_| true), &key), Ok(BoundUnitId::new(7)));
+        assert_eq!(unit_id(&identities.updated(|_| false, |_| true), &key), Ok(BoundUnitId::new(7)));
     }
 
     #[test]
     fn a_revised_snapshot_gives_other_units_an_identity_that_no_earlier_snapshot_used() {
         let key = callable_body_key(6);
-        let first = claimed_units([(key.clone(), 7)]).updated(|_| false);
+        let first = claimed_units([(key.clone(), 7)]).updated(|_| false, |_| false);
 
         assert_eq!(unit_id(&first, &key), Ok(BoundUnitId::new(REVISED_UNIT_BASE)));
 
         assert_eq!(
-            unit_id(&first.updated(|_| false), &key),
+            unit_id(&first.updated(|_| false, |_| false), &key),
             Ok(BoundUnitId::new(REVISED_UNIT_BASE + 1))
         );
     }
 
     fn claimed_units<const N: usize>(units: [(BoundUnitKey, u32); N]) -> BoundUnitIdentityMap {
-        BoundUnitIdentityMap {
-            claimed: Mutex::new(ClaimedUnits {
-                used: units.iter().map(|(_, unit)| BoundUnitId::new(*unit)).collect(),
-                identities: units.into_iter().map(|(key, unit)| (key, BoundUnitId::new(unit))).collect(),
-            }),
-            ..BoundUnitIdentityMap::default()
+        let identities = BoundUnitIdentityMap::default();
+
+        for (key, unit) in units {
+            let claimed = identities.claim(&key, || Ok(BoundUnitId::new(unit)));
+
+            assert_eq!(claimed, Ok(BoundUnitId::new(unit)));
         }
+
+        identities
     }
 
     fn unit_id(identities: &BoundUnitIdentityMap, key: &BoundUnitKey) -> Result<BoundUnitId, FactQueryError> {

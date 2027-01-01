@@ -46,6 +46,10 @@ For output, pass any value that can be formatted to `print` or `print_line`, suc
 
 Use `std.net.Address` for an IP address with a port, and `IpAddress`, `Ipv4Address` or `Ipv6Address` for one without a port. All of them are copyable values that can be compared, ordered, printed and used as keys, and each has `parse(&text)`. `std.net.Address.any(port = 80)` stands for all networks of the machine. See [network addresses][network-addresses].
 
+Use `std.net.TcpListener.bind(address)` and `std.net.TcpStream.connect(address)` for TCP. A stream implements the reader and writer traits of `std.io`, so `write_all`, `read_exact` and buffered readers work on it. `split()` lends one half for each direction, and `close_writing()` ends only the sending direction. Every call that can wait has a blocking form and an `_async` one. `set_time_limit` limits each single call. Close streams and listeners with `with` when their errors matter. See [TCP connections][tcp-connections].
+
+Use `std.net.UdpSocket.bind(address)` for UDP. `receive(buffer)` returns the sender, the length and `is_truncated`, and `send(bytes, to = address)` sends one whole datagram. `connect(partner)` gives a `UdpConnection` with one fixed partner. See [UDP datagrams][udp-datagrams].
+
 Use `string` methods for text: `length`, `is_empty`, `get`, `slice`, `characters`, and `as_bytes`. Construct validated text with `string.from_utf8`. Characters provide `code_point`, `char.from_code_point`, `to_utf8`, and Unicode classification methods. `to_utf8` returns `std.character.Utf8Encoding`. Borrow its initialized bytes with `as_slice`.
 
 Use `char.is_alphabetic`, `is_numeric`, `is_whitespace`, `is_lowercase` and `is_uppercase` for allocation-free Unicode 18.0.0 classification. `text.to_lowercase()` and `text.to_uppercase()` return a string in the other case, which can have another length. Results are independent of the host locale and target. Numeric classification includes Decimal, Digit and Numeric values. Construct a character from external integers with `char.from_code_point` and handle `none` for invalid scalars. See the authoritative [text and character contract](https://github.com/bray-language/bray/blob/develop/docs/language/core-data-standard-library.md#text-and-characters).
@@ -78,5 +82,7 @@ Internal allocation, owned-text, and character helpers are Bray declarations und
 
 [io-platform]: https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md
 [network-addresses]: https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md#network-addresses
+[tcp-connections]: https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md#tcp-connections
+[udp-datagrams]: https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md#udp-datagrams
 
 **Remember:** Start with the module group that owns the operation and read its linked specification. A declaration's `std` spelling does not imply compiler recognition.

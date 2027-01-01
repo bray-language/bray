@@ -13,8 +13,8 @@ use bray_symbols::{PackageIdentity, SemanticValueStore};
 use bray_syntax::SyntaxTree;
 
 use crate::fact::{
-    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, FactCell, FactCellMap, FactQueryError, FactRuntime,
-    UnitQueryCache,
+    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, CompilationInputKey, FactCell, FactCellMap,
+    FactQueryError, FactRuntime, UnitQueryCache,
 };
 use crate::request::{CompilationRequest, DependencyInterfaceInput};
 
@@ -317,6 +317,9 @@ impl Compilation {
         let cache = self.state.surface_syntax.get(source_id.to_index()?)?;
 
         Some(self.evaluate_query(CompilationFactKey::SurfaceSyntax(source_id), cache, || {
+            // An update that keeps the surface replaces the syntax of the source, so the surface reads the text itself.
+            self.record_input(CompilationInputKey::Source(source_id));
+
             let syntax = self
                 .source_unit_syntax(source_id)
                 .unwrap_or_else(|| panic!("surface cache should match source syntax cache"));

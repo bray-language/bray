@@ -6,6 +6,7 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal std.memory;
+using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.readiness;
 
 internal struct Synchronization
@@ -32,6 +33,8 @@ internal struct Synchronization
 
     // Where the system tells which sockets are ready.
     readiness: bray.runtime.bootstrap.readiness.Place;
+
+    events: bray.runtime.bootstrap.event.Table;
 }
 
 // Protected storage prevents safe field projection from exposing the host lock.
@@ -50,7 +53,8 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.s
         cleanup_level = core.atomic.initialize<usize>(0),
         cleanup_retirement = core.atomic.initialize<usize>(0),
         progress = core.atomic.initialize<u32>(0),
-        readiness = bray.runtime.bootstrap.readiness.empty_place()
+        readiness = bray.runtime.bootstrap.readiness.empty_place(),
+        events = bray.runtime.bootstrap.event.empty_table()
     }
 );
 

@@ -1,58 +1,126 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
-using core.memory;
+using core.atomic;
 using core.target;
 using std.memory;
-using std.sync;
-using internal std.sync.spin_lock;
-using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.event;
-using internal bray.runtime.bootstrap.host.product;
 
-// One ordinary noncopy owner retains both the event and the waiter.
-// Directory links are bookkeeping under the resident acquisition. They do not
-// confer ownership.
+// The place of a task in the list of the event that it waits for. The lock of the event guards it.
 internal struct WaitRegistration
 {
-    resources: WaitResources;
+    // Keeps the cell of the task while the list has it.
+    waiter: Reference;
+    // How many signals the event had when the task came. The next one ends the wait.
+    since: u64;
     mut previous: WaitLink;
     mut next: WaitLink;
 }
 
-// Resource ownership remains stable while membership links change. This
-// complete carrier owns both retained endpoints.
-internal struct WaitResources
-{
-    event: bray.runtime.bootstrap.event.Reference;
-    waiter: Reference;
-}
-
-// Ownership belongs to the acquired component values. It does not assert that
-// the mutable slots reached through their pointers keep their old contents.
-internal predicate registration_owned(owner: &WaitResources) = retained(owner = &owner.waiter) && owned_reference(
+internal predicate registration_owned(owner: &WaitRegistration) = retained(owner = &owner.waiter) && owned_reference(
     owner = &owner.waiter
-) && bray.runtime.bootstrap.event.retained(owner = &owner.event) && bray.runtime.bootstrap.event.owned_reference(
-    owner = &owner.event
 );
 
-internal predicate optional_registration(owner: &(WaitRegistration?)) = owner matches none || owner matches ?_ &&
-    registration_owned(owner = &registration_value(owner).resources);
-
-internal const func registration_value(pos owner: &(WaitRegistration?)) -> &WaitRegistration
-    requires(owner matches ?_)
+// Adds a task at the end of the list. The dispatch of the task calls this.
+trusted internal func add_waiter(pos held: &mut bray.runtime.bootstrap.event.Held, pos waiter: Reference)
+    requires(trusted retained(owner = &waiter), trusted owned_reference(owner = &waiter))
+    uses(intrinsic)
 {
-    return match owner
+    let link = trusted wait_link(&waiter);
+    let previous = bray.runtime.bootstrap.event.waiters(held).tail;
+
+    if previous.empty()
     {
-        case ?registration { yield &registration; }
-        case none { panic("missing wait registration"); }
+        bray.runtime.bootstrap.event.waiters(held).head = link;
+    }
+    else
+    {
+        linked_registration(&held.*, previous).next = link;
+    }
+
+    bray.runtime.bootstrap.event.waiters(held).tail = link;
+
+    let slot = linked_slot(&held.*, link);
+
+    if slot.registration matches ?_
+    {
+        trusted core.target.abort();
+    }
+
+    slot.registration = WaitRegistration
+    {
+        waiter = waiter,
+        since = held.word / bray.runtime.bootstrap.event.ONE_SIGNAL,
+        previous = previous,
+        next = no_wait_link()
     };
+
+    core.atomic.store<usize, 0>(
+        &slot.waiting,
+        bray.runtime.bootstrap.event.entry_address(held.entry) | WAITS_FOR_EVENT
+    );
+
+    held.word |= bray.runtime.bootstrap.event.WAITED;
 }
 
-trusted internal func registration_waiter(pos owner: &WaitRegistration) -> &Reference
-    requires(trusted registration_owned(owner = &owner.resources))
-    ensures(trusted retained(owner = result), trusted registration_owned(owner = &owner.resources))
-    executes(pure, total)
+// Takes a task out of the list. Its dispatch can continue it from then on.
+trusted internal func remove_waiter(pos held: &mut bray.runtime.bootstrap.event.Held, pos link: WaitLink) -> Reference
+    ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    borrows()
+    uses(intrinsic)
 {
-    return &owner.resources.waiter;
+    let slot = linked_slot(&held.*, link);
+
+    let registration = match consume std.memory.take<WaitRegistration>(&mut slot.registration)
+    {
+        case ?registration { yield registration; }
+        case none { yield trusted core.target.abort(); }
+    };
+
+    core.atomic.store<usize, 2>(&slot.waiting, 0);
+
+    if registration.previous.empty()
+    {
+        bray.runtime.bootstrap.event.waiters(held).head = registration.next;
+    }
+    else
+    {
+        linked_registration(&held.*, registration.previous).next = registration.next;
+    }
+
+    if registration.next.empty()
+    {
+        bray.runtime.bootstrap.event.waiters(held).tail = registration.previous;
+    }
+    else
+    {
+        linked_registration(&held.*, registration.next).previous = registration.previous;
+    }
+
+    if registration.previous.empty() && registration.next.empty()
+    {
+        held.word &= ~bray.runtime.bootstrap.event.WAITED;
+    }
+
+    let permit = trusted lambda(pos registration: &WaitRegistration)
+        ensures(trusted registration_owned(owner = registration))
+        executes(pure, total) {};
+
+    permit(&registration);
+
+    return registration.waiter;
+}
+
+// Takes the first task if it came before the event had `signals` signals.
+trusted internal func take_waiter(pos held: &mut bray.runtime.bootstrap.event.Held, before: u64) -> Reference?
+    borrows()
+{
+    let first = bray.runtime.bootstrap.event.waiters(held).head;
+
+    if first.empty() || linked_registration(&held.*, first).since >= before
+    {
+        return none;
+    }
+
+    return remove_waiter(held, first);
 }

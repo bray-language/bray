@@ -13,10 +13,6 @@ internal const OUT_OF_MEMORY: u32 = std.os.windows.ERROR_NOT_ENOUGH_MEMORY;
 const REGISTERED_EVENTS: u16 = std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN |
     std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP;
 
-const ENDED: u32 = std.os.windows.SOCK_NOTIFY_EVENT_ERR | std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_HANGUP.truncate_to<
-    u32
->();
-
 // The system tells about a change only once.
 const TRIGGER: u8 = std.os.windows.SOCK_NOTIFY_TRIGGER_PERSISTENT | std.os.windows.SOCK_NOTIFY_TRIGGER_EDGE;
 
@@ -187,16 +183,18 @@ trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices:
 
     for index in 0..received[0].truncate_to<usize>()
     {
-        let entry = &entries[index];
-        let changes = entry.transferred;
+        let registration = entries[index].key;
 
-        if entry.key != 0
+        if registration != 0
         {
+            // While a socket has an entry in the queue, the system drops its further changes instead of adding them.
+            // The entry therefore stands for both directions, whatever it names. A task that was woken in vain waits
+            // again.
             notices[taken] =
             {
-                registration = entry.key,
-                readable = changes & (std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_IN.truncate_to<u32>() | ENDED) != 0,
-                writable = changes & (std.os.windows.SOCK_NOTIFY_REGISTER_EVENT_OUT.truncate_to<u32>() | ENDED) != 0
+                registration = registration,
+                readable = true,
+                writable = true
             };
 
             taken += 1;

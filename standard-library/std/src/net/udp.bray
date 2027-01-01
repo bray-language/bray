@@ -1,0 +1,188 @@
+module std.net;
+
+using std.io;
+using internal std.net.system;
+using std.time;
+
+/// What `receive` tells about a datagram. Its bytes are at the start of the buffer.
+@parts(Copyable, Equatable)
+struct Datagram
+{
+    /// Who sent it.
+    sender: Address;
+
+    /// How many bytes of it are in the buffer.
+    length: usize;
+
+    /// Whether the datagram was too long for the buffer. The rest of it is lost.
+    is_truncated: bool;
+}
+
+/// Exchanges datagrams with any address over UDP. It closes at the end.
+///
+/// A datagram arrives whole or not at all. It can get lost, arrive twice, or arrive after a later one. Several tasks
+/// can send and receive at the same time.
+struct UdpSocket
+{
+    internal socket: std.net.system.Socket;
+    internal local_address: Address;
+    internal mut time_limit: std.time.Duration?;
+
+    /// Starts to receive at an address. `Address.any` stands for all networks of the machine, and the system chooses a
+    /// free port instead of the port 0.
+    construct bind(pos address: Address) -> Result<Self, std.io.IoError>
+    {
+        let socket: std.net.system.Socket = try std.net.system.Socket.bind(&address, datagrams = true);
+        let bound: Address = try socket.address();
+
+        return Ok(
+            {
+                socket = socket,
+                local_address = bound,
+                time_limit = none,
+            }
+        );
+    }
+
+    /// Returns the address of the socket. It has the port that the system chose.
+    func address() -> Address
+    {
+        return self.local_address;
+    }
+
+    /// Waits for the next datagram and copies it into the buffer.
+    func receive(pos buffer: &mut [u8]) -> Result<Datagram, std.io.IoError>
+    {
+        return receive_from(&self.socket, buffer, partner = none, limit = self.time_limit);
+    }
+
+    /// Does the same as `receive` in async code. The datagram stays for the next call when this one is cancelled.
+    async func receive_async(pos buffer: &mut [u8]) -> Result<Datagram, std.io.IoError>
+    {
+        return await receive_from_async(&self.socket, buffer, partner = none, limit = self.time_limit);
+    }
+
+    /// Sends all bytes as one datagram. Too many bytes for one are the error `InvalidInput`.
+    func send(pos bytes: &[u8], to: Address) -> Result<unit, std.io.IoError>
+    {
+        return send_to(&self.socket, bytes, to = to, limit = self.time_limit);
+    }
+
+    /// Does the same as `send` in async code. Nothing is sent when the call is cancelled.
+    async func send_async(pos bytes: &[u8], to: Address) -> Result<unit, std.io.IoError>
+    {
+        return await send_to_async(&self.socket, bytes, to = to, limit = self.time_limit);
+    }
+
+    /// Chooses the only partner of the socket. This sends nothing, so it doesn't tell whether anyone is there.
+    consume func connect(pos partner: Address) -> Result<UdpConnection, std.io.IoError>
+    {
+        let peer: Address = try self.socket.connect_datagrams(&partner);
+
+        return Ok(
+            {
+                socket = self.socket,
+                other_address = peer,
+                time_limit = self.time_limit,
+            }
+        );
+    }
+
+    /// Limits how long one call waits to receive or to send. It then returns the error `TimedOut`. Without a limit, a
+    /// call waits as long as it takes.
+    mut func set_time_limit(pos limit: std.time.Duration?)
+    {
+        self.time_limit = limit;
+    }
+
+    /// Gives the socket to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the socket at the end of a `with` expression, which gets the error when that fails.
+    exit(pos socket: Self) -> Result<unit, std.io.IoError>
+    {
+        return socket.close();
+    }
+
+    /// Closes the socket and returns an error when that fails.
+    consume func close() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close();
+    }
+}
+
+/// Exchanges datagrams with one partner over UDP. Datagrams of others don't arrive. It closes at the end.
+///
+/// When nobody receives at the address of the partner, a later call can return the error `ConnectionRefused`.
+struct UdpConnection
+{
+    internal socket: std.net.system.Socket;
+    internal other_address: Address;
+    internal mut time_limit: std.time.Duration?;
+
+    /// Returns the address of this end.
+    func address() -> Result<Address, std.io.IoError>
+    {
+        return self.socket.address();
+    }
+
+    /// Returns the address of the partner.
+    func peer_address() -> Address
+    {
+        return self.other_address;
+    }
+
+    /// Waits for the next datagram of the partner and copies it into the buffer.
+    func receive(pos buffer: &mut [u8]) -> Result<Datagram, std.io.IoError>
+    {
+        return receive_from(&self.socket, buffer, partner = self.other_address, limit = self.time_limit);
+    }
+
+    /// Does the same as `receive` in async code. The datagram stays for the next call when this one is cancelled.
+    async func receive_async(pos buffer: &mut [u8]) -> Result<Datagram, std.io.IoError>
+    {
+        return await receive_from_async(&self.socket, buffer, partner = self.other_address, limit = self.time_limit);
+    }
+
+    /// Sends all bytes as one datagram. Too many bytes for one are the error `InvalidInput`.
+    func send(pos bytes: &[u8]) -> Result<unit, std.io.IoError>
+    {
+        return send_to(&self.socket, bytes, to = none, limit = self.time_limit);
+    }
+
+    /// Does the same as `send` in async code. Nothing is sent when the call is cancelled.
+    async func send_async(pos bytes: &[u8]) -> Result<unit, std.io.IoError>
+    {
+        return await send_to_async(&self.socket, bytes, to = none, limit = self.time_limit);
+    }
+
+    /// Limits how long one call waits to receive or to send. It then returns the error `TimedOut`. Without a limit, a
+    /// call waits as long as it takes.
+    mut func set_time_limit(pos limit: std.time.Duration?)
+    {
+        self.time_limit = limit;
+    }
+
+    /// Gives the connection to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the connection at the end of a `with` expression, which gets the error when that fails.
+    exit(pos connection: Self) -> Result<unit, std.io.IoError>
+    {
+        return connection.close();
+    }
+
+    /// Closes the connection and returns an error when that fails.
+    consume func close() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close();
+    }
+}
