@@ -1107,9 +1107,8 @@ fn first_imported_function_address(compilation: &crate::Compilation) -> bray_sym
         .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
 
     skeleton
-        .functions()
-        .iter()
-        .filter_map(|function| skeleton.imported_semantic_address(function.id().into()))
+        .ids::<bray_symbols::FunctionSymbolId>()
+        .filter_map(|function| skeleton.imported_semantic_address(function.into()))
         .next()
         .unwrap_or_else(|| panic!("imported generic function must have a template address"))
 }
@@ -1127,9 +1126,8 @@ fn imported_nested_template_address(
         .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
 
     skeleton
-        .functions()
-        .iter()
-        .filter_map(|function| skeleton.imported_semantic_address(function.id().into()))
+        .ids::<bray_symbols::FunctionSymbolId>()
+        .filter_map(|function| skeleton.imported_semantic_address(function.into()))
         .find_map(|symbol| {
             let root = compilation
                 .imported_executable_template_with_cancellation(

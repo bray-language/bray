@@ -789,7 +789,7 @@ pub(super) mod tests {
             .as_ref()
             .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton: {:?}", skeleton.diagnostics()));
 
-        assert!(!skeleton.packages().is_empty());
+        assert!(skeleton.packages().next().is_some());
 
         let key = ImportedSemanticRecordKey::new(
             interface,
