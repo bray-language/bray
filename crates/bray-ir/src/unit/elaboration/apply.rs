@@ -153,6 +153,21 @@ pub fn elaborate_cleanup(
     reconstruct_with_shared_blocks(capability, &elaborated, &shared)
 }
 
+/// Lets the exits of a body without cleanup share their equal blocks, as elaborated exits do.
+///
+/// # Errors
+///
+/// Returns an error when the body does not fit its identity spaces.
+pub fn share_exits(capability: MirConstructionCapability, unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
+    let shared = shared_blocks(&unit);
+
+    if shared.is_empty() {
+        return Ok(unit);
+    }
+
+    reconstruct_with_shared_blocks(capability, &unit, &shared)
+}
+
 /// A point between the operations of a block: the block and how many of its operations come before.
 pub(super) type BlockPoint = (MirBlockId, usize);
 

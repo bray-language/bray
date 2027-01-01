@@ -2,6 +2,7 @@
 trusted internal module bray.runtime.bootstrap.event;
 
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.pool.spare;
 using internal bray.runtime.bootstrap.segments;
 using internal bray.runtime.bootstrap.task;
 using core.atomic;
@@ -91,73 +92,6 @@ internal func positioned(pos position: usize) -> &Entry
     borrows()
 {
     return entry_at(bray.runtime.bootstrap.segments.address_of<Entry>(&table().segments, position));
-}
-
-// Returns the position of an entry that no other thread has, or zero without an empty one.
-internal func take_empty() -> usize
-{
-    let empty = &table().empty;
-    let mut first = core.atomic.load<u64, 1>(empty);
-
-    loop
-    {
-        let position = first.truncate_to<u32>();
-
-        if position == 0
-        {
-            return 0;
-        }
-
-        let next = core.atomic.load<u32, 0>(&positioned(position.truncate_to<usize>()).next);
-
-        let (previous, taken) = core.atomic.compare_exchange<u64, 1, 1>(
-            empty,
-            expected = first,
-            desired = following(first, next)
-        );
-
-        if taken
-        {
-            return position.truncate_to<usize>();
-        }
-
-        first = previous;
-    }
-}
-
-// Offers an entry for new events. Its generations can be used up. It then stays empty, so that no name returns.
-internal func offer(pos entry: &Entry, position: usize)
-{
-    if core.atomic.load<u32, 0>(&entry.generation) == 0
-    {
-        return;
-    }
-
-    let empty = &table().empty;
-    let mut first = core.atomic.load<u64, 0>(empty);
-
-    loop
-    {
-        core.atomic.store<u32, 0>(&entry.next, first.truncate_to<u32>());
-
-        let (previous, offered) = core.atomic.compare_exchange<u64, 2, 0>(
-            empty,
-            expected = first,
-            desired = following(first, position.truncate_to<u32>())
-        );
-
-        if offered
-        {
-            return;
-        }
-
-        first = previous;
-    }
-}
-
-internal func following(pos first: u64, pos position: u32) -> u64
-{
-    return (first >> 32).wrapping_add(1) << 32 | position as u64;
 }
 
 // Returns the position of a new entry, or zero when there is no memory or no name.
@@ -250,7 +184,10 @@ trusted internal func retire()
         value = core.atomic.exchange<usize, 0>(&events.created, value = 0)
     );
 
-    core.atomic.store<u64, 0>(&events.empty, following(core.atomic.load<u64, 0>(&events.empty), 0));
+    for index in 0..bray.runtime.bootstrap.pool.spare.SHARES
+    {
+        core.atomic.store<u64, 0>(&events.empty.shares[index].first, 0);
+    }
 
     bray.runtime.bootstrap.segments.release<Entry>(&events.segments);
 }

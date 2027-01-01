@@ -549,7 +549,7 @@ pub(super) fn add_expectations<C>(
             let adapts = |value: &BoundExpressionId| {
                 expects_nullable
                     || expects_view(request, expectation.expected())
-                    || given_values(request.view(), *value).into_iter().any(|value| {
+                    || given_values(request.view(), *value).any(|value| {
                         !part_values(request.view(), value).is_empty()
                             || has_default_type(request, value)
                             || !has_type_by_itself(request, value)

@@ -1336,7 +1336,7 @@ fn a_borrow_that_a_loop_stores_is_rejected_where_no_operation_seems_to_store_it(
             mut slot: &mut Slot<&mut Item>;
         }
 
-        func change(pos holder: &mut Holder) writes(holder.first.*) { holder.first.id = 1; }
+        func change(pos holder: &mut Holder) { holder.first.id = 1; }
 
         func caller(mut pos holder: Holder, pos slot: &mut Slot<&mut Item>, count: usize)
         {
@@ -1349,7 +1349,129 @@ fn a_borrow_that_a_loop_stores_is_rejected_where_no_operation_seems_to_store_it(
             }
         }
         "#,
-        DiagnosticKind::CheckingCircularBorrow,
+        DiagnosticKind::CheckingStoredLentBorrow,
         None,
     );
+}
+
+/// A call that says which parts of its input it changes can store a borrow only there and behind them.
+#[test]
+fn a_call_stores_a_lent_borrow_only_in_the_parts_that_it_changes() {
+    const HOLDER: &str = r#"
+        struct Holder
+        {
+            mut first: &mut Item;
+            mut seen: &Item;
+            mut owned: box Slot<&mut Item>;
+            mut slot: &mut Slot<&mut Item>;
+        }
+    "#;
+
+    for (writes, valid) in [
+        ("writes(holder.first.*)", true),
+        ("writes(holder.first)", true),
+        ("writes(holder.first.*, holder.seen)", true),
+        ("writes(holder.slot)", false),
+        ("writes(holder.slot.item)", false),
+        ("writes(holder.first.*, holder.slot.*)", false),
+        ("writes(holder)", false),
+        ("", false),
+    ] {
+        let source = format!(
+            r#"
+            {HOLDER}
+            func change(pos holder: &mut Holder) {writes} {{}}
+
+            func caller(mut pos holder: Holder, pos slot: &mut Slot<&mut Item>)
+            {{
+                holder.first = slot.item;
+                change(&mut holder);
+            }}
+            "#
+        );
+
+        if valid {
+            assert_borrows(&source, true);
+        } else {
+            assert_rejected(&source, DiagnosticKind::CheckingStoredLentBorrow, None);
+        }
+    }
+}
+
+/// The end of a box frees its memory and runs the end of its content. It stores nothing.
+#[test]
+fn the_end_of_a_box_stores_no_borrow() {
+    for (content, destructor, valid) in [
+        ("i32", "", true),
+        ("Slot<&mut Item>", "", true),
+        ("Quiet", "", true),
+        ("i32", "destruct() {}", false),
+    ] {
+        let source = format!(
+            r#"
+            struct Quiet {{ mut slot: &mut Slot<&mut Item>; mut item: &mut Item; destruct() writes() {{}} }}
+
+            struct Holder
+            {{
+                mut first: &mut Item;
+                mut owned: box {content};
+                mut slot: &mut Slot<&mut Item>;
+                {destructor}
+            }}
+
+            func caller(mut pos holder: Holder, pos slot: &mut Slot<&mut Item>)
+            {{
+                holder.first = slot.item;
+            }}
+            "#
+        );
+
+        if valid {
+            assert_borrows(&source, true);
+        } else {
+            assert_rejected(&source, DiagnosticKind::CheckingStoredLentBorrow, None);
+        }
+    }
+}
+
+/// The caller still sees what the changed parts take in.
+#[test]
+fn a_call_that_changes_parts_of_a_value_can_keep_a_borrow_there() {
+    const PAIR: &str = r#"
+        struct Pair { mut left: &Item; mut right: &Item; mut slot: &mut Slot<&Item>; }
+        func put(pos pair: &mut Pair, pos item: &Item) writes(pair.left) { pair.left = item; }
+        func put_behind(pos pair: &mut Pair, pos item: &Item) writes(pair.slot.item) { pair.slot.item = item; }
+    "#;
+
+    for (use_of_call, valid) in [
+        ("put(&mut pair, &item); let last: i32 = pair.left.id;", true),
+        ("put(&mut pair, &item); item.id = 2;", true),
+        ("put(&mut pair, &item); item.id = 2; let last: i32 = pair.left.id;", false),
+        (
+            "put_behind(&mut pair, &item); item.id = 2; let last: i32 = pair.slot.item.id;",
+            false,
+        ),
+        (
+            "put_behind(&mut pair, &item); item.id = 2; let last: i32 = slot.item.id;",
+            false,
+        ),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                {PAIR}
+                func caller()
+                {{
+                    let mut item: Item = {{ id = 1 }};
+                    let other: Item = {{ id = 1 }};
+                    let mut slot: Slot<&Item> = {{ item = &other }};
+                    let mut pair: Pair = {{ left = &other, right = &other, slot = &mut slot }};
+
+                    {use_of_call}
+                }}
+                "#
+            ),
+            valid,
+        );
+    }
 }

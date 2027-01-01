@@ -5,34 +5,15 @@ use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider}
 use crate::record::for_each_declaration_symbol;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
-    ImportedInterfaceId, ImportedSemanticAddress, InterfaceSymbolId, MemberEntry, MemberLookupIndex,
-    MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol, PackageSymbolId,
-    ReceiverParameterSymbol, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
-    StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider, UnionPayloadDefaultProviderSymbol,
-    UnionPayloadDefaultProviderSymbolId,
+    ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol,
+    ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
+    StructFieldDefaultProviderSymbol, StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider,
+    UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
 };
 
+use super::surfaces::ImportedSurfaces;
+
 pub(super) type ImportedReExports = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
-
-/// The symbols of each interface, in the order of their interface-local IDs.
-#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
-pub(crate) struct LocalSymbolIndex(BTreeMap<ImportedInterfaceId, Vec<AnySymbolId>>);
-
-impl LocalSymbolIndex {
-    pub(super) fn push(&mut self, interface: ImportedInterfaceId, symbol: AnySymbolId) {
-        self.0.entry(interface).or_default().push(symbol);
-    }
-
-    pub(super) fn symbol(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
-        self.0.get(&address.interface())?.get(address.symbol().to_index()?).copied()
-    }
-
-    /// Returns a symbol that a validated surface refers to within itself.
-    pub(super) fn contained(&self, interface: ImportedInterfaceId, symbol: InterfaceSymbolId) -> AnySymbolId {
-        self.symbol(ImportedSemanticAddress::new(interface, symbol))
-            .expect("a validated interface surface refers only to its own symbols")
-    }
-}
 
 macro_rules! define_imported_symbol_skeleton {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -47,9 +28,7 @@ macro_rules! define_imported_symbol_skeleton {
             pub(crate) callable_parameter_default_providers: Box<[CallableParameterDefaultProviderSymbol]>,
             pub(crate) struct_field_default_providers: Box<[StructFieldDefaultProviderSymbol]>,
             pub(crate) union_payload_default_providers: Box<[UnionPayloadDefaultProviderSymbol]>,
-            /// All symbols with their keys, in key order.
-            pub(crate) external_index: Box<[(ExternalSymbolKey, AnySymbolId)]>,
-            pub(crate) local_index: LocalSymbolIndex,
+            pub(crate) surfaces: ImportedSurfaces,
             pub(crate) re_exports: ImportedReExports,
             pub(crate) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
             pub(crate) module_paths:
@@ -67,7 +46,7 @@ macro_rules! define_imported_symbol_skeleton {
                 super::build::build_imported_symbol_skeleton(inputs)
             }
 
-            /// Returns imported package records in stable external-key order.
+            /// Returns imported package records by package and then by external key.
             pub fn packages(&self) -> &[PackageSymbol] {
                 &self.packages
             }
@@ -90,7 +69,7 @@ macro_rules! define_imported_symbol_skeleton {
                 self.packages.get(index)
             }
 
-            /// Returns imported module records in stable external-key order.
+            /// Returns imported module records by package and then by external key.
             pub fn modules(&self) -> &[ModuleSymbol] {
                 &self.modules
             }
@@ -117,17 +96,12 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 key: &ExternalSymbolKey,
             ) -> Option<AnySymbolId> {
-                let position = self
-                    .external_index
-                    .binary_search_by(|(candidate, _)| candidate.cmp(key))
-                    .ok()?;
-
-                Some(self.external_index[position].1)
+                self.surfaces.symbol_by_external_key(key)
             }
 
             /// Returns the symbol at one position of a loaded interface.
             pub fn symbol_by_address(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
-                self.local_index.symbol(address)
+                self.surfaces.symbol(address)
             }
 
             /// Returns one imported symbol's stable compilation semantic key.
@@ -243,7 +217,7 @@ macro_rules! define_imported_symbol_skeleton {
                 self.member_indexes.get(&owner)?.name(member)
             }
 
-            /// Returns imported receiver parameters in stable external-key order.
+            /// Returns imported receiver parameters by package and then by external key.
             pub fn receiver_parameters(&self) -> &[ReceiverParameterSymbol] {
                 &self.receiver_parameters
             }
@@ -256,7 +230,7 @@ macro_rules! define_imported_symbol_skeleton {
                 self.positions.get(&self.receiver_parameters, id)
             }
 
-            /// Returns imported callable-default providers in stable external-key order.
+            /// Returns imported callable-default providers by package and then by external key.
             pub fn callable_parameter_default_providers(
                 &self,
             ) -> &[CallableParameterDefaultProviderSymbol] {
@@ -271,7 +245,7 @@ macro_rules! define_imported_symbol_skeleton {
                 self.positions.get(&self.callable_parameter_default_providers, id)
             }
 
-            /// Returns imported struct-field default providers in stable external-key order.
+            /// Returns imported struct-field default providers by package and then by external key.
             pub fn struct_field_default_providers(&self) -> &[StructFieldDefaultProviderSymbol] {
                 &self.struct_field_default_providers
             }
@@ -284,7 +258,7 @@ macro_rules! define_imported_symbol_skeleton {
                 self.positions.get(&self.struct_field_default_providers, id)
             }
 
-            /// Returns imported union-payload default providers in stable external-key order.
+            /// Returns imported union-payload default providers by package and then by external key.
             pub fn union_payload_default_providers(
                 &self,
             ) -> &[UnionPayloadDefaultProviderSymbol] {
@@ -316,7 +290,7 @@ macro_rules! define_imported_symbol_skeleton {
             }
 
             $(
-                #[doc = concat!("Returns imported `", stringify!($variant), "` records in stable external-key order.")]
+                #[doc = concat!("Returns imported `", stringify!($variant), "` records by package and then by external key.")]
                 pub fn $plural(&self) -> &[crate::$record] {
                     &self.$plural
                 }

@@ -132,6 +132,10 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     pub(super) terms: Terms,
     /// The nodes that compare integers or real numbers.
     pub(super) comparisons: Vec<usize>,
+    /// The arguments with each sum.
+    pub(super) arguments_with: Vec<Vec<usize>>,
+    /// The comparisons with each sum on one of their sides.
+    pub(super) comparisons_of: Vec<Vec<usize>>,
     pub(super) limits: Limits,
     pub(super) seen: Compared,
     /// What the limits took into account before each time that they learned something.
@@ -168,6 +172,8 @@ impl Graph {
             arguments: Interned::new(),
             terms: Terms::new(names),
             comparisons: Vec::new(),
+            arguments_with: Vec::new(),
+            comparisons_of: Vec::new(),
             limits: Limits::new(),
             seen: Compared::default(),
             steps: Vec::new(),
@@ -230,7 +236,7 @@ impl Graph {
 
         self.names_positions = facts.iter().any(|(condition, _)| condition.names_position());
 
-        // Comparing takes all facts into account, so once after the last one is enough.
+        // Where facts only went away, what the others say can still be missing.
         self.conclude();
     }
 
@@ -248,7 +254,9 @@ impl Graph {
         // Facts that contradict each other prove everything already.
         if !self.contradiction {
             self.assume(&fact.0, fact.1);
-            self.propagate();
+
+            // Each fact gets a step of its own, so that removing it leaves what the older ones say.
+            self.conclude();
         }
     }
 
@@ -413,6 +421,14 @@ impl Graph {
             for part in self.nodes.keys()[node].parts() {
                 self.parents[part.node].pop();
             }
+
+            if let Node::Comparison(comparison) = &self.nodes.keys()[node] {
+                self.comparisons.pop();
+
+                for side in comparison.sides() {
+                    self.comparisons_of[side].pop();
+                }
+            }
         }
 
         self.nodes.truncate(mark.nodes);
@@ -441,6 +457,11 @@ impl Graph {
         self.conditions.truncate(mark.conditions);
         self.literals.truncate(mark.conditions);
         self.calls.truncate(mark.calls);
+
+        for (_, term) in self.arguments.keys()[mark.arguments..].iter().rev() {
+            self.arguments_with[term.sum].pop();
+        }
+
         self.arguments.truncate(mark.arguments);
         self.quotients.truncate(mark.quotients);
         self.terms.undo(mark.terms);
@@ -449,8 +470,6 @@ impl Graph {
         while self.seen.is_beyond(mark.seen) {
             self.forget_step();
         }
-
-        while self.comparisons.pop_if(|node| *node >= mark.nodes).is_some() {}
 
         self.next = self.trail.len();
         self.contradiction = mark.contradiction;
@@ -498,8 +517,16 @@ impl Graph {
             self.truth.push(None);
             self.parents.push(Vec::new());
 
-            if matches!(self.nodes.keys()[id], Node::Comparison(_)) {
+            if let Node::Comparison(comparison) = &self.nodes.keys()[id] {
                 self.comparisons.push(id);
+
+                let sums = self.comparisons_of.len().max(self.terms.sums.len());
+
+                self.comparisons_of.resize_with(sums, Vec::new);
+
+                for side in comparison.sides() {
+                    self.comparisons_of[side].push(id);
+                }
             }
 
             for part in self.nodes.keys()[id].parts() {

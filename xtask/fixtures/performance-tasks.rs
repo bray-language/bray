@@ -643,11 +643,9 @@ async fn write_output(executor: tasks::Executor, count: usize) -> bool {
 #[cfg(peer_workload = "async_output")]
 fn workload() -> bool {
     let executor = tasks::Executor::new();
-    let starter = executor.clone();
+    let written = executor.run(write_output(executor.clone(), 128));
 
-    let written = executor.run(async move { starter.start(write_output(starter.clone(), 128)).await });
-
-    matches!(written, Ok(Ok(true)))
+    matches!(written, Ok(true))
 }
 
 #[cfg(peer_workload = "contended_output")]

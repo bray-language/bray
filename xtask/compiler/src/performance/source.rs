@@ -60,6 +60,11 @@ async func write_output() -> Result<unit, std.io.IoError>
 
 async func main() -> Result<unit, std.io.IoError>
 {
+    return try await write_outputs().start().join();
+}
+
+async func write_outputs() -> Result<unit, std.io.IoError>
+{
     let first: Task<Result<unit, std.io.IoError>> = write_output().start();
     let second: Task<Result<unit, std.io.IoError>> = write_output().start();
 

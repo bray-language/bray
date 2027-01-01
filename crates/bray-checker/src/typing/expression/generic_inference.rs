@@ -258,7 +258,7 @@ where
         place => place,
     };
 
-    let given = given_values(request.view(), argument);
+    let given = given_values(request.view(), argument).collect::<Vec<_>>();
 
     let [value] = given[..] else {
         return separate_parts(request, given, parameter);
@@ -328,7 +328,7 @@ where
         has_type_by_itself(request, *operand) && !types.expression(*operand).is_some_and(|ty| is_never(request, ty))
     };
 
-    given_values(request.view(), argument).into_iter().any(|value| {
+    given_values(request.view(), argument).any(|value| {
         let mut operands = same_type_operands(request, value)
             .iter()
             .flat_map(|operand| given_values(request.view(), *operand))
@@ -344,7 +344,7 @@ fn awaits_type<C>(request: CheckerUnitView<'_, C>, types: &CheckedExpressionType
 where
     C: CheckerRequestContext + ?Sized,
 {
-    given_values(request.view(), argument).into_iter().any(|value| {
+    given_values(request.view(), argument).any(|value| {
         let parts = part_values(request.view(), value);
 
         if parts.is_empty() {
