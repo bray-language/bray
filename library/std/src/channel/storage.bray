@@ -49,46 +49,6 @@ internal struct ChannelState<T>
         self.receive_waiters.wake_head();
     }
 
-    // Moves the message of the first waiting sender into the channel if no other message is there. The receive that has
-    // its turn can then rely on it, because the sender can't take it back anymore.
-    trusted mut func keep_message()
-        requires(trusted std.channel.owner.valid(&self.instance))
-        ensures(trusted std.channel.owner.valid(&self.instance))
-    {
-        if self.storage.occupancy.count != 0
-        {
-            return;
-        }
-
-        match consume self.send_waiters.complete_head()
-        {
-            case ?waiting { internal std.collection.ring.store_back<T>(&mut self.storage, waiting); }
-            case none {}
-        }
-    }
-
-    // Returns the event that the receive with this ticket has to wait for. It is `none` for the first receive if there
-    // is a message or no sender left to wait for. That receive can rely on it.
-    trusted mut func event_before_turn(pos ticket: usize, ended: bool) -> usize?
-        requires(trusted std.channel.owner.valid(&self.instance))
-        ensures(trusted std.channel.owner.valid(&self.instance))
-    {
-        if self.receive_waiters.is_head(ticket) && (ended || self.has_message())
-        {
-            trusted self.keep_message();
-
-            return none;
-        }
-
-        // The registration takes the event out of the queue before the task waits for something else. Only an operation
-        // that holds the lock of the channel can signal it, so opening it here loses no signal.
-        let event: usize = internal std.task.own_event();
-
-        self.receive_waiters.wait_with(ticket, event = event);
-
-        return event;
-    }
-
     // Takes the first message. The first waiting sender then sends its message into the free slot.
     trusted mut func take_message() -> T
         requires(trusted std.channel.owner.valid(&self.instance))

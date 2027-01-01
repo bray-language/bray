@@ -15,7 +15,7 @@ internal struct WaiterEntry<M>
 {
     ticket: usize;
 
-    // The task event of a waiting operation, or zero while the operation checks the channel.
+    // The task event of a waiting operation, or zero once it was signaled.
     mut event: usize;
 
     // What the operation left in the queue, or none after its cancellation.
@@ -59,7 +59,7 @@ internal struct WaitQueue<M>
         };
     }
 
-    // Adds an operation that `event` wakes, or that checks the channel first if `event` is zero.
+    // Adds an operation that `event` wakes.
     trusted mut func enqueue(pos content: M, event: usize) -> usize
     {
         if self.next_ticket == usize.MAX
