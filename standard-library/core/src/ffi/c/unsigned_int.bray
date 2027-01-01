@@ -1,16 +1,16 @@
-@target(target.c.UNSIGNED_LONG == "u32")
-trusted module std.ffi.c;
+@target(target.c.UNSIGNED_INT == "u32")
+module core.ffi.c;
 
 using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
-/// A value of C `unsigned long`.
-struct UnsignedLong
+/// A value of C `unsigned int`.
+struct UnsignedInt
 {
     internal raw: u32;
 
-    /// Creates the value from the Bray type that this target uses for C `unsigned long`.
+    /// Creates the value from the Bray type that this target uses for C `unsigned int`.
     const construct(pos raw: u32) -> Self
     {
         return
@@ -19,7 +19,7 @@ struct UnsignedLong
         };
     }
 
-    /// Converts an integer, or returns an error when C `unsigned long` can't hold it on this target.
+    /// Converts an integer, or returns an error when C `unsigned int` can't hold it on this target.
     construct from_integer(pos value: u128) -> Result<Self, ConversionError>
     {
         return Ok(
@@ -29,7 +29,7 @@ struct UnsignedLong
         );
     }
 
-    /// Converts an integer and drops the high bits that C `unsigned long` has no room for on this target.
+    /// Converts an integer and drops the high bits that C `unsigned int` has no room for on this target.
     construct wrap_integer(pos value: u128) -> Self
     {
         return

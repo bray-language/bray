@@ -1,1 +1,1 @@
-trusted module std.ffi;
+module std.ffi;

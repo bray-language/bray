@@ -1,5 +1,5 @@
 @target(target.c.LONG_LONG == "i64")
-trusted module std.ffi.c;
+module core.ffi.c;
 
 using core.convert;
 

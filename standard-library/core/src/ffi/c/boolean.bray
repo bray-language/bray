@@ -1,5 +1,5 @@
 @target(target.c.BOOL == "bool")
-trusted module std.ffi.c;
+module core.ffi.c;
 
 @parts(Copyable)
 @layout(transparent)

@@ -148,7 +148,7 @@ A product field is immutable after initialization unless its declaration uses `m
 ### Closed unions, payloads, and recursive ownership
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
 @parts(Copyable)
 union Response<T>
@@ -168,7 +168,7 @@ union List<T>
 @layout(c, tag = none)
 union NativeValue
 {
-    Integer(value: std.ffi.c.Int);
+    Integer(value: core.ffi.c.Int);
     Floating(value: r32);
     Pointer(value: DataPointer<u8>);
 }

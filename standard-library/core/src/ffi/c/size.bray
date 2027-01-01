@@ -1,5 +1,5 @@
 @target(target.c.SIZE == "usize")
-trusted module std.ffi.c;
+module core.ffi.c;
 
 using core.convert;
 

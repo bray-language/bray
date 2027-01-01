@@ -23,10 +23,10 @@ A cleanup panic becomes or is attached to the task's `PanicReport` according to 
 
 If a scope cannot resolve a lifecycle obligation or transfer it to a valid owner, the program is rejected.
 
-For an unresolved `Task<T>`, `std.thread.Thread<T>`, or `std.process.Process<T>`, the check of a successful exit
-includes the lifecycle of a possible unobserved `Completed(T)` payload. The finalizer of the standard-library process
-owner can always return an error, so an unresolved `Process<T>` is rejected on every successful exit. Source consumes it
-through `join()` or `cancel()` and handles the outer `Result`.
+For an unresolved owner of a task, a child thread or a child process, the check of a successful exit includes the
+lifecycle of a possible unobserved `Completed(T)` payload. An owner whose finalizer can return an error, such as the
+owner of a child process, is rejected on every successful exit while it is unresolved. Source consumes it through an
+operation that waits for the run, and handles the error.
 
 The executable root performs the same ownership and lifecycle checks before product shutdown. Root return does not
 detach an unresolved child run.

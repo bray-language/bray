@@ -1,18 +1,20 @@
 trusted module bray.standard_library_tests.ffi;
 
 using core.bytes;
+using core.ffi;
+using core.ffi.c;
 using core.memory;
 using std.ffi;
 using std.ffi.c;
 using internal std.platform.PlatformStatus;
 using std.testing;
 
-static C_INT_EXACT: std.ffi.c.Int = std.ffi.c.Int(7);
+static C_INT_EXACT: core.ffi.c.Int = core.ffi.c.Int(7);
 
 @abi(c)
-func c_increment(pos value: std.ffi.c.Int) -> std.ffi.c.Int
+func c_increment(pos value: core.ffi.c.Int) -> core.ffi.c.Int
 {
-    return std.ffi.c.Int.wrap_integer(value.value() as i128 + 1);
+    return core.ffi.c.Int.wrap_integer(value.value() as i128 + 1);
 }
 
 @symbol(name = "bray_test_stateful_callback")
@@ -20,7 +22,7 @@ func c_increment(pos value: std.ffi.c.Int) -> std.ffi.c.Int
 trusted func stateful_callback(pos context: DataPointer<i32>, pos value: i32) -> bool
     uses(raw_memory)
 {
-    let state = trusted std.ffi.callback_state<i32>(context);
+    let state = trusted core.ffi.callback_state<i32>(context);
 
     return state == value;
 }
@@ -28,27 +30,30 @@ trusted func stateful_callback(pos context: DataPointer<i32>, pos value: i32) ->
 @test
 func c_scalar_wrappers_preserve_values_and_layouts()
 {
-    let value: std.ffi.c.Int = c_increment(std.ffi.c.Int.wrap_integer(41));
-    let checked: std.ffi.c.Int = std.testing.assert_ok<std.ffi.c.Int, ConversionError>(std.ffi.c.Int.from_integer(42));
+    let value: core.ffi.c.Int = c_increment(core.ffi.c.Int.wrap_integer(41));
 
-    _ = std.testing.assert_error<std.ffi.c.Int, ConversionError>(std.ffi.c.Int.from_integer(2_147_483_648));
+    let checked: core.ffi.c.Int = std.testing.assert_ok<core.ffi.c.Int, ConversionError>(
+        core.ffi.c.Int.from_integer(42)
+    );
 
-    let wrapped: std.ffi.c.Int = std.ffi.c.Int.wrap_integer(4_294_967_297);
+    _ = std.testing.assert_error<core.ffi.c.Int, ConversionError>(core.ffi.c.Int.from_integer(2_147_483_648));
+
+    let wrapped: core.ffi.c.Int = core.ffi.c.Int.wrap_integer(4_294_967_297);
 
     std.testing.assert_equal(&value.value(), &42);
     std.testing.assert_equal(&C_INT_EXACT.value(), &7);
     std.testing.assert_equal(&checked.value(), &42);
     std.testing.assert_equal(&wrapped.value(), &1);
-    std.testing.assert_equal(&core.memory.size_of<std.ffi.c.Int>(), &core.memory.size_of<i32>());
-    std.testing.assert_equal(&core.memory.align_of<std.ffi.c.Int>(), &core.memory.align_of<i32>());
-    assert(std.ffi.c.Boolean(true).value());
-    assert(!std.ffi.c.Boolean(false).value());
+    std.testing.assert_equal(&core.memory.size_of<core.ffi.c.Int>(), &core.memory.size_of<i32>());
+    std.testing.assert_equal(&core.memory.align_of<core.ffi.c.Int>(), &core.memory.align_of<i32>());
+    assert(core.ffi.c.Boolean(true).value());
+    assert(!core.ffi.c.Boolean(false).value());
 }
 
 @test
 trusted func callback_bindings_preserve_state_ownership()
 {
-    let context: std.ffi.CallbackContext<i32> = std.ffi.CallbackContext<i32>(41);
+    let context: core.ffi.CallbackContext<i32> = core.ffi.CallbackContext<i32>(41);
 
     let entry: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
@@ -62,7 +67,7 @@ trusted func callback_bindings_preserve_state_ownership()
 trusted func callback_entries_recover_state()
     uses(foreign_call)
 {
-    let context: std.ffi.CallbackContext<i32> = std.ffi.CallbackContext<i32>(41);
+    let context: core.ffi.CallbackContext<i32> = core.ffi.CallbackContext<i32>(41);
 
     let exported: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
@@ -102,21 +107,21 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
 
     std.testing.assert_equal(&decoded, &"A");
 
-    let wide_units: [std.ffi.c.WideChar; 2] = [
-        std.ffi.c.WideChar.wrap_integer(65),
-        std.ffi.c.WideChar.wrap_integer(66)
+    let wide_units: [core.ffi.c.WideChar; 2] = [
+        core.ffi.c.WideChar.wrap_integer(65),
+        core.ffi.c.WideChar.wrap_integer(66)
     ];
 
     let wide_owned: std.ffi.c.OwnedWideString = try std.ffi.c.OwnedWideString.from_units(&wide_units[..]);
     let wide_borrowed: std.ffi.c.BorrowedWideString = wide_owned.as_borrowed();
-    let borrowed_units: &[std.ffi.c.WideChar] = wide_borrowed.as_units();
-    let terminated_units: &[std.ffi.c.WideChar] = wide_borrowed.as_units_with_nul();
+    let borrowed_units: &[core.ffi.c.WideChar] = wide_borrowed.as_units();
+    let terminated_units: &[core.ffi.c.WideChar] = wide_borrowed.as_units_with_nul();
 
     std.testing.assert_equal(&borrowed_units.length(), &2);
     std.testing.assert_equal(&terminated_units.length(), &3);
     std.testing.assert_equal(&borrowed_units[0].value(), &65);
     std.testing.assert_equal(&terminated_units[2].value(), &0);
-    assert(!core.memory.is_null<std.ffi.c.WideChar>(wide_borrowed.pointer()));
+    assert(!core.memory.is_null<core.ffi.c.WideChar>(wide_borrowed.pointer()));
 
     return Ok(unit);
 }
@@ -148,7 +153,7 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
         ) matches std.ffi.c.StringError.MissingTerminator
     );
 
-    let wide_unterminated: [std.ffi.c.WideChar; 1] = [std.ffi.c.WideChar.wrap_integer(65)];
+    let wide_unterminated: [core.ffi.c.WideChar; 1] = [core.ffi.c.WideChar.wrap_integer(65)];
 
     assert(
         std.testing.assert_error<std.ffi.c.BorrowedWideString, std.ffi.c.StringError>(
@@ -156,10 +161,10 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
         ) matches std.ffi.c.StringError.MissingTerminator
     );
 
-    let wide_interior: [std.ffi.c.WideChar; 3] = [
-        std.ffi.c.WideChar.wrap_integer(65),
-        std.ffi.c.WideChar.wrap_integer(0),
-        std.ffi.c.WideChar.wrap_integer(66),
+    let wide_interior: [core.ffi.c.WideChar; 3] = [
+        core.ffi.c.WideChar.wrap_integer(65),
+        core.ffi.c.WideChar.wrap_integer(0),
+        core.ffi.c.WideChar.wrap_integer(66),
     ];
 
     assert(

@@ -741,10 +741,9 @@ mod tests {
 
         let standard_library = compilation_with_sources_and_target_profile(
             &[
-                include_str!("../../../../standard-library/std/src/ffi/c/int.bray"),
-                include_str!("../../../../standard-library/std/src/ffi/c/unsigned_int.bray"),
-                include_str!("../../../../standard-library/std/src/ffi/c/double.bray"),
-                "trusted module std.ffi.c; trusted predicate witnessed();",
+                include_str!("../../../../standard-library/core/src/ffi/c/int.bray"),
+                include_str!("../../../../standard-library/core/src/ffi/c/unsigned_int.bray"),
+                include_str!("../../../../standard-library/core/src/ffi/c/double.bray"),
             ],
             profile,
         );

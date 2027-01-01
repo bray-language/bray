@@ -46,23 +46,23 @@ fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
 
 #[test]
 fn callback_state_requires_the_exported_entry_context_parameter() {
-    let compilation = standard_callback_compilation(
-        r#"trusted module std.test;
+    let compilation = callback_compilation(
+        r#"trusted module app;
 
-using std.ffi;
+using core.ffi;
 
 @symbol(name = "valid_callback")
 @abi(c)
 trusted func valid_callback(pos context: DataPointer<i32>) -> bool uses(raw_memory)
 {
-    let state = trusted std.ffi.callback_state<i32>(context);
+    let state = trusted core.ffi.callback_state<i32>(context);
     return state == 0;
 }
 
 @abi(c)
 trusted func unexported_callback(pos context: DataPointer<i32>) -> i32 uses(raw_memory)
 {
-    let state: &i32 = trusted std.ffi.callback_state<i32>(context);
+    let state: &i32 = trusted core.ffi.callback_state<i32>(context);
     return state;
 }
 
@@ -70,14 +70,14 @@ trusted func unexported_callback(pos context: DataPointer<i32>) -> i32 uses(raw_
 @abi(c)
 trusted func misplaced_context(pos value: i32, pos context: DataPointer<i32>) -> i32 uses(raw_memory)
 {
-    let state: &i32 = trusted std.ffi.callback_state<i32>(context);
+    let state: &i32 = trusted core.ffi.callback_state<i32>(context);
     return state + value;
 }
 
 @symbol(name = "bray_abi_context")
 trusted func bray_abi_context(pos context: DataPointer<i32>) -> i32 uses(raw_memory)
 {
-    let state: &i32 = trusted std.ffi.callback_state<i32>(context);
+    let state: &i32 = trusted core.ffi.callback_state<i32>(context);
     return state;
 }
 "#,
@@ -122,17 +122,11 @@ trusted func bray_abi_context(pos context: DataPointer<i32>) -> i32 uses(raw_mem
     }
 }
 
-fn standard_callback_compilation(source: &str) -> Compilation {
-    let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
-
+fn callback_compilation(source: &str) -> Compilation {
     let request = CompilationRequest::new(
-        package,
-        crate::test_support::source_inputs(&[
-            repository_text!("standard-library/std/src/ffi/callback.bray"),
-            source,
-        ]),
+        crate::test_support::package_identity(),
+        crate::test_support::source_inputs(&[source]),
     )
-    .with_standard_library_source_authority()
     .with_dependency_interfaces([crate::core_library::core_library_dependency(
         &bray_compilation::SelectedTarget::baseline(),
     )]);

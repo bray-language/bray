@@ -2,13 +2,14 @@
 trusted module std.ffi.c;
 
 using core.character;
+using core.ffi.c;
 using core.string;
 using std.collection;
 
 /// Returns `StringError.InvalidEncoding` for an invalid surrogate sequence.
 trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
 {
-    let units: &[WideChar] = value.as_units();
+    let units: &[core.ffi.c.WideChar] = value.as_units();
     let count: usize = units.length();
 
     let mut bytes: std.collection.List<u8> = std.collection.List<u8>.with_capacity(count);
@@ -49,7 +50,9 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
 /// Returns `StringError.InteriorNul` when the text contains NUL.
 trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWideString, StringError>
 {
-    let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
+    let mut units: std.collection.List<core.ffi.c.WideChar> = std.collection.List<core.ffi.c.WideChar>.with_capacity(
+        value.length()
+    );
 
     let mut scalars: core.string.Characters = value.characters();
 
@@ -82,7 +85,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
     return OwnedWideString.from_units(units.as_slice());
 }
 
-trusted internal func push_utf16_unit(pos units: &mut std.collection.List<WideChar>, scalar: u32)
+trusted internal func push_utf16_unit(pos units: &mut std.collection.List<core.ffi.c.WideChar>, scalar: u32)
 {
-    units.push(WideChar.wrap_integer(scalar as u128));
+    units.push(core.ffi.c.WideChar.wrap_integer(scalar as u128));
 }

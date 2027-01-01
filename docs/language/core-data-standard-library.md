@@ -447,6 +447,22 @@ x86, registers of 32 bytes need `x86-64-v3` and registers of 64 bytes need `x86-
 Moving bytes to positions that are known only at run time takes many steps on the oldest x86 CPU and one from
 `x86-64-v2` on. Turning a mask into bits takes one step on x86 and several on Arm, so a search should ask `any()` first.
 
+## Test helpers
+
+`std.testing` provides consuming state-selection helpers for results, nullable values, and run results. `assert_ok`,
+`assert_error`, `assert_present`, `assert_completed`, and `assert_panicked` return the expected payload and fail the
+test when the state differs. The failure of `assert_ok` shows the error, so the error type has to be printable.
+`assert_absent` and `assert_cancelled` require their payload-free state. `assert_not_completed` accepts either panic or
+cancellation.
+
+`assert_equal` borrows two values of a type that can be compared and printed. When they differ, it fails the test and
+shows both. A text is shown in quotes.
+
+`std.testing.fail` evaluates its borrowed message once and ends the current test with an explicit failure at the call
+source. It requires no I/O capability and writes no stream output. Outside a test root, it panics with the owned failure
+payload and never returns. Ordinary `assert` remains the primary assertion expression. Reporting does not reevaluate its
+operands.
+
 ## Related chapters
 
 - [Language index](index.md)

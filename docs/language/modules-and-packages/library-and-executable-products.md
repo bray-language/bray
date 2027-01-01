@@ -110,9 +110,8 @@ inner async block is synthesized.
 
 The async entrypoint body is the root lexical structured task scope.
 
-The host process and its initial operating-system thread do not produce source-visible `std.process.Process<T>` or
-`std.thread.Thread<T>` values. Those standard-library types represent source ownership of child runs created within the
-product.
+The host process and its initial operating-system thread have no owner that source can see. Only the child processes and
+child threads that the product creates have one.
 
 The complete root-run, main-thread, terminal-observation, and product-shutdown rules are defined by
 [Execution roots and product shutdown](../async-and-concurrency/execution-roots-and-product-shutdown.md).

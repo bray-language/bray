@@ -22,10 +22,10 @@ The portable public service modules specified by this chapter are:
 | `std.net`     | Network addresses, name lookup, TCP connections and UDP datagrams              |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
-Other public `std` modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
+Other public modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
 [standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `core.memory`
 belongs to [memory helpers](targets-layout-abi-and-raw-memory/memory-helpers.md).
-`std.ffi`, `std.ffi.c`, `std.dynamic`, and the target-specific `std.os.*` modules belong to
+`core.ffi`, `std.ffi`, `std.dynamic`, and the target-specific `std.os.*` modules belong to
 [targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md). Core data and testing modules are ordinary
 standard-library surfaces rather than platform services specified here.
 

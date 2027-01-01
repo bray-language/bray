@@ -1,5 +1,5 @@
 @target(target.c.SIGNED_CHAR == "i8")
-trusted module std.ffi.c;
+module core.ffi.c;
 
 using core.convert;
 

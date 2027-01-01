@@ -2,6 +2,7 @@
 trusted module std.ffi.c;
 
 using core.character;
+using core.ffi.c;
 using core.memory;
 using std.clone;
 using std.collection;
@@ -10,10 +11,10 @@ using std.collection;
 @parts(Copyable)
 struct BorrowedWideString
 {
-    internal units_value: &[WideChar];
+    internal units_value: &[core.ffi.c.WideChar];
 
     /// Borrows the target-width wide units without the terminating NUL.
-    func as_units() -> &[WideChar]
+    func as_units() -> &[core.ffi.c.WideChar]
     {
         let count: usize = self.units_value.length();
 
@@ -21,15 +22,15 @@ struct BorrowedWideString
     }
 
     /// Borrows the target-width wide units including the terminating NUL.
-    func as_units_with_nul() -> &[WideChar]
+    func as_units_with_nul() -> &[core.ffi.c.WideChar]
     {
         return self.units_value;
     }
 
     /// Returns the address to pass to C.
-    func pointer() -> DataPointer<WideChar>
+    func pointer() -> DataPointer<core.ffi.c.WideChar>
     {
-        return core.memory.address_of<WideChar>(&self.units_value[0]);
+        return core.memory.address_of<core.ffi.c.WideChar>(&self.units_value[0]);
     }
 
     /// Interprets the target-width wide units and copies them into owned Bray text.
@@ -41,7 +42,7 @@ struct BorrowedWideString
     }
 }
 
-internal func borrow_wide_string(pos units: &[WideChar]) -> Result<BorrowedWideString, StringError>
+internal func borrow_wide_string(pos units: &[core.ffi.c.WideChar]) -> Result<BorrowedWideString, StringError>
 {
     let count: usize = units.length();
 
@@ -68,7 +69,7 @@ internal func borrow_wide_string(pos units: &[WideChar]) -> Result<BorrowedWideS
 /// A C string of wide characters in memory of its own.
 struct OwnedWideString
 {
-    internal storage: std.collection.List<WideChar>;
+    internal storage: std.collection.List<core.ffi.c.WideChar>;
 
     /// Encodes Bray text as an owned NUL-terminated target C wide string.
     ///
@@ -81,7 +82,7 @@ struct OwnedWideString
     /// Copies wide units into an owned C string and adds the NUL.
     ///
     /// Returns `StringError.InteriorNul` when the units contain a NUL.
-    trusted construct from_units(pos units: &[WideChar]) -> Result<Self, StringError>
+    trusted construct from_units(pos units: &[core.ffi.c.WideChar]) -> Result<Self, StringError>
     {
         if wide_contains_nul(units)
         {
@@ -90,10 +91,12 @@ struct OwnedWideString
 
         let count: usize = units.length();
 
-        let mut storage: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(count + 1);
+        let mut storage: std.collection.List<core.ffi.c.WideChar> = std.collection.List<
+            core.ffi.c.WideChar
+        >.with_capacity(count + 1);
 
         storage.append(units);
-        storage.push(WideChar(0));
+        storage.push(core.ffi.c.WideChar(0));
 
         return Ok(
             {
@@ -123,7 +126,7 @@ impl OwnedWideStringCloneable = OwnedWideString(std.clone.Cloneable)
     }
 }
 
-internal func wide_contains_nul(pos units: &[WideChar]) -> bool
+internal func wide_contains_nul(pos units: &[core.ffi.c.WideChar]) -> bool
 {
     for code_unit in units.*
     {
@@ -136,7 +139,7 @@ internal func wide_contains_nul(pos units: &[WideChar]) -> bool
     return false;
 }
 
-internal func wide_unit_is_nul(pos value: &WideChar) -> bool
+internal func wide_unit_is_nul(pos value: &core.ffi.c.WideChar) -> bool
 {
     return value.value() == 0;
 }

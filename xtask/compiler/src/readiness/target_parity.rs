@@ -28,7 +28,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ("std.os.linux", ""),
     ("std.os.windows", ""),
     // The specification defines C types by the C ABI of the target.
-    ("std.ffi.c", ""),
+    ("core.ffi.c", ""),
     // The path of the C library has a different length on each target.
     ("std.dynamic", "UNIX_SYSTEM_LIBRARY_NAME"),
     // The C functions that allocate aligned memory take their arguments in opposite order.

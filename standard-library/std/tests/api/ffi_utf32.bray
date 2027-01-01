@@ -1,6 +1,7 @@
 @target(target.c.WCHAR == "i32")
 trusted module bray.standard_library_tests.ffi;
 
+using core.ffi.c;
 using std.ffi.c;
 using std.testing;
 
@@ -9,7 +10,7 @@ trusted func c_wide_strings_encode_and_validate_target_text() -> Result<unit, st
 {
     let encoded: std.ffi.c.OwnedWideString = try std.ffi.c.OwnedWideString.from_string(&"A😀");
     let borrowed: std.ffi.c.BorrowedWideString = encoded.as_borrowed();
-    let units: &[std.ffi.c.WideChar] = borrowed.as_units_with_nul();
+    let units: &[core.ffi.c.WideChar] = borrowed.as_units_with_nul();
     let decoded: string = try borrowed.to_string();
 
     std.testing.assert_equal(&units.length(), &3);
@@ -18,9 +19,9 @@ trusted func c_wide_strings_encode_and_validate_target_text() -> Result<unit, st
     std.testing.assert_equal(&units[2].value(), &0);
     std.testing.assert_equal(&decoded, &"A😀");
 
-    let invalid_units: [std.ffi.c.WideChar; 2] = [
-        std.ffi.c.WideChar.wrap_integer(-1),
-        std.ffi.c.WideChar.wrap_integer(0)
+    let invalid_units: [core.ffi.c.WideChar; 2] = [
+        core.ffi.c.WideChar.wrap_integer(-1),
+        core.ffi.c.WideChar.wrap_integer(0)
     ];
 
     let invalid: std.ffi.c.BorrowedWideString = try std.ffi.c.borrow_string(&invalid_units[..]);

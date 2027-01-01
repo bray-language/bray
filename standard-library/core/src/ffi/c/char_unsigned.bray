@@ -1,16 +1,16 @@
-@target(target.c.UNSIGNED_CHAR == "u8")
-trusted module std.ffi.c;
+@target(target.c.CHAR == "u8")
+module core.ffi.c;
 
 using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
-/// A value of C `unsigned char`.
-struct UnsignedChar
+/// A value of C `char`.
+struct Char
 {
     internal raw: u8;
 
-    /// Creates the value from the Bray type that this target uses for C `unsigned char`.
+    /// Creates the value from the Bray type that this target uses for C `char`.
     const construct(pos raw: u8) -> Self
     {
         return
@@ -19,7 +19,7 @@ struct UnsignedChar
         };
     }
 
-    /// Converts an integer, or returns an error when C `unsigned char` can't hold it on this target.
+    /// Converts an integer, or returns an error when C `char` can't hold it on this target.
     construct from_integer(pos value: u128) -> Result<Self, ConversionError>
     {
         return Ok(
@@ -29,7 +29,7 @@ struct UnsignedChar
         );
     }
 
-    /// Converts an integer and drops the high bits that C `unsigned char` has no room for on this target.
+    /// Converts an integer and drops the high bits that C `char` has no room for on this target.
     construct wrap_integer(pos value: u128) -> Self
     {
         return

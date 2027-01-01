@@ -82,6 +82,21 @@ const IMPLEMENTATION_PHRASES: [&str; 14] = [
     "symbol table",
 ];
 
+/// The package that the language's rules must not rely on.
+const LIBRARY_PACKAGE: &str = "std.";
+
+/// The pages that describe the library itself, or the identities of its declarations.
+const LIBRARY_PAGES: [&str; 5] = [
+    "docs/language/async-and-concurrency/standard-library-concurrency.md",
+    "docs/language/built-ins-and-standard-library/conformance-catalog.md",
+    "docs/language/core-data-standard-library.md",
+    "docs/language/io-and-platform-services.md",
+    "docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md",
+];
+
+/// The word that starts a paragraph about an example.
+const EXAMPLE: &str = "Example:";
+
 /// The package that shares the language's name.
 const LANGUAGE_PACKAGE: &str = "bray";
 
@@ -125,6 +140,26 @@ fn specification_prose_names_no_implementation() {
     }
 
     assert!(failures.is_empty(), "specification prose:\n{}", failures.join("\n"));
+}
+
+#[test]
+fn language_rules_do_not_rely_on_the_library() {
+    let mut failures = Vec::new();
+
+    for page in specification_pages() {
+        if LIBRARY_PAGES.contains(&page.as_str()) {
+            continue;
+        }
+
+        for (line, name) in library_mentions(&markdown_prose(&read(&page))) {
+            failures.push(format!(
+                "{page}:{}: `{name}` isn't part of `core`, so a rule can't rely on it",
+                line + 1
+            ));
+        }
+    }
+
+    assert!(failures.is_empty(), "language rules:\n{}", failures.join("\n"));
 }
 
 /// The specification pages, without the guide for writing them.
@@ -192,6 +227,22 @@ fn path_problems(page: &str, prose: &MarkdownProse, tracked: &Tracked) -> Vec<(u
     }
 
     problems
+}
+
+/// Returns each name of a library declaration in the prose, outside of paragraphs about an example.
+fn library_mentions(prose: &MarkdownProse) -> Vec<(usize, &str)> {
+    let is_example = |line: usize| {
+        let paragraph = prose.lines[..=line].iter().rev().take_while(|text| !text.trim().is_empty());
+
+        paragraph.last().is_some_and(|text| text.starts_with(EXAMPLE))
+    };
+
+    prose
+        .inline_code
+        .iter()
+        .filter(|(line, code)| code.starts_with(LIBRARY_PACKAGE) && !is_example(*line))
+        .map(|(line, code)| (*line, code.as_str()))
+        .collect()
 }
 
 fn implementation_mentions(prose: &MarkdownProse, names: &BTreeSet<String>) -> Vec<(usize, String)> {
@@ -273,7 +324,7 @@ mod rules {
 
     use prose_style::markdown_prose;
 
-    use super::{implementation_mentions, package_name, path_problems};
+    use super::{implementation_mentions, library_mentions, package_name, path_problems};
     use crate::repository::Tracked;
 
     fn tracked() -> Tracked {
@@ -337,6 +388,17 @@ mod rules {
         ] {
             assert!(mentions(allowed).is_empty(), "{allowed}");
         }
+    }
+
+    #[test]
+    fn rules_must_not_name_the_library() {
+        let mentions = |text: &str| library_mentions(&markdown_prose(text)).len();
+
+        assert_eq!(mentions("A thread has an owner,\nwhich is a `std.thread.Thread<T>`.\n"), 1);
+        assert_eq!(mentions("Example: a static can hold\na `std.sync.Once<T>`.\n"), 0);
+        assert_eq!(mentions("Example: one.\n\nA rule about `std.sync.Once<T>`.\n"), 1);
+        assert_eq!(mentions("The packages `core` and `std` use `core.run`.\n"), 0);
+        assert_eq!(mentions("```bray\nusing std.sync;\n```\n"), 0);
     }
 
     #[test]
