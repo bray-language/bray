@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.activation.run;
 
 using internal bray.runtime.bootstrap;
-using std.memory;
+using core.memory;
 
 // Only unresolved value ownership changes to abandonment. A committed child has
 // already initialized its parent's slot, so its outcome must still be consumed
@@ -19,7 +19,7 @@ trusted internal func abandon(pos cursor: &mut Cursor) -> usize
     {
         // These outcomes own no initialized result. Keep an incoming report
         // while the existing abandonment path resolves the frame.
-        header.outcome = std.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
+        header.outcome = core.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
             &mut header.incoming,
             bray.runtime.bootstrap.activation.no_outcome()
         );

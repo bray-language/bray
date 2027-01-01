@@ -2,7 +2,6 @@ trusted module waiting_async_finalizers;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using core.run;
 using std.sync;
 using std.task;
@@ -243,7 +242,7 @@ trusted func offer<T>(pos slot: &std.sync.Mutex<Uninit<T>>, pos task: T)
     {
         let mut guard = slot.lock();
 
-        _ = trusted std.memory.uninit_write<T>(guard.get_mut(), task);
+        _ = trusted core.memory.uninit_write<T>(guard.get_mut(), task);
 
         guard.keep();
     }
@@ -264,7 +263,7 @@ trusted func take_offered<T>(pos slot: &std.sync.Mutex<Uninit<T>>) -> T
 
     filled(&storage.*);
 
-    let task = trusted std.memory.move_initialized<T>(storage);
+    let task = trusted core.memory.move_initialized<T>(storage);
 
     guard.keep();
 
@@ -319,7 +318,7 @@ func end_handing(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>) -> Result<unit, 
 async func hand_over()
     requires(main_thread_execution())
 {
-    let slot = std.sync.Mutex<Uninit<Task<unit>>>(std.memory.uninit<Task<unit>>());
+    let slot = std.sync.Mutex<Uninit<Task<unit>>>(core.memory.uninit<Task<unit>>());
     let joining = join_handed(&slot).start();
 
     _ = end_handing(&slot);
@@ -512,7 +511,7 @@ async func main()
 
     assert(core.atomic.load<usize, 1>(&ENDED) == 10, "a finalizer that hands over a task did not end");
 
-    let slot = std.sync.Mutex<Uninit<Task<Task<unit>>>>(std.memory.uninit<Task<Task<unit>>>());
+    let slot = std.sync.Mutex<Uninit<Task<Task<unit>>>>(core.memory.uninit<Task<Task<unit>>>());
 
     offer<Task<Task<unit>>>(&slot, start_child().start());
 

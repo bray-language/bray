@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 
 internal struct OrderedSetItem<Value>
 {
@@ -212,7 +212,7 @@ struct OrderedSet<Value>
                 place = search.place,
             );
 
-            let previous: Value = std.memory.replace<Value>(&mut item.value, value);
+            let previous: Value = core.memory.replace<Value>(&mut item.value, value);
 
             return previous;
         }

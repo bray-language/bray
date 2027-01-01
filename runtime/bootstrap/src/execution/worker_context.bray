@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.worker;
 using internal bray.runtime.bootstrap.host;
@@ -29,9 +28,9 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
 
     return
     {
-        binding = internal std.memory.open_slot<(Binding?)>(installed),
-        attachment = internal std.memory.open_slot<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
-        previous = internal std.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
+        binding = internal core.memory.open_slot<(Binding?)>(installed),
+        attachment = internal core.memory.open_slot<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
+        previous = internal core.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
         phase = core.atomic.initialize<u32>(1),
         views = core.atomic.initialize<usize>(0),
         thread = value.attachment,
@@ -42,6 +41,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
         },
         lanes = lanes,
         worker_attached = !(trusted bray.runtime.bootstrap.worker.worker(scope)).watches,
+        slot = core.atomic.initialize<usize>(0),
         blocking = core.atomic.initialize<u32>(0),
         nested = false,
         waiter = 0,
@@ -89,7 +89,7 @@ trusted internal func create_worker_context(
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
-    if std.memory.is_null<Context>(memory.address)
+    if core.memory.is_null<Context>(memory.address)
     {
         return
         {
@@ -121,7 +121,7 @@ trusted internal func create_worker_context(
         }
         case Ok(previous)
         {
-            if !std.memory.is_null<u8>(previous)
+            if !core.memory.is_null<u8>(previous)
             {
                 trusted core.target.abort();
             }

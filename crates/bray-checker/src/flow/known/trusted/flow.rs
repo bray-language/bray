@@ -5,7 +5,9 @@ use std::rc::Rc;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 use bray_symbols::TypeId;
 
-use super::model::{AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
+use super::model::{
+    Assumption, AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions,
+};
 use crate::execution_guarantees::Dependence;
 use crate::execution_guarantees::parts::{follow, overlay};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
@@ -123,13 +125,19 @@ impl EvidenceFlow<'_, '_> {
 
             // Code that can't replace a value keeps what its type requires.
             if !matches!(change.kind, MemoryChangeKind::OtherCode { .. }) {
-                let ends = |claims: &[Claim]| claims.iter().any(|claim| claim.ends_at(change, shared, &apart, plain));
+                let ends = |assumption: &Assumption| {
+                    assumption
+                        .claims
+                        .iter()
+                        .any(|claim| claim.ends_at(change, shared, &apart, plain))
+                        && !self.is_left(location, change, (&assumption.condition, true))
+                };
 
                 broken.extend(
                     (0..)
                         .map(AssumptionId)
                         .zip(&self.conditions.assumptions)
-                        .filter(|(_, assumption)| ends(&assumption.claims))
+                        .filter(|(_, assumption)| ends(assumption))
                         .map(|(id, _)| id),
                 );
             }
@@ -148,10 +156,29 @@ impl EvidenceFlow<'_, '_> {
                     continue;
                 }
 
-                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared, apart, plain)) {
+                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared, apart, plain))
+                    && !(self.names_as_established(*id, names)
+                        && self.is_left(location, change, (&evidence.condition, false)))
+                {
                     *names = None;
                 }
             }
+        }
+    }
+
+    /// Whether a change only ends memory of another value than the one that a condition is about. `by_type` tells that the
+    /// type of a value requires the condition.
+    fn is_left(
+        &self,
+        location: BodyLocation,
+        change: &MemoryChange,
+        (condition, by_type): (&ExecutionCondition, bool),
+    ) -> bool {
+        match (location, change.kind, change.pointed.pointers.first()) {
+            (BodyLocation::Operation(call), MemoryChangeKind::End, Some(ended)) => {
+                self.conditions.leaves(call, ended, (condition, by_type))
+            }
+            _ => false,
         }
     }
 

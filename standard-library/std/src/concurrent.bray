@@ -1,7 +1,7 @@
 module std.concurrent;
 
 using std.channel;
-using std.memory;
+using core.memory;
 using internal std.task;
 using std.time;
 
@@ -29,7 +29,7 @@ async func first<T, const N: usize>(pos tasks: [Task<T>; N]) -> RunResult<T>
 
     let winner: Task<T>? = match await receiver.receive()
     {
-        case ?ended { yield std.memory.take<Task<T>>(&mut runners[ended]); }
+        case ?ended { yield core.memory.take<Task<T>>(&mut runners[ended]); }
         case none { panic("the tasks of a race ended without an announcement"); }
     };
 

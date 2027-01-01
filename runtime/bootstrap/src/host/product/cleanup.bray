@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.report.incident;
@@ -34,7 +33,7 @@ trusted internal func release_static_admission(pos owner: &mut AdmittedStatic)
     if owner.source
     {
         let mut outcome = completed_outcome();
-        let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+        let output = core.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
         owner.source = false;
 
@@ -112,14 +111,14 @@ trusted internal func run_static_cleanup(
     trusted prepare();
 
     let mut finalized = completed_outcome();
-    let finalized_output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut finalized);
+    let finalized_output = core.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut finalized);
 
     trusted finalizer(finalized_output);
 
     let mut incidents = trusted drain_outcome(finalized_output, reporting = 1);
 
     let mut outcome = completed_outcome();
-    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+    let output = core.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
     trusted destroy(output);
 

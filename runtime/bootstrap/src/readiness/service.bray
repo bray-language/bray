@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.readiness;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.execution;
@@ -33,7 +32,7 @@ trusted internal func service() -> (&Service)?
         return none;
     }
 
-    let pointer = trusted std.memory.reinterpret<Service, u8>(
+    let pointer = trusted core.memory.reinterpret<Service, u8>(
         trusted core.target.from_exposed_address<u8>(address = address)
     );
 

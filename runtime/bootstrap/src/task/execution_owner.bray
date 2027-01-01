@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.execution;
 
 // A retained cell prevents recycling and therefore retains this exact owner.
@@ -26,7 +25,7 @@ trusted internal func execution_reference(pos reference: &Reference) -> &bray.ru
 {
     let slot = trusted cell(reference);
 
-    let pointer = internal std.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
+    let pointer = internal core.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
         &slot.execution_owner
     );
 

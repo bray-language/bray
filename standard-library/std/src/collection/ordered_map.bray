@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 
 internal struct OrderedMapItem<Key, Value>
 {
@@ -267,7 +267,7 @@ struct OrderedMap<Key, Value>
                 place = search.place,
             );
 
-            let previous: Value = std.memory.replace<Value>(&mut item.value, value);
+            let previous: Value = core.memory.replace<Value>(&mut item.value, value);
 
             return previous;
         }

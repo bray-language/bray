@@ -433,15 +433,9 @@ fn a_proof_from_the_size_limit_rejects_the_import_on_another_pointer_width() {
 /// Checks standard library sources with types whose layouts the tests query.
 fn layout_provider() -> Compilation {
     let provider = super::fixtures::standard_library_compilation_with_options(
-        [
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            r#"
+        [r#"
             module std.layout_fixture;
-            using std.memory;
+            using core.memory;
 
             struct Pair
             {
@@ -456,12 +450,12 @@ fn layout_provider() -> Compilation {
                 words: [u64; ..];
             }
 
-            const STRIDE: usize = std.memory.stride_of<Pair>();
+            const STRIDE: usize = core.memory.stride_of<Pair>();
             const TRAILING: usize = trailing_layout_bytes();
 
             const func trailing_layout_bytes() -> usize
             {
-                match std.memory.trailing_layout_of<Trailing>(count = 3)
+                match core.memory.trailing_layout_of<Trailing>(count = 3)
                 {
                     case Ok(layout) { return layout.bytes; }
                     case Error(_) { return 0; }
@@ -477,8 +471,7 @@ fn layout_provider() -> Compilation {
             {
                 return TRAILING;
             }
-            "#,
-        ],
+            "#],
         crate::CompilationOptions::new(
             crate::WorkerBudget::serial(),
             bray_symbols::ProductKind::Library,

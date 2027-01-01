@@ -7,7 +7,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
     let cases = [
         ("", "access.lease", true),
         ("access.payload = none;", "access.lease", true),
-        ("let value = std.memory.take<u64>(&mut access.payload);", "access.lease", true),
+        ("let value = core.memory.take<u64>(&mut access.payload);", "access.lease", true),
         ("access.lease = other;", "access.lease", false),
         ("selected = other;", "selected", false),
     ];
@@ -17,7 +17,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
             r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
 
             struct Marker
             {{
@@ -149,7 +149,7 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
         format!(
             r#"
             trusted module app;
-            using std.memory;
+            using core.memory;
 
             @layout(c)
             struct Marker
@@ -213,10 +213,10 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
             {{
                 if right
                 {{
-                    return std.memory.replace<(Owner?)>(&mut pair.right, none);
+                    return core.memory.replace<(Owner?)>(&mut pair.right, none);
                 }}
 
-                return std.memory.replace<(Owner?)>(&mut pair.left, none);
+                return core.memory.replace<(Owner?)>(&mut pair.left, none);
             }}
 
             trusted func caller(pos pair: &mut Pair, pos replacement: Pair)

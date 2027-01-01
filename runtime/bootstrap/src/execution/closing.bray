@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.entry.test_host;
@@ -122,7 +121,7 @@ trusted internal func take_driver_attachment(pos owner: &Current) -> bray.runtim
 {
     let value = trusted context(owner);
 
-    let pointer = internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.attachment.Owner?)>(
+    let pointer = internal core.memory.open_slot_pointer<(bray.runtime.bootstrap.host.attachment.Owner?)>(
         &value.attachment
     );
 
@@ -147,9 +146,9 @@ trusted internal func take_driver_attachment(pos owner: &Current) -> bray.runtim
 
     trusted permit(owner, pointer);
 
-    let attachment = trusted std.memory.read<(bray.runtime.bootstrap.host.attachment.Owner?)>(pointer);
+    let attachment = trusted core.memory.read<(bray.runtime.bootstrap.host.attachment.Owner?)>(pointer);
 
-    trusted std.memory.write<(bray.runtime.bootstrap.host.attachment.Owner?)>(pointer, none);
+    trusted core.memory.write<(bray.runtime.bootstrap.host.attachment.Owner?)>(pointer, none);
 
     return attachment;
 }

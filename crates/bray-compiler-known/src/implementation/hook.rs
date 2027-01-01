@@ -68,10 +68,6 @@ define_catalog_enum! {
         RawAllocate => "RawAllocate",
         /// Releases raw storage described by separate pointer and layout values.
         RawDeallocate => "RawDeallocate",
-        /// Allocates an owned raw allocation.
-        Allocate => "Allocate",
-        /// Releases an owned raw allocation.
-        Deallocate => "Deallocate",
         /// Creates an empty raw-buffer owner from a validated element layout.
         RawBufferAllocate => "RawBufferAllocate",
         RawBufferPush => "RawBufferPush",

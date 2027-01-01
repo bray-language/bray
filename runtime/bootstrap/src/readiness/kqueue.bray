@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.readiness;
 
 using core.memory;
 using core.target;
-using std.memory;
 using std.os.darwin;
 using internal std.platform;
 
@@ -166,7 +165,7 @@ trusted internal func change_filter(
 
     let status = trusted std.os.darwin.kernel_event(
         queue.truncate_to<i32>(),
-        changes = std.memory.address_of<std.os.darwin.KernelEvent>(&changes[0]),
+        changes = core.memory.address_of<std.os.darwin.KernelEvent>(&changes[0]),
         change_count = 1,
         events = core.memory.null<std.os.darwin.KernelEvent>(),
         capacity = 0,
@@ -201,14 +200,14 @@ trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices:
     }
     else
     {
-        yield std.memory.address_of<std.os.darwin.Timespec>(&limit);
+        yield core.memory.address_of<std.os.darwin.Timespec>(&limit);
     };
 
     let count = trusted std.os.darwin.kernel_event(
         queue.truncate_to<i32>(),
         changes = core.memory.null<std.os.darwin.KernelEvent>(),
         change_count = 0,
-        events = std.memory.address_of_mut<std.os.darwin.KernelEvent>(&mut events[0]),
+        events = core.memory.address_of_mut<std.os.darwin.KernelEvent>(&mut events[0]),
         capacity = BATCH.truncate_to<i32>(),
         timeout = timeout
     );

@@ -1,6 +1,7 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.order;
 using internal std.collection.ring;
 using internal std.iteration;
@@ -8,14 +9,14 @@ using internal std.iteration;
 /// A sequence that adds and removes values at both ends in constant time.
 struct Deque<T>
 {
-    internal mut storage: std.memory.SlotBuffer<T, std.collection.ring.Ring>;
+    internal mut storage: core.memory.SlotBuffer<T, std.collection.ring.Ring>;
 
     /// Creates an empty deque without allocating memory.
     const construct() -> Self
     {
         return
         {
-            storage = internal std.collection.ring.from_slots<T>(std.memory.RawBuffer<T>()),
+            storage = internal std.collection.ring.from_slots<T>(core.memory.RawBuffer<T>()),
         };
     }
 
@@ -78,7 +79,7 @@ struct Deque<T>
     /// Returns the number of values that fit without reallocating.
     func capacity() -> usize
     {
-        return std.memory.capacity<T>(&self.storage.slots);
+        return core.memory.capacity<T>(&self.storage.slots);
     }
 
     /// Reports whether the deque has no values.
@@ -163,13 +164,13 @@ struct Deque<T>
     /// Reserves capacity for at least `additional` more values.
     trusted mut func reserve(additional: usize)
     {
-        reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Amortized);
+        reserve_deque<T>(&mut self, additional = additional, growth = internal core.memory.CapacityGrowth.Amortized);
     }
 
     /// Reserves capacity for `additional` more values without extra room for growth.
     trusted mut func reserve_exact(additional: usize)
     {
-        reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Exact);
+        reserve_deque<T>(&mut self, additional = additional, growth = internal core.memory.CapacityGrowth.Exact);
     }
 
     /// Reduces the capacity to the number of values.
@@ -190,7 +191,7 @@ struct Deque<T>
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
+            reserve_deque<T>(&mut self, additional = 1, growth = internal core.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_front<T>(&mut self.storage, value);
@@ -201,7 +202,7 @@ struct Deque<T>
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
+            reserve_deque<T>(&mut self, additional = 1, growth = internal core.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_back<T>(&mut self.storage, value);
@@ -314,7 +315,7 @@ struct Deque<T>
     /// Panics when no value has that index.
     mut func replace(pos index: usize, pos value: T) -> T
     {
-        return std.memory.replace<T>(&mut self[index], value);
+        return core.memory.replace<T>(&mut self[index], value);
     }
 
     /// Exchanges two values.
@@ -329,7 +330,7 @@ struct Deque<T>
         let left_index: usize = internal std.collection.ring.slot_of<T>(&self.storage, logical_index = left);
         let right_index: usize = internal std.collection.ring.slot_of<T>(&self.storage, logical_index = right);
 
-        internal std.memory.swap_slots<T>(&mut self.storage.slots, left = left_index, right = right_index);
+        internal core.memory.swap_slots<T>(&mut self.storage.slots, left = left_index, right = right_index);
     }
 
     /// Removes the value at `index` and keeps the order of the others.
@@ -393,7 +394,7 @@ struct Deque<T>
 
 trusted internal func borrow_deque_element<T>(pos deque: &Deque<T>, logical_index: usize) -> &T
 {
-    return internal std.memory.borrow_slot<T>(
+    return internal core.memory.borrow_slot<T>(
         &deque.storage.slots,
         index = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index = logical_index),
     );
@@ -403,10 +404,10 @@ trusted internal func borrow_deque_element_mut<T>(pos deque: &mut Deque<T>, logi
 {
     let index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index = logical_index);
 
-    return internal std.memory.borrow_slot_mut<T>(&mut deque.storage.slots, index = index);
+    return internal core.memory.borrow_slot_mut<T>(&mut deque.storage.slots, index = index);
 }
 
-trusted internal func reserve_deque<T>(pos deque: &mut Deque<T>, additional: usize, growth: std.memory.CapacityGrowth)
+trusted internal func reserve_deque<T>(pos deque: &mut Deque<T>, additional: usize, growth: core.memory.CapacityGrowth)
 {
     let previous: usize = deque.capacity();
     let count: usize = deque.length();
@@ -416,14 +417,14 @@ trusted internal func reserve_deque<T>(pos deque: &mut Deque<T>, additional: usi
         return;
     }
 
-    internal std.memory.require_room(count, additional = additional);
+    internal core.memory.require_room(count, additional = additional);
 
-    let new_capacity: usize = internal std.memory.growth_capacity(
+    let new_capacity: usize = internal core.memory.growth_capacity(
         count,
         current_capacity = previous,
         additional = additional,
         growth = growth,
-        smallest = internal std.memory.smallest_growth<T>(),
+        smallest = internal core.memory.smallest_growth<T>(),
     );
 
     internal std.collection.ring.reallocate<T>(&mut deque.storage, new_capacity = new_capacity);
@@ -520,7 +521,7 @@ impl DequeReadCursorIterator = DequeReadCursor<T>(Iterator)
 
         self.index = internal std.collection.ring.index_after(index = index, storage_capacity = self.values.capacity());
 
-        return internal std.memory.borrow_slot<T>(&self.values.storage.slots, index = index);
+        return internal core.memory.borrow_slot<T>(&self.values.storage.slots, index = index);
     }
 }
 
@@ -574,7 +575,7 @@ impl DequeWriteCursorIterator = DequeWriteCursor<T>(Iterator)
 
         self.index = internal std.collection.ring.index_after(index = index, storage_capacity = self.values.capacity());
 
-        return internal std.memory.borrow_slot_mut<T>(&mut self.values.storage.slots, index = index);
+        return internal core.memory.borrow_slot_mut<T>(&mut self.values.storage.slots, index = index);
     }
 }
 

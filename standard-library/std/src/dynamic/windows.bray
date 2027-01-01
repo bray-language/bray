@@ -7,7 +7,6 @@ trusted module std.dynamic;
 using core.memory;
 using std.fs;
 using internal std.fs.PreparedPath;
-using std.memory;
 using std.os.windows;
 using internal std.platform;
 
@@ -46,7 +45,7 @@ trusted internal func prepare_dynamic_library_open_path(
         case Ok(terminated_path)
         {
             return trusted internal load_windows_library(
-                trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
+                trusted core.memory.reinterpret<u16, u8>(terminated_path.pointer),
                 flags = std.os.windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | std.os.windows.LOAD_LIBRARY_SEARCH_SYSTEM32,
             );
         }
@@ -81,7 +80,7 @@ trusted internal func prepare_dynamic_library_open_system(
     let name: [u16; 13] = [117, 99, 114, 116, 98, 97, 115, 101, 46, 100, 108, 108, 0];
 
     return internal load_windows_library(
-        std.memory.address_of<u16>(&name[0]),
+        core.memory.address_of<u16>(&name[0]),
         flags = std.os.windows.LOAD_LIBRARY_SEARCH_SYSTEM32,
     );
 }
@@ -94,11 +93,11 @@ trusted internal func load_windows_library(
 {
     let library: DataPointer<u8> = trusted std.os.windows.load_library_ex_w(
         name,
-        file = std.memory.null<u8>(),
+        file = core.memory.null<u8>(),
         flags = flags,
     );
 
-    if std.memory.is_null<u8>(library)
+    if core.memory.is_null<u8>(library)
     {
         return Error(internal std.platform.windows_error_status());
     }
@@ -124,7 +123,7 @@ trusted internal func prepare_dynamic_library_symbol(
         trusted core.memory.aligned_for<DataPointer<u8>>(pointer = address),
     )
 {
-    let terminated: Result<std.memory.RawBuffer<u8>, std.platform.PlatformStatus> =
+    let terminated: Result<core.memory.RawBuffer<u8>, std.platform.PlatformStatus> =
         trusted internal std.platform.terminated_native_text(name, length = length, terminator_bytes = 1);
 
     match consume terminated
@@ -138,7 +137,7 @@ trusted internal func prepare_dynamic_library_symbol(
                 name = terminated_name.pointer.address,
             );
 
-            if std.memory.is_null<u8>(resolved_address)
+            if core.memory.is_null<u8>(resolved_address)
             {
                 return Error(internal std.platform.windows_error_status());
             }
@@ -194,15 +193,15 @@ trusted internal func absolute_windows_path(pos path: &std.fs.PlatformPath) -> b
 {
     let count: usize = path.length as usize;
 
-    if !(4 <= count) || count % 2 != 0 || std.memory.is_null<u8>(path.address)
+    if !(4 <= count) || count % 2 != 0 || core.memory.is_null<u8>(path.address)
     {
         return false;
     }
 
-    let first: u8 = trusted internal std.memory.byte_buffer_read(path.address, index = 0);
-    let first_high: u8 = trusted internal std.memory.byte_buffer_read(path.address, index = 1);
-    let second: u8 = trusted internal std.memory.byte_buffer_read(path.address, index = 2);
-    let second_high: u8 = trusted internal std.memory.byte_buffer_read(path.address, index = 3);
+    let first: u8 = trusted internal core.memory.byte_buffer_read(path.address, index = 0);
+    let first_high: u8 = trusted internal core.memory.byte_buffer_read(path.address, index = 1);
+    let second: u8 = trusted internal core.memory.byte_buffer_read(path.address, index = 2);
+    let second_high: u8 = trusted internal core.memory.byte_buffer_read(path.address, index = 3);
 
     if first == 92 && first_high == 0 && second == 92 && second_high == 0
     {
@@ -215,8 +214,8 @@ trusted internal func absolute_windows_path(pos path: &std.fs.PlatformPath) -> b
     }
 
     let drive_letter: bool = first >= 65 && first <= 90 || first >= 97 && first <= 122;
-    let separator: u8 = trusted internal std.memory.byte_buffer_read(path.address, index = 4);
-    let separator_high: u8 = trusted internal std.memory.byte_buffer_read(path.address, index = 5);
+    let separator: u8 = trusted internal core.memory.byte_buffer_read(path.address, index = 4);
+    let separator_high: u8 = trusted internal core.memory.byte_buffer_read(path.address, index = 5);
 
     return drive_letter && separator_high == 0 && (separator == 92 || separator == 47);
 }

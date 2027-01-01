@@ -110,7 +110,6 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
 
             using core.atomic;
             using core.memory;
-            using std.memory;
             struct Marker
             {{
             }}

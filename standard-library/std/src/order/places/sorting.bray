@@ -1,7 +1,6 @@
 trusted internal module std.order.places;
 
 using core.memory;
-using std.memory;
 using std.order;
 using internal std.order;
 
@@ -56,7 +55,7 @@ internal func sort_unstable<T>(pos values: &mut [T])
 
     let mut places: Places<T> =
     {
-        first = std.memory.address_of_mut<T>(&mut values[0]),
+        first = core.memory.address_of_mut<T>(&mut values[0]),
         count = count,
     };
 
@@ -66,7 +65,6 @@ internal func sort_unstable<T>(pos values: &mut [T])
 /// Sorts a slice while preserving the relative order of equal elements.
 trusted internal func sort_stable<T>(pos values: &mut [T])
     with(T: TotalOrder<T>)
-    uses(manual_alloc)
 {
     let count: usize = values.length();
 
@@ -77,7 +75,7 @@ trusted internal func sort_stable<T>(pos values: &mut [T])
 
     let mut places: Places<T> =
     {
-        first = std.memory.address_of_mut<T>(&mut values[0]),
+        first = core.memory.address_of_mut<T>(&mut values[0]),
         count = count,
     };
 
@@ -95,13 +93,13 @@ trusted internal func sort_stable<T>(pos values: &mut [T])
         return;
     }
 
-    let layout: std.memory.MemoryLayout = match std.memory.layout_of<T>(count = count)
+    let layout: core.memory.MemoryLayout = match core.memory.layout_of<T>(count = count)
     {
         case Ok(layout) { yield layout; }
         case Error(_) { panic("the elements of a slice have a layout"); }
     };
 
-    let allocation: std.memory.RawAllocation = trusted std.memory.allocate(layout);
+    let allocation: core.memory.RawAllocation = layout.allocate();
     let spare: DataPointer<T> = spare_places<T>(&allocation);
 
     // Elements that were added to a sorted slice only have to be sorted themselves.
@@ -393,10 +391,10 @@ internal func place_behind<T>(pos places: &Places<T>, index: usize, start: usize
     return first;
 }
 
-trusted internal func spare_places<T>(pos spare: &std.memory.RawAllocation) -> DataPointer<T>
+trusted internal func spare_places<T>(pos spare: &core.memory.RawAllocation) -> DataPointer<T>
     uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<T, u8>(spare.pointer.address);
+    return trusted core.memory.reinterpret<T, u8>(spare.pointer.address);
 }
 
 trusted internal func borrow_place<T>(pos first: DataPointer<T>, pos index: usize) -> &T
@@ -420,11 +418,11 @@ internal func comes_before<T>(pos left: &T, pos right: &T) -> bool
 trusted internal func swap_places<T>(pos first: DataPointer<T>, left: usize, right: usize)
     uses(raw_memory, unchecked_init)
 {
-    let displaced: T = trusted std.memory.read<T>(place<T>(first, left, count = 1));
-    let replacement: T = trusted std.memory.read<T>(place<T>(first, right, count = 1));
+    let displaced: T = trusted core.memory.read<T>(place<T>(first, left, count = 1));
+    let replacement: T = trusted core.memory.read<T>(place<T>(first, right, count = 1));
 
-    trusted std.memory.write<T>(place<T>(first, left, count = 1), replacement);
-    trusted std.memory.write<T>(place<T>(first, right, count = 1), displaced);
+    trusted core.memory.write<T>(place<T>(first, left, count = 1), replacement);
+    trusted core.memory.write<T>(place<T>(first, right, count = 1), displaced);
 }
 
 /// Copies `count` elements between the slice and the spare memory, which share no memory.
@@ -449,7 +447,7 @@ trusted internal func copy_place<T>(
 
     authorize(old_place, new_place, count);
 
-    trusted std.memory.copy<T>(source = old_place, destination = new_place, count = count);
+    trusted core.memory.copy<T>(source = old_place, destination = new_place, count = count);
 }
 
 /// Returns the address of `count` elements behind `first`. The caller vouches that the memory holds them.
@@ -469,5 +467,5 @@ trusted internal func place<T>(pos first: DataPointer<T>, pos index: usize, coun
     )
     executes(pure, total)
 {
-    return std.memory.offset<T>(first, elements = index.truncate_to<isize>());
+    return core.memory.offset<T>(first, elements = index.truncate_to<isize>());
 }

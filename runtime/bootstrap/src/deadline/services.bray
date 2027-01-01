@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.deadline;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal std.platform;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host.product;
@@ -96,7 +95,7 @@ trusted internal func destroy_reference(pos owner: Reference)
         ensures(trusted reference_slot(pointer = result), trusted retirement_entry(pointer = result))
         executes(pure, total)
     {
-        return std.memory.address_of<Reference>(owner);
+        return core.memory.address_of<Reference>(owner);
     };
 
     trusted operation(trusted authorize(&owner));
@@ -133,7 +132,7 @@ trusted internal func retire_execution_backing(pos execution: &bray.runtime.boot
             ensures(trusted reference_slot(pointer = result), trusted backing_retirement(pointer = result))
             executes(pure, total)
         {
-            return std.memory.address_of<Reference>(owner);
+            return core.memory.address_of<Reference>(owner);
         };
 
         trusted operation(trusted authorize(execution, owner));
@@ -145,7 +144,7 @@ trusted internal func service_pointer(pos owner: &Reference) -> DataPointer<Refe
     ensures(trusted retained(owner = owner), trusted reference_slot(pointer = result))
     executes(pure, total)
 {
-    return std.memory.address_of<Reference>(owner);
+    return core.memory.address_of<Reference>(owner);
 }
 
 internal const func optional_view(pos owner: &((&Reference)?)) -> &Reference

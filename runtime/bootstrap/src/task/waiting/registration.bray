@@ -1,10 +1,10 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
-using core.atomic;
-using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.event;
+using core.atomic;
+using core.memory;
+using core.target;
 
 // The place of a task in the list of the event that it waits for. The lock of the event guards it.
 internal struct WaitRegistration
@@ -71,7 +71,7 @@ trusted internal func remove_waiter(pos held: &mut bray.runtime.bootstrap.event.
 {
     let slot = linked_slot(&held.*, link);
 
-    let registration = match consume std.memory.take<WaitRegistration>(&mut slot.registration)
+    let registration = match consume core.memory.take<WaitRegistration>(&mut slot.registration)
     {
         case ?registration { yield registration; }
         case none { yield trusted core.target.abort(); }

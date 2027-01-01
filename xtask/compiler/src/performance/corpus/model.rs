@@ -84,7 +84,8 @@ impl Workload {
         let path_bytes = path.len() as u64 * unit_bytes;
 
         // Native path construction reserves its terminator once, and filesystem calls reuse it.
-        // Construction writes the path one element after the other. Reserving counts as an allocation only.
+        // The list of bytes copies the input in a loop of its own, which doesn't count as a memory copy. Reserving counts
+        // as an allocation only.
         let terminator_reserve = if unit_bytes == 2 {
             3
         } else {
@@ -154,6 +155,5 @@ pub(in crate::performance) enum ExpectedSideEffects {
 pub(in crate::performance) struct StorageExpectation {
     pub allocation_count: u64,
     pub allocated_bytes: u64,
-    /// The bytes that the program copies in blocks. A loop that writes elements one after the other does not count.
     pub copied_bytes: u64,
 }

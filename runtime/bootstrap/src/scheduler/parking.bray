@@ -108,9 +108,9 @@ internal func waits_for_sockets(pos value: &Domain) -> bool
         return true;
     }
 
-    let mut guard = trusted lock(value);
+    let guard = trusted lock(value);
 
-    return guard.get_mut().active == 0;
+    return guard.get().active == 0;
 }
 
 // With `serves`, the thread also waits for the sockets, unless another one does.
@@ -276,6 +276,28 @@ internal func waits_if(pos changed: bool) -> Audience
     else
     {
         yield Audience.Nobody;
+    };
+}
+
+internal func front_if(pos changed: bool) -> Audience
+{
+    return if changed
+    {
+        yield Audience.Front;
+    }
+    else
+    {
+        yield Audience.Nobody;
+    };
+}
+
+// The threads of an audience and the front.
+internal func with_front(pos audience: Audience) -> Audience
+{
+    return match audience
+    {
+        case Nobody { yield Audience.Front; }
+        case _ { yield audience; }
     };
 }
 

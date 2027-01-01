@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap;
 
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.storage;
 
@@ -25,9 +24,9 @@ trusted internal func take_report(pos pointer: DataPointer<PanicReportData>) -> 
     executes(total)
     uses(raw_memory, unchecked_init)
 {
-    let owned: PanicReportData = trusted std.memory.read<PanicReportData>(pointer);
+    let owned: PanicReportData = trusted core.memory.read<PanicReportData>(pointer);
 
-    trusted std.memory.write<PanicReportData>(pointer, empty_panic_report());
+    trusted core.memory.write<PanicReportData>(pointer, empty_panic_report());
 
     return owned;
 }
@@ -67,9 +66,9 @@ trusted internal func take_primary_report(
     executes(total)
     uses(raw_memory, unchecked_init)
 {
-    let owned: PanicReportData = trusted std.memory.read<PanicReportData>(primary);
+    let owned: PanicReportData = trusted core.memory.read<PanicReportData>(primary);
 
-    trusted std.memory.write<PanicReportData>(primary, empty_panic_report());
+    trusted core.memory.write<PanicReportData>(primary, empty_panic_report());
 
     return owned;
 }
@@ -117,7 +116,7 @@ trusted internal func panic_report_suppression(
         executes(pure, total) {};
 
     retained(primary);
-    trusted std.memory.write<PanicReportData>(primary, merged);
+    trusted core.memory.write<PanicReportData>(primary, merged);
 }
 
 trusted internal func suppress_report(pos report: PanicReportData, pos suppressed: PanicReportData) -> PanicReportData
@@ -236,7 +235,7 @@ trusted internal func restore_report(pos mut chain: ReportRecords) -> PanicRepor
 
         yield (
             handle,
-            std.memory.replace<StoredReportPrimary>(
+            core.memory.replace<StoredReportPrimary>(
                 &mut record(pool, handle = handle).value,
                 trusted stored_primary(empty_primary())
             )

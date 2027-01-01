@@ -10,13 +10,12 @@ fn in_place_write_returns_initialized_borrowed_storage() {
         r#"trusted module std.test;
 
         using core.memory;
-        using std.memory;
 
         func main()
         {
-            let mut storage: Uninit<u32> = std.memory.uninit<u32>();
+            let mut storage: Uninit<u32> = core.memory.uninit<u32>();
             {
-                let mut placement = std.memory.InPlace<u32>(&mut storage);
+                let mut placement = core.memory.InPlace<u32>(&mut storage);
                 let value: u32 = 42;
 
                 let take_over = trusted lambda(pos value: &u32)
@@ -45,12 +44,11 @@ fn raw_pointer_use_does_not_extend_the_source_borrow() {
     assert_standard_memory_body_has_no_conflicting_borrow(
         r#"module std.test;
 
-using std.memory;
 func main()
 {
     let mut value: i32 = 1;
-    let pointer: DataPointer<i32> = std.memory.address_of<i32>(&value);
-    std.memory.is_null<i32>(pointer);
+    let pointer: DataPointer<i32> = core.memory.address_of<i32>(&value);
+    core.memory.is_null<i32>(pointer);
     value = 2;
 }
 "#,
@@ -61,10 +59,9 @@ func main()
 fn borrow_of_recovered_storage_preserves_the_original_diagnostic() {
     let source = r#"trusted module std.test;
 
-using std.memory;
 trusted func main() -> DataPointer<u8> uses(layout_reinterpret) {
     let mut report: Missing = {};
-    return trusted std.memory.reinterpret<u8, Missing>(std.memory.address_of_mut(&mut report));
+    return trusted core.memory.reinterpret<u8, Missing>(core.memory.address_of_mut(&mut report));
 }
 "#;
 
@@ -74,7 +71,7 @@ trusted func main() -> DataPointer<u8> uses(layout_reinterpret) {
     assert!(
         diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic| {
             diagnostic.primary_span().is_some_and(|span| {
-                ["Missing = {}", "Missing>(std.memory"].into_iter().any(|site| {
+                ["Missing = {}", "Missing>(core.memory"].into_iter().any(|site| {
                     crate::test_support::diagnostic_at_call(&compilation, diagnostic, span.source_id(), source, site)
                 })
             })
@@ -88,12 +85,11 @@ fn mutable_owned_aggregate_can_be_addressed_inside_pointer_reinterpretation() {
     assert_standard_memory_body_has_no_conflicting_borrow(
         r#"trusted module std.test;
 
-using std.memory;
 struct Report { mut cause: u32; }
 trusted func main() -> DataPointer<u8> uses(layout_reinterpret) {
     let mut report: Report = empty_report();
     if report.cause == 0 { report.cause = 1; }
-    let result: DataPointer<u8> = trusted std.memory.reinterpret<u8, Report>(std.memory.address_of_mut(&mut report));
+    let result: DataPointer<u8> = trusted core.memory.reinterpret<u8, Report>(core.memory.address_of_mut(&mut report));
     return result;
 }
 func empty_report() -> Report { return { cause = 0 }; }
@@ -106,15 +102,14 @@ fn mutable_slice_element_can_be_reborrowed_for_a_raw_pointer() {
     assert_standard_memory_body_has_no_conflicting_borrow(
         r#"module std.test;
 
-using std.memory;
 func main(pos bytes: & mut [u8]) -> DataPointer<u8>
 {
     if bytes.is_empty()
     {
-        return std.memory.null<u8>();
+        return core.memory.null<u8>();
     }
 
-    return std.memory.address_of_mut<u8>(& mut bytes[0]);
+    return core.memory.address_of_mut<u8>(& mut bytes[0]);
 }
 "#,
     );
@@ -139,16 +134,7 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 
     let request = CompilationRequest::with_options(
         package,
-        crate::test_support::source_inputs(&[
-            repository_text!("standard-library/std/src/memory/pointer.bray"),
-            repository_text!("standard-library/std/src/memory/storage.bray"),
-            repository_text!("standard-library/std/src/memory/allocation.bray"),
-            repository_text!("standard-library/std/src/numeric/policy.bray"),
-            repository_text!("standard-library/std/src/numeric/limits.bray"),
-            repository_text!("standard-library/std/src/memory/buffer.bray"),
-            repository_text!("standard-library/std/src/memory/function.bray"),
-            source,
-        ]),
+        crate::test_support::source_inputs(&[source]),
         bray_compilation::CompilationOptions::new(
             bray_compilation::WorkerBudget::serial(),
             bray_symbols::ProductKind::Library,
@@ -159,7 +145,10 @@ fn standard_memory_compilation(source: &str) -> Compilation {
             bray_symbols::NativeLinkKind::Dynamic,
         )]),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::core_library::core_library_dependency(
+        &bray_compilation::SelectedTarget::baseline(),
+    )]);
 
     Compilation::load(request)
 }
@@ -185,7 +174,6 @@ fn terminal_destructor_rejects_protected_payload_initialization() {
         trusted module std.test;
 
         using core.memory;
-        using std.memory;
 
         struct Child
         {
@@ -206,9 +194,9 @@ fn terminal_destructor_rejects_protected_payload_initialization() {
 
                 take_over(&child);
 
-                _ = trusted std.memory.uninit_write<Child>(&mut self.slot, child);
+                _ = trusted core.memory.uninit_write<Child>(&mut self.slot, child);
 
-                _ = trusted std.memory.move_initialized<Child>(&mut self.slot);
+                _ = trusted core.memory.move_initialized<Child>(&mut self.slot);
             }
         }
         "#,
@@ -226,7 +214,7 @@ fn terminal_destructor_rejects_unknown_foreign_writes_through_receiver() {
         r#"
         trusted module std.test;
 
-        using std.memory;
+        using core.memory;
 
         @abi(c)
         @symbol(name = "change")
@@ -243,7 +231,7 @@ fn terminal_destructor_rejects_unknown_foreign_writes_through_receiver() {
             trusted destruct()
                 uses(foreign_call)
             {
-                trusted change(std.memory.address_of_mut<i32>(&mut self.value));
+                trusted change(core.memory.address_of_mut<i32>(&mut self.value));
             }
         }
         "#,
@@ -266,7 +254,7 @@ fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
             r#"
             trusted module std.test;
 
-            using std.memory;
+            using core.memory;
 
             @abi(c)
             @symbol(name = "opaque")
@@ -292,7 +280,7 @@ fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
                 trusted destruct()
                     uses(foreign_call)
                 {{
-                    let pointer = std.memory.address_of_mut<i32>(&mut self.value);
+                    let pointer = core.memory.address_of_mut<i32>(&mut self.value);
                     {operation}
                 }}
             }}
@@ -406,7 +394,7 @@ fn an_owner_that_only_frees_memory_needs_no_room_for_a_panic_report() {
     let compilation = standard_memory_compilation(
         r#"trusted module std.test;
 
-        using std.memory;
+        using core.memory;
 
         struct Failing
         {
@@ -416,9 +404,10 @@ fn an_owner_that_only_frees_memory_needs_no_room_for_a_panic_report() {
             }
         }
 
-        trusted func freed() uses(manual_alloc)
+        func freed()
         {
-            let owner: std.memory.RawAllocation = trusted std.memory.allocate({ bytes = 8, align = 8 });
+            let layout: core.memory.MemoryLayout = { bytes = 8, align = 8 };
+            let owner: core.memory.RawAllocation = layout.allocate();
         }
 
         func failing()

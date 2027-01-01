@@ -16,6 +16,8 @@ pub(super) struct WorkspaceSource {
     /// Shared with the compilation, so an unchanged source is not copied when another one changes.
     pub(super) text: Arc<str>,
     pub(super) is_open: bool,
+    /// Whether the project lists the file, and not only the client opened it.
+    pub(super) is_listed: bool,
 }
 
 pub(super) fn workspace_source(source: &SourceSnapshot) -> Result<WorkspaceSource, WorkspaceError> {
@@ -36,7 +38,8 @@ pub(super) fn workspace_source(source: &SourceSnapshot) -> Result<WorkspaceSourc
         uri,
         version: source.version(),
         text: source.shared_text(),
-        is_open: false,
+        is_open: matches!(source.origin(), SourceOrigin::LspDocument { .. }),
+        is_listed: true,
     })
 }
 
@@ -72,6 +75,7 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         version: SourceVersion::new(0),
         text: Arc::from(""),
         is_open: true,
+        is_listed: false,
     });
 
     sources
@@ -116,13 +120,19 @@ pub(super) fn absolute_path(path: &Path) -> Result<PathBuf, WorkspaceError> {
 
 impl WorkspaceSource {
     pub(super) fn input(&self) -> SourceInput {
-        // The compilation shares the text with the workspace.
-        let text = Arc::clone(&self.text);
-
         match &self.path {
-            Some(path) if !self.is_open => SourceInput::file(self.identity, path.clone(), self.version, text),
-            _ => SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, text),
+            // The compilation shares the text with the workspace.
+            Some(path) if !self.is_open => {
+                SourceInput::file(self.identity, path.clone(), self.version, Arc::clone(&self.text))
+            }
+            _ => self.open_input(self.identity),
         }
+    }
+
+    /// Returns the text of the client as the source `identity` of a product.
+    pub(super) fn open_input(&self, identity: SourceIdentity) -> SourceInput {
+        // The compilation shares the text with the workspace.
+        SourceInput::lsp_open_document(identity, self.uri.clone(), self.version, Arc::clone(&self.text))
     }
 }
 

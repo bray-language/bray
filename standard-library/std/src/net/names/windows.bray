@@ -1,11 +1,11 @@
 @target(target.identity.SYSTEM == "windows")
 trusted internal module std.net.names;
 
+using core.memory;
 using core.run;
 using core.target;
 using std.collection;
 using std.io;
-using std.memory;
 using std.net;
 using internal std.net.system;
 using std.os.windows;
@@ -37,7 +37,7 @@ struct Request
 
         if self.is_running
         {
-            _ = trusted std.os.windows.get_address_info_ex_cancel(std.memory.address_of<usize>(&self.memory[REQUEST]));
+            _ = trusted std.os.windows.get_address_info_ex_cancel(core.memory.address_of<usize>(&self.memory[REQUEST]));
 
             _ = trusted std.os.windows.wait_for_single_object(event, milliseconds = std.os.windows.INFINITE);
         }
@@ -78,7 +78,7 @@ struct Request
 
             try succeeded(
                 trusted std.os.windows.get_address_info_ex_overlapped_result(
-                    std.memory.address_of<usize>(&self.memory[0])
+                    core.memory.address_of<usize>(&self.memory[0])
                 )
             );
         }
@@ -86,7 +86,7 @@ struct Request
         let mut addresses: std.collection.List<std.net.IpAddress> = std.collection.List<std.net.IpAddress>();
         let mut entry: DataPointer<u8> = trusted core.target.from_exposed_address<u8>(address = self.memory[LIST]);
 
-        while !std.memory.is_null<u8>(entry)
+        while !core.memory.is_null<u8>(entry)
         {
             add_address(
                 &mut addresses,
@@ -127,13 +127,13 @@ trusted func request(pos name: &[u8]) -> Result<Request, std.io.IoError>
     }
 
     let event: DataPointer<u8> = trusted std.os.windows.create_event_w(
-        std.memory.null<u8>(),
+        core.memory.null<u8>(),
         manual_reset = 1,
         initial_state = 0,
-        name = std.memory.null<u16>()
+        name = core.memory.null<u16>()
     );
 
-    if std.memory.is_null<u8>(event)
+    if core.memory.is_null<u8>(event)
     {
         return Error(internal std.io.platform_status_error(std.net.system.last_error()));
     }
@@ -152,19 +152,19 @@ trusted func request(pos name: &[u8]) -> Result<Request, std.io.IoError>
         is_running = false,
     };
 
-    let places: DataPointer<usize> = std.memory.address_of_mut<usize>(&mut started.memory[0]);
+    let places: DataPointer<usize> = core.memory.address_of_mut<usize>(&mut started.memory[0]);
 
     let code: i32 = trusted std.os.windows.get_address_info_ex_w(
-        std.memory.address_of<u16>(&started.name[0]),
-        service = std.memory.null<u16>(),
+        core.memory.address_of<u16>(&started.name[0]),
+        service = core.memory.null<u16>(),
         name_space = std.os.windows.NS_ALL,
-        provider = std.memory.null<u8>(),
-        hints = std.memory.address_of<u64>(&started.hints[0]),
-        first = std.memory.offset<usize>(places, elements = LIST.truncate_to<isize>()),
-        timeout = std.memory.null<u8>(),
+        provider = core.memory.null<u8>(),
+        hints = core.memory.address_of<u64>(&started.hints[0]),
+        first = core.memory.offset<usize>(places, elements = LIST.truncate_to<isize>()),
+        timeout = core.memory.null<u8>(),
         overlapped = places,
-        completion = std.memory.null<u8>(),
-        request = std.memory.offset<usize>(places, elements = REQUEST.truncate_to<isize>())
+        completion = core.memory.null<u8>(),
+        request = core.memory.offset<usize>(places, elements = REQUEST.truncate_to<isize>())
     );
 
     if code == std.os.windows.WSA_IO_PENDING

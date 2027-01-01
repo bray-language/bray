@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
 using internal std.thread;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
@@ -154,7 +153,7 @@ trusted internal func form_domain(pos capabilities: u32, main: u64, shared: bool
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
-    if std.memory.is_null<Domain>(memory.address)
+    if core.memory.is_null<Domain>(memory.address)
     {
         trusted bray.runtime.bootstrap.task.release_arena(arena);
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);

@@ -1,6 +1,6 @@
 trusted internal module bray.runtime.bootstrap.host;
 
-using std.memory;
+using core.memory;
 
 func probe_closing_epoch_selected(pos mut selected: AttachmentExit)
     requires(trusted attachment_exit_selected(owner = &selected))
@@ -45,8 +45,8 @@ func probe_closing_epoch_fabricated_retirement(pos mut selected: AttachmentExit)
         lease = own_lease,
         identity = selected.identity,
         native_thread = selected.native_thread,
-        record = std.memory.null<Attachment>(),
-        active = std.memory.null<usize>(),
+        record = core.memory.null<Attachment>(),
+        active = core.memory.null<usize>(),
         remaining_active = 0,
     };
 

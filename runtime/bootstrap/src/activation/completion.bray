@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.completion;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 
 // The currently executing parent retains this independent empty outcome slot.
 // Its child has transferred its result and retired before this callback resumes.
@@ -37,7 +36,7 @@ trusted internal func take(
         trusted core.target.abort();
     }
 
-    let incoming = std.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
+    let incoming = core.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
         &mut header.incoming,
         bray.runtime.bootstrap.activation.no_outcome()
     );
@@ -52,5 +51,5 @@ trusted internal func take(
         executes(pure, total) {};
 
     retained(outcome);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }

@@ -1,7 +1,6 @@
 trusted internal module std.order.places;
 
 using core.memory;
-using std.memory;
 using std.order;
 using internal std.order;
 
@@ -14,7 +13,7 @@ const LARGE_ELEMENT_SIZE: usize = 96;
 internal func split_part<T>(pos places: &mut Places<T>, start: usize, end: usize, keeps_equal: bool) -> usize
     with(T: TotalOrder<T>)
 {
-    if std.memory.size_of<T>() > LARGE_ELEMENT_SIZE
+    if core.memory.size_of<T>() > LARGE_ELEMENT_SIZE
     {
         return internal std.order.split_by_exchange<Places<T>>(
             &mut places.*,
@@ -46,7 +45,7 @@ trusted internal func split_through_gap<T, const KEEPS_EQUAL: bool>(
     let pivot: &T = borrow_place<T>(places.first, start);
     let count: usize = end - start - 1;
     let others: DataPointer<T> = place<T>(places.first, start + 1, count = count);
-    let mut storage: Uninit<T> = std.memory.uninit<T>();
+    let mut storage: Uninit<T> = core.memory.uninit<T>();
     let mut front: usize = 0;
 
     {
@@ -130,7 +129,7 @@ internal struct Gap<T>
 /// Takes the element at `index` out into storage that outlives the gap.
 trusted internal func open_gap<T>(pos places: DataPointer<T>, index: usize, storage: &mut Uninit<T>) -> Gap<T>
 {
-    let taken: DataPointer<T> = std.memory.uninit_pointer_mut<T>(storage);
+    let taken: DataPointer<T> = core.memory.uninit_pointer_mut<T>(storage);
 
     copy_place<T>(places, from = index, destination = taken, to = 0, count = 1);
 
@@ -146,7 +145,7 @@ trusted internal func open_gap<T>(pos places: DataPointer<T>, index: usize, stor
 trusted internal func move_place<T>(pos places: DataPointer<T>, from: usize, to: usize)
     uses(raw_memory, unchecked_init)
 {
-    trusted std.memory.copy_overlapping<T>(
+    trusted core.memory.copy_overlapping<T>(
         source = place<T>(places, from, count = 1),
         destination = place<T>(places, to, count = 1),
         count = 1

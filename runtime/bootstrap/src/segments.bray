@@ -1,0 +1,209 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.segments;
+
+using internal bray.runtime.bootstrap.heap;
+using core.atomic;
+using core.memory;
+using internal core.memory;
+using core.target;
+
+// Storage for elements that never move, so that reading one needs no lock. It has the addresses of its segments. The
+// first one has `FIRST_SEGMENT` elements and every other one twice as many as the one before it. Positions start at
+// one.
+internal struct Segments
+{
+    starts: [core.atomic.Atomic<usize>; COUNT];
+}
+
+const FIRST_POWER: usize = 4;
+
+internal const FIRST_SEGMENT: usize = 1 << FIRST_POWER;
+
+// The names of tasks and events have 32 bits for a position, and this many segments hold all of them.
+const COUNT: usize = 29;
+
+internal const func no_segments() -> Segments
+{
+    return
+    {
+        starts = [
+            each _ in 0..COUNT
+            {
+                yield core.atomic.initialize<usize>(0);
+            }
+        ]
+    };
+}
+
+// Returns the number of the segment and the index in it.
+func place_of(pos position: usize) -> (usize, usize)
+    requires(assert(position != 0))
+{
+    // Counted from here, every segment starts at a power of two.
+    let shifted = position - 1 + FIRST_SEGMENT;
+
+    let power = 63 - (shifted as u64).count_leading_zeros().truncate_to<usize>();
+
+    return (power - FIRST_POWER, shifted - (1 << power));
+}
+
+// Returns the address of an element that exists.
+internal func address_of<T>(pos segments: &Segments, pos position: usize) -> usize
+    requires(assert(position != 0))
+{
+    let (segment, index) = place_of(position);
+
+    return core.atomic.load<usize, 1>(&segments.starts[segment]) + index * core.memory.stride_of<T>();
+}
+
+// Borrows the element at an address from `address_of`. The segments stay at least as long as their owner uses them.
+trusted internal func element_at<T>(pos address: usize) -> &T
+    requires(assert(address != 0))
+    borrows()
+    uses(raw_memory, unchecked_alias, intrinsic)
+{
+    let pointer = trusted core.target.from_exposed_address<T>(address = address);
+
+    let permit = trusted lambda(pos pointer: DataPointer<T>)
+        ensures(
+            trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<T>(pointer = pointer),
+            trusted core.memory.initialized_as<T>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+
+    return trusted &pointer.*;
+}
+
+// Borrows the value of a slot for changes. The caller has the lock or the state that decides who owns it.
+trusted internal func opened<T>(pos slot: &core.memory.Guarded<Uninit<T>>) -> &mut T
+    borrows(slot)
+    writes()
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = internal core.memory.open_slot_pointer<T>(slot);
+
+    let permit = trusted lambda(pos pointer: DataPointer<T>)
+        ensures(
+            trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
+            trusted core.memory.initialized_as<T>(pointer = pointer),
+            trusted core.memory.aligned_for<T>(pointer = pointer),
+            trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+
+    return trusted &mut pointer.*;
+}
+
+// Makes sure that every position up to this one has an element, which `vacant` returns first. Returns false when there
+// is no memory.
+internal func cover<T>(pos segments: &Segments, pos position: usize, vacant: func() -> T) -> bool
+    requires(assert(position != 0))
+{
+    let (last, _) = place_of(position);
+
+    for segment in 0..last + 1
+    {
+        if core.atomic.load<usize, 1>(&segments.starts[segment]) == 0 && !add<T>(segments, segment, vacant = vacant)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Another thread can add the segment first.
+trusted func add<T>(pos segments: &Segments, pos segment: usize, vacant: func() -> T) -> bool
+    uses(intrinsic, raw_memory, unchecked_init)
+{
+    let length = FIRST_SEGMENT << segment;
+    let stride = core.memory.stride_of<T>();
+    let memory = bray.runtime.bootstrap.heap.allocate(stride * length, align = core.memory.align_of<T>());
+
+    if core.memory.is_null<u8>(memory)
+    {
+        return false;
+    }
+
+    let address = trusted core.target.expose_address<u8>(memory);
+
+    // No other thread knows this memory yet, and it has room for `length` elements.
+    let permit = trusted lambda(pos pointer: DataPointer<T>)
+        ensures(
+            trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<T>(pointer = pointer)
+        )
+        executes(pure, total) {};
+
+    for index in 0..length
+    {
+        let pointer = trusted core.target.from_exposed_address<T>(address = address + index * stride);
+
+        let value = vacant();
+
+        permit(pointer);
+
+        trusted core.memory.write<T>(pointer, value);
+    }
+
+    let (_, added) = core.atomic.compare_exchange<usize, 3, 0>(
+        &segments.starts[segment],
+        expected = 0,
+        desired = address
+    );
+
+    if !added
+    {
+        free<T>(address, length = length);
+    }
+
+    return true;
+}
+
+// Releases all segments. Nothing uses an element anymore, and no element needs cleanup.
+internal func release<T>(pos segments: &Segments)
+{
+    for segment in 0..COUNT
+    {
+        let start = core.atomic.exchange<usize, 1>(&segments.starts[segment], value = 0);
+
+        if start != 0
+        {
+            free<T>(start, length = FIRST_SEGMENT << segment);
+        }
+    }
+}
+
+trusted func free<T>(pos start: usize, length: usize)
+    uses(intrinsic, manual_alloc)
+{
+    let address = trusted core.target.from_exposed_address<u8>(address = start);
+    let bytes = core.memory.stride_of<T>() * length;
+    let align = core.memory.align_of<T>();
+
+    // Nothing else owns this memory.
+    let claim = trusted lambda(pos address: DataPointer<u8>, pos bytes: usize, pos align: usize)
+        ensures(
+            trusted core.memory.owned_allocation(pointer = address, bytes = bytes, align = align),
+            trusted core.memory.cleanup_resolved<u8>(pointer = address, count = bytes)
+        )
+        executes(pure, total) {};
+
+    claim(address, bytes, align);
+
+    trusted core.memory.deallocate(address, bytes = bytes, align = align);
+}

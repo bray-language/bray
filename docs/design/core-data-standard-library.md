@@ -14,10 +14,11 @@ library declaration compiler-known.
 | `std.collection`              | Owning containers and their borrowed views           |
 | `std.format`                  | Typed formatting requests and sinks                  |
 | `std.hash`, `std.order`       | Hashing and ordering policies and algorithms         |
-| `std.numeric`                 | Explicit numeric policies and utilities              |
+| `core.numeric`                | Number limits, conversions and integer arithmetic    |
+| `std.numeric`                 | Numbers read from text                               |
 | `std.simd`                    | Operations on several numbers at once                |
 
-Compiler-known contracts and `std.memory` support bytes, text, and traversal. Hashing and ordering support collections.
+Compiler-known contracts and `core.memory` support bytes, text, and traversal. Hashing and ordering support collections.
 Formatting consumes these lower-level abstractions, and I/O and other service libraries adapt them. Shared contracts
 belong with their lowest semantic owner rather than being hidden behind module cycles or broad re-exports.
 
@@ -92,4 +93,4 @@ is slower than a loop would mislead.
 
 - [Standard-library design](standard-library.md)
 - [Core data behavior](../language/core-data-standard-library.md)
-- [Memory and allocation](../language/targets-layout-abi-and-raw-memory/standard-library-memory-surface.md)
+- [Memory and allocation](../language/targets-layout-abi-and-raw-memory/memory-helpers.md)

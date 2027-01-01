@@ -7,7 +7,6 @@ trusted module std.dynamic;
 
 using core.memory;
 using std.fs;
-using std.memory;
 using internal std.os.unix;
 using internal std.platform;
 
@@ -30,17 +29,17 @@ trusted internal func prepare_dynamic_library_open_path(
 {
     let count: usize = path.length as usize;
 
-    if !(1 <= count) || std.memory.is_null<u8>(path.address)
+    if !(1 <= count) || core.memory.is_null<u8>(path.address)
     {
         return Error(internal std.platform.invalid_input_status());
     }
 
-    if trusted internal std.memory.byte_buffer_read(path.address, index = 0) != 47
+    if trusted internal core.memory.byte_buffer_read(path.address, index = 0) != 47
     {
         return Error(internal std.platform.invalid_input_status());
     }
 
-    let terminated: Result<std.memory.RawBuffer<u8>, std.platform.PlatformStatus> =
+    let terminated: Result<core.memory.RawBuffer<u8>, std.platform.PlatformStatus> =
         trusted internal std.platform.terminated_native_text(path.address, length = path.length, terminator_bytes = 1);
 
     match consume terminated
@@ -71,7 +70,7 @@ trusted internal func open_unix_library(
     _ = std.os.unix.dlerror();
     let library: DataPointer<u8> = std.os.unix.dlopen(name, mode = flags);
 
-    if std.memory.is_null<u8>(library)
+    if core.memory.is_null<u8>(library)
     {
         _ = std.os.unix.dlerror();
 
@@ -98,7 +97,7 @@ trusted internal func prepare_dynamic_library_symbol(
         trusted core.memory.aligned_for<DataPointer<u8>>(pointer = address),
     )
 {
-    let terminated: Result<std.memory.RawBuffer<u8>, std.platform.PlatformStatus> =
+    let terminated: Result<core.memory.RawBuffer<u8>, std.platform.PlatformStatus> =
         trusted internal std.platform.terminated_native_text(name, length = length, terminator_bytes = 1);
 
     match consume terminated
@@ -112,7 +111,7 @@ trusted internal func prepare_dynamic_library_symbol(
 
             let error: DataPointer<u8> = std.os.unix.dlerror();
 
-            if !std.memory.is_null<u8>(error)
+            if !core.memory.is_null<u8>(error)
             {
                 return Error(internal std.platform.not_found_status());
             }
@@ -161,5 +160,5 @@ trusted internal func prepare_dynamic_library_open_system(
 
     let library_name: &[u8] = &UNIX_SYSTEM_LIBRARY_NAME[..];
 
-    return internal open_unix_library(std.memory.address_of<u8>(&library_name[0]), policy = policy);
+    return internal open_unix_library(core.memory.address_of<u8>(&library_name[0]), policy = policy);
 }

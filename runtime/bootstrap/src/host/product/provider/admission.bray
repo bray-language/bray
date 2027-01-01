@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.pool;
@@ -27,7 +26,7 @@ trusted internal func binding_value(pos pointer: DataPointer<ProviderBinding>) -
         return pointer;
     };
 
-    return trusted std.memory.read<ProviderBinding>(trusted address(pointer));
+    return trusted core.memory.read<ProviderBinding>(trusted address(pointer));
 }
 
 trusted internal func dependency_value(pos binding: &ProviderBinding, pos index: usize) -> ProviderHandle
@@ -43,10 +42,10 @@ trusted internal func dependency_value(pos binding: &ProviderBinding, pos index:
         )
         executes(pure, total)
     {
-        return std.memory.offset<ProviderHandle>(binding.dependencies, elements = index.truncate_to<isize>());
+        return core.memory.offset<ProviderHandle>(binding.dependencies, elements = index.truncate_to<isize>());
     };
 
-    return trusted std.memory.read<ProviderHandle>(trusted address(binding, index));
+    return trusted core.memory.read<ProviderHandle>(trusted address(binding, index));
 }
 
 internal func dependency_less(pos left: ProviderHandle, pos right: ProviderHandle) -> bool
@@ -136,7 +135,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
         observed = none
     };
 
-    trusted internal std.memory.raw_buffer_push<Residency>(
+    trusted internal core.memory.raw_buffer_push<Residency>(
         &mut owner.residency,
         {
             key = key,
@@ -163,10 +162,10 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
                     root = bray.runtime.bootstrap.provider.resident_reference()
                 };
 
-                trusted internal std.memory.raw_buffer_push<ProviderDependency>(&mut dependencies, dependency);
+                trusted internal core.memory.raw_buffer_push<ProviderDependency>(&mut dependencies, dependency);
             }
 
-            let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
+            let rows = trusted core.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 
             trusted sort_dependencies(rows);
 
@@ -236,7 +235,7 @@ trusted internal func bind_dependencies(
     {
         if let ?mut dependencies = owner.dependencies
         {
-            let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
+            let rows = trusted core.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 
             for row in rows.*
             {

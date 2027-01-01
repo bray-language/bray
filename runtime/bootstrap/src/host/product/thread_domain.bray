@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
@@ -18,7 +17,7 @@ internal struct ThreadDomain
     mut depth: usize;
     mut closing: bool;
     mut worker: bool;
-    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
+    mut statics: core.memory.RawBuffer<AdmittedStatic>?;
 }
 
 trusted internal func same_identity(pos left: Identity, pos right: Identity) -> bool
@@ -36,13 +35,13 @@ trusted internal func same_identity(pos left: Identity, pos right: Identity) -> 
 }
 
 trusted internal func find_domain_record(
-    pos domains: &mut std.memory.RawBuffer<ThreadDomain>,
+    pos domains: &mut core.memory.RawBuffer<ThreadDomain>,
     key: usize
 ) -> (&mut ThreadDomain)?
     executes(total)
     uses(raw_memory)
 {
-    let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(domains);
+    let rows = trusted core.memory.initialized_slice_mut<ThreadDomain>(domains);
 
     for index in 0..rows.length()
     {
@@ -56,7 +55,7 @@ trusted internal func find_domain_record(
 }
 
 trusted internal func find_domain(
-    pos domains: &mut std.memory.RawBuffer<ThreadDomain>,
+    pos domains: &mut core.memory.RawBuffer<ThreadDomain>,
     key: usize
 ) -> (&mut ThreadDomain)?
     executes(total)
@@ -131,7 +130,7 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
 {
     if let ?mut storage = input
     {
-        let attachments = trusted std.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
+        let attachments = trusted core.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
             &mut storage.attachments
         );
 
@@ -139,7 +138,7 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
         {
             if let ?mut domains = attachment.domains
             {
-                let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
+                let rows = trusted core.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
                 for domain in mut rows.*
                 {

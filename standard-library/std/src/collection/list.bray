@@ -1,27 +1,28 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.order;
 using internal std.iteration;
 
 /// A sequence that keeps its elements next to each other in memory and grows at the end.
 struct List<T>
 {
-    internal mut storage: std.memory.RawBuffer<T>;
+    internal mut storage: core.memory.RawBuffer<T>;
 
     /// Creates an empty list without allocating memory.
     const construct() -> Self
     {
         return
         {
-            storage = std.memory.RawBuffer<T>(),
+            storage = core.memory.RawBuffer<T>(),
         };
     }
 
     /// Creates an empty list with room for `capacity` elements.
     trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let storage: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(capacity);
+        let storage: core.memory.RawBuffer<T> = core.memory.RawBuffer<T>.with_capacity(capacity);
 
         let list: List<T> =
         {
@@ -80,7 +81,7 @@ struct List<T>
         ensures(result.length() == self.length())
         uses(raw_memory)
     {
-        return trusted std.memory.initialized_slice<T>(&self.storage);
+        return trusted core.memory.initialized_slice<T>(&self.storage);
     }
 
     /// Views the elements as a slice that can change them.
@@ -88,7 +89,7 @@ struct List<T>
         ensures(result.length() == self.length(), self.length() == old.self.length())
         uses(raw_memory)
     {
-        return trusted std.memory.initialized_slice_mut<T>(&mut self.storage);
+        return trusted core.memory.initialized_slice_mut<T>(&mut self.storage);
     }
 
     /// Returns the number of elements.
@@ -101,7 +102,7 @@ struct List<T>
     /// Returns the number of elements that fit without reallocating.
     func capacity() -> usize
     {
-        return std.memory.capacity<T>(&self.storage);
+        return core.memory.capacity<T>(&self.storage);
     }
 
     /// Reports whether the list has no elements.
@@ -113,27 +114,27 @@ struct List<T>
     /// Reserves capacity for at least `additional` more elements.
     trusted mut func reserve(additional: usize)
     {
-        internal std.memory.reserve_raw_buffer<T>(
+        internal core.memory.reserve_raw_buffer<T>(
             buffer = &mut self.storage,
             additional = additional,
-            growth = internal std.memory.CapacityGrowth.Amortized,
+            growth = internal core.memory.CapacityGrowth.Amortized,
         );
     }
 
     /// Reserves capacity for `additional` more elements without extra room for growth.
     trusted mut func reserve_exact(additional: usize)
     {
-        internal std.memory.reserve_raw_buffer<T>(
+        internal core.memory.reserve_raw_buffer<T>(
             buffer = &mut self.storage,
             additional = additional,
-            growth = internal std.memory.CapacityGrowth.Exact,
+            growth = internal core.memory.CapacityGrowth.Exact,
         );
     }
 
     /// Reduces the capacity to the number of elements.
     trusted mut func shrink_to_fit()
     {
-        internal std.memory.shrink_raw_buffer<T>(&mut self.storage);
+        internal core.memory.shrink_raw_buffer<T>(&mut self.storage);
     }
 
     internal func get_element(pos index: usize) -> (&T)?
@@ -190,13 +191,13 @@ struct List<T>
     /// Adds an element at the end.
     trusted mut func push(pos value: T)
     {
-        internal std.memory.reserve_raw_buffer<T>(
+        internal core.memory.reserve_raw_buffer<T>(
             buffer = &mut self.storage,
             additional = 1,
-            growth = internal std.memory.CapacityGrowth.Amortized,
+            growth = internal core.memory.CapacityGrowth.Amortized,
         );
 
-        internal std.memory.initialize_spare<T>(&mut self.storage, value);
+        internal core.memory.initialize_spare<T>(&mut self.storage, value);
     }
 
     trusted internal mut func append_values<Values>(pos values: Values)
@@ -217,7 +218,7 @@ struct List<T>
         {
             match cursor.next()
             {
-                case ?value { internal std.memory.initialize_spare<T>(&mut self.storage, value); }
+                case ?value { internal core.memory.initialize_spare<T>(&mut self.storage, value); }
                 case none { return; }
             }
         }
@@ -251,7 +252,7 @@ struct List<T>
         {
             match cursor.next()
             {
-                case ?value { internal std.memory.write_slot<T>(&mut self.storage, value.*, index = length); }
+                case ?value { internal core.memory.write_slot<T>(&mut self.storage, value.*, index = length); }
                 case none { break; }
             }
 
@@ -260,9 +261,9 @@ struct List<T>
 
         assert(length <= self.storage.capacity);
 
-        internal std.memory.keep_prefix<T>(self.storage.pointer.address, count = length);
+        internal core.memory.keep_prefix<T>(self.storage.pointer.address, count = length);
 
-        trusted std.memory.set_initialized_count<T>(buffer = &mut self.storage, count = length);
+        trusted core.memory.set_initialized_count<T>(buffer = &mut self.storage, count = length);
 
         while let ?value = cursor.next()
         {
@@ -281,14 +282,14 @@ struct List<T>
 
         for index in start..end
         {
-            internal std.memory.write_slot<T>(&mut self.storage, value, index = index);
+            internal core.memory.write_slot<T>(&mut self.storage, value, index = index);
         }
 
         assert(end <= self.storage.capacity);
 
-        internal std.memory.keep_prefix<T>(self.storage.pointer.address, count = end);
+        internal core.memory.keep_prefix<T>(self.storage.pointer.address, count = end);
 
-        trusted std.memory.set_initialized_count<T>(buffer = &mut self.storage, count = end);
+        trusted core.memory.set_initialized_count<T>(buffer = &mut self.storage, count = end);
     }
 
     /// Adds one element `count` times, or all elements that a loop over the argument gives. Borrowed elements are
@@ -346,7 +347,7 @@ struct List<T>
 
         self.push(value);
 
-        internal std.memory.relocate_slot<T>(&mut self.storage, from = previous_length, to = index);
+        internal core.memory.relocate_slot<T>(&mut self.storage, from = previous_length, to = index);
     }
 
     /// Stores `value` at `index` and returns the element that was there.
@@ -383,7 +384,7 @@ struct List<T>
 
         let last: usize = self.length() - 1;
 
-        internal std.memory.relocate_slot<T>(&mut self.storage, from = index, to = last);
+        internal core.memory.relocate_slot<T>(&mut self.storage, from = index, to = last);
 
         return take_last<T>(&mut self);
     }
@@ -410,22 +411,22 @@ struct List<T>
         ensures(self.length() == old.self.length())
         uses(raw_memory)
     {
-        trusted std.memory.initialized_slice_mut<T>(&mut self.storage).reverse();
+        trusted core.memory.initialized_slice_mut<T>(&mut self.storage).reverse();
     }
 }
 
 trusted internal func take_last<T>(pos list: &mut List<T>) -> T
     ensures(list.length() == old.list.length() - 1)
 {
-    return internal std.memory.take_last<T>(&mut list.storage);
+    return internal core.memory.take_last<T>(&mut list.storage);
 }
 
 trusted internal func copied_index(pos selector: &usize) -> usize
     uses(raw_memory)
 {
-    let pointer: DataPointer<usize> = std.memory.address_of<usize>(selector);
+    let pointer: DataPointer<usize> = core.memory.address_of<usize>(selector);
 
-    return trusted std.memory.read<usize>(pointer);
+    return trusted core.memory.read<usize>(pointer);
 }
 
 impl ListElementIndex = List<T>(ElementIndex<usize>)
@@ -578,7 +579,7 @@ internal struct Rest
 /// Walks over the elements of a list and gives each of them away.
 struct MoveCursor<T>
 {
-    internal mut elements: std.memory.SlotBuffer<T, Rest>;
+    internal mut elements: core.memory.SlotBuffer<T, Rest>;
 }
 
 impl MoveCursorIterator = MoveCursor<T>(Iterator)
@@ -621,14 +622,14 @@ impl ListMoveIterable = List<T>(Iterable)
 }
 
 /// Hands the elements of a buffer to an occupancy, so that they can leave from the first one on.
-trusted internal func all_elements<T>(pos storage: std.memory.RawBuffer<T>) -> std.memory.SlotBuffer<T, Rest>
+trusted internal func all_elements<T>(pos storage: core.memory.RawBuffer<T>) -> core.memory.SlotBuffer<T, Rest>
     ensures(result.occupancy.first == 0, result.occupancy.end == old.storage.initialized)
     uses(unchecked_init)
 {
-    let mut slots: std.memory.RawBuffer<T> = storage;
-    let count: usize = std.memory.initialized_count<T>(&slots);
+    let mut slots: core.memory.RawBuffer<T> = storage;
+    let count: usize = core.memory.initialized_count<T>(&slots);
 
-    trusted std.memory.set_initialized_count<T>(buffer = &mut slots, count = 0);
+    trusted core.memory.set_initialized_count<T>(buffer = &mut slots, count = 0);
 
     return
     {
@@ -642,7 +643,7 @@ trusted internal func all_elements<T>(pos storage: std.memory.RawBuffer<T>) -> s
 }
 
 /// Takes the first of the elements that are left. There must be one.
-trusted internal func take_first<T>(pos elements: &mut std.memory.SlotBuffer<T, Rest>) -> T
+trusted internal func take_first<T>(pos elements: &mut core.memory.SlotBuffer<T, Rest>) -> T
     requires(elements.occupancy.first < elements.occupancy.end)
     ensures(
         elements.occupancy.first == old.elements.occupancy.first + 1,
@@ -650,7 +651,7 @@ trusted internal func take_first<T>(pos elements: &mut std.memory.SlotBuffer<T, 
     )
 {
     let first: usize = elements.occupancy.first;
-    let value: T = internal std.memory.take_slot<T>(&mut elements.slots, index = first);
+    let value: T = internal core.memory.take_slot<T>(&mut elements.slots, index = first);
 
     elements.occupancy.first = first + 1;
 

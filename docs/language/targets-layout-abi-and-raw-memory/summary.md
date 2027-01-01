@@ -26,8 +26,8 @@ also constrains `@thread_local` statics.
 entries intended for contract `F`. Both are copyable addresses that can be null or unusable and confer no access,
 callability, ownership, or lifetime authority. Ordinary APIs represent absence with `T?` and `none`.
 
-The built-in `core.memory` scope is reserved. Its raw memory operations require trusted guarantees, capabilities, or
-both. Ordinary `std.memory` wrappers expose those contracts without making raw memory ambient. `Uninit<T>` provides
+The built-in module `core.memory` is reserved. Its raw memory operations require trusted guarantees, capabilities, or
+both. The helpers of the package `core` under the same path keep those contracts. `Uninit<T>` provides
 protected storage without creating a `T`, and trusted raw-to-borrow operations retain an explicit owner or scoped
 capability as the borrow's dependency root.
 

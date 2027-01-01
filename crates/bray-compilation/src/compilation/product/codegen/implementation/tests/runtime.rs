@@ -614,7 +614,7 @@ fn atomic_waits_and_notifications_call_the_native_word_operations() {
 #[test]
 #[ignore = "tier:exhaustive"]
 fn native_atomic_word_production_source_bindings_export() {
-    use crate::test_support::source_input;
+    use crate::test_support::{core_library_dependency, source_input};
     use crate::{Compilation, CompilationOptions, CompilationRequest};
     use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration};
     use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity};
@@ -629,8 +629,6 @@ fn native_atomic_word_production_source_bindings_export() {
     ];
 
     let sources = [
-        include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../../../standard-library/std/src/os.bray"),
         include_str!("../../../../../../../../standard-library/std/src/os/windows.bray"),
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic.bray"),
@@ -693,6 +691,7 @@ fn native_atomic_word_production_source_bindings_export() {
                 ),
         )
         .with_standard_library_source_authority()
+        .with_dependency_interfaces([core_library_dependency(&SelectedTarget::for_native(target))])
         .with_runtime_roles(
             roles
                 .into_iter()

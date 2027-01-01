@@ -1,6 +1,7 @@
 trusted module std.channel;
 
 using core.memory;
+using internal core.memory;
 using std.channel.owner;
 using std.collection;
 using std.task;
@@ -219,16 +220,16 @@ struct Receiver<T>
 
         let shared = trusted internal channel_core<T>(&self.owner);
 
-        let messages: (std.memory.SlotBuffer<T, std.collection.ring.Ring>)? = trusted internal release_receiver<T>(
+        let messages: (core.memory.SlotBuffer<T, std.collection.ring.Ring>)? = trusted internal release_receiver<T>(
             shared
         );
 
         let vouch = trusted lambda(
-            pos value: &(std.memory.SlotBuffer<T, std.collection.ring.Ring>)?,
+            pos value: &(core.memory.SlotBuffer<T, std.collection.ring.Ring>)?,
             pos owner: &Receiver<T>
         )
             ensures(
-                trusted core.memory.part_of<(std.memory.SlotBuffer<T, std.collection.ring.Ring>)?, Receiver<T>>(
+                trusted core.memory.part_of<(core.memory.SlotBuffer<T, std.collection.ring.Ring>)?, Receiver<T>>(
                     value = value,
                     owner = owner,
                 )

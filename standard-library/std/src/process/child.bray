@@ -5,7 +5,7 @@ using std.collection;
 using std.format;
 using std.hash;
 using std.io;
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 using core.run;
@@ -675,8 +675,8 @@ trusted internal func wait_for_child(pos process: &mut ChildProcess) -> Result<E
     {
         yield trusted internal std.process.platform_child_wait(
             child = handle,
-            terminal = std.memory.address_of_mut(&mut terminal),
-            status = std.memory.address_of_mut(&mut status),
+            terminal = core.memory.address_of_mut(&mut terminal),
+            status = core.memory.address_of_mut(&mut status),
         );
     };
 
@@ -689,7 +689,7 @@ trusted internal func wait_for_child(pos process: &mut ChildProcess) -> Result<E
 
     let reaped: std.platform.PlatformStatus = trusted internal std.process.platform_child_reap(
         child = handle,
-        status = std.memory.address_of_mut(&mut status),
+        status = core.memory.address_of_mut(&mut status),
     );
 
     try internal std.process.child_status(reaped, kind = Reaping);

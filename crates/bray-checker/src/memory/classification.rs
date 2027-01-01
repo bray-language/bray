@@ -101,8 +101,6 @@ where
     match hook {
         ImplementationHook::RawAllocate
         | ImplementationHook::RawDeallocate
-        | ImplementationHook::Allocate
-        | ImplementationHook::Deallocate
         | ImplementationHook::RawBufferPush
         | ImplementationHook::RawBufferPop
         | ImplementationHook::RawBufferAllocate
@@ -581,16 +579,6 @@ fn classify_allocation_and_buffer_operation<Upstream>(
 
             CheckedMemoryOperationKind::RawDeallocate
         }
-        ImplementationHook::Allocate => {
-            ensure_no_type_arguments(types)?;
-
-            CheckedMemoryOperationKind::Allocate
-        }
-        ImplementationHook::Deallocate => {
-            ensure_no_type_arguments(types)?;
-
-            CheckedMemoryOperationKind::Deallocate
-        }
         ImplementationHook::RawBufferPush => {
             CheckedMemoryOperationKind::RawBufferPush { element: one_type_argument(types)? }
         }
@@ -852,8 +840,6 @@ mod tests {
                     vec![],
                     CheckedMemoryOperationKind::RawDeallocate,
                 ),
-                (ImplementationHook::Allocate, vec![], CheckedMemoryOperationKind::Allocate),
-                (ImplementationHook::Deallocate, vec![], CheckedMemoryOperationKind::Deallocate),
             ];
 
             for (hook, types, expected) in cases {

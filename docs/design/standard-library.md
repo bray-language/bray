@@ -35,8 +35,9 @@ Spelling alone cannot impersonate a recognized operation.
 
 Compiler-known declarations remain outside both packages. Those in named modules, such as `core.memory`, share the
 namespace of the package `core`, and path lookup continues from one to the other. Private runtime roles also have their
-own identities and ABI ownership. Ordinary trusted declarations in `std.runtime` can provide internal allocation and
-text support retained by lowering, while target-selected `std.platform` declarations supply the native mechanisms.
+own identities and ABI ownership. Ordinary trusted declarations in `core.runtime` and `std.runtime` provide the
+internal allocation and text support that lowering retains, while target-selected declarations in `core.platform` and
+`std.platform` supply the native mechanisms. `core` has only the mechanism that it needs itself, which is the heap.
 
 ## Immutable bundles
 

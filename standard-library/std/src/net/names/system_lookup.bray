@@ -1,10 +1,10 @@
 @target(target.identity.SYSTEM == "linux")
 trusted internal module std.net.names;
 
+using core.memory;
 using core.run;
 using std.collection;
 using std.io;
-using std.memory;
 using std.net;
 using std.os.linux;
 using internal std.platform;
@@ -23,15 +23,15 @@ trusted internal func ask_system(pos name: &[u8]) -> Result<std.collection.List<
 
     hints[std.os.linux.ADDRESS_INFO_KIND_OFFSET / 8] = std.os.linux.SOCK_STREAM.truncate_to<u64>();
 
-    let mut first: DataPointer<u8> = std.memory.null<u8>();
+    let mut first: DataPointer<u8> = core.memory.null<u8>();
 
     let code: i32 = with _ = core.run.blocking()
     {
         yield trusted std.os.linux.find_addresses(
-            std.memory.address_of<u8>(&text[0]),
-            service = std.memory.null<u8>(),
-            hints = std.memory.address_of<u64>(&hints[0]),
-            first = std.memory.address_of_mut<DataPointer<u8>>(&mut first),
+            core.memory.address_of<u8>(&text[0]),
+            service = core.memory.null<u8>(),
+            hints = core.memory.address_of<u64>(&hints[0]),
+            first = core.memory.address_of_mut<DataPointer<u8>>(&mut first),
         );
     };
 
@@ -63,7 +63,7 @@ trusted func read_addresses(pos first: DataPointer<u8>) -> std.collection.List<s
     let mut addresses: std.collection.List<std.net.IpAddress> = std.collection.List<std.net.IpAddress>();
     let mut entry: DataPointer<u8> = first;
 
-    while !std.memory.is_null<u8>(entry)
+    while !core.memory.is_null<u8>(entry)
     {
         add_address(
             &mut addresses,

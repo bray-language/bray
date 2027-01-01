@@ -269,7 +269,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 #[test]
 fn standard_numeric_truncation_lowers_explicitly_with_an_inferred_source_type() {
     let compilation = standard_text_compilation(&[concat!(
-        "module std.numeric;\n",
+        "module std.narrowing;\n",
         "\n",
         "func truncate(pos value: u128) -> u8\n",
         "{\n",

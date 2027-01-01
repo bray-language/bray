@@ -1,6 +1,7 @@
 module bray.standard_library_tests.numeric;
 
 using core.convert;
+using core.numeric;
 using std.numeric;
 using std.testing;
 
@@ -488,8 +489,8 @@ func saturated_reals()
     std.testing.assert_equal(&byte_of(-infinity), &0);
     std.testing.assert_equal(&byte_of(nan), &7);
 
-    assert(!std.numeric.in_saturation_domain<u8>(nan));
-    assert(std.numeric.in_saturation_domain<u8>(infinity));
+    assert(!core.numeric.in_saturation_domain<u8>(nan));
+    assert(core.numeric.in_saturation_domain<u8>(infinity));
 }
 
 func long_of(pos value: r64) -> i64

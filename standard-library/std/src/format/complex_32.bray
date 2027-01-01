@@ -2,7 +2,6 @@
 trusted module std.format;
 
 using core.memory;
-using std.memory;
 
 // Complex storage holds its real component followed by its imaginary component.
 // A Boolean selects exactly one initialized component of the concrete scalar.
@@ -14,7 +13,7 @@ trusted internal func complex32_pointer(pos value: &c32, imaginary: bool) -> Dat
     )
     uses(layout_reinterpret)
 {
-    let pointer: DataPointer<u16> = trusted std.memory.reinterpret<u16, c32>(std.memory.address_of<c32>(value));
+    let pointer: DataPointer<u16> = trusted core.memory.reinterpret<u16, c32>(core.memory.address_of<c32>(value));
 
     let offset: isize = if imaginary
     {
@@ -25,7 +24,7 @@ trusted internal func complex32_pointer(pos value: &c32, imaginary: bool) -> Dat
         yield 0;
     };
 
-    return std.memory.offset<u16>(pointer, elements = offset);
+    return core.memory.offset<u16>(pointer, elements = offset);
 }
 
 trusted internal func complex32_bits(pos value: &c32) -> (u128, u128)
@@ -33,8 +32,8 @@ trusted internal func complex32_bits(pos value: &c32) -> (u128, u128)
 {
     let real_pointer: DataPointer<u16> = complex32_pointer(value, imaginary = false);
     let imaginary_pointer: DataPointer<u16> = complex32_pointer(value, imaginary = true);
-    let real: u16 = trusted std.memory.read<u16>(real_pointer);
-    let imaginary: u16 = trusted std.memory.read<u16>(imaginary_pointer);
+    let real: u16 = trusted core.memory.read<u16>(real_pointer);
+    let imaginary: u16 = trusted core.memory.read<u16>(imaginary_pointer);
 
     return (real as u128, imaginary as u128);
 }

@@ -1,0 +1,279 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.scheduler;
+
+using core.atomic;
+using core.target;
+using internal bray.runtime.bootstrap.segments;
+
+// A row is known by its address. Zero stands for no row.
+internal func row_at(pos row: usize) -> &Row
+    requires(assert(row != 0))
+    borrows()
+{
+    return bray.runtime.bootstrap.segments.element_at<Row>(row);
+}
+
+internal func assignment(pos row: usize) -> &mut Assignment
+    borrows()
+{
+    return bray.runtime.bootstrap.segments.opened<Assignment>(&row_at(row).assignment);
+}
+
+internal func links(pos row: usize) -> &mut Links
+    borrows()
+{
+    return bray.runtime.bootstrap.segments.opened<Links>(&row_at(row).links);
+}
+
+internal func family(pos row: usize) -> &mut Family
+    borrows()
+{
+    return bray.runtime.bootstrap.segments.opened<Family>(&row_at(row).family);
+}
+
+// The low half of a registration is the number of its row. Returns zero for the registration zero.
+internal func row_of(pos value: &Domain, pos registration: u64) -> usize
+{
+    let position = registration.truncate_to<u32>().truncate_to<usize>();
+
+    return if position == 0
+    {
+        yield 0;
+    }
+    else
+    {
+        yield bray.runtime.bootstrap.segments.address_of<Row>(&value.rows, position);
+    };
+}
+
+// The word of a row that the registered task has in this phase.
+internal func word_in(pos registration: u64, pos phase: u64) -> u64
+{
+    return registration & ~PHASE | phase;
+}
+
+// Zero stands for a task that isn't registered anymore.
+internal func registered_row(pos value: &Domain, registration: u64) -> usize
+{
+    let row = row_of(value, registration);
+
+    return if row != 0 && has_task(core.atomic.load<u64, 1>(&row_at(row).word), registration = registration)
+    {
+        yield row;
+    }
+    else
+    {
+        yield 0;
+    };
+}
+
+internal func has_task(pos word: u64, registration: u64) -> bool
+{
+    return word & ~PHASE == registration & ~PHASE && word & PHASE != VACANT;
+}
+
+// Makes sure that the first `rows` rows exist. A task has the row with the number of its cell, so the arena calls this
+// before it adds cells, and registering a task never needs storage.
+trusted internal func cover(pos owner: &Reference, rows: usize) -> bool
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+
+    // The rows can't be in more different lanes than there are rows.
+    return bray.runtime.bootstrap.segments.cover<Row>(&value.rows, rows, vacant = vacant_row) &&
+        bray.runtime.bootstrap.segments.cover<Header>(&value.headers, rows, vacant = empty_header);
+}
+
+// What a wake did.
+@parts(Copyable)
+internal union Wake
+{
+    // The task waited and is ready now. The caller has to put it into a queue.
+    Ready;
+    // The task was ready, or becomes ready when its turn ends.
+    Noted;
+    // No such task is registered.
+    Unknown;
+}
+
+// Every wake of a live task changes the word, even to the same phase. The thread that clears the phase `CALLED`
+// therefore sees what each of these wakes was for.
+internal func mark_ready(pos row: usize, registration: u64) -> Wake
+{
+    if row == 0
+    {
+        return Wake.Unknown;
+    }
+
+    let word = &row_at(row).word;
+    let mut seen = core.atomic.load<u64, 1>(word);
+
+    loop
+    {
+        if !has_task(seen, registration = registration)
+        {
+            return Wake.Unknown;
+        }
+
+        let phase = seen & PHASE;
+
+        let next = match phase
+        {
+            case WAITS { yield BUSY; }
+            case BUSY { yield CALLED; }
+            case ENDED { return Wake.Noted; }
+            case _ { yield phase; }
+        };
+
+        let (observed, changed) = core.atomic.compare_exchange<u64, 3, 1>(
+            word,
+            expected = seen,
+            desired = word_in(registration, next)
+        );
+
+        if changed
+        {
+            return if phase == WAITS
+            {
+                yield Wake.Ready;
+            }
+            else
+            {
+                yield Wake.Noted;
+            };
+        }
+
+        seen = observed;
+    }
+}
+
+// Ends a turn. True means that the task is ready again, because it `continues` or because a wake came during the turn.
+// The caller then has to put it into a queue. Otherwise another thread can have it from now on.
+trusted internal func end_turn(pos row: usize, registration: u64, continues: bool) -> bool
+    uses(intrinsic)
+{
+    if continues
+    {
+        return true;
+    }
+
+    let word = &row_at(row).word;
+
+    let (previous, waits) = core.atomic.compare_exchange<u64, 3, 1>(
+        word,
+        expected = word_in(registration, BUSY),
+        desired = word_in(registration, WAITS)
+    );
+
+    if !waits && previous != word_in(registration, CALLED)
+    {
+        trusted core.target.abort();
+    }
+
+    return !waits;
+}
+
+// Starts the turn of a ready task that the caller took from its queue. Zero stands for no task.
+internal func begin_turn(pos row: usize) -> Observation?
+{
+    if row == 0
+    {
+        return none;
+    }
+
+    let word = &row_at(row).word;
+    let seen = core.atomic.load<u64, 0>(word);
+    let assigned = assignment(row);
+    let registration = assigned.registration;
+
+    // A wake that this misses gives the task another turn.
+    if seen & PHASE == CALLED
+    {
+        _ = core.atomic.exchange<u64, 3>(word, value = word_in(registration, BUSY));
+    }
+
+    let observation: Observation =
+    {
+        task = assigned.task,
+        registration = registration,
+        lane = assigned.lane
+    };
+
+    return observation;
+}
+
+// Whether the registered task is ready or runs.
+internal func is_busy(pos row: usize, registration: u64) -> bool
+{
+    let word = core.atomic.load<u64, 1>(&row_at(row).word);
+
+    return word == word_in(registration, BUSY) || word == word_in(registration, CALLED);
+}
+
+// Puts a ready row at the end of a list. The caller has the lock of the queue.
+internal func append(pos value: &Domain, pos rows: &mut List, pos row: usize, place: usize)
+{
+    let tail = rows.tail;
+    let own = links(row);
+
+    own.previous = tail;
+    own.next = 0;
+
+    core.atomic.store<u64, 0>(&row_at(row).order, core.atomic.load<u64, 0>(&value.signals.walks));
+    core.atomic.store<usize, 2>(&row_at(row).place, place);
+
+    if tail == 0
+    {
+        rows.head = row;
+    }
+    else
+    {
+        links(tail).next = row;
+    }
+
+    rows.tail = row;
+    rows.length += 1;
+}
+
+// Takes a row out of its list. The caller has the lock of the queue.
+internal func remove(pos rows: &mut List, pos row: usize)
+{
+    let own = links(row);
+    let previous = own.previous;
+    let next = own.next;
+
+    if previous == 0
+    {
+        rows.head = next;
+    }
+    else
+    {
+        links(previous).next = next;
+    }
+
+    if next == 0
+    {
+        rows.tail = previous;
+    }
+    else
+    {
+        links(next).previous = previous;
+    }
+
+    rows.length -= 1;
+    core.atomic.store<usize, 2>(&row_at(row).place, 0);
+}
+
+// Takes the first row of a list, or returns zero.
+internal func remove_first(pos rows: &mut List) -> usize
+{
+    let row = rows.head;
+
+    if row != 0
+    {
+        remove(rows, row);
+    }
+
+    return row;
+}

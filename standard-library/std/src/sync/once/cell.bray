@@ -2,7 +2,6 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.sync.once;
 
 /// Holds a value that is stored once, by the first thread whose computation of it succeeds.
@@ -24,7 +23,7 @@ struct Once<T>
             {
                 phase = core.atomic.initialize<u32>(std.sync.once.EMPTY),
                 owner = core.atomic.initialize<u64>(0),
-                value = core.memory.guarded<Uninit<T>>(std.memory.uninit<T>()),
+                value = core.memory.guarded<Uninit<T>>(core.memory.uninit<T>()),
             },
         };
     }
@@ -53,7 +52,7 @@ struct Once<T>
 
             authorize(pointer);
 
-            let value = trusted std.memory.read<T>(pointer);
+            let value = trusted core.memory.read<T>(pointer);
 
             let vouch = trusted lambda(pos value: &T, pos owner: &Once<T>)
                 ensures(trusted core.memory.part_of<T, Once<T>>(value = value, owner = owner))

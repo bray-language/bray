@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.scheduler;
@@ -202,9 +201,9 @@ trusted internal func release_claim(pos reference: &Reference, pos control: &mut
 {
     control.source_owner = false;
 
-    let frame = std.memory.replace<usize>(&mut control.root, 0);
+    let frame = core.memory.replace<usize>(&mut control.root, 0);
 
-    let count: usize = if std.memory.replace<bool>(&mut control.registered, false)
+    let count: usize = if core.memory.replace<bool>(&mut control.registered, false)
     {
         trusted bray.runtime.bootstrap.scheduler.withdraw_registration(
             trusted bray.runtime.bootstrap.execution.scheduler_reference(trusted execution_reference(reference)),

@@ -11,7 +11,6 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
     let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
     let sources = [
-        include_str!("../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../standard-library/std/src/character/scalar.bray"),
         include_str!("../../../../../../standard-library/std/src/runtime.bray"),

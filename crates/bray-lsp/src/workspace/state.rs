@@ -22,6 +22,12 @@ pub(crate) struct DocumentSnapshot {
     pub(crate) tokens: Arc<DocumentTokens>,
 }
 
+/// One compilation of a product and the open documents in it.
+pub(crate) struct ProductSnapshot {
+    pub(crate) compilation: Arc<Compilation>,
+    pub(crate) documents: Vec<DocumentSnapshot>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct CompilationRevision {
     pub(crate) product: ProductIdentity,
@@ -111,13 +117,42 @@ impl Workspace {
             owner,
             uri.to_owned(),
             source.version.raw(),
-            CompilationRevision {
-                product: owner.product.clone(),
-                target: self.target,
-                generation: state.generation,
-            },
+            self.revision(&owner.product, state),
         )
         .ok()
+    }
+
+    /// Returns the current revision of every loaded product.
+    pub(crate) fn revisions(&self) -> impl Iterator<Item = CompilationRevision> {
+        self.products.iter().map(|(product, state)| self.revision(product, state))
+    }
+
+    pub(crate) fn product(&self, product: &ProductIdentity) -> Option<ProductSnapshot> {
+        let state = self.products.get(product)?;
+
+        let documents = self
+            .documents
+            .iter()
+            .filter(|(_, owner)| owner.product == *product)
+            .filter_map(|(uri, _)| self.document(uri))
+            .collect();
+
+        Some(ProductSnapshot {
+            compilation: Arc::clone(&state.compilation),
+            documents,
+        })
+    }
+
+    fn revision(&self, product: &ProductIdentity, state: &ProductState) -> CompilationRevision {
+        CompilationRevision {
+            product: product.clone(),
+            target: self.target,
+            generation: state.generation,
+        }
+    }
+
+    pub(crate) fn contains(&self, product: &ProductIdentity) -> bool {
+        self.products.contains_key(product)
     }
 
     pub(crate) fn is_current(&self, revision: &CompilationRevision) -> bool {

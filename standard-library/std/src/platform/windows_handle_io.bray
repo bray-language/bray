@@ -2,7 +2,6 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
 using std.os.windows;
 
 trusted internal func handle_read(
@@ -28,7 +27,7 @@ trusted internal func handle_read(
         transferred = transferred,
     );
 
-    trusted std.memory.write<u64>(transferred, value = observed.1);
+    trusted core.memory.write<u64>(transferred, value = observed.1);
 
     return observed.0;
 }
@@ -71,8 +70,8 @@ trusted internal func prepare_handle_read(
         native_handle,
         destination = destination,
         length = internal handle_request_length(length),
-        transferred = std.memory.address_of_mut<u32>(&mut count),
-        overlapped = std.memory.null<u8>(),
+        transferred = core.memory.address_of_mut<u32>(&mut count),
+        overlapped = core.memory.null<u8>(),
     );
 
     return (internal handle_transfer_status(succeeded), count as u64);
@@ -105,7 +104,7 @@ trusted internal func handle_write(
         transferred = transferred,
     );
 
-    trusted std.memory.write<u64>(transferred, value = observed.1);
+    trusted core.memory.write<u64>(transferred, value = observed.1);
 
     return observed.0;
 }
@@ -149,8 +148,8 @@ trusted internal func prepare_handle_write(
         native_handle,
         source = source,
         length = internal handle_request_length(length),
-        transferred = std.memory.address_of_mut<u32>(&mut count),
-        overlapped = std.memory.null<u8>(),
+        transferred = core.memory.address_of_mut<u32>(&mut count),
+        overlapped = core.memory.null<u8>(),
     );
 
     return (internal handle_transfer_status(succeeded), count as u64);

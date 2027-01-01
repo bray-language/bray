@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.outgoing;
@@ -248,7 +247,7 @@ trusted internal func open_reference(pos address: usize) -> Reference
     return
     {
         acquisition = Acquisition {},
-        pointer = std.memory.counted_pointer<Domain>(
+        pointer = core.memory.counted_pointer<Domain>(
             trusted core.target.from_exposed_address<Domain>(address = address)
         )
     };
@@ -507,8 +506,8 @@ trusted internal func publish_shared(pos owner: Owner) -> Owner?
     let retirement: bray.runtime.bootstrap.host.CleanupRetirement = retire_shared;
     let securing: bray.runtime.bootstrap.host.CleanupSecuring = secure_open;
 
-    let address = trusted std.memory.function.to_data<bray.runtime.bootstrap.host.CleanupRetirement>(
-        trusted std.memory.function_address<bray.runtime.bootstrap.host.CleanupRetirement>(retirement)
+    let address = trusted core.memory.function.to_data<bray.runtime.bootstrap.host.CleanupRetirement>(
+        trusted core.memory.function_address<bray.runtime.bootstrap.host.CleanupRetirement>(retirement)
     );
 
     let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
@@ -556,7 +555,7 @@ trusted internal func take_shared() -> usize
 
     core.atomic.store<usize, 2>(&synchronization.cleanup_level, 0);
 
-    return std.memory.replace<usize>(&mut host.cleanup_execution, 0);
+    return core.memory.replace<usize>(&mut host.cleanup_execution, 0);
 }
 
 // Takes over the owner that `publish_shared` left in the host.
@@ -647,7 +646,7 @@ trusted internal func shared_context(pos attachment: bray.runtime.bootstrap.host
     };
 
     value.nested = true;
-    value.binding = internal std.memory.open_slot<(Binding?)>(trusted pin_binding(execution));
+    value.binding = internal core.memory.open_slot<(Binding?)>(trusted pin_binding(execution));
 
     return value;
 }
