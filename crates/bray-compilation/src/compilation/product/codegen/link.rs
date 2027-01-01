@@ -65,10 +65,12 @@ impl Compilation {
 
         let policy = product_link_policy(product, configuration, target.machine().object_format());
 
-        let uses_thin_lto = configuration.uses_thin_lto(match product {
+        let product_kind = match product {
             LinkedProductKind::Executable => ProductKind::Executable,
             LinkedProductKind::StaticLibrary | LinkedProductKind::SharedLibrary => ProductKind::Library,
-        });
+        };
+
+        let uses_thin_lto = configuration.uses_thin_lto(product_kind, mappings.len());
 
         let policy = if uses_thin_lto {
             policy.with_optimization(bray_linker::LinkTimeOptimizationPolicy::ThinLto {

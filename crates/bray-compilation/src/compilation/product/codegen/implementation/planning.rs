@@ -257,7 +257,7 @@ impl Compilation {
             DebugInformationMode::LineTables | DebugInformationMode::Full => DebugInformationOutputMode::Embedded,
         };
 
-        let uses_thin_lto = configuration.uses_thin_lto(semantic.value().kind());
+        let uses_thin_lto = configuration.uses_thin_lto(semantic.value().kind(), units.len());
 
         let linkable_artifact = if uses_thin_lto {
             LinkableArtifactKind::BackendBitcode
