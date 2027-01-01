@@ -11,6 +11,8 @@ on:
       # below the root, such as fixtures and crate guides, still runs.
       - '!.agents/**'
       - '!*.md'
+      # No program reads the logo files.
+      - '!branding/**'
       # The parser readiness audit checks this grammar against the parser coverage fixture.
       - 'docs/language/syntax-grammar.ebnf'
       # The style check compares the extension's TextMate grammar with this grammar.
