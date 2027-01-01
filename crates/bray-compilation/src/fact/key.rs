@@ -15,6 +15,8 @@ use bray_symbols::{
     SymbolQueryKind, TraitSymbolId, TypeId,
 };
 
+use crate::compilation::SourceCheckPart;
+
 use super::codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
 use super::generic_use::GenericUse;
 
@@ -528,6 +530,8 @@ pub(crate) enum CompilationFactKey {
     PackageInterfaceExportBundle,
     /// Binding and semantic-analysis diagnostics for the source package.
     SemanticDiagnostics,
+    /// What one part of the check of a source unit finds.
+    SourceCheck(SourceId, SourceCheckPart),
     /// Whole-package execution-guarantee diagnostics for this immutable compilation.
     ExecutionGuaranteeDiagnostics,
     /// Parsed syntax for one source unit.
@@ -692,6 +696,7 @@ impl CompilationFactKey {
             | Self::ImportedStandardLibraryRecognition
             | Self::PackageInterfaceExportBundle
             | Self::SemanticDiagnostics
+            | Self::SourceCheck(..)
             | Self::ExecutionGuaranteeDiagnostics
             | Self::SourceUnitSyntax(_)
             | Self::SurfaceSyntax(_)

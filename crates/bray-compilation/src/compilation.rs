@@ -64,6 +64,7 @@ mod unit;
 
 pub use codegen::CodegenPreparationError;
 pub use configuration::BuildConfiguration;
+pub(crate) use diagnostics::SourceCheckPart;
 pub use emission::{EmissionCodegenError, EmissionCodegenErrorKind};
 pub use export::{
     PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, PackageInterfaceRequestMismatch,

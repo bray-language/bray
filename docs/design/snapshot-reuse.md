@@ -99,6 +99,10 @@ A result that covers the whole product must not become the only way to a narrow 
 body unit depends on the surface of that declaration. The inventory of all units also depends on bodies, because a
 lambda can have contract clauses. These are separate results.
 
+The check of the package is made of the checks of its sources, and each of them is a result of its own. So the check
+after an edit repeats the sources that the edit affects. A language server asks for one of these results to report the
+errors of an open file, and the check of the package uses it again.
+
 Correct reuse takes priority over more reuse. A result without a complete dependency record is recomputed.
 
 ## Retention

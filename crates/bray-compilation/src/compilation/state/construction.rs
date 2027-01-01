@@ -16,7 +16,7 @@ use crate::fact::{
     BoundUnitIdentityMap, CancellationToken, CompilationFactKey, CompilationInputKey, FactCell, FactCellMap,
     FactQueryError, FactRuntime, UnitQueryCache,
 };
-use crate::request::{CompilationRequest, DependencyInterfaceInput};
+use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest};
 
 use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::load::{
@@ -61,33 +61,12 @@ impl Compilation {
         let worker_budget = options.worker_budget();
 
         let profile = profile.map(|configuration| {
-            let product = profile_product
-                .as_ref()
-                .map(|product| bray_profile::ProfileText::of(&product.local_name()))
-                .or_else(|| {
-                    package_interface_export
-                        .as_ref()
-                        .map(|export| bray_profile::ProfileText::of(export.identity().product()))
-                })
-                .unwrap_or_else(|| {
-                    bray_profile::ProfileText::key(match options.product_kind() {
-                        bray_symbols::ProductKind::Library => "library",
-                        bray_symbols::ProductKind::Executable => "executable",
-                        bray_symbols::ProductKind::Test => "test",
-                    })
-                });
-
-            let context = crate::CompilationProfileContext {
-                package: bray_profile::ProfileText::of(&package_identity),
-                product,
-                target: bray_profile::ProfileText::of(options.selected_target().profile().identity()),
-                cpu: bray_profile::ProfileText::key(
-                    options
-                        .selected_target()
-                        .build_target()
-                        .map_or("custom", |target| target.cpu().as_str()),
-                ),
-            };
+            let context = profile_context(
+                &package_identity,
+                profile_product.as_ref(),
+                package_interface_export.as_ref(),
+                &options,
+            );
 
             (configuration, context)
         });
@@ -251,6 +230,7 @@ impl Compilation {
                 refinement_conformance: FactCellMap::new(),
                 iteration_sources: FactCellMap::new(),
                 semantic_diagnostics: FactCell::new(),
+                source_checks: FactCellMap::new(),
                 execution_guarantee_diagnostics: FactCell::new(),
                 symbol_semantics: CompilationSymbolSemantics::new(CompilationFactKey::Symbol),
                 discovery_symbol_semantics: CompilationSymbolSemantics::new(CompilationFactKey::DiscoverySymbol),
@@ -529,6 +509,34 @@ impl Compilation {
         T: Send + Sync + 'static,
     {
         cache.get_or_compute_with_priority(&self.state.fact_runtime, cancellation, priority, semantic_key, key, compute)
+    }
+}
+
+/// Names what a profile measures.
+fn profile_context(
+    package: &PackageIdentity,
+    product: Option<&bray_symbols::ProductIdentity>,
+    export: Option<&PackageInterfaceExportRequest>,
+    options: &CompilationOptions,
+) -> crate::CompilationProfileContext {
+    let product = product
+        .map(|product| bray_profile::ProfileText::of(&product.local_name()))
+        .or_else(|| export.map(|export| bray_profile::ProfileText::of(export.identity().product())))
+        .unwrap_or_else(|| {
+            bray_profile::ProfileText::key(match options.product_kind() {
+                bray_symbols::ProductKind::Library => "library",
+                bray_symbols::ProductKind::Executable => "executable",
+                bray_symbols::ProductKind::Test => "test",
+            })
+        });
+
+    let target = options.selected_target();
+
+    crate::CompilationProfileContext {
+        package: bray_profile::ProfileText::of(package),
+        product,
+        target: bray_profile::ProfileText::of(target.profile().identity()),
+        cpu: bray_profile::ProfileText::key(target.build_target().map_or("custom", |target| target.cpu().as_str())),
     }
 }
 

@@ -442,7 +442,7 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)
     }
 
-    /// Checks the parameter and result types of a callable.
+    /// Checks the signature of a callable and the types in it.
     pub(in crate::compilation) fn signature_type_diagnostics(
         &self,
         callable: CallableSymbolId,
@@ -453,10 +453,11 @@ impl Compilation {
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
             .map_err(binding_query_error)?;
 
-        let mut diagnostics = DiagnosticBag::new();
+        // The check keeps the reports longer than the query keeps its result.
+        let mut diagnostics = signature.diagnostics().clone();
 
-        // A signature with errors was reported where it is written.
-        if signature.diagnostics().has_errors() {
+        // A signature with errors has no complete types to check.
+        if diagnostics.has_errors() {
             return Ok(diagnostics);
         }
 
