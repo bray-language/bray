@@ -20,22 +20,14 @@ impl InterfaceSemantics {
         &self,
         id: InterfaceConstantTermId,
     ) -> Result<&InterfaceConstantTerm, InterfaceValidationError> {
-        slot(
-            &self.constant_terms,
-            id.raw(),
-            InterfaceValidationField::ConstantTerm,
-        )
+        slot(&self.constant_terms, id.raw(), InterfaceValidationField::ConstantTerm)
     }
 
     pub(in crate::semantic::validation) fn constant_value_at(
         &self,
         id: InterfaceConstantValueId,
     ) -> Result<&InterfaceConstantValue, InterfaceValidationError> {
-        slot(
-            &self.constant_values,
-            id.raw(),
-            InterfaceValidationField::ConstantValue,
-        )
+        slot(&self.constant_values, id.raw(), InterfaceValidationField::ConstantValue)
     }
 
     pub(in crate::semantic::validation) fn type_at(
@@ -49,22 +41,14 @@ impl InterfaceSemantics {
         &self,
         id: InterfaceGenericSubstitutionId,
     ) -> Result<&InterfaceGenericSubstitution, InterfaceValidationError> {
-        slot(
-            &self.substitutions,
-            id.raw(),
-            InterfaceValidationField::Substitution,
-        )
+        slot(&self.substitutions, id.raw(), InterfaceValidationField::Substitution)
     }
 
     pub(in crate::semantic::validation) fn callable_instance_at(
         &self,
         id: InterfaceCallableInstanceId,
     ) -> Result<&InterfaceCallableInstance, InterfaceValidationError> {
-        slot(
-            &self.callable_instances,
-            id.raw(),
-            InterfaceValidationField::CallableInstance,
-        )
+        slot(&self.callable_instances, id.raw(), InterfaceValidationField::CallableInstance)
     }
 }
 

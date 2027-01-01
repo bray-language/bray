@@ -14,8 +14,8 @@ use crate::{
 use bray_base::WireReader;
 
 use super::super::support::{
-    ExecutableTemplateReferences, FORMAT_VERSION, broken_rule, malformed, read_count,
-    read_number, read_optional, slot_index, unknown_tag, wire_error,
+    ExecutableTemplateReferences, FORMAT_VERSION, broken_rule, malformed, read_count, read_number, read_optional,
+    slot_index, unknown_tag, wire_error,
 };
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
@@ -759,12 +759,12 @@ mod tests {
     use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
     use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
-    use crate::{
-        ExecutableTemplateField, InterfaceMalformedCause, InterfaceSemanticInternError,
-        InterfaceSymbolReference, InterfaceValidationContext, InterfaceValidationError,
-    };
     use crate::implementation::TemplateTable;
     use crate::semantic::ValueTable;
+    use crate::{
+        ExecutableTemplateField, InterfaceMalformedCause, InterfaceSemanticInternError, InterfaceSymbolReference,
+        InterfaceValidationContext, InterfaceValidationError,
+    };
     use bray_base::{WireEncoder, WireReader};
 
     struct ProjectionSymbols(bray_symbols::AnySymbolId);

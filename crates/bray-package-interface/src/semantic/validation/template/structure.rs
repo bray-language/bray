@@ -539,7 +539,11 @@ fn validate_template_dispatch(
         bray_bound_tree::CheckedTemplateDispatch::Requirement((subject, application)) => {
             slot(&context.semantics.types, subject.raw(), Field::Type)?;
 
-            slot(&context.semantics.trait_applications, application.raw(), Field::TraitApplication)?;
+            slot(
+                &context.semantics.trait_applications,
+                application.raw(),
+                Field::TraitApplication,
+            )?;
         }
     }
 

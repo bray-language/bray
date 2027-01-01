@@ -97,7 +97,10 @@ impl<T> Default for ValueTable<T> {
 /// Collects every value of a table.
 impl<T> FromIterator<T> for ValueTable<T> {
     fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
-        Self { selected: None, values: values.into_iter().collect() }
+        Self {
+            selected: None,
+            values: values.into_iter().collect(),
+        }
     }
 }
 

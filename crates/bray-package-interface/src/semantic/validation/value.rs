@@ -65,12 +65,8 @@ impl InterfaceSemantics {
             SemanticReference::ConstantValue(id) => {
                 slot(&self.constant_values, id.raw(), Field::ConstantValue).map(drop)
             }
-            SemanticReference::ConstantTerm(id) => {
-                slot(&self.constant_terms, id.raw(), Field::ConstantTerm).map(drop)
-            }
-            SemanticReference::Substitution(id) => {
-                slot(&self.substitutions, id.raw(), Field::Substitution).map(drop)
-            }
+            SemanticReference::ConstantTerm(id) => slot(&self.constant_terms, id.raw(), Field::ConstantTerm).map(drop),
+            SemanticReference::Substitution(id) => slot(&self.substitutions, id.raw(), Field::Substitution).map(drop),
             SemanticReference::TraitApplication(id) => {
                 slot(&self.trait_applications, id.raw(), Field::TraitApplication).map(drop)
             }

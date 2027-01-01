@@ -28,7 +28,5 @@ pub(super) fn invalid_symbol(reference: &InterfaceSymbolReference) -> InterfaceS
 }
 
 pub(super) fn finish_table<I>(table: ValueTable<Option<I>>) -> Result<ValueTable<I>, InterfaceSemanticInternError> {
-    table
-        .try_map(|id| id)
-        .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
+    table.try_map(|id| id).ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
 }
