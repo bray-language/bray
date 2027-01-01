@@ -143,6 +143,12 @@
           "native": "ENFILE",
           "type": "i32",
           "value": 23
+        },
+        {
+          "name": "SOCK_DGRAM",
+          "native": "SOCK_DGRAM",
+          "type": "i32",
+          "value": 2
         }
       ],
       "functions": [

@@ -251,7 +251,7 @@ trusted internal func unix_error_status_from(pos code: i32) -> PlatformStatus
         case std.os.darwin.EACCES | std.os.darwin.EPERM { yield 2; }
         case std.os.darwin.ENOENT { yield 3; }
         case std.os.darwin.EEXIST { yield 4; }
-        case std.os.darwin.EINVAL { yield 5; }
+        case std.os.darwin.EINVAL | std.os.darwin.EMSGSIZE { yield 5; }
         case std.os.darwin.EINTR { yield 6; }
         case std.os.darwin.EAGAIN | std.os.darwin.ENOMEM | std.os.darwin.EMFILE | std.os.darwin.ENFILE |
             std.os.darwin.ENOBUFS

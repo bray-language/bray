@@ -32,7 +32,8 @@ internal func family(pos address: &std.net.Address) -> i32
     };
 }
 
-internal func to_system(pos address: &std.net.Address) -> SystemAddress
+/// Returns the form of an address for a socket of a version. An IPv6 socket has its own form for IPv4 addresses.
+internal func to_system(pos address: &std.net.Address, version: i32) -> SystemAddress
 {
     let mut words: [u32; 7] = [0; 7];
     let port: u32 = (address.port().reverse_bytes() as u32) << 16;
@@ -41,6 +42,19 @@ internal func to_system(pos address: &std.net.Address) -> SystemAddress
     {
         case V4(ip)
         {
+            if version == IPV6_FAMILY
+            {
+                words[0] = family_part(IPV6_FAMILY, length = 28) | port;
+                words[4] = 0xffff << 16;
+                words[5] = ip.bits.reverse_bytes();
+
+                return
+                {
+                    words = words,
+                    length = 28,
+                };
+            }
+
             words[0] = family_part(IPV4_FAMILY, length = 16) | port;
             words[1] = ip.bits.reverse_bytes();
 
