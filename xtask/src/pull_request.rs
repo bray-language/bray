@@ -92,6 +92,13 @@ fn check_event(path: &Path, changed_files: &Path) -> Result<(), String> {
         .map_err(|error| format!("{} is not a pull request event: {error}", path.display()))?;
 
     let changed_files = changed_files.lines().collect::<Vec<_>>();
+
+    if is_from_fork(&event.pull_request) {
+        for problem in check_labels(&event.pull_request, &changed_files) {
+            println!("for a maintainer, because the author of a fork can't set labels: {problem}");
+        }
+    }
+
     let problems = check(&event.pull_request, &changed_files);
 
     if problems.is_empty() {
@@ -114,7 +121,9 @@ fn check(pull_request: &PullRequest, changed_files: &[&str]) -> Vec<String> {
     check_title(&pull_request.title, &mut problems);
     check_description(pull_request.body.as_deref().unwrap_or_default(), &mut problems);
 
-    check_labels(pull_request, changed_files, &mut problems);
+    if !is_from_fork(pull_request) {
+        problems.extend(check_labels(pull_request, changed_files));
+    }
 
     if !targets_allowed_base(&pull_request.base, &pull_request.head) {
         problems.push(format!(
@@ -126,6 +135,11 @@ fn check(pull_request: &PullRequest, changed_files: &[&str]) -> Vec<String> {
     problems
 }
 
+/// The head of a deleted fork has no repository.
+fn is_from_fork(pull_request: &PullRequest) -> bool {
+    pull_request.head.repo != pull_request.base.repo
+}
+
 /// A pull request targets `develop`. A stacked pull request targets the head branch of the one below it, which lives in
 /// the same repository and is never `main`.
 fn targets_allowed_base(base: &Branch, head: &Branch) -> bool {
@@ -133,7 +147,8 @@ fn targets_allowed_base(base: &Branch, head: &Branch) -> bool {
 }
 
 /// Requires the labels that follow from the title and the changed files. Whether another label applies needs a reader.
-fn check_labels(pull_request: &PullRequest, changed_files: &[&str], problems: &mut Vec<String>) {
+fn check_labels(pull_request: &PullRequest, changed_files: &[&str]) -> Vec<String> {
+    let mut problems = Vec::new();
     let labels = &pull_request.labels;
 
     if labels.is_empty() {
@@ -161,6 +176,8 @@ fn check_labels(pull_request: &PullRequest, changed_files: &[&str], problems: &m
             "apply the label `{DOCUMENTATION}`, because the pull request changes `{path}`"
         ));
     }
+
+    problems
 }
 
 /// Documentation is everything in `docs/` and the Markdown files in the repository root.
@@ -195,7 +212,8 @@ fn check_title(title: &str, problems: &mut Vec<String>) {
 }
 
 fn check_description(body: &str, problems: &mut Vec<String>) {
-    let sections = sections(body);
+    let body = without_comments(body);
+    let sections = sections(&body);
     let names = sections.iter().map(|section| section.name).collect::<Vec<_>>();
     let documented = [PROBLEM, CHANGE_SUMMARY, RELATED_ISSUES, LLM_CONTRIBUTIONS];
 
@@ -216,7 +234,10 @@ fn check_description(body: &str, problems: &mut Vec<String>) {
 
     for section in &sections {
         if section.text().trim().is_empty() {
-            problems.push(format!("write the `## {}` section", section.name));
+            problems.push(match section.name {
+                RELATED_ISSUES => format!("write the `## {RELATED_ISSUES}` section or remove it"),
+                name => format!("write the `## {name}` section"),
+            });
         }
 
         match section.name {
@@ -329,6 +350,26 @@ fn is_issue_id(text: &str) -> bool {
     };
 
     !number.is_empty() && number.chars().all(|character| character.is_ascii_digit())
+}
+
+/// Removes HTML comments, which the template uses for its instructions. A section with nothing else is empty. Comments
+/// keep their line breaks, so that problems name the right line.
+fn without_comments(body: &str) -> String {
+    let mut text = String::with_capacity(body.len());
+    let mut rest = body;
+
+    while let Some((before, comment)) = rest.split_once("<!--") {
+        let (comment, after) = comment.split_once("-->").unwrap_or((comment, ""));
+
+        text.push_str(before);
+        text.extend(comment.chars().filter(|character| *character == '\n'));
+
+        rest = after;
+    }
+
+    text.push_str(rest);
+
+    text
 }
 
 /// A `##` section of a pull request description.
@@ -483,6 +524,22 @@ Prose rules were enforced only by review.
     }
 
     #[test]
+    fn the_template_needs_only_its_sections_written() {
+        let template = include_str!("../../.github/PULL_REQUEST_TEMPLATE.md");
+
+        assert_eq!(
+            problems_with("feat: check prose", template),
+            [
+                "write the `## Problem` section",
+                "write the `## Change Summary` section",
+                "list the changes as bullets in `## Change Summary`",
+                "write the `## Related Issues` section or remove it",
+                "write the `## LLM Contributions` section",
+            ]
+        );
+    }
+
+    #[test]
     fn change_summary_bullets_start_with_an_imperative_verb() {
         let body = BODY.replace("- Fix existing violations", "- Fixed existing violations");
 
@@ -567,6 +624,24 @@ Prose rules were enforced only by review.
         pull_request.labels = labels(&[BUG, DOCUMENTATION]);
 
         assert!(check(&pull_request, &["CONTRIBUTING.md"]).is_empty());
+    }
+
+    #[test]
+    fn a_fork_passes_without_labels() {
+        let mut pull_request = pull_request("fix: check prose", BODY);
+
+        pull_request.labels.clear();
+        pull_request.head = branch("feature", "someone/bray");
+
+        assert!(check(&pull_request, &["CONTRIBUTING.md"]).is_empty());
+
+        pull_request.head.repo = None;
+
+        assert!(check(&pull_request, &["CONTRIBUTING.md"]).is_empty());
+
+        pull_request.title = "check prose".to_owned();
+
+        assert_eq!(check(&pull_request, &[]).len(), 1);
     }
 
     #[test]

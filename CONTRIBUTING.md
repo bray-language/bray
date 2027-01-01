@@ -5,9 +5,15 @@ documentation improvements are useful ways to get started.
 
 ## Find work and ask for help
 
-Search the [issue tracker](https://github.com/bray-language/bray/issues) and existing pull requests before starting work. Read the discussion and linked changes to avoid
-duplicating an implementation already under review. Comment on an existing issue to share your intended approach and
-coordinate with other contributors.
+Issues with the label [`good first issue`](https://github.com/bray-language/bray/labels/good%20first%20issue) are small
+and need little knowledge of the compiler. [`help wanted`](https://github.com/bray-language/bray/labels/help%20wanted)
+marks larger ones.
+
+The maintainers plan most of their own work in a tracker that isn't public, so the
+[issue tracker](https://github.com/bray-language/bray/issues) on GitHub doesn't show everything. Before you start
+something larger than a small fix, open an issue or ask in the
+[discussions](https://github.com/bray-language/bray/discussions). A maintainer can then tell you whether someone is
+already working on it. Comment on an issue before you work on it, so that others know.
 
 If you are unsure where a change belongs or which tests to run, ask on the relevant issue or pull request.
 
@@ -34,19 +40,36 @@ code, disclose the AI model used in your pull request description.
 
 ## Report a bug
 
-Open a [bug report](https://github.com/bray-language/bray/issues/new?template=bug_report.yml). The form asks for a
+Testers and contributors report bugs in the same place. Open a [bug report](https://github.com/bray-language/bray/issues/new?template=bug_report.yml). The form asks for a
 reproduction, the command, the expected and actual behavior, the version and the platform. Reduce the example where
 possible while keeping the failure reproducible.
 
+Ask questions and share ideas in the [discussions](https://github.com/bray-language/bray/discussions). Report a security
+problem privately, as the [security policy](SECURITY.md) describes.
+
 ## Set up a development checkout
 
-Install Rust and Cargo through `rustup`. The checkout pins its Rust release in
-[`rust-toolchain.toml`](rust-toolchain.toml), and `rustup` installs it on first use.
+Bray builds on Linux and Windows, on x86-64 and ARM, and on Macs with an Apple chip. Install Git, and Rust and Cargo
+through [`rustup`](https://rustup.rs). The checkout pins its Rust release in [`rust-toolchain.toml`](rust-toolchain.toml),
+and `rustup` installs it on first use. Then install what your system needs:
 
-Clone the repository and create a branch from `develop`:
+- **Linux.** The compiler links LLVM, which needs a C++ compiler and the development files of four libraries. On Debian
+  and Ubuntu:
+
+  ```sh
+  sudo apt-get install g++ curl xz-utils libffi-dev libxml2-dev libzstd-dev zlib1g-dev
+  ```
+
+- **Windows.** Install the [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  with the workload "Desktop development with C++". Windows already has `curl` and `tar`.
+- **macOS.** Install Xcode and set the two variables that the
+  [LLVM guide](docs/contributing/llvm.md#select-the-macos-sdk) names.
+
+[Fork](https://github.com/bray-language/bray/fork) the repository if you can't push to it. Clone your fork and create a
+branch from `develop`:
 
 ```sh
-git clone https://github.com/bray-language/bray.git
+git clone https://github.com/<your-name>/bray.git
 cd bray
 git switch develop
 git switch -c feature/my-change
@@ -62,7 +85,11 @@ cargo llvm fetch
 cargo build
 ```
 
-The [LLVM guide](docs/contributing/llvm.md) covers host support, provisioning prerequisites, and external installations. The default build selects
+The first command downloads 1 to 2 GB, depending on your system. On Linux, LLVM then takes about 14 GB of disk space, and
+a build takes several more. You need LLVM only for work on the compiler, the runtime and the standard library, not for
+changes to the documentation.
+
+The [LLVM guide](docs/contributing/llvm.md) covers host support and external installations. The default build selects
 the developer tools. Use `cargo build --workspace` to build every workspace package. See [repository tasks](docs/contributing/xtask.md) for tool
 commands, incremental builds, and required runtime and standard-library artifacts, and [artifact storage](docs/contributing/build-artifacts.md) for
 build-cache guidance. To use Bray outside the checkout, run
@@ -105,7 +132,14 @@ For compiler work, use `cargo xtask test compiler` for the fast behavior suite a
 to the change. Native code generation, linking, or execution changes need native coverage. The [testing guide](docs/contributing/testing.md) explains
 the tiers, focused runs, and specialized suites. `cargo test --workspace` runs tests across all workspace packages.
 
-Documentation-only changes do not require code checks. Read the rendered Markdown and verify links and examples.
+If you change only documentation, run the documentation check. It needs Rust and a C compiler, but not LLVM:
+
+```sh
+cargo test -p xtask --test documentation
+```
+
+It checks links, the Bray examples and the [prose rules](docs/contributing/testing.md#documentation-tests). These rules
+reject semicolons, em dashes and emoji. Read the rendered Markdown too.
 
 ## Submit a pull request
 
@@ -113,8 +147,10 @@ Keep each PR focused on one coherent change. Use a [Conventional Commits](https:
 title in the form `type: description`, without a scope, such as `feat: add some feature`. Use brief, simple language.
 
 The pull request format check enforces the title form, the sections below and their order, issue link text, labels, the
-`develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). Set every label that
-applies, not only the first one:
+`develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests).
+
+GitHub lets only maintainers set labels. A pull request from a fork therefore passes without them, and a maintainer adds
+them. If you can set labels, set every label that applies, not only the first one:
 
 - `bug` when the PR fixes a bug, also next to other work. The check requires it for `fix` titles.
 - `enhancement` when the PR adds a feature or makes something better or faster. The check requires it for `feat` and
@@ -123,7 +159,7 @@ applies, not only the first one:
   or to Markdown files in the repository root.
 
 A stacked PR targets the head branch of the PR below it instead of `develop`. Structure the PR description with these
-sections:
+sections, which the pull request template already contains:
 
 - `Problem`: Briefly explain why the PR exists. Make the problem easy to read and understand.
 - `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug".
