@@ -284,7 +284,7 @@ fn a_part_has_a_generic_implementation_of_this_package() {
             assert_goal_state_diagnostic_outcome(
                 consumer.check_diagnostics(),
                 expected,
-                &format!("{part} sends to {target}"),
+                format!("{part} sends to {target}"),
             );
         }
     }

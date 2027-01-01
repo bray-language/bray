@@ -32,9 +32,29 @@ func a_key_has_the_hash_that_this_package_declares()
 {
     let mut counts = std.collection.HashMap<Letter, u32>();
 
-    counts.insert(Letter { code = 1 }, 5);
-    counts.insert(Letter { code = 2 }, 6);
-    counts.insert(Letter { code = 1 }, 7);
+    counts.insert(
+        Letter
+        {
+            code = 1
+        },
+        5
+    );
+
+    counts.insert(
+        Letter
+        {
+            code = 2
+        },
+        6
+    );
+
+    counts.insert(
+        Letter
+        {
+            code = 1
+        },
+        7
+    );
 
     std.testing.assert_equal(&counts.length(), &2);
 }
@@ -44,10 +64,28 @@ func a_key_gets_the_hash_of_a_part_that_this_package_declares()
 {
     let mut counts = std.collection.HashMap<Word, u32>();
 
-    let letter = Letter { code = 1 };
+    let letter = Letter
+    {
+        code = 1
+    };
 
-    counts.insert(Word { first = letter, others = (letter, 2) }, 5);
-    counts.insert(Word { first = letter, others = (letter, 2) }, 6);
+    counts.insert(
+        Word
+        {
+            first = letter,
+            others = (letter, 2)
+        },
+        5
+    );
+
+    counts.insert(
+        Word
+        {
+            first = letter,
+            others = (letter, 2)
+        },
+        6
+    );
 
     std.testing.assert_equal(&counts.length(), &1);
 }
