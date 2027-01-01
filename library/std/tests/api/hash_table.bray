@@ -317,3 +317,31 @@ func every_iteration_visits_each_item_once()
         }
     }
 }
+
+@test
+func negative_keys_differ_from_positive_and_wide_ones()
+{
+    let keys: [i128; 7] = [
+        -1,
+        1,
+        -3,
+        3,
+        18446744073709551615,
+        -18446744073709551617,
+        340282366920938463463374607431768211
+    ];
+
+    let mut places: std.collection.HashMap<i128, usize> = std.collection.HashMap<i128, usize>();
+
+    for (place, key) in (&keys).iterate().enumerate()
+    {
+        places.insert(key.*, place);
+    }
+
+    std.testing.assert_equal(&places.length(), &keys.length());
+
+    for (place, key) in (&keys).iterate().enumerate()
+    {
+        std.testing.assert_equal(std.testing.assert_present(places.get(key)), &place);
+    }
+}

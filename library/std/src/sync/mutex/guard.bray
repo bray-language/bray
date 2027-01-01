@@ -16,6 +16,7 @@ struct MutexGuard<T>
     predicate settled(guard: &MutexGuard<T>) = !guard.changing;
 
     trusted finalize() -> Result<unit, LockError>
+        executes(total)
         when(Self.settled(guard = &self))
         {
             executes(pure, total)

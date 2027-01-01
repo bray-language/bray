@@ -114,7 +114,7 @@ struct KeyHasher
 
     /// Returns the hash of the components written so far.
     ///
-    /// SipHash also mixes in the length of its message. Here a component of two words has a mark between them, and the
+    /// SipHash also mixes in the length of its message. Here marks tell which components are wide or negative, and the
     /// components of one key are never the beginning of those of another key, so the length adds nothing.
     internal mut func finish() -> usize
     {
@@ -144,11 +144,24 @@ impl KeyHasherSink = KeyHasher(std.hash.HashSink)
             return;
         }
 
-        self.write_word(value.truncate_to<u64>());
-
         let high: u64 = (value >> 64).truncate_to<u64>();
 
-        if high != 0
+        // A small negative number has a high word of ones. A mark takes the place of that word, so the sign costs
+        // neither another round nor a branch that is hard to predict.
+        let is_negative: bool = high == u64.MAX;
+
+        self.state2 ^= if is_negative
+        {
+            yield 0xdd;
+        }
+        else
+        {
+            yield 0;
+        };
+
+        self.write_word(value.truncate_to<u64>());
+
+        if high != 0 && !is_negative
         {
             // The mark keeps one wide component apart from two components of one word.
             self.state2 ^= 0xee;
