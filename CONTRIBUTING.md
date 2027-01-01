@@ -5,15 +5,13 @@ documentation improvements are useful ways to get started.
 
 ## Find work and ask for help
 
-Issues with the label [`good first issue`](https://github.com/bray-language/bray/labels/good%20first%20issue) are small
-and need little knowledge of the compiler. [`help wanted`](https://github.com/bray-language/bray/labels/help%20wanted)
-marks larger ones.
+Start with something that you ran into yourself, such as a bug, an unclear error message or a gap in the documentation.
+Search the [issues](https://github.com/bray-language/bray/issues) and the open pull requests first, because someone may
+already be working on it. The maintainers plan most of their own work in a tracker that isn't public, so open an issue
+before you start on more than a small fix.
 
-The maintainers plan most of their own work in a tracker that isn't public, so the
-[issue tracker](https://github.com/bray-language/bray/issues) on GitHub doesn't show everything. Before you start
-something larger than a small fix, open an issue or ask in the
-[discussions](https://github.com/bray-language/bray/discussions). A maintainer can then tell you whether someone is
-already working on it. Comment on an issue before you work on it, so that others know.
+Larger work is usually a change to the language. [Propose a language feature or substantial
+change](#propose-a-language-feature-or-substantial-change) describes how that starts.
 
 If you are unsure where a change belongs or which tests to run, ask on the relevant issue or pull request.
 
