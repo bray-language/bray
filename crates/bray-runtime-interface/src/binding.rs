@@ -81,6 +81,7 @@ impl NativeEntryKind {
             | RuntimeAbiRole::AwaitedFrameComposition
             | RuntimeAbiRole::ProcessStartState
             | RuntimeAbiRole::TaskEventCreation
+            | RuntimeAbiRole::CurrentTaskEvent
             | RuntimeAbiRole::TaskEventReset
             | RuntimeAbiRole::SuspensionRegistration => Some(Self::RuntimeValue),
             RuntimeAbiRole::ThreadAttachmentIdentity | RuntimeAbiRole::TaskEventDeadlineRegistration => {

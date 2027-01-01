@@ -84,8 +84,8 @@ struct Sender<T>
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
 
-        // The event ends after the registration, which takes it out of the queue first.
-        let event: std.task.TaskEvent = internal std.task.event();
+        // The registration takes the event out of the queue before the task waits for something else.
+        let event: usize = internal std.task.own_event();
 
         let mut registration: WaitRegistration<T> =
         {
@@ -112,7 +112,7 @@ struct Sender<T>
                 return Ok(unit);
             }
 
-            let ticket: usize = channel.send_waiters.enqueue(pending.take(), event = event.value);
+            let ticket: usize = channel.send_waiters.enqueue(pending.take(), event = event);
 
             // Without slots, a waiting receive can take the message right away.
             channel.receive_waiters.wake_head();
@@ -121,7 +121,7 @@ struct Sender<T>
         };
 
         // Only a receive that took the message and the end of the receiver signal the event.
-        await internal std.task.wait(&event);
+        internal std.task.wait_for_task_event(event);
 
         let unsent: T? = trusted internal withdraw_waiter<T>(
             shared,
@@ -271,14 +271,11 @@ struct Receiver<T>
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
 
-        // The event ends after the registration, which takes it out of the queue first.
-        let mut event: std.task.TaskEvent? = internal std.task.event();
+        let registration: WaitRegistration<T> = trusted internal register_receive<T>(shared);
 
-        let mut registration: WaitRegistration<T> = trusted internal register_receive<T>(shared);
-
-        while true
+        loop
         {
-            let waiting: bool =
+            let event: usize =
             {
                 let mut state = shared.state.lock();
                 let channel: &mut ChannelState<T> = state.get_mut();
@@ -298,33 +295,17 @@ struct Receiver<T>
                     return registration;
                 }
 
-                let mut recorded: bool = false;
+                // The registration takes the event out of the queue before the task waits for something else. Only an
+                // operation that holds the lock of the channel can signal it, so opening it here loses no signal.
+                let opened: usize = internal std.task.own_event();
 
-                if let ?prepared = event
-                {
-                    channel.receive_waiters.wait_with(registration.ticket, event = prepared.value);
-                    recorded = true;
-                }
+                channel.receive_waiters.wait_with(registration.ticket, event = opened);
 
-                yield recorded;
+                yield opened;
             };
 
-            if waiting
-            {
-                if let ?prepared = event
-                {
-                    await internal std.task.wait(&prepared);
-                }
-
-                event = none;
-            }
-            else
-            {
-                event = internal std.task.event();
-            }
+            internal std.task.wait_for_task_event(event);
         }
-
-        return registration;
     }
 
     // Ends a receive that has its turn.
