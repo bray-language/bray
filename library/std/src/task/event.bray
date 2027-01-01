@@ -24,6 +24,19 @@ trusted internal func event() -> TaskEvent
     };
 }
 
+/// Returns the open event that the current task keeps for its waits.
+///
+/// Every wait of the task can get the same event. Whoever may signal it therefore has to be unable to do so before the
+/// wait returns or is cancelled, or a late signal would end the next wait.
+trusted internal func own_event() -> usize
+{
+    let value: usize = current_task_event();
+
+    assert(value != 0, "a task event could not be created");
+
+    return value;
+}
+
 trusted internal func signal(pos event: usize)
 {
     let status: u32 = signal_task_event(event);
@@ -91,6 +104,8 @@ trusted internal async func wait(pos event: &TaskEvent)
 }
 
 extern internal func create_task_event() -> usize;
+
+extern internal func current_task_event() -> usize;
 
 extern internal func signal_task_event(pos event: usize) -> u32;
 

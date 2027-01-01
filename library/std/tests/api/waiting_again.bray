@@ -1,0 +1,198 @@
+module bray.standard_library_tests.waiting_again;
+
+using core.atomic;
+using core.run;
+using std.channel;
+using std.task;
+using std.testing;
+using std.thread;
+using internal bray.standard_library_tests.channel;
+
+/// Sends a message when it ends, which needs another wait in a task that was cancelled while it waited.
+struct Farewell
+{
+    destination: &std.channel.Sender<i32>;
+    sent: &core.atomic.Atomic<u32>;
+
+    async finalize()
+    {
+        if (await self.destination.send(FAREWELL)) matches Ok(_)
+        {
+            core.atomic.store<u32, 2>(self.sent, 1);
+        }
+    }
+}
+
+const FAREWELL: i32 = 23;
+
+async func send_first(pos sender: &std.channel.Sender<i32>, pos farewell: Farewell)
+{
+    _ = await sender.send(3);
+}
+
+async func receive_first(pos receiver: &std.channel.Receiver<i32>, pos farewell: Farewell)
+{
+    _ = await receiver.receive();
+}
+
+async func run_thread_first(pos started: &core.atomic.Atomic<u32>, pos farewell: Farewell)
+{
+    _ = await std.thread.run<&core.atomic.Atomic<u32>, unit>(run_until_cancelled, started);
+}
+
+func run_until_cancelled(pos state: &core.atomic.Atomic<u32>)
+{
+    core.atomic.store<u32, 2>(state, 1);
+
+    while true
+    {
+        core.run.checkpoint();
+    }
+}
+
+/// Returns once the farewell waits for room in its channel.
+async func wait_for_farewell(pos receiver: &std.channel.Receiver<i32>)
+{
+    while internal bray.standard_library_tests.channel.waiting_sends(receiver) == 0
+    {
+        await std.task.yield_now();
+    }
+}
+
+/// Lets the farewell go on, which has to wait until then.
+async func take_farewell(pos receiver: &std.channel.Receiver<i32>)
+{
+    for _ in 0..100
+    {
+        await std.task.yield_now();
+
+        assert(internal bray.standard_library_tests.channel.waiting_sends(receiver) == 1);
+    }
+
+    assert((await receiver.receive()) == 0);
+    assert((await receiver.receive()) == FAREWELL);
+}
+
+async func make_room(pos first: &std.channel.Receiver<i32>, pos last: &std.channel.Receiver<i32>)
+{
+    await wait_for_farewell(last);
+
+    // The cancelled send would have got this room.
+    assert((await first.receive()) == 0);
+
+    await take_farewell(last);
+}
+
+@test
+async func a_task_waits_again_after_a_cancelled_send()
+{
+    let (first_sender, first_receiver) = std.channel.bounded<i32>(capacity = 1);
+    let (last_sender, last_receiver) = std.channel.bounded<i32>(capacity = 1);
+    let sent = core.atomic.initialize<u32>(0);
+
+    assert(first_sender.send_now(0) matches Ok(_));
+    assert(last_sender.send_now(0) matches Ok(_));
+
+    {
+        let task = send_first(
+            &first_sender,
+            {
+                destination = &last_sender,
+                sent = &sent,
+            },
+        ).start();
+
+        while internal bray.standard_library_tests.channel.waiting_sends(&first_receiver) == 0
+        {
+            await std.task.yield_now();
+        }
+
+        let helper = make_room(&first_receiver, &last_receiver).start();
+
+        std.testing.assert_cancelled<unit>(await task.cancel());
+        try await helper.join();
+    }
+
+    assert(core.atomic.load<u32, 1>(&sent) == 1);
+}
+
+async func send_late(pos first: &std.channel.Sender<i32>, pos last: &std.channel.Receiver<i32>)
+{
+    await wait_for_farewell(last);
+
+    // The cancelled receive would have got this message.
+    assert(first.send_now(5) matches Ok(_));
+
+    await take_farewell(last);
+}
+
+@test
+async func a_task_waits_again_after_a_cancelled_receive()
+{
+    let (first_sender, first_receiver) = std.channel.bounded<i32>(capacity = 1);
+    let (last_sender, last_receiver) = std.channel.bounded<i32>(capacity = 1);
+    let sent = core.atomic.initialize<u32>(0);
+
+    assert(last_sender.send_now(0) matches Ok(_));
+
+    {
+        let task = receive_first(
+            &first_receiver,
+            {
+                destination = &last_sender,
+                sent = &sent,
+            },
+        ).start();
+
+        while internal bray.standard_library_tests.channel.waiting_receives(&first_receiver) == 0
+        {
+            await std.task.yield_now();
+        }
+
+        let helper = send_late(&first_sender, &last_receiver).start();
+
+        std.testing.assert_cancelled<unit>(await task.cancel());
+        try await helper.join();
+    }
+
+    assert(core.atomic.load<u32, 1>(&sent) == 1);
+}
+
+async func let_go(pos last: &std.channel.Receiver<i32>)
+{
+    await wait_for_farewell(last);
+    await take_farewell(last);
+}
+
+// The thread signals its end although the task no longer waits for it.
+@test
+async func a_task_waits_again_after_a_cancelled_thread()
+{
+    let (last_sender, last_receiver) = std.channel.bounded<i32>(capacity = 1);
+    let started = core.atomic.initialize<u32>(0);
+    let sent = core.atomic.initialize<u32>(0);
+
+    assert(last_sender.send_now(0) matches Ok(_));
+
+    {
+        let task = run_thread_first(
+            &started,
+            {
+                destination = &last_sender,
+                sent = &sent,
+            },
+        ).start();
+
+        while core.atomic.load<u32, 1>(&started) == 0
+        {
+            await std.task.yield_now();
+        }
+
+        let helper = let_go(&last_receiver).start();
+
+        std.testing.assert_cancelled<unit>(await task.cancel());
+        try await helper.join();
+    }
+
+    assert(core.atomic.load<u32, 1>(&sent) == 1);
+}

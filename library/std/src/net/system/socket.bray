@@ -133,14 +133,26 @@ internal struct Socket
 
         let missing: std.platform.PlatformStatus = last_error();
 
-        return if missing.native_code == NOT_CONNECTED
+        if missing.native_code == NOT_CONNECTED
         {
-            yield none;
+            return none;
         }
-        else
-        {
-            yield Error(internal std.io.platform_status_error(missing));
-        };
+
+        // The connection can fail after the question for its error. Darwin then only says that the address is invalid.
+        let failure: std.platform.PlatformStatus = take_error(self.owner.handle);
+
+        return Error(
+            internal std.io.platform_status_error(
+                if failure.category != 0
+                {
+                    yield failure;
+                }
+                else
+                {
+                    yield missing;
+                }
+            )
+        );
     }
 
     /// Takes the next connection of a listener. Returns none when there is none now.
