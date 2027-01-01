@@ -35,16 +35,17 @@ internal const func no_segments() -> Segments
     };
 }
 
-// Returns the number of the segment and the index in it.
+// Returns the number of the segment and the index in it. Every look at a task or an event comes through here. Positions
+// have at most 32 bits, so nothing below can overflow.
 func place_of(pos position: usize) -> (usize, usize)
     requires(assert(position != 0))
 {
     // Counted from here, every segment starts at a power of two.
-    let shifted = position - 1 + FIRST_SEGMENT;
+    let shifted = position.wrapping_add(FIRST_SEGMENT - 1);
 
-    let power = 63 - (shifted as u64).count_leading_zeros().truncate_to<usize>();
+    let power = (shifted as u64).count_leading_zeros().truncate_to<usize>() ^ 63;
 
-    return (power - FIRST_POWER, shifted - (1 << power));
+    return (power.wrapping_subtract(FIRST_POWER), shifted ^ 1 << power);
 }
 
 // Returns the address of an element that exists.
@@ -53,7 +54,9 @@ internal func address_of<T>(pos segments: &Segments, pos position: usize) -> usi
 {
     let (segment, index) = place_of(position);
 
-    return core.atomic.load<usize, 1>(&segments.starts[segment]) + index * core.memory.stride_of<T>();
+    return core.atomic.load<usize, 1>(&segments.starts[segment]).wrapping_add(
+        index.wrapping_multiply(core.memory.stride_of<T>())
+    );
 }
 
 // Borrows the element at an address from `address_of`. The segments stay at least as long as their owner uses them.
