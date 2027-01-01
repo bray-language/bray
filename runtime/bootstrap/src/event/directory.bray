@@ -186,7 +186,7 @@ trusted internal func retire()
 
     for index in 0..bray.runtime.bootstrap.pool.spare.SHARES
     {
-        _ = take_all(&events.empty.shares[index]);
+        core.atomic.store<u64, 0>(&events.empty.shares[index].first, 0);
     }
 
     bray.runtime.bootstrap.segments.release<Entry>(&events.segments);

@@ -22,6 +22,10 @@ internal struct EmptyShare
     first: core.atomic.Atomic<u64>;
 }
 
+// How many entries a thread moves to its own share at once. This only affects the speed: with fewer entries it searches
+// the other shares more often, and with more it leaves fewer to other threads.
+internal const MOVED: usize = 32;
+
 internal const func no_empty() -> Empty
 {
     return
@@ -57,18 +61,10 @@ internal func take_empty() -> usize
 
     for index in 0..bray.runtime.bootstrap.pool.spare.SHARES
     {
-        let taken = take_all(&table().empty.shares[index]);
+        let taken = take_some(&table().empty.shares[index], own);
 
         if taken != 0
         {
-            // A thread that only creates events would otherwise search the shares each time.
-            let rest = core.atomic.load<u32, 0>(&positioned(taken.truncate_to<usize>()).next);
-
-            if rest != 0
-            {
-                give(own, first = rest, last = last_of(rest));
-            }
-
             return taken.truncate_to<usize>();
         }
     }
@@ -115,28 +111,55 @@ internal func take_first(pos share: &EmptyShare) -> u32
     }
 }
 
-// Returns the first of the entries, which lead to the other ones.
-internal func take_all(pos share: &EmptyShare) -> u32
+// Takes an entry from another share, or returns zero. Up to `MOVED` entries behind it go to the own share, because a
+// thread that only creates events would otherwise search the shares each time.
+internal func take_some(pos share: &EmptyShare, pos own: &EmptyShare) -> u32
 {
-    let mut first = core.atomic.load<u64, 0>(&share.first);
+    let mut first = core.atomic.load<u64, 1>(&share.first);
 
-    while first.truncate_to<u32>() != 0
+    loop
     {
-        let (previous, taken) = core.atomic.compare_exchange<u64, 1, 0>(
+        let position = first.truncate_to<u32>();
+
+        if position == 0
+        {
+            return 0;
+        }
+
+        let second = core.atomic.load<u32, 0>(&positioned(position.truncate_to<usize>()).next);
+        let mut last: u32 = 0;
+        let mut rest = second;
+
+        // Other threads can change these entries in the meantime. The exchange then fails.
+        for _ in 0..MOVED
+        {
+            if rest == 0
+            {
+                break;
+            }
+
+            last = rest;
+            rest = core.atomic.load<u32, 0>(&positioned(last.truncate_to<usize>()).next);
+        }
+
+        let (previous, taken) = core.atomic.compare_exchange<u64, 1, 1>(
             &share.first,
             expected = first,
-            desired = following(first, 0)
+            desired = following(first, rest)
         );
 
         if taken
         {
-            return first.truncate_to<u32>();
+            if last != 0
+            {
+                give(own, first = second, last = positioned(last.truncate_to<usize>()));
+            }
+
+            return position;
         }
 
         first = previous;
     }
-
-    return 0;
 }
 
 // Adds entries that lead from the first to the last one.
@@ -160,24 +183,6 @@ internal func give(pos share: &EmptyShare, first: u32, last: &Entry)
         }
 
         before = previous;
-    }
-}
-
-internal func last_of(pos first: u32) -> &Entry
-    borrows()
-{
-    let mut entry = positioned(first.truncate_to<usize>());
-
-    loop
-    {
-        let next = core.atomic.load<u32, 0>(&entry.next);
-
-        if next == 0
-        {
-            return entry;
-        }
-
-        entry = positioned(next.truncate_to<usize>());
     }
 }
 

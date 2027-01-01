@@ -134,6 +134,49 @@ trusted func a_thread_reuses_the_entries_that_another_one_gave_back()
     }
 }
 
+// Other threads find nothing while one thread has all the entries, and would add new ones.
+@test
+trusted func a_thread_leaves_most_entries_of_another_one_in_place()
+{
+    let moved = bray_runtime_bootstrap.bray.runtime.bootstrap.event.MOVED;
+    let shares = bray_runtime_bootstrap.bray.runtime.bootstrap.event.no_empty();
+    let full = &shares.shares[0];
+    let own = &shares.shares[1];
+    let mut names: [usize; 100] = [0; 100];
+
+    for index in 0..names.length()
+    {
+        names[index] = event();
+    }
+
+    for index in 0..names.length()
+    {
+        assert(destroy(RUNTIME, names[index]) == 0);
+
+        move_first(bray_runtime_bootstrap.bray.runtime.bootstrap.event.own_empty(), full);
+    }
+
+    let taken = bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_some(full, own);
+
+    assert(taken != 0);
+    assert(length(own) == moved);
+    assert(length(full) == names.length() - moved - 1);
+
+    give(own, taken);
+
+    let pool = bray_runtime_bootstrap.bray.runtime.bootstrap.event.own_empty();
+
+    while length(own) != 0
+    {
+        move_first(own, pool);
+    }
+
+    while length(full) != 0
+    {
+        move_first(full, pool);
+    }
+}
+
 @test
 trusted func an_event_belongs_to_one_runtime()
 {
@@ -555,4 +598,41 @@ func reset(pos name: usize, pos seen: usize) -> usize
     bray.runtime.bootstrap.tests.task_cell.permit_native_host();
 
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.reset(name, seen = seen);
+}
+
+func give(pos share: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.EmptyShare, pos position: u32)
+{
+    bray_runtime_bootstrap.bray.runtime.bootstrap.event.give(
+        share,
+        first = position,
+        last = bray_runtime_bootstrap.bray.runtime.bootstrap.event.positioned(position.truncate_to<usize>())
+    );
+}
+
+func move_first(
+    pos source: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.EmptyShare,
+    pos destination: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.EmptyShare
+)
+{
+    let position = bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_first(source);
+
+    assert(position != 0);
+    give(destination, position);
+}
+
+// Counts the entries of a share that no other thread uses.
+func length(pos share: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.EmptyShare) -> usize
+{
+    let mut position = core.atomic.load<u64, 0>(&share.first).truncate_to<u32>();
+    let mut entries: usize = 0;
+
+    while position != 0
+    {
+        let entry = bray_runtime_bootstrap.bray.runtime.bootstrap.event.positioned(position.truncate_to<usize>());
+
+        position = core.atomic.load<u32, 0>(&entry.next);
+        entries += 1;
+    }
+
+    return entries;
 }

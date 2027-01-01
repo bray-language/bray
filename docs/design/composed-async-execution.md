@@ -34,15 +34,15 @@ wait before advancing. The scheduler combines exclusive dispatch with a pending-
 with dispatch release cannot disappear or cause concurrent execution.
 
 An event is signaled once and stays signaled. Every event has a lock of its own, so operations on different events don't
-wait for each other. Each thread keeps the memory of the events that it ended for the next ones, and takes what another
-thread kept only when it has none. A signal that finds no waiter changes one word and takes no lock. A wait doesn't retain its event,
-because the end of an event wakes the waiters too. A name never reaches a later event, so a late signal from another
-thread does no harm. Each wait knows how many signals its event had when it started. A signal ends only the waits from
-before it, even if the event opens again while it still wakes them. A join wait observes persistent child
-terminal state without consuming its result. A body that awaits a join waits in its own activation, which keeps the task
-until it takes the result. Only a join that is stored or passed on has an activation of its own. Installed registrations
-cover the interval between checking readiness and releasing dispatch. Delayed notifications may request another check but
-cannot manufacture readiness or access retired frame memory.
+wait for each other. Each thread keeps the memory of the events that it ended for the next ones, and takes some of what
+another thread kept only when it has none. A signal that finds no waiter changes one word and takes no lock. A wait
+doesn't retain its event, because the end of an event wakes the waiters too. A name never reaches a later event, so a
+late signal from another thread does no harm. Each wait knows how many signals its event had when it started. A signal
+ends only the waits from before it, even if the event opens again while it still wakes them. A join wait observes
+persistent child terminal state without consuming its result. A body that awaits a join waits in its own activation,
+which keeps the task until it takes the result. Only a join that is stored or passed on has an activation of its own.
+Installed registrations cover the interval between checking readiness and releasing dispatch. Delayed notifications may
+request another check but cannot manufacture readiness or access retired frame memory.
 
 Persistent I/O subscriptions belong to the operation that created them. An operation may combine several sources into
 one readiness condition for the run. Enclosing direct awaits do not each allocate another subscription or task record.
