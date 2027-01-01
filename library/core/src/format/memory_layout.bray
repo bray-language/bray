@@ -22,4 +22,3 @@ impl MemoryLayoutErrorFormat = core.memory.MemoryLayoutError(Format<Destination>
         return write_failure<Destination>(destination, description, options = options);
     }
 }
-

@@ -23,9 +23,7 @@ struct Version
 }
 
 @parts(core.format.Format)
-struct Empty
-{
-}
+struct Empty {}
 
 @parts(core.format.Format)
 union Shape
@@ -53,7 +51,15 @@ struct Tree
 @test
 func a_struct_shows_its_name_and_all_fields()
 {
-    assert_text(&Version { major = 1, minor = 2, note = "a, \"b\"" }, "Version(major = 1, minor = 2, note = \"a, \\\"b\\\"\")");
+    assert_text(
+        &Version
+        {
+            major = 1,
+            minor = 2,
+            note = "a, \"b\""
+        },
+        "Version(major = 1, minor = 2, note = \"a, \\\"b\\\"\")"
+    );
 }
 
 @test
@@ -64,7 +70,15 @@ func a_union_shows_the_name_of_its_variant_and_the_payload()
     assert_text(&Shape.Box(width = 1, height = 2), "Box(width = 1, height = 2)");
 
     assert_text(
-        &Shape.Labelled("x", version = Version { major = 1, minor = 2, note = "" }),
+        &Shape.Labelled(
+            "x",
+            version = Version
+            {
+                major = 1,
+                minor = 2,
+                note = ""
+            }
+        ),
         "Labelled(\"x\", version = Version(major = 1, minor = 2, note = \"\"))"
     );
 }
@@ -85,13 +99,30 @@ func a_generic_type_shows_its_arguments_only_through_its_fields()
     others.push(2);
     others.push(3);
 
-    assert_text(&Holder<u8> { value = 1, others = others }, "Holder(value = 1, others = [2, 3])");
+    assert_text(
+        &Holder<u8>
+        {
+            value = 1,
+            others = others
+        },
+        "Holder(value = 1, others = [2, 3])"
+    );
 }
 
 @test
 func a_recursive_type_shows_all_levels()
 {
-    let tree = Tree { value = 1, next = box(Tree { value = 2, next = none }) };
+    let tree = Tree
+    {
+        value = 1,
+        next = box(
+            Tree
+            {
+                value = 2,
+                next = none
+            }
+        )
+    };
 
     assert_text(&tree, "Tree(value = 1, next = Tree(value = 2, next = none))");
 }
@@ -126,7 +157,19 @@ func the_names_of_a_value_are_known_at_run_time()
     assert(name_of(&shape, at = 1) == "height");
     assert(name_of(&shape, at = 2) == none);
     assert(name_of(&Shape.Circle(1), at = 0) == none);
-    assert(name_of(&Version { major = 1, minor = 2, note = "" }, at = 2) == "note");
+
+    assert(
+        name_of(
+            &Version
+            {
+                major = 1,
+                minor = 2,
+                note = ""
+            },
+            at = 2
+        ) == "note"
+    );
+
     assert(name_of(&(1, 2), at = 0) == none);
     assert(core.type_name(&(1, 2)) == none);
     assert(core.variant_name(&Empty {}) == none);

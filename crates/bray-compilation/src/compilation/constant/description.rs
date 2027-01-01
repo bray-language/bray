@@ -35,6 +35,14 @@ impl Compilation {
             None => self.nothing_described(result),
         };
 
+        let member = |field: Option<AnySymbolId>, hidden: Option<&SymbolName>| {
+            text(match field {
+                Some(field) => self.part_name(field, cancellation)?,
+                // The name is shared.
+                None => hidden.cloned(),
+            })
+        };
+
         if hook == ImplementationHook::TypeName {
             return Ok(vec![DescribedCase {
                 variant: None,
@@ -54,12 +62,7 @@ impl Compilation {
             (ImplementationHook::PartName, DeclaredStorageShape::Structure(members)) => {
                 let results = members
                     .iter()
-                    .map(|member| {
-                        text(match member.field() {
-                            Some(field) => self.part_name(field.into(), cancellation)?,
-                            None => member.hidden_name().cloned(),
-                        })
-                    })
+                    .map(|part| member(part.field().map(Into::into), part.hidden_name()))
                     .collect::<Result<_, _>>()?;
 
                 Ok(vec![DescribedCase { variant: None, results }])
@@ -80,12 +83,7 @@ impl Compilation {
                         ImplementationHook::PartName => variant
                             .members()
                             .iter()
-                            .map(|member| {
-                                text(match member.field() {
-                                    Some(field) => self.part_name(field.into(), cancellation)?,
-                                    None => member.hidden_name().cloned(),
-                                })
-                            })
+                            .map(|part| member(part.field().map(Into::into), part.hidden_name()))
                             .collect::<Result<_, _>>()?,
                         hook => panic!("{hook:?} doesn't describe a value"),
                     };
