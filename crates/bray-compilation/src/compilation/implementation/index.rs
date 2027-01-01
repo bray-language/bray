@@ -315,6 +315,7 @@ impl SubjectLayer {
 
 fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBucket> {
     let data = values.type_data(subject);
+
     let borrowed = match data {
         TypeData::Borrow { target, .. } => Some(SubjectLayer::of_closed(values.type_data(*target))),
         _ => None,
@@ -322,6 +323,7 @@ fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBuc
 
     let form =
         SubjectBucket::from_layers(SubjectLayer::of_closed(data), borrowed).unwrap_or(SubjectBucket::Exact(subject));
+
     let mut buckets = vec![form, SubjectBucket::Generic];
 
     if let TypeData::Tuple(_) | TypeData::Named { .. } = data {
