@@ -23,6 +23,17 @@ pub enum InputBorrows {
     },
 }
 
+/// What the types behind the references in a call's result have a place for of a borrow that the call lends.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PlaceBehind {
+    /// Neither the borrow nor one of a part of what it borrows.
+    Nothing,
+    /// Only a borrow of a part of what it borrows. Callers don't expect the result to lead to one.
+    Part,
+    /// The borrow, so callers expect the result to lead to it.
+    Whole,
+}
+
 /// What a call's result can depend on among the borrows already inside one of its inputs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StoredBorrows {
@@ -53,9 +64,9 @@ pub struct DeclaredInputs {
     pub inputs: Box<[InputBorrows]>,
     /// For each input, what the result can depend on among the borrows already inside it.
     pub stored: Box<[StoredBorrows]>,
-    /// For each input, whether the references in the result can lead to the borrow that the call lends through it, because
-    /// a type behind them has a place for it. Nothing when no type there has a place for any borrow.
-    pub leads_to_lent: Option<Box<[bool]>>,
+    /// For each input, what the types behind the references in the result have a place for of the borrow that the call
+    /// lends through it.
+    pub leads_to_lent: Box<[PlaceBehind]>,
     /// For each input, whether the references in the result can lead to a borrow stored directly in the input. Otherwise
     /// they lead only to what such borrows reach.
     pub leads_to_stored: Box<[bool]>,
@@ -217,16 +228,18 @@ impl DeclaredInputs {
     /// Returns whether the references in the result can lead to the borrow that a call lends through the input at a
     /// position.
     pub(in crate::flow) fn leads_to_lent(&self, position: u32) -> bool {
-        let Some(leads_to_lent) = &self.leads_to_lent else {
-            return false;
-        };
+        self.place_behind(position) == PlaceBehind::Whole
+    }
 
+    /// Returns what the types behind the references in the result have a place for of the borrow that a call lends through
+    /// the input at a position.
+    pub(super) fn place_behind(&self, position: u32) -> PlaceBehind {
         usize::try_from(position)
             .ok()
-            .and_then(|position| leads_to_lent.get(position))
+            .and_then(|position| self.leads_to_lent.get(position))
             .copied()
             // A variadic argument has no parameter.
-            .unwrap_or(true)
+            .unwrap_or(PlaceBehind::Whole)
     }
 
     /// Returns whether the references in the result can lead to a borrow stored directly in the input at a position.

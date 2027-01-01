@@ -18,14 +18,15 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the types of the storage that a body may have to show is isolated, for the inputs of its calls and for its
-    /// own inputs of the types `isolated`. The types of the inputs and of what the body changes behind references count too,
-    /// because the memory that they own can be that storage.
+    /// own inputs of the types `isolated`. The types of the inputs, of what the body changes behind references and of the
+    /// parts `written` by its calls count too, because the memory that they own can be that storage.
     pub(in crate::compilation::lowering) fn isolated_types(
         &self,
         mir: &MirUnit,
         callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
         declared: &CalleeInputs,
         isolated: &[TypeId],
+        written: impl Iterator<Item = TypeId>,
     ) -> Result<BTreeSet<TypeId>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
@@ -57,6 +58,8 @@ impl Compilation {
             return Ok(types);
         }
 
+        types.extend(written);
+
         for operation in mir.operations() {
             operation.kind().for_each_place_effect(|_, projections, effect| {
                 let changes = matches!(
@@ -67,7 +70,10 @@ impl Compilation {
                         | MirPlaceEffect::Borrow(BorrowKind::Mutable)
                 );
 
-                types.extend(projections.last().filter(|_| changes).map(MirProjection::result_type));
+                // A change of a part also changes each value that holds it.
+                if changes {
+                    types.extend(projections.iter().map(MirProjection::result_type));
+                }
             });
         }
 

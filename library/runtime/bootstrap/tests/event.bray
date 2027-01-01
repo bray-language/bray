@@ -178,6 +178,39 @@ trusted func a_thread_leaves_most_entries_of_another_one_in_place()
 }
 
 @test
+trusted func a_task_uses_one_open_event_for_all_of_its_waits()
+{
+    let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
+    let waiter = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
+
+    bray.runtime.bootstrap.tests.task_cell.permit_native_host();
+
+    let name = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.open_event(&waiter);
+
+    for _ in 0..3
+    {
+        let waiting = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.register(
+            &waiter,
+            runtime = bray_runtime_bootstrap.bray.runtime.bootstrap.event.EVERY_RUNTIME,
+            identity = name
+        );
+
+        assert(waiting matches ?true);
+        assert(signal(name) == 0);
+        assert(!trusted waits(&waiter));
+
+        // The event is open again, so the next wait doesn't end at once.
+        assert((trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.open_event(&waiter)) == name);
+    }
+
+    trusted bray.runtime.bootstrap.tests.task_cell.end_task(waiter);
+
+    assert(signal(name) == UNKNOWN);
+
+    trusted bray.runtime.bootstrap.tests.task_cell.close(tasks);
+}
+
+@test
 trusted func an_event_belongs_to_one_runtime()
 {
     let name = event();

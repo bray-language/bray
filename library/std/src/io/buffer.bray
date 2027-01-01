@@ -84,6 +84,7 @@ struct StagedBytes
     predicate empty(bytes: &StagedBytes) = bytes.length == 0;
 
     finalize() -> Result<unit, IoError>
+        executes(total)
         when(Self.empty(bytes = &self))
         {
             executes(pure, total)

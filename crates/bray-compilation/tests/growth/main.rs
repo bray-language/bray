@@ -12,6 +12,7 @@ mod test_support;
 mod allocation;
 mod bodies;
 mod chains;
+mod declarations;
 mod tables;
 
 use bray_compilation::{Compilation, WorkerBudget};

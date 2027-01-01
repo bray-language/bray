@@ -271,8 +271,9 @@ struct ControlledLinkHost {
 }
 
 impl ControlledLinkHost {
-    fn response_file(&self, file: &ExternalToolResponseFile) -> ExternalToolResponseFile {
-        let contents = str::from_utf8(file.contents()).expect("linker arguments are UTF-8");
+    /// Returns the arguments of a link with the controlled archives in place of the usual inputs.
+    fn arguments(&self, usual: &[u8]) -> Vec<u8> {
+        let contents = str::from_utf8(usual).expect("linker arguments are UTF-8");
         let mut arguments = Vec::new();
         let mut runtime = None;
         let mut replaces_library = false;
@@ -309,8 +310,7 @@ impl ControlledLinkHost {
 
         arguments.extend([runtime, argument(&self.archives[1])]);
 
-        ExternalToolResponseFile::try_new(file.path(), arguments.join("\n").into_bytes())
-            .expect("the response file keeps its path")
+        arguments.join("\n").into_bytes()
     }
 }
 
@@ -351,24 +351,34 @@ impl ExternalToolHost for ControlledLinkHost {
         invocation: &ExternalToolInvocation,
         cancellation: &dyn Cancellation,
     ) -> Result<ExternalToolOutput, ExternalToolFailure> {
-        let invocation = ExternalToolInvocation::try_new(
+        let response_files = invocation.response_files().iter().map(|file| {
+            ExternalToolResponseFile::try_new(file.path(), self.arguments(file.contents()))
+                .expect("the response file keeps its path")
+        });
+
+        let controlled = ExternalToolInvocation::try_new(
             invocation.program(),
             invocation.arguments().iter().cloned(),
             invocation.environment().iter().cloned(),
             invocation.current_directory().map(Path::to_path_buf),
-            invocation.response_files().iter().map(|file| self.response_file(file)),
+            response_files,
         )
         .expect("the controlled link keeps a valid invocation");
 
-        self.native.run(&invocation, cancellation)
+        let controlled = match invocation.standard_input() {
+            Some(input) => controlled.with_standard_input(self.arguments(input)),
+            None => controlled,
+        };
+
+        self.native.run(&controlled, cancellation)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
-    use bray_linker::{ExternalToolResponseFile, NativeExternalToolHost};
+    use bray_linker::NativeExternalToolHost;
 
     use super::ControlledLinkHost;
 
@@ -403,11 +413,8 @@ mod tests {
                 inputs[0], inputs[1]
             );
 
-            let file = ExternalToolResponseFile::try_new(Path::new("link.rsp"), arguments.into_bytes())
-                .expect("fixture response file must be valid");
-
             assert_eq!(
-                String::from_utf8_lossy(host.response_file(&file).contents()),
+                String::from_utf8_lossy(&host.arguments(arguments.as_bytes())),
                 format!("\"program.o\"\n\"staging/libimported-0.a\"\n\"{runtime}\"\n\"controlled-library.a\""),
                 "{inputs:?}"
             );

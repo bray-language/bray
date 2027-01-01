@@ -31,6 +31,31 @@ trusted internal func task_event_creation() -> usize
     return trusted bray.runtime.bootstrap.event.create((trusted domain(bound_execution(&selected))).identity);
 }
 
+// Without a task or memory for an event, this returns zero.
+@abi(c)
+trusted internal func current_task_event() -> usize
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+{
+    let selected = trusted entered_current();
+
+    if selected.status != 0
+    {
+        return 0;
+    }
+
+    let task = trusted current_task(&selected);
+
+    if task matches none
+    {
+        return 0;
+    }
+
+    return trusted bray.runtime.bootstrap.task.open_event(trusted take_task_view(&task));
+}
+
 @abi(c)
 trusted internal func task_event_reset(pos identity: usize, pos seen: usize) -> usize
     requires(trusted bray.runtime.bootstrap.host.product.native_host())

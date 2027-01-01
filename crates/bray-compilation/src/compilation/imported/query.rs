@@ -405,7 +405,7 @@ pub(super) mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
     use bray_package_interface::{
         ImportedSemanticRecord, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceSemanticRecordKind,
-        InterfaceSymbolReference, test_support::encoded_semantic_test_interface,
+        test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::{
@@ -970,11 +970,7 @@ pub(super) mod tests {
         assert!(complete.value().is_some());
 
         for record in records.iter() {
-            let InterfaceSymbolReference::Local(owner) = *record.owner() else {
-                panic!("an interface describes its own symbols: {record:?}");
-            };
-
-            let key = ImportedSemanticRecordKey::new(interface, owner, record.kind());
+            let key = ImportedSemanticRecordKey::new(interface, record.owner(), record.kind());
 
             let expected = compilation
                 .imported_semantics_from_graph(key, &complete, &cancellation)
