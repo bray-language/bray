@@ -11,16 +11,16 @@ use super::links::{LinkChange, Links};
 use super::terms::Term;
 use super::ties::{TieMark, Ties};
 
-/// The known limits between sums, with everything that chains of them say. Every limit that a chain gives a sum and zero
-/// is calculated right away, because the ranges of the operations depend on them. The other chains are followed when
-/// someone asks for them. The newest limits can be removed again.
+/// The known limits between sums, with everything that chains of them say. Every limit that a chain gives a sum and
+/// zero is calculated right away, because the ranges of the operations depend on them. The other chains are followed
+/// when someone asks for them. The newest limits can be removed again.
 #[derive(Clone)]
 pub(super) struct Chains {
     /// The most by which each sum exceeds zero, and the most by which zero exceeds each sum.
     ends: [Vec<LimitByLevel>; 2],
     links: Links,
-    /// Sums that links show to differ by a constant, so that a long run of them has one range. Only the sum that the others
-    /// are tied to has a current range and current links.
+    /// Sums that links show to differ by a constant, so that a long run of them has one range. Only the sum that the
+    /// others are tied to has a current range and current links.
     ties: Ties,
     /// Values for which the links hold, when these limits go on from other ones.
     heights: Option<Heights>,
@@ -201,10 +201,8 @@ impl Chains {
     pub(super) fn tie(&mut self, left: usize, right: usize) {
         let [left, right] = [left, right].map(|sum| self.ties.lead(sum));
 
-        let (Some(limit), Some(back)) = (
-            self.links.known_between(left, right),
-            self.links.known_between(right, left),
-        ) else {
+        let (Some(limit), Some(back)) = (self.links.known_between(left, right), self.links.known_between(right, left))
+        else {
             return;
         };
 
@@ -246,10 +244,11 @@ impl Chains {
         }
     }
 
-    /// Gives the sum that another one was tied to the links of that one. The links between the two only matter when they
-    /// contradict the tie, which those that need the range of an operation can do.
+    /// Gives the sum that another one was tied to the links of that one. The links between the two only matter when
+    /// they contradict the tie, which those that need the range of an operation can do.
     fn share_links(&mut self, sum: usize, lead: usize, offset: &BigInt) {
         for (side, offset) in [(0, -offset), (1, offset.clone())] {
+            // The limits can't be borrowed while the other sum gets them.
             let links = self
                 .links
                 .of(side, sum)
@@ -323,8 +322,8 @@ impl Chains {
         self.pending.insert((level, end, sum));
     }
 
-    /// Whether the ranges of two sums already say that `left` exceeds `right` by at most `limit` from a level on. Everything
-    /// that a link says together with others then follows from the ranges, which can only get smaller.
+    /// Whether the ranges of two sums already say that `left` exceeds `right` by at most `limit` from a level on.
+    /// Everything that a link says together with others then follows from the ranges, which can only get smaller.
     pub(super) fn is_within_ranges(&self, left: usize, right: usize, level: usize, limit: &Limit) -> bool {
         let (left, right, limit) = self.between_leads(left, right, limit);
 
@@ -338,9 +337,9 @@ impl Chains {
         self.pending.first().map(|(level, ..)| *level)
     }
 
-    /// Follows the links from every sum whose range got smaller on a level. Returns the ends and the sums whose range got
-    /// smaller by that, or `None` when a sum would have to be less than itself. The range of each sum that is tied to these
-    /// ones got smaller, too.
+    /// Follows the links from every sum whose range got smaller on a level. Returns the ends and the sums whose range
+    /// got smaller by that, or `None` when a sum would have to be less than itself. The range of each sum that is tied
+    /// to these ones got smaller, too.
     pub(super) fn settle(&mut self, level: usize) -> Option<BTreeSet<(usize, usize)>> {
         let mut changed = BTreeSet::new();
 
@@ -424,6 +423,7 @@ impl Chains {
     /// The limit of a link that there is.
     pub(super) fn link(&self, left: usize, right: usize) -> Limit {
         let ((left, left_offset), (right, right_offset)) = (self.ties.of(left), self.ties.of(right));
+
         let offset = left_offset - right_offset;
 
         if left == right {
@@ -436,6 +436,7 @@ impl Chains {
     /// The most by which a sum exceeds zero, or by which zero exceeds it.
     pub(super) fn end(&self, end: usize, sum: usize) -> Cow<'_, LimitByLevel> {
         let (lead, offset) = self.ties.of(sum);
+
         let limits = &self.ends[end][lead];
 
         if offset == BigInt::ZERO {
@@ -462,8 +463,8 @@ impl Chains {
         self.heights.as_mut().is_none_or(|heights| heights.exist(&self.links))
     }
 
-    /// Returns the sums that links connect a sum with in one direction without going through `avoided`, and the sum itself.
-    /// The sums that are tied to these ones belong to them.
+    /// Returns the sums that links connect a sum with in one direction without going through `avoided`, and the sum
+    /// itself. The sums that are tied to these ones belong to them.
     pub(super) fn connected(&self, side: usize, sum: usize, avoided: usize) -> HashSet<usize> {
         let [sum, avoided] = [sum, avoided].map(|sum| self.ties.lead(sum));
 
@@ -481,8 +482,8 @@ impl Chains {
         found
     }
 
-    /// Returns sums that links connect a sum with in one direction, as far as no other one of them lies between. Each comes
-    /// with the limit that the links give the two. `find` chooses one of the sums that are tied to another one.
+    /// Returns sums that links connect a sum with in one direction, as far as no other one of them lies between. Each
+    /// comes with the limit that the links give the two. `find` chooses one of the sums that are tied to another one.
     pub(super) fn nearest(
         &self,
         side: usize,
@@ -519,8 +520,8 @@ impl Chains {
         nearest.into_values().collect()
     }
 
-    /// Returns the sums that links connect these ones with in any direction, and the sums themselves, unless there are more
-    /// than `most`.
+    /// Returns the sums that links connect these ones with in any direction, and the sums themselves, unless there are
+    /// more than `most`.
     pub(super) fn all_connected(&self, sums: &HashSet<usize>, most: usize) -> Option<HashSet<usize>> {
         let mut leads = sums.iter().map(|sum| self.ties.lead(*sum)).collect::<HashSet<_>>();
         let mut pending = leads.iter().copied().collect::<Vec<_>>();
@@ -570,6 +571,7 @@ impl Chains {
     /// The most by which `left` exceeds `right`, as far as chains that avoid zero say.
     pub(super) fn linked(&mut self, left: usize, right: usize) -> Option<Limit> {
         let ((left_lead, left_offset), (right_lead, right_offset)) = (self.ties.of(left), self.ties.of(right));
+
         let offset = left_offset - right_offset;
 
         // A real number that is tied to another one isn't NaN, so it also equals itself.
@@ -628,7 +630,9 @@ impl Chains {
     /// The range of a term from a level on.
     pub(super) fn range(&self, term: &Term, level: usize) -> Range {
         let (lead, offset) = self.ties.of(term.sum);
+
         let [maximum, minimum] = [0, 1].map(|end| self.ends[end][lead].at(level));
+
         let constant = &term.constant + offset;
 
         Range {

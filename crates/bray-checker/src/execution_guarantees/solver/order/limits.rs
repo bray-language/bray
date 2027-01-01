@@ -24,7 +24,10 @@ impl Limit {
 
     /// The limit for a value that is larger by `offset`.
     pub(super) fn moved(&self, offset: &BigInt) -> Self {
-        Self { offset: &self.offset + offset, inclusive: self.inclusive }
+        Self {
+            offset: &self.offset + offset,
+            inclusive: self.inclusive,
+        }
     }
 
     /// Whether a value would have to be less than itself.

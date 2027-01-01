@@ -89,10 +89,11 @@ impl Links {
         self.by_sum[1][right].pop();
     }
 
-    /// Takes the links of a sum away from the other sums, which don't need them anymore. The sum itself keeps them. Returns
-    /// the links with the side of the other sum.
+    /// Takes the links of a sum away from the other sums, which don't need them anymore. The sum itself keeps them.
+    /// Returns the links with the side of the other sum.
     pub(super) fn detach(&mut self, sum: usize) -> Vec<(usize, usize)> {
-        let detached = [0, 1].map(|side| self.by_sum[side][sum].iter().map(move |id| (*id, 1 - side)).collect::<Vec<_>>());
+        let detached =
+            [0, 1].map(|side| self.by_sum[side][sum].iter().map(move |id| (*id, 1 - side)).collect::<Vec<_>>());
 
         let detached = detached
             .into_iter()
@@ -102,6 +103,7 @@ impl Links {
 
         for (id, side) in &detached {
             let Link { pair, places, .. } = &self.links[*id];
+
             let (list, place) = (&mut self.by_sum[*side][pair[*side]], places[*side]);
 
             list.swap_remove(place);
@@ -117,6 +119,7 @@ impl Links {
     /// Gives a link back to the sum that it was taken away from last.
     pub(super) fn attach(&mut self, id: usize, side: usize) {
         let Link { pair, places, .. } = &self.links[id];
+
         let (list, place) = (&mut self.by_sum[side][pair[side]], places[side]);
 
         list.push(id);

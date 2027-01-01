@@ -203,10 +203,11 @@ impl Graph {
     }
 
     /// Adds that values with different numbers or booleans in the same part are different, for the parts that a goal
-    /// speaks of. Paths that meet with different values say only that the value is one of them, and this rules them out.
+    /// speaks of. Paths that meet with different values say only that the value is one of them, and this rules them
+    /// out.
     ///
-    /// The parts of a value lead to parts of the values that it may equal, and so on, but never through one value twice. A
-    /// slice that may equal another one or its rest would otherwise lead to ever later elements.
+    /// The parts of a value lead to parts of the values that it may equal, and so on, but never through one value
+    /// twice. A slice that may equal another one or its rest would otherwise lead to ever later elements.
     pub(super) fn relate_parts(&mut self, goal: &ExecutionCondition) {
         let mut pending = goal
             .observations()
@@ -239,8 +240,8 @@ impl Graph {
         }
     }
 
-    /// Returns the values that a part of a value has when that value is one that it may equal, each after the value and the
-    /// condition that it equals the other one.
+    /// Returns the values that a part of a value has when that value is one that it may equal, each after the value and
+    /// the condition that it equals the other one.
     fn parts_of_possible_values(
         &self,
         part: &ExecutionCondition,
@@ -350,8 +351,8 @@ impl Graph {
 
         self.compared = true;
 
-        // A fact about a value that many others depend on says something about each of them, but there are often only a few
-        // open questions.
+        // A fact about a value that many others depend on says something about each of them, but there are often only a
+        // few open questions.
         let affected = self.limits.affected(self.undecided.len() + self.arguments.len());
 
         let mut decided = Vec::new();
@@ -417,11 +418,7 @@ impl Graph {
     }
 
     /// Finds the arguments from `new` on, and those that the last facts can have changed, that equal another one.
-    fn equal_arguments(
-        &mut self,
-        new: usize,
-        affected: Option<&HashSet<usize>>,
-    ) -> Vec<[ExecutionCondition; 2]> {
+    fn equal_arguments(&mut self, new: usize, affected: Option<&HashSet<usize>>) -> Vec<[ExecutionCondition; 2]> {
         let arguments = self.arguments.keys();
 
         let mut changed = match affected {
@@ -522,8 +519,8 @@ impl Graph {
 
         let rewritten = self.rewritten(condition);
 
-        // Calls with equal arguments have equal results, and equal values have equal parts. An integer comparison keeps the
-        // parts that it compares, so every part needs this equality, not only one that has a simpler value already.
+        // Calls with equal arguments have equal results, and equal values have equal parts. An integer comparison keeps
+        // the parts that it compares, so every part needs this equality, not only one that has a simpler value already.
         // Otherwise which of two equal values stands for both would decide what follows.
         let is_part = |value: &ExecutionCondition| matches!(value.kind(), K::Projection(..) | K::Descriptor(..));
 

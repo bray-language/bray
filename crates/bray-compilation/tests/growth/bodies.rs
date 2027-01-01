@@ -81,8 +81,8 @@ fn additions_of_variables_that_depend_on_each_other() {
     });
 }
 
-/// Compiles functions that repeat some statements. A check only reports what is wrong, so which operations can't overflow
-/// only matters to the code.
+/// Compiles functions that repeat some statements. A check only reports what is wrong, so which operations can't
+/// overflow only matters to the code.
 fn assert_code_grows(size: usize, statements: impl Fn(usize) -> String) {
     assert_grows(
         size,

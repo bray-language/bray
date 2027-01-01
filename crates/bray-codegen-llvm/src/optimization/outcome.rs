@@ -393,8 +393,8 @@ impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
 
         let mut pending = known.into_iter().flat_map(&needed_after).collect::<BTreeSet<_>>();
 
-        // A block waits until the blocks before it are done, unless a loop repeats it. So a block after many others, such
-        // as the one in which the function ends, doesn't look at all of them again for each of them.
+        // A block waits until the blocks before it are done, unless a loop repeats it. So a block after many others,
+        // such as the one in which the function ends, doesn't look at all of them again for each of them.
         while let Some(position) = pending.pop_first() {
             if self.update(position) {
                 pending.extend(needed_after(position));

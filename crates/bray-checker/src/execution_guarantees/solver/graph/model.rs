@@ -94,8 +94,8 @@ impl Compared {
     }
 }
 
-/// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again, so
-/// that the graph can go on to another point that shares the older ones.
+/// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again,
+/// so that the graph can go on to another point that shares the older ones.
 pub(in crate::execution_guarantees::solver) struct Graph {
     pub(super) facts: Vec<Fact>,
     /// Whether a fact is about each integer of a range.

@@ -9,12 +9,12 @@ use super::terms::Sum;
 /// Pairs of sums with the same difference. A limit for one pair is a limit for all of them. The newest sums can be
 /// removed again.
 ///
-/// Most pairs are the only one with their difference, and a limit for them says nothing about others. Two pairs with the
-/// same difference always have parts in common, so only sums that share a part are compared.
+/// Most pairs are the only one with their difference, and a limit for them says nothing about others. Two pairs with
+/// the same difference always have parts in common, so only sums that share a part are compared.
 ///
-/// When many sums add the same `h`, as in `a + h`, `b + h` and `c + h`, any two of them have the same difference as what
-/// they add it to. That would be far more pairs than sums, so they have no group. They follow from the group of `h`,
-/// which has one pair for each of these sums.
+/// When many sums add the same `h`, as in `a + h`, `b + h` and `c + h`, any two of them have the same difference as
+/// what they add it to. That would be far more pairs than sums, so they have no group. They follow from the group of
+/// `h`, which has one pair for each of these sums.
 #[derive(Default)]
 pub(super) struct Differences {
     /// The number of each sum. A sum that only stands for an opposite has none.
@@ -100,7 +100,8 @@ impl Differences {
             self.join(group, (ZERO, last));
         }
 
-        // Of the two pairs with the last sum's difference, one of the other sums has this part, too.
+        // In `last - a == b - c`, which is also `last + c == a + b`, one of the other sums has this part, too. So
+        // comparing the last sum with those that have it finds all pairs.
         for index in 0..self.occurrences[&part].len() {
             let other = self.occurrences[&part][index];
 
@@ -135,6 +136,7 @@ impl Differences {
 
         for id in self.joined.drain(joined..).rev() {
             let group = &mut self.groups[id];
+
             let (left, right) = group.pairs.pop().expect("the group has the pair that joined it");
 
             self.partners.remove(&(id, 0, left));
@@ -202,6 +204,7 @@ impl Differences {
         }
 
         let [last_number, other_number] = [last, other].map(|sum| self.number(sum));
+
         let number = last_number.wrapping_sub(other_number);
 
         let parts = difference(&sums.keys()[last], &sums.keys()[other]).map(|(part, _)| part);
@@ -301,6 +304,7 @@ impl Differences {
 
             let known = self.others.find(hash(number), |group| {
                 let Group { number: other, pairs: known, .. } = &self.groups[*group];
+
                 let [(left, right), (known_left, known_right)] = [pairs[0], known[0]];
 
                 *other == number
@@ -385,8 +389,8 @@ fn negated(sum: &Sum) -> Sum {
     sum.iter().map(|(part, factor)| (*part, -factor)).collect()
 }
 
-/// Adds up a number for each part of a sum. Only the last 128 bits count, and they keep sums and differences. So sums are
-/// found without calculating them.
+/// Adds up a number for each part of a sum. Only the last 128 bits count, and they keep sums and differences. So sums
+/// are found without calculating them.
 fn number_of(sum: &Sum) -> u128 {
     sum.iter().fold(0, |number: u128, (part, factor)| {
         let value = part_number(*part).wrapping_mul(magnitude(factor));
@@ -505,8 +509,8 @@ mod tests {
         pairs.into_values().flat_map(|pairs| two_of(&pairs)).collect()
     }
 
-    /// Every two pairs that a group says have the same difference. Two pairs of a sum's group say it about their left and
-    /// their right sides, too.
+    /// Every two pairs that a group says have the same difference. Two pairs of a sum's group say it about their left
+    /// and their right sides, too.
     fn found(differences: &Differences) -> BTreeSet<[(usize, usize); 2]> {
         let groups = differences.groups.iter().flat_map(|group| {
             assert!(group.pairs.len() > 1, "a group has pairs to share its limits with");
