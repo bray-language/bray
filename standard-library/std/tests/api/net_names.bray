@@ -1,0 +1,144 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.net_names;
+
+using std.collection;
+using std.io;
+using internal std.net;
+using internal std.net.names;
+using std.testing;
+using std.time;
+
+@test
+async func an_ip_address_needs_no_lookup()
+{
+    for text in ["192.0.2.1", "2001:db8::1"]
+    {
+        let expected = std.testing.assert_ok<std.net.IpAddress, std.net.ParseError>(std.net.IpAddress.parse(&text));
+        let found = require<std.collection.List<std.net.IpAddress>>(std.net.lookup(&text));
+        let found_async = require<std.collection.List<std.net.IpAddress>>(await std.net.lookup_async(&text));
+
+        std.testing.assert_equal(&found.length(), &1);
+        std.testing.assert_equal(&found[0], &expected);
+        std.testing.assert_equal(&found_async, &found);
+    }
+}
+
+@test
+async func every_machine_knows_itself()
+{
+    let host = "localhost";
+    let found = require<std.collection.List<std.net.IpAddress>>(std.net.lookup(&host));
+    let found_async = require<std.collection.List<std.net.IpAddress>>(await std.net.lookup_async(&host));
+
+    assert(!found.is_empty());
+    std.testing.assert_equal(&found_async, &found);
+
+    for address in &found
+    {
+        assert(address.is_loopback());
+    }
+}
+
+@test
+async func a_text_that_is_no_name_is_not_found()
+{
+    for host in ["", ".", "a..b", "a b", "a/b", "192.0.2.1:80", "b\u{fc}cher.test"]
+    {
+        std.testing.assert_equal(&failure(std.net.lookup(&host)), &NotFound);
+        std.testing.assert_equal(&failure(await std.net.lookup_async(&host)), &NotFound);
+    }
+}
+
+@test
+func a_name_has_short_parts_and_a_limited_length()
+{
+    let letters: [u8; 254] = [b"a"[0]; 254];
+
+    assert(is_name(&letters[0..63]));
+    assert(!is_name(&letters[0..64]));
+
+    let mut parts = letters;
+
+    for index in [63, 127, 191] as [usize; 3]
+    {
+        parts[index] = b"."[0];
+    }
+
+    assert(is_name(&parts[0..253]));
+    assert(!is_name(&parts[..]));
+}
+
+@test
+async func a_connection_finds_the_machine_by_its_name()
+{
+    let host = "localhost";
+    let listener = require<std.net.TcpListener>(std.net.TcpListener.bind(std.net.Address.any(port = 0)));
+    let port = listener.address().port();
+
+    let stream = require<std.net.TcpStream>(std.net.TcpStream.connect(&host, port = port));
+    let other = require<std.net.TcpStream>(await std.net.TcpStream.connect_async(&host, port = port));
+
+    std.testing.assert_equal(&stream.peer_address().port(), &port);
+    std.testing.assert_equal(&other.peer_address().port(), &port);
+}
+
+@test
+async func a_cancelled_lookup_leaves_nothing_behind()
+{
+    for _ in 0..50
+    {
+        let waiting: Task<unit> = look_up_localhost().start();
+
+        // It may have ended before this.
+        _ = await waiting.cancel();
+    }
+}
+
+@test
+func the_time_left_is_shared_among_the_attempts()
+{
+    let limit = std.testing.assert_ok<std.net.SharedLimit, std.io.IoError>(
+        internal std.net.SharedLimit(std.time.Duration(80))
+    );
+
+    for attempts in [4, 2, 1] as [u32; 3]
+    {
+        let share = std.testing.assert_present<std.time.Duration>(
+            std.testing.assert_ok<std.time.Duration?, std.io.IoError>(limit.next(attempts = attempts as usize))
+        );
+
+        assert(share <= std.time.Duration(80 / attempts as i64));
+        assert(share > std.time.Duration(40 / attempts as i64));
+    }
+
+    let used_up = std.testing.assert_ok<std.net.SharedLimit, std.io.IoError>(
+        internal std.net.SharedLimit(std.time.Duration(0))
+    );
+
+    std.testing.assert_equal(
+        &std.testing.assert_error<std.time.Duration?, std.io.IoError>(used_up.next(attempts = 1)).kind,
+        &TimedOut
+    );
+}
+
+async func look_up_localhost()
+{
+    let host = "localhost";
+
+    _ = await std.net.lookup_async(&host);
+}
+
+func is_name(pos text: &[u8]) -> bool
+{
+    return internal std.net.names.is_name(text);
+}
+
+func failure(pos result: Result<std.collection.List<std.net.IpAddress>, std.io.IoError>) -> std.io.IoErrorKind
+{
+    return std.testing.assert_error<std.collection.List<std.net.IpAddress>, std.io.IoError>(result).kind;
+}
+
+func require<T>(pos result: Result<T, std.io.IoError>) -> T
+{
+    return std.testing.assert_ok<T, std.io.IoError>(result);
+}
