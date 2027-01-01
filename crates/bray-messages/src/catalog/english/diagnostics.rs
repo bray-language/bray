@@ -1822,7 +1822,7 @@ const SYNTAX_INVALID_DIRECTIVE_TARGET: &[MessageTemplatePart] = &[
 ];
 
 const DECLARATION_INVALID_PARAMETER_ORDER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "positional parameters must precede named-only parameters",
+    "parameters and payload fields with `pos` must come before the ones without it",
 )];
 
 const DECLARATION_INVALID_MEMBER_PLACEMENT: &[MessageTemplatePart] = &[
@@ -3193,7 +3193,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
         ]),
         DiagnosticKind::CheckingHiddenParts => MessageTemplate::new(&[
-            MessageTemplatePart::Text("a type without a body or with a packed layout can't get "),
+            MessageTemplatePart::Text("a type without a body, with a packed layout or without a stored tag can't get "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" from its parts"),
         ]),

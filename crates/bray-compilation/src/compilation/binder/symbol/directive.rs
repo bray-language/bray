@@ -397,22 +397,32 @@ fn part_trait_paths(declaration: SyntaxNodeView<'_>) -> Vec<PathSyntax> {
         .map_or_else(Vec::new, |directive| directive.trait_paths().collect())
 }
 
-/// Whether code can borrow each part of a type. A type without a body shows no parts, and those of a packed layout can
-/// lie at any address.
+/// Whether code can borrow each part of a value. A type without a body shows no parts, and those of a packed layout can
+/// lie at any address. A union without a stored tag doesn't tell which variant it has.
 fn lends_parts(declaration: SyntaxNodeView<'_>) -> bool {
     let has_no_body = declaration
         .cast::<StructDeclarationSyntax>()
         .is_some_and(|declaration| declaration.struct_body().is_none());
 
-    let is_packed = type_directives(declaration).is_some_and(|directives| {
+    let layout_hides_parts = type_directives(declaration).is_some_and(|directives| {
         directives
             .layout_directives()
             .flat_map(|directive| directive.directive_argument_list().directive_arguments().collect::<Vec<_>>())
-            .filter_map(|argument| argument.name_token())
-            .any(|name| name.text() == "pack")
+            .any(|argument| match argument.name_token() {
+                Some(name) if name.text() == "pack" => true,
+                Some(name) if name.text() == "tag" => {
+                    let value = argument.expression();
+
+                    value
+                        .source()
+                        .text_slice(value.range())
+                        .is_some_and(|value| value.trim() == "none")
+                }
+                _ => false,
+            })
     });
 
-    !has_no_body && !is_packed
+    !has_no_body && !layout_hides_parts
 }
 
 fn type_directives(declaration: SyntaxNodeView<'_>) -> Option<TypeDirectivesSyntax> {

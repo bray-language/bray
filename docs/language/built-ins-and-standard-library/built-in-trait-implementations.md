@@ -135,7 +135,7 @@ names it.
   first comes first. Values with the same variant compare by their payload fields, in the order of their declaration.
 
 The comparison borrows the parts, so a type whose layout is packed can't get these traits from its parts. A type without
-a body can't either.
+a body and a union whose layout has `tag = none` can't either.
 
 ```bray
 @parts(Equatable, Comparable)

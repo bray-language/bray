@@ -849,6 +849,27 @@ mod tests {
     }
 
     #[test]
+    fn positional_payload_fields_come_first() {
+        let order = |fields: &str| {
+            let sources = source_store([format!("module core; union Event {{ Lost({fields}); }}").as_str()]);
+            let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
+            let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true, None);
+
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(order("pos reason: Int, at: Int"), []);
+        assert_eq!(
+            order("at: Int, pos reason: Int"),
+            [DiagnosticKind::DeclarationInvalidParameterOrder]
+        );
+    }
+
+    #[test]
     fn table_validation_does_not_report_recovered_or_distinct_domain_names() {
         let sources = source_store([
             "module core; struct Point\nstruct Point {}",

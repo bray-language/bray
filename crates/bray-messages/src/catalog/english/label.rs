@@ -643,7 +643,7 @@ const fn directive_template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "every part has to implement this trait",
         )]),
         DiagnosticLabelKind::HiddenParts => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this trait has to borrow each part",
+            "this trait has to borrow each part of a value",
         )]),
         DiagnosticLabelKind::UnknownDirective => {
             MessageTemplate::new(&[MessageTemplatePart::Text("no directive has this name")])
