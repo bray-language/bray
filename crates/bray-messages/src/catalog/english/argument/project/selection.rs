@@ -87,7 +87,7 @@ pub(crate) fn format_english_project_selection_problem(
             )
         }
         Problem::SingleProductRequired { actual } => {
-            format!("this command requires exactly one product and target, but {actual} matched")
+            format!("this command requires exactly one product, but {actual} matched")
         }
         Problem::InvalidPackageSelector(value) => {
             format!(
@@ -102,7 +102,7 @@ pub(crate) fn format_english_project_selection_problem(
             format!("project has no target {}", format_english_quoted_text(value.bounded()))
         }
         Problem::UnavailableCpu(cpu) => format_english_unavailable_cpu(cpu),
-        Problem::TestTargetAmbiguous { product, targets } => {
+        Problem::NoTargetForThisComputer { product, targets } => {
             let targets = targets
                 .iter()
                 .map(|target| format_english_quoted_text(target.as_str()))
@@ -110,7 +110,7 @@ pub(crate) fn format_english_project_selection_problem(
                 .join(", ");
 
             format!(
-                "test product {} is selected for several targets: {targets}. Select one of them with `--target`",
+                "product {} has the targets {targets}, and none of them is this computer. Select one with `--target`",
                 format_english_quoted_text(product.as_str())
             )
         }
@@ -140,7 +140,6 @@ pub(crate) fn format_english_project_selection_problem(
             format_english_quoted_text(product.as_str()),
             format_english_reusable_build_identity_part(*part)
         ),
-        Problem::TargetRequired => "this command requires an explicit target".to_owned(),
         Problem::InvalidTestFilter(value) => {
             format!(
                 "{} is not a valid test-name filter",

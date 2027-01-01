@@ -155,7 +155,12 @@ impl NativeTarget {
 
     /// Returns the native target with the supplied canonical identity.
     pub fn for_identity(identity: &TargetIdentity) -> Option<Self> {
-        Self::ALL.into_iter().find(|target| target.as_str() == identity.as_str())
+        Self::for_triple(identity.as_str())
+    }
+
+    /// Returns the native target that a target triple names.
+    pub fn for_triple(triple: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|target| target.as_str() == triple)
     }
 
     /// Returns the native target matching the compiler host when one is provided.

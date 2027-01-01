@@ -25,7 +25,7 @@ You now have `bray-workspace.json`, `bray-package.json`, and `src/main.bray`.
 
 Cargo uses `Cargo.toml` for both package and workspace configuration. Bray separates these concerns into two manifests, giving you twice as many JSON files to admire.
 
-The workspace manifest lists your packages and targets. The package manifest describes where its source lives and which products to build. A product can be an executable, a library, or a test program.
+The workspace manifest lists your packages. The package manifest describes where its source lives and which products to build. A product can be an executable, a library, or a test program.
 
 Run the generated application:
 
@@ -428,9 +428,9 @@ In `bray-workspace.json`, replace the `packages` property with:
 ]
 ```
 
-Leave the generated target and other fields unchanged, so `native` still refers to your host target.
+Leave the other fields unchanged.
 
-Like `-C target-cpu` in Rust, a target can name a newer [CPU](../../tools/project-manifests.md#workspace-manifest). The compiler then uses instructions that older machines don't have. Without it, your program runs on every machine of the target.
+Like Cargo, Bray builds for your own computer unless you say otherwise, and `--target` takes a target triple. A workspace can also list the [targets](../../tools/project-manifests.md#targets) it's meant for. Like `-C target-cpu` in Rust, such a target can name a newer CPU. The compiler then uses instructions that older machines don't have. Without it, your program runs on every machine of the target.
 
 The workspace now owns two package directories. The `vendored` role identifies `stock` as a workspace dependency.
 
@@ -458,9 +458,6 @@ Create `stock/bray-package.json`:
       "kind": "library",
       "source_roots": [
         "main"
-      ],
-      "targets": [
-        "native"
       ],
       "dependencies": [],
       "outputs": [
@@ -504,9 +501,6 @@ Replace the root `bray-package.json` with:
       "source_roots": [
         "main"
       ],
-      "targets": [
-        "native"
-      ],
       "dependencies": [
         {
           "package": "stock",
@@ -522,9 +516,6 @@ Replace the root `bray-package.json` with:
       "kind": "test",
       "source_roots": [
         "tests"
-      ],
-      "targets": [
-        "native"
       ],
       "dependencies": [
         {

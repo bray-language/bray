@@ -148,8 +148,6 @@ define_diagnostic_categories! {
     ProjectInitializationPathConflict,
     /// A Bray Tack initialization output could not be written.
     ProjectInitializationWriteFailed,
-    /// Bray Tack cannot initialize a project for the current host target.
-    ProjectInitializationTargetUnsupported,
     /// Selected Bray source does not match deterministic formatter output.
     FormatterSourceNotFormatted,
     /// Selected formatter source contains bytes that are not valid UTF-8.
@@ -995,7 +993,6 @@ impl DiagnosticKind {
             Self::ProjectInitializationIdentityInvalid => 1215,
             Self::ProjectInitializationPathConflict => 1216,
             Self::ProjectInitializationWriteFailed => 1217,
-            Self::ProjectInitializationTargetUnsupported => 1218,
             Self::ProjectPackageVersionInvalid => 1219,
             Self::ProjectPackageVersionMissingWorkspace => 1230,
             Self::ProjectSourceRootContainsSymlink => 1231,
@@ -1468,7 +1465,6 @@ impl DiagnosticKind {
             Self::ProjectInitializationIdentityInvalid => "project_initialization_identity_invalid",
             Self::ProjectInitializationPathConflict => "project_initialization_path_conflict",
             Self::ProjectInitializationWriteFailed => "project_initialization_write_failed",
-            Self::ProjectInitializationTargetUnsupported => "project_initialization_target_unsupported",
             Self::FormatterSourceNotFormatted => "formatter_source_not_formatted",
             Self::FormatterSourceInvalidUtf8 => "formatter_source_invalid_utf8",
             Self::FormatterSourceTooLarge => "formatter_source_too_large",
