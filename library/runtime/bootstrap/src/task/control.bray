@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
+using core.atomic;
 using core.target;
 using core.memory;
 using internal bray.runtime.bootstrap;
@@ -31,7 +32,7 @@ trusted internal func release(pos owner: &mut Control, count: usize) -> bool
 
     owner.references -= count;
 
-    if owner.references == 0 && (!(owner.phase matches Phase.Resolved) || owner.root != 0 || owner.waiter != 0)
+    if owner.references == 0 && (!(owner.phase matches Phase.Resolved) || owner.waiter != 0)
     {
         trusted core.target.abort();
     }
@@ -39,11 +40,10 @@ trusted internal func release(pos owner: &mut Control, count: usize) -> bool
     return owner.references == 0;
 }
 
-trusted internal func publish(
-    pos owner: &mut Control,
-    root: usize,
-    execution: bray.runtime.bootstrap.activation.requirements.Execution
-)
+// Gives the cell of an admitted task its frame.
+trusted internal func publish(pos reference: &Reference, pos owner: &mut Control, root: usize)
+    requires(trusted retained(owner = reference))
+    ensures(trusted retained(owner = reference))
     uses(intrinsic)
 {
     // The scheduler's row for the task keeps the cell.
@@ -53,36 +53,10 @@ trusted internal func publish(
     }
 
     owner.registered = true;
-    owner.root = root;
-    owner.execution = execution;
     owner.phase = Phase.Active;
-}
 
-trusted internal func begin_dispatch(pos owner: &mut Control) -> bool
-{
-    if !(owner.phase matches Phase.Active)
-    {
-        return false;
-    }
-
-    owner.phase = Phase.Executing;
-
-    return true;
-}
-
-trusted internal func suspend(
-    pos owner: &mut Control,
-    pos execution: bray.runtime.bootstrap.activation.requirements.Execution
-)
-    uses(intrinsic)
-{
-    if !(owner.phase matches Phase.Executing)
-    {
-        trusted core.target.abort();
-    }
-
-    owner.execution = execution;
-    owner.phase = Phase.Active;
+    // The first turn sees this, because the row enters its queue later.
+    core.atomic.store<usize, 0>(&(trusted cell(reference)).root, root);
 }
 
 // The activation driver calls this only after lexical cleanup. Moving a Task or
@@ -91,7 +65,7 @@ trusted internal func complete(pos owner: &mut Control, outcome: Phase)
     requires(outcome matches Phase.Completed(_) | Phase.Terminal(_))
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Executing)
+    if !(owner.phase matches Phase.Active)
     {
         trusted core.target.abort();
     }
@@ -118,6 +92,6 @@ trusted internal func observe(pos owner: &mut Control) -> bray.runtime.bootstrap
             };
         }
         case Phase.Terminal(outcome) { yield outcome; }
-        case Phase.Admitted | Phase.Active | Phase.Executing | Phase.Resolved { yield trusted core.target.abort(); }
+        case Phase.Admitted | Phase.Active | Phase.Resolved { yield trusted core.target.abort(); }
     };
 }

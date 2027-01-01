@@ -2,6 +2,7 @@
 trusted internal module bray.runtime.bootstrap.task;
 
 using internal bray.runtime.bootstrap;
+using core.atomic;
 using core.memory;
 
 // The checked source invocation still owns its inactive input after native
@@ -41,4 +42,61 @@ trusted internal func admission_failure(pos outcome: DataPointer<bray.runtime.bo
         outcome,
         bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
+}
+
+// Lets the next turn of the task learn of the failure of a worker. The caller then wakes the task. False means that the
+// outcome of the task has already been taken.
+trusted internal func record_failure(
+    pos reference: &Reference,
+    pos failure: bray.runtime.bootstrap.worker.Failure
+) -> bool
+    requires(trusted retained(owner = reference))
+    ensures(trusted retained(owner = reference))
+    when(trusted owned_reference(owner = reference))
+    {
+        ensures(trusted owned_reference(owner = reference))
+    }
+    when(trusted resolution_owner(owner = reference))
+    {
+        ensures(trusted resolution_owner(owner = reference))
+    }
+{
+    let mut guard = trusted lock_cell(reference);
+    let control = guard.get_mut();
+
+    if control.phase matches Phase.Resolved
+    {
+        return false;
+    }
+
+    if control.failure.stage == 0
+    {
+        control.failure = failure;
+        core.atomic.store<u32, 0>(&(trusted cell(reference)).failed, 1);
+    }
+
+    return true;
+}
+
+// Whether the task has to learn of the failure of a worker. The turn of the task reads this. A failure that comes later
+// also brings a wake, so the next turn sees it.
+trusted internal func has_failure(pos reference: &Reference) -> bool
+    requires(trusted retained(owner = reference))
+    ensures(trusted retained(owner = reference))
+{
+    return core.atomic.load<u32, 0>(&(trusted cell(reference)).failed) != 0;
+}
+
+trusted internal func worker_failure(pos reference: &Reference) -> bray.runtime.bootstrap.worker.Failure
+    requires(trusted retained(owner = reference))
+    ensures(trusted retained(owner = reference))
+{
+    if !trusted has_failure(reference)
+    {
+        return bray.runtime.bootstrap.worker.no_failure();
+    }
+
+    let guard = trusted lock_cell(reference);
+
+    return guard.get().failure;
 }

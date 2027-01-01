@@ -201,7 +201,7 @@ trusted internal func release_claim(pos reference: &Reference, pos control: &mut
 {
     control.source_owner = false;
 
-    let frame = core.memory.replace<usize>(&mut control.root, 0);
+    let frame = core.atomic.exchange<usize, 0>(&(trusted cell(reference)).root, 0);
 
     let count: usize = if core.memory.replace<bool>(&mut control.registered, false)
     {

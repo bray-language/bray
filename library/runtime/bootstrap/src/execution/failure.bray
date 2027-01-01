@@ -6,30 +6,6 @@ using internal bray.runtime.bootstrap.worker;
 using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.scheduler;
 
-trusted internal func record_task_failure(
-    pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos failure: bray.runtime.bootstrap.worker.Failure
-)
-    requires(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    ensures(trusted bray.runtime.bootstrap.task.retained(owner = reference))
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
-    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
-    }
-{
-    let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-    let control = guard.get_mut();
-
-    if control.failure.stage == 0
-    {
-        control.failure = failure;
-    }
-}
-
 trusted internal func record_clock_failure(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
     pos status: std.platform.PlatformStatus
@@ -89,20 +65,8 @@ trusted internal func fail_observed_task(pos reference: &bray.runtime.bootstrap.
         return;
     }
 
+    if trusted bray.runtime.bootstrap.task.record_failure(reference, failure)
     {
-        let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-        let control = guard.get_mut();
-
-        if control.phase matches bray.runtime.bootstrap.task.Phase.Resolved
-        {
-            return;
-        }
-
-        if control.failure.stage == 0
-        {
-            control.failure = failure;
-        }
+        _ = trusted wake_reference(reference);
     }
-
-    _ = trusted wake_reference(reference);
 }
