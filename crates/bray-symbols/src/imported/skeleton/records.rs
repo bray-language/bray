@@ -10,8 +10,7 @@ use crate::{
     UnionPayloadDefaultProviderSymbol,
 };
 
-use super::build::AssignedIdentity;
-use super::snapshot::LocalSymbolIndex;
+use super::surfaces::ImportedSurfaces;
 
 macro_rules! define_record_vectors {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -55,8 +54,7 @@ macro_rules! define_record_vectors {
 
             pub(super) fn finish(
                 self,
-                external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
-                local_index: super::snapshot::LocalSymbolIndex,
+                surfaces: ImportedSurfaces,
                 re_exports: super::snapshot::ImportedReExports,
                 member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
                 relationship_index: &RelationshipIndex,
@@ -107,8 +105,7 @@ macro_rules! define_record_vectors {
                         self.union_payload_default_providers,
                         UnionPayloadDefaultProviderSymbol::id,
                     ),
-                    external_index: external_index.into_boxed_slice(),
-                    local_index,
+                    surfaces,
                     re_exports,
                     member_indexes,
                     module_paths,
@@ -125,7 +122,7 @@ for_each_declaration_symbol!(define_record_vectors);
 macro_rules! push_default_provider {
     (
         $records:ident,
-        $assigned:ident,
+        $symbol:ident,
         $container:ident,
         $id:ident,
         $key:ident,
@@ -135,7 +132,7 @@ macro_rules! push_default_provider {
         $record:ident
     ) => {{
         let Some(AnySymbolId::$subject_variant(subject)) = $container else {
-            return invalid_record($assigned.id);
+            return invalid_record($symbol);
         };
 
         $records
@@ -145,30 +142,29 @@ macro_rules! push_default_provider {
 }
 
 pub(super) fn build_records(
-    assigned: Vec<AssignedIdentity>,
-    local_index: &LocalSymbolIndex,
+    surfaces: &ImportedSurfaces,
     relationship_index: &RelationshipIndex,
 ) -> Result<RecordVectors, ImportedSymbolSkeletonBuildError> {
     let mut records = RecordVectors::default();
 
-    for assigned in assigned {
-        let container = assigned
-            .identity
-            .container()
-            .map(|container| local_index.contained(assigned.interface, container));
+    let symbols = surfaces
+        .iter()
+        .flat_map(|surface| surface.symbols().map(move |(symbol, identity)| (surface, symbol, identity)));
 
-        let key = imported_symbol_key(&assigned.identity);
-        let backing = ImportedSymbolBacking::new(assigned.interface, assigned.identity.id());
+    for (surface, symbol, identity) in symbols {
+        let container = identity.container().map(|container| surface.contained(container));
+        let key = imported_symbol_key(identity);
+        let backing = ImportedSymbolBacking::new(surface.interface(), identity.id());
 
-        match assigned.id {
-            AnySymbolId::Package(id) => push_package(&mut records, assigned, id, key, relationship_index),
+        match symbol {
+            AnySymbolId::Package(id) => push_package(&mut records, identity, id, key, relationship_index),
             AnySymbolId::Module(id) => {
                 let Some(AnySymbolId::Package(owner)) = container else {
-                    return invalid_record(assigned.id);
+                    return invalid_record(symbol);
                 };
 
-                let ExternalSymbolKeyData::Module { path, .. } = assigned.identity.key().data() else {
-                    return Err(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(assigned.id.kind()));
+                let ExternalSymbolKeyData::Module { path, .. } = identity.key().data() else {
+                    return Err(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(symbol.kind()));
                 };
 
                 records.modules.push(ModuleSymbol::new(ModuleSymbolInput {
@@ -177,7 +173,7 @@ pub(super) fn build_records(
                     owner: ModuleOwnerId::from(owner),
                     path: path.clone(),
                     origin: SymbolOrigin::Imported,
-                    visibility: assigned.identity.visibility(),
+                    visibility: identity.visibility(),
                     declarations: Box::new([]),
                     module_parts: Box::new([]),
                     is_recovered: false,
@@ -185,7 +181,7 @@ pub(super) fn build_records(
             }
             AnySymbolId::ReceiverParameter(id) => {
                 let Some(owner) = container.and_then(callable_owner) else {
-                    return invalid_record(assigned.id);
+                    return invalid_record(symbol);
                 };
 
                 records
@@ -195,7 +191,7 @@ pub(super) fn build_records(
             AnySymbolId::CallableParameterDefaultProvider(id) => {
                 push_default_provider!(
                     records,
-                    assigned,
+                    symbol,
                     container,
                     id,
                     key,
@@ -208,7 +204,7 @@ pub(super) fn build_records(
             AnySymbolId::StructFieldDefaultProvider(id) => {
                 push_default_provider!(
                     records,
-                    assigned,
+                    symbol,
                     container,
                     id,
                     key,
@@ -221,7 +217,7 @@ pub(super) fn build_records(
             AnySymbolId::UnionPayloadDefaultProvider(id) => {
                 push_default_provider!(
                     records,
-                    assigned,
+                    symbol,
                     container,
                     id,
                     key,
@@ -235,9 +231,9 @@ pub(super) fn build_records(
                 let container = container.expect("every imported symbol except a package has a container");
 
                 let identity =
-                    DeclarationSymbolIdentity::imported(key, container, backing, assigned.identity.visibility());
+                    DeclarationSymbolIdentity::imported(key, container, backing, identity.visibility());
 
-                records.push_declaration(assigned.id, identity, relationship_index)?;
+                records.push_declaration(symbol, identity, relationship_index)?;
             }
         }
     }
@@ -247,13 +243,13 @@ pub(super) fn build_records(
 
 fn push_package(
     records: &mut RecordVectors,
-    assigned: AssignedIdentity,
+    identity: &crate::ImportedSymbolIdentity,
     id: crate::PackageSymbolId,
     key: SymbolKey,
     relationship_index: &RelationshipIndex,
 ) {
     let modules = relationship_index
-        .children(assigned.id)
+        .children(id.into())
         .iter()
         .filter_map(|member| match member {
             AnySymbolId::Module(id) => Some(*id),
@@ -265,7 +261,7 @@ fn push_package(
     records.packages.push(PackageSymbol::new(
         id,
         key,
-        assigned.identity.key().package_identity().clone(),
+        identity.key().package_identity().clone(),
         SymbolOrigin::Imported,
         modules,
     ));
