@@ -35,7 +35,7 @@ pub(in crate::execution_guarantees::solver) struct Limits {
     unshared: BTreeMap<(usize, usize, bool), usize>,
     /// The real numbers in order, with their sums.
     numbers: BTreeSet<(RealPosition, usize)>,
-    /// How many pairs were looked at.
+    /// How many pairs of groups with other ones were looked at.
     joined: usize,
     /// The sums whose range got smaller since the last question about it.
     narrowed: BTreeSet<usize>,
@@ -43,6 +43,8 @@ pub(in crate::execution_guarantees::solver) struct Limits {
     linked: Vec<(usize, usize)>,
     /// Whether there are new links since then.
     is_linked: bool,
+    /// One side of each new link, and from there all sums that new links connect.
+    touched: HashSet<usize>,
     changes: Vec<Change>,
     /// Outlives the limits, because it doesn't depend on them. The same ranges come up at most points of a body.
     ranges: HashMap<(BoundOperator, Vec<Range>), Option<Range>>,
@@ -100,6 +102,7 @@ impl Limits {
             narrowed: BTreeSet::new(),
             linked: Vec::new(),
             is_linked: false,
+            touched: HashSet::new(),
             changes: Vec::new(),
             ranges: HashMap::new(),
             #[cfg(test)]
@@ -169,6 +172,7 @@ impl Limits {
         self.unshared.clear();
         self.narrowed.clear();
         self.is_linked = false;
+        self.touched.clear();
     }
 
     /// Adds new sums and facts with everything that follows from them.
@@ -180,6 +184,7 @@ impl Limits {
         self.narrowed.clear();
         self.linked.clear();
         self.is_linked = false;
+        self.touched.clear();
 
         for sum in self.users.len()..terms.sums.len() {
             self.add_sum(terms, sum);
@@ -204,12 +209,21 @@ impl Limits {
 
         self.compare_pairs(terms);
 
-        match self.settle(terms) {
-            Learned::Possible if self.is_linked && !self.shifted.as_mut().is_none_or(Chains::is_possible) => {
-                Learned::Impossible
-            }
-            learned => learned,
+        let learned = self.settle(terms);
+
+        if learned != Learned::Possible || !self.is_linked {
+            return learned;
         }
+
+        if !self.shifted.as_mut().is_none_or(Chains::is_possible) {
+            return Learned::Impossible;
+        }
+
+        let sides = std::mem::take(&mut self.touched);
+
+        self.touched = self.shifted.as_ref().unwrap_or(&self.known).all_connected(sides);
+
+        Learned::Possible
     }
 
     fn add_sum(&mut self, terms: &Terms, id: usize) {
@@ -313,31 +327,37 @@ impl Limits {
         if self.known.add(left, right, 0, limit) {
             self.linked.push((left, right));
             self.is_linked = true;
+            self.touched.insert(left);
         }
 
-        if let Some(shifted) = &mut self.shifted {
-            self.is_linked |= shifted.add(left, right, 0, limit);
+        if let Some(shifted) = &mut self.shifted
+            && shifted.add(left, right, 0, limit)
+        {
+            self.is_linked = true;
+            self.touched.insert(left);
         }
     }
 
     /// Finds what the known limits say about the pairs of sums with the same difference.
     fn compare_pairs(&mut self, terms: &Terms) {
-        let (joined, groups) = (self.joined, terms.differences.joined());
-
-        let mut new = HashSet::new();
+        let (joined, groups) = (self.joined, terms.differences.repeated());
 
         self.joined = groups.len();
 
-        for (position, group) in groups[joined..].iter().enumerate() {
-            let pairs = terms.differences.pairs(*group);
+        // How many pairs are new in each group. A limit for the only pair of a group says nothing about other pairs.
+        let mut new = HashMap::<_, usize>::new();
 
-            // A limit for the only pair of a group says nothing about other pairs.
-            if pairs.len() < 2 || !new.insert(*group) {
+        for group in &groups[joined..] {
+            *new.entry(*group).or_default() += 1;
+        }
+
+        for group in &groups[joined..] {
+            let Some(count) = new.remove(group) else {
                 continue;
-            }
+            };
 
             let known = if self.least.contains_key(group) {
-                pairs.len() - groups[joined + position..].iter().filter(|other| *other == group).count()
+                terms.differences.count(*group) - count
             } else {
                 self.least.insert(*group, Default::default());
                 self.changes.push(Change::Group(*group));
@@ -345,14 +365,14 @@ impl Limits {
                 0
             };
 
-            for (left, right) in &pairs[known..] {
-                for sum in [*left, *right] {
-                    self.pairs[sum].push((*group, *left, *right));
+            for (left, right) in terms.differences.pairs(*group).skip(known) {
+                for sum in [left, right] {
+                    self.pairs[sum].push((*group, left, right));
                     self.changes.push(Change::Pair(sum));
                 }
 
                 for is_opposite in [false, true] {
-                    self.compare_pair((*group, *left, *right), is_opposite);
+                    self.compare_pair((*group, left, right), is_opposite);
                 }
             }
 
@@ -378,12 +398,27 @@ impl Limits {
         for (left, right) in std::mem::take(&mut self.linked) {
             let (limited, limiting) = (self.known.connected(1, left), self.known.connected(0, right));
 
-            for sum in limited {
+            // Both sides of such a pair are connected, so the side with fewer pairs finds them all.
+            let pairs = |sums: &HashSet<usize>| sums.iter().map(|sum| self.pairs[*sum].len()).sum::<usize>();
+
+            let (sums, others, is_limiting) = if pairs(&limiting) < pairs(&limited) {
+                (limiting, limited, true)
+            } else {
+                (limited, limiting, false)
+            };
+
+            for sum in sums {
                 for index in 0..self.pairs[sum].len() {
                     let pair = self.pairs[sum][index];
-                    let is_opposite = sum != pair.1;
+                    let is_opposite = (sum != pair.1) != is_limiting;
 
-                    if limiting.contains(&directed((pair.1, pair.2), is_opposite).1) {
+                    let (left, right) = directed((pair.1, pair.2), is_opposite);
+
+                    if others.contains(if is_limiting {
+                        &left
+                    } else {
+                        &right
+                    }) {
                         self.compare_links(pair, is_opposite);
                     }
                 }
@@ -523,10 +558,13 @@ impl Limits {
                 .at(level)
                 .expect("the group has a limit on this level");
 
-            for pair in &terms.differences.pairs(group)[first..] {
-                let (left, right) = directed(*pair, is_opposite);
+            for pair in terms.differences.pairs(group).skip(first) {
+                let (left, right) = directed(pair, is_opposite);
 
-                self.is_linked |= shifted.add(left, right, level, limit);
+                if shifted.add(left, right, level, limit) {
+                    self.is_linked = true;
+                    self.touched.insert(left);
+                }
             }
         }
 
@@ -573,19 +611,15 @@ impl Limits {
         self.shifted.as_mut().unwrap_or(&mut self.known)
     }
 
-    /// Whether the last facts can have decided a comparison.
-    pub(in crate::execution_guarantees::solver) fn affect(&mut self, comparison: &Comparison) -> bool {
-        let Comparison { left, right, .. } = comparison;
-
-        self.narrowed.contains(left)
-            || self.narrowed.contains(right)
-            || self.is_linked && self.highest().root(*left) == self.highest().root(*right)
+    /// The sums that the last facts say something new about. They can only have decided comparisons of these, each from the
+    /// range of one of its sides or from links between them.
+    pub(in crate::execution_guarantees::solver) fn affected(&self) -> impl Iterator<Item = usize> {
+        self.narrowed.iter().chain(&self.touched).copied()
     }
 
     /// Whether the last facts can have made another integer equal to this one.
     pub(in crate::execution_guarantees::solver) fn may_meet(&mut self, term: &Term) -> bool {
-        self.narrowed.contains(&term.sum) && self.meeting_term(term).sum == 0
-            || self.is_linked && self.highest().has_links(term.sum)
+        self.touched.contains(&term.sum) || self.narrowed.contains(&term.sum) && self.meeting_term(term).sum == 0
     }
 
     pub(in crate::execution_guarantees::solver) fn truth(&mut self, comparison: &Comparison) -> Option<bool> {
@@ -614,6 +648,11 @@ impl Limits {
             && limits
                 .between(right.sum, left.sum)
                 .is_some_and(|limit| limit.offset <= -difference)
+    }
+
+    /// Returns a sum that all sums share that links connect with this one.
+    pub(in crate::execution_guarantees::solver) fn root(&mut self, sum: usize) -> usize {
+        self.highest().root(sum)
     }
 
     /// Returns a term that two integers share whenever they are equal. An integer with only one value has that value,

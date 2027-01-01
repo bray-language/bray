@@ -348,15 +348,15 @@ impl Graph {
         let nodes = self.nodes.keys();
         let mut decided = Vec::new();
 
-        for id in self.comparisons.iter().filter(|id| self.truth[**id].is_none()) {
-            let Node::Comparison(comparison) = &nodes[*id] else {
-                continue;
+        for id in self.comparisons_to_decide(seen.nodes) {
+            let Node::Comparison(comparison) = &nodes[id] else {
+                unreachable!("only comparisons are decided from limits");
             };
 
-            if (*id >= seen.nodes || self.limits.affect(comparison))
+            if self.truth[id].is_none()
                 && let Some(holds) = self.limits.truth(comparison)
             {
-                decided.push(Literal { node: *id, holds });
+                decided.push(Literal { node: id, holds });
             }
         }
 
@@ -369,6 +369,19 @@ impl Graph {
         for values in equal {
             self.replace(&values);
         }
+    }
+
+    /// Returns the comparisons from the node `new` on, and those that the last facts can have decided, in order.
+    fn comparisons_to_decide(&self, new: usize) -> Vec<usize> {
+        let older = self.limits.affected().filter_map(|sum| self.comparisons_of.get(sum)).flatten();
+        let first = self.comparisons.partition_point(|id| *id < new);
+
+        let mut comparisons = older.chain(&self.comparisons[first..]).copied().collect::<Vec<_>>();
+
+        comparisons.sort_unstable();
+        comparisons.dedup();
+
+        comparisons
     }
 
     /// Gives the limits everything that they haven't taken into account.
@@ -392,26 +405,57 @@ impl Graph {
         self.limits.learn(&self.terms, facts)
     }
 
-    /// Finds arguments that equal each other, unless neither the arguments from `new` on nor the last facts can have made
-    /// any equal.
+    /// Finds the arguments from `new` on, and those that the last facts can have changed, that equal another one.
     fn equal_arguments(&mut self, new: usize) -> Vec<[ExecutionCondition; 2]> {
         let arguments = self.arguments.keys();
+
+        let mut changed = self
+            .limits
+            .affected()
+            .filter_map(|sum| self.arguments_with.get(sum))
+            .flatten()
+            .copied()
+            .collect::<HashSet<_>>();
+
         let limits = &mut self.limits;
 
-        if arguments.len() == new && !arguments.iter().any(|(_, term)| limits.may_meet(term)) {
+        changed.retain(|id| limits.may_meet(&arguments[*id].1));
+        changed.extend(new..arguments.len());
+
+        if changed.is_empty() {
             return Vec::new();
         }
 
-        let mut equal = Vec::new();
-        let mut meeting = HashMap::<_, Vec<_>>::new();
+        let places = changed
+            .iter()
+            .map(|id| limits.meeting_term(&arguments[*id].1))
+            .collect::<HashSet<_>>();
 
-        for (value, term) in arguments {
-            let others = meeting.entry(limits.meeting_term(term)).or_default();
+        let sums = places.iter().map(|place| place.sum).collect::<HashSet<_>>();
+
+        let mut equal = Vec::new();
+        let mut meeting = HashMap::<_, Vec<&(ExecutionCondition, _)>>::new();
+
+        for argument in arguments {
+            let (value, term) = argument;
+
+            // Only integers with a single value meet at the sum 0.
+            if !sums.contains(&limits.root(term.sum)) && !sums.contains(&0) {
+                continue;
+            }
+
+            let place = limits.meeting_term(term);
+
+            if !places.contains(&place) {
+                continue;
+            }
+
+            let others = meeting.entry(place).or_default();
 
             match others.iter().find(|(_, other)| limits.equal(term, other)) {
                 Some((other, _)) if value != other => equal.push([value.clone(), other.clone()]),
                 Some(_) => {}
-                None => others.push((value.clone(), term.clone())),
+                None => others.push(argument),
             }
         }
 

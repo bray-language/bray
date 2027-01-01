@@ -10,7 +10,7 @@ mod share;
 #[cfg(test)]
 mod tests;
 
-pub use apply::{MakeEndCalls, ReachOwnedTarget, elaborate_cleanup};
+pub use apply::{MakeEndCalls, ReachOwnedTarget, elaborate_cleanup, share_exits};
 pub use checks::predicate_borrows;
 pub use entry::enter_directly;
 pub use plan::{

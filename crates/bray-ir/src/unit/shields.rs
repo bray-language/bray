@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_base::DisjointSet;
 use bray_runtime_interface::RuntimeAbiRole;
 
 use super::reconstruction::Edits;
@@ -33,58 +34,58 @@ pub(super) fn unobservable_shields_in(
     blocks: &[MirBlockId],
     cancellation_free: impl Fn(MirOperationId) -> bool,
 ) -> BTreeSet<MirOperationId> {
-    let mut entries = BTreeMap::<MirOperationId, (BTreeSet<MirOperationId>, bool)>::new();
+    let mut regions = ShieldedRegions {
+        edits,
+        cancellation_free,
+        groups: DisjointSet::new(edits.unit.blocks().len()),
+        observing: BTreeSet::new(),
+        exits: BTreeMap::new(),
+        pending: Vec::new(),
+        entered: BTreeSet::new(),
+    };
+
+    let mut entries = Vec::new();
 
     for block in blocks {
         for (position, (id, operation)) in edits.operations(*block).enumerate() {
             if shield_role(operation) == Some(RuntimeAbiRole::CleanupShieldEnter) {
-                entries.insert(id, shielded_exits(edits, *block, position + 1, &cancellation_free));
+                let entry = regions.groups.add();
+
+                entries.push((id, *block, entry));
+                regions.follow(entry, *block, position + 1);
             }
         }
     }
 
-    let mut exit_entries = BTreeMap::<MirOperationId, Vec<MirOperationId>>::new();
-
-    for (entry, (exits, _)) in &entries {
-        for exit in exits {
-            exit_entries.entry(*exit).or_default().push(*entry);
-        }
+    while let Some(block) = regions.pending.pop() {
+        regions.follow(block_member(block), block, 0);
     }
 
     let continued = continued_exits(edits);
-    let mut omitted = BTreeSet::new();
-    let mut visited = BTreeSet::new();
+    let ShieldedRegions { mut groups, observing, exits, entered, .. } = regions;
 
-    for start in entries.keys() {
-        if !visited.insert(*start) {
-            continue;
-        }
+    let mut kept = observing.into_iter().map(|member| groups.find(member)).collect::<BTreeSet<_>>();
 
-        // Collect the group of entries connected through shared exits.
-        let mut group = vec![*start];
-        let mut exits = BTreeSet::new();
-        let mut pending = vec![*start];
-
-        while let Some(entry) = pending.pop() {
-            for exit in &entries[&entry].0 {
-                if exits.insert(*exit) {
-                    for other in &exit_entries[exit] {
-                        if visited.insert(*other) {
-                            group.push(*other);
-                            pending.push(*other);
-                        }
-                    }
-                }
-            }
-        }
-
-        if group.iter().all(|entry| entries[entry].1) && exits.is_disjoint(&continued) {
-            omitted.extend(group);
-            omitted.extend(exits);
+    // A loop back into the block of an entry would enter the shield again before leaving it.
+    for (_, block, entry) in &entries {
+        if entered.contains(block) && groups.find(block_member(*block)) == groups.find(*entry) {
+            kept.insert(groups.find(*entry));
         }
     }
 
-    omitted
+    for (exit, member) in &exits {
+        if continued.contains(exit) {
+            kept.insert(groups.find(*member));
+        }
+    }
+
+    entries
+        .into_iter()
+        .map(|(id, _, entry)| (id, entry))
+        .chain(exits)
+        .filter(|(_, member)| !kept.contains(&groups.find(*member)))
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// Returns the exits of the shields that a frame can be inside of while it waits, because one of its continuations
@@ -128,30 +129,39 @@ fn continued_exits(edits: Edits<'_>) -> BTreeSet<MirOperationId> {
     exits
 }
 
-/// Follows every path from an entry to the exits that end it. Paths continue past observable
-/// steps, so grouping sees each entry that shares an exit. The flag reports whether no path may
-/// observe cancellation or leave the shielded region by another route.
-fn shielded_exits(
-    edits: Edits<'_>,
-    block: MirBlockId,
-    position: usize,
-    cancellation_free: &impl Fn(MirOperationId) -> bool,
-) -> (BTreeSet<MirOperationId>, bool) {
-    let mut exits = BTreeSet::new();
-    let mut unobservable = true;
-    let mut pending = vec![(block, position)];
-    let mut visited = BTreeSet::new();
+/// The code inside shields. Members of the groups are the blocks that start inside a shield, each under its index, and the
+/// entries. Code that control can go on to from a member is in its group, so every block is only visited once.
+struct ShieldedRegions<'unit, F> {
+    edits: Edits<'unit>,
+    cancellation_free: F,
+    groups: DisjointSet,
+    /// The members in which something may observe cancellation, or which leave the shield by another route.
+    observing: BTreeSet<usize>,
+    /// The operations that leave a shield, each with a member that gets there.
+    exits: BTreeMap<MirOperationId, usize>,
+    /// The blocks to follow.
+    pending: Vec<MirBlockId>,
+    /// The blocks that start inside a shield.
+    entered: BTreeSet<MirBlockId>,
+}
 
-    'paths: while let Some((id, start)) = pending.pop() {
-        if start == 0 && !visited.insert(id) {
-            continue;
-        }
+impl<F: Fn(MirOperationId) -> bool> ShieldedRegions<'_, F> {
+    /// Follows a block from a position inside a shield to the exit or to the blocks after it. Paths continue past
+    /// observable steps, so grouping sees each entry that shares an exit.
+    fn follow(&mut self, member: usize, block: MirBlockId, position: usize) {
+        let mut unobservable = true;
 
-        for (operation, data) in edits.operations(id).skip(start) {
+        for (operation, data) in self.edits.operations(block).skip(position) {
             if shield_role(data) == Some(RuntimeAbiRole::CleanupShieldLeave) {
-                exits.insert(operation);
+                let first = *self.exits.entry(operation).or_insert(member);
 
-                continue 'paths;
+                self.groups.union(first, member);
+
+                if !unobservable {
+                    self.observing.insert(member);
+                }
+
+                return;
             }
 
             unobservable &= match data.kind() {
@@ -174,12 +184,12 @@ fn shielded_exits(
                 | MirOperationKind::ReleaseOwnedStorage { .. }
                 | MirOperationKind::Destroy { .. }
                 | MirOperationKind::Cleanup { .. }
-                | MirOperationKind::Call(_) => cancellation_free(operation),
+                | MirOperationKind::Call(_) => (self.cancellation_free)(operation),
                 _ => false,
             };
         }
 
-        let terminator = edits.terminator(id);
+        let terminator = self.edits.terminator(block);
 
         unobservable &= matches!(
             terminator,
@@ -197,11 +207,22 @@ fn shielded_exits(
                 | MirTerminatorKind::Unreachable
         );
 
-        terminator.for_each_successor(|successor| pending.push((successor, 0)));
-    }
+        if !unobservable {
+            self.observing.insert(member);
+        }
 
-    // A loop back into the entry block would enter the shield again before leaving it.
-    (exits, unobservable && !visited.contains(&block))
+        terminator.for_each_successor(|successor| {
+            self.groups.union(member, block_member(successor));
+
+            if self.entered.insert(successor) {
+                self.pending.push(successor);
+            }
+        });
+    }
+}
+
+fn block_member(block: MirBlockId) -> usize {
+    block.to_index().expect("the blocks of a unit fit into memory")
 }
 
 fn shield_role(operation: &MirOperation) -> Option<RuntimeAbiRole> {

@@ -726,10 +726,8 @@ impl ForwardAnalysis for TermAnalysis<'_> {
     }
 
     fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool {
-        let mut changed = false;
-
-        for index in state.storages.unshared(&incoming.storages) {
-            changed |= join_term(&mut state.storages, index, &incoming.storages, |term, incoming| {
+        let storages = state.storages.join_items(&incoming.storages, |index, term, incoming| {
+            join_terms(term.as_ref(), incoming.as_ref(), |term, incoming| {
                 let root = MovePathId::from_index(index);
 
                 if self.is_needed(block, root) {
@@ -737,47 +735,35 @@ impl ForwardAnalysis for TermAnalysis<'_> {
                 } else {
                     ExecutionCondition::unknown()
                 }
-            });
-        }
+            })
+        });
 
-        for index in state.values.unshared(&incoming.values) {
+        let values = state.values.join_items(&incoming.values, |index, term, incoming| {
             let value = value_id(block.unit(), index);
 
-            changed |= join_term(&mut state.values, index, &incoming.values, |left, right| {
+            join_terms(term.as_ref(), incoming.as_ref(), |left, right| {
                 self.short_circuit(block, value)
                     .map(|operator| ExecutionCondition::operation(operator, vec![left.clone(), right.clone()]))
                     .filter(|term| !term.contains_unknown())
                     .unwrap_or_else(|| self.opaque_value(value))
-            });
-        }
+            })
+        });
 
-        changed
+        storages || values
     }
 }
 
-/// Joins one term and returns whether it changed. `join` names what different terms meet as.
-fn join_term(
-    terms: &mut SharedList<Option<ExecutionCondition>>,
-    index: usize,
-    incoming: &SharedList<Option<ExecutionCondition>>,
+/// Returns what two different terms join to. `None` keeps the first one, because no path brings another term. `join` names
+/// what terms of two paths meet as.
+fn join_terms(
+    term: Option<&ExecutionCondition>,
+    incoming: Option<&ExecutionCondition>,
     join: impl FnOnce(&ExecutionCondition, &ExecutionCondition) -> ExecutionCondition,
-) -> bool {
-    let term = &terms[index];
+) -> Option<Option<ExecutionCondition>> {
+    let incoming = incoming?;
 
-    let joined = match (term.as_ref(), incoming[index].as_ref()) {
-        (_, None) => return false,
-        (None, Some(incoming)) => incoming.clone(),
-        (Some(current), Some(incoming)) if current == incoming => return false,
-        (Some(current), Some(incoming)) => join(current, incoming),
-    };
-
-    if term.as_ref() == Some(&joined) {
-        return false;
-    }
-
-    terms[index] = Some(joined);
-
-    true
+    // The list takes the term of the only path that brings one.
+    Some(Some(term.map_or_else(|| incoming.clone(), |term| join(term, incoming))))
 }
 
 /// Whether a unit calculates with exact integers, because it only runs in the compiler.

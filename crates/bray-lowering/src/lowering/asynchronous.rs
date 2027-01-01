@@ -37,6 +37,9 @@ impl Lowerer<'_> {
             );
         };
 
+        // The await takes the frame at once, so its slot has nothing left to end.
+        let frame = self.unstored_operand(current, frame);
+
         let source = self.source(expression.origin());
 
         let completion = self.expression_type(id);
