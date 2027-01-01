@@ -72,16 +72,16 @@ impl ImplementationHeader {
         }
     }
 
-    /// Marks a built-in implementation for the types that get its trait from their parts, whose one parameter stands for
-    /// the whole type. The index offers it only for types that can have parts.
+    /// Marks an implementation for the types that get its trait from their parts, whose subject is a parameter for the
+    /// whole type. The index offers it only for types that can have parts.
     pub(super) const fn for_parts(mut self, for_parts: bool) -> Self {
         self.for_parts = for_parts;
 
         self
     }
 
-    /// Whether this is a built-in implementation for the types that get its trait from their parts. Its one parameter
-    /// stands for the whole type.
+    /// Whether this is an implementation for the types that get its trait from their parts. Its subject is a parameter for
+    /// the whole type.
     pub(in crate::compilation) const fn is_for_parts(&self) -> bool {
         self.for_parts
     }

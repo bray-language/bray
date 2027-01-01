@@ -1,6 +1,7 @@
 mod assembly;
 mod operation;
 mod table;
+mod types;
 
 pub use assembly::{
     InlineAssemblyConstraint, InlineAssemblyConstraintError, InlineAssemblyContract, InlineAssemblyContractError,

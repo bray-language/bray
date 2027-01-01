@@ -91,7 +91,7 @@ pub(super) fn lower(
 }
 
 /// Ends `block` with a branch on whether `subject` is `variant`, and returns the blocks for a match and for no match.
-fn branch(
+pub(super) fn branch(
     builder: &mut MirUnitBuilder,
     source: &MirSourceAnchor,
     block: MirBlockId,

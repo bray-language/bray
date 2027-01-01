@@ -96,7 +96,7 @@ pub fn complete_awaited_calls(
 
     let (descriptor, renumbered) = descriptor.without_states(&states);
 
-    renumber_frame_states(&mut builder, unit, &renumbered);
+    renumber_frame_states(&mut builder, unit.blocks_with_ids().map(|(id, _)| id), &renumbered);
     builder.set_frame_descriptor(descriptor);
 
     let completed = builder.finish(unit.entry());
@@ -258,10 +258,10 @@ pub(super) fn complete_awaited_call(builder: &mut MirUnitBuilder, unit: &MirUnit
     builder.set_terminator(awaited.block, awaited.outcome.source().clone(), outcome);
 }
 
-/// Gives the frame states that the body names their new identities.
+/// Gives the frame states that the operations and the ends of `blocks` name their new identities.
 pub(super) fn renumber_frame_states(
     builder: &mut MirUnitBuilder,
-    unit: &MirUnit,
+    blocks: impl IntoIterator<Item = MirBlockId>,
     states: &BTreeMap<MirFrameStateId, MirFrameStateId>,
 ) {
     for operation in &mut builder.operations {
@@ -275,17 +275,14 @@ pub(super) fn renumber_frame_states(
         }
     }
 
-    for (id, block) in unit.blocks_with_ids() {
-        if let MirTerminatorKind::Suspend { resume_state, .. } = block.terminator().kind()
+    for block in blocks {
+        let index = builder.block_index(block);
+
+        if let Some(terminator) = &mut builder.blocks[index].terminator
+            && let MirTerminatorKind::Suspend { resume_state, .. } = &mut terminator.kind
             && let Some(renumbered) = states.get(resume_state)
         {
-            let mut suspension = builder.take_terminator(id);
-
-            if let MirTerminatorKind::Suspend { resume_state, .. } = &mut suspension.kind {
-                *resume_state = *renumbered;
-            }
-
-            builder.set_terminator(id, suspension.source().clone(), suspension.kind().clone());
+            *resume_state = *renumbered;
         }
     }
 }

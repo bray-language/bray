@@ -47,6 +47,7 @@ impl ImplementationHook {
             self,
             Self::NullableIsPresent
                 | Self::NullableIsAbsent
+                | Self::VariantIndex
                 | Self::OrderingReverse
                 | Self::OrderingThen
                 | Self::SequenceLength
@@ -70,8 +71,8 @@ impl ImplementationHook {
         )
     }
 
-    /// Whether this operation makes or advances the cursor over a range, a generator, an array or a slice, or counts
-    /// the elements that are left in one.
+    /// Whether this operation makes or advances the cursor over a range, a generator, an array, a slice or the parts of
+    /// a value, or counts the elements that are left in one.
     pub const fn is_cursor_operation(self) -> bool {
         matches!(
             self,
@@ -86,6 +87,8 @@ impl ImplementationHook {
                 | Self::GeneratorMoveIterate
                 | Self::GeneratorSharedNext
                 | Self::GeneratorMoveNext
+                | Self::PartsOf
+                | Self::PartsNext
         ) || self.is_sequence_cursor_operation()
     }
 
@@ -373,6 +376,9 @@ mod tests {
             ImplementationHook::SequenceNext,
             ImplementationHook::SequenceAdvance,
             ImplementationHook::SequenceRemaining,
+            ImplementationHook::PartsOf,
+            ImplementationHook::PartsNext,
+            ImplementationHook::VariantIndex,
             ImplementationHook::ArrayMoveIterate,
             ImplementationHook::ArrayMoveNext,
             ImplementationHook::ArrayMoveRemaining,

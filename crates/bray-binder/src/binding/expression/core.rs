@@ -26,6 +26,8 @@ pub(crate) struct ExpressionBinder {
     pub(in crate::binding::expression) unresolved_names: UnresolvedNameBinding,
     /// Where `old` names the inputs, while a postcondition is bound.
     pub(in crate::binding::expression) entry_scope: Option<EntryScope>,
+    /// Whether the code is in the body of a loop over the parts of a value.
+    pub(in crate::binding::expression) is_in_parts_loop: bool,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -95,6 +97,7 @@ impl ExpressionBinder {
             error_type,
             unresolved_names: UnresolvedNameBinding::ContextualVariant,
             entry_scope: None,
+            is_in_parts_loop: false,
         }
     }
 
@@ -104,6 +107,7 @@ impl ExpressionBinder {
             error_type,
             unresolved_names: UnresolvedNameBinding::Diagnostic,
             entry_scope: None,
+            is_in_parts_loop: false,
         }
     }
 

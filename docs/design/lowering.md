@@ -106,6 +106,10 @@ Product realization specializes checked MIR templates into concrete instances. T
 simplification of scalar values and branches, bounded inlining of direct calls, elision of outgoing ownership that needs
 no cleanup, the synchronous body of a unit whose cleanup continues in its callers, and frame execution requirements.
 
+A loop over the parts of a value is also written out here. Its body is checked once, with a type parameter for the type
+of a part. When the type of the value is known, lowering copies the blocks that depend on that parameter once for each
+part, and each copy names the implementation that was chosen for its part. Blocks that don't depend on it stay shared.
+
 Compilation decides which rewrites a product needs and gathers their inputs. A service receives MIR and plain inputs, or
 a context through which it demands specialization facts such as concrete types, constant terms, integer folding, callee
 selection, and prepared callee bodies. Lowering defines each context and compilation implements it through its queries,

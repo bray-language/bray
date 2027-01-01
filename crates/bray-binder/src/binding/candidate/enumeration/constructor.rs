@@ -210,7 +210,7 @@ where
             context,
             member.id(),
             state,
-            CallGenericContext { arguments: &[], scope: generic.scope },
+            CallGenericContext { arguments: &[], types: &[], scope: generic.scope },
             Some(subject),
             diagnostics,
             candidates,

@@ -158,13 +158,23 @@ pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: De
                 "unnamed trait implementation declaration",
             );
 
-            constraint_surface(declaration.with_clauses())
+            declaration_surface_from_parts(
+                [],
+                syntax_anchors(declaration.parts_directives()),
+                syntax_anchors(declaration.with_clauses()),
+                [],
+            )
         }
         DeclarationKind::NamedTraitImplementation => {
             let declaration =
                 cast_node::<NamedTraitImplementationDeclarationSyntax>(view, "named trait implementation declaration");
 
-            constraint_surface(declaration.with_clauses())
+            declaration_surface_from_parts(
+                [],
+                syntax_anchors(declaration.parts_directives()),
+                syntax_anchors(declaration.with_clauses()),
+                [],
+            )
         }
         DeclarationKind::StructField => {
             let declaration = cast_node::<StructFieldDeclarationSyntax>(view, "struct field declaration");

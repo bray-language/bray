@@ -10,7 +10,7 @@ using internal std.platform;
 using internal std.task;
 
 /// Why a clock can't be read or waited for.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union ClockError
 {
     /// The system has no such clock.
@@ -18,21 +18,6 @@ union ClockError
 
     /// The system reported a failure.
     Platform(pos error: std.io.IoError);
-}
-
-impl ClockErrorHashable = ClockError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let error: std.io.IoError? = match self
-        {
-            case ClockError.Unavailable { yield none; }
-            case ClockError.Platform(cause) { yield cause; }
-        };
-
-        error(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 impl ClockErrorFormat = ClockError(core.format.Format<Destination>)
@@ -67,7 +52,7 @@ impl ClockErrorFormat = ClockError(core.format.Format<Destination>)
 }
 
 /// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Instant
 {
     internal ticks: u64;
@@ -161,15 +146,6 @@ overload Instant(Subtract) =
 {
     InstantSubtractDuration,
     InstantSubtractInstant,
-}
-
-impl InstantHashable = Instant(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.ticks(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 /// Returns the nanoseconds since the unknown start of the monotonic clock.

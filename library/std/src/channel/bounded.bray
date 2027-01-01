@@ -10,28 +10,11 @@ using std.hash;
 using std.sync;
 
 /// The reason why a message was not sent. It returns the message.
-@parts(Equatable)
+@parts(Equatable, std.hash.Hashable)
 union SendError<T>
 {
     /// Nobody can receive the message anymore.
     Closed(pos value: T);
-}
-
-impl SendErrorHashable = SendError<T>(std.hash.Hashable<Sink>)
-    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        unsent_message(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-internal func unsent_message<T>(pos error: &SendError<T>) -> &T
-{
-    match error
-    {
-        case SendError.Closed(value) { return &value; }
-    }
 }
 
 impl SendErrorFormat = SendError<T>(core.format.Format<Destination>)
@@ -51,35 +34,13 @@ impl SendErrorFormat = SendError<T>(core.format.Format<Destination>)
 }
 
 /// The reason why a message was not sent without waiting. It returns the message.
-@parts(Equatable)
+@parts(Equatable, std.hash.Hashable)
 union SendNowError<T>
 {
     /// The channel has no room for the message right now.
     Full(pos value: T);
     /// Nobody can receive the message anymore.
     Closed(pos value: T);
-}
-
-impl SendNowErrorHashable = SendNowError<T>(std.hash.Hashable<Sink>)
-    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let (message, full) = send_now_error_parts(&self);
-
-        full(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        message(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-/// Returns the message of an error, and whether the channel was only full.
-internal func send_now_error_parts<T>(pos error: &SendNowError<T>) -> (&T, bool)
-{
-    match error
-    {
-        case SendNowError.Full(value) { return (&value, true); }
-        case SendNowError.Closed(value) { return (&value, false); }
-    }
 }
 
 impl SendNowErrorFormat = SendNowError<T>(core.format.Format<Destination>)

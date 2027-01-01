@@ -213,7 +213,7 @@ impl DeclarationSymbolIdentity {
         }
     }
 
-    const fn key(&self) -> &SymbolKey {
+    pub(crate) const fn key(&self) -> &SymbolKey {
         match self {
             Self::Source { key, .. }
             | Self::InferredImplementationParameter { key, .. }

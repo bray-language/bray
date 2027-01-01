@@ -11,15 +11,6 @@ impl ListHashable = List<T>(std.hash.Hashable<Sink>)
     }
 }
 
-impl StackHashable = Stack<T>(std.hash.Hashable<Sink>)
-    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.as_slice().*(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
 impl DequeHashable = Deque<T>(std.hash.Hashable<Sink>)
     with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
 {
@@ -31,15 +22,6 @@ impl DequeHashable = Deque<T>(std.hash.Hashable<Sink>)
         {
             element.contribute(&mut sink.*);
         }
-    }
-}
-
-impl QueueHashable = Queue<T>(std.hash.Hashable<Sink>)
-    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.as_deque().*(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

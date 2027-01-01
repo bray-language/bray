@@ -6,7 +6,7 @@ using std.hash;
 using internal std.text;
 
 /// The position of the first byte where a text stops being a valid date or time.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 struct ParseError
 {
     internal position: usize;
@@ -16,15 +16,6 @@ struct ParseError
         executes(pure, total)
     {
         return self.position;
-    }
-}
-
-impl ParseErrorHashable = ParseError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.position(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

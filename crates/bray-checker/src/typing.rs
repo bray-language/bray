@@ -5,6 +5,7 @@ pub(crate) mod generator;
 pub(crate) mod inference;
 pub(crate) mod normalization;
 pub(crate) mod numeric;
+pub(crate) mod parts;
 pub(crate) mod pattern;
 pub(crate) mod representation;
 pub(crate) mod selection;

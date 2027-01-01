@@ -8,32 +8,13 @@ using std.io;
 using internal std.platform;
 
 /// Why the system gave no random bytes.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union EntropyError
 {
     /// The system has no source of random bytes.
     Unavailable;
     /// The system reported another failure.
     Platform(pos error: std.io.IoError);
-}
-
-impl EntropyErrorHashable = EntropyError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        entropy_io_error(&self)(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-/// Returns what tells two errors apart. Only one of the reasons has no error of the system.
-internal func entropy_io_error(pos error: &EntropyError) -> std.io.IoError?
-{
-    return match error
-    {
-        case EntropyError.Unavailable { yield none; }
-        case EntropyError.Platform(reported) { yield reported; }
-    };
 }
 
 impl EntropyErrorFormat = EntropyError(core.format.Format<Destination>)

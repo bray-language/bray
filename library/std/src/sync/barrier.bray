@@ -5,24 +5,13 @@ using core.format;
 using std.hash;
 
 /// The part that a thread has in one round of a `Barrier`.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union BarrierWait
 {
     /// The thread arrived last. Each round has one leader.
     Leader;
     /// The thread waited for others.
     Follower;
-}
-
-impl BarrierWaitHashable = BarrierWait(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let leads: bool = self matches BarrierWait.Leader;
-
-        leads(std.hash.Hashable<Sink>).contribute(sink);
-    }
 }
 
 impl BarrierWaitFormat = BarrierWait(core.format.Format<Destination>)

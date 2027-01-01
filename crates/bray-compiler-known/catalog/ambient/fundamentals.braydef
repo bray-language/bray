@@ -191,31 +191,31 @@ scope Ambient at ambient {
         surface { union MemoryOrder {} }
     }
 
-    declaration MemoryOrderRelaxed {
+    declaration MemoryOrderVariant0Relaxed {
         owner MemoryOrder;
 
         surface { Relaxed; }
     }
 
-    declaration MemoryOrderAcquire {
+    declaration MemoryOrderVariant1Acquire {
         owner MemoryOrder;
 
         surface { Acquire; }
     }
 
-    declaration MemoryOrderRelease {
+    declaration MemoryOrderVariant2Release {
         owner MemoryOrder;
 
         surface { Release; }
     }
 
-    declaration MemoryOrderAcquireRelease {
+    declaration MemoryOrderVariant3AcquireRelease {
         owner MemoryOrder;
 
         surface { AcquireRelease; }
     }
 
-    declaration MemoryOrderSequentiallyConsistent {
+    declaration MemoryOrderVariant4SequentiallyConsistent {
         owner MemoryOrder;
 
         surface { SequentiallyConsistent; }

@@ -22,6 +22,7 @@ mod lifecycle;
 mod matrix;
 mod numeric;
 mod owned_transfers;
+mod parts;
 mod platform;
 mod requirements;
 mod returned_dependencies;

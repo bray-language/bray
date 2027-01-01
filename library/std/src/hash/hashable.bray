@@ -1,5 +1,6 @@
 module std.hash;
 
+using core;
 using core.bytes;
 using core.memory;
 
@@ -38,6 +39,59 @@ trait Hashable<Sink>
         for value in values.*
         {
             value.contribute(&mut sink.*);
+        }
+    }
+}
+
+impl BorrowHashable = &T(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.*)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl MutableBorrowHashable = &mut T(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.*)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl BoxHashable = box T(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.*)(Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Contributes which variant a union has, and nothing for a value of another type.
+internal func contribute_variant<T, Sink>(pos value: &T, pos sink: &mut Sink) -> unit
+    with(Sink: HashSink)
+{
+    if let ?index = core.variant_index(value)
+    {
+        index(Hashable<Sink>).contribute(sink);
+    }
+}
+
+@parts
+impl HashableParts = T(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        // The loop skips which variant a union has.
+        contribute_variant(&self, &mut sink.*);
+
+        for part in parts self
+        {
+            part.contribute(&mut sink.*);
         }
     }
 }
@@ -328,14 +382,7 @@ impl OrderingHashable = Ordering(Hashable<Sink>)
 {
     func contribute(pos sink: &mut Sink) -> unit
     {
-        let number: u128 = match self
-        {
-            case Ordering.Less { yield 0; }
-            case Ordering.Equal { yield 1; }
-            case Ordering.Greater { yield 2; }
-        };
-
-        sink.write(number);
+        contribute_variant(&self, sink);
     }
 }
 
@@ -380,26 +427,5 @@ impl NullableHashable = T?(Hashable<Sink>)
         {
             value.contribute(sink);
         }
-    }
-}
-
-impl PairHashable = (First, Second)(Hashable<Sink>)
-    with(First: Hashable<Sink>, Second: Hashable<Sink>, Sink: HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.0.contribute(&mut sink.*);
-        self.1.contribute(sink);
-    }
-}
-
-impl TripleHashable = (First, Second, Third)(Hashable<Sink>)
-    with(First: Hashable<Sink>, Second: Hashable<Sink>, Third: Hashable<Sink>, Sink: HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.0.contribute(&mut sink.*);
-        self.1.contribute(&mut sink.*);
-        self.2.contribute(sink);
     }
 }

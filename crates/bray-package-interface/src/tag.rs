@@ -49,6 +49,7 @@ wire_tags!(SynthesizedSymbolRole {
     8 => SynthesizedSymbolRole::DeclaredGenericConstParameter,
     9 => SynthesizedSymbolRole::CallableParameter,
     10 => SynthesizedSymbolRole::PredicateParameter,
+    11 => SynthesizedSymbolRole::ImplementationPartParameter,
 });
 
 wire_tags!(SymbolKind {

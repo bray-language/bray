@@ -1818,7 +1818,7 @@ const SYNTAX_INVALID_DIRECTIVE_TARGET: &[MessageTemplatePart] = &[
 ];
 
 const DECLARATION_INVALID_PARAMETER_ORDER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "positional parameters must precede named-only parameters",
+    "parameters and payload fields with `pos` must come before the ones without it",
 )];
 
 const DECLARATION_INVALID_MEMBER_PLACEMENT: &[MessageTemplatePart] = &[
@@ -3170,6 +3170,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" from its parts"),
         ]),
+        DiagnosticKind::CheckingPartsImplementationSubject => MessageTemplate::new(&[
+            MessageTemplatePart::Text("an implementation with `@parts` can't be for only the type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
+        DiagnosticKind::CheckingPartLeavesLoop => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a part of a value leaves its loop",
+        )]),
         DiagnosticKind::CheckingRepeatedPartsTrait => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" repeats an implementation that this directive already gives the type"),
@@ -3181,7 +3188,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
         ]),
         DiagnosticKind::CheckingHiddenParts => MessageTemplate::new(&[
-            MessageTemplatePart::Text("a type without a body or with a packed layout can't get "),
+            MessageTemplatePart::Text("a type without a body, with a packed layout or without a stored tag can't get "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
             MessageTemplatePart::Text(" from its parts"),
         ]),
@@ -3631,6 +3638,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::BindingSelfOutsideType => MessageTemplate::new(BINDING_SELF_OUTSIDE_TYPE),
         DiagnosticKind::BindingOldWithoutInput => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`old` doesn't name a value by itself",
+        )]),
+        DiagnosticKind::BindingMisplacedParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`parts self` isn't possible here",
+        )]),
+        DiagnosticKind::BindingNestedParts => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a loop over the parts of a value is inside another one",
         )]),
         DiagnosticKind::BindingOldCalled => {
             MessageTemplate::new(&[MessageTemplatePart::Text("`old` isn't a function")])
@@ -4093,6 +4106,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::DeclareCopyableParts
         | DiagnosticNoteKind::ImplementTraitNotFromParts
         | DiagnosticNoteKind::NamePartsTraitOnce
+        | DiagnosticNoteKind::UsePartsInMarkedImplementation
+        | DiagnosticNoteKind::SeparatePartsLoops
+        | DiagnosticNoteKind::ImplementForTypeParameter
+        | DiagnosticNoteKind::KeepPartInLoop
         | DiagnosticNoteKind::ImplementTraitForPart
         | DiagnosticNoteKind::ChooseTraitSource
         | DiagnosticNoteKind::UseTypeDirective
@@ -4467,6 +4484,18 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         )]),
         DiagnosticNoteKind::NamePartsTraitOnce => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Name only one of them. A refinement such as `TotalOrder` includes the trait that it refines.",
+        )]),
+        DiagnosticNoteKind::UsePartsInMarkedImplementation => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Use it as the source of a `for` loop, directly in a function of an implementation that starts with `@parts`.",
+        )]),
+        DiagnosticNoteKind::SeparatePartsLoops => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("Use one loop after the other.")])
+        }
+        DiagnosticNoteKind::ImplementForTypeParameter => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write a name such as `T` that stands for every type, or remove `@parts`.",
+        )]),
+        DiagnosticNoteKind::KeepPartInLoop => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Each part has its own type, so use it only in the body of its loop.",
         )]),
         DiagnosticNoteKind::ImplementTraitForPart => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Implement the trait for the type of this part. Or remove the trait from the directive, and write an implementation for the whole type.",

@@ -2,6 +2,7 @@ trusted internal module std.platform;
 
 using core.target;
 using core.memory;
+using std.hash;
 
 @parts(Copyable)
 @layout(c)
@@ -22,7 +23,7 @@ internal struct NativeTextSpan
 
 /// Names one lifetime of a process. The system uses the number of a process again after it was reaped, so the children
 /// of this program are also counted.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 internal struct ProcessIdentity
 {
     number: u64;

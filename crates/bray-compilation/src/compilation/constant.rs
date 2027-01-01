@@ -10,6 +10,7 @@ mod embedded;
 mod layout_tests;
 mod repetition;
 mod type_form;
+mod variant;
 
 pub(in crate::compilation) use block::block_constant_key;
 pub(in crate::compilation) use call::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};

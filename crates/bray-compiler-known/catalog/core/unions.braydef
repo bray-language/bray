@@ -1,0 +1,12 @@
+catalog compiler_known revision 1;
+
+scope Core at core {
+    declaration VariantIndex {
+        implementation VariantIndex;
+
+        surface {
+            const func variant_index<T>(pos value: &T) -> u32?
+                executes(pure, total);
+        }
+    }
+}

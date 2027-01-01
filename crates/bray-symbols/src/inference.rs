@@ -4,8 +4,8 @@ use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, Declaration
 use bray_source::SourceId;
 use bray_syntax::{
     AccessExpressionSyntax, ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
-    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax, SyntaxCast,
-    SyntaxToken, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax,
+    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PartsDirectiveSyntax,
+    PathSyntax, SyntaxCast, SyntaxToken, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax,
     UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
 };
 
@@ -27,6 +27,8 @@ enum ParameterKind {
 struct InferredParameter {
     name: SymbolName,
     kind: ParameterKind,
+    /// Whether the parameter stands for the type of a part, which the header doesn't name.
+    is_part: bool,
     sources: Vec<SyntaxAnchor>,
 }
 
@@ -86,6 +88,10 @@ pub(crate) fn push_inferred_implementation_parameters<'syntax>(
 
             // Synthesized keys share the implementation's immutable key storage.
             let (id, synthesized_key) = match parameter.kind {
+                ParameterKind::Type if parameter.is_part => (
+                    GenericParameterSymbolId::from(GenericTypeParameterSymbolId::from_symbol_id(raw_id)),
+                    SynthesizedSymbolKey::implementation_part_parameter(owner.key.clone()),
+                ),
                 ParameterKind::Type => (
                     GenericParameterSymbolId::from(GenericTypeParameterSymbolId::from_symbol_id(raw_id)),
                     SynthesizedSymbolKey::inferred_implementation_type_parameter(owner.key.clone(), ordinal),
@@ -144,12 +150,14 @@ fn infer_parameters(
             {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
+                collector.add_part(declaration.parts_directives().next());
             }
         }
         DeclarationKind::NamedTraitImplementation => {
             if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(|_| syntax) {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
+                collector.add_part(declaration.parts_directives().next());
             }
         }
         _ => {}
@@ -472,7 +480,22 @@ impl<'lookup> ParameterCollector<'lookup> {
         // The index and record share the name's immutable text storage.
         self.indexes.insert(name.clone(), self.parameters.len());
 
-        self.parameters.push(InferredParameter { name, kind, sources: vec![source] });
+        self.parameters
+            .push(InferredParameter { name, kind, is_part: false, sources: vec![source] });
+    }
+
+    /// Adds the parameter that stands for the type of a part when a directive asks for it.
+    fn add_part(&mut self, directive: Option<PartsDirectiveSyntax>) {
+        let Some(directive) = directive else {
+            return;
+        };
+
+        self.parameters.push(InferredParameter {
+            name: SymbolName::try_new("Part").expect("the name is an identifier"),
+            kind: ParameterKind::Type,
+            is_part: true,
+            sources: vec![SyntaxAnchor::from_node(&directive)],
+        });
     }
 
     fn resolve_path(&self, path: &PathSyntax) -> Option<AnySymbolId> {

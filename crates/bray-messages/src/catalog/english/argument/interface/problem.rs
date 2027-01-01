@@ -260,6 +260,7 @@ fn format_english_interface_synthesized_identity(identity: DiagnosticInterfaceSy
         Identity::InferredImplementationConstParameter(ordinal) => {
             format!("inferred implementation constant parameter {ordinal}")
         }
+        Identity::ImplementationPartParameter => "implementation part parameter".to_owned(),
         Identity::CallableParameterDefaultProvider => "callable parameter default provider".to_owned(),
         Identity::StructFieldDefaultProvider => "structure field default provider".to_owned(),
         Identity::UnionPayloadDefaultProvider => "union payload default provider".to_owned(),

@@ -181,6 +181,7 @@ mod trait_result_dependencies;
 mod trait_selection;
 mod trait_type_members;
 mod trait_views;
+mod traits_from_parts;
 mod trust_boundaries;
 mod trusted_calls;
 mod trusted_capabilities;
