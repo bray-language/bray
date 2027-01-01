@@ -2,8 +2,7 @@
 trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
-using core.memory;
-using std.memory;
+using core.target;
 using internal bray.runtime.bootstrap.host.product;
 
 // Capability bits: cooperative, local, migratable, main. The only lane
@@ -74,6 +73,7 @@ internal func choose_lane(pos capabilities: u32, main: u64, requirements: Requir
     );
 }
 
+// The registered task runs on the calling thread. Zero stands for a task that has no registration yet.
 trusted internal func select(pos owner: &Reference, registration: u64, requirements: Requirements) -> (Lane, u32)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -91,16 +91,14 @@ trusted internal func select(pos owner: &Reference, registration: u64, requireme
         return (lane, status);
     }
 
-    let mut guard = trusted lock(value);
-    let state = guard.get_mut();
-    let index = index_of(state, registration = registration);
+    let row = registered_row(value, registration = registration);
 
-    if index == 0
+    if row == 0
     {
         return (lane, 5);
     }
 
-    return bound_lane(lane, entry(state, index).driver);
+    return bound_lane(lane, assignment(row).driver);
 }
 
 // A retained driver is the execution binding, including a root's exact Main lane. An incompatible continuation cannot
@@ -132,20 +130,19 @@ trusted internal func retain_registration_driver(
     uses(intrinsic)
 {
     let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
-    let state = guard.get_mut();
-    let index = index_of(state, registration = registration);
 
-    let row = entry(state, index);
+    let row = row_of(value, registration);
 
-    if !(row.phase matches Phase.Runs)
+    if !is_busy(row, registration = registration)
     {
         trusted core.target.abort();
     }
 
+    let assigned = assignment(row);
+
     if !cleanup
     {
-        if row.driver matches ?_
+        if assigned.driver matches ?_
         {
             return;
         }
@@ -153,7 +150,7 @@ trusted internal func retain_registration_driver(
 
     if let ?worker_thread = selected
     {
-        row.driver =
+        assigned.driver =
         {
             placement = 2,
             thread = worker_thread
@@ -161,27 +158,27 @@ trusted internal func retain_registration_driver(
     }
     else
     {
-        if row.lane.placement == 0 || row.lane.thread == 0
+        if assigned.lane.placement == 0 || assigned.lane.thread == 0
         {
             trusted core.target.abort();
         }
 
         // The continuing host root owns cleanup authority independently of its
         // ordinary task callback. Never use the initialization thread as an owner.
-        row.driver =
+        assigned.driver =
         {
-            placement = row.lane.placement,
-            thread = row.lane.thread
+            placement = assigned.lane.placement,
+            thread = assigned.lane.thread
         };
     }
 }
 
-internal func place(pos state: &mut State, pos index: usize, lane: Lane)
+internal func move_to(pos state: &mut State, pos assigned: &mut Assignment, lane: Lane)
 {
-    let left = std.memory.replace<Lane>(&mut entry(state, index).lane, lane);
-
-    discount_task(state, left);
+    discount_task(state, assigned.lane);
     count_task(state, lane);
+
+    assigned.lane = lane;
 }
 
 internal func count_task(pos state: &mut State, pos lane: Lane)
@@ -204,16 +201,17 @@ internal func discount_task(pos state: &mut State, pos lane: Lane)
     }
 }
 
-// Whether a task other than the registered one can run on any worker, now or once it is ready.
+// Whether a task other than the registered one, which runs on the calling thread, can run on any worker, now or once it
+// is ready.
 trusted internal func has_other_movable(pos owner: &Reference, registration: u64) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let mut guard = trusted lock(trusted domain(owner));
-    let state = guard.get_mut();
-    let index = index_of(state, registration = registration);
+    let value = trusted domain(owner);
+    let guard = trusted lock(value);
+    let row = registered_row(value, registration = registration);
 
-    let own: usize = if index != 0 && entry(state, index).lane.placement == 0
+    let own: usize = if row != 0 && assignment(row).lane.placement == 0
     {
         yield 1;
     }
@@ -222,7 +220,7 @@ trusted internal func has_other_movable(pos owner: &Reference, registration: u64
         yield 0;
     };
 
-    return state.movable > own;
+    return guard.get().movable > own;
 }
 
 internal func same_lane(pos first: Lane, pos second: Lane) -> bool

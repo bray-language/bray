@@ -1,48 +1,50 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using core.atomic;
+
 // A nested wait runs only its own task and the tasks that this one depends on. A task depends on the tasks that it
 // started, which are its children, and on the task that it waits for.
-trusted internal func set_parent(pos state: &mut State, pos index: usize, parent: usize)
+internal func set_parent(pos row: usize, parent: usize)
 {
-    let row = entry(state, index);
-    let former = row.parent;
-    let previous = row.previous_sibling;
-    let next = row.next_sibling;
+    let kin = family(row);
+    let former = kin.parent;
+    let previous = kin.previous_sibling;
+    let next = kin.next_sibling;
 
-    row.parent = 0;
-    row.previous_sibling = 0;
-    row.next_sibling = 0;
+    kin.parent = 0;
+    kin.previous_sibling = 0;
+    kin.next_sibling = 0;
 
     if previous != 0
     {
-        entry(state, previous).next_sibling = next;
+        family(previous).next_sibling = next;
     }
     else if former != 0
     {
-        entry(state, former).first_child = next;
+        family(former).first_child = next;
     }
 
     if next != 0
     {
-        entry(state, next).previous_sibling = previous;
+        family(next).previous_sibling = previous;
     }
 
-    if parent == 0 || parent == index
+    if parent == 0 || parent == row
     {
         return;
     }
 
-    let first = entry(state, parent).first_child;
+    let first = family(parent).first_child;
 
-    entry(state, parent).first_child = index;
+    family(parent).first_child = row;
 
     if first != 0
     {
-        entry(state, first).previous_sibling = index;
+        family(first).previous_sibling = row;
     }
 
-    let child = entry(state, index);
+    let child = family(row);
 
     child.parent = parent;
     child.next_sibling = first;
@@ -51,9 +53,9 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, parent
 // A task that outlives its starter has left it in the result of the starter, so it now belongs to the task that
 // received the result. The borrow rules let no safe code pass it on in another way while an older task waits for the
 // starter. Without a known receiver it belongs to the task that started the starter.
-trusted internal func leave_family(pos state: &mut State, pos index: usize, receiver: usize)
+internal func leave_family(pos row: usize, receiver: usize)
 {
-    let starter = entry(state, index).parent;
+    let starter = family(row).parent;
 
     let parent = if receiver == 0
     {
@@ -64,81 +66,147 @@ trusted internal func leave_family(pos state: &mut State, pos index: usize, rece
         yield receiver;
     };
 
-    set_parent(state, index, parent = 0);
+    set_parent(row, parent = 0);
 
     loop
     {
-        let child = entry(state, index).first_child;
+        let child = family(row).first_child;
 
         if child == 0
         {
             return;
         }
 
-        set_parent(state, child, parent = parent);
+        set_parent(child, parent = parent);
     }
 }
 
-// Selects the task that became ready first, from `root` and all tasks that it depends on.
-trusted internal func first_dependency(pos state: &mut State, root: usize, thread: u64, lanes: u32) -> usize
+// From now on, everything that can make a nested wait continue reports it. A worker that changed a slot before doesn't
+// know that yet, but the walk that follows sees that change.
+internal func become_selective(pos value: &Domain)
 {
-    let walk = state.walks + 1;
+    if is_selective(value)
+    {
+        return;
+    }
+
+    core.atomic.store<u32, 4>(&value.signals.selective, 1);
+
+    for number in 1..slot_count(value) + 1
+    {
+        // Every later user of the slot gets its lock after this one.
+        slot_at(value, number).queue.lock().unlock();
+    }
+}
+
+// Takes the ready task that waits longest out of its queue, from the registered `root` and all tasks that it depends
+// on. Returns zero if none is ready. The caller has the lock of the state.
+internal func take_dependency(pos value: &Domain, pos state: &mut State, root: u64, thread: u64, lanes: u32) -> usize
+{
+    loop
+    {
+        let row = first_dependency(
+            value,
+            root = registered_row(value, registration = root),
+            thread = thread,
+            lanes = lanes
+        );
+
+        if row == 0
+        {
+            return 0;
+        }
+
+        let place = core.atomic.load<usize, 1>(&row_at(row).place);
+
+        if place == SHARED
+        {
+            dequeue(state, row);
+
+            return row;
+        }
+
+        // Another worker can have taken it in the meantime.
+        if place != 0 && withdraw(value, place, row)
+        {
+            return row;
+        }
+    }
+}
+
+// Selects the ready row that saw the fewest walks before it became ready. Each walk takes at most one task, so a task
+// that is always ready comes after the others.
+internal func first_dependency(pos value: &Domain, root: usize, thread: u64, lanes: u32) -> usize
+{
+    let walk = core.atomic.load<u64, 0>(&value.signals.walks) + 1;
     let mut selected: usize = 0;
     let mut order: u64 = 0;
-    let mut reached = reach(state, root, walk = walk, remaining = 0);
+    let mut reached = reach(root, walk = walk, remaining = 0);
 
-    state.walks = walk;
+    core.atomic.store<u64, 0>(&value.signals.walks, walk);
 
     while reached != 0
     {
-        let index = reached;
-        let row = entry(state, index);
+        let row = reached;
+        let became_ready = core.atomic.load<u64, 0>(&row_at(row).order);
 
-        if row.phase matches Phase.Ready && serves(row.lane, thread = thread, lanes = lanes) && (selected == 0 ||
-            row.order < order)
+        if is_eligible(row, thread = thread, lanes = lanes) && (selected == 0 || became_ready < order)
         {
-            selected = index;
-            order = row.order;
+            selected = row;
+            order = became_ready;
         }
 
-        let awaited = row.awaited;
-        let mut child = row.first_child;
+        let awaited = core.atomic.load<u64, 4>(&row_at(row).awaited);
+        let kin = family(row);
+        let mut child = kin.first_child;
 
-        reached = row.reached_next;
+        reached = kin.reached_next;
 
-        let waited = index_of(state, registration = awaited);
+        let waited = registered_row(value, registration = awaited);
 
-        reached = reach(state, waited, walk = walk, remaining = reached);
+        reached = reach(waited, walk = walk, remaining = reached);
 
         while child != 0
         {
-            reached = reach(state, child, walk = walk, remaining = reached);
-            child = entry(state, child).next_sibling;
+            reached = reach(child, walk = walk, remaining = reached);
+            child = family(child).next_sibling;
         }
     }
 
     return selected;
 }
 
-// Puts a row that this walk hasn't reached yet in front of the remaining ones.
-trusted internal func reach(pos state: &mut State, pos index: usize, walk: u64, remaining: usize) -> usize
+// Whether a thread that has the lock of the state can take this row. The slots have only movable tasks. A row on its
+// way to a queue doesn't count, because its arrival wakes the wait.
+internal func is_eligible(pos row: usize, thread: u64, lanes: u32) -> bool
 {
-    if index == 0
+    return match core.atomic.load<usize, 1>(&row_at(row).place)
+    {
+        case 0 { yield false; }
+        case SHARED { yield serves(assignment(row).lane, thread = thread, lanes = lanes); }
+        case _ { yield lanes & 1 != 0; }
+    };
+}
+
+// Puts a row that this walk hasn't reached yet in front of the remaining ones.
+internal func reach(pos row: usize, walk: u64, remaining: usize) -> usize
+{
+    if row == 0
     {
         return remaining;
     }
 
-    let row = entry(state, index);
+    let kin = family(row);
 
-    if row.walk == walk
+    if kin.walk == walk
     {
         return remaining;
     }
 
-    row.walk = walk;
-    row.reached_next = remaining;
+    kin.walk = walk;
+    kin.reached_next = remaining;
 
-    return index;
+    return row;
 }
 
 // Marks a task whose end a thread waits for. The task below a nested wait then depends on it. This needs no withdrawal,
@@ -152,29 +220,28 @@ trusted internal func watch_registration(pos owner: &Reference, registration: u6
     let audience: Audience =
     {
         let mut guard = trusted lock(value);
-        let state = guard.get_mut();
-        let index = index_of(state, registration = registration);
+        let row = registered_row(value, registration = registration);
 
-        if index == 0
+        if row == 0
         {
             return;
         }
 
-        let row = entry(state, index);
+        let kin = family(row);
 
-        row.watched = true;
-        row.waiter = waiter;
+        kin.watched = true;
+        kin.waiter = waiter;
 
-        let below = index_of(state, registration = waiter);
+        let below = registered_row(value, registration = waiter);
 
         if below == 0
         {
             return;
         }
 
-        entry(state, below).awaited = registration;
+        core.atomic.store<u64, 4>(&row_at(below).awaited, registration);
 
-        yield waits_if(state.selective);
+        yield waits_if(is_selective(value));
     };
 
     announce(value, audience);

@@ -32,6 +32,7 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
         },
         lanes = 6,
         worker_attached = false,
+        slot = core.atomic.initialize<usize>(0),
         blocking = core.atomic.initialize<u32>(0),
         nested = false,
         waiter = 0,

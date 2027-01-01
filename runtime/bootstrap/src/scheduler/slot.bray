@@ -1,0 +1,312 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.scheduler;
+
+using core.atomic;
+using std.memory;
+using std.order;
+using std.sync;
+
+// A worker looks at the queues of the state and at a stalled slot once in this many turns, so the tasks there get their
+// turn even if the worker always has a ready task in its own slot. More looks would only need the shared lock more
+// often.
+const TURNS_PER_VISIT: u64 = 8;
+
+// A worker takes at most this many tasks from another slot at once, because the other worker waits for its lock
+// meanwhile. It comes back for more, so this only chooses how often. For a thousand tasks that only yield, a smaller
+// number is faster if the main thread started them, and a larger one if a worker did. With a microsecond of work in
+// each turn it makes no difference.
+const MOST_TAKEN: usize = 64;
+
+// Slots have the numbers from one to this one.
+internal func slot_count(pos value: &Domain) -> usize
+    executes(pure)
+{
+    return value.slots.initialized;
+}
+
+trusted internal func slot_at(pos value: &Domain, pos number: usize) -> &Slot
+    requires(assert(number != 0))
+    borrows(value)
+    executes(pure)
+    uses(raw_memory)
+{
+    return &(trusted std.memory.initialized_slice<Slot>(&value.slots))[number - 1];
+}
+
+internal func length_of(pos slot: &Slot) -> usize
+{
+    return core.atomic.load<usize, 0>(&slot.length);
+}
+
+internal func is_selective(pos value: &Domain) -> bool
+{
+    return core.atomic.load<u32, 4>(&value.signals.selective) != 0;
+}
+
+// Returns the slot of a thread, or zero. Only the thread itself asks, so no other thread can change the answer.
+trusted internal func slot_of(pos owner: &Reference, thread: u64, cached: &core.atomic.Atomic<usize>) -> usize
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+    let last = core.atomic.load<usize, 0>(cached);
+
+    if last != 0 && core.atomic.load<u64, 0>(&slot_at(value, last).user) == thread
+    {
+        return last;
+    }
+
+    let found = find_slot(value, user = thread);
+
+    core.atomic.store<usize, 0>(cached, found);
+
+    return found;
+}
+
+// A turn can block, and the worker then has another slot or none afterwards. This replaces a slot from before the turn.
+internal func with_own_slot(pos value: &Domain, pos follower: Follower) -> Follower
+{
+    if follower.slot == 0 || core.atomic.load<u64, 0>(&slot_at(value, follower.slot).user) == follower.thread
+    {
+        return follower;
+    }
+
+    return
+    {
+        thread = follower.thread,
+        lanes = follower.lanes,
+        slot = find_slot(value, user = follower.thread)
+    };
+}
+
+// Returns the first slot with this user, or zero. Slots that no thread has belong to the user zero.
+internal func find_slot(pos value: &Domain, user: u64) -> usize
+{
+    for number in 1..slot_count(value) + 1
+    {
+        if core.atomic.load<u64, 0>(&slot_at(value, number).user) == user
+        {
+            return number;
+        }
+    }
+
+    return 0;
+}
+
+// Puts a ready row into a slot.
+internal func push(pos value: &Domain, pos number: usize, pos row: usize)
+{
+    let slot = slot_at(value, number);
+    let mut guard = slot.queue.lock();
+    let rows = guard.get_mut();
+
+    append(value, rows, row, place = number);
+    core.atomic.store<usize, 0>(&slot.length, rows.length);
+}
+
+// Takes the first row of a slot, or returns zero. A row in `ready` first goes to the end of the slot. With `skips`, the
+// slot keeps its rows.
+internal func exchange(pos value: &Domain, pos number: usize, ready: usize, skips: bool) -> usize
+{
+    let slot = slot_at(value, number);
+    let mut guard = slot.queue.lock();
+    let rows = guard.get_mut();
+
+    if ready != 0
+    {
+        append(value, rows, ready, place = number);
+    }
+
+    let row = if skips
+    {
+        yield 0;
+    }
+    else
+    {
+        yield remove_first(rows);
+    };
+
+    core.atomic.store<usize, 0>(&slot.length, rows.length);
+
+    return row;
+}
+
+// Takes the row out of the slot if the slot still has it.
+internal func withdraw(pos value: &Domain, pos number: usize, pos row: usize) -> bool
+{
+    let slot = slot_at(value, number);
+    let mut guard = slot.queue.lock();
+    let rows = guard.get_mut();
+
+    if core.atomic.load<usize, 0>(&row_at(row).place) != number
+    {
+        return false;
+    }
+
+    remove(rows, row);
+    core.atomic.store<usize, 0>(&slot.length, rows.length);
+
+    return true;
+}
+
+// Takes a row from any slot but the own one, or returns zero. `own` is zero for a thread without a slot.
+internal func steal(pos value: &Domain, own: usize) -> usize
+{
+    let count = slot_count(value);
+
+    for offset in 0..count
+    {
+        // The workers start at different slots.
+        let number = (own + offset) % count + 1;
+
+        if number != own
+        {
+            let row = steal_from(value, number, own = own);
+
+            if row != 0
+            {
+                return row;
+            }
+        }
+    }
+
+    return 0;
+}
+
+// Takes half of the rows from a slot. Returns the first one and puts the others into the own slot. A thread without a
+// slot takes one. No thread has the locks of two slots, so the rows are in no queue in the meantime. Another worker may
+// then stop, because this one runs them.
+internal func steal_from(pos value: &Domain, pos number: usize, own: usize) -> usize
+{
+    let slot = slot_at(value, number);
+
+    if length_of(slot) == 0
+    {
+        return 0;
+    }
+
+    let mut taken = EMPTY_LIST;
+
+    {
+        let mut guard = slot.queue.lock();
+        let rows = guard.get_mut();
+
+        let wanted = if own == 0
+        {
+            yield 1;
+        }
+        else
+        {
+            yield std.order.minimum<usize>((rows.length + 1) / 2, MOST_TAKEN);
+        };
+
+        while taken.length < wanted && rows.head != 0
+        {
+            append(value, &mut taken, remove_first(rows), place = 0);
+        }
+
+        core.atomic.store<usize, 0>(&slot.length, rows.length);
+    }
+
+    let first = remove_first(&mut taken);
+
+    if taken.head == 0
+    {
+        return first;
+    }
+
+    let destination = slot_at(value, own);
+    let mut guard = destination.queue.lock();
+    let rows = guard.get_mut();
+
+    while taken.head != 0
+    {
+        append(value, rows, remove_first(&mut taken), place = own);
+    }
+
+    core.atomic.store<usize, 0>(&destination.length, rows.length);
+
+    return first;
+}
+
+// Returns the slot of an active worker, or gives it one. It prefers one with tasks that no other worker runs. Zero
+// means that no slot is free. The worker then does without one until another worker leaves.
+internal func claim_slot(pos value: &Domain, pos state: &mut State, thread: u64) -> usize
+{
+    let own = find_slot(value, user = thread);
+
+    if own != 0
+    {
+        return own;
+    }
+
+    let number = if state.stalled != 0 && core.atomic.load<u64, 0>(&slot_at(value, state.stalled).user) == 0
+    {
+        yield state.stalled;
+    }
+    else
+    {
+        yield find_slot(value, user = 0);
+    };
+
+    if number != 0
+    {
+        core.atomic.store<u64, 0>(&slot_at(value, number).user, thread);
+
+        if state.stalled == number
+        {
+            state.stalled = abandoned_slot(value);
+        }
+    }
+
+    return number;
+}
+
+// The worker of a slot stops or blocks. Its tasks are then for the other workers.
+internal func leave_slot(pos value: &Domain, pos state: &mut State, thread: u64)
+{
+    let number = find_slot(value, user = thread);
+
+    if number == 0
+    {
+        return;
+    }
+
+    let slot = slot_at(value, number);
+
+    core.atomic.store<u64, 0>(&slot.user, 0);
+
+    if state.stalled == 0 && length_of(slot) != 0
+    {
+        state.stalled = number;
+    }
+}
+
+// Returns a slot with tasks that no worker has, or zero.
+internal func abandoned_slot(pos value: &Domain) -> usize
+{
+    for number in 1..slot_count(value) + 1
+    {
+        let slot = slot_at(value, number);
+
+        if core.atomic.load<u64, 0>(&slot.user) == 0 && length_of(slot) != 0
+        {
+            return number;
+        }
+    }
+
+    return 0;
+}
+
+// How many ready tasks the slots have.
+internal func count_queued(pos value: &Domain) -> usize
+{
+    let mut count: usize = 0;
+
+    for number in 1..slot_count(value) + 1
+    {
+        count += length_of(slot_at(value, number));
+    }
+
+    return count;
+}
