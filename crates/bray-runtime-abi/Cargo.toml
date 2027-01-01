@@ -1,7 +1,8 @@
 [package]
 name = "bray-runtime-abi"
 edition.workspace = true
-license.workspace = true
+# Programs that Bray builds contain this crate, so `RUNTIME-EXCEPTION.md` applies to it.
+license = "AGPL-3.0-only WITH AdditionRef-Bray-runtime-exception"
 version.workspace = true
 rust-version.workspace = true
 
