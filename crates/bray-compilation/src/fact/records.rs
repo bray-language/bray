@@ -189,18 +189,21 @@ impl RecordIndex {
 }
 
 impl FactRecords {
-    /// Records what the value of a fact depends on, in place of what an earlier value depended on.
-    pub(super) fn insert(&mut self, record: Arc<FactRecord>) -> FactNumber {
+    /// Records what the value of a fact depends on, in place of what an earlier value depended on. Returns whether the
+    /// fact had no value before.
+    pub(super) fn insert(&mut self, record: Arc<FactRecord>) -> (FactNumber, bool) {
         let Some(number) = self.number(&record.key) else {
-            return self.add(record);
+            return (self.add(record), true);
         };
 
         // A shared fact is only computed again when its result was released. Its record holds for the new result too.
-        if let Some(place) = number.index().checked_sub(self.shared.records.len()) {
-            self.recent[place] = record;
-        }
+        let Some(place) = number.index().checked_sub(self.shared.records.len()) else {
+            return (number, false);
+        };
 
-        number
+        let before = std::mem::replace(&mut self.recent[place], record);
+
+        (number, !before.is_published)
     }
 
     /// Returns the number of a fact that may still be in evaluation. A fact without a value never holds after an update.
@@ -815,6 +818,6 @@ mod tests {
     }
 
     fn insert(records: &mut FactRecords, key: CompilationFactKey, dependencies: RecordedDependencies) -> FactNumber {
-        records.insert(FactRecord::published(Arc::new(key), dependencies))
+        records.insert(FactRecord::published(Arc::new(key), dependencies)).0
     }
 }

@@ -103,6 +103,9 @@ The check of the package is made of the checks of its sources, and each of them 
 after an edit repeats the sources that the edit affects. A language server asks for one of these results to report the
 errors of an open file, and the check of the package uses it again.
 
+The previous snapshot can still compute results while the next one is made. The next snapshot first fixes which results
+it takes over and then copies the semantic values. So it holds every value that these results use.
+
 Correct reuse takes priority over more reuse. A result without a complete dependency record is recomputed.
 
 ## Retention
