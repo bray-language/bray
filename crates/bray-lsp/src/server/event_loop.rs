@@ -769,7 +769,10 @@ mod tests {
                 "module app;\n\nfunc main(count: i32)\n{\n    \n}\n",
             )]);
 
-            assert_eq!(client.receive()["method"], "textDocument/publishDiagnostics");
+            // The check of the product adds that an entry function can't have parameters.
+            for _ in 0..2 {
+                assert_eq!(client.receive()["method"], "textDocument/publishDiagnostics");
+            }
 
             client.send(&[
                 edit(uri, 2, "module app;\n\nfunc main(count: i32)\n{\n    c\n}\n"),
@@ -791,7 +794,10 @@ mod tests {
                 "module app;\n\nfunc main(count: i32)\n{\n    \n}\n",
             )]);
 
-            assert_eq!(client.receive()["method"], "textDocument/publishDiagnostics");
+            // The check of the product adds that an entry function can't have parameters.
+            for _ in 0..2 {
+                assert_eq!(client.receive()["method"], "textDocument/publishDiagnostics");
+            }
 
             client.send(&[
                 edit(uri, 2, "module app;\n\nfunc main(total: i32)\n{\n    t\n}\n"),
