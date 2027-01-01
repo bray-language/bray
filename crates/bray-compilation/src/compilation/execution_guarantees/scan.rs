@@ -1,7 +1,8 @@
 use bray_declarations::DeclarationRecord;
 use bray_diagnostics::DiagnosticBag;
 
-use crate::compilation::{Compilation, ProductSourceGraph};
+use crate::compilation::Compilation;
+use crate::compilation::diagnostics::{CheckStage, SourceCheckPart};
 
 impl Compilation {
     pub(in crate::compilation) fn execution_guarantee_diagnostics(
@@ -11,52 +12,37 @@ impl Compilation {
             &self.state.fact_runtime,
             crate::fact::CompilationFactKey::ExecutionGuaranteeDiagnostics,
             &self.state.cancellation,
-            |cancellation| {
-                let source_graph = self.product_source_graph()?;
-
-                self.compute_execution_guarantee_diagnostics(source_graph, cancellation)
-            },
+            |cancellation| self.compute_execution_guarantee_diagnostics(cancellation),
         )
     }
 
     fn compute_execution_guarantee_diagnostics(
         &self,
-        source_graph: &ProductSourceGraph,
         cancellation: &crate::fact::CancellationToken,
     ) -> Result<DiagnosticBag, crate::fact::FactQueryError> {
         if self.syntax_tree_result().diagnostics().has_errors() {
             return Ok(DiagnosticBag::new());
         }
 
-        let mut diagnostics = DiagnosticBag::new();
+        let (bodies, declarations) = self
+            .check_sources(SourceCheckPart::Execution, cancellation)?
+            .into_iter()
+            .partition::<Vec<_>, _>(|(stage, _)| *stage == CheckStage::ExecutionOfBodies);
 
-        let roots = self.declared_unit_keys()?;
+        let package = [
+            self.recursion_errors(&self.declared_unit_keys()?, cancellation)?,
+            self.finite_iterator_errors(cancellation)?,
+            self.iterable_cursor_errors(cancellation)?,
+        ];
 
-        let root_diagnostics = self.state.fact_runtime.map_indexed(roots.len(), |index| {
-            self.execution_root_diagnostics(&roots[index], cancellation)
-        })?;
+        let bodies = bodies.iter().map(|(_, found)| found);
+        let declarations = declarations.iter().map(|(_, found)| found);
 
-        for root in root_diagnostics {
-            diagnostics.add_range(root?);
-        }
-
-        diagnostics.add_range(self.recursion_errors(&roots, cancellation)?);
-        diagnostics.add_range(self.finite_iterator_errors(cancellation)?);
-        diagnostics.add_range(self.iterable_cursor_errors(cancellation)?);
-
-        let declarations = source_graph.declarations().declarations();
-
-        let checked = self.check_each(declarations, cancellation, |declaration| {
-            self.execution_declaration_diagnostics(declaration, cancellation)
-        })?;
-
-        checked.into_iter().for_each(|checked| diagnostics.add_range(checked));
-
-        Ok(diagnostics)
+        Ok(DiagnosticBag::merged_all(bodies.chain(&package).chain(declarations)))
     }
 
     /// Checks what a declaration without a checked body promises about its execution.
-    fn execution_declaration_diagnostics(
+    pub(in crate::compilation) fn execution_declaration_diagnostics(
         &self,
         declaration: &DeclarationRecord,
         cancellation: &crate::fact::CancellationToken,

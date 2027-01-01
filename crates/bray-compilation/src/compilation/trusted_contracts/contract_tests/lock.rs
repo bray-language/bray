@@ -233,9 +233,7 @@ using core.target;
             continue;
         }
 
-        let diagnostics = compilation
-            .semantic_unit_diagnostics_with_cancellation(key.clone(), &compilation.state.cancellation)
-            .expect("fixture `semantic_unit_diagnostics_with_cancellation` call must succeed");
+        let diagnostics = crate::test_support::unit_diagnostics(&compilation, &key);
 
         if diagnostics.has_errors() {
             failures.push(format!("{key:?}: {diagnostics:?}"));

@@ -211,6 +211,15 @@ pub(crate) fn declaration_diagnostics(
         .unwrap_or_else(|error| panic!("the declaration must be checked: {error:?}"))
 }
 
+/// Returns what checking one unit reports, without the units inside it.
+pub(crate) fn unit_diagnostics(compilation: &Compilation, key: &BoundUnitKey) -> bray_diagnostics::DiagnosticBag {
+    let (found, _) = compilation
+        .semantic_unit_diagnostic_work(key, &crate::fact::CancellationToken::new())
+        .unwrap_or_else(|error| panic!("the unit must be checked: {error:?}"));
+
+    bray_diagnostics::DiagnosticBag::merged_all(&found)
+}
+
 /// Returns the operations a body can reach once it runs. An async body first checks for cancellation, which ends its
 /// captures as they were when it was called.
 pub(crate) fn executing_operations(mir: &bray_ir::MirUnit) -> Vec<&bray_ir::MirOperationKind> {

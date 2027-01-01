@@ -72,6 +72,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::ImportedSymbolSkeleton => ProfileQueryKind::ImportedSymbolSkeleton,
         CompilationFactKey::PackageInterfaceExportBundle => ProfileQueryKind::PackageInterfaceExportBundle,
         CompilationFactKey::SemanticDiagnostics => ProfileQueryKind::SemanticDiagnostics,
+        CompilationFactKey::SourceCheck(..) => ProfileQueryKind::SourceCheck,
         CompilationFactKey::ExecutionGuaranteeDiagnostics => ProfileQueryKind::ExecutionGuaranteeDiagnostics,
         CompilationFactKey::ImportedStandardLibraryRecognition => ProfileQueryKind::ImportedStandardLibraryRecognition,
         CompilationFactKey::SourceUnitSyntax(_) => ProfileQueryKind::SourceUnitSyntax,

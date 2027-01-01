@@ -11,11 +11,10 @@ use bray_diagnostics::{
 };
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeExpressionTemplate};
 
-use super::publication::ordered_diagnostic_collections;
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
-use crate::fact::{CancellationToken, FactQueryError, publish_diagnostics};
+use crate::fact::{CancellationToken, FactQueryError};
 
 pub(super) fn semantic_query_failure_diagnostics(
     key: &BoundUnitKey,
@@ -40,7 +39,7 @@ pub(super) fn semantic_query_failure_diagnostics(
 }
 
 impl Compilation {
-    pub(in crate::compilation) fn semantic_unit_diagnostic_work(
+    pub(crate) fn semantic_unit_diagnostic_work(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
@@ -62,19 +61,6 @@ impl Compilation {
             .collect();
 
         Ok((sources, nested))
-    }
-
-    pub(in crate::compilation) fn semantic_unit_diagnostics_with_cancellation(
-        &self,
-        key: BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
-        let (_, sources) = self.semantic_unit_diagnostic_sources(key, cancellation)?;
-
-        Ok(publish_diagnostics(
-            self.state.fact_runtime.profile(),
-            ordered_diagnostic_collections(sources.iter()),
-        ))
     }
 
     pub(in crate::compilation) fn semantic_unit_diagnostic_sources(
@@ -370,7 +356,7 @@ fn names_value_of_unknown_type(unit: &BoundUnit, semantics: &CheckedExpressionSe
     })
 }
 
-type UnitDiagnosticOrder = (bray_source::SourceId, bray_source::StableRange, BoundUnitKind, BoundUnitKey);
+pub(super) type UnitDiagnosticOrder = (bray_source::SourceId, bray_source::StableRange, BoundUnitKind, BoundUnitKey);
 
 pub(super) fn unit_order_key(key: BoundUnitKey) -> UnitDiagnosticOrder {
     let source = key.source();

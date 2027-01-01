@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod declaration;
 mod names;
+mod per_source;
 mod publication;
 mod recursion;
 mod source;
@@ -12,7 +13,8 @@ mod unit;
 mod unread;
 mod unused;
 
-pub(super) use publication::SemanticDiagnosticPublication;
+pub(crate) use per_source::SourceCheckPart;
+pub(super) use per_source::{CheckStage, SourceCheck};
 pub(super) use source::{
     diagnostic_interface_symbol_reference, diagnostic_product_kind, labeled_source_diagnostic, source_diagnostic,
     symbol_diagnostic_identity,

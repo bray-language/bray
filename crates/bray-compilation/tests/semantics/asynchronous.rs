@@ -97,8 +97,8 @@ fn async_methods_of_unresolved_traits_report_unresolved_results() {
     assert_eq!(
         errors(source),
         [
-            (DiagnosticKind::BindingUnresolvedName, "AsyncWriter"),
             (DiagnosticKind::BindingUnresolvedName, "IoError"),
+            (DiagnosticKind::BindingUnresolvedName, "AsyncWriter"),
         ]
     );
 }
