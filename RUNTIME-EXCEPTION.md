@@ -11,8 +11,8 @@ License.
 
 The **Runtime Library** is the material of Bray that becomes part of the programs that Bray builds:
 
-- the standard library in `standard-library/`,
-- the runtime in `runtime/`, including the test host,
+- the `core` and `std` libraries, including their files for each target,
+- the runtime, including the numeric runtime, the observation support and the test host,
 - the crates `bray-platform-abi`, `bray-platform-abi-support`, `bray-platform-abi-temporal` and `bray-runtime-abi`,
 - declarations and code of Bray that its compiler itself copies or generates into its output.
 

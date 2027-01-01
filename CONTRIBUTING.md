@@ -162,8 +162,8 @@ Short description of why this PR exists.
 - GPT 6.1 Sol
 ```
 
-Contributions have the license of the files that they change. For the standard library, the runtime and the crates that
-become part of every program, that includes the [Bray runtime exception](RUNTIME-EXCEPTION.md).
+Contributions have the license of the files that they change. For the `core` and `std` libraries, the runtime and the
+crates that become part of every program, that includes the [Bray runtime exception](RUNTIME-EXCEPTION.md).
 
 Review may involve several rounds of feedback. Be prepared to explain the implementation, respond to questions,
 and update tests and documentation as the change evolves.
