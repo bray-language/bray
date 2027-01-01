@@ -418,7 +418,7 @@ where
 
     /// Whether an expression has no type because a call that gives its value selected no candidate.
     pub(crate) fn lacks_call_type(&mut self, expression: BoundExpressionId) -> bool {
-        given_values(self.request.view(), expression).into_iter().any(|value| {
+        given_values(self.request.view(), expression).any(|value| {
             self.calls.has_failed(value)
                 && self
                     .variables
