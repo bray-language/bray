@@ -7,8 +7,8 @@ use bray_runtime_interface::{BinarySymbolName, RuntimeArtifactId};
 use bray_symbols::ProductIdentity;
 
 use crate::{
-    DebugLinkPolicy, LinkInput, LinkInputId, LinkPolicy, LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement,
-    LinkedProductKind, LinkerDriverIdentity, PlannedLinkedArtifact, StagingDestinationId,
+    DebugLinkPolicy, LinkInput, LinkInputId, LinkPolicy, LinkTarget, LinkTimeOptimizationPolicy, LinkedArtifactKind,
+    LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity, PlannedLinkedArtifact, StagingDestinationId,
 };
 
 /// Search-path category retained for target-specific driver translation.
@@ -155,6 +155,19 @@ impl LinkPlanBuilder {
     }
 }
 
+/// What a linker driver has to know to start before the inputs of its link exist.
+#[derive(Clone, Copy, Debug)]
+pub struct LinkShape<'link> {
+    /// The target of the product.
+    pub target: &'link LinkTarget,
+    /// The kind of the product.
+    pub product_kind: LinkedProductKind,
+    /// The optimization that the link performs.
+    pub optimization: LinkTimeOptimizationPolicy,
+    /// The search paths of the link in their order.
+    pub search_paths: &'link [LinkSearchPath],
+}
+
 /// Complete immutable typed description of one native link or archive operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LinkPlan {
@@ -285,6 +298,16 @@ impl LinkPlan {
     /// Returns the binary symbol names of imports that may have no definition, in canonical deterministic order.
     pub fn optional_symbols(&self) -> &[BinarySymbolName] {
         &self.optional_symbols
+    }
+
+    /// Returns what this plan shares with every link of the same kind.
+    pub fn shape(&self) -> LinkShape<'_> {
+        LinkShape {
+            target: self.target(),
+            product_kind: self.product_kind(),
+            optimization: self.policy().optimization(),
+            search_paths: self.search_paths(),
+        }
     }
 
     /// Returns library and framework search paths in driver-visible order.
