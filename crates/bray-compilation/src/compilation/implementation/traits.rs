@@ -370,12 +370,17 @@ fn resolve<Id>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
     use bray_symbols::{
-        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, SymbolQueryRequest,
+        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, ProductKind,
+        SymbolQueryRequest,
     };
 
-    use crate::test_support::compilation;
+    use super::SubjectBucket;
+    use crate::test_support::{compilation, core_library_dependency, package_identity, source_input};
+    use crate::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
 
     #[test]
     fn the_catalog_gives_a_built_in_implementation_the_trait_that_its_header_has() {
@@ -422,5 +427,51 @@ mod tests {
                 participant.key()
             );
         }
+    }
+
+    #[test]
+    fn the_outline_of_a_package_gives_an_implementation_the_subject_that_its_header_has() {
+        let target = crate::SelectedTarget::baseline();
+
+        let request = CompilationRequest::with_options(
+            package_identity(),
+            vec![source_input(
+                "module app;\n\nusing core.bytes;\nusing core.format;\nusing core.string;\n",
+                0,
+            )],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target.clone()),
+        )
+        .with_dependency_interfaces([core_library_dependency(&target)]);
+
+        let compilation = Compilation::load(request);
+        let cancellation = &compilation.state.cancellation;
+        let values = compilation.semantic_value_store().expect("values must be available");
+
+        let context = compilation
+            .binding_context(cancellation)
+            .expect("a binding context must be available");
+
+        let traits = compilation
+            .implemented_traits(cancellation)
+            .expect("the traits must be available");
+
+        let mut kinds = HashSet::new();
+
+        for implementation in traits.value().implementations.values().flatten() {
+            let Some(subject) = implementation.subject else {
+                continue;
+            };
+
+            let header = compilation
+                .implementation_header(&context, &implementation.key, implementation.implementation)
+                .expect("a header must be available");
+
+            assert_eq!(subject, SubjectBucket::of_header(&header, values), "{:?}", implementation.key);
+
+            kinds.insert(std::mem::discriminant(&subject));
+        }
+
+        // A parameter, a borrow of a parameter, a form and a borrow of a form.
+        assert!(kinds.len() >= 4, "{kinds:?}");
     }
 }
