@@ -14,11 +14,16 @@ internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform
     return Ok(unit);
 }
 
-internal func wait_reference(pos owner: &Reference, maximum: u32) -> Result<u32, std.platform.PlatformStatus>
+internal func wait_reference(
+    pos owner: &Reference,
+    lanes: u32,
+    seen: u32,
+    maximum: u32
+) -> Result<u32, std.platform.PlatformStatus>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let scheduled = trusted next_deadline(owner);
+    let scheduled = trusted next_deadline(owner, lanes = lanes, seen = seen);
 
     if let ?deadline = scheduled
     {
@@ -87,10 +92,20 @@ trusted internal func poll_service(pos owner: DataPointer<Reference>) -> std.pla
 }
 
 @abi(c)
-trusted internal func wait_service(pos owner: DataPointer<Reference>, pos maximum: u32) -> DrivingResult
+trusted internal func wait_service(
+    pos owner: DataPointer<Reference>,
+    pos lanes: u32,
+    pos seen: u32,
+    pos maximum: u32
+) -> DrivingResult
     requires(trusted reference_slot(pointer = owner))
 {
-    return match consume trusted wait_reference(trusted borrow_reference(&owner, pointer = owner), maximum = maximum)
+    return match consume trusted wait_reference(
+        trusted borrow_reference(&owner, pointer = owner),
+        lanes = lanes,
+        seen = seen,
+        maximum = maximum
+    )
     {
         case Ok(value)
         {

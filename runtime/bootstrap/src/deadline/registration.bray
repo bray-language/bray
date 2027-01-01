@@ -21,9 +21,9 @@ trusted internal func register(pos owner: &Reference, deadline: u64, event: usiz
             event = event
         )
         {
-            case Ok(identity)
+            case Ok((identity, wakes))
             {
-                if identity != 0
+                if wakes
                 {
                     trusted notify(owner);
                 }
@@ -43,13 +43,14 @@ trusted internal func register(pos owner: &Reference, deadline: u64, event: usiz
     }
 }
 
-// Returns the number of entries to prepare memory for when the current memory is full.
+// Returns the identity of the entry and whether an idle thread has to wake up for it. When the current memory is full,
+// returns the number of entries to prepare memory for.
 trusted internal func register_prepared(
     pos owner: &Reference,
     prepared: &mut(core.memory.RawBuffer<Entry>?),
     deadline: u64,
     event: usize
-) -> Result<u64, usize>
+) -> Result<(u64, bool), usize>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic, raw_memory)
@@ -60,7 +61,7 @@ trusted internal func register_prepared(
 
     if current.next == u64.MAX
     {
-        return Ok(0);
+        return Ok((0, false));
     }
 
     match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared = prepared)
@@ -70,7 +71,7 @@ trusted internal func register_prepared(
         {
             if !ready
             {
-                return Ok(0);
+                return Ok((0, false));
             }
         }
     }
@@ -94,7 +95,7 @@ trusted internal func register_prepared(
 
         sift_up(trusted core.memory.initialized_slice_mut<Entry>(&mut entries), last);
 
-        return Ok(identity);
+        return Ok((identity, trusted oversleeps(value, &current.*, deadline = deadline)));
     }
 
     return trusted core.target.abort();

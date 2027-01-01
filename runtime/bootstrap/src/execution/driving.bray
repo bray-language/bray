@@ -286,7 +286,12 @@ trusted internal func park_waiter(pos selected: &Current, pos owner: &Reference,
     )
     ensures(trusted view_owned(owner = &selected.acquisition), trusted retained(owner = owner))
 {
-    let milliseconds = trusted deadline_wait(owner, maximum = 1000);
+    let milliseconds = trusted deadline_wait(
+        owner,
+        lanes = (trusted context(selected)).lanes,
+        seen = seen,
+        maximum = 1000
+    );
 
     trusted bray.runtime.bootstrap.readiness.prepare(owner);
 
@@ -320,7 +325,13 @@ trusted internal func poll_deadlines(pos owner: &bray.runtime.bootstrap.executio
     }
 }
 
-trusted internal func deadline_wait(pos owner: &bray.runtime.bootstrap.execution.Reference, maximum: u32) -> u32
+// Returns how many milliseconds an idle thread may sleep that serves `lanes` and has seen this number of changes.
+trusted internal func deadline_wait(
+    pos owner: &bray.runtime.bootstrap.execution.Reference,
+    lanes: u32,
+    seen: u32,
+    maximum: u32
+) -> u32
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.entry.native_entry()
@@ -334,7 +345,12 @@ trusted internal func deadline_wait(pos owner: &bray.runtime.bootstrap.execution
             return maximum;
         }
 
-        match consume trusted bray.runtime.bootstrap.deadline.wait(service, maximum = maximum)
+        match consume trusted bray.runtime.bootstrap.deadline.wait(
+            service,
+            lanes = lanes,
+            seen = seen,
+            maximum = maximum
+        )
         {
             case Ok(value) { return value; }
             case Error(status) { trusted record_clock_failure(owner, status); }

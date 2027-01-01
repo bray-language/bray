@@ -87,7 +87,14 @@ trusted internal func run(
             trusted scheduler_reference(pool),
             front = front,
             seen = seen,
-            milliseconds = trusted bray.runtime.bootstrap.execution.worker_wait(scope)
+            milliseconds = if front
+            {
+                yield trusted bray.runtime.bootstrap.execution.worker_wait(scope, seen = seen.front);
+            }
+            else
+            {
+                yield u32.MAX;
+            }
         );
     }
 }
