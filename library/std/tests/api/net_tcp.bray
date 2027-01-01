@@ -104,7 +104,9 @@ func a_failed_connection_says_why()
     std.testing.assert_equal(&missing.kind, &std.io.IoErrorKind.AddressNotAvailable);
 }
 
-// The refusal can arrive at any time while the socket asks whether it is connected.
+// The refusal can arrive at any time while the socket asks whether it is connected. Windows takes two seconds for each
+// refusal, which is too long for this many.
+@target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 @test
 func every_refused_connection_says_so()
 {
