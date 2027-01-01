@@ -201,7 +201,8 @@ internal func discount_task(pos state: &mut State, pos lane: Lane)
     }
 }
 
-// Whether a task other than the registered one, which runs on the calling thread, can run on any worker, now or once it is ready.
+// Whether a task other than the registered one, which runs on the calling thread, can run on any worker, now or once it
+// is ready.
 trusted internal func has_other_movable(pos owner: &Reference, registration: u64) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))

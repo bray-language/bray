@@ -60,7 +60,8 @@ internal struct Handover
 // The thread that took this task from the scheduler runs its next turn. Until that turn ends, the task stays alive.
 trusted internal predicate turn_acquired(owner: &Observation);
 
-// What the scheduler knows about the task in the cell with the same number. Rows never move. Each part says who uses it.
+// What the scheduler knows about the task in the cell with the same number. Rows never move. Each part says who uses
+// it.
 //
 // Different threads use different rows, so they must not share a cache line of 64 bytes.
 @layout(stable, align = 64)

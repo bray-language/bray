@@ -229,8 +229,8 @@ internal func steal_from(pos value: &Domain, pos number: usize, own: usize) -> u
     return first;
 }
 
-// Returns the slot of an active worker, or gives it one. It prefers one with tasks that no other worker runs. Zero means
-// that no slot is free. The worker then does without one until another worker leaves.
+// Returns the slot of an active worker, or gives it one. It prefers one with tasks that no other worker runs. Zero
+// means that no slot is free. The worker then does without one until another worker leaves.
 internal func claim_slot(pos value: &Domain, pos state: &mut State, thread: u64) -> usize
 {
     let own = find_slot(value, user = thread);
