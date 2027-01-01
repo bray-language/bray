@@ -8,6 +8,7 @@ mod limits;
 mod links;
 mod names;
 mod terms;
+mod ties;
 
 pub(super) use levels::{Learned, Limits, LimitsMark};
 pub(super) use limits::Comparison;

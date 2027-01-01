@@ -22,6 +22,11 @@ impl Limit {
         }
     }
 
+    /// The limit for a value that is larger by `offset`.
+    pub(super) fn moved(&self, offset: &BigInt) -> Self {
+        Self { offset: &self.offset + offset, inclusive: self.inclusive }
+    }
+
     /// Whether a value would have to be less than itself.
     pub(super) fn is_impossible(&self) -> bool {
         *self < Self::new(BigInt::ZERO)
@@ -45,6 +50,11 @@ impl LimitByLevel {
 
     pub(super) fn iter(&self) -> impl Iterator<Item = &(usize, Limit)> {
         self.0.iter()
+    }
+
+    /// The limits for a value that is larger by `offset`.
+    pub(super) fn moved(&self, offset: &BigInt) -> Self {
+        Self(self.iter().map(|(level, limit)| (*level, limit.moved(offset))).collect())
     }
 
     pub(super) fn is_within(&self, level: usize, limit: &Limit) -> bool {
