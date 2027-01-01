@@ -56,6 +56,8 @@ Non-draft pull requests select CI from their changed paths:
 | The grammars `syntax-grammar.ebnf` and `lexical-grammar.ebnf` in `docs/language/` | Run | Run |
 | Only other paths in `docs/**` | Skip | Run |
 | Only `.agents/**` or Markdown files in the repository root | Skip | Run |
+| Only Markdown files in `branding/` | Skip | Run |
+| Only other files in `branding/` | Skip | Skip |
 | Markdown files elsewhere | Run | Run |
 | Any other path | Run | Skip |
 | `docs/**` and any other path | Run | Run |
