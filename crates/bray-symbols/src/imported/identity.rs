@@ -3,8 +3,8 @@ use std::{marker::PhantomData, sync::Arc};
 use bray_base::shared_slice;
 
 use crate::{
-    ExactSymbolId, ExternalSymbolKey, ExternalSymbolKeyData, ImportedInterfaceId, InterfaceSymbolId, MemberVisibility,
-    PackageIdentity, SymbolKind, SymbolOrigin,
+    ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ImportedInterfaceId, InterfaceSymbolId, MemberVisibility,
+    PackageIdentity, SymbolKind, SymbolName, SymbolOrigin,
 };
 
 /// One imported symbol identity record awaiting whole-surface validation.
@@ -86,6 +86,16 @@ impl ImportedSymbolIdentity {
     /// Returns the declaration's accessibility at its own boundary.
     pub const fn visibility(&self) -> MemberVisibility {
         self.0.visibility()
+    }
+
+    /// Returns the name of a declaration that has one.
+    pub(crate) fn name(&self) -> Option<&SymbolName> {
+        match self.key().data() {
+            ExternalSymbolKeyData::Declaration {
+                identity: ExternalDeclarationIdentity::Name(name), ..
+            } => Some(name),
+            _ => None,
+        }
     }
 
     /// Returns the origin shared by every symbol constructed from this record.

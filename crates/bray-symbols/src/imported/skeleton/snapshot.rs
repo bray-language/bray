@@ -11,6 +11,7 @@ use crate::{
     UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
 };
 
+use super::members::ImportedMembers;
 use super::surfaces::ImportedSurfaces;
 
 pub(super) type ImportedReExports = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
@@ -30,7 +31,7 @@ macro_rules! define_imported_symbol_skeleton {
             pub(crate) union_payload_default_providers: Box<[UnionPayloadDefaultProviderSymbol]>,
             pub(crate) surfaces: ImportedSurfaces,
             pub(crate) re_exports: ImportedReExports,
-            pub(crate) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
+            pub(crate) members: ImportedMembers,
             pub(crate) module_paths:
                 BTreeMap<PackageSymbolId, BTreeMap<crate::ModulePathKey, ModuleSymbolId>>,
             $(
@@ -196,7 +197,7 @@ macro_rules! define_imported_symbol_skeleton {
                 name: &str,
                 is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
             ) -> MemberLookupResult<AnySymbolId> {
-                self.member_indexes.get(&owner)
+                self.members.of(owner, &self.surfaces)
                     .map_or(MemberLookupResult::NotFound, |index| index.lookup_with_access(name, is_accessible))
             }
 
@@ -207,14 +208,12 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns the ordinary members of one imported owner in enumeration order.
             pub fn members(&self, owner: AnySymbolId) -> &[MemberEntry<AnySymbolId>] {
-                self.member_indexes.get(&owner).map_or(&[], MemberLookupIndex::members)
+                self.members.of(owner, &self.surfaces).map_or(&[], MemberLookupIndex::members)
             }
 
             /// Returns one imported member's ordinary name.
             pub fn member_name(&self, member: AnySymbolId) -> Option<&SymbolName> {
-                let owner = self.containing_symbol(member)?;
-
-                self.member_indexes.get(&owner)?.name(member)
+                self.surfaces.identity(member)?.name()
             }
 
             /// Returns imported receiver parameters by package and then by external key.
@@ -346,7 +345,7 @@ impl_provider!(
 #[cfg(test)]
 mod tests {
     use crate::{
-        AnySymbolId, FunctionSymbol, FunctionSymbolId, ImportedInterfaceId, ImportedSymbolSkeleton, MemberLookupResult,
+        AnySymbolId, FunctionSymbol, FunctionSymbolId, ImportedInterfaceId, ImportedSymbolSkeleton, MemberEntry, MemberLookupResult, SymbolId, SymbolName,
         SymbolOrigin, SymbolProvider,
     };
 
@@ -402,6 +401,31 @@ mod tests {
         );
 
         assert_eq!(skeleton.lookup(package_id.into(), "run"), MemberLookupResult::NotFound);
+    }
+
+    #[test]
+    fn names_are_indexed_on_demand_without_changing_the_skeleton() {
+        let first = interface_fixture(3, "a.package", "first");
+        let second = interface_fixture(4, "z.package", "second");
+
+        let used = build_skeleton([first.input.clone(), second.input.clone()]);
+        let untouched = build_skeleton([first.input, second.input]);
+
+        for (module, function, name) in [
+            (&first.module_key, &first.function_key, "first"),
+            (&second.module_key, &second.function_key, "second"),
+        ] {
+            let module = used.symbol_by_external_key(module).expect("the module is imported");
+            let function = used.symbol_by_external_key(function).expect("the function is imported");
+
+            assert_eq!(used.member_name(function).map(SymbolName::as_str), Some(name));
+            assert_eq!(used.members(module).iter().map(MemberEntry::id).collect::<Vec<_>>(), [function]);
+            assert_eq!(used.lookup_member(module, name), MemberLookupResult::Found(function));
+            assert_eq!(used.lookup_member(function, name), MemberLookupResult::NotFound);
+        }
+
+        assert_eq!(used.member_name(FunctionSymbolId::from_symbol_id(SymbolId::new(0)).into()), None);
+        assert_eq!(used, untouched);
     }
 
     #[test]

@@ -5,11 +5,12 @@ use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymb
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, ExternalSymbolKeyData, ImportedSymbolSkeleton,
-    ImportedSymbolSkeletonBuildError, MemberLookupIndex, ModuleOwnerId, ModuleSymbol, PackageSymbol,
+    ImportedSymbolSkeletonBuildError, ModuleOwnerId, ModuleSymbol, PackageSymbol,
     ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolId, SymbolKey, SymbolOrigin, SymbolRootKey,
     UnionPayloadDefaultProviderSymbol,
 };
 
+use super::members::ImportedMembers;
 use super::surfaces::ImportedSurfaces;
 
 macro_rules! define_record_vectors {
@@ -56,24 +57,13 @@ macro_rules! define_record_vectors {
                 self,
                 surfaces: ImportedSurfaces,
                 re_exports: super::snapshot::ImportedReExports,
-                member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
-                relationship_index: &RelationshipIndex,
+                members: ImportedMembers,
             ) -> ImportedSymbolSkeleton {
-                let modules = self
-                    .modules
-                    .into_iter()
-                    .map(|module| {
-                        let relationships =
-                            ModuleRelationships::new(module.id().into(), relationship_index);
-                        module.with_relationships(relationships)
-                    })
-                    .collect::<Vec<_>>();
-
                 // The immutable path index owns keys independently of module records so lookup
                 // remains logarithmic without retaining references into movable construction data.
                 let mut module_paths = BTreeMap::<_, BTreeMap<_, _>>::new();
 
-                for module in &modules {
+                for module in &self.modules {
                     let ModuleOwnerId::Package(package) = module.owner() else {
                         continue;
                     };
@@ -88,7 +78,7 @@ macro_rules! define_record_vectors {
 
                 ImportedSymbolSkeleton {
                     packages: positions.add(self.packages, PackageSymbol::id),
-                    modules: positions.add(modules, ModuleSymbol::id),
+                    modules: positions.add(self.modules, ModuleSymbol::id),
                     receiver_parameters: positions.add(
                         self.receiver_parameters,
                         ReceiverParameterSymbol::id,
@@ -107,7 +97,7 @@ macro_rules! define_record_vectors {
                     ),
                     surfaces,
                     re_exports,
-                    member_indexes,
+                    members,
                     module_paths,
                     $($plural: positions.add(self.$plural, crate::$record::id),)+
                     positions,
@@ -167,7 +157,7 @@ pub(super) fn build_records(
                     return Err(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(symbol.kind()));
                 };
 
-                records.modules.push(ModuleSymbol::new(ModuleSymbolInput {
+                let module = ModuleSymbol::new(ModuleSymbolInput {
                     id,
                     key,
                     owner: ModuleOwnerId::from(owner),
@@ -177,7 +167,11 @@ pub(super) fn build_records(
                     declarations: Box::new([]),
                     module_parts: Box::new([]),
                     is_recovered: false,
-                }));
+                });
+
+                let relationships = ModuleRelationships::new(symbol, relationship_index);
+
+                records.modules.push(module.with_relationships(relationships));
             }
             AnySymbolId::ReceiverParameter(id) => {
                 let Some(owner) = container.and_then(callable_owner) else {

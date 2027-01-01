@@ -29,13 +29,6 @@ impl ImportedSurface {
             .expect("a validated interface surface refers only to its own symbols")
     }
 
-    /// Returns the identity of a symbol of this surface.
-    pub(super) fn identity(&self, symbol: AnySymbolId) -> &ImportedSymbolIdentity {
-        let local = InterfaceSymbolId::new(symbol.symbol_id().raw() - self.first.raw());
-
-        self.symbols.symbol(local).expect("the symbol belongs to this surface")
-    }
-
     fn symbol(&self, symbol: InterfaceSymbolId) -> Option<AnySymbolId> {
         self.symbols.symbol(symbol).map(|identity| self.id(identity))
     }
@@ -100,6 +93,17 @@ impl ImportedSurfaces {
 
     pub(super) fn iter(&self) -> std::slice::Iter<'_, ImportedSurface> {
         self.surfaces.iter()
+    }
+
+    /// Returns the identity of a symbol, or `None` if no interface contains it.
+    pub(super) fn identity(&self, symbol: AnySymbolId) -> Option<&ImportedSymbolIdentity> {
+        let symbol = symbol.symbol_id();
+        let following = self.surfaces.partition_point(|surface| surface.first <= symbol);
+        let surface = &self.surfaces[following.checked_sub(1)?];
+
+        surface
+            .symbols
+            .symbol(InterfaceSymbolId::new(symbol.raw() - surface.first.raw()))
     }
 
     pub(super) fn symbol(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
