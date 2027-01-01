@@ -409,6 +409,10 @@ impl LoanAnalysis<'_> {
         // A reference that holds no loan of the body may lead anywhere.
         held.own.iter().next()?;
 
+        if state.leads_elsewhere(self.loans, held) {
+            return None;
+        }
+
         let mut behind = DenseSet::empty(self.loans.len());
 
         for loan in held.own.iter() {

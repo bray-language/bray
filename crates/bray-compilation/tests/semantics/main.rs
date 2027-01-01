@@ -101,6 +101,7 @@ mod isolated_requirements;
 mod iteration_sources;
 mod iterator_elements;
 mod kept_across_await;
+mod kept_values;
 mod lambda_types;
 mod lent_borrows;
 mod loop_results;
