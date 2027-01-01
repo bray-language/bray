@@ -104,25 +104,6 @@ func a_failed_connection_says_why()
     std.testing.assert_equal(&missing.kind, &std.io.IoErrorKind.AddressNotAvailable);
 }
 
-// The refusal can arrive at any time while the socket asks whether it is connected. Windows takes two seconds for each
-// refusal, which is too long for this many.
-@target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
-@test
-func every_refused_connection_says_so()
-{
-    let listener = listen();
-    let server = listener.address();
-
-    require<unit>(listener.close());
-
-    for _ in 0..1000
-    {
-        let refused = std.testing.assert_error<std.net.TcpStream, std.io.IoError>(std.net.TcpStream.connect(server));
-
-        std.testing.assert_equal(&refused.kind, &std.io.IoErrorKind.ConnectionRefused);
-    }
-}
-
 // The first write can still reach the system of the other end, which then answers that nobody reads.
 @test
 func a_write_to_a_closed_connection_is_an_error()
@@ -515,4 +496,28 @@ async func pause_async(pos milliseconds: i64)
 func require<T>(pos result: Result<T, std.io.IoError>) -> T
 {
     return std.testing.assert_ok<T, std.io.IoError>(result);
+}
+
+@target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
+module bray.standard_library_tests.net_tcp
+{
+    // The refusal can arrive at any time while the socket asks whether it is connected. Windows takes two seconds for
+    // each refusal, which is too long for this many.
+    @test
+    func every_refused_connection_says_so()
+    {
+        let listener = listen();
+        let server = listener.address();
+
+        require<unit>(listener.close());
+
+        for _ in 0..1000
+        {
+            let refused = std.testing.assert_error<std.net.TcpStream, std.io.IoError>(
+                std.net.TcpStream.connect(server)
+            );
+
+            std.testing.assert_equal(&refused.kind, &std.io.IoErrorKind.ConnectionRefused);
+        }
+    }
 }
