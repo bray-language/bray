@@ -150,6 +150,32 @@ impl BoundTree {
             .map(|index| self.immutable_initializers[index].1)
     }
 
+    /// Returns the expression that gives a local its type: its initializer, or the source of the loop that declares it. A
+    /// local with a declared type has none.
+    pub fn type_source(&self, binding: LocalBindingSymbolId) -> Option<BoundExpressionId> {
+        let declares = |pattern: BoundPatternId| {
+            self.pattern(pattern).is_some_and(|pattern| {
+                pattern.kind() == crate::BoundPatternKind::Binding && pattern.bindings() == [binding]
+            })
+        };
+
+        let is_declared = self.blocks.iter().flat_map(|block| block.items()).any(|item| {
+            matches!(
+                item,
+                BoundBlockItem::LocalBinding(local) if local.declared_type().is_some() && declares(local.pattern())
+            )
+        });
+
+        if is_declared {
+            return None;
+        }
+
+        self.binding_subjects()
+            .into_iter()
+            .find(|(pattern, _)| declares(*pattern))
+            .map(|(_, source)| source)
+    }
+
     /// Only whole immutable declaration bindings preserve their initializer's exact value.
     fn find_immutable_initializers(&self) -> Vec<(LocalBindingSymbolId, BoundExpressionId)> {
         let mut initializers = self

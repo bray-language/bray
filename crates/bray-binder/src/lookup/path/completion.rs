@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, MemberLookupResult, ModuleOwnerId, ModulePathKey, ModuleSymbol, ModuleSymbolId, SymbolName,
+    AnySymbolId, ImportedSymbolSkeleton, MemberLookupResult, ModuleOwnerId, ModulePathKey, ModuleSymbol,
+    ModuleSymbolId, SymbolName,
 };
 
 use super::super::binding::NameLookupResult;
@@ -155,7 +156,7 @@ where
             let modules = symbols
                 .modules()
                 .iter()
-                .chain(imported_symbols.into_iter().flat_map(|imported| imported.modules()));
+                .chain(imported_symbols.into_iter().flat_map(ImportedSymbolSkeleton::modules));
 
             names.extend(modules.filter_map(|child| child_segment(path, child.path())));
         }
@@ -175,7 +176,6 @@ where
 
         let modules = imported
             .modules()
-            .iter()
             .filter(|module| module.owner() == ModuleOwnerId::Package(package));
 
         names.extend(modules.filter_map(|module| child_segment(path.as_ref()?, module.path())));

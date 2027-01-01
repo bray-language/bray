@@ -1,4 +1,4 @@
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 
 use super::support::fixtures::source_errors;
 use crate::test_support::compilation;
@@ -184,12 +184,12 @@ fn a_call_can_not_select_an_implementation_with_an_undetermined_parameter() {
 }
 
 #[test]
-fn only_a_body_from_the_trait_explains_a_missing_value() {
-    for (declarations, is_explained) in [
-        ("impl Holder(Numbers) {}", true),
+fn only_a_body_from_the_trait_asks_for_a_refinement() {
+    for (declarations, note) in [
+        ("impl Holder(Numbers) {}", DiagnosticNoteKind::RequirePresentTraitResult),
         (
             "impl Holder(Numbers) { func find(pos value: i32) -> i32? { return none; } }",
-            false,
+            DiagnosticNoteKind::UsePresentValue,
         ),
     ] {
         let source = format!(
@@ -209,6 +209,8 @@ fn only_a_body_from_the_trait_explains_a_missing_value() {
             panic!("the call has one error: {diagnostics:?}");
         };
 
-        assert_eq!(!error.notes().is_empty(), is_explained, "{declarations}: {error:?}");
+        let notes = error.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+        assert_eq!(notes, [note], "{declarations}: {error:?}");
     }
 }

@@ -477,16 +477,16 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         .as_deref()
         .unwrap_or_else(|| panic!("provider interface must contribute an imported skeleton"));
 
-    assert_eq!(skeleton.structures().len(), 1);
-    assert_eq!(skeleton.functions().len(), 1);
+    assert_eq!(skeleton.ids::<bray_symbols::StructSymbolId>().count(), 1);
+    assert_eq!(skeleton.ids::<bray_symbols::FunctionSymbolId>().count(), 1);
 
-    let [product_static, thread_static] = skeleton.statics() else {
+    let [product_static, thread_static] = skeleton.ids::<bray_symbols::StaticSymbolId>().collect::<Vec<_>>()[..] else {
         panic!("provider must export two static declarations");
     };
 
     for (declaration, duration) in [
-        (product_static.id(), StaticStorageDuration::Product),
-        (thread_static.id(), StaticStorageDuration::ExactThread),
+        (product_static, StaticStorageDuration::Product),
+        (thread_static, StaticStorageDuration::ExactThread),
     ] {
         consumer
             .symbol_type_template(declaration.into())
@@ -502,17 +502,17 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         assert_eq!(template.value().duration(), duration);
     }
 
-    let [inherent_type_member] = skeleton.inherent_type_members() else {
+    let Some(inherent_type_member) = skeleton.ids().next() else {
         panic!("provider must export one inherent type-valued member");
     };
 
-    let [trait_type_fulfillment] = skeleton.trait_type_fulfillments() else {
+    let Some(trait_type_fulfillment) = skeleton.ids().next() else {
         panic!("provider must export one trait type-valued fulfillment");
     };
 
     for symbol in [
-        AnySymbolId::InherentTypeMember(inherent_type_member.id()),
-        AnySymbolId::TraitTypeFulfillment(trait_type_fulfillment.id()),
+        AnySymbolId::InherentTypeMember(inherent_type_member),
+        AnySymbolId::TraitTypeFulfillment(trait_type_fulfillment),
     ] {
         let semantics = consumer
             .symbol_type_template(symbol)
@@ -524,12 +524,12 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         assert!(matches!(semantics.value(), TypeExpressionTemplate::Resolved(_)));
     }
 
-    let [parameter] = skeleton.callable_parameters() else {
+    let Some(parameter) = skeleton.ids::<bray_symbols::CallableParameterSymbolId>().next() else {
         panic!("provider must export one callable parameter");
     };
 
     let default = consumer
-        .callable_parameter_default(parameter.id())
+        .callable_parameter_default(parameter)
         .unwrap_or_else(|error| panic!("imported parameter default must resolve: {error:?}"));
 
     assert!(default.diagnostics().is_empty(), "{:?}", default.diagnostics());

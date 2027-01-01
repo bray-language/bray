@@ -37,6 +37,12 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
                 crate::editor::grammar::check(&root)
             })?;
 
+            crate::progress::run("Checking the grammar in the specification pages", || {
+                crate::grammar_pages::check(&root)
+            })?;
+
+            crate::progress::run("Checking the BEP index", || crate::bep_index::check(&root))?;
+
             crate::progress::run("Checking C formatting", || crate::c_format::run(&root, true))?;
 
             crate::source_format::check_workspace(&root)
@@ -49,6 +55,12 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
             })?;
 
             crate::progress::run("Generating the TextMate grammar", || crate::editor::grammar::write(&root))?;
+
+            crate::progress::run("Generating the grammar in the specification pages", || {
+                crate::grammar_pages::write(&root)
+            })?;
+
+            crate::progress::run("Generating the BEP index", || crate::bep_index::write(&root))?;
 
             crate::progress::run("Formatting C sources", || crate::c_format::run(&root, false))?;
 

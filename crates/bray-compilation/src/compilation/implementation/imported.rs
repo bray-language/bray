@@ -1,8 +1,8 @@
 use bray_binder::{BindingQueryContext, can_access_symbol};
 use bray_symbols::{
     AnySymbolId, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
-    ImplementationSymbolId, MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, TraitApplicationId,
-    TypeId,
+    ImplementationSymbolId, MemberLookupResult, NameAccess, NamedTraitImplementationSymbolId, ProofOutcome, SymbolKey,
+    SymbolName, TraitApplicationId, TypeId,
 };
 
 use super::index::ImplementationHeader;
@@ -86,7 +86,7 @@ impl Compilation {
             can_access_symbol(Some(context.symbols()), Some(imported), symbol, NameAccess::Public)
         };
 
-        for record in imported.named_trait_implementations() {
+        for record in imported.records::<NamedTraitImplementationSymbolId>() {
             cancellation.check()?;
 
             let implementation = ImplementationSymbolId::from(record.id());

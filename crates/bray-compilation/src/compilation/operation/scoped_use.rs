@@ -2,8 +2,8 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, SelectedScopedUse};
 use bray_checker::semantic_unit_context;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticSelectionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticSelectionKind, SeverityKind,
 };
 use bray_symbols::{TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
@@ -51,7 +51,14 @@ impl Compilation {
         diagnostics.add_range(enter.diagnostics().iter().cloned());
 
         let Some(enter) = enter.into_parts().0 else {
-            diagnostics.add(scoped_selection_diagnostic(expression, DiagnosticSelectionKind::ScopeEnter));
+            let checker = self.checker_context(cancellation)?;
+            let ty = bray_checker::diagnostic_type(&checker, source.ty()).map_err(FactQueryError::from)?;
+
+            diagnostics.add(
+                scoped_selection_diagnostic(expression, DiagnosticSelectionKind::ScopeEnter).with_note(
+                    DiagnosticNote::new(DiagnosticNoteKind::TypeWithoutEnter).with_arg(DiagnosticArg::actual_type(ty)),
+                ),
+            );
 
             return Ok(None);
         };

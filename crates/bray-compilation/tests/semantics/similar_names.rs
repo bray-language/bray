@@ -1,7 +1,7 @@
 //! What the error about a name that isn't found says about names that exist.
 
 use bray_diagnostics::DiagnosticKind;
-use bray_messages::DiagnosticRenderer;
+use bray_messages::{DiagnosticRenderer, RenderedDiagnosticNoteKind};
 
 use crate::test_support::compilation;
 
@@ -37,22 +37,31 @@ fn help(declarations: &str) -> Vec<String> {
 
 /// Returns the help of each error in `source`, which all are about names that aren't found.
 fn help_in(source: &str) -> Vec<String> {
+    notes_in(source)
+        .into_iter()
+        .filter(|(kind, _)| *kind == RenderedDiagnosticNoteKind::Help)
+        .map(|(_, help)| help)
+        .collect()
+}
+
+/// Returns what each error in `source` adds to its message. All errors are about names that aren't found.
+fn notes_in(source: &str) -> Vec<(RenderedDiagnosticNoteKind, String)> {
     let compilation = compilation(source);
-    let mut help = Vec::new();
+    let mut notes = Vec::new();
 
     for error in compilation.check_diagnostics().errors() {
         assert_eq!(error.kind(), DiagnosticKind::BindingUnresolvedName, "{source}");
 
-        help.extend(
+        notes.extend(
             DiagnosticRenderer::english()
                 .render(error)
                 .notes()
                 .iter()
-                .map(|note| note.message().to_owned()),
+                .map(|note| (note.rendered_kind(), note.message().to_owned())),
         );
     }
 
-    help
+    notes
 }
 
 #[test]
@@ -146,5 +155,74 @@ fn the_error_has_no_help_when_nothing_is_similar() {
         "func test() -> i32 { let first = distnace; let distance = 1; return first + distance; }",
     ] {
         assert_eq!(help(declarations), [""; 0], "{declarations}");
+    }
+}
+
+#[test]
+fn a_missing_member_is_reported_with_the_type_of_its_value() {
+    for (function, named) in [
+        (
+            "func test(pos queue: &Queue) -> i32 { return queue.size; }",
+            "'queue' has the type &app.Queue",
+        ),
+        (
+            "func test(pos queues: [Queue; 2]) -> i32 { return queues[1].size(); }",
+            "'queues[1]' has the type app.Queue",
+        ),
+        (
+            "func test<T>(pos value: &T) -> i32 { return value.size(); }",
+            "'value' has the type &T",
+        ),
+    ] {
+        let source = format!("{DECLARATIONS}{function}\n    }}");
+
+        assert_eq!(
+            notes_in(&source),
+            [(RenderedDiagnosticNoteKind::Note, named.to_owned())],
+            "{function}"
+        );
+    }
+}
+
+#[test]
+fn the_error_says_that_a_nullable_may_hold_nothing() {
+    for function in [
+        "func test(pos queue: Queue?) -> i32 { return queue.length; }",
+        "func test(pos queue: &Queue?) -> i32 { return queue.length; }",
+        "func test(pos queue: (&Queue)?) -> i32 { return queue.length; }",
+        "func test(pos queue: Queue?) -> i32 { return queue.pixel_count(); }",
+        // An implementation for every type matches a nullable too, but it isn't what the program means.
+        concat!(
+            "trait Holder<Value> { func length() -> i32; } ",
+            "impl AnyHolder = Subject(Holder<Value>) { func length() -> i32 { return 1; } } ",
+            "func test(pos queue: Queue?) -> i32 { return queue.length; }",
+        ),
+        concat!(
+            "trait Wide {} ",
+            "trait Long { func length() -> i32; } ",
+            "impl AnyLong = Subject(Long) with(Subject: Wide) { func length() -> i32 { return 1; } } ",
+            "func test(pos queue: Queue?) -> i32 { return queue.length; }",
+        ),
+    ] {
+        let source = format!("{DECLARATIONS}{function}\n    }}");
+
+        assert_eq!(
+            help_in(&source),
+            [concat!(
+                "'queue' may hold nothing. Take its value out first, as in `if let ?value = …`, or write `?.` instead ",
+                "of `.` to get nothing where it holds nothing."
+            )],
+            "{function}"
+        );
+    }
+
+    let corrected = [
+        "func test(pos queue: Queue?) -> i32 { if let ?value = queue { return value.length; } return 0; }",
+        "func test(pos queue: Queue?) -> i32? { return queue?.length; }",
+    ]
+    .map(|function| format!("{DECLARATIONS}{function}\n    }}"));
+
+    for source in corrected {
+        assert!(!compilation(&source).check_diagnostics().has_errors(), "{source}");
     }
 }

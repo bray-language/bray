@@ -458,10 +458,10 @@ struct PlainState
         let structure = imported
             .value()
             .as_ref()
-            .and_then(|symbols| symbols.structures().first())
+            .and_then(|symbols| symbols.ids::<bray_symbols::StructSymbolId>().next())
             .unwrap_or_else(|| panic!("test interface must contain a structure"));
 
-        let definition = NamedTypeSymbolId::from(structure.id());
+        let definition = NamedTypeSymbolId::from(structure);
 
         let values = compilation
             .semantic_value_store()

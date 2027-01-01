@@ -3000,9 +3000,15 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
-    assert!(!skeleton.traits().is_empty());
-    assert!(!skeleton.structures().is_empty());
-    assert!(!skeleton.named_trait_implementations().is_empty());
+    assert!(skeleton.ids::<bray_symbols::TraitSymbolId>().next().is_some());
+    assert!(skeleton.ids::<bray_symbols::StructSymbolId>().next().is_some());
+
+    assert!(
+        skeleton
+            .ids::<bray_symbols::NamedTraitImplementationSymbolId>()
+            .next()
+            .is_some()
+    );
 
     let streamed = consumer
         .lowered_unit(source_function_body_key(&consumer, "stream_integer"))

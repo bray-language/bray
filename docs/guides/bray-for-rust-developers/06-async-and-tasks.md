@@ -343,7 +343,7 @@ std.io.print_line(f"Trays on the shelf: {shelf.trays}");
 Run `bray check`. It rejects our own update:
 
 ```text
-error E7036: conflict with an active borrow: read of local storage.trays with type i32
+error E7036: `shelf.trays` can't be read while a borrow of it is in use
 ```
 
 The mutable borrow didn't end when `fill(&mut shelf)` returned. It's part of the future, and `start()` moved it into the task. As long as `filling` exists, the shelf is lent out. Joining the task ends the borrow. Move `shelf.trays += 1;` below the `join`, so that part of `main` reads:

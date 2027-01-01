@@ -91,19 +91,20 @@ fn imported_static_initializer_keeps_forwarded_static_borrows() {
         .value()
         .as_deref()
         .unwrap_or_else(|| panic!("provider skeleton must exist"))
-        .statics();
+        .ids::<bray_symbols::StaticSymbolId>()
+        .collect::<Vec<_>>();
 
-    let [copy, root] = statics else {
+    let [copy, root] = statics[..] else {
         panic!("provider must export two static declarations");
     };
 
     let template = consumer
-        .static_instance_template(copy.id())
+        .static_instance_template(copy)
         .unwrap_or_else(|error| panic!("imported static template must publish: {error:?}"));
 
     assert!(template.diagnostics().is_empty(), "{:#?}", template.diagnostics());
 
-    assert_eq!(template.value().lifecycle_dependencies(), [root.id()]);
+    assert_eq!(template.value().lifecycle_dependencies(), [root]);
 }
 
 #[test]
@@ -1270,8 +1271,7 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
     let skeleton = skeleton.value().as_deref().expect("fixture optional referent must be present");
 
     let discard = skeleton
-        .functions()
-        .iter()
+        .records::<bray_symbols::FunctionSymbolId>()
         .find(|function| {
             skeleton
                 .member_name(function.id().into())
@@ -1375,8 +1375,7 @@ fn imported_incident_report_keeps_the_error_and_ends_it_after_the_report() {
     let skeleton = skeleton.value().as_deref().expect("fixture optional referent must be present");
 
     let function = skeleton
-        .functions()
-        .iter()
+        .records::<bray_symbols::FunctionSymbolId>()
         .find(|function| {
             skeleton
                 .member_name(function.id().into())
@@ -2169,8 +2168,7 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
     let skeleton = skeleton.value().as_deref().expect("fixture optional referent must be present");
 
     let function = skeleton
-        .functions()
-        .iter()
+        .records::<bray_symbols::FunctionSymbolId>()
         .find(|function| {
             skeleton
                 .member_name(function.id().into())
@@ -2441,8 +2439,9 @@ fn assert_consumer_static_depends_on_provider_static(provider: &str, consumer: &
         .value()
         .as_deref()
         .unwrap_or_else(|| panic!("provider skeleton must exist"))
-        .statics()[0]
-        .id();
+        .ids::<bray_symbols::StaticSymbolId>()
+        .next()
+        .expect("the provider exports a static");
 
     let stored = consumer
         .symbol_graph()

@@ -4,8 +4,9 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, can_access_symbol};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, ImplementationSymbolId, ModuleOwnerId, ModuleSurface, ModuleSurfaceQuery, ModuleSymbolId, NameAccess,
-    SymbolOrigin, SymbolQueryRequest,
+    AnySymbolId, ImplementationSymbolId, ImportedSymbolSkeleton, ModuleOwnerId, ModuleSurface, ModuleSurfaceQuery,
+    ModuleSymbolId, NameAccess, NamedTraitImplementationSymbolId, SymbolOrigin, SymbolQueryRequest,
+    UnnamedTraitImplementationSymbolId,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -79,7 +80,7 @@ impl<'context, 'compilation> CoveredImplementations<'context, 'compilation> {
     /// Returns the modules of a package whose paths start with `path`.
     fn modules_of(&self, owner: ModuleOwnerId, path: &[&str]) -> Result<Vec<ModuleSymbolId>, FactQueryError> {
         let imported = self.context.imported_symbols().map_err(binding_query_error)?;
-        let imported = imported.map_or(&[][..], |imported| imported.modules());
+        let imported = imported.into_iter().flat_map(ImportedSymbolSkeleton::modules);
 
         Ok(self
             .context
@@ -125,8 +126,8 @@ impl<'context, 'compilation> CoveredImplementations<'context, 'compilation> {
             return Ok(declared);
         };
 
-        let named = imported.named_trait_implementations().iter().map(|record| record.id().into());
-        let unnamed = imported.unnamed_trait_implementations().iter().map(|record| record.id().into());
+        let named = imported.ids::<NamedTraitImplementationSymbolId>().map(Into::into);
+        let unnamed = imported.ids::<UnnamedTraitImplementationSymbolId>().map(Into::into);
 
         for implementation in named.chain(unnamed) {
             let implementation: ImplementationSymbolId = implementation;

@@ -37,6 +37,13 @@ impl<T: Default> SymbolTable<T> {
         Self { positions, values: Vec::new() }
     }
 
+    /// Creates a table that has the default value for `count` symbols.
+    pub(crate) fn with_defaults(positions: SymbolPositions, count: usize) -> Self {
+        let values = std::iter::repeat_with(T::default).take(count).collect();
+
+        Self { positions, values }
+    }
+
     pub(crate) fn get(&self, symbol: SymbolId) -> Option<&T> {
         self.values.get(self.positions.position(symbol)?)
     }
@@ -62,13 +69,6 @@ impl<T: Default> SymbolTable<T> {
 
     pub(crate) const fn positions(&self) -> &SymbolPositions {
         &self.positions
-    }
-
-    pub(crate) fn map<U>(self, value: impl FnMut(T) -> U) -> SymbolTable<U> {
-        SymbolTable {
-            positions: self.positions,
-            values: self.values.into_iter().map(value).collect(),
-        }
     }
 
     pub(crate) fn into_values(self) -> impl Iterator<Item = T> {

@@ -425,10 +425,6 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
         name: crate::DiagnosticName,
     },
     UnsupportedSymbolKind(DiagnosticInterfaceSymbolKind),
-    InvalidRecordRelationships {
-        symbol: u32,
-        kind: DiagnosticInterfaceSymbolKind,
-    },
     /// A package-interface surface describes a non-library product.
     SurfaceNonLibraryProduct,
     /// A package-interface dependency table exceeds compact IDs.

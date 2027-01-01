@@ -5,9 +5,7 @@ use bray_bound_tree::{
     StorageIdentity,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticStorageRoot,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
 use bray_messages::DiagnosticRenderer;
 use bray_symbols::BorrowKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -166,8 +164,7 @@ fn live_mutable_custom_index_borrow_conflicts_with_shared_indexing() {
         })
         .expect("the conflict names its access");
 
-    assert_eq!(access.root(), DiagnosticStorageRoot::Local);
-    assert!(access.projections().is_empty());
+    assert_eq!(access.place.structured_output_source(), "values");
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
 }

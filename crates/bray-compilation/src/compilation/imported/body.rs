@@ -615,8 +615,7 @@ mod tests {
             .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
 
         let function = skeleton
-            .functions()
-            .iter()
+            .records::<bray_symbols::FunctionSymbolId>()
             .find(|function| function.imported_semantic_key().is_some_and(|key| key.symbol() == owner))
             .unwrap_or_else(|| panic!("imported function must retain its interface address"));
 
