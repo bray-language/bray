@@ -29,6 +29,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         storage,
         input: position,
         stored,
+        call,
     } in escaping
     {
         let source = request.source(*source).span();
@@ -89,7 +90,16 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticNoteKind::StoreCopyOrOwnStorage,
             ),
             (BorrowLimit::Storage, _) | (_, BorrowExit::Scope) => {
-                diagnostics.add(escaping_storage_dependency_diagnostic(source, storage));
+                let call = call.map(|call| {
+                    let note = match exit {
+                        BorrowExit::Storage => DiagnosticNoteKind::LimitWrittenStorage,
+                        _ => DiagnosticNoteKind::LimitResultBorrows,
+                    };
+
+                    (request.source(call).span(), note)
+                });
+
+                diagnostics.add(escaping_storage_dependency_diagnostic(source, storage, call));
 
                 continue;
             }

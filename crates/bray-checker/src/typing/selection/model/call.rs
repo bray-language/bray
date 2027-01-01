@@ -28,12 +28,26 @@ pub enum ReceiverCapability {
 pub struct ReceiverSelection {
     expression: BoundExpressionId,
     capability: ReceiverCapability,
+    /// Only a field without `mut` keeps the code from changing the receiver.
+    is_fixed_by_field: bool,
 }
 
 impl ReceiverSelection {
     /// Creates a method receiver selection input.
     pub const fn new(expression: BoundExpressionId, capability: ReceiverCapability) -> Self {
-        Self { expression, capability }
+        Self { expression, capability, is_fixed_by_field: false }
+    }
+
+    /// Creates the input for a receiver in a field that isn't declared with `mut`. `capability` is the authority that the
+    /// receiver would have in a field that is.
+    pub const fn in_fixed_field(expression: BoundExpressionId, capability: ReceiverCapability) -> Self {
+        let (capability, is_fixed_by_field) = match capability {
+            ReceiverCapability::Mutable => (ReceiverCapability::Shared, true),
+            ReceiverCapability::OwnedMutable => (ReceiverCapability::Owned, true),
+            ReceiverCapability::Shared | ReceiverCapability::Owned => (capability, false),
+        };
+
+        Self { expression, capability, is_fixed_by_field }
     }
 
     /// Returns the receiver expression occurrence.
@@ -44,6 +58,11 @@ impl ReceiverSelection {
     /// Returns the receiver authority available to candidate selection.
     pub const fn capability(self) -> ReceiverCapability {
         self.capability
+    }
+
+    /// Returns whether the code could change the receiver if each field on the way to it was declared with `mut`.
+    pub const fn is_fixed_by_field(self) -> bool {
+        self.is_fixed_by_field
     }
 }
 

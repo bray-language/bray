@@ -43,7 +43,7 @@ where
                 required: crate::diagnostic::diagnostic_type(request.context(), *required)?,
             }
         }
-        SelectionCandidateRejectionReason::ReceiverCapability { provided, required } => {
+        SelectionCandidateRejectionReason::ReceiverCapability { provided, required, .. } => {
             DiagnosticSelectionRejectionReason::ReceiverCapability {
                 provided: match provided {
                     ReceiverCapability::Shared => DiagnosticReceiverCapability::Shared,

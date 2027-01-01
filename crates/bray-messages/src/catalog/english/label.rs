@@ -216,7 +216,7 @@ const UNSIZED_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
 
 const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this needs the value itself")];
 const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this value carries a dependency beyond the referenced storage's scope",
+    "the value is still needed after the storage has ended",
 )];
 const UNPROVEN_TYPE_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "nothing proves the requirement of the type after this",

@@ -94,27 +94,38 @@ where
             continue;
         }
 
-        let diagnostic_candidate = failure_candidate(candidate);
-
-        let Some(candidate) = check_candidate(request, candidate_input, candidate)? else {
+        let Some(checked) = check_candidate(request, candidate_input, candidate)? else {
             return Ok(None);
         };
 
-        match candidate {
-            CandidateCheck::Applicable { key, call } => {
-                applicable.push((diagnostic_candidate, key, call));
-            }
+        match checked {
+            CandidateCheck::Applicable(call) => applicable.push((candidate, call)),
             CandidateCheck::Incompatible(reason) => {
-                rejected.push(SelectionRejectedCandidate::new(diagnostic_candidate, reason))
+                rejected.push(SelectionRejectedCandidate::new(failure_candidate(candidate), reason))
             }
             CandidateCheck::Recovered => has_recovered = true,
         }
     }
 
+    // A parameter whose type has an error takes each argument, so it says nothing about what the call means.
+    if applicable.len() > 1 {
+        let has_error =
+            |candidate: &CallableCandidate| request.semantic_values().type_has_error(candidate.callable_type());
+
+        if applicable.iter().all(|(candidate, _)| has_error(candidate)) {
+            applicable.truncate(1);
+        } else {
+            applicable.retain(|(candidate, _)| !has_error(candidate));
+        }
+    }
+
     match applicable.len() {
-        1 => Ok(Some(CandidateSelection::Selected(applicable.remove(0).2))),
+        1 => Ok(Some(CandidateSelection::Selected(applicable.remove(0).1))),
         count if count > 1 => Ok(Some(CandidateSelection::Failed(SelectionFailure::Ambiguous(
-            applicable.into_iter().map(|(candidate, _, _)| candidate).collect(),
+            applicable
+                .into_iter()
+                .map(|(candidate, _)| failure_candidate(candidate))
+                .collect(),
         )))),
         _ if !inaccessible.is_empty() => Ok(Some(CandidateSelection::Failed(SelectionFailure::Inaccessible {
             candidates: inaccessible.into(),

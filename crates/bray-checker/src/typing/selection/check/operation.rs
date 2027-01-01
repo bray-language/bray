@@ -44,7 +44,11 @@ where
         };
     }
 
-    let note = if matches!(selection, CandidateSelection::Failed(_)) {
+    let note = if kind == SelectionKind::Index
+        && matches!(selection, CandidateSelection::Failed(SelectionFailure::Unavailable))
+    {
+        Some(DiagnosticNote::new(DiagnosticNoteKind::FindElementByMember))
+    } else if matches!(selection, CandidateSelection::Failed(_)) {
         match failed_operator_note(request, types, expression) {
             Ok(note) => note,
             Err(error) => return CheckerOutcome::from_query_error(error),

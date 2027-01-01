@@ -69,7 +69,9 @@ where
 
         diagnostics.add(match kind {
             DiagnosticKind::CheckingMissingMutationAuthority => {
-                diagnostic.with_note(DiagnosticNote::new(authority.mutation_hint(plan)))
+                let hint = authority.mutation_hint(plan)?;
+
+                diagnostic.with_note(DiagnosticNote::new(hint))
             }
             _ => diagnostic,
         });
@@ -340,9 +342,16 @@ where
     }
 
     /// Returns the hint that says how to make a change valid.
-    fn mutation_hint(&self, plan: StorageAccessPlan) -> DiagnosticNoteKind {
+    fn mutation_hint(&mut self, plan: StorageAccessPlan) -> CheckerQueryResult<DiagnosticNoteKind, C::UpstreamError> {
         if self.changes_unnamed_value(plan) {
-            return DiagnosticNoteKind::AssignToNamedStorage;
+            return Ok(DiagnosticNoteKind::AssignToNamedStorage);
+        }
+
+        if self.bindings_allow_mutation(plan)
+            && self.root_allows_mutation(plan.access())?
+            && !self.fields_allow_mutation(plan.access())?
+        {
+            return Ok(DiagnosticNoteKind::MakeFieldMutable);
         }
 
         let record = self.storage.access(plan.access()).expect("an access plan names its access");
@@ -357,11 +366,11 @@ where
                 TypeData::Borrow { kind: BorrowKind::Mutable, .. }
             );
 
-        if replaces_borrow {
+        Ok(if replaces_borrow {
             DiagnosticNoteKind::WriteThroughBorrow
         } else {
             DiagnosticNoteKind::MakeStorageMutable
-        }
+        })
     }
 
     /// Whether an access stays in the storage of a temporary value.

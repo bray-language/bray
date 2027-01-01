@@ -1,8 +1,10 @@
-//! The contracts of callable types in constraints, in implementation headers and on inputs with computed types.
+//! The contracts of callable types in constraints, in implementation headers and on inputs with computed types, and the
+//! names of their parameters.
 
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 
 use crate::support::fixtures::assert_source_errors;
+use crate::test_support::compilation;
 
 const DECLARATIONS: &str = "module app;
     const LIMIT: i32 = 7;
@@ -162,4 +164,42 @@ fn a_callback_keeps_its_requirement_through_a_generic_call() {
         func f(pos sink: &Sink, pos call: func(pos value: i32) requires(value > 7)) { forward(sink, call); }",
         &[(DiagnosticKind::CheckingTypeLacksTrait, "forward(sink, call)")],
     );
+}
+
+#[test]
+fn a_function_with_another_parameter_name_than_its_place_is_explained() {
+    let declarations = "module app;
+        callable Entry<State, T> = func(pos state: State) -> T;
+        func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> T { return entry(state); }
+        func double(pos value: i32) -> i32 { return value; }
+        func same_name(pos state: i32) -> i32 { return state; }
+        func two(pos value: i32, pos other: i32) -> i32 { return value; }";
+
+    for (body, notes) in [
+        ("_ = start(double, 1);", &[DiagnosticNoteKind::UseExpectedParameterName][..]),
+        (
+            "let entry: Entry<i32, i32> = double; _ = entry;",
+            &[DiagnosticNoteKind::UseExpectedParameterName],
+        ),
+        ("let entry: Entry<i32, i32> = two; _ = entry;", &[]),
+    ] {
+        let compilation = compilation(&format!("{declarations} func check() {{ {body} }}"));
+
+        let [error] = compilation.check_diagnostics().errors().collect::<Vec<_>>()[..] else {
+            panic!("{body} has one error: {:#?}", compilation.check_diagnostics());
+        };
+
+        assert_eq!(error.kind(), DiagnosticKind::CheckingIncompatibleExpressionType, "{body}");
+
+        let found = error.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+        assert_eq!(found, notes, "{body}");
+    }
+
+    for body in [
+        "_ = start(same_name, 1);",
+        "_ = start(lambda(pos state: i32) -> i32 { return double(state); }, 1);",
+    ] {
+        assert_source_errors(&format!("{declarations} func check() {{ {body} }}"), &[], body);
+    }
 }

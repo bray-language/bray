@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use bray_diagnostics::DiagnosticNoteKind;
+use bray_diagnostics::{DiagnosticArg, DiagnosticName, DiagnosticNote, DiagnosticNoteKind};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
     CheckedConstraintKind, ExecutionProperty, PredicateSemanticSummary, ProofOutcome, SymbolOrdinal, TypeData, TypeId,
@@ -117,12 +117,12 @@ where
 }
 
 /// Explains why a callable doesn't have the callable type that its place needs, when the two types differ only in their
-/// contracts. A message shows both types the same way, because it leaves out their clauses.
+/// contracts, which a message leaves out, or in the name of a parameter.
 pub fn callable_contract_note<C>(
     request: &C,
     source: TypeId,
     target: TypeId,
-) -> CheckerQueryResult<Option<DiagnosticNoteKind>, C::UpstreamError>
+) -> CheckerQueryResult<Option<DiagnosticNote>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -134,15 +134,39 @@ where
         return Ok(None);
     };
 
-    Ok(if !has_same_shape(source_callable, target_callable) {
-        None
-    } else if callable_contract_conversion_is_valid(request, source, target)? {
-        Some(DiagnosticNoteKind::ConvertCallableContract)
+    if !has_same_shape(source_callable, target_callable) {
+        return Ok(parameter_name_note(source_callable, target_callable));
+    }
+
+    let kind = if callable_contract_conversion_is_valid(request, source, target)? {
+        DiagnosticNoteKind::ConvertCallableContract
     } else if hides_end(request, source_callable, target_callable) {
-        Some(DiagnosticNoteKind::StateEndInCallableType)
+        DiagnosticNoteKind::StateEndInCallableType
     } else {
-        Some(DiagnosticNoteKind::KeepCallableTypeClauses)
-    })
+        DiagnosticNoteKind::KeepCallableTypeClauses
+    };
+
+    Ok(Some(DiagnosticNote::new(kind)))
+}
+
+/// Names the first parameter that has another name in the expected type, when both types have as many parameters.
+fn parameter_name_note(source: &CallableTypeData, target: &CallableTypeData) -> Option<DiagnosticNote> {
+    if source.parameters().len() != target.parameters().len() {
+        return None;
+    }
+
+    let (source, target) = source
+        .parameters()
+        .iter()
+        .zip(target.parameters())
+        .map(|(source, target)| (source.name(), target.name()))
+        .find(|(source, target)| source != target)?;
+
+    Some(
+        DiagnosticNote::new(DiagnosticNoteKind::UseExpectedParameterName)
+            .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(source)))
+            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(target))),
+    )
 }
 
 /// Whether the source ends a trusted condition that the target requires and the target doesn't say so. Callers through the

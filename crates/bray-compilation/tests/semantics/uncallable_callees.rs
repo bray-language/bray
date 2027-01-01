@@ -70,6 +70,12 @@ fn a_call_of_a_value_that_is_not_callable_names_its_type() {
     assert_value("func run(pos point: Point) { point.x(1); }", "point.x", None);
 
     assert_value(
+        "func run(pos point: Point) { _ = point.x(); }",
+        "point.x",
+        Some(DiagnosticNoteKind::ReadMemberWithoutCall),
+    );
+
+    assert_value(
         "func run(pos action: &func(pos value: i32)) { action(1); }",
         "action",
         dereference,

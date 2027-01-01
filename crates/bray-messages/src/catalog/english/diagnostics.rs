@@ -1200,7 +1200,7 @@ const CHECKING_ABSENT_NULLABLE_VALUE: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "a value leaving this scope depends on storage owned by the scope",
+    "this value borrows storage that ends before it does",
 )];
 
 const CHECKING_UNDECLARED_RESULT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2258,7 +2258,15 @@ const NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[Mess
     "configure a standard-library bundle for the selected target, or supply its compiled 'core' and 'std' dependencies",
 )];
 const NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "resolve the dependent value before leaving the scope, or move the referenced storage to an enclosing scope",
+    "Use the value while the storage exists, keep the storage in an enclosing scope, or give away a value that borrows nothing from it.",
+)];
+
+const NOTE_LIMIT_RESULT_BORROWS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "The declaration of the called function lets its result keep this borrow. When the result comes from another argument, the function can name that one in a `borrows(...)` clause, as in `borrows(&self)`.",
+)];
+
+const NOTE_LIMIT_WRITTEN_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "The declaration of the called function lets it store this borrow in what it changes. When it stores it nowhere, the function can name what it changes in a `writes(...)` clause, as in `writes(self.position)`.",
 )];
 
 const NOTE_RESULT_BORROW_REQUIRES_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2522,7 +2530,11 @@ const NOTE_LET_ONE_VALUE_BORROW_THE_OTHER: &[MessageTemplatePart] = &[MessageTem
 )];
 
 const NOTE_MAKE_STORAGE_MUTABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Declare the binding or parameter with `mut`, as in `let mut name` or `case ?mut name`, or take a `&mut` borrow instead of a shared one.",
+    "Declare the binding, parameter or method with `mut`, as in `let mut name`, `case ?mut name` or `mut func`, or take a `&mut` borrow instead of a shared one.",
+)];
+
+const NOTE_MAKE_FIELD_MUTABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A field on the way to this place isn't declared with `mut`, so it keeps its value. Declare it as in `mut name: string;`, or make a new value of its type.",
 )];
 
 const NOTE_WRITE_THROUGH_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2538,7 +2550,7 @@ const NOTE_BORROW_UNSIZED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePar
 )];
 
 const NOTE_TAKE_OWNERSHIP_OR_COPY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Work on a copy of the value, or take ownership of it, for example by taking the parameter by value instead of as a borrow.",
+    "Borrow the value, as in `&values[0]`, work on a copy of it, or take ownership of it, for example by taking the parameter by value instead of as a borrow.",
 )];
 
 const NOTE_CHECK_ACTIVE_VARIANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -3878,6 +3890,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::NameByFullPath
         | DiagnosticNoteKind::SimilarName
+        | DiagnosticNoteKind::BraySpelling
+        | DiagnosticNoteKind::ReadMemberWithoutCall
+        | DiagnosticNoteKind::FindElementByMember
         | DiagnosticNoteKind::TypeWithoutMember
         | DiagnosticNoteKind::TakePresentValue
         | DiagnosticNoteKind::TypeWithoutEnter
@@ -3940,6 +3955,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::KeepCallableTypeClauses
+        | DiagnosticNoteKind::UseExpectedParameterName
         | DiagnosticNoteKind::MakeStringOfTemplate
         | DiagnosticNoteKind::StateEndInCallableType
         | DiagnosticNoteKind::UseSameImplementation
@@ -3949,6 +3965,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::PassIsolatedStorage
         | DiagnosticNoteKind::RequireStatedIsolation
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
+        | DiagnosticNoteKind::LimitResultBorrows
+        | DiagnosticNoteKind::LimitWrittenStorage
         | DiagnosticNoteKind::NameChangedStorage
         | DiagnosticNoteKind::AllowUnlimitedCode
         | DiagnosticNoteKind::TakeDefaultSourceByBorrow => dependency_note_template(kind),
@@ -4012,6 +4030,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
         DiagnosticNoteKind::ParenthesizeLeadingBlock => MessageTemplate::new(NOTE_PARENTHESIZE_LEADING_BLOCK),
+        DiagnosticNoteKind::MatchRefutableBinding => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A `let` has no `else`. Use a `match` that leaves the block when the pattern rejects the value, as in `let item = match value { case ?item { yield item; } case none { return; } };`.",
+        )]),
+        DiagnosticNoteKind::EndBlockExpression => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "An expression in a block ends with `;`. If it gives the value of the block, write `yield` before it, or `return` if it gives the result of the function.",
+        )]),
         DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
@@ -4044,6 +4068,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
         DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),
+        DiagnosticNoteKind::MakeFieldMutable => MessageTemplate::new(NOTE_MAKE_FIELD_MUTABLE),
         DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
         DiagnosticNoteKind::AssignToNamedStorage => MessageTemplate::new(NOTE_ASSIGN_TO_NAMED_STORAGE),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
@@ -4308,6 +4333,17 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text("."),
         ]),
+        DiagnosticNoteKind::BraySpelling => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Bray writes this as "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text("."),
+        ]),
+        DiagnosticNoteKind::ReadMemberWithoutCall => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "This member is a value and not a function, so leave out the parentheses.",
+        )]),
+        DiagnosticNoteKind::FindElementByMember => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Values of this type have no elements that an index finds. A map has `get(...)` and `insert(...)`, and `as_bytes()` gives the bytes of a text, which an index can find.",
+        )]),
         DiagnosticNoteKind::TypeWithoutMember => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
             MessageTemplatePart::Text(" has the type "),
@@ -4620,6 +4656,8 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
         }
+        DiagnosticNoteKind::LimitResultBorrows => MessageTemplate::new(NOTE_LIMIT_RESULT_BORROWS),
+        DiagnosticNoteKind::LimitWrittenStorage => MessageTemplate::new(NOTE_LIMIT_WRITTEN_STORAGE),
         DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::AllowUnlimitedCode => MessageTemplate::new(NOTE_ALLOW_UNLIMITED_CODE),
         DiagnosticNoteKind::RemoveOutsideWrite => MessageTemplate::new(NOTE_REMOVE_OUTSIDE_WRITE),
@@ -4645,6 +4683,15 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "The callable ends a condition from its `requires(...)`, and callers through this type would still rely on it. State the same in the `ensures(...)` of the callable type.",
         )]),
         DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
+        DiagnosticNoteKind::UseExpectedParameterName => MessageTemplate::new(&[
+            MessageTemplatePart::Text(
+                "The names of its parameters belong to the type of a function. Here the parameter ",
+            ),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" has to have the name "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(". Rename it, or pass a lambda with that name that calls the function."),
+        ]),
         DiagnosticNoteKind::KeepCallableTypeClauses => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The two types differ only in their clauses. The function requires more, changes more or promises less than the expected type states. Use a function that keeps to these clauses, or change the clauses of the expected type.",
         )]),

@@ -49,8 +49,14 @@ pub fn unimported_implementation_diagnostic<C: CheckerRequestContext + ?Sized>(
     )
 }
 
-pub(crate) fn escaping_storage_dependency_diagnostic(primary: SourceSpan, dependency: SourceSpan) -> Diagnostic {
-    Diagnostic::new(DiagnosticKind::CheckingEscapingStorageDependency, SeverityKind::Error)
+/// Says that a value outlives the storage at `dependency` that it borrows. `call` is the call whose declaration lets it
+/// keep the borrow, with the note about that declaration.
+pub(crate) fn escaping_storage_dependency_diagnostic(
+    primary: SourceSpan,
+    dependency: SourceSpan,
+    call: Option<(SourceSpan, DiagnosticNoteKind)>,
+) -> Diagnostic {
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingEscapingStorageDependency, SeverityKind::Error)
         .with_primary_span(primary)
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::EscapingStorageDependency,
@@ -59,8 +65,18 @@ pub(crate) fn escaping_storage_dependency_diagnostic(primary: SourceSpan, depend
         .with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::DependencyStorageOrigin,
             dependency,
+        ));
+
+    let Some((call, note)) = call else {
+        return diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapingStorageDependencyResolution));
+    };
+
+    diagnostic
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::CallKeepsBorrow,
+            call,
         ))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapingStorageDependencyResolution))
+        .with_note(DiagnosticNote::new(note))
 }
 
 /// Attaches caller context to diagnostics that have no more specific source location.
