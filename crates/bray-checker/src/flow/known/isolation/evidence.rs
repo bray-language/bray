@@ -8,7 +8,7 @@ use bray_ir::{
 use bray_symbols::{AccessPathStep, BorrowKind, ConstantValueKind, TypeData, TypeId};
 
 use super::storage::{Isolations, leads_behind};
-use crate::execution_guarantees::parts::overlay;
+use crate::execution_guarantees::parts::{overlay, part_of};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::operations::ContractCall;
 use crate::flow::loans::{EndChanges, InputPath, LoanId};
@@ -236,18 +236,34 @@ impl<'body> Isolations<'_, 'body> {
             return false;
         }
 
-        // Only a borrow, a raw pointer or something that owns memory can lead the path elsewhere.
-        let leads_on = |ty| {
-            self.loans().carries_borrows(ty)
-                || (rules.leads_to_pointers)(ty)
-                || (rules.end_changes)(ty) != EndChanges::Nothing
-        };
-
-        if (is_open || !is_reference || (rules.leads_to_pointers)(ty)) && self.changes_targets(location, &leads_on) {
+        if (is_open || !is_reference || (rules.leads_to_pointers)(ty))
+            && self.changes_targets(location, &|ty| self.leads_on(ty))
+        {
             return false;
         }
 
         is_unchanged()
+    }
+
+    /// Whether a value of a type holds a borrow, a raw pointer or something that owns memory. Only those can lead a path
+    /// elsewhere.
+    fn leads_on(&self, ty: TypeId) -> bool {
+        let rules = &self.loans().rules;
+
+        self.loans().carries_borrows(ty)
+            || (rules.leads_to_pointers)(ty)
+            || (rules.end_changes)(ty) != EndChanges::Nothing
+    }
+
+    /// Whether a value is `before` except for parts that lead nowhere, given the terms of both.
+    pub(super) fn leads_on_as(&self, value: &ExecutionCondition, before: &ExecutionCondition) -> bool {
+        let (base, parts) = overlay(value);
+
+        base == before
+            && parts.iter().all(|(part, held)| {
+                self.part_type(*part, base).is_some_and(|ty| !self.leads_on(ty))
+                    || self.leads_on_as(held, &part_of(before, *part))
+            })
     }
 
     /// Whether what the body's own declaration requires and what its calls promise says about each part of a value that it
