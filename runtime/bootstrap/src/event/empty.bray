@@ -1,0 +1,187 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.event;
+
+using core.atomic;
+using internal bray.runtime.bootstrap.domain;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.pool.spare;
+
+// The entries without an event. Threads create and end events all the time, so each one mostly uses a share of its own.
+// An entry belongs to no particular share.
+internal struct Empty
+{
+    shares: [EmptyShare; bray.runtime.bootstrap.pool.spare.SHARES];
+}
+
+// Threads that use different shares must not share a cache line. A line has up to 128 bytes.
+@layout(stable, align = 128)
+internal struct EmptyShare
+{
+    // The position of the first entry in the low half, or zero. The high half counts the changes, so a thread that
+    // takes an entry notices when others took it and gave it back in the meantime.
+    first: core.atomic.Atomic<u64>;
+}
+
+internal const func no_empty() -> Empty
+{
+    return
+    {
+        shares = [
+            each _ in 0..bray.runtime.bootstrap.pool.spare.SHARES
+            {
+                yield EmptyShare
+                {
+                    first = core.atomic.initialize<u64>(0)
+                };
+            }
+        ]
+    };
+}
+
+internal func own_empty() -> &EmptyShare
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
+{
+    return &table().empty.shares[bray.runtime.bootstrap.pool.spare.own_share()];
+}
+
+// Returns the position of an entry that no other thread has, or zero without an empty one.
+internal func take_empty() -> usize
+{
+    let own = own_empty();
+    let position = take_first(own);
+
+    if position != 0
+    {
+        return position.truncate_to<usize>();
+    }
+
+    for index in 0..bray.runtime.bootstrap.pool.spare.SHARES
+    {
+        let taken = take_all(&table().empty.shares[index]);
+
+        if taken != 0
+        {
+            // A thread that only creates events would otherwise search the shares each time.
+            let rest = core.atomic.load<u32, 0>(&positioned(taken.truncate_to<usize>()).next);
+
+            if rest != 0
+            {
+                give(own, first = rest, last = last_of(rest));
+            }
+
+            return taken.truncate_to<usize>();
+        }
+    }
+
+    return 0;
+}
+
+// Offers an entry for new events. Its generations can be used up. It then stays empty, so that no name returns.
+internal func offer(pos entry: &Entry, position: usize)
+{
+    if core.atomic.load<u32, 0>(&entry.generation) != 0
+    {
+        give(own_empty(), first = position.truncate_to<u32>(), last = entry);
+    }
+}
+
+internal func take_first(pos share: &EmptyShare) -> u32
+{
+    let mut first = core.atomic.load<u64, 1>(&share.first);
+
+    loop
+    {
+        let position = first.truncate_to<u32>();
+
+        if position == 0
+        {
+            return 0;
+        }
+
+        let next = core.atomic.load<u32, 0>(&positioned(position.truncate_to<usize>()).next);
+
+        let (previous, taken) = core.atomic.compare_exchange<u64, 1, 1>(
+            &share.first,
+            expected = first,
+            desired = following(first, next)
+        );
+
+        if taken
+        {
+            return position;
+        }
+
+        first = previous;
+    }
+}
+
+// Returns the first of the entries, which lead to the other ones.
+internal func take_all(pos share: &EmptyShare) -> u32
+{
+    let mut first = core.atomic.load<u64, 0>(&share.first);
+
+    while first.truncate_to<u32>() != 0
+    {
+        let (previous, taken) = core.atomic.compare_exchange<u64, 1, 0>(
+            &share.first,
+            expected = first,
+            desired = following(first, 0)
+        );
+
+        if taken
+        {
+            return first.truncate_to<u32>();
+        }
+
+        first = previous;
+    }
+
+    return 0;
+}
+
+// Adds entries that lead from the first to the last one.
+internal func give(pos share: &EmptyShare, first: u32, last: &Entry)
+{
+    let mut before = core.atomic.load<u64, 0>(&share.first);
+
+    loop
+    {
+        core.atomic.store<u32, 0>(&last.next, before.truncate_to<u32>());
+
+        let (previous, given) = core.atomic.compare_exchange<u64, 2, 0>(
+            &share.first,
+            expected = before,
+            desired = following(before, first)
+        );
+
+        if given
+        {
+            return;
+        }
+
+        before = previous;
+    }
+}
+
+internal func last_of(pos first: u32) -> &Entry
+    borrows()
+{
+    let mut entry = positioned(first.truncate_to<usize>());
+
+    loop
+    {
+        let next = core.atomic.load<u32, 0>(&entry.next);
+
+        if next == 0
+        {
+            return entry;
+        }
+
+        entry = positioned(next.truncate_to<usize>());
+    }
+}
+
+internal func following(pos first: u64, pos position: u32) -> u64
+{
+    return (first >> 32).wrapping_add(1) << 32 | position as u64;
+}

@@ -16,7 +16,7 @@ internal struct Synchronization
     cleanup_key: core.atomic.Atomic<u64>;
     control_key: core.atomic.Atomic<u64>;
     execution_key: core.atomic.Atomic<u64>;
-    control_readers: core.atomic.Atomic<u64>;
+    control_readers: Readers;
     control_used: core.atomic.Atomic<u64>;
     task_control: core.atomic.Atomic<usize>;
     main: core.atomic.Atomic<u64>;
@@ -37,6 +37,14 @@ internal struct Synchronization
     events: bray.runtime.bootstrap.event.Table;
 }
 
+// Every thread changes this number and reads the fields beside it, so it must not share their cache line. A line has
+// up to 128 bytes.
+@layout(stable, align = 128)
+internal struct Readers
+{
+    count: core.atomic.Atomic<u64>;
+}
+
 // Protected storage prevents safe field projection from exposing the host lock.
 internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.store_without_cleanup<Synchronization>(
     {
@@ -45,7 +53,10 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.s
         cleanup_key = core.atomic.initialize<u64>(0),
         control_key = core.atomic.initialize<u64>(0),
         execution_key = core.atomic.initialize<u64>(0),
-        control_readers = core.atomic.initialize<u64>(0),
+        control_readers =
+        {
+            count = core.atomic.initialize<u64>(0)
+        },
         control_used = core.atomic.initialize<u64>(0),
         task_control = core.atomic.initialize<usize>(0),
         main = core.atomic.initialize<u64>(0),

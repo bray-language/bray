@@ -23,7 +23,7 @@ internal struct Share
     records: core.atomic.Atomic<usize>;
 }
 
-const SHARES: usize = 32;
+internal const SHARES: usize = 32;
 
 internal const func empty() -> Spare
 {
@@ -155,7 +155,7 @@ internal func settle(pos spare: &Spare, pos count: usize)
 
 // The stacks of two threads are far apart, so the address of a local value tells threads apart without any storage. A
 // thread can use another share deeper in its stack.
-trusted func own_share() -> usize
+trusted internal func own_share() -> usize
     ensures(result < SHARES)
     uses(intrinsic)
 {

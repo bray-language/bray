@@ -90,12 +90,12 @@ trusted internal func selected_control() -> usize
         return 0;
     }
 
-    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
+    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers.count, 1);
 
     let key = core.atomic.load<u64, 4>(&synchronization.control_key);
     let selected = load_control(key);
 
-    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
+    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers.count, 1);
 
     return match consume selected
     {
