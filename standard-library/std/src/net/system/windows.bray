@@ -149,11 +149,24 @@ trusted internal func listen_socket(pos socket: usize) -> bool
 trusted internal func connect_socket(pos socket: usize, pos address: &SystemAddress) -> bool
     uses(foreign_call)
 {
-    return trusted std.os.windows.connect_socket(
+    let is_connected: bool = trusted std.os.windows.connect_socket(
         socket,
         address = std.memory.address_of<u32>(&address.words[0]),
         length = address.length.truncate_to<i32>(),
     ) == 0;
+
+    if !is_connected
+    {
+        let error: u32 = trusted std.os.windows.get_last_error();
+
+        // The system finishes a connection to the same machine at once. The first question about the socket, such as
+        // its error, would wait for that until the next tick of the clock. This one returns at once.
+        _ = wait_for_readiness(socket, writing = true, milliseconds = 0);
+
+        trusted std.os.windows.set_last_error(error);
+    }
+
+    return is_connected;
 }
 
 trusted internal func own_name(pos socket: usize, pos address: &mut SystemAddress) -> bool
