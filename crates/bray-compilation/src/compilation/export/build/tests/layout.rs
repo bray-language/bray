@@ -1,5 +1,5 @@
 use super::fixtures::{export, implementation_dependency, standard_library_compilation_with_options};
-use crate::test_support::{assert_boolean_constants, package_identity, source_input};
+use crate::test_support::{assert_boolean_constants, core_library_dependency, package_identity, source_input};
 use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
 const PROVIDER: &str = r#"
@@ -87,9 +87,11 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
             provider.check_diagnostics()
         );
 
+        let core = core_library_dependency(options.selected_target());
+
         let consumer = Compilation::load(
             CompilationRequest::with_options(package_identity(), vec![source_input(CONSUMER, 0)], options)
-                .with_dependency_interfaces([implementation_dependency(export(&provider))]),
+                .with_dependency_interfaces([core, implementation_dependency(export(&provider))]),
         );
 
         assert_boolean_constants(
