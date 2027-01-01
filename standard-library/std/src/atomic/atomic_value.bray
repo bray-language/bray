@@ -2,7 +2,7 @@ trusted module std.atomic;
 
 using core.atomic;
 using std.memory;
-using std.run;
+using core.run;
 
 /// How a load orders the other memory accesses of its thread.
 @parts(Copyable)
@@ -360,7 +360,7 @@ impl Atomic<u32>
     /// Returns after observing a different value or waking spuriously, so callers must recheck the condition.
     func wait(pos expected: u32, order: LoadOrder)
     {
-        with _ = std.run.blocking()
+        with _ = core.run.blocking()
         {
             match order
             {
@@ -385,7 +385,7 @@ impl Atomic<u32>
 
     internal func wait_for(expected: u32, timeout_milliseconds: u32)
     {
-        with _ = std.run.blocking()
+        with _ = core.run.blocking()
         {
             internal platform_wait_word_for(
                 &self.storage,

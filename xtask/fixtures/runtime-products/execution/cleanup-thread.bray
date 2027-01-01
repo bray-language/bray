@@ -1,7 +1,7 @@
 module cleanup_thread;
 
 using core.atomic;
-using std.run;
+using core.run;
 using std.task;
 using std.thread;
 
@@ -69,7 +69,7 @@ async func drop_unstarted()
 // starts on a different thread than the one that started it.
 func wait_until_begun(pos count: usize)
 {
-    with _ = std.run.blocking()
+    with _ = core.run.blocking()
     {
         while core.atomic.load<usize, 1>(&BEGUN.value) < count {}
     }

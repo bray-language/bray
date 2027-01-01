@@ -110,15 +110,17 @@ impl Compilation {
 
         let discovery_failure = if let Some(resolver) = standard_library.as_ref() {
             match DependencyInterfaceInput::for_standard_library(resolver.clone(), options.selected_target().clone()) {
-                Ok((input, native_inputs)) => {
+                Ok((packages, native_inputs)) => {
                     native_dependencies = native_inputs;
 
-                    if input.package() == &package_identity {
-                        native_dependencies.extend(input.implementation_input().cloned());
-                    } else if !dependency_interfaces.iter().any(|dependency| {
-                        dependency.package() == input.package() && dependency.product() == input.product()
-                    }) {
-                        dependency_interfaces.push(input);
+                    for input in packages {
+                        if input.package() == &package_identity {
+                            native_dependencies.extend(input.implementation_input().cloned());
+                        } else if !dependency_interfaces.iter().any(|dependency| {
+                            dependency.package() == input.package() && dependency.product() == input.product()
+                        }) {
+                            dependency_interfaces.push(input);
+                        }
                     }
 
                     None

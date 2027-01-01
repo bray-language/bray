@@ -3,7 +3,7 @@ trusted module std.sync;
 using core.atomic;
 using core.target;
 using internal std.atomic;
-using std.run;
+using core.run;
 
 /// How often a waiting thread looks again before it lets others use its processor.
 ///
@@ -53,7 +53,7 @@ trusted internal func wait_for_change(pos word: &core.atomic.Atomic<u32>, expect
         trusted core.target.spin_loop_hint();
     }
 
-    with _ = std.run.blocking()
+    with _ = core.run.blocking()
     {
         core.atomic.wait<u32, 1>(word, expected = expected);
     }

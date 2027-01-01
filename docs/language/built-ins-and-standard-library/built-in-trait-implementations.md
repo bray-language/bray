@@ -73,7 +73,7 @@ For each pair of target-available integer types `S` and `T`, `S(CheckedConvertTo
 
 ```bray
 let value: i32 = 300;
-let narrowed: Result<u8, ConversionError> = std.convert<u8>(value);
+let narrowed: Result<u8, ConversionError> = core.convert<u8>(value);
 ```
 
 `narrowed` is `Error(ConversionError.OutOfRange)`.

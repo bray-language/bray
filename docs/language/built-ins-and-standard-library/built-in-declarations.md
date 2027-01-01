@@ -29,8 +29,10 @@ package-owned declaration.
 
 Built-in identities are not re-exported, versioned, or shadowed by package declarations.
 
-No built-in declaration is owned by the `std` package namespace. The `std` root is reserved for ordinary
-standard-library packages, all of which remain subject to ordinary path and `using` rules.
+No built-in declaration is owned by a package. Built-in modules share the `core` namespace with the
+[standard-library package `core`](standard-library-declarations.md#the-packages-core-and-std), and no path names both a
+built-in declaration and a declaration of that package. The declarations of the packages `core` and `std` remain subject
+to ordinary path and `using` rules.
 
 When this specification gives a built-in declaration a semantic declaration, that declaration describes its language
 contract.

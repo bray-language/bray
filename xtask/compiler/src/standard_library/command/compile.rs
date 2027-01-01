@@ -3,45 +3,57 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bray_compilation::{
-    BuildConfiguration, Compilation, CompilationProfileReport, ProductEmissionInputs, SelectedTarget, WorkerBudget,
+    BuildConfiguration, Compilation, CompilationProfileReport, DependencyInterfaceInput, ProductEmissionInputs,
+    SelectedTarget, WorkerBudget,
 };
 use bray_emitter::{
     ArtifactKind, ArtifactRequirement, EmissionOutcome, EmissionRequest, EmissionStatus, ManagedFilesystemDestination,
     ManagedOutputDirectory, OutputSink, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 use bray_linker::NativeExternalToolHost;
-use bray_project::{ProjectProduct, load_standard_library_project_graph};
-use bray_symbols::{NativeLinkRequirement, PackageVersion, ProductKind};
+use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, PackageArtifactInput};
+use bray_project::load_standard_library_project_graph;
+use bray_symbols::{NativeLinkRequirement, PackageIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetIdentity, TargetOutputDescription, TargetOutputKind};
 use bray_tooling::{load_llvm_compilation, native_linker};
 use xtask::workspace;
 
-use super::core::{standard_library_product, standard_library_version};
 use super::error::BuildError;
 use super::options::BuildProfileOptions;
+use super::source::{LibraryPackage, library_packages};
 
 /// The compiled standard library of one target with its platform providers.
 pub(super) struct BuiltTarget {
     pub(super) selected: SelectedTarget,
     pub(super) native: NativeTarget,
+    pub(super) packages: Vec<BuiltPackage>,
+    pub(super) native_links: Vec<NativeLinkRequirement>,
+    pub(super) platform_archives: Vec<super::platform::BuiltPlatformArchive>,
+}
+
+/// One compiled package of the standard library.
+pub(super) struct BuiltPackage {
+    pub(super) identity: PackageIdentity,
     pub(super) interface_bytes: Vec<u8>,
     pub(super) implementation_bytes: Vec<u8>,
     pub(super) archive_bytes: Vec<u8>,
-    pub(super) native_links: Vec<NativeLinkRequirement>,
-    pub(super) platform_archives: Vec<super::platform::BuiltPlatformArchive>,
     pub(super) compiler_profile: Option<CompilationProfileReport>,
 }
 
 /// Compiles the standard library and builds its platform providers for one target.
 pub(super) fn build_target(
-    product: &ProjectProduct,
-    version: &PackageVersion,
-    source_paths: &[PathBuf],
+    packages: &[LibraryPackage<'_>],
     target: &TargetIdentity,
     work: &Path,
     profile: Option<&BuildProfileOptions>,
 ) -> Result<BuiltTarget, BuildError> {
-    if !super::platform::inventory_matches(product.platform_services()) {
+    let platform_services = packages
+        .iter()
+        .flat_map(|package| package.product.platform_services())
+        .cloned()
+        .collect::<Vec<_>>();
+
+    if !super::platform::inventory_matches(&platform_services) {
         return Err(BuildError::Manifest(
             "platform provider roles are missing or duplicated in the standard library".to_owned(),
         ));
@@ -58,20 +70,44 @@ pub(super) fn build_target(
         .map_err(BuildError::OsBindings)?;
 
     let root = workspace::root().map_err(BuildError::Workspace)?;
-    let output = work.join(target.as_str());
 
-    fs::create_dir_all(&output).map_err(|error| BuildError::write(&output, error))?;
-
-    let platform = xtask::progress::run("Building platform providers", || {
-        super::platform::build_archives(&root, native, product.platform_services())
+    let platform_archives = xtask::progress::run("Building platform providers", || {
+        super::platform::build_archives(&root, native, &platform_services)
     })?;
 
+    let mut built_packages = Vec::new();
+    let mut dependencies = Vec::new();
+
+    for package in packages {
+        let (built, input) = build_package(package, &dependencies, &selected, native_links.clone(), work, profile)?;
+
+        built_packages.push(built);
+        dependencies.push(input);
+    }
+
+    Ok(BuiltTarget {
+        selected,
+        native,
+        packages: built_packages,
+        native_links,
+        platform_archives,
+    })
+}
+
+/// Compiles one package and returns it also as an input of the packages that use it.
+fn build_package(
+    package: &LibraryPackage<'_>,
+    dependencies: &[DependencyInterfaceInput],
+    selected: &SelectedTarget,
+    native_links: Vec<NativeLinkRequirement>,
+    work: &Path,
+    profile: Option<&BuildProfileOptions>,
+) -> Result<(BuiltPackage, DependencyInterfaceInput), BuildError> {
     let (compilation, outcome) = compile(
-        product,
-        version,
-        source_paths,
-        &selected,
-        native_links.clone(),
+        package,
+        dependencies,
+        selected,
+        native_links,
         work,
         &[
             TargetOutputKind::PackageInterface,
@@ -85,55 +121,63 @@ pub(super) fn build_target(
         .map(|_| {
             compilation
                 .profile_report()
-                .ok_or_else(|| BuildError::MissingCompilerProfile(target.clone()))
+                .ok_or_else(|| BuildError::MissingCompilerProfile(selected.profile().identity().clone()))
         })
         .transpose()?;
 
-    let required_path = |kind| {
-        emitted_paths(&outcome, kind)
+    let emitted = |kind| {
+        let path = emitted_paths(&outcome, kind)
             .into_iter()
             .next()
-            .ok_or(BuildError::MissingEmittedArtifact(kind))
+            .ok_or(BuildError::MissingEmittedArtifact(kind))?;
+
+        let bytes = fs::read(&path).map_err(|error| BuildError::read(&path, error))?;
+
+        Ok::<_, BuildError>((path, bytes))
     };
 
-    let interface_path = required_path(ArtifactKind::PackageInterface)?;
-    let implementation_path = required_path(ArtifactKind::PackageImplementation)?;
-    let archive_path = required_path(ArtifactKind::StaticLibrary)?;
+    let (interface_path, interface_bytes) = emitted(ArtifactKind::PackageInterface)?;
 
-    let interface_bytes = fs::read(&interface_path).map_err(|error| BuildError::read(&interface_path, error))?;
+    let (implementation_path, implementation_bytes) = emitted(ArtifactKind::PackageImplementation)?;
 
-    let implementation_bytes =
-        fs::read(&implementation_path).map_err(|error| BuildError::read(&implementation_path, error))?;
+    let (_, archive_bytes) = emitted(ArtifactKind::StaticLibrary)?;
 
-    let archive_bytes = fs::read(&archive_path).map_err(|error| BuildError::read(&archive_path, error))?;
+    let identity = package.product.identity().package();
 
-    Ok(BuiltTarget {
-        selected,
-        native,
+    let product =
+        InterfaceProductIdentity::try_new(package.product.identity().name()).ok_or(BuildError::InvalidIdentity)?;
+
+    let input = DependencyInterfaceInput::new(
+        identity.clone(),
+        product,
+        interface_path,
+        interface_bytes.as_slice(),
+        InterfaceLanguageRevision::new(0),
+    )
+    .with_implementation_input(PackageArtifactInput::file(implementation_path, None));
+
+    let built = BuiltPackage {
+        identity: identity.clone(),
         interface_bytes,
         implementation_bytes,
         archive_bytes,
-        native_links,
-        platform_archives: platform,
         compiler_profile,
-    })
+    };
+
+    Ok((built, input))
 }
 
-/// Compiles the standard library and emits the given artifacts below the work directory.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a bundle and a test choose the sources, the target, the artifacts and the profile independently"
-)]
+/// Compiles one package of the standard library and emits the given artifacts below the work directory.
 fn compile(
-    product: &ProjectProduct,
-    version: &PackageVersion,
-    source_paths: &[PathBuf],
+    package: &LibraryPackage<'_>,
+    dependencies: &[DependencyInterfaceInput],
     selected: &SelectedTarget,
     native_links: Vec<NativeLinkRequirement>,
     work: &Path,
     artifacts: &[TargetOutputKind],
     profile: Option<&BuildProfileOptions>,
 ) -> Result<(Compilation, EmissionOutcome), BuildError> {
+    let product = package.product;
     let target = selected.profile().identity();
 
     let native = selected
@@ -142,16 +186,13 @@ fn compile(
         .native();
 
     let output_directory = ManagedOutputDirectory::try_new(target.as_str()).ok_or(BuildError::InvalidIdentity)?;
-    let destination = ManagedFilesystemDestination::new(work, output_directory);
+    let work = work.join(product.identity().package().as_str());
 
-    let request = super::source::request_with_native_links(
-        product,
-        version,
-        source_paths,
-        selected,
-        WorkerBudget::default(),
-        native_links,
-    )?;
+    fs::create_dir_all(&work).map_err(|error| BuildError::write(&work, error))?;
+
+    let destination = ManagedFilesystemDestination::new(&work, output_directory);
+
+    let request = super::source::request(package, dependencies, selected, WorkerBudget::default(), native_links)?;
 
     let request = match profile {
         Some(profile) => request
@@ -165,7 +206,7 @@ fn compile(
     let linker = artifacts
         .contains(&TargetOutputKind::StaticLibrary)
         .then(|| {
-            native_linker(native, None, work, Arc::new(NativeExternalToolHost::default())).map_err(|error| {
+            native_linker(native, None, &work, Arc::new(NativeExternalToolHost::default())).map_err(|error| {
                 BuildError::LinkerUnavailable {
                     target: target.clone(),
                     detail: format!("{error:?}"),
@@ -247,26 +288,33 @@ fn compile(
 pub(crate) fn compile_bitcode(source: &Path, target: NativeTarget, work: &Path) -> Result<Vec<PathBuf>, String> {
     let graph = load_standard_library_project_graph(source).map_err(|error| format!("{error:?}"))?;
 
-    let product = standard_library_product(&graph).map_err(|error| error.to_string())?;
-    let version = standard_library_version(&graph).map_err(|error| error.to_string())?;
-    let sources = product.sources().iter().map(|path| path.beneath(source)).collect::<Vec<_>>();
+    let packages = library_packages(&graph, source).map_err(|error| error.to_string())?;
     let selected = SelectedTarget::for_native(target);
 
     let native_links = crate::standard_library::os_bindings::native_links(selected.profile().identity())?;
 
-    let (_, outcome) = compile(
-        product,
-        version,
-        &sources,
-        &selected,
-        native_links,
-        work,
-        &[TargetOutputKind::BackendBitcode],
-        None,
-    )
-    .map_err(|error| error.to_string())?;
+    let mut dependencies = Vec::new();
+    let mut paths = Vec::new();
 
-    Ok(emitted_paths(&outcome, ArtifactKind::BackendBitcode))
+    for package in &packages {
+        let (compilation, outcome) = compile(
+            package,
+            &dependencies,
+            &selected,
+            native_links.clone(),
+            work,
+            &[TargetOutputKind::BackendBitcode],
+            None,
+        )
+        .map_err(|error| error.to_string())?;
+
+        let name = package.product.identity().package().as_str();
+
+        dependencies.push(crate::standard_library::dependency_input(&compilation, name)?);
+        paths.extend(emitted_paths(&outcome, ArtifactKind::BackendBitcode));
+    }
+
+    Ok(paths)
 }
 
 fn emitted_paths(outcome: &EmissionOutcome, kind: ArtifactKind) -> Vec<PathBuf> {

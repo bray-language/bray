@@ -164,7 +164,7 @@ distinguishes constructing a cancellation future from driving it.
 
 Execution requirements are ordinary callable predicates. Synchronous calls must satisfy them immediately. Async calls defer the check until `await`, while `.start()` selects a thread that satisfies them.
 
-Code can block its thread or calculate for a long time without declaring it. The blocking operations of the standard library announce themselves, so other tasks continue on another thread. Announce other blocking work, such as a foreign call, with `with _ = std.run.blocking() { ... }`.
+Code can block its thread or calculate for a long time without declaring it. The blocking operations of the standard library announce themselves, so other tasks continue on another thread. Announce other blocking work, such as a foreign call, with `with _ = core.run.blocking() { ... }`.
 
 ```bray
 async func read_file(pos path: Path) -> Data
@@ -244,7 +244,7 @@ See [low-level runtime](https://github.com/bray-language/bray/blob/develop/docs/
 Cancellation is an idempotent request observed at explicit or implicit checkpoints. Cleanup runs under a shield so it can restore invariants without being interrupted by the same request.
 
 ```bray
-using std.run;
+using core.run;
 using std.task;
 
 async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
@@ -252,7 +252,7 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
     while !items.empty()
     {
         handle(items.pop());
-        std.run.checkpoint();
+        core.run.checkpoint();
         await std.task.yield_now();
     }
 
@@ -260,7 +260,7 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
 }
 ```
 
-`std.run.cancellation_requested()` observes the current logical run. `std.run.checkpoint()` ends it when a request is pending, in every run and without an `await`. `std.task.yield_now()` lets other ready tasks run and must be awaited.
+`core.run.cancellation_requested()` observes the current logical run. `core.run.checkpoint()` ends it when a request is pending, in every run and without an `await`. `std.task.yield_now()` lets other ready tasks run and must be awaited.
 
 A cancellation request proves neither completion nor memory visibility.
 
@@ -383,7 +383,7 @@ The concurrency library exposes ordinary declarations for synchronization owners
 using std.channel;
 using std.concurrent;
 using std.process;
-using std.run;
+using core.run;
 using std.sync;
 using std.task;
 using std.thread;

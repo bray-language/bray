@@ -224,7 +224,6 @@ fn source_standard_buffer_cleanup_uses_the_imported_structural_allowance() {
         CompilationRequest::new(
             bray_symbols::PackageIdentity::try_new("std").expect("standard package is valid"),
             crate::test_support::source_inputs(&[
-                include_str!("../../../../../../../../standard-library/std/src/std.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
@@ -928,7 +927,6 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
     let source_authority = CompilationRequest::new(
         bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
         crate::test_support::source_inputs(&[
-            include_str!("../../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),

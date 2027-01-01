@@ -1,14 +1,16 @@
 use std::collections::BTreeMap;
 
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, MemberLookupResult, ModulePathKey, ModuleSymbol, ModuleSymbolId, SymbolName};
+use bray_symbols::{
+    AnySymbolId, MemberLookupResult, ModuleOwnerId, ModulePathKey, ModuleSymbol, ModuleSymbolId, SymbolName,
+};
 
 use super::super::binding::NameLookupResult;
 use super::super::category::ResolvedName;
 use super::super::diagnostic::NameReference;
 use super::core::{NameAccess, bind_module_reference_lookup};
 use super::member::lookup_member_name;
-use super::prefix::compiler_known_module_for_owner;
+use super::prefix::{compiler_known_continuation, compiler_known_module};
 use crate::{BindingQueryContext, BindingQueryResult};
 
 /// Lists the names that a member access on the module or declaration `owner` resolves with `access`.
@@ -131,7 +133,10 @@ where
             .unwrap_or_default()
     };
 
-    if let Some(compiler_known) = compiler_known_module_for_owner(symbols, imported_symbols, owner) {
+    let compiler_known = compiler_known_continuation(symbols, imported_symbols, owner)
+        .and_then(|path| compiler_known_module(symbols, &path));
+
+    if let Some(compiler_known) = compiler_known {
         names.extend(
             symbols
                 .members(compiler_known.into())
@@ -160,6 +165,20 @@ where
 
             names.extend(surface.value().re_exports().iter().map(|re_export| re_export.name().clone()));
         }
+    }
+
+    if let (AnySymbolId::Package(package), Some(imported)) = (owner, imported_symbols) {
+        // A package identity with an empty dot-separated part names no module.
+        let path = imported
+            .package(package)
+            .and_then(|package| ModulePathKey::try_new(package.identity().as_str().split('.')).ok());
+
+        let modules = imported
+            .modules()
+            .iter()
+            .filter(|module| module.owner() == ModuleOwnerId::Package(package));
+
+        names.extend(modules.filter_map(|module| child_segment(path.as_ref()?, module.path())));
     }
 
     Ok(names)

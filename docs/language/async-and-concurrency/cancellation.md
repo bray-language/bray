@@ -15,18 +15,18 @@ Forwarding `RunResult.Cancelled` marks the current run as cancellation-requested
 control path to cancellation cleanup. It does not wait for another checkpoint. Lifecycle bodies therefore observe
 cancellation as requested while resolving that path.
 
-The public `std.run` declarations for cancellation are:
+The public `core.run` declarations for cancellation are:
 
 ```bray
 func cancellation_requested() -> bool;
 func checkpoint();
 ```
 
-These declarations belong to `std.run`. `cancellation_requested()` reports the current run's logical request state.
+These declarations belong to `core.run`. `cancellation_requested()` reports the current run's logical request state.
 Outside [shielded cleanup](#cleanup-shielding), `checkpoint()` enters cancellation when a request is pending. Otherwise
 it returns normally. Neither declaration is built-in.
 
-A task, a thread and an executable root observe a request at `std.run.checkpoint()`. In a task, it needs no `await` and
+A task, a thread and an executable root observe a request at `core.run.checkpoint()`. In a task, it needs no `await` and
 doesn't let other tasks run. `std.task.yield_now()` lets other tasks run. Each run domain adds its own observation
 operations:
 
@@ -78,7 +78,7 @@ A cleanup panic is different. The run boundary then reports `RunResult.Panicked`
 Destructors therefore remain synchronous, infallible, and last-resort representational cleanup. No cancellation-specific
 lifecycle declaration, parameter, or modifier exists.
 
-A lifecycle body that needs to select graceful behavior can call `std.run.cancellation_requested()`. These functions are
+A lifecycle body that needs to select graceful behavior can call `core.run.cancellation_requested()`. These functions are
 ordinary standard-library declarations, not keywords or built-in source names.
 
 ## Navigation

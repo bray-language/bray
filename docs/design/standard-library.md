@@ -22,18 +22,21 @@ APIs build on those contracts rather than introducing parallel implementations o
 
 ## Package identity and authority
 
-One toolchain supplies the public `std` package and its stable `library` product. Public modules live inside that
-package. Private support packages may occupy reserved `std.*` identities where a separate compilation or native boundary
-is needed. They remain explicit dependencies and do not become directly visible to every user package.
+One toolchain supplies two public packages, `core` and `std`, each with a stable `library` product. `core` holds the
+declarations that the language itself relies on and depends on nothing. `std` holds everything else and depends on
+`core`. A declaration belongs in `core` when a rule of the language needs it, so that the language never depends on the
+larger package. Private support packages may occupy reserved `std.*` identities where a separate compilation or native
+boundary is needed. They remain explicit dependencies and do not become directly visible to every user package.
 
 Standard-library source uses the ordinary project and compiler pipeline. A dedicated host authority permits reserved
 package identities. That authority does not grant source-level trust, discharge obligations, or bypass checking.
 Recognition requires validated package and declaration identity, including source authority for source-built inputs.
 Spelling alone cannot impersonate a recognized operation.
 
-Compiler-known declarations remain outside `std`. Private runtime roles also have their own identities and ABI
-ownership. Ordinary trusted declarations in `std.runtime` can provide internal allocation and text support retained by
-lowering, while target-selected `std.platform` declarations supply the native mechanisms.
+Compiler-known declarations remain outside both packages. Those in named modules, such as `core.memory`, share the
+namespace of the package `core`, and path lookup continues from one to the other. Private runtime roles also have their
+own identities and ABI ownership. Ordinary trusted declarations in `std.runtime` can provide internal allocation and
+text support retained by lowering, while target-selected `std.platform` declarations supply the native mechanisms.
 
 ## Immutable bundles
 
@@ -52,9 +55,10 @@ producer validates and publishes a new immutable root as a unit. Compilation nev
 
 ## Selection and dependency direction
 
-The host passes either no standard-library selection or one configured root. `bray-project` represents a selected
-`std:library` as an explicit dependency of user products. Private support packages stay behind that dependency, and
-ordinary visibility governs access to declarations.
+The host passes either no standard-library selection or one configured root. `bray-project` represents the selected
+`core:library` and `std:library` as explicit dependencies of user products. Both come from one bundle, so their versions
+always match. Private support packages stay behind these dependencies, and ordinary visibility governs access to
+declarations.
 
 `bray-compilation` demands the manifest, interface, and implementation or native artifacts as the requested work needs
 them. Reading a declaration should not load every target archive. Each demanded artifact is validated and shared within

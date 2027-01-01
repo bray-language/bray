@@ -12,4 +12,3 @@ pub(crate) use compile::compile_bitcode;
 pub(super) use core::{build, compare_bundles, read_manifest, write_bundle_artifact};
 pub(crate) use core::{build_target_bundle, run, verify_bundle_completeness};
 pub(super) use error::BuildError;
-pub(super) use source::request as standard_library_source_request;

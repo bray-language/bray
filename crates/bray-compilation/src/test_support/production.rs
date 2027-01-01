@@ -4,11 +4,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticResult;
 use bray_lowering::LoweredUnit;
+use bray_package_interface::{
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
+    PackageInterfaceIdentity, encode_package_interface,
+};
 use bray_source::SourceInput;
 use bray_symbols::PackageIdentity;
 
-use super::{native_library, source_input, source_module_function_body_key};
-use crate::{Compilation, CompilationRequest};
+use super::{native_library, package_version, source_input, source_module_function_body_key};
+use crate::{Compilation, CompilationRequest, DependencyInterfaceInput};
 
 // The cache owns immutable snapshots. Each revised probe uses normal dependency invalidation.
 pub(crate) type ProductionFixtureCache = OnceLock<Mutex<HashMap<crate::SelectedTarget, Arc<OnceLock<Compilation>>>>>;
@@ -200,6 +204,7 @@ pub(crate) fn production_native_link_inputs(
 
 fn build_production_standard_library(caller: &str, target: crate::SelectedTarget) -> Compilation {
     let sources = production_source_inputs(&["standard-library/std/src"], caller);
+    let core = core_library_dependency(&target);
 
     let options =
         crate::CompilationOptions::new(crate::WorkerBudget::serial(), bray_symbols::ProductKind::Library, target)
@@ -211,8 +216,92 @@ fn build_production_standard_library(caller: &str, target: crate::SelectedTarget
             sources,
             options,
         )
-        .with_standard_library_source_authority(),
+        .with_standard_library_source_authority()
+        .with_dependency_interfaces([core]),
     )
+}
+
+/// Loads the package `core` together with one more source.
+pub(crate) fn core_library_compilation(target: &crate::SelectedTarget, caller: &str) -> Compilation {
+    let identity = PackageInterfaceIdentity::try_new(
+        PackageIdentity::try_new("core").expect("the identity of a library package is valid"),
+        package_version(),
+        InterfaceProductIdentity::try_new("library").expect("the product identity is valid"),
+        InterfaceProductKind::Library,
+        "public",
+    )
+    .expect("the interface identity is valid");
+
+    let options = crate::CompilationOptions::new(
+        crate::WorkerBudget::serial(),
+        bray_symbols::ProductKind::Library,
+        // The options own the target.
+        target.clone(),
+    );
+
+    Compilation::load(
+        CompilationRequest::with_options(
+            // The interface identity owns the package too.
+            identity.package().clone(),
+            production_source_inputs(&["standard-library/core/src"], caller),
+            options,
+        )
+        .with_standard_library_source_authority()
+        .with_package_interface_export(crate::PackageInterfaceExportRequest::new(
+            identity,
+            InterfaceLanguageRevision::new(0),
+        )),
+    )
+}
+
+/// Returns a library as an input of the packages that use it, without native code.
+pub(super) fn exported_dependency(library: &Compilation) -> DependencyInterfaceInput {
+    let diagnostics = library.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+
+    let bundle = library
+        .package_interface_export_bundle()
+        .and_then(|bundle| bundle.as_ref().ok())
+        .expect("the library must export its interface");
+
+    let interface = encode_package_interface(bundle).expect("the interface of the library must encode");
+
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, bundle)
+        .expect("the implementation of the library must encode");
+
+    let package = interface.identity().package();
+
+    DependencyInterfaceInput::new(
+        // The input owns its identities.
+        package.clone(),
+        interface.identity().product().clone(),
+        format!("{}.brayi", package.as_str()),
+        interface.shared_bytes(),
+        InterfaceLanguageRevision::new(0),
+    )
+    .with_implementation_artifact(format!("{}.brayimpl", package.as_str()), Arc::new(implementation))
+}
+
+/// Returns the package `core` as an input of the packages that use it.
+pub(crate) fn core_library_dependency(target: &crate::SelectedTarget) -> DependencyInterfaceInput {
+    static DEPENDENCIES: OnceLock<Mutex<HashMap<crate::SelectedTarget, DependencyInterfaceInput>>> = OnceLock::new();
+
+    let mut dependencies = DEPENDENCIES
+        .get_or_init(Mutex::default)
+        .lock()
+        .expect("no test may fail while it loads the package `core`");
+
+    dependencies
+        // The cache owns the target.
+        .entry(target.clone())
+        .or_insert_with(|| {
+            let compilation = core_library_compilation(target, "module core;");
+
+            exported_dependency(&compilation)
+        })
+        // Every user owns its input.
+        .clone()
 }
 
 #[cfg(test)]

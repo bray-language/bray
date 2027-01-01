@@ -1061,12 +1061,12 @@ trait CheckedConvertTo<Target>
 }
 ```
 
-`CheckedConvertTo<Target>` is the built-in trait application used by the standard-library `std.convert<Target>(source)`
+`CheckedConvertTo<Target>` is the built-in trait application used by the standard-library `core.convert<Target>(source)`
 operation.
 
-`convert_checked` is the member called by `std.convert<Target>(source)`.
+`convert_checked` is the member called by `core.convert<Target>(source)`.
 
-The selected `Error` type becomes the error type of the `std.convert<Target>(source)` result.
+The selected `Error` type becomes the error type of the `core.convert<Target>(source)` result.
 
 An implementation of a conversion trait is an ordinary trait implementation:
 
@@ -1104,7 +1104,7 @@ For `as Target`, the trait application includes the target type:
 (SourceType, ConvertTo<Target>)
 ```
 
-For `std.convert<Target>(source)`, the trait application includes the target type:
+For `core.convert<Target>(source)`, the trait application includes the target type:
 
 ```text
 (SourceType, CheckedConvertTo<Target>)
@@ -1129,7 +1129,7 @@ operation is rejected as ambiguous.
 Plain conversion expressions can use only the public built-in conversion trait surface and public participating
 implementations in the current coherence domain.
 
-The standard-library `std.convert<Target>(source)` operation follows the same public participation rule for fallible
+The standard-library `core.convert<Target>(source)` operation follows the same public participation rule for fallible
 conversion implementations.
 
 Internal-access acknowledgement does not make an implementation candidate available to a plain conversion expression or

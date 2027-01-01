@@ -629,7 +629,6 @@ fn native_atomic_word_production_source_bindings_export() {
     ];
 
     let sources = [
-        include_str!("../../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../../../standard-library/std/src/os.bray"),

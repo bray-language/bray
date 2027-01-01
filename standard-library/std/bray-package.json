@@ -12,6 +12,7 @@
       "name": "library",
       "kind": "library",
       "source_roots": ["library"],
+      "dependencies": [{ "package": "core", "product": "library" }],
       "targets": [
         "aarch64-linux",
         "aarch64-macos",

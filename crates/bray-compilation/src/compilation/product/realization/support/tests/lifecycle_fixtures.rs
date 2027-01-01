@@ -61,7 +61,6 @@ pub(super) fn standard_memory_request(source: &str, imported: bool) -> crate::Co
     crate::CompilationRequest::new(
         bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
         source_inputs(&[
-            include_str!("../../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
             include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
@@ -103,7 +102,6 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
         CompilationRequest::with_options(
             package.clone(),
             crate::test_support::source_inputs(&[
-                include_str!("../../../../../../../../standard-library/std/src/std.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
                 include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),

@@ -64,11 +64,11 @@ thread.
 Code can block its thread, and can calculate for a long time, without declaring it.
 
 When a thread that runs tasks blocks in an announced operation, another thread continues with the tasks that aren't
-bound to the blocked thread. The blocking operations of the standard library are announced. `std.run.blocking()`
+bound to the blocked thread. The blocking operations of the standard library are announced. `core.run.blocking()`
 announces the body of a `with` expression, such as a call to a foreign function:
 
 ```bray
-with _ = std.run.blocking()
+with _ = core.run.blocking()
 {
     trusted wait_for_device(handle);
 }
