@@ -485,7 +485,7 @@ func main()
         storage: Some(StorageExpectation {
             allocation_count: 1,
             allocated_bytes: 4096,
-            copied_bytes: 4096,
+            copied_bytes: 0,
         }),
     },
     Workload {
@@ -883,7 +883,7 @@ mod tests {
             .expect("file output storage contract");
 
         assert!(storage.allocated_bytes < workload.scale);
-        assert!(storage.copied_bytes < workload.scale);
+        assert_eq!(storage.copied_bytes, 0);
     }
 
     #[test]
@@ -911,7 +911,7 @@ mod tests {
                 Some(super::StorageExpectation {
                     allocation_count: 3,
                     allocated_bytes: 313,
-                    copied_bytes: 28,
+                    copied_bytes: 0,
                 })
             );
         }
