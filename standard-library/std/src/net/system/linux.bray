@@ -1,0 +1,273 @@
+@target(target.identity.SYSTEM == "linux")
+trusted internal module std.net.system;
+
+using std.memory;
+using internal std.memory;
+using std.os.linux;
+using internal std.os.unix;
+using internal std.platform;
+
+internal const IPV4_FAMILY: i32 = std.os.linux.AF_INET;
+
+internal const IPV6_FAMILY: i32 = std.os.linux.AF_INET6;
+
+internal const TCP: i32 = std.os.linux.IPPROTO_TCP;
+
+internal const SEND_AT_ONCE: i32 = std.os.linux.TCP_NODELAY;
+
+internal const IPV6: i32 = std.os.linux.IPPROTO_IPV6;
+
+internal const IPV6_ONLY: i32 = std.os.linux.IPV6_V6ONLY;
+
+/// The codes with which a call says that it can't finish now, that it makes a connection in the background, and that
+/// there is no connection.
+internal const NOT_NOW: i64 = std.os.linux.EAGAIN as i64;
+
+internal const IN_PROGRESS: i64 = std.os.linux.EINPROGRESS as i64;
+
+internal const NOT_CONNECTED: i64 = std.os.linux.ENOTCONN as i64;
+
+internal func family_part(pos family: i32, length: u32) -> u32
+{
+    _ = length;
+
+    return family.truncate_to<u32>();
+}
+
+internal func family_of(pos word: u32) -> i32
+{
+    return (word & 0xffff).truncate_to<i32>();
+}
+
+/// Creates a TCP socket that doesn't block. Returns none when it failed.
+trusted internal func create_socket(family: i32) -> usize?
+    uses(foreign_call)
+{
+    let socket: i32 = trusted std.os.linux.create_socket(
+        family,
+        kind = std.os.linux.SOCK_STREAM | std.os.linux.SOCK_CLOEXEC | std.os.linux.SOCK_NONBLOCK,
+        protocol = 0,
+    );
+
+    return opened(socket);
+}
+
+/// Takes the next connection of a listener. The new socket doesn't block. Returns none when it failed.
+trusted internal func accept_socket(pos socket: usize, pos address: &mut SystemAddress) -> usize?
+    uses(foreign_call)
+{
+    let accepted: i32 = trusted std.os.linux.accept_socket(
+        socket.truncate_to<i32>(),
+        address = std.memory.address_of_mut<u32>(&mut address.words[0]),
+        length = std.memory.address_of_mut<u32>(&mut address.length),
+        flags = std.os.linux.SOCK_CLOEXEC | std.os.linux.SOCK_NONBLOCK,
+    );
+
+    return opened(accepted);
+}
+
+internal func opened(pos socket: i32) -> usize?
+{
+    return if socket < 0
+    {
+        yield none;
+    }
+    else
+    {
+        yield socket.truncate_to<usize>();
+    };
+}
+
+trusted internal func bind_socket(pos socket: usize, pos address: &SystemAddress) -> bool
+    uses(foreign_call)
+{
+    return trusted std.os.linux.bind_socket(
+        socket.truncate_to<i32>(),
+        address = std.memory.address_of<u32>(&address.words[0]),
+        length = address.length,
+    ) == 0;
+}
+
+trusted internal func listen_socket(pos socket: usize) -> bool
+    uses(foreign_call)
+{
+    return trusted std.os.linux.listen_socket(socket.truncate_to<i32>(), backlog = std.os.linux.SOMAXCONN) == 0;
+}
+
+trusted internal func connect_socket(pos socket: usize, pos address: &SystemAddress) -> bool
+    uses(foreign_call)
+{
+    return trusted std.os.linux.connect_socket(
+        socket.truncate_to<i32>(),
+        address = std.memory.address_of<u32>(&address.words[0]),
+        length = address.length,
+    ) == 0;
+}
+
+trusted internal func own_name(pos socket: usize, pos address: &mut SystemAddress) -> bool
+    uses(foreign_call)
+{
+    return trusted std.os.linux.get_socket_name(
+        socket.truncate_to<i32>(),
+        address = std.memory.address_of_mut<u32>(&mut address.words[0]),
+        length = std.memory.address_of_mut<u32>(&mut address.length),
+    ) == 0;
+}
+
+trusted internal func peer_name(pos socket: usize, pos address: &mut SystemAddress) -> bool
+    uses(foreign_call)
+{
+    return trusted std.os.linux.get_peer_name(
+        socket.truncate_to<i32>(),
+        address = std.memory.address_of_mut<u32>(&mut address.words[0]),
+        length = std.memory.address_of_mut<u32>(&mut address.length),
+    ) == 0;
+}
+
+/// Returns whether the system says that a connection is still being made. Only Windows does, where the address of the
+/// other end is known from the start.
+trusted internal func is_connecting(pos socket: usize) -> bool
+{
+    _ = socket;
+
+    return false;
+}
+
+/// Returns how many bytes arrived, or none when it failed.
+trusted internal func receive_bytes(pos socket: usize, pos destination: &mut [u8]) -> usize?
+    uses(foreign_call)
+{
+    let length: usize = destination.length();
+
+    let count: isize = trusted std.os.linux.receive_socket(
+        socket.truncate_to<i32>(),
+        destination = internal std.memory.slice_pointer_mut<u8>(destination, count = length),
+        length = length,
+        flags = 0,
+    );
+
+    return if count < 0
+    {
+        yield none;
+    }
+    else
+    {
+        yield count.truncate_to<usize>();
+    };
+}
+
+/// Returns how many bytes the system took, or none when it failed.
+trusted internal func send_bytes(pos socket: usize, pos source: &[u8]) -> usize?
+    uses(foreign_call)
+{
+    let length: usize = source.length();
+
+    let count: isize = trusted std.os.linux.send_socket(
+        socket.truncate_to<i32>(),
+        source = internal std.memory.slice_pointer<u8>(source, count = length),
+        length = length,
+        flags = std.os.linux.MSG_NOSIGNAL,
+    );
+
+    return if count < 0
+    {
+        yield none;
+    }
+    else
+    {
+        yield count.truncate_to<usize>();
+    };
+}
+
+trusted internal func set_option(pos socket: usize, level: i32, option: i32, value: i32) -> bool
+    uses(foreign_call)
+{
+    let content: [i32; 1] = [value];
+
+    return trusted std.os.linux.set_socket_option(
+        socket.truncate_to<i32>(),
+        level = level,
+        option = option,
+        value = std.memory.address_of<i32>(&content[0]),
+        length = 4,
+    ) == 0;
+}
+
+/// Takes the error that the socket has kept for the next call, such as why a connection couldn't be made.
+trusted internal func take_error(pos socket: usize) -> std.platform.PlatformStatus
+    uses(foreign_call)
+{
+    let mut code: [i32; 1] = [0];
+    let mut length: [u32; 1] = [4];
+
+    if trusted std.os.linux.get_socket_option(
+        socket.truncate_to<i32>(),
+        level = std.os.linux.SOL_SOCKET,
+        option = std.os.linux.SO_ERROR,
+        value = std.memory.address_of_mut<i32>(&mut code[0]),
+        length = std.memory.address_of_mut<u32>(&mut length[0]),
+    ) != 0
+    {
+        return last_error();
+    }
+
+    return if code[0] == 0
+    {
+        yield internal std.platform.success_status();
+    }
+    else
+    {
+        yield error_from(code[0].truncate_to<u32>());
+    };
+}
+
+trusted internal func end_sending(pos socket: usize) -> bool
+    uses(foreign_call)
+{
+    return trusted std.os.linux.shutdown_socket(socket.truncate_to<i32>(), direction = std.os.linux.SHUT_WR) == 0;
+}
+
+trusted internal func close_socket(pos socket: usize) -> bool
+{
+    return std.os.unix.close(socket.truncate_to<i32>()) == 0;
+}
+
+/// Blocks until the socket is ready for reading or writing, or for at most this many milliseconds. A negative number is
+/// no limit. Returns false when it failed.
+trusted internal func wait_for_readiness(pos socket: usize, writing: bool, milliseconds: i32) -> bool
+    uses(foreign_call)
+{
+    let events: i32 = if writing
+    {
+        yield std.os.linux.POLLOUT;
+    }
+    else
+    {
+        yield std.os.linux.POLLIN;
+    };
+
+    // The second word has the events to wait for in its lower half.
+    let mut entry: [u32; 2] = [socket.truncate_to<u32>(), events.truncate_to<u32>()];
+
+    return trusted std.os.linux.poll_sockets(
+        std.memory.address_of_mut<u32>(&mut entry[0]),
+        count = 1,
+        milliseconds = milliseconds,
+    ) >= 0;
+}
+
+/// Lets a listener take an address that ended connections still use. Otherwise a server can't start again for a while.
+trusted internal func prepare_listener(pos socket: usize)
+{
+    _ = set_option(socket, level = std.os.linux.SOL_SOCKET, option = std.os.linux.SO_REUSEADDR, value = 1);
+}
+
+internal func error_from(pos code: u32) -> std.platform.PlatformStatus
+{
+    return internal std.platform.unix_error_status_from(code.truncate_to<i32>());
+}
+
+trusted internal func last_error() -> std.platform.PlatformStatus
+{
+    return internal std.platform.unix_error_status();
+}

@@ -1,0 +1,79 @@
+module std.net;
+
+using std.io;
+using internal std.net.system;
+using std.time;
+
+/// Accepts the TCP connections of clients at an address. It closes at the end.
+///
+/// Several tasks can accept at the same time.
+struct TcpListener
+{
+    internal socket: std.net.system.Socket;
+    internal local_address: Address;
+    internal mut time_limit: std.time.Duration?;
+
+    /// Starts to accept connections at an address. `Address.any` stands for all networks of the machine, and the system
+    /// chooses a free port instead of the port 0.
+    construct bind(pos address: Address) -> Result<Self, std.io.IoError>
+    {
+        let socket: std.net.system.Socket = try std.net.system.Socket.listen(&address);
+        let bound: Address = try socket.address();
+
+        return Ok(
+            {
+                socket = socket,
+                local_address = bound,
+                time_limit = none,
+            }
+        );
+    }
+
+    /// Returns the address of the listener. It has the port that the system chose.
+    func address() -> Address
+    {
+        return self.local_address;
+    }
+
+    /// Waits for the next client, and returns the connection and the address of the client.
+    func accept() -> Result<(TcpStream, Address), std.io.IoError>
+    {
+        let (socket, peer) = try accept_connection(&self.socket, limit = self.time_limit);
+
+        return Ok((connected(socket, peer = peer), peer));
+    }
+
+    /// Does the same as `accept` in async code. A client stays for the next call when this one is cancelled.
+    async func accept_async() -> Result<(TcpStream, Address), std.io.IoError>
+    {
+        let (socket, peer) = try await accept_connection_async(&self.socket, limit = self.time_limit);
+
+        return Ok((connected(socket, peer = peer), peer));
+    }
+
+    /// Limits how long one call of `accept` or `accept_async` waits. It then returns the error `TimedOut`. Without a
+    /// limit, a call waits as long as it takes.
+    mut func set_time_limit(pos limit: std.time.Duration?)
+    {
+        self.time_limit = limit;
+    }
+
+    /// Gives the listener to the body of a `with` expression.
+    consume enter() -> Self
+        executes(total)
+    {
+        return self;
+    }
+
+    /// Closes the listener at the end of a `with` expression, which gets the error when that fails.
+    exit(pos listener: Self) -> Result<unit, std.io.IoError>
+    {
+        return listener.close();
+    }
+
+    /// Closes the listener and returns an error when that fails.
+    consume func close() -> Result<unit, std.io.IoError>
+    {
+        return self.socket.close();
+    }
+}

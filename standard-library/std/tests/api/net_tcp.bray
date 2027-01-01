@@ -1,0 +1,499 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.net_tcp;
+
+using std.collection;
+using std.io;
+using std.net;
+using std.testing;
+using std.time;
+
+@test
+func bytes_arrive_until_the_other_end_has_finished()
+{
+    let (mut near, mut far) = pair();
+
+    require<unit>(near.write_all(&b"hello"[..]));
+    require<unit>(near.close_writing());
+
+    assert(sends(&mut far, &b"hello"[..]));
+
+    // The other direction goes on.
+    require<unit>(far.write_all(&b"back"[..]));
+
+    let mut reply: [u8; 4] = [0; 4];
+
+    require<unit>(near.read_exact(&mut reply[..]));
+
+    std.testing.assert_equal(&reply, &b"back");
+}
+
+@test
+func both_ends_know_their_addresses()
+{
+    let listener = listen();
+    let near = require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address()));
+    let (far, client) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+
+    std.testing.assert_equal(&near.peer_address(), &listener.address());
+    std.testing.assert_equal(&far.peer_address(), &client);
+    std.testing.assert_equal(&require<std.net.Address>(near.address()), &client);
+    std.testing.assert_equal(&require<std.net.Address>(far.address()), &listener.address());
+}
+
+@test
+func a_listener_for_all_networks_takes_clients_over_ipv4()
+{
+    let listener = require<std.net.TcpListener>(std.net.TcpListener.bind(std.net.Address.any(port = 0)));
+
+    let server = std.net.Address(
+        std.net.IpAddress.V4(std.net.Ipv4Address.loopback()),
+        port = listener.address().port()
+    );
+
+    let near = require<std.net.TcpStream>(std.net.TcpStream.connect(server));
+    let (_, client) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+
+    std.testing.assert_equal(&client.ip(), &std.net.IpAddress.V4(std.net.Ipv4Address.loopback()));
+    std.testing.assert_equal(&require<std.net.Address>(near.address()), &client);
+}
+
+@test
+func a_connection_works_over_ipv6()
+{
+    let server = std.net.Address(std.net.IpAddress.V6(std.net.Ipv6Address.loopback()), port = 0);
+
+    match consume std.net.TcpListener.bind(server)
+    {
+        case Ok(listener)
+        {
+            let near = require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address()));
+            let (_, client) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+
+            std.testing.assert_equal(&client.ip(), &server.ip());
+            std.testing.assert_equal(&require<std.net.Address>(near.address()), &client);
+        }
+        case Error(error)
+        {
+            // Not every machine has IPv6.
+            assert(error.kind matches Unsupported || error.kind matches AddressNotAvailable);
+        }
+    }
+}
+
+@test
+func a_failed_connection_says_why()
+{
+    let listener = listen();
+    let server = listener.address();
+
+    let taken = std.testing.assert_error<std.net.TcpListener, std.io.IoError>(std.net.TcpListener.bind(server));
+
+    std.testing.assert_equal(&taken.kind, &std.io.IoErrorKind.AddressInUse);
+
+    require<unit>(listener.close());
+
+    let refused = std.testing.assert_error<std.net.TcpStream, std.io.IoError>(std.net.TcpStream.connect(server));
+
+    std.testing.assert_equal(&refused.kind, &std.io.IoErrorKind.ConnectionRefused);
+
+    // The addresses for documentation belong to no machine.
+    let foreign = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)), port = 0);
+
+    let missing = std.testing.assert_error<std.net.TcpListener, std.io.IoError>(std.net.TcpListener.bind(foreign));
+
+    std.testing.assert_equal(&missing.kind, &std.io.IoErrorKind.AddressNotAvailable);
+}
+
+// The first write can still reach the system of the other end, which then answers that nobody reads.
+@test
+func a_write_to_a_closed_connection_is_an_error()
+{
+    let (mut near, far) = pair();
+
+    require<unit>(far.close());
+
+    let block: [u8; 1000] = [0; 1000];
+    let mut failure: std.io.IoError? = none;
+
+    for _ in 0..1000
+    {
+        if let Error(error) = near.write_all(&block[..])
+        {
+            failure = error;
+
+            break;
+        }
+
+        pause(1);
+    }
+
+    match failure
+    {
+        case ?error { assert(error.kind matches BrokenStream || error.kind matches ConnectionReset); }
+        case none { panic("nobody noticed the closed connection"); }
+    }
+}
+
+@test
+func a_time_limit_ends_a_wait()
+{
+    let mut listener = listen();
+    let limit = std.time.Duration.milliseconds(20);
+
+    listener.set_time_limit(limit);
+
+    let late = std.testing.assert_error<(std.net.TcpStream, std.net.Address), std.io.IoError>(listener.accept());
+
+    std.testing.assert_equal(&late.kind, &std.io.IoErrorKind.TimedOut);
+
+    let mut near = require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address()));
+    let (mut far, _) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+
+    near.set_time_limit(limit);
+
+    let mut place: [u8; 1] = [0];
+    let silent = std.testing.assert_error<usize, std.io.IoError>(near.read(&mut place[..]));
+
+    std.testing.assert_equal(&silent.kind, &std.io.IoErrorKind.TimedOut);
+
+    // The connection stays usable.
+    require<unit>(far.write_all(&b"x"[..]));
+
+    std.testing.assert_equal(&require<usize>(near.read(&mut place[..])), &1);
+
+    // Nobody reads, so the systems of both ends fill up.
+    let block: [u8; 10000] = [0; 10000];
+
+    let full = loop
+    {
+        if let Error(error) = near.write_all(&block[..])
+        {
+            break error;
+        }
+    };
+
+    std.testing.assert_equal(&full.kind, &std.io.IoErrorKind.TimedOut);
+}
+
+@test
+async func a_time_limit_ends_an_async_wait()
+{
+    let mut listener = listen();
+    let limit = std.time.Duration.milliseconds(20);
+
+    listener.set_time_limit(limit);
+
+    let late = std.testing.assert_error<(std.net.TcpStream, std.net.Address), std.io.IoError>(
+        await listener.accept_async()
+    );
+
+    std.testing.assert_equal(&late.kind, &std.io.IoErrorKind.TimedOut);
+
+    let mut near = require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address()));
+    let (mut far, _) = require<(std.net.TcpStream, std.net.Address)>(await listener.accept_async());
+
+    near.set_time_limit(limit);
+
+    let mut place: [u8; 1] = [0];
+    let silent = std.testing.assert_error<usize, std.io.IoError>(await near.read_async(&mut place[..]));
+
+    std.testing.assert_equal(&silent.kind, &std.io.IoErrorKind.TimedOut);
+
+    require<unit>(far.write_all(&b"x"[..]));
+
+    std.testing.assert_equal(&require<usize>(await near.read_async(&mut place[..])), &1);
+}
+
+@test
+async func a_failed_async_connection_says_why()
+{
+    let listener = listen();
+    let server = listener.address();
+
+    require<unit>(listener.close());
+
+    let refused = std.testing.assert_error<std.net.TcpStream, std.io.IoError>(
+        await std.net.TcpStream.connect_async(server)
+    );
+
+    std.testing.assert_equal(&refused.kind, &std.io.IoErrorKind.ConnectionRefused);
+}
+
+@test
+async func many_clients_talk_to_one_server()
+{
+    let listener = listen();
+    let server = listener.address();
+    let mut clients = std.collection.List<Task<unit>>();
+
+    for number in 0..100 as u8
+    {
+        clients.push(ask(server, number = number).start());
+    }
+
+    let mut answers = std.collection.List<Task<unit>>();
+
+    for _ in 0..100
+    {
+        let (stream, _) = require<(std.net.TcpStream, std.net.Address)>(await listener.accept_async());
+
+        answers.push(echo(stream).start());
+    }
+
+    while let ?client = clients.pop()
+    {
+        try await client.join();
+    }
+
+    while let ?answer = answers.pop()
+    {
+        try await answer.join();
+    }
+}
+
+// Clients that arrive together can lead to a single signal, which has to reach every task that waits.
+@test
+async func several_tasks_accept_clients_that_arrive_together()
+{
+    let listener = listen();
+
+    for _ in 0..20
+    {
+        let mut accepting = std.collection.List<Task<unit>>();
+
+        for _ in 0..4
+        {
+            accepting.push(accept_one(&listener).start());
+        }
+
+        await pause_async(1);
+
+        let mut clients = std.collection.List<std.net.TcpStream>();
+
+        for _ in 0..4
+        {
+            clients.push(
+                require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address(), limit = std.time.Duration(10)))
+            );
+        }
+
+        while let ?task = accepting.pop()
+        {
+            try await task.join();
+        }
+    }
+}
+
+async func ask(pos server: std.net.Address, number: u8)
+{
+    let mut stream = require<std.net.TcpStream>(await std.net.TcpStream.connect_async(server));
+
+    for round in 0..10 as u8
+    {
+        let sent: [u8; 2] = [number, round];
+        let mut received: [u8; 2] = [0; 2];
+
+        require<unit>(await stream.write_all_async(&sent[..]));
+        require<unit>(await stream.read_exact_async(&mut received[..]));
+
+        std.testing.assert_equal(&received, &sent);
+    }
+
+    require<unit>(await stream.close_async());
+}
+
+const PIECE: usize = 4096;
+
+/// Sends back what arrives, at most `piece` bytes at a time.
+async func echo(pos mut stream: std.net.TcpStream, piece: usize = PIECE)
+{
+    let mut buffer: [u8; PIECE] = [0; PIECE];
+
+    loop
+    {
+        let count = require<usize>(await stream.read_async(&mut buffer[0..piece]));
+
+        if count == 0
+        {
+            return;
+        }
+
+        require<unit>(await stream.write_all_async(&buffer[0..count]));
+    }
+}
+
+// Neither end can hold this much, so both directions have to go on at the same time.
+@test
+async func both_directions_of_a_stream_work_at_the_same_time()
+{
+    await exchange(3_000_000, piece = PIECE);
+}
+
+@test
+async func small_pieces_leave_no_direction_waiting()
+{
+    await exchange(300_000, piece = 16);
+}
+
+async func exchange(pos amount: usize, piece: usize)
+{
+    let (mut near, far) = pair();
+
+    let echoing: Task<unit> = echo(far, piece = piece).start();
+
+    {
+        let (mut reader, mut writer) = near.split();
+        let sending: Task<unit> = send_numbers(&mut writer, amount = amount).start();
+        let mut place: [u8; 5000] = [0; 5000];
+        let mut position: usize = 0;
+
+        while position < amount
+        {
+            let count = require<usize>(await reader.read_async(&mut place[..]));
+
+            assert(count != 0);
+
+            for index in 0..count
+            {
+                assert(place[index] == (position + index).wrap_to<u8>());
+            }
+
+            position += count;
+        }
+
+        try await sending.join();
+    }
+
+    require<unit>(near.close());
+
+    try await echoing.join();
+}
+
+async func send_numbers(pos writer: &mut std.net.TcpWriter, amount: usize)
+{
+    let numbers: [u8; 256] = [
+        each index in 0..256
+        {
+            yield index.wrap_to<u8>();
+        }
+    ];
+
+    let mut sent: usize = 0;
+
+    while sent < amount
+    {
+        let start = sent % 256;
+
+        let end = if 256 - start < amount - sent
+        {
+            yield 256;
+        }
+        else
+        {
+            yield start + amount - sent;
+        };
+
+        require<unit>(await writer.write_all_async(&numbers[start..end]));
+
+        sent += end - start;
+    }
+
+    require<unit>(await writer.close_writing_async());
+}
+
+@test
+async func a_cancelled_call_loses_nothing()
+{
+    let listener = listen();
+
+    let accepting: Task<unit> = accept_one(&listener).start();
+
+    await pause_async(20);
+
+    assert((await accepting.cancel()) matches Cancelled);
+
+    let mut near = require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address()));
+    let (mut far, _) = require<(std.net.TcpStream, std.net.Address)>(await listener.accept_async());
+
+    let reading: Task<unit> = read_one(&mut far).start();
+
+    await pause_async(20);
+
+    assert((await reading.cancel()) matches Cancelled);
+
+    require<unit>(near.write_all(&b"x"[..]));
+
+    let mut place: [u8; 1] = [0];
+
+    std.testing.assert_equal(&require<usize>(await far.read_async(&mut place[..])), &1);
+}
+
+async func accept_one(pos listener: &std.net.TcpListener)
+{
+    _ = require<(std.net.TcpStream, std.net.Address)>(await listener.accept_async());
+}
+
+async func read_one(pos stream: &mut std.net.TcpStream)
+{
+    let mut place: [u8; 1] = [0];
+
+    _ = require<usize>(await stream.read_async(&mut place[..]));
+}
+
+@test
+func a_with_expression_closes_a_stream()
+{
+    let (near, mut far) = pair();
+
+    let sent: Result<Result<unit, std.io.IoError>, std.io.IoError> = with mut stream = near
+    {
+        yield stream.write_all(&b"bye"[..]);
+    };
+
+    require<unit>(require<Result<unit, std.io.IoError>>(sent));
+
+    assert(sends(&mut far, &b"bye"[..]));
+}
+
+/// Reads everything up to the end and compares it.
+func sends(pos stream: &mut std.net.TcpStream, pos expected: &[u8]) -> bool
+{
+    return match stream.read_all()
+    {
+        case Ok(content) { yield content.as_slice() == expected; }
+        case Error(_) { yield false; }
+    };
+}
+
+func listen() -> std.net.TcpListener
+{
+    let anywhere = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 0);
+
+    return require<std.net.TcpListener>(std.net.TcpListener.bind(anywhere));
+}
+
+func pair() -> (std.net.TcpStream, std.net.TcpStream)
+{
+    let listener = listen();
+    let near = require<std.net.TcpStream>(std.net.TcpStream.connect(listener.address()));
+    let (far, _) = require<(std.net.TcpStream, std.net.Address)>(listener.accept());
+
+    return (near, far);
+}
+
+func pause(pos milliseconds: i64)
+{
+    std.testing.assert_ok<unit, std.time.ClockError>(std.time.sleep(std.time.Duration.milliseconds(milliseconds)));
+}
+
+async func pause_async(pos milliseconds: i64)
+{
+    std.testing.assert_ok<unit, std.time.ClockError>(
+        await std.time.sleep_async(std.time.Duration.milliseconds(milliseconds))
+    );
+}
+
+func require<T>(pos result: Result<T, std.io.IoError>) -> T
+{
+    return std.testing.assert_ok<T, std.io.IoError>(result);
+}
