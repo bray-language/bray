@@ -703,16 +703,43 @@ fn a_constant_knows_which_variant_a_union_has() {
         const SENT: u32 = index_of(&Delivery.Sent(at = 7));
         const PARCEL: u32 = index_of(&Parcel { weight = 1 });
         const NATIVE: u32 = index_of(&Native.Half(value = 1));
+        const BORROWED: u32 = index_of(&(&Delivery.Sent(at = 7)));
         "#,
     );
 
     assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), []);
 
-    let values =
-        ["PENDING", "SENT", "PARCEL", "NATIVE"].map(|name| match source_constant_value(&compilation, name).kind() {
+    let values = ["PENDING", "SENT", "PARCEL", "NATIVE", "BORROWED"].map(|name| {
+        match source_constant_value(&compilation, name).kind() {
             ConstantValueKind::Integer(value) => value.to_u64(),
             value => panic!("{name} is an integer, not {value:?}"),
-        });
+        }
+    });
 
-    assert_eq!(values, [Some(0), Some(1), Some(100), Some(100)]);
+    assert_eq!(values, [Some(0), Some(1), Some(100), Some(100), Some(1)]);
+}
+
+#[test]
+fn a_constant_does_not_know_which_variant_a_static_has() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        using core;
+
+        union Delivery
+        {
+            Pending;
+            Sent(at: u32);
+        }
+
+        static LAST: Delivery = Delivery.Sent(at = 3);
+        static INDEX: u32? = core.variant_index(&LAST);
+        "#,
+    );
+
+    assert_eq!(
+        diagnostic_kinds(compilation.check_diagnostics()),
+        [DiagnosticKind::CheckingInvalidConstantExpression]
+    );
 }

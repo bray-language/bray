@@ -661,6 +661,11 @@ func the_variant_index_follows_the_declaration()
     assert(variant_index(&Ordering.Greater) == 2);
     assert(variant_index(&std.io.SeekOrigin.Current) == 1);
 
+    // The index of a borrow is the one of the union that it reaches.
+    let borrowed = &Delivery.Sent(at = 3);
+
+    assert(variant_index(&borrowed) == 1);
+
     // The tags have another order.
     assert(variant_index(&Coded.Late(value = 1)) == 0);
 

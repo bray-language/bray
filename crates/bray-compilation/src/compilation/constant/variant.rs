@@ -11,14 +11,16 @@ use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns the variants of a union in declaration order. There are none for a type whose values don't tell their
+    /// Returns the variants of a union, or of the union that a borrow reaches, in declaration order. There are none for a type whose values don't tell their
     /// variant: a type that isn't a union, and a union without a stored tag.
     pub(in crate::compilation) fn union_variants(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<UnionVariantSymbolId>, FactQueryError> {
-        let TypeData::Named { definition, .. } = *self.semantic_value_store()?.type_data(ty) else {
+        let values = self.semantic_value_store()?;
+
+        let TypeData::Named { definition, .. } = *values.type_data(values.unborrowed_type(ty)) else {
             return Ok(Vec::new());
         };
 

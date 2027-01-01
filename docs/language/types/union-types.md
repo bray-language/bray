@@ -259,7 +259,8 @@ The index of a variant is its position among the variants of the union, in the o
 has the index `0`. A `@tag(...)` directive doesn't change the index.
 
 The result is `none` for a type that isn't a union, and for a union whose layout has `tag = none`, because such a value
-doesn't store its variant. So generic code can call the function for every type.
+doesn't store its variant. So generic code can call the function for every type. A borrow of a union has the index of the
+union that it reaches.
 
 ```bray
 using core;

@@ -147,18 +147,16 @@ impl Compilation {
         }
 
         if hook == ImplementationHook::VariantIndex {
-            let values = self.semantic_value_store()?;
-
             let [parameter] = <[_; 1]>::try_from(parameters).expect("only one value has the variant");
 
             return bray_lowering::lower_variant_index(
-                values,
+                self.semantic_value_store()?,
                 unit,
                 callable,
                 parameter,
                 result,
                 instance.key().target(),
-                &self.union_variants(values.unborrowed_type(parameter), cancellation)?,
+                &self.union_variants(parameter, cancellation)?,
             )
             .map_err(Into::into);
         }
