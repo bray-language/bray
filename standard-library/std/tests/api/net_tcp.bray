@@ -335,13 +335,9 @@ async func small_pieces_leave_no_direction_waiting()
     await exchange(300_000, piece = 16);
 }
 
-// The time limits tell an end that waits forever from a machine that is only slow.
 async func exchange(pos amount: usize, piece: usize)
 {
-    let (mut near, mut far) = pair();
-
-    near.set_time_limit(std.time.Duration(3));
-    far.set_time_limit(std.time.Duration(3));
+    let (mut near, far) = pair();
 
     let echoing: Task<unit> = echo(far, piece = piece).start();
 

@@ -401,12 +401,6 @@
           "value": 65535
         },
         {
-          "name": "SOCK_NOTIFY_EVENT_ERR",
-          "native": "SOCK_NOTIFY_EVENT_ERR",
-          "type": "u32",
-          "value": 64
-        },
-        {
           "name": "SOCK_NOTIFY_OP_ENABLE",
           "native": "SOCK_NOTIFY_OP_ENABLE",
           "type": "u8",
