@@ -133,9 +133,9 @@ before it tries the operation. The event opens again only if no other signal cam
 change from another one.
 
 The same queue tells when a child process has ended, except on Windows. There the thread pool of the system waits,
-because its completion ports can't watch a process. Either way the runtime only signals an event. It never reaps a
-process, because the owner in the standard library does that once its task continues. The watch ends before that, since
-the system can then give the number of the process to another one.
+because its completion ports can't watch a process. The end of a name lookup arrives there in the same way. In all cases
+the runtime only signals an event. It never reaps a process, because the owner in the standard library does that once
+its task continues. The watch ends before that, since the system can then give the number of the process to another one.
 
 The service that drives the queue becomes part of a program only when the program can wait for a socket or, outside
 Windows, for a child process. The scheduler reaches it through an address that is published when a task waits for one of
