@@ -73,5 +73,5 @@ while already admitted work still has to resolve.
 - [Bray Tack](bray-tack.md)
 - [Emission](emitter.md)
 - [Async runtime](async-runtime.md)
-- [Testing helpers](../language/modules-and-packages/test-products-and-entries.md#standard-library-helpers)
+- [Testing helpers](../language/core-data-standard-library.md#test-helpers)
 - [Compiler test contributor guidance](../contributing/testing.md)

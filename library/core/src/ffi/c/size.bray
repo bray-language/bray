@@ -1,0 +1,46 @@
+@target(target.c.SIZE == "usize")
+module core.ffi.c;
+
+using core.convert;
+
+@parts(Copyable)
+@layout(transparent)
+/// A value of C `size_t`.
+struct Size
+{
+    internal raw: usize;
+
+    /// Creates the value from the Bray type that this target uses for C `size_t`.
+    const construct(pos raw: usize) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `size_t` can't hold it on this target.
+    construct from_integer(pos value: u128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try core.convert<usize>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `size_t` has no room for on this target.
+    construct wrap_integer(pos value: u128) -> Self
+    {
+        return
+        {
+            raw = value.wrap_to<usize>(),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
+    func value() -> usize
+    {
+        return self.raw;
+    }
+}

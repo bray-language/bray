@@ -56,12 +56,12 @@ union CStatus
 `tag = none` selects untagged overlapping payload storage with no represented discriminant.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
 @layout(c, tag = none)
 union NativeValue
 {
-    Integer(value: std.ffi.c.Int);
+    Integer(value: core.ffi.c.Int);
     Floating(value: r32);
     Pointer(value: DataPointer<u8>);
 }

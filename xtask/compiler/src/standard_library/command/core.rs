@@ -293,7 +293,7 @@ fn build_bundle(
     let temporal_provenance =
         fs::read(&temporal_provenance_path).map_err(|error| BuildError::read(&temporal_provenance_path, error))?;
 
-    let unicode_metadata_path = root.join("standard-library/targets/unicode/metadata.json");
+    let unicode_metadata_path = root.join("library/targets/unicode/metadata.json");
 
     let unicode_metadata =
         fs::read(&unicode_metadata_path).map_err(|error| BuildError::read(&unicode_metadata_path, error))?;

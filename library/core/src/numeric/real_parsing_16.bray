@@ -1,0 +1,28 @@
+@target(target.scalar.R16)
+module core.numeric;
+
+using core.format;
+using core.string;
+
+impl r16
+{
+    internal static func parse_string(pos text: &string) -> Result<r16, ParseError>
+    {
+        return internal core.format.read_real16(text.as_bytes());
+    }
+
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<r16, ParseError>
+    {
+        return internal core.format.read_real16(text.as_bytes());
+    }
+
+    /// Reads a decimal number, which can have a sign, a point and an exponent, such as `-1.5e3`.
+    ///
+    /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives
+    /// zero, and one beyond the largest value is an overflow. The text can also be `inf` or `nan` in either case.
+    overload parse =
+    {
+        parse_string,
+        parse_slice,
+    }
+}

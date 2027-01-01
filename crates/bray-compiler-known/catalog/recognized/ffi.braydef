@@ -74,7 +74,7 @@ scope StandardWindowsThread at std.os.windows {
     }
 }
 
-scope StandardFfi at std.ffi {
+scope StandardFfi at core.ffi {
     declaration StandardCallbackContext {
         identity name CallbackContext;
         availability Allocation;

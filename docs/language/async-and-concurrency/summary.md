@@ -37,13 +37,12 @@ dependencies. A blocked explicit attempt returns with the caller's unresolved sh
 resident fallback. Eligible cleanup follows dependency order and structural ties on the required exact thread, then ends
 runtime infrastructure and process-scoped resources. Every provider dependency retains code and statics together.
 
-The executable product selects one conforming runtime. `std.thread.Thread<T>`, `std.process.Process<T>`, parallel
-algorithms, channels, synchronization, checkpoints, timers, and concurrent combinators remain ordinary standard-library
-declarations. Their source-visible semantics do not depend on the private runtime mechanism used by the product.
+The executable product selects one conforming runtime. Threads, child processes, parallel algorithms, channels,
+synchronization, checkpoints, timers, and concurrent combinators remain ordinary standard-library declarations. Their
+source-visible semantics do not depend on the private runtime mechanism used by the product.
 
-Parallel algorithms use domain-typed `std.parallel.Budget<Domain>` values as owned library-side bounds. Nested
-algorithms share or split those bounds. Budgets don't know of each other and don't modify `Future<T>.start()`
-semantics.
+[Parallel algorithms](standard-library-concurrency.md#parallel-algorithms-and-resource-budgets) use owned budgets as
+library-side bounds. Budgets don't modify `Future<T>.start()` semantics.
 
 ## Navigation
 

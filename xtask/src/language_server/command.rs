@@ -72,7 +72,7 @@ fn benchmark(options: &Options) -> Result<(), String> {
     let report = progress::run("Measuring the language server", || {
         measure(&Benchmark {
             server: &server,
-            workspace: &root.join("standard-library"),
+            workspace: &root.join("library"),
             samples: options.samples,
         })
     })?;

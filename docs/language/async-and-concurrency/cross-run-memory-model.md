@@ -14,8 +14,8 @@ A synchronization edge is created by:
 - the task start edge,
 - terminal completion observed by `await task.join()` or `await task.cancel()`,
 - automatic task finalization completing at scope exit,
-- native-thread start and terminal observation through `std.thread.Thread<T>`,
-- child-process protocol send, receive, and terminal observation through `std.process.Process<T>`,
+- the start of a child thread and the observation of its end through its owner,
+- the messages between a process and its child process, and the observation of the child's end through its owner,
 - operations whose safe type or declaration contract explicitly synchronizes access,
 - atomic operations according to their ordering contract,
 - trusted runtime declarations whose safe internal contract establishes synchronization.
@@ -30,16 +30,14 @@ storage is resolved.
 Cancellation request alone is not a completion edge. The completion edge is established only when cancellation cleanup
 reaches a terminal run outcome and an owner, host, join, cancel, or automatic finalizer observes it.
 
-Operating-system threads created through the standard library participate through the ownership and synchronization
-contract of `std.thread.Thread<T>`. Thread start establishes a release-to-acquire edge into the native entry root.
-`join`, `cancel`, automatic thread-owner finalization, and `std.thread.run` terminal observation establish the
-corresponding completion edge back to the observer. That owner is an ordinary standard-library type, not a separate
-built-in thread category.
+The start of a child thread establishes a release-to-acquire edge from the creating run into the first operation of the
+thread. Every operation that waits for the end of the thread, including the finalization of its owner, establishes the
+corresponding completion edge back to the observer. The owner has an ordinary type. Threads have no built-in type.
 
 Child processes do not share the Bray memory model merely because they share an operating-system parent. Their typed
 input and output protocols create value-transfer and terminal-observation edges. Shared memory, inherited handles, or
 memory-mapped storage create cross-process visibility only through the explicit synchronization contract of the
-standard-library type that owns them.
+type that owns them.
 
 The executable root run begins after product-static materialization. It observes every root-scope owned child and
 completes root lexical lifecycle cleanup before publishing the final terminal record. The root run ends

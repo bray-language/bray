@@ -5,7 +5,7 @@ use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirCallTarget, MirOperationKind, MirPanicCause, MirTerminatorKind, MirTextOperationKind};
 use bray_symbols::BorrowKind;
 
-use super::support::{lowered_mir, standard_text_compilation};
+use super::support::{core_library_part, lowered_mir, standard_library_part};
 use crate::test_support::{
     compilation_with_target_operations, core_library_compilation, source_callable_body_key, source_function_body_key,
     source_trait_callable_fulfillment_body_key, source_type_callable_member_body_key,
@@ -116,7 +116,18 @@ trusted func main() -> i32
 
 #[test]
 fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
-    let compilation = standard_text_compilation(&[
+    let compilation = core_library_part(&[
+        include_str!("../../../../../../library/core/src/string/text.bray"),
+        include_str!("../../../../../../library/core/src/character/scalar.bray"),
+        include_str!("../../../../../../library/core/src/runtime.bray"),
+        include_str!("../../../../../../library/core/src/numeric/policy.bray"),
+        // The checks of these bodies need the declaration, not the search itself.
+        "internal module core.runtime.text;
+
+        internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
+        {
+            return none;
+        }",
         include_str!("../../../../../../xtask/fixtures/native-execution/standard-string.bray"),
         include_str!("../../../../../../xtask/fixtures/native-execution/standard-character.bray"),
         include_str!("../../../../../../xtask/fixtures/native-execution/standard-text-cursor.bray"),
@@ -268,7 +279,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 
 #[test]
 fn standard_numeric_truncation_lowers_explicitly_with_an_inferred_source_type() {
-    let compilation = standard_text_compilation(&[concat!(
+    let compilation = standard_library_part(&[concat!(
         "module std.narrowing;\n",
         "\n",
         "func truncate(pos value: u128) -> u8\n",
@@ -302,7 +313,7 @@ fn standard_numeric_truncation_lowers_explicitly_with_an_inferred_source_type() 
 
 #[test]
 fn trait_qualified_standard_text_calls_lower_to_direct_calls() {
-    let compilation = standard_text_compilation(&[include_str!(
+    let compilation = standard_library_part(&[include_str!(
         "../../../../../../xtask/fixtures/native-execution/standard-text-cursor.bray"
     )]);
 
@@ -342,7 +353,7 @@ fn trait_qualified_standard_text_calls_lower_to_direct_calls() {
 
 #[test]
 fn generic_trait_calls_dispatch_through_the_constraint() {
-    let compilation = standard_text_compilation(&[concat!(
+    let compilation = standard_library_part(&[concat!(
         "module std.direct_trait_call;\n",
         "func generic_equal<T>(pos left: &T, pos right: &T) -> bool\n",
         "    with(T: Equatable<T>)\n",
@@ -451,8 +462,8 @@ fn standard_run_utilities_lower_to_current_run_operations() {
 
 #[test]
 fn standard_testing_failure_lowers_to_structured_failure_control() {
-    let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/testing/outcomes.bray"),
+    let compilation = standard_library_part(&[
+        include_str!("../../../../../../library/std/src/testing/outcomes.bray"),
         r#"
         module std.testing;
 
@@ -529,9 +540,9 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
 
 #[test]
 fn standard_task_yield_is_an_asynchronous_computation() {
-    let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/task/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/task/event.bray"),
+    let compilation = standard_library_part(&[
+        include_str!("../../../../../../library/std/src/task/run.bray"),
+        include_str!("../../../../../../library/std/src/task/event.bray"),
     ]);
 
     assert!(
@@ -571,9 +582,9 @@ fn standard_task_yield_is_an_asynchronous_computation() {
 
 #[test]
 fn standard_task_events_lower_creation_and_waiting() {
-    let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/task/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/task/event.bray"),
+    let compilation = standard_library_part(&[
+        include_str!("../../../../../../library/std/src/task/run.bray"),
+        include_str!("../../../../../../library/std/src/task/event.bray"),
     ]);
 
     assert!(

@@ -1,0 +1,44 @@
+module std.hash;
+
+using core.numeric;
+
+impl RoundingRuleHashable = core.numeric.RoundingRule(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write(rule_number(&self) as u128);
+    }
+}
+
+/// Returns a number that tells the cases apart.
+internal func rule_number(pos value: &core.numeric.RoundingRule) -> u8
+{
+    return match value
+    {
+        case core.numeric.RoundingRule.NearestEven { yield 0; }
+        case core.numeric.RoundingRule.TowardZero { yield 1; }
+        case core.numeric.RoundingRule.TowardNegativeInfinity { yield 2; }
+        case core.numeric.RoundingRule.TowardPositiveInfinity { yield 3; }
+        case core.numeric.RoundingRule.AwayFromZero { yield 4; }
+    };
+}
+
+impl ParseErrorHashable = core.numeric.ParseError(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        // The offset of a wrong digit follows its number.
+        match self
+        {
+            case core.numeric.ParseError.Empty { sink.write(0); }
+            case core.numeric.ParseError.Overflow { sink.write(1); }
+            case core.numeric.ParseError.InvalidDigit(offset)
+            {
+                sink.write(2);
+                offset(Hashable<Sink>).contribute(sink);
+            }
+        }
+    }
+}

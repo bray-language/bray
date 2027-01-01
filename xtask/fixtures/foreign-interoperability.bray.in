@@ -2,12 +2,14 @@
 trusted module interoperability;
 
 using core.atomic;
+using core.ffi;
+using core.ffi.c;
+using core.format;
+using core.memory;
 using core.numeric;
 using std.dynamic;
 using std.ffi;
 using std.ffi.c;
-using std.format;
-using core.memory;
 using std.path;
 using std.testing;
 
@@ -73,7 +75,7 @@ extern trusted func native_narrow_length(pos value: DataPointer<u8>) -> u64
 
 @symbol(name = "bray_foreign_wide_length")
 @abi(c)
-extern trusted func native_wide_length(pos value: DataPointer<std.ffi.c.WideChar>) -> u64
+extern trusted func native_wide_length(pos value: DataPointer<core.ffi.c.WideChar>) -> u64
     uses(foreign_call);
 
 @symbol(name = "bray_foreign_resource_acquire")
@@ -108,13 +110,13 @@ union NativeResourceError
     Release;
 }
 
-impl NativeResourceErrorFormat = NativeResourceError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl NativeResourceErrorFormat = NativeResourceError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let text = match self
         {
@@ -122,7 +124,7 @@ impl NativeResourceErrorFormat = NativeResourceError(std.format.Format<Destinati
             case Release { yield "the release failed"; }
         };
 
-        return text(std.format.Format<Destination>).format(destination, options);
+        return text(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -302,7 +304,7 @@ trusted func plain_callback(pos value: i32) -> i32
 trusted func stateful_callback(pos context: DataPointer<i32>, pos value: i32) -> i32
     uses(raw_memory)
 {
-    let state: &i32 = trusted std.ffi.callback_state<i32>(context);
+    let state: &i32 = trusted core.ffi.callback_state<i32>(context);
 
     if state == 40
     {
@@ -375,11 +377,11 @@ trusted func audit_strings()
 
     assert(trusted native_narrow_length(narrow.as_borrowed().pointer()) == 4);
 
-    let wide_units: [std.ffi.c.WideChar; 4] = [
-        std.ffi.c.WideChar.wrap_integer(98),
-        std.ffi.c.WideChar.wrap_integer(114),
-        std.ffi.c.WideChar.wrap_integer(97),
-        std.ffi.c.WideChar.wrap_integer(121),
+    let wide_units: [core.ffi.c.WideChar; 4] = [
+        core.ffi.c.WideChar.wrap_integer(98),
+        core.ffi.c.WideChar.wrap_integer(114),
+        core.ffi.c.WideChar.wrap_integer(97),
+        core.ffi.c.WideChar.wrap_integer(121),
     ];
 
     let wide: std.ffi.c.OwnedWideString = std.testing.assert_ok<
@@ -450,7 +452,7 @@ trusted func audit_callbacks()
 
     assert(trusted native_invoke_plain(plain, 41) == 42);
 
-    let context: std.ffi.CallbackContext<i32> = std.ffi.CallbackContext<i32>(40);
+    let context: core.ffi.CallbackContext<i32> = core.ffi.CallbackContext<i32>(40);
 
     let entry: @abi(c)
     trusted func(pos context: DataPointer<i32>, pos value: i32) -> i32

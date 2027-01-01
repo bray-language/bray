@@ -10,7 +10,7 @@ Text positions count Unicode scalars unless an operation explicitly accepts UTF-
 validates external bytes and returns an owning string or a `Utf8Error`. The `offset()` of the error is the index of the
 first byte that doesn't begin a complete, valid character. All bytes before it are valid text.
 
-A `std.string.TextSlice` is a view of a part of a text and holds whole scalars. It depends on that text and copies
+A `core.string.TextSlice` is a view of a part of a text and holds whole scalars. It depends on that text and copies
 nothing. `to_string` returns a string of its own with the same scalars. A text slice has every method that this
 section describes for a string. `==` compares the scalars of a text slice on the left with those of a string or a text
 slice on the right.
@@ -36,7 +36,7 @@ the text, because `ß` becomes `SS`. A capital sigma becomes `ς` at the end of 
 Scalar cursors preserve scalar order and remain exhausted after returning `none`. Byte traversal uses the ordinary byte
 slice contract. Basic equality and ordering do not implicitly normalize text or apply locale-sensitive collation.
 
-Example: in a body whose module declares `using std.string`, these calls are accepted:
+Example: in a body whose module declares `using core.string`, these calls are accepted:
 
 ```bray
 let text: string = "é";
@@ -58,7 +58,7 @@ The constructor without a name of each type in `std.collection` that owns its el
 allocates nothing, can't fail and can run at compile time, so a static can hold an empty collection. `with_capacity`
 also reserves memory for the given number of elements.
 
-`std.collection.List<u8>` owns a sequence of bytes. It implements `std.format.Sink`, so formatted values can be written
+`std.collection.List<u8>` owns a sequence of bytes. It implements `core.format.Sink`, so formatted values can be written
 to its end.
 
 An operation that reserves memory for a collection panics when the allocation fails, and also when it asks for more
@@ -73,7 +73,7 @@ storage of a list cannot be used as its append source under [borrow rules](owner
 
 Every slice of bytes has `find`, `contains`, `starts_with`, `ends_with`, `split`, `split_first` and `lines` too. The
 part is a `u8` or a slice of bytes, and positions count bytes. The other rules are the ones for
-[texts](#text-and-characters). The trait `std.bytes.ByteSearch` holds these functions.
+[texts](#text-and-characters). The trait `core.bytes.ByteSearch` holds these functions.
 
 Every slice has the functions of a list that keep its length, through the trait `std.collection.SliceElements`. `first`,
 `last`, `get`, `first_mut`, `last_mut` and `get_mut` return `none` for an element that doesn't exist. `get` takes no
@@ -223,7 +223,7 @@ stands its escape, so text of unknown origin can't change how the output around 
 
 ### Templates
 
-A [template literal](expressions/literal-expressions.md#template-literals) makes a `std.format.Template`. A template
+A [template literal](expressions/literal-expressions.md#template-literals) makes a `core.format.Template`. A template
 formats like other printable values, so every function that prints a value takes one. Its text is written as it is, and
 each value with its own options. The options for the whole template have no effect.
 
@@ -248,7 +248,7 @@ struct Query
     mut values: List<string>;
 }
 
-impl Query(std.format.TemplateReceiver)
+impl Query(core.format.TemplateReceiver)
 {
     type Failure = never;
 
@@ -260,7 +260,7 @@ impl Query(std.format.TemplateReceiver)
     }
 }
 
-impl Query(std.format.Receives<string>)
+impl Query(core.format.Receives<string>)
 {
     mut func value(pos value: &string) -> Result<unit, never>
     {
@@ -333,12 +333,12 @@ wrapping, or saturation policy. Those policies require explicit operations.
 
 ## Vectors
 
-`std.simd.Simd<T, N>` holds `N` elements of one type and works on all of them at once. `std.simd.SimdMask<N>` holds one
-`bool` for each element of a comparison.
+`core.simd.Simd<T, N>` holds `N` elements of one type and works on all of them at once. `core.simd.SimdMask<N>` holds
+one `bool` for each element of a comparison.
 
 ```bray
-let tags = std.simd.Simd<u8, 16>.load(bytes);
-let found = tags.equal_elements(std.simd.Simd<u8, 16>.splat(wanted));
+let tags = core.simd.Simd<u8, 16>.load(bytes);
+let found = tags.equal_elements(core.simd.Simd<u8, 16>.splat(wanted));
 
 if found.any()
 {
@@ -446,6 +446,22 @@ x86, registers of 32 bytes need `x86-64-v3` and registers of 64 bytes need `x86-
 
 Moving bytes to positions that are known only at run time takes many steps on the oldest x86 CPU and one from
 `x86-64-v2` on. Turning a mask into bits takes one step on x86 and several on Arm, so a search should ask `any()` first.
+
+## Test helpers
+
+`std.testing` provides consuming state-selection helpers for results, nullable values, and run results. `assert_ok`,
+`assert_error`, `assert_present`, `assert_completed`, and `assert_panicked` return the expected payload and fail the
+test when the state differs. The failure of `assert_ok` shows the error, so the error type has to be printable.
+`assert_absent` and `assert_cancelled` require their payload-free state. `assert_not_completed` accepts either panic or
+cancellation.
+
+`assert_equal` borrows two values of a type that can be compared and printed. When they differ, it fails the test and
+shows both. A text is shown in quotes.
+
+`std.testing.fail` evaluates its borrowed message once and ends the current test with an explicit failure at the call
+source. It requires no I/O capability and writes no stream output. Outside a test root, it panics with the owned failure
+payload and never returns. Ordinary `assert` remains the primary assertion expression. Reporting does not reevaluate its
+operands.
 
 ## Related chapters
 

@@ -303,7 +303,7 @@ mod tests {
         let root = crate::workspace::temporary_directory();
 
         for file in [
-            "standard-library/std/src/some_module.bray",
+            "library/std/src/some_module.bray",
             "crates/example/src/some_module.rs",
             "fuzz/corpus/parser/token_name.bray",
             "crates/bray-parser/tests/fixtures/token_name.bray",

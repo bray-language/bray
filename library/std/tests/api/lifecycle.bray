@@ -1,0 +1,552 @@
+trusted module bray.standard_library_tests.lifecycle;
+
+using core.atomic;
+using core.bytes;
+using core.format;
+using core.memory;
+using std.collection;
+using std.io;
+using std.task;
+using std.testing;
+
+@test
+func imported_buffer_is_destroyed()
+{
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>.with_capacity(2);
+
+    buffer.push(b"A"[0]);
+    buffer.push(b"B"[0]);
+
+    std.testing.assert_equal(&buffer.length(), &2);
+}
+
+@test
+func imported_format_sinks_are_destroyed()
+{
+    let sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(2);
+    let text: core.format.TextSink = core.format.TextSink(capacity = 2);
+
+    assert(sink.as_slice().is_empty());
+    assert(text.to_string().is_empty());
+}
+
+@test
+func imported_buffered_streams_are_destroyed() -> Result<unit, std.io.IoError>
+{
+    let input: std.io.BufferedReader<std.io.StandardInput> = std.io.BufferedReader<std.io.StandardInput>(
+        std.io.standard_input()
+    );
+
+    let output: std.io.BufferedWriter<std.io.StandardOutput> = std.io.BufferedWriter<std.io.StandardOutput>(
+        std.io.standard_output()
+    );
+
+    return Ok(unit);
+}
+
+@test
+func repeated_standard_output_locks_are_released()
+{
+    std.io.print("first-lock|");
+    std.io.print("second-lock");
+}
+
+struct CleanupCounts
+{
+    finalized: core.atomic.Atomic<usize>;
+    destroyed: core.atomic.Atomic<usize>;
+}
+
+func cleanup_counts() -> CleanupCounts
+{
+    return
+    {
+        finalized = core.atomic.initialize<usize>(0),
+        destroyed = core.atomic.initialize<usize>(0),
+    };
+}
+
+struct BufferElement
+{
+    counts: &CleanupCounts;
+    digit: usize;
+    fail: bool = false;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        let previous = core.atomic.load<usize, 1>(&self.counts.finalized);
+
+        core.atomic.store<usize, 4>(&self.counts.finalized, previous * 10 + self.digit);
+
+        if self.fail
+        {
+            panic("buffer finalizer");
+        }
+    }
+
+    destruct()
+    {
+        let previous = core.atomic.load<usize, 1>(&self.counts.destroyed);
+
+        core.atomic.store<usize, 4>(&self.counts.destroyed, previous * 10 + self.digit);
+    }
+}
+
+@test
+trusted async func borrowed_buffer_release_can_repeat_and_refill()
+    uses(manual_alloc, raw_memory, unchecked_init)
+{
+    let counts = cleanup_counts();
+    let mut buffer: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(2);
+
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
+        &mut buffer,
+        BufferElement
+        {
+            counts = &counts,
+            digit = 1
+        }
+    );
+
+    trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
+    trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
+
+    let mut replacement: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(2);
+
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
+        &mut replacement,
+        BufferElement
+        {
+            counts = &counts,
+            digit = 2
+        }
+    );
+
+    trusted internal core.memory.raw_buffer_replace<BufferElement>(&mut buffer, replacement);
+    trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
+
+    std.testing.assert_equal(&core.memory.initialized_count<BufferElement>(&buffer), &0);
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
+}
+
+@test
+trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
+    uses(manual_alloc, raw_memory, unchecked_init)
+{
+    let counts = cleanup_counts();
+    let mut buffer: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(4);
+
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
+        &mut buffer,
+        BufferElement
+        {
+            counts = &counts,
+            digit = 1
+        }
+    );
+
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
+        &mut buffer,
+        BufferElement
+        {
+            counts = &counts,
+            digit = 2,
+            fail = true
+        }
+    );
+
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
+        &mut buffer,
+        BufferElement
+        {
+            counts = &counts,
+            digit = 3
+        }
+    );
+
+    let failure: Result<unit, PanicReport> = catch
+    {
+        trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
+
+        yield unit;
+    };
+
+    let failed = match consume failure
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+
+    assert(failed);
+    std.testing.assert_equal(&core.memory.initialized_count<BufferElement>(&buffer), &0);
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 321);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 321);
+}
+
+@test
+trusted async func buffer_replacement_installs_new_contents_before_cleanup_failure()
+    uses(manual_alloc, raw_memory, unchecked_init)
+{
+    let counts = cleanup_counts();
+
+    {
+        let mut destination: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(
+            1
+        );
+
+        let mut replacement: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(
+            1
+        );
+
+        trusted internal core.memory.raw_buffer_push<BufferElement>(
+            &mut destination,
+            BufferElement
+            {
+                counts = &counts,
+                digit = 1,
+                fail = true
+            }
+        );
+
+        trusted internal core.memory.raw_buffer_push<BufferElement>(
+            &mut replacement,
+            BufferElement
+            {
+                counts = &counts,
+                digit = 2
+            }
+        );
+
+        let failure: Result<unit, PanicReport> = catch
+        {
+            trusted internal core.memory.raw_buffer_replace<BufferElement>(&mut destination, replacement);
+
+            yield unit;
+        };
+
+        let failed = match consume failure
+        {
+            case Ok(_) { yield false; }
+            case Error(_) { yield true; }
+        };
+
+        assert(failed);
+        std.testing.assert_equal(&core.memory.initialized_count<BufferElement>(&destination), &1);
+        assert(core.atomic.load<usize, 1>(&counts.destroyed) == 1);
+    };
+
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
+}
+
+struct ScopeOwner
+{
+    counts: &CleanupCounts;
+    digit: usize;
+    fail: bool = false;
+
+    finalize()
+    {
+        let previous = core.atomic.load<usize, 1>(&self.counts.finalized);
+
+        core.atomic.store<usize, 4>(&self.counts.finalized, previous * 10 + self.digit);
+
+        if self.fail
+        {
+            panic("scope owner finalizer");
+        }
+    }
+
+    destruct()
+    {
+        let previous = core.atomic.load<usize, 1>(&self.counts.destroyed);
+
+        core.atomic.store<usize, 4>(&self.counts.destroyed, previous * 10 + self.digit);
+    }
+}
+
+@test
+func scope_exit_cleanup_continues_after_finalizer_panic()
+{
+    let counts = cleanup_counts();
+
+    let failure: Result<unit, PanicReport> = catch
+    {
+        let first = ScopeOwner
+        {
+            counts = &counts,
+            digit = 1
+        };
+
+        let second = ScopeOwner
+        {
+            counts = &counts,
+            digit = 2,
+            fail = true
+        };
+
+        let third = ScopeOwner
+        {
+            counts = &counts,
+            digit = 3
+        };
+
+        yield unit;
+    };
+
+    let failed = match consume failure
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+
+    assert(failed);
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 321);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 321);
+}
+
+func return_through_catch(pos counts: &CleanupCounts) -> usize
+{
+    let failure: Result<unit, PanicReport> = catch
+    {
+        let owner = ScopeOwner
+        {
+            counts = counts,
+            digit = 4,
+            fail = true
+        };
+
+        return 1;
+    };
+
+    _ = failure;
+
+    return 2;
+}
+
+@test
+func return_cleanup_panic_inside_catch_reaches_the_catch()
+{
+    let counts = cleanup_counts();
+
+    std.testing.assert_equal(&return_through_catch(&counts), &2);
+    assert(core.atomic.load<usize, 1>(&counts.finalized) == 4);
+    assert(core.atomic.load<usize, 1>(&counts.destroyed) == 4);
+}
+
+func discard_owner(pos counts: &CleanupCounts)
+{
+    let owner = ScopeOwner
+    {
+        counts = counts,
+        digit = 5
+    };
+
+    {
+        _ = owner;
+    }
+}
+
+func copy_digit(pos counts: &CleanupCounts) -> usize
+{
+    let owner = ScopeOwner
+    {
+        counts = counts,
+        digit = 8
+    };
+
+    let digit = owner.digit;
+
+    return digit;
+}
+
+trusted func read_owner(pos counts: &CleanupCounts)
+    uses(raw_memory)
+{
+    let owners = (
+        ScopeOwner
+        {
+            counts = counts,
+            digit = 6
+        },
+        ScopeOwner
+        {
+            counts = counts,
+            digit = 7
+        }
+    );
+
+    let taken = trusted core.memory.read<ScopeOwner>(core.memory.address_of<ScopeOwner>(&owners.0));
+
+    {
+        _ = taken;
+    }
+}
+
+static DEFAULT_ENDS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct DefaultOwner
+{
+    digit: usize;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&DEFAULT_ENDS, 1);
+    }
+}
+
+struct DefaultDigit
+{
+    digit: usize = DefaultOwner
+    {
+        digit = 4
+    }
+    .digit;
+}
+
+func default_digit(
+    digit: usize = DefaultOwner
+    {
+        digit = 3
+    }
+    .digit
+) -> usize
+{
+    return digit;
+}
+
+@test
+func an_owner_that_a_default_leaves_behind_ends()
+{
+    std.testing.assert_equal(&default_digit(), &3);
+    assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 1);
+    std.testing.assert_equal(&default_digit(digit = 5), &5);
+    assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 1);
+
+    let value: DefaultDigit = {};
+
+    std.testing.assert_equal(&value.digit, &4);
+    assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 2);
+}
+
+@test
+trusted func every_owner_ends_once()
+{
+    let discarded = cleanup_counts();
+
+    discard_owner(&discarded);
+
+    assert(core.atomic.load<usize, 1>(&discarded.finalized) == 5);
+    assert(core.atomic.load<usize, 1>(&discarded.destroyed) == 5);
+
+    let copied = cleanup_counts();
+
+    std.testing.assert_equal(&copy_digit(&copied), &8);
+    assert(core.atomic.load<usize, 1>(&copied.finalized) == 8);
+    assert(core.atomic.load<usize, 1>(&copied.destroyed) == 8);
+
+    let read = cleanup_counts();
+
+    read_owner(&read);
+
+    assert(core.atomic.load<usize, 1>(&read.finalized) == 67);
+    assert(core.atomic.load<usize, 1>(&read.destroyed) == 67);
+}
+
+struct SettledFault {}
+
+// Has a finalizer with nothing to do when SETTLED is true, so the value can end anywhere.
+struct SettledAsync<const SETTLED: bool>
+{
+    count: &core.atomic.Atomic<usize>;
+
+    async finalize()
+        when(SETTLED)
+        {
+            executes(pure, total)
+        } {}
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(self.count, 1);
+    }
+}
+
+// Has a finalizer that never returns an error and never waits.
+struct SettledResult
+{
+    count: &core.atomic.Atomic<usize>;
+
+    async finalize() -> Result<unit, SettledFault>
+        executes(pure, total)
+        ensures(result matches Ok(_))
+    {
+        return Ok(unit);
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(self.count, 10);
+    }
+}
+
+func end_here<T>(pos value: T)
+    with(disposable<T>()) {}
+
+@test
+func generic_code_ends_values_whose_finalizer_has_nothing_to_do()
+{
+    let count = core.atomic.initialize<usize>(0);
+
+    end_here<SettledAsync<true>>(
+        SettledAsync<true>
+        {
+            count = &count
+        }
+    );
+
+    end_here<SettledResult>(
+        SettledResult
+        {
+            count = &count
+        }
+    );
+
+    end_here<(SettledAsync<true>, SettledResult)>(
+        (
+            SettledAsync<true>
+            {
+                count = &count
+            },
+            SettledResult
+            {
+                count = &count
+            },
+        )
+    );
+
+    assert(core.atomic.load<usize, 1>(&count) == 22);
+}
+
+@test
+func values_whose_finalizer_has_nothing_to_do_end_in_synchronous_code()
+{
+    let count = core.atomic.initialize<usize>(0);
+
+    {
+        let first = SettledAsync<true>
+        {
+            count = &count
+        };
+
+        let second = SettledResult
+        {
+            count = &count
+        };
+    };
+
+    assert(core.atomic.load<usize, 1>(&count) == 11);
+}

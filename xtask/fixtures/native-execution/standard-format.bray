@@ -1,7 +1,7 @@
 module standard_format;
 
+using core.format;
 using std.collection;
-using std.format;
 
 func matches_text_at(pos bytes: &[u8], pos expected: &string, offset: usize) -> bool
 {
@@ -52,7 +52,7 @@ func main()
     try sink.write_value(&greeting);
     try sink.write_value(&separator);
 
-    let centered: std.format.Options = std.format.Options(
+    let centered: core.format.Options = core.format.Options(
         radix = Decimal,
         precision = 0,
         width = 7,
@@ -66,7 +66,7 @@ func main()
     try sink.write_value(&decimal);
     try sink.write_value(&separator);
 
-    let binary_options: std.format.Options = std.format.Options(
+    let binary_options: core.format.Options = core.format.Options(
         radix = Binary,
         precision = 0,
         width = 0,
@@ -78,7 +78,7 @@ func main()
     try sink.write_value(&binary, options = binary_options);
     try sink.write_value(&separator);
 
-    let octal_options: std.format.Options = std.format.Options(
+    let octal_options: core.format.Options = core.format.Options(
         radix = Octal,
         precision = 0,
         width = 0,
@@ -90,7 +90,7 @@ func main()
     try sink.write_value(&octal, options = octal_options);
     try sink.write_value(&separator);
 
-    let lowercase_options: std.format.Options = std.format.Options(
+    let lowercase_options: core.format.Options = core.format.Options(
         radix = HexadecimalLowercase,
         precision = 0,
         width = 0,
@@ -103,7 +103,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let uppercase_options: std.format.Options = std.format.Options(
+    let uppercase_options: core.format.Options = core.format.Options(
         radix = HexadecimalUppercase,
         precision = 4,
         width = 7,
@@ -116,7 +116,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let negative_options: std.format.Options = std.format.Options(
+    let negative_options: core.format.Options = core.format.Options(
         radix = Binary,
         precision = 8,
         width = 12,
@@ -129,7 +129,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let spaced_options: std.format.Options = std.format.Options(
+    let spaced_options: core.format.Options = core.format.Options(
         radix = Decimal,
         precision = 0,
         width = 0,
@@ -141,7 +141,7 @@ func main()
     try sink.write_value(&spaced, options = spaced_options);
     try sink.write_value(&separator);
 
-    let aligned_options: std.format.Options = std.format.Options(
+    let aligned_options: core.format.Options = core.format.Options(
         radix = Decimal,
         precision = 0,
         width = 5,
@@ -154,7 +154,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let escaped_text_options: std.format.Options = std.format.Options(
+    let escaped_text_options: core.format.Options = core.format.Options(
         radix = Decimal,
         precision = 0,
         width = 0,
@@ -169,7 +169,7 @@ func main()
     try sink.write_value(&character);
     try sink.write_value(&separator);
 
-    let escaped_character_options: std.format.Options = std.format.Options(
+    let escaped_character_options: core.format.Options = core.format.Options(
         radix = Decimal,
         precision = 0,
         width = 0,

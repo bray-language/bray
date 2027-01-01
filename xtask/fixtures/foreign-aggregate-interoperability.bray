@@ -1,8 +1,8 @@
 @link(name = "bray_foreign_fixture")
 trusted module interoperability;
 
-using std.ffi;
-using std.ffi.c;
+using core.ffi;
+using core.ffi.c;
 
 @parts(Copyable)
 @layout(c)
@@ -74,25 +74,25 @@ struct NativeNestedRecord
 @symbol(name = "bray_foreign_wrapped_scalars")
 @abi(c)
 extern trusted func native_wrapped_scalars(
-    pos a: std.ffi.c.Int,
-    pos b: std.ffi.c.Int,
-    pos c: std.ffi.c.Int,
-    pos d: std.ffi.c.Int,
-    pos e: std.ffi.c.Int,
-    pos f: std.ffi.c.Int,
-    pos g: std.ffi.c.Int,
-    pos h: std.ffi.c.Int,
-    pos i: std.ffi.c.Int,
-    pos j: std.ffi.c.Int,
-    pos k: std.ffi.c.SignedChar,
-    pos l: std.ffi.c.UnsignedShort,
-    pos m: std.ffi.c.Double,
+    pos a: core.ffi.c.Int,
+    pos b: core.ffi.c.Int,
+    pos c: core.ffi.c.Int,
+    pos d: core.ffi.c.Int,
+    pos e: core.ffi.c.Int,
+    pos f: core.ffi.c.Int,
+    pos g: core.ffi.c.Int,
+    pos h: core.ffi.c.Int,
+    pos i: core.ffi.c.Int,
+    pos j: core.ffi.c.Int,
+    pos k: core.ffi.c.SignedChar,
+    pos l: core.ffi.c.UnsignedShort,
+    pos m: core.ffi.c.Double,
 ) -> i32
     uses(foreign_call);
 
 @symbol(name = "bray_foreign_wrapped_double")
 @abi(c)
-extern trusted func native_wrapped_double(pos value: std.ffi.c.Double) -> std.ffi.c.Double
+extern trusted func native_wrapped_double(pos value: core.ffi.c.Double) -> core.ffi.c.Double
     uses(foreign_call);
 
 @symbol(name = "bray_foreign_variadic_values")
@@ -107,7 +107,7 @@ extern trusted func native_wide(pos before: i32, pos value: u128, pos after: i32
 
 @symbol(name = "bray_foreign_wrapped_flag")
 @abi(c)
-extern trusted func native_wrapped_flag(pos value: std.ffi.c.Boolean) -> i32
+extern trusted func native_wrapped_flag(pos value: core.ffi.c.Boolean) -> i32
     uses(foreign_call);
 
 @symbol(name = "bray_foreign_widened")
@@ -328,31 +328,31 @@ trusted func audit_scalar_abi()
 {
     assert(
         trusted native_wrapped_scalars(
-            std.ffi.c.Int(1),
-            std.ffi.c.Int(2),
-            std.ffi.c.Int(3),
-            std.ffi.c.Int(4),
-            std.ffi.c.Int(5),
-            std.ffi.c.Int(6),
-            std.ffi.c.Int(7),
-            std.ffi.c.Int(8),
-            std.ffi.c.Int(9),
-            std.ffi.c.Int(-10),
-            std.ffi.c.SignedChar(-11),
-            std.ffi.c.UnsignedShort(65524),
-            std.ffi.c.Double(13.5)
+            core.ffi.c.Int(1),
+            core.ffi.c.Int(2),
+            core.ffi.c.Int(3),
+            core.ffi.c.Int(4),
+            core.ffi.c.Int(5),
+            core.ffi.c.Int(6),
+            core.ffi.c.Int(7),
+            core.ffi.c.Int(8),
+            core.ffi.c.Int(9),
+            core.ffi.c.Int(-10),
+            core.ffi.c.SignedChar(-11),
+            core.ffi.c.UnsignedShort(65524),
+            core.ffi.c.Double(13.5)
         ) == 1
     );
 
-    assert((trusted native_wrapped_double(std.ffi.c.Double(2.5))).value() == 3.5);
+    assert((trusted native_wrapped_double(core.ffi.c.Double(2.5))).value() == 3.5);
 
     // Each flag is one bit of a value whose other bits C must not see.
     let even: i32 = trusted native_widened(-3, 65535);
 
     let odd: i32 = trusted native_widened(-2, 65535);
 
-    assert(trusted native_wrapped_flag(std.ffi.c.Boolean(even & 1 == 1)) == 0);
-    assert(trusted native_wrapped_flag(std.ffi.c.Boolean(odd & 1 == 1)) == 1);
+    assert(trusted native_wrapped_flag(core.ffi.c.Boolean(even & 1 == 1)) == 0);
+    assert(trusted native_wrapped_flag(core.ffi.c.Boolean(odd & 1 == 1)) == 1);
 
     assert(trusted native_widened(-3, 65535) == 65532);
 
@@ -367,9 +367,9 @@ trusted func audit_variadic_abi(
 )
     uses(foreign_call)
 {
-    let real: std.ffi.c.Float = std.ffi.c.Float(1.5);
-    let narrow: std.ffi.c.SignedChar = std.ffi.c.SignedChar(-3);
-    let unsigned: std.ffi.c.UnsignedShort = std.ffi.c.UnsignedShort(65535);
+    let real: core.ffi.c.Float = core.ffi.c.Float(1.5);
+    let narrow: core.ffi.c.SignedChar = core.ffi.c.SignedChar(-3);
+    let unsigned: core.ffi.c.UnsignedShort = core.ffi.c.UnsignedShort(65535);
 
     let floats: NativeFloatPair =
     {

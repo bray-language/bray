@@ -188,7 +188,7 @@ fn fallback_library_plan(
 #[test]
 fn functions_that_generated_code_calls_do_not_join_their_only_caller() {
     let source = concat!(
-        "module std.runtime.character;\n",
+        "module core.runtime.character;\n",
         "internal func is_numeric(pos value: u32) -> bool\n",
         "{\n",
         "    return false;\n",

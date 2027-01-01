@@ -1,0 +1,630 @@
+trusted module bray.standard_library_tests.outcomes;
+
+using core.atomic;
+using core.bytes;
+using core.memory;
+using core.run;
+using core.string;
+using std.channel;
+using std.collection;
+using core.format;
+using std.io;
+using std.sync;
+using std.testing;
+
+static FIRST_ONCE: std.sync.Once<i32> = std.sync.Once<i32>();
+
+static SECOND_ONCE: std.sync.Once<i32> = std.sync.Once<i32>();
+
+static RAW_BUFFER_CLEANUP_COUNT: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+internal struct PanickingBufferElement
+{
+    value: u8;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<u32, 3>(&RAW_BUFFER_CLEANUP_COUNT, 1);
+
+        panic("raw buffer element cleanup panic");
+    }
+}
+
+trusted internal func initialized_panicking_buffer() -> core.memory.RawBuffer<PanickingBufferElement>
+{
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = core.memory.RawBuffer<
+        PanickingBufferElement
+    >.with_capacity(1);
+
+    let value: PanickingBufferElement =
+    {
+        value = 1,
+    };
+
+    internal core.memory.initialize_spare<PanickingBufferElement>(&mut buffer, value);
+
+    return buffer;
+}
+
+internal func initialize_first_once() -> i32
+{
+    _ = SECOND_ONCE.get_or_init(initialize_second_once);
+
+    return 1;
+}
+
+internal func initialize_second_once() -> i32
+{
+    _ = FIRST_ONCE.get_or_init(initialize_first_once);
+
+    return 2;
+}
+
+@test
+func assertion_failure()
+{
+    assert(false, "expected assertion failure");
+}
+
+func opaque_zero() -> i32
+{
+    return 0;
+}
+
+func halve_positive(pos value: i32) -> i32
+    requires(assert(value > 0, "expected asserted requirement failure"))
+{
+    return value / 2;
+}
+
+func keep_positive(pos value: i32) -> i32
+    requires(assert(value > 0))
+{
+    return value;
+}
+
+// The guard reads `value` at entry, before the body changes it.
+func reset_zero(pos value: &mut i32) -> i32
+    when(value == 0)
+    {
+        ensures(assert(result == 1, "expected asserted postcondition failure"))
+    }
+{
+    if value == 0
+    {
+        value.* = 1;
+
+        return opaque_zero();
+    }
+
+    return 1;
+}
+
+// Each check reads every pair of neighbors, and the rows of a grid one after the other.
+func take_sorted(pos values: &[i32])
+    requires(
+        assert(
+            all(
+                {
+                    each index in 1..values.length()
+                    {
+                        yield values[index - 1] <= values[index];
+                    }
+                }
+            ),
+            "expected asserted order failure"
+        )
+    ) {}
+
+func take_filled(pos rows: &[[i32; 2]])
+    requires(
+        assert(
+            all(
+                {
+                    each row in rows.*
+                    {
+                        yield !any(
+                            {
+                                each cell in row.*
+                                {
+                                    yield cell.* == 0;
+                                }
+                            }
+                        );
+                    }
+                }
+            ),
+            "expected asserted cell failure"
+        )
+    ) {}
+
+func discard_text(pos text: string) {}
+
+// The check reads `value` and the result, after the body moved `text`.
+func discard_then_zero(pos text: string, pos value: i32) -> i32
+    ensures(assert(result > value, "expected asserted postcondition failure after a move"))
+{
+    discard_text(text);
+
+    return opaque_zero();
+}
+
+internal struct ScopedFlag
+{
+    mut held: bool;
+
+    mut enter() -> &mut ScopedFlag
+    {
+        return &mut self;
+    }
+
+    exit(pos lease: &mut ScopedFlag)
+    {
+        lease.held = false;
+    }
+}
+
+// The check follows the `with` exit, which clears the flag after the body set it.
+internal func hold_inside(pos flag: &mut ScopedFlag)
+    ensures(assert(flag.held, "expected asserted postcondition failure after a with exit"))
+{
+    flag.held = true;
+
+    with lease = flag
+    {
+        return;
+    }
+}
+
+internal struct FlagRelease
+{
+    flag: &mut ScopedFlag;
+
+    destruct()
+    {
+        self.flag.held = false;
+    }
+}
+
+// The check follows the destruction of the local, which clears the flag after the body set it.
+internal func hold_until_release(pos flag: &mut ScopedFlag)
+    ensures(assert(flag.held, "expected asserted postcondition failure after a local destructor"))
+{
+    flag.held = true;
+
+    let release: FlagRelease =
+    {
+        flag = flag,
+    };
+}
+
+async func zero_later() -> i32
+{
+    return 0;
+}
+
+// The guard reads `flag` at entry. The body clears it and suspends before it returns.
+async func clear_then_zero(pos mut flag: bool) -> i32
+    when(flag)
+    {
+        ensures(assert(result > 0, "expected asserted postcondition failure after a suspension"))
+    }
+{
+    flag = false;
+
+    let value: i32 = await zero_later();
+
+    return value;
+}
+
+@test
+func asserted_requirement_failure()
+{
+    _ = halve_positive(opaque_zero());
+}
+
+@test
+func asserted_requirement_condition_failure()
+{
+    _ = keep_positive(opaque_zero());
+}
+
+@test
+func asserted_postcondition_failure()
+{
+    let mut value: i32 = opaque_zero();
+
+    _ = reset_zero(&mut value);
+}
+
+@test
+func asserted_order_failure()
+{
+    let zero: i32 = opaque_zero();
+    let values: [i32; 4] = [zero, zero + 1, zero + 3, zero + 2];
+
+    take_sorted(&values[..0]);
+    take_sorted(&values[..3]);
+    take_sorted(&values[..]);
+}
+
+@test
+func asserted_cell_failure()
+{
+    let zero: i32 = opaque_zero();
+    let rows: [[i32; 2]; 3] = [[zero + 1, zero + 2], [zero + 3, zero + 4], [zero + 5, zero]];
+
+    take_filled(&rows[..2]);
+    take_filled(&rows[..]);
+}
+
+@test
+func asserted_postcondition_after_move_failure()
+{
+    _ = discard_then_zero("moved", 0);
+}
+
+@test
+func asserted_postcondition_after_with_exit_failure()
+{
+    let mut flag: ScopedFlag =
+    {
+        held = false,
+    };
+
+    hold_inside(&mut flag);
+}
+
+@test
+func asserted_postcondition_after_local_destructor_failure()
+{
+    let mut flag: ScopedFlag =
+    {
+        held = false,
+    };
+
+    hold_until_release(&mut flag);
+}
+
+@test
+async func asserted_postcondition_after_suspension_failure()
+{
+    _ = await clear_then_zero(true);
+}
+
+@test
+func lambda_postcondition_check_failure()
+{
+    // The guard reads `value` at entry, before the body changes it.
+    let reset = lambda(pos value: &mut i32) -> i32
+        when(value == 0)
+        {
+            ensures(assert(result == 1, "expected lambda postcondition check failure"))
+        }
+    {
+        if value == 0
+        {
+            value.* = 1;
+
+            return opaque_zero();
+        }
+
+        return 1;
+    };
+
+    let mut value: i32 = opaque_zero();
+
+    _ = reset(&mut value);
+}
+
+@test
+trusted func invalid_allocation_alignment()
+    uses(manual_alloc)
+{
+    _ = trusted core.memory.allocate(bytes = 8, align = 3);
+}
+
+@test
+trusted func allocation_size_overflow()
+    uses(manual_alloc)
+{
+    _ = trusted core.memory.allocate(bytes = ~0, align = 8);
+}
+
+@test
+trusted func allocation_then_panic_preserves_report()
+    uses(manual_alloc)
+{
+    let allocation: DataPointer<u8> = trusted core.memory.allocate(bytes = 8, align = 8);
+
+    trusted core.memory.deallocate(pointer = allocation, bytes = 8, align = 8);
+    panic("panic after valid allocation");
+}
+
+@test
+func owned_storage_then_panic_preserves_report()
+{
+    let layout: core.memory.MemoryLayout = std.testing.assert_ok<
+        core.memory.MemoryLayout,
+        core.memory.MemoryLayoutError
+    >(core.memory.layout_of<u8>(count = 8));
+
+    _ = layout.allocate();
+
+    panic("panic after owned allocation");
+}
+
+@test
+trusted func raw_buffer_release_preserves_destructor_panic()
+    uses(manual_alloc)
+{
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
+
+    trusted internal core.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
+}
+
+@test
+trusted func raw_buffer_replace_preserves_destructor_panic()
+    uses(manual_alloc)
+{
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
+
+    let replacement: core.memory.RawBuffer<PanickingBufferElement> = core.memory.RawBuffer<PanickingBufferElement>();
+
+    trusted internal core.memory.raw_buffer_replace<PanickingBufferElement>(
+        destination = &mut buffer,
+        source = replacement,
+    );
+}
+
+@test
+trusted func raw_buffer_implicit_release_preserves_destructor_panic()
+{
+    _ = internal initialized_panicking_buffer();
+}
+
+@test
+trusted func raw_buffer_release_finishes_each_element_once()
+    uses(manual_alloc)
+{
+    core.atomic.store<u32, 4>(&RAW_BUFFER_CLEANUP_COUNT, 0);
+
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = core.memory.RawBuffer<
+        PanickingBufferElement
+    >.with_capacity(2);
+
+    internal core.memory.initialize_spare<PanickingBufferElement>(
+        &mut buffer,
+        {
+            value = 1
+        }
+    );
+
+    internal core.memory.initialize_spare<PanickingBufferElement>(
+        &mut buffer,
+        {
+            value = 2
+        }
+    );
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        trusted internal core.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 2);
+    assert(core.memory.initialized_count<PanickingBufferElement>(&buffer) == 0);
+    assert(core.memory.capacity<PanickingBufferElement>(&buffer) == 0);
+
+    panic("raw buffer cleanup progress checked");
+}
+
+@test
+func explicit_failure()
+{
+    std.testing.fail(&"expected explicit failure");
+}
+
+@test
+func assert_ok_rejects_an_error()
+{
+    _ = std.testing.assert_ok<unit, i32>(Error(7));
+}
+
+@test
+func assert_error_rejects_success()
+{
+    _ = std.testing.assert_error<unit, unit>(Ok(unit));
+}
+
+@test
+func assert_present_rejects_absence()
+{
+    _ = std.testing.assert_present<unit>(none);
+}
+
+@test
+func assert_absent_rejects_presence()
+{
+    let value: unit? = unit;
+
+    std.testing.assert_absent<unit>(value);
+}
+
+@test
+func assert_completed_rejects_cancellation()
+{
+    _ = std.testing.assert_completed<unit>(RunResult.Cancelled);
+}
+
+@test
+func assert_panicked_rejects_completion()
+{
+    _ = std.testing.assert_panicked<unit>(RunResult.Completed(unit));
+}
+
+@test
+func assert_cancelled_rejects_completion()
+{
+    std.testing.assert_cancelled<unit>(RunResult.Completed(unit));
+}
+
+@test
+func assert_not_completed_rejects_completion()
+{
+    std.testing.assert_not_completed<unit>(RunResult.Completed(unit));
+}
+
+@test
+func panic_failure()
+{
+    panic("expected panic");
+}
+
+internal func panic_from_checked_call()
+{
+    panic("checked call panic");
+}
+
+@test
+func checked_call_panic_preserves_report()
+{
+    panic_from_checked_call();
+}
+
+@test
+func once_indirect_reentry_panics()
+{
+    _ = FIRST_ONCE.get_or_init(initialize_first_once);
+}
+
+@test
+func recoverable_error() -> Result<unit, core.string.Utf8Error>
+{
+    let invalid: u8 = 255;
+    let bytes: bytes<1> = [invalid];
+    let decoded: Result<string, core.string.Utf8Error> = string.from_utf8(&bytes[..]);
+
+    match consume decoded
+    {
+        case Ok(_) { panic("invalid UTF-8 unexpectedly decoded"); }
+        case Error(error) { return Error(error); }
+    }
+}
+
+@test
+async func output_before_a_panic_is_captured()
+{
+    let writing = write_half_of_the_output().start();
+
+    std.testing.assert_completed<unit>(await writing.join());
+
+    write_blocks();
+
+    write_error(&b"test|"[..]);
+
+    panic("panic after output");
+}
+
+async func write_half_of_the_output()
+{
+    write_blocks();
+
+    write_error(&b"started task|"[..]);
+}
+
+func write_error(pos text: &[u8])
+{
+    let mut error = std.io.standard_error();
+
+    std.testing.assert_ok<unit, std.io.IoError>(error.write_all(text));
+}
+
+// Writes 100000 bytes.
+func write_blocks()
+{
+    let count: i32 = 1000;
+
+    for _ in 0..count
+    {
+        std.io.print(
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        );
+    }
+}
+
+@test
+func failure_message_over_the_bound()
+{
+    // The bound is 1048576 bytes.
+    let mut text = std.collection.List<u8>();
+
+    let letter: u8 = 120;
+
+    _ = text.append(letter, count = 1048577);
+
+    let message = std.testing.assert_ok<string, core.string.Utf8Error>(string.from_utf8(text.as_slice()));
+
+    std.testing.fail(&message);
+}
+
+@test
+func timeout_requires_forced_termination()
+{
+    while true {}
+}
+
+@test
+func timeout_observes_cancellation()
+{
+    while true
+    {
+        core.run.checkpoint();
+    }
+}
+
+@test
+func channel_close_finishes_each_panicking_element_once()
+{
+    core.atomic.store<u32, 4>(&RAW_BUFFER_CLEANUP_COUNT, 0);
+
+    let (sender, receiver) = std.channel.bounded<PanickingBufferElement>(capacity = 3);
+
+    let value_count: u8 = 3;
+
+    for value in 0..value_count
+    {
+        std.testing.assert_ok<unit, std.channel.SendNowError<PanickingBufferElement>>(
+            sender.send_now(
+                PanickingBufferElement
+                {
+                    value = value
+                }
+            )
+        );
+    }
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        receiver.close();
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
+    sender.close();
+    assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
+    panic("channel cleanup progress checked");
+}
+
+@test
+func assert_equal_shows_both_values()
+{
+    std.testing.assert_equal(&"a", &"b\n");
+}

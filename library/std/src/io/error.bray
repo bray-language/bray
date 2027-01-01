@@ -1,0 +1,151 @@
+trusted module std.io;
+
+using core.format;
+using std.hash;
+
+/// The reasons why reading or writing fails.
+@parts(Copyable, Equatable)
+union IoErrorKind
+{
+    Unsupported;
+    PermissionDenied;
+    NotFound;
+    AlreadyExists;
+    InvalidInput;
+    Interrupted;
+    Exhausted;
+    BrokenStream;
+    TimedOut;
+    /// Nothing accepts connections at the address.
+    ConnectionRefused;
+    /// The other end or the system broke off the connection.
+    ConnectionReset;
+    /// Another socket uses the address.
+    AddressInUse;
+    /// This machine doesn't have the address.
+    AddressNotAvailable;
+    /// No network leads to the address.
+    Unreachable;
+    Other;
+    /// A buffered writer ended while it still held staged bytes.
+    Unflushed;
+}
+
+impl IoErrorKindHashable = IoErrorKind(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        error_kind_tag(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+internal func error_kind_tag(pos kind: &IoErrorKind) -> u8
+{
+    return match kind
+    {
+        case IoErrorKind.Unsupported { yield 0; }
+        case IoErrorKind.PermissionDenied { yield 1; }
+        case IoErrorKind.NotFound { yield 2; }
+        case IoErrorKind.AlreadyExists { yield 3; }
+        case IoErrorKind.InvalidInput { yield 4; }
+        case IoErrorKind.Interrupted { yield 5; }
+        case IoErrorKind.Exhausted { yield 6; }
+        case IoErrorKind.BrokenStream { yield 7; }
+        case IoErrorKind.TimedOut { yield 8; }
+        case IoErrorKind.ConnectionRefused { yield 9; }
+        case IoErrorKind.ConnectionReset { yield 10; }
+        case IoErrorKind.AddressInUse { yield 11; }
+        case IoErrorKind.AddressNotAvailable { yield 12; }
+        case IoErrorKind.Unreachable { yield 13; }
+        case IoErrorKind.Other { yield 14; }
+        case IoErrorKind.Unflushed { yield 15; }
+    };
+}
+
+internal func error_kind_text(pos kind: &IoErrorKind) -> string
+{
+    return match kind
+    {
+        case IoErrorKind.Unsupported { yield "the system doesn't support the operation"; }
+        case IoErrorKind.PermissionDenied { yield "permission denied"; }
+        case IoErrorKind.NotFound { yield "not found"; }
+        case IoErrorKind.AlreadyExists { yield "already exists"; }
+        case IoErrorKind.InvalidInput { yield "the system rejected the input"; }
+        case IoErrorKind.Interrupted { yield "interrupted"; }
+        case IoErrorKind.Exhausted { yield "the system ran out of a resource"; }
+        case IoErrorKind.BrokenStream { yield "the other end of the stream is closed"; }
+        case IoErrorKind.TimedOut { yield "timed out"; }
+        case IoErrorKind.ConnectionRefused { yield "nothing accepts connections at the address"; }
+        case IoErrorKind.ConnectionReset { yield "the connection broke off"; }
+        case IoErrorKind.AddressInUse { yield "the address is already in use"; }
+        case IoErrorKind.AddressNotAvailable { yield "this machine doesn't have the address"; }
+        case IoErrorKind.Unreachable { yield "no network leads to the address"; }
+        case IoErrorKind.Other { yield "the operation failed"; }
+        case IoErrorKind.Unflushed { yield "a buffered writer ended before it wrote all of its bytes"; }
+    };
+}
+
+impl IoErrorKindFormat = IoErrorKind(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_failure<Destination>(destination, error_kind_text(&self), options = options);
+    }
+}
+
+/// Why reading or writing failed, and how far it got.
+@parts(Copyable, Equatable)
+struct IoError
+{
+    kind: IoErrorKind;
+
+    /// The error number of the system, or `none` when it gave none.
+    native_code: i64?;
+
+    /// How many bytes were read or written before the failure.
+    transferred: usize;
+
+    /// Creates an error, such as for a reader or a writer of a program itself.
+    const construct(pos kind: IoErrorKind, native_code: i64? = none, transferred: usize = 0) -> Self
+    {
+        return
+        {
+            kind = kind,
+            native_code = native_code,
+            transferred = transferred,
+        };
+    }
+}
+
+impl IoErrorHashable = IoError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.native_code(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.transferred(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl IoErrorFormat = IoError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return internal core.format.write_failure<Destination>(
+            destination,
+            error_kind_text(&self.kind),
+            code = self.native_code,
+            options = options
+        );
+    }
+}

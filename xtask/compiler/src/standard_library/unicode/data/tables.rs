@@ -78,7 +78,7 @@ impl Tables {
     pub(super) fn render(&self, version: &str, revision: u32) -> String {
         let mut output = source_header(version, revision);
 
-        output.push_str("// Two shared u16 index reads and one property byte read per scalar.\n\ntrusted internal module std.runtime.character;\n\n");
+        output.push_str("// Two shared u16 index reads and one property byte read per scalar.\n\ntrusted internal module core.runtime.character;\n\n");
 
         render_array(&mut output, "CLASSIFICATION_ROOT", "u16", &self.root, 16);
 

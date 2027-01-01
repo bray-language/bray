@@ -1,0 +1,145 @@
+trusted module std.collection;
+
+using core.format;
+using internal core.format;
+
+impl ListFormat = List<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return self.as_slice().*(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+impl StackFormat = Stack<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return self.as_slice().*(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+impl DequeFormat = Deque<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"["[..]);
+
+        for element in self
+        {
+            try parts.write<T>(element);
+        }
+
+        return parts.write_bracket(&b"]"[..]);
+    }
+}
+
+impl QueueFormat = Queue<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        return self.as_deque().*(core.format.Format<Destination>).format(destination, options);
+    }
+}
+
+impl HashSetFormat = HashSet<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"{"[..]);
+
+        for element in self
+        {
+            try parts.write<T>(element);
+        }
+
+        return parts.write_bracket(&b"}"[..]);
+    }
+}
+
+impl OrderedSetFormat = OrderedSet<T>(core.format.Format<Destination>)
+    with(T: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"{"[..]);
+
+        for element in self
+        {
+            try parts.write<T>(element);
+        }
+
+        return parts.write_bracket(&b"}"[..]);
+    }
+}
+
+impl HashMapFormat = HashMap<Key, Value>(core.format.Format<Destination>)
+    with(Key: core.format.Format<Destination>, Value: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"{"[..]);
+
+        for (key, value) in self
+        {
+            try parts.write_entry<Key, Value>(key, value);
+        }
+
+        return parts.write_bracket(&b"}"[..]);
+    }
+}
+
+impl OrderedMapFormat = OrderedMap<Key, Value>(core.format.Format<Destination>)
+    with(Key: core.format.Format<Destination>, Value: core.format.Format<Destination>, Destination: core.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &core.format.Options
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
+    {
+        let mut parts = internal core.format.part_writer<Destination>(destination, options = options);
+
+        try parts.write_bracket(&b"{"[..]);
+
+        for (key, value) in self
+        {
+            try parts.write_entry<Key, Value>(key, value);
+        }
+
+        return parts.write_bracket(&b"}"[..]);
+    }
+}

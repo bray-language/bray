@@ -1,0 +1,276 @@
+trusted module core.format;
+
+// The number of 64-bit words that hold the fraction of every finite value. The integer part needs fewer. One word would
+// hold the fraction of an `r16`, but its integer part follows in the next words.
+internal const REAL_16_WORDS: usize = 3;
+
+internal const REAL_32_WORDS: usize = 3;
+
+internal const REAL_64_WORDS: usize = 17;
+
+internal const REAL_128_WORDS: usize = 258;
+
+// The space for the text of a number with a fixed precision, for each word of its fraction.
+// Every bit of a fraction gives one decimal digit. A word of an integer has fewer than 20 digits.
+internal const REAL_WORD_INTEGER_DIGITS: usize = 20;
+
+internal const REAL_WORD_TEXT_CAPACITY: usize = REAL_WORD_INTEGER_DIGITS + 64;
+
+internal const POWERS_OF_TEN: [u64; DECIMAL_CHUNK_DIGITS + 1] = powers_of_ten();
+
+internal const func powers_of_ten() -> [u64; DECIMAL_CHUNK_DIGITS + 1]
+{
+    let mut powers: [u64; DECIMAL_CHUNK_DIGITS + 1] = [1; DECIMAL_CHUNK_DIGITS + 1];
+
+    for index in 0..DECIMAL_CHUNK_DIGITS
+    {
+        powers[index + 1] = powers[index] * 10;
+    }
+
+    return powers;
+}
+
+// Writes a number to words that are zero, from the least significant word on. The bits must fit.
+internal func place_real_bits(pos words: &mut [u64], pos value: u128, position: usize)
+{
+    let shift: u64 = (position % 64) as u64;
+    let mut index: usize = position / 64;
+    let mut rest: u128 = value >> 64 - shift as u128;
+
+    words[index] = value.truncate_to<u64>() << shift;
+
+    while rest != 0
+    {
+        index += 1;
+        words[index] = rest.truncate_to<u64>();
+        rest >>= 64;
+    }
+}
+
+// Multiplies the fraction that the words hold and returns the new integer part.
+internal func multiply_real_fraction(pos words: &mut [u64], factor: u64) -> u64
+{
+    let mut carry: u64 = 0;
+
+    for index in 0..words.length()
+    {
+        let part: u128 = words[index] as u128 * factor as u128 + carry as u128;
+
+        words[index] = part.truncate_to<u64>();
+        carry = (part >> 64).truncate_to<u64>();
+    }
+
+    return carry;
+}
+
+// Writes the digits of a fraction with one word from `start` to `end` and returns the rest of the fraction. This needs
+// no division, unlike the digits of a larger product. The storage already holds the zeroes after the last other digit.
+internal func render_real_fraction(pos digits: &mut [u8], start: usize, end: usize, fraction: u64) -> u64
+{
+    let mut position: usize = start;
+    let mut rest: u64 = fraction;
+
+    while rest != 0 && end - position >= 2
+    {
+        let product: u128 = rest as u128 * 100;
+        let pair: usize = (product >> 64).truncate_to<usize>() * 2;
+
+        digits[position + 1] = DIGIT_PAIRS[pair + 1];
+        digits[position] = DIGIT_PAIRS[pair];
+        position += 2;
+        rest = product.truncate_to<u64>();
+    }
+
+    if rest != 0 && position != end
+    {
+        let product: u128 = rest as u128 * 10;
+
+        digits[position] = b"0"[0] + (product >> 64).truncate_to<u8>();
+        rest = product.truncate_to<u64>();
+    }
+
+    return rest;
+}
+
+// Divides the integer that the words hold by 10^9 and returns the remainder.
+internal func divide_real_integer(pos words: &mut [u64]) -> u64
+{
+    let mut remainder: u64 = 0;
+    let mut index: usize = words.length();
+
+    while index != 0
+    {
+        index -= 1;
+
+        let high: u64 = remainder << 32 | words[index] >> 32;
+        let low: u64 = high % 1000000000 << 32 | words[index] & u32.MAX as u64;
+
+        words[index] = high / 1000000000 << 32 | low / 1000000000;
+        remainder = low % 1000000000;
+    }
+
+    return remainder;
+}
+
+// Writes the digits of an integer before `end` and returns the position of the first one. The words end up as zero.
+internal func render_real_integer(pos digits: &mut [u8], end: usize, words: &mut [u64]) -> usize
+{
+    let mut start: usize = end;
+    let mut count: usize = words.length();
+
+    loop
+    {
+        while count != 0 && words[count - 1] == 0
+        {
+            count -= 1;
+        }
+
+        let chunk: u64 = divide_real_integer(&mut words[..count]);
+
+        if count == 0 || count == 1 && words[0] == 0
+        {
+            return render_decimal_digits(digits, end = start, value = chunk);
+        }
+
+        _ = render_decimal_digits(digits, end = start, value = chunk);
+
+        start -= 9;
+    }
+}
+
+/// Writes `significand * 2^exponent` with `precision` digits after the point, rounded to the nearest and to even.
+///
+/// The storage starts out with zero digits.
+internal func fixed_real_text<const WORDS: usize>(
+    pos storage: &mut [u8],
+    significand: u128,
+    exponent: i32,
+    precision: usize,
+) -> RealText
+{
+    let point: usize = WORDS * REAL_WORD_INTEGER_DIGITS;
+    let mut words: [u64; WORDS] = [0; WORDS];
+
+    if exponent >= 0
+    {
+        let shift: u128 = exponent.truncate_to<u128>();
+
+        let start: usize = if shift < 128 && significand <= u128.MAX >> shift
+        {
+            yield render_wide_decimal_digits(storage, end = point, value = significand << shift);
+        }
+        else
+        {
+            place_real_bits(&mut words[..], significand, position = exponent.truncate_to<usize>());
+
+            yield render_real_integer(storage, end = point, words = &mut words[..]);
+        };
+
+        return finish_fixed_real_text(storage, start = start, point = point, precision = precision);
+    }
+
+    let fraction_bits: usize = (-exponent).truncate_to<usize>();
+    let count: usize = (fraction_bits + 63) / 64;
+    let mut whole: u128 = 0;
+
+    // The words above the fraction receive the integer part. It is zero where they don't exist.
+    place_real_bits(&mut words[..], significand, position = count * 64 - fraction_bits);
+
+    if count + 1 < WORDS
+    {
+        whole = words[count + 1] as u128 << 64 | words[count] as u128;
+    }
+
+    let mut start: usize = render_wide_decimal_digits(storage, end = point, value = whole);
+    let mut end: usize = point;
+    let mut position: usize = point + 1;
+    let mut first: usize = 0;
+
+    if precision != 0
+    {
+        end = position + lesser(precision, fraction_bits);
+    }
+
+    // Low words turn into zero, because every product with a power of ten also moves the fraction up.
+    while first < count && words[first] == 0
+    {
+        first += 1;
+    }
+
+    while position < end && count - first > 1
+    {
+        let digits: usize = lesser(end - position, DECIMAL_CHUNK_DIGITS);
+        let chunk: u64 = multiply_real_fraction(&mut words[first..count], factor = POWERS_OF_TEN[digits]);
+
+        position += digits;
+
+        _ = render_decimal_digits(storage, end = position, value = chunk);
+
+        while words[first] == 0 && first < count - 1
+        {
+            first += 1;
+        }
+    }
+
+    if position < end && first < count
+    {
+        words[first] = render_real_fraction(storage, start = position, end = end, fraction = words[first]);
+    }
+
+    let half: u64 = 9223372036854775808;
+    let rest: u64 = words[count - 1];
+
+    // The digits have the same parity as their characters.
+    if rest > half || rest == half && (first < count - 1 || storage[end - 1] % 2 != 0)
+    {
+        start = lesser(start, increment_real_text(storage, end = end, point = point));
+    }
+
+    return finish_fixed_real_text(storage, start = start, point = point, precision = precision);
+}
+
+// Adds one to the last digit before `end` and returns the position of the first digit that changed.
+internal func increment_real_text(pos storage: &mut [u8], end: usize, point: usize) -> usize
+{
+    let mut index: usize = end - 1;
+
+    while storage[index] == b"9"[0] || index == point
+    {
+        storage[index] = b"0"[0];
+        index -= 1;
+    }
+
+    storage[index] += 1;
+
+    return index;
+}
+
+// Adds the point and the zeroes that follow the digits. The storage already holds as many zeroes as fit.
+internal func finish_fixed_real_text(pos storage: &mut [u8], start: usize, point: usize, precision: usize) -> RealText
+{
+    if precision == 0
+    {
+        return RealText
+        {
+            start = start,
+            split = point,
+            end = point,
+            zeroes = 0,
+        };
+    }
+
+    // One byte stays free for the suffix of a complex number.
+    let digits: usize = lesser(precision, storage.length() - point - 2);
+
+    let end: usize = point + 1 + digits;
+
+    storage[point] = b"."[0];
+
+    return RealText
+    {
+        start = start,
+        split = end,
+        end = end,
+        zeroes = precision - digits,
+    };
+}

@@ -39,12 +39,12 @@ type, no initializer, no generic parameters, and no Bray-owned lifecycle. Refere
 pointer rather than reading the value or creating a borrow.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
 @link(name = "c")
 @symbol(name = "errno")
 @thread_local
-extern trusted static mut errno: std.ffi.c.Int;
+extern trusted static mut errno: core.ffi.c.Int;
 ```
 
 The complete foreign-data contract is defined in
@@ -77,8 +77,10 @@ Declaring, importing, re-exporting, or referencing a module never executes a sta
 is product formation, not module execution.
 
 Runtime construction remains explicit. A program that needs lazy, fallible, retrying, cached, or synchronized
-initialization stores an ordinary state-machine value such as `std.sync.Once<T>` in the static and invokes that value
-through an explicit source operation.
+initialization stores an ordinary state-machine value in the static and invokes that value through an explicit source
+operation.
+
+Example: `std.sync.Once<T>` creates its value when the first caller needs it.
 
 ```bray
 using std.sync;
@@ -266,10 +268,10 @@ does. A borrow that the awaited computation or an unfinished task still holds co
 A product static cannot retain a thread-local dependency. One thread-local static instance can retain a dependency on
 another instance from the same exact attachment or on a product static whose product outlives the attachment.
 
-Prefer explicit state transfer through `std.thread.start` or `std.thread.run` when the state belongs to one child thread
-and does not need ambient lookup. The creating run transfers the `State` value to the entry callable, which keeps
-ownership and lifecycle visible in ordinary source. Use a thread-local static when independently called code needs the
-attachment-local storage identity.
+Prefer to pass the state to the thread when it is created, if the state belongs to one child thread and does not need
+ambient lookup. The creating run then transfers the value to the entry callable, which keeps ownership and lifecycle
+visible in ordinary source. Use a thread-local static when independently called code needs the attachment-local storage
+identity.
 
 ## Product ownership forms
 

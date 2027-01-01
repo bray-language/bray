@@ -251,7 +251,7 @@ fn production_synchronization_api_cleanup_checks() {
         "concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers",
     ];
 
-    let source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray").replace("@test", "");
+    let source = include_str!("../../../../../../library/std/tests/api/sync.bray").replace("@test", "");
 
     let application = crate::test_support::production_standard_library_compilation(
         crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc),

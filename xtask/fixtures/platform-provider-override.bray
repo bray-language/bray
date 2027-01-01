@@ -1,16 +1,16 @@
 @link(name = "bray_platform_fixture")
 trusted module platform_provider_override;
 
-using std.bytes;
+using core.bytes;
+using core.format;
+using core.string;
 using std.collection;
 using std.dynamic;
 using std.ffi;
-using std.format;
 using std.fs;
 using std.io;
 using std.path;
 using std.process;
-using std.string;
 using std.testing;
 
 func path(pos text: string) -> std.path.Path
@@ -455,17 +455,17 @@ struct Announced
     name: string;
 }
 
-impl AnnouncedFormat = Announced(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl AnnouncedFormat = Announced(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         std.io.print_line("now");
 
-        return self.name(std.format.Format<Destination>).format(destination, options);
+        return self.name(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -579,17 +579,17 @@ struct Parts
     second: string;
 }
 
-impl PartsFormat = Parts(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl PartsFormat = Parts(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        try self.first(std.format.Format<Destination>).format(destination, options);
+        try self.first(core.format.Format<Destination>).format(destination, options);
 
-        return self.second(std.format.Format<Destination>).format(destination, options);
+        return self.second(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -599,7 +599,7 @@ func repeated(pos byte: u8, count: usize) -> string
 
     bytes.append(byte, count = count);
 
-    return std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(bytes.as_slice()));
+    return std.testing.assert_ok<string, core.string.Utf8Error>(string.from_utf8(bytes.as_slice()));
 }
 
 trusted func check_repeated(pos expected: u8, start: u32, count: u32)

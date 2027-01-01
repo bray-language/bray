@@ -1,0 +1,55 @@
+trusted module core.format;
+
+using core.memory;
+
+// Complex storage holds its real component followed by its imaginary component.
+// A Boolean selects exactly one initialized component of the concrete scalar.
+trusted internal func complex128_pointer(pos value: &c128, imaginary: bool) -> DataPointer<u64>
+    ensures(
+        trusted core.memory.valid_read<u64>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = result),
+        trusted core.memory.initialized_as<u64>(pointer = result),
+    )
+    executes(pure, total)
+    uses(layout_reinterpret)
+{
+    let pointer: DataPointer<u64> = trusted core.memory.reinterpret<u64, c128>(core.memory.address_of<c128>(value));
+
+    let offset: isize = if imaginary
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    return core.memory.offset<u64>(pointer, elements = offset);
+}
+
+trusted internal func complex128_bits(pos value: &c128) -> (u128, u128)
+    uses(raw_memory)
+{
+    let real_pointer: DataPointer<u64> = complex128_pointer(value, imaginary = false);
+    let imaginary_pointer: DataPointer<u64> = complex128_pointer(value, imaginary = true);
+    let real: u64 = trusted core.memory.read<u64>(real_pointer);
+    let imaginary: u64 = trusted core.memory.read<u64>(imaginary_pointer);
+
+    return (real as u128, imaginary as u128);
+}
+
+impl C128Format = c128(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let (real, imaginary): (u128, u128) = complex128_bits(&self);
+
+        return write_complex_bits<Destination, 52, 11, REAL_64_WORDS>(
+            destination,
+            real = real,
+            imaginary = imaginary,
+            options = options
+        );
+    }
+}

@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardString at std.string {
+scope StandardString at core.string {
     declaration StandardCharacterTextPattern {
         identity name CharacterTextPattern;
 
@@ -11,52 +11,6 @@ scope StandardString at std.string {
         identity name StringTextPattern;
 
         surface { impl StringTextPattern = string(TextPattern) {} }
-    }
-
-    declaration StandardStringImplementation {
-        identity ordinal 1;
-
-        surface { impl string {} }
-    }
-
-    declaration StandardStringLength {
-        owner StandardStringImplementation;
-        identity name length;
-
-        surface { func length() -> usize {} }
-    }
-
-    declaration StandardStringIsEmpty {
-        owner StandardStringImplementation;
-        identity name is_empty;
-
-        surface { func is_empty() -> bool {} }
-    }
-
-    declaration StandardStringCharacters {
-        owner StandardStringImplementation;
-        identity name characters;
-
-        surface { func characters() -> Characters {} }
-    }
-
-    declaration StandardStringAsBytes {
-        owner StandardStringImplementation;
-        identity name as_bytes;
-
-        surface { func as_bytes() -> &[u8] {} }
-    }
-
-    declaration StandardStringFromUtf8 {
-        owner StandardStringImplementation;
-        identity name from_utf8;
-
-        surface {
-            static func from_utf8(
-                pos bytes: &[u8],
-            ) -> Result<string, Utf8Error>
-            {}
-        }
     }
 
     declaration StandardStringLengthPrimitive {
@@ -125,7 +79,7 @@ scope StandardString at std.string {
     }
 }
 
-scope StandardRuntimeText at std.runtime.text {
+scope StandardRuntimeText at core.runtime.text {
     declaration StandardRuntimeOwnedText {
         identity name OwnedText;
 

@@ -1,0 +1,150 @@
+module core.bytes;
+
+using core.character;
+using core.simd;
+
+/// What a search in bytes can look for: one byte, or several in a row.
+trait BytePattern
+{
+    /// Makes the form that the search uses.
+    consume func into_pattern() -> PatternBytes;
+}
+
+/// The bytes that a search in bytes or in a text looks for.
+@parts(Copyable)
+union PatternBytes
+{
+    One(pos value: bytes<1>);
+    Several(pos part: &[u8]);
+    Text(pos text: string);
+    Character(pos encoding: core.character.Utf8Encoding);
+
+    /// Views the bytes.
+    func as_slice() -> &[u8]
+    {
+        match &self
+        {
+            case One(byte) { return &byte[0..1]; }
+            case Several(part) { return part; }
+            case Text(text) { return text.as_bytes(); }
+            case Character(encoding) { return encoding.as_slice(); }
+        }
+    }
+}
+
+impl ByteBytePattern = u8(BytePattern)
+{
+    consume func into_pattern() -> PatternBytes
+    {
+        return PatternBytes.One([self]);
+    }
+}
+
+impl SliceBytePattern = &[u8](BytePattern)
+{
+    consume func into_pattern() -> PatternBytes
+    {
+        return PatternBytes.Several(self);
+    }
+}
+
+/// Returns where `part` first is in `source`.
+internal func find_bytes(pos source: &[u8], pos part: &[u8]) -> usize?
+{
+    let count: usize = part.length();
+
+    if count == 0
+    {
+        return 0;
+    }
+
+    if count == 1
+    {
+        return internal find_byte(source, part[0]);
+    }
+
+    if source.length() < count
+    {
+        return none;
+    }
+
+    // Few places have both the first and the last byte of the part, so only those are compared in full.
+    let last: usize = count - 1;
+
+    let places: usize = source.length() - last;
+    let wanted_first = core.simd.Simd<u8, BLOCK_BYTES>.splat(part[0]);
+    let wanted_last = core.simd.Simd<u8, BLOCK_BYTES>.splat(part[last]);
+    let mut start: usize = 0;
+
+    while places - start >= BLOCK_BYTES
+    {
+        let firsts = core.simd.Simd<u8, BLOCK_BYTES>.load(&source[start..]).equal_elements(wanted_first);
+        let lasts = core.simd.Simd<u8, BLOCK_BYTES>.load(&source[start + last..]).equal_elements(wanted_last);
+        let mut candidates = firsts.bits() & lasts.bits();
+
+        while candidates != 0
+        {
+            let place: usize = start + candidates.count_trailing_zeros() as usize;
+
+            if equals(&source[place..place + count], part)
+            {
+                return place;
+            }
+
+            // Clears the lowest bit that is set.
+            candidates &= candidates - 1;
+        }
+
+        start += BLOCK_BYTES;
+    }
+
+    while start < places
+    {
+        if source[start] == part[0] && equals(&source[start..start + count], part)
+        {
+            return start;
+        }
+
+        start += 1;
+    }
+
+    return none;
+}
+
+/// Reports whether `source` begins with `part`.
+internal func begins_with(pos source: &[u8], pos part: &[u8]) -> bool
+{
+    let count: usize = part.length();
+
+    return source.length() >= count && equals(&source[0..count], part);
+}
+
+/// Reports whether `source` ends with `part`.
+internal func finishes_with(pos source: &[u8], pos part: &[u8]) -> bool
+{
+    let count: usize = part.length();
+
+    return source.length() >= count && equals(&source[source.length() - count..], part);
+}
+
+/// Returns where `separator` first is in `source`.
+///
+/// Most separators are one byte. Asking for that first keeps the search for longer ones out of the loop over the parts.
+internal func find_separator(pos source: &[u8], pos separator: &[u8]) -> usize?
+{
+    if separator.length() == 1
+    {
+        return internal find_byte(source, separator[0]);
+    }
+
+    return find_bytes(source, separator);
+}
+
+/// Returns what comes before and after the first separator, or `none` when there is no separator.
+internal func split_at_first(pos source: &[u8], pos separator: &[u8]) -> (&[u8], &[u8])?
+    borrows(source)
+{
+    let start: usize = find_separator(source, separator)?;
+
+    return (&source[0..start], &source[start + separator.length()..]);
+}

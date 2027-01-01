@@ -90,7 +90,7 @@ Explicit arguments evaluate in source order. Omitted defaults then evaluate in p
 trusted module callable_example;
 
 using core.memory;
-using std.ffi.c;
+using core.ffi.c;
 
 const func clamp(pos value: i32, minimum: i32, maximum: i32) -> i32
     requires(minimum <= maximum)
@@ -165,7 +165,7 @@ extern trusted func native_clock() -> u64
 
 @symbol(name = "native_printf")
 @abi(c)
-extern trusted func printf(pos format: DataPointer<std.ffi.c.Char>, ...) -> std.ffi.c.Int
+extern trusted func printf(pos format: DataPointer<core.ffi.c.Char>, ...) -> core.ffi.c.Int
     uses(foreign_call);
 
 internal func normalize(pos value: i32) -> i32
