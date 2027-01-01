@@ -166,8 +166,7 @@ pub(crate) fn has_type_by_itself<C>(request: CheckerUnitView<'_, C>, expression:
 where
     C: CheckerRequestContext + ?Sized,
 {
-    given_values(request.view(), expression)
-        .any(|value| value_has_type_by_itself(request, value))
+    given_values(request.view(), expression).any(|value| value_has_type_by_itself(request, value))
 }
 
 fn value_has_type_by_itself<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool
