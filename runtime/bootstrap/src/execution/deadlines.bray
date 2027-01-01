@@ -34,7 +34,7 @@ trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execut
                 {
                     _ = attempt.publish(service);
 
-                    // Threads that went to sleep before don't know of any deadline.
+                    // A thread that already sleeps could not say until when, so a deadline would not wake it.
                     trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(owner));
 
                     return 0;

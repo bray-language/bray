@@ -7,6 +7,7 @@ using internal bray_runtime_bootstrap.bray.runtime.bootstrap.execution;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.worker;
 using internal bray.runtime.bootstrap.tests.task_cell;
 
@@ -26,6 +27,26 @@ trusted func an_ended_execution_starts_no_worker()
     assert(trusted running(pool) == 0);
 
     trusted release(observer);
+}
+
+// They can't know how long they may sleep, because there was nothing to ask for the next deadline.
+@test
+trusted func threads_that_slept_before_the_first_deadline_look_again()
+{
+    let owner = execution();
+    let before = trusted changes(&owner.execution, lanes = 1);
+    let others = trusted changes(&owner.execution, lanes = 0);
+
+    assert(trusted prepare_deadlines(&owner.execution) == 0);
+    assert(trusted changes(&owner.execution, lanes = 1) != before);
+    assert(trusted changes(&owner.execution, lanes = 0) != others);
+
+    let looked = trusted changes(&owner.execution, lanes = 1);
+
+    assert(trusted prepare_deadlines(&owner.execution) == 0);
+    assert(trusted changes(&owner.execution, lanes = 1) == looked);
+
+    trusted bray.runtime.bootstrap.tests.task_cell.close(owner);
 }
 
 @test
@@ -63,6 +84,25 @@ trusted func execution() -> bray_runtime_bootstrap.bray.runtime.bootstrap.execut
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.ensure_workers(&owner.execution) == 0);
 
     return owner;
+}
+
+trusted func prepare_deadlines(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Reference) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = owner))
+{
+    permit();
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.ensure_deadlines(owner);
+}
+
+trusted func changes(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.execution.Reference, lanes: u32) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.retained(owner = owner))
+{
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.changes(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.scheduler_reference(owner),
+        lanes = lanes
+    );
 }
 
 trusted func workers(

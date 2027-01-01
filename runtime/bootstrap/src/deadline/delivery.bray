@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.deadline;
 
 using std.memory;
-using std.order;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
@@ -127,39 +126,27 @@ trusted internal func next_deadline(pos owner: &Reference, lanes: u32, seen: u32
     // After another change the thread stays awake and looks again.
     if trusted bray.runtime.bootstrap.scheduler.changes(&value.scheduler, lanes = lanes) == seen
     {
-        let deadline = match next
+        let sleep: Sleep =
         {
-            case ?earliest { yield earliest; }
-            case none { yield u64.MAX; }
+            seen = seen,
+            deadline = match next
+            {
+                case ?earliest { yield earliest; }
+                case none { yield u64.MAX; }
+            }
         };
 
         if lanes & 1 != 0
         {
-            current.workers = later(current.workers, seen = seen, deadline = deadline);
+            current.workers = sleep;
         }
         else
         {
-            current.others = later(current.others, seen = seen, deadline = deadline);
+            current.others = sleep;
         }
     }
 
     return next;
-}
-
-internal func later(pos sleep: Sleep, seen: u32, deadline: u64) -> Sleep
-{
-    return
-    {
-        seen = seen,
-        deadline = if sleep.seen == seen
-        {
-            yield std.order.maximum(sleep.deadline, deadline);
-        }
-        else
-        {
-            yield deadline;
-        }
-    };
 }
 
 // Whether an idle thread sleeps longer than until the deadline. One that has not yet looked for the next deadline

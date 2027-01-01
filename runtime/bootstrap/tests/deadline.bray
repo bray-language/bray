@@ -213,24 +213,26 @@ trusted func a_deadline_wakes_the_thread_that_sleeps_the_longest()
 }
 
 @test
-trusted func a_thread_that_missed_a_change_does_not_sleep()
+trusted func a_thread_that_missed_a_change_hides_no_sleeping_thread()
 {
     let owner = deadlines();
-    let seen = trusted changes(&owner);
+    let missed = trusted changes(&owner);
 
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.notify_ready(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.scheduler_reference(&owner)
     );
 
+    assert(trusted sleep(&owner, lanes = WORKER) matches none);
+
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.next_deadline(
             &owner,
             lanes = WORKER,
-            seen = seen
+            seen = missed
         ) matches none
     );
 
-    assert(!trusted wakes(&owner, 5));
+    assert(trusted wakes(&owner, 5));
 
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.close(&owner);
 }
