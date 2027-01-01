@@ -8,10 +8,9 @@ use bray_diagnostics::{
 use bray_messages::command_help as help;
 use bray_standard_library::{PackageSourceAuthority, StandardLibraryRoot, ToolchainKey};
 
+// Only the command line can accept unofficial files. An environment variable or a project file could come with a
+// downloaded project.
 /// Options that decide which standard library and runtime a tool uses.
-///
-/// Only the command line can accept unofficial ones. An environment variable or a project file could come with a
-/// downloaded project.
 #[derive(clap::Args, Clone, Copy, Debug)]
 pub struct ToolchainArguments {
     #[arg(long, global = true, help = help::ACCEPT_UNOFFICIAL_TOOLCHAIN)]
