@@ -1,4 +1,3 @@
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -156,7 +155,7 @@ impl PackageArtifactInput {
                     (None, Some(artifact)) => {
                         artifact.clone()?.shared_bytes().map_err(PackageArtifactLoadError::Validation)?
                     }
-                    (None, _) => read_shared(&self.path).map_err(|error| PackageArtifactLoadError::Read {
+                    (None, _) => read_file(&self.path).map_err(|error| PackageArtifactLoadError::Read {
                         path: self.path.to_path_buf(),
                         kind: error.kind(),
                     })?,
@@ -240,15 +239,11 @@ impl PackageArtifactInput {
     }
 }
 
-/// Reads a file directly into shared bytes. Reading it into a vector first would need every page twice.
-fn read_shared(path: &Path) -> std::io::Result<Arc<[u8]>> {
+fn read_file(path: &Path) -> std::io::Result<Arc<[u8]>> {
     let mut file = std::fs::File::open(path)?;
     let length = usize::try_from(file.metadata()?.len()).map_err(|_| std::io::ErrorKind::FileTooLarge)?;
-    let mut bytes = std::iter::repeat_n(0, length).collect::<Arc<[u8]>>();
 
-    file.read_exact(Arc::get_mut(&mut bytes).expect("new bytes have one owner"))?;
-
-    Ok(bytes)
+    crate::framing::read_shared(&mut file, length)
 }
 
 /// An exact external failure while loading a selected package artifact.
