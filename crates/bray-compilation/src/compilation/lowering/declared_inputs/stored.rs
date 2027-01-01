@@ -1,5 +1,5 @@
 use bray_binder::SymbolQueryProvider;
-use bray_checker::flow::WriteSet;
+use bray_checker::flow::{PlaceBehind, WriteSet};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     AccessPath, AccessPathStep, BorrowKind, GenericArgument, ReceiverMode, SemanticValueStore, StructFieldTypeQuery,
@@ -83,6 +83,32 @@ impl Compilation {
             .map(|ty| match ty {
                 Some(ty) => self.may_contain(*ty, unknown),
                 None => Ok(true),
+            })
+            .collect()
+    }
+
+    /// Returns for each input what the references in a result of a type can lead to of the borrow that a call lends.
+    ///
+    /// A callee can put such a borrow into memory that it never frees, where the type of the memory has a place for it.
+    pub(super) fn places_behind(
+        &self,
+        result: TypeId,
+        inputs: &[InputReach],
+    ) -> Result<Box<[PlaceBehind]>, FactQueryError> {
+        inputs
+            .iter()
+            .map(|input| {
+                let Some((kind, target)) = input.lent else {
+                    return Ok(PlaceBehind::Nothing);
+                };
+
+                Ok(if self.may_contain(result, &mut TypeContents::place_behind(kind, target))? {
+                    PlaceBehind::Whole
+                } else if self.may_contain(result, &mut TypeContents::part_place_behind(target))? {
+                    PlaceBehind::Part
+                } else {
+                    PlaceBehind::Nothing
+                })
             })
             .collect()
     }
