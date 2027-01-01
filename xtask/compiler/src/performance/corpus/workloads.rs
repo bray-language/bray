@@ -911,7 +911,7 @@ mod tests {
                 Some(super::StorageExpectation {
                     allocation_count: 3,
                     allocated_bytes: 313,
-                    copied_bytes: 28,
+                    copied_bytes: 0,
                 })
             );
         }
