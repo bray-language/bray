@@ -6,6 +6,7 @@ use bray_bound_tree::{
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::BorrowKind;
 
+use super::super::copyability::copyable_types;
 use super::super::plan::{PlanError, Planner, missing_node};
 use super::access::MemberStorage;
 use crate::CheckerRequestContext;
@@ -321,6 +322,13 @@ where
             return Ok(self.recovery_access(id));
         };
 
+        for value in values {
+            let value_purpose = self.assigned_value_purpose(id, operator, *value)?;
+
+            self.plan_operand_input(*value, value_purpose)?;
+            self.consume_expression_value(id.into(), self.value_consumer_phase(id), *value, value_purpose);
+        }
+
         let destination_access = self.plan_expression(*destination, None)?;
 
         if operator.binary_operator().is_some() {
@@ -343,18 +351,32 @@ where
 
         self.record_purpose(id, Some(StorageAccessPurpose::Assignment), destination_access);
 
-        for value in values {
-            let value_purpose = if operator.binary_operator().is_some() {
-                self.operator_operand_purpose(id, *value)
-            } else {
-                StorageAccessPurpose::ValueTransfer
-            };
+        Ok(self.temporary_access(id))
+    }
 
-            self.plan_operand_input(*value, value_purpose)?;
-            self.consume_expression_value(id.into(), self.value_consumer_phase(id), *value, value_purpose);
+    /// An operator implementation borrows its right operand. A compound assignment gives it a copy where the type allows
+    /// one, so the operand can lie in the collection that holds the destination, as in `items[0] += items[1]`.
+    fn assigned_value_purpose(
+        &self,
+        id: BoundExpressionId,
+        operator: bray_bound_tree::BoundAssignmentOperator,
+        value: BoundExpressionId,
+    ) -> Result<StorageAccessPurpose, PlanError<C::UpstreamError>> {
+        if operator.binary_operator().is_none() {
+            return Ok(StorageAccessPurpose::ValueTransfer);
         }
 
-        Ok(self.temporary_access(id))
+        let purpose = self.operator_operand_purpose(id, value);
+        let ty = self.expression_type(value).ty();
+
+        let copies = matches!(purpose, StorageAccessPurpose::Borrow(_))
+            && copyable_types(self.request.context(), self.request.semantic_context(), [ty])?.contains(&ty);
+
+        Ok(if copies {
+            StorageAccessPurpose::ValueTransfer
+        } else {
+            purpose
+        })
     }
 
     fn is_present_operand(&self, id: BoundExpressionId) -> bool {

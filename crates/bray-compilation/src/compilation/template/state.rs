@@ -236,28 +236,29 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             panic!("checked assignment has its destination and source");
         };
 
-        // The destination, with its indices, is found before the source is evaluated.
+        let source = match assignment.operator() {
+            BoundAssignmentOperator::Assign => self.expression(*source)?,
+            _ => self.operand(*source)?,
+        };
+
         let destination = self.location(*destination)?;
         let target = self.location_type(&destination);
 
         let changed = match destination {
             Location::Variable { root, parts } => {
-                let base = self
-                    .current_state(root)
-                    .expect("a variable has a value where the code names it");
-
-                let component = self.part_of(base, &parts);
-                let previous = self.snapshot(component);
-                let value = self.assigned_value(expression, assignment, *source, |_| previous)?;
-                let value = self.converted(value, target)?;
-
-                // The source can change another part of the same variable.
                 let subject = self
                     .current_state(root)
                     .expect("a variable has a value where the code names it");
 
+                let component = self.part_of(subject, &parts);
+
+                let value =
+                    self.assigned_value(expression, assignment, source, |builder| builder.snapshot(component))?;
+
+                let value = self.converted(value, target)?;
+
                 let changed = self.push_node(
-                    CheckedTemplateOperation::Update { subject, base, component, value },
+                    CheckedTemplateOperation::Update { subject, component, value },
                     self.node_type(subject),
                 );
 
@@ -266,7 +267,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 changed
             }
             Location::Place(place) => {
-                let value = self.assigned_value(expression, assignment, *source, |builder| builder.load(place))?;
+                let value = self.assigned_value(expression, assignment, source, |builder| builder.load(place))?;
                 let value = self.converted(value, target)?;
 
                 self.store(place, value)
@@ -284,15 +285,14 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &mut self,
         expression: BoundExpressionId,
         assignment: &BoundAssignmentExpression,
-        source: BoundExpressionId,
+        source: CheckedTemplateNodeId,
         previous: impl FnOnce(&mut Self) -> CheckedTemplateNodeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
         if assignment.operator() == BoundAssignmentOperator::Assign {
-            return self.expression(source);
+            return Ok(source);
         }
 
         let left = previous(self);
-        let right = self.operand(source)?;
 
         let Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(selected))) =
             self.selections.expression(expression)
@@ -301,7 +301,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         };
 
         let OperatorTarget::BuiltIn(operator) = selected.target() else {
-            let call = self.operator_call(selected.target(), vec![left, right], selected.value_type())?;
+            let call = self.operator_call(selected.target(), vec![left, source], selected.value_type())?;
 
             return Ok(self.push_node(call, selected.value_type()));
         };
@@ -310,7 +310,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             super::build::binary_operator(operator).expect("admitted compound assignment has a binary operation");
 
         Ok(self.push_node(
-            CheckedTemplateOperation::MachineBinary { operation, left, right },
+            CheckedTemplateOperation::MachineBinary { operation, left, right: source },
             selected.value_type(),
         ))
     }

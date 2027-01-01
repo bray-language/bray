@@ -70,7 +70,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let advanced = self.push_node(
             CheckedTemplateOperation::Update {
                 subject: cursor,
-                base: cursor,
                 component: cursor,
                 value: advanced,
             },

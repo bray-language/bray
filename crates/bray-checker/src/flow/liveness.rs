@@ -100,8 +100,6 @@ impl<'body> LivenessAnalysis<'body> {
         });
 
         for (storage, whole, behind_reference, can_hold, effect) in effects.into_iter().rev() {
-            let slot = Slot(storage.slot());
-
             match effect {
                 MirPlaceEffect::Read
                 | MirPlaceEffect::Measure
@@ -109,16 +107,33 @@ impl<'body> LivenessAnalysis<'body> {
                 | MirPlaceEffect::Borrow(_)
                 | MirPlaceEffect::Update => {
                     if can_hold {
-                        state.storages.insert(slot);
+                        self.use_storage(state, storage);
                     }
                 }
-                _ if behind_reference => state.storages.insert(slot),
-                MirPlaceEffect::End if end_reads => state.storages.insert(slot),
+                _ if behind_reference => self.use_storage(state, storage),
+                MirPlaceEffect::End if end_reads => self.use_storage(state, storage),
                 MirPlaceEffect::Initialize | MirPlaceEffect::Assign | MirPlaceEffect::End if whole => {
-                    state.storages.remove(slot);
+                    state.storages.remove(Slot(storage.slot()));
                 }
                 MirPlaceEffect::Initialize | MirPlaceEffect::Assign | MirPlaceEffect::End => {}
             }
+        }
+    }
+
+    /// Records a use of a storage. A pointer that leads through a reference is valid only as long as that reference, so
+    /// its use is also one of the reference.
+    fn use_storage(&self, state: &mut LivenessState, mut storage: MirStorageId) {
+        state.storages.insert(Slot(storage.slot()));
+
+        while let Some(addressed) = self
+            .unit
+            .storage(storage)
+            .expect("an accessed storage belongs to its body")
+            .addresses()
+            .filter(|addressed| is_behind_reference(addressed.projections()))
+        {
+            storage = addressed.storage();
+            state.storages.insert(Slot(storage.slot()));
         }
     }
 }

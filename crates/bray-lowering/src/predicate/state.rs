@@ -67,22 +67,19 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     pub(super) fn update(
         &mut self,
         block: MirBlockId,
-        subject: CheckedTemplateNodeId,
-        base: CheckedTemplateNodeId,
+        root: CheckedTemplateNodeId,
         component: CheckedTemplateNodeId,
         value: CheckedTemplateNodeId,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        let (block, _) = self.node(block, base)?;
+        let (block, value) = self.node(block, value)?;
+
+        let (block, subject) = self.node(block, root)?;
 
         let (block, _) = self.node(block, component)?;
 
-        let (block, value) = self.node(block, value)?;
-
-        let (block, subject) = self.node(block, subject)?;
-
         let subject = self.private_owner(block, subject)?;
 
-        let (block, destination) = self.component_place(block, subject.clone(), base, component)?;
+        let (block, destination) = self.component_place(block, subject.clone(), root, component)?;
 
         if value != MirOperand::Copy(destination.clone()) {
             self.store(block, MirStoreKind::Assign, destination, value)?;

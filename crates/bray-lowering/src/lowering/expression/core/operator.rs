@@ -230,7 +230,7 @@ impl Lowerer<'_> {
         };
 
         let right = match selection.present_right_operand() {
-            Some(present) => self.lower_present_operand(*right_id, present, current)?,
+            Some(present) => self.lower_operand_copy(*right_id, Some(present), current)?,
             None => self.lower_operator_operand(id, *right_id, selection, current)?,
         };
 
@@ -453,151 +453,166 @@ impl Lowerer<'_> {
             panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        let plan = self.storage_access_plan(id.into(), |purpose| purpose == StorageAccessPurpose::Write);
+        let retained = self.input_temporaries.len();
+        let result = self.lower_assignment_parts(id, operator, *destination_id, *value_id, current);
 
-        let (current, destination) =
-            match self.lower_materialized_access_place(*destination_id, plan.access(), current)? {
-                super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
-                super::super::access::LoweredPlace::Terminated(completion) => {
-                    return Ok(completion);
-                }
-            };
+        self.input_temporaries.truncate(retained);
 
-        let destination = self.capture_replacement_place(id, current, destination)?;
+        result
+    }
 
+    /// Lowers the value before the destination, so no code of the value runs between finding the place and writing it.
+    fn lower_assignment_parts(
+        &mut self,
+        id: BoundExpressionId,
+        operator: BoundAssignmentOperator,
+        destination_id: BoundExpressionId,
+        value_id: BoundExpressionId,
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
         let compound = operator.binary_operator().map(|operator| {
             let (selection, result_type) = self.selected_operator_operation(id);
 
             (operator, selection, result_type)
         });
 
-        let value = match compound {
-            Some((operator, selection, result_type)) => self.lower_compound_assignment_value(
-                id,
-                operator,
-                selection,
-                result_type,
-                *value_id,
-                Self::retained_place(&destination),
-                current,
-            )?,
-            None => self.lower_expression(*value_id, current)?,
+        let access = self
+            .storage_access_plan(id.into(), |purpose| purpose == StorageAccessPurpose::Write)
+            .access();
+
+        let destination_type = self
+            .input
+            .storage_plan()
+            .access(access)
+            .expect("an assignment has the access to its destination")
+            .reached_type();
+
+        let lowered = match compound {
+            Some((_, selection, _))
+                if self.borrows_operand(value_id, selection)
+                    && self
+                        .input
+                        .storage_plan()
+                        .copyable_types()
+                        .contains(&self.expression_type(value_id)) =>
+            {
+                self.lower_operand_copy(value_id, None, current)?
+            }
+            Some((_, selection, _)) => self.lower_operator_operand(id, value_id, selection, current)?,
+            None => self.lower_expression(value_id, current)?,
         };
 
-        let Some(current) = value.block else {
-            return Ok(value);
+        let Some(current) = lowered.block else {
+            return Ok(lowered);
         };
 
-        let Some(mut value) = value.value else {
+        let Some(value) = lowered.value else {
             panic!(
                 "lowering contract violation: MissingOperationResult {value:?}",
-                value = *value_id
+                value = value_id
             );
+        };
+
+        let source = lowered.source;
+
+        let value = if compound.is_none() {
+            self.adapt_to_place(
+                value_id,
+                current,
+                Self::retained_source(&source),
+                value,
+                self.expression_type(value_id),
+                destination_type,
+            )?
+            .0
+        } else {
+            value
+        };
+
+        let value = if matches!(value, MirOperand::Constant { .. })
+            || !self.later_evaluation_may_change_block([destination_id])
+        {
+            value
+        } else if compound.is_none() {
+            self.materialize_owned_input(current, &source, value, destination_type)?
+        } else {
+            // An operator gets a number or a borrow, which has no cleanup.
+            let ty = self.builder.operand_type(&value);
+
+            MirOperand::Copy(self.materialize_synthetic_place(current, source, value, ty)?)
+        };
+
+        let (current, destination) = match self.lower_materialized_access_place(destination_id, access, current)? {
+            super::super::access::LoweredPlace::Continuing { block, place } => (block, place),
+            super::super::access::LoweredPlace::Terminated(completion) => {
+                return Ok(completion);
+            }
         };
 
         let source = self.expression_source(id);
 
-        let value_type = compound
-            .map(|(_, _, result_type)| result_type)
-            .unwrap_or(self.expression_type(*value_id));
+        let (current, value) = match compound {
+            Some((operator, selection, result_type)) => {
+                let left =
+                    self.compound_assignment_operand(id, selection, Self::retained_place(&destination), current)?;
 
-        let destination_type = destination.ty();
+                let (current, value) = self.lower_binary_operation(
+                    id,
+                    operator,
+                    selection,
+                    result_type,
+                    destination_type,
+                    left,
+                    value,
+                    current,
+                    Self::retained_source(&source),
+                )?;
 
-        value = self
-            .adapt_to_place(
-                *value_id,
-                current,
-                Self::retained_source(&source),
-                value,
-                value_type,
-                destination_type,
-            )?
-            .0;
+                let (value, _) = self.adapt_to_place(
+                    value_id,
+                    current,
+                    Self::retained_source(&source),
+                    value,
+                    result_type,
+                    destination_type,
+                )?;
+
+                (current, value)
+            }
+            None => (current, value),
+        };
 
         let current = self.replace_value(id, current, &source, destination, value)?;
-
         let value = self.unit_operand(self.expression_type(id));
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "compound assignment lowering retains checked operator selection and source and destination identities"
-    )]
-    fn lower_compound_assignment_value(
+    /// Returns the left operand of a compound assignment, which is the current value of its destination.
+    fn compound_assignment_operand(
         &mut self,
         id: BoundExpressionId,
-        operator: BoundOperator,
         selection: OperatorTarget,
-        result_type: TypeId,
-        value: BoundExpressionId,
         destination: MirPlace,
         current: MirBlockId,
-    ) -> Result<LoweredExpression, LoweringError> {
-        let source = self.expression_source(id);
-        let operand_type = destination.ty();
-
-        // The operator works on the destination from before its right operand runs.
-        let left = match selection {
-            OperatorTarget::BuiltIn(_) => {
-                let captured = self.materialize_synthetic_place(
-                    current,
-                    Self::retained_source(&source),
-                    MirOperand::Copy(destination),
-                    operand_type,
-                )?;
-
-                MirOperand::Copy(captured)
-            }
+    ) -> Result<MirOperand, LoweringError> {
+        match selection {
+            OperatorTarget::BuiltIn(_) => Ok(MirOperand::Copy(destination)),
             OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
                 let borrow_type = self
                     .input
                     .semantic_values()
-                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: operand_type })?;
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: destination.ty() })?;
 
-                let borrow = self.push_typed_value_operation(
+                self.push_typed_value_operation(
                     id,
                     current,
-                    Self::retained_source(&source),
+                    self.expression_source(id),
                     MirOperationKind::Borrow { kind: BorrowKind::Shared, place: destination },
                     borrow_type,
-                )?;
-
-                if self.later_evaluation_may_change_block([value]) {
-                    let held =
-                        self.materialize_synthetic_place(current, Self::retained_source(&source), borrow, borrow_type)?;
-
-                    MirOperand::Copy(held)
-                } else {
-                    borrow
-                }
+                )
             }
-        };
-
-        let right = self.lower_operator_operand(id, value, selection, current)?;
-
-        let Some(current) = right.block else {
-            return Ok(right);
-        };
-
-        let Some(right) = right.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = value);
-        };
-
-        let (current, value) = self.lower_binary_operation(
-            id,
-            operator,
-            selection,
-            result_type,
-            operand_type,
-            left,
-            right,
-            current,
-            Self::retained_source(&source),
-        )?;
-
-        Ok(LoweredExpression::continuing(current, Some(value), source))
+        }
     }
 
     fn selected_operator(&self, expression: BoundExpressionId) -> OperatorTarget {
@@ -624,12 +639,12 @@ impl Lowerer<'_> {
         (target, result_type)
     }
 
-    /// Lowers a right operand that the implementation compares as a present value of the nullable type `present`. The
-    /// operand can be copied, so its present value is a temporary without cleanup that the comparison borrows.
-    fn lower_present_operand(
+    /// Lowers a right operand of which the operator borrows a copy, so the copy is a temporary without cleanup. An
+    /// implementation that compares nullable values gets the copy as a present value of the nullable type `present`.
+    fn lower_operand_copy(
         &mut self,
         operand: BoundExpressionId,
-        present: TypeId,
+        present: Option<TypeId>,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let lowered = self.lower_expression(operand, current)?;
@@ -640,13 +655,23 @@ impl Lowerer<'_> {
 
         let value = value.clone();
         let source = lowered.source;
-        let value = self.push_nullable_present(operand, current, Self::retained_source(&source), value, present)?;
-        let place = self.materialize_synthetic_place(current, Self::retained_source(&source), value, present)?;
+
+        let (value, ty) = match present {
+            Some(present) => {
+                let value =
+                    self.push_nullable_present(operand, current, Self::retained_source(&source), value, present)?;
+
+                (value, present)
+            }
+            None => (value, self.expression_type(operand)),
+        };
+
+        let place = self.materialize_synthetic_place(current, Self::retained_source(&source), value, ty)?;
 
         let borrow_type = self
             .input
             .semantic_values()
-            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: present })?;
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })?;
 
         let borrow = self.builder.push_operation(
             current,

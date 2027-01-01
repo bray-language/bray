@@ -249,15 +249,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             slot,
         );
 
-        let elements = self.push_node(
-            CheckedTemplateOperation::Update {
-                subject: elements,
-                base: elements,
-                component,
-                value,
-            },
-            slots,
-        );
+        let elements = self.push_node(CheckedTemplateOperation::Update { subject: elements, component, value }, slots);
 
         let one = self.integer_node(count_type, 1)?;
 
@@ -317,12 +309,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let value = self.push_node(CheckedTemplateOperation::tuple([every, some]), pair);
 
         let updated = self.push_node(
-            CheckedTemplateOperation::Update {
-                subject: summary,
-                base: summary,
-                component: summary,
-                value,
-            },
+            CheckedTemplateOperation::Update { subject: summary, component: summary, value },
             pair,
         );
 

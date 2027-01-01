@@ -383,8 +383,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 self.node(continued, *value)?
             }
-            CheckedTemplateOperation::Update { subject, base, component, value } => {
-                self.update(block, *subject, *base, *component, *value)?
+            CheckedTemplateOperation::Update { subject, component, value } => {
+                self.update(block, *subject, *component, *value)?
             }
             CheckedTemplateOperation::StateAfter { operation, ordinal } => {
                 let (block, _) = self.node(block, *operation)?;
