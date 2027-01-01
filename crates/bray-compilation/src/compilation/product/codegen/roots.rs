@@ -384,11 +384,8 @@ impl Compilation {
             return Ok(callable);
         }
 
-        let headers = self.implementation_headers_with(implementation, cancellation)?;
-
-        let header = headers
-            .as_ref()
-            .and_then(|headers| headers.value().header(implementation))
+        let header = self
+            .participating_implementation_header(implementation, cancellation)?
             .ok_or_else(|| {
                 FactQueryError::from(ProductQueryFailure::missing(
                     ProductQueryContext::Symbol(implementation.into_any()),

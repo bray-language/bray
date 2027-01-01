@@ -15,6 +15,7 @@ use super::super::binder::binding_query_error;
 use super::super::checker::CompilationCheckerContext;
 use super::super::iteration::cursor_guarantee;
 use super::super::{Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use super::traits::TraitImplementation;
 use super::{ImplementationHeader, own_implementation_instance};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -140,12 +141,15 @@ impl Compilation {
         definition: TraitSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(ImplementationHeader, SourceSpan)>, FactQueryError> {
-        let headers = self.implementation_header_index(definition, cancellation)?;
+        let context = self.binding_context(cancellation)?;
+        let traits = self.implemented_traits(cancellation)?;
         let mut declared = Vec::new();
 
-        for header in headers.value().headers() {
-            if let Some(span) = self.implementation_span(header)? {
-                declared.push((header.clone(), span));
+        for TraitImplementation { key, implementation, .. } in traits.value().source_implementations(definition) {
+            let header = self.implementation_header(&context, key, *implementation)?;
+
+            if let Some(span) = self.implementation_span(&header)? {
+                declared.push((header, span));
             }
         }
 

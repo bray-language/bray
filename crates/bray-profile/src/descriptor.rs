@@ -508,7 +508,7 @@ define_profile_query_kinds! {
     DependencyInterface = 1041 => "dependency_interface",
     DependencyImplementation = 1042 => "dependency_implementation",
     ImportedDiagnostics = 1043 => "imported_diagnostics",
-    ImplementationHeaderIndex = 1044 => "implementation_header_index",
+    ImplementationIndex = 1044 => "implementation_index",
     ImplementationCandidateSet = 1045 => "implementation_candidate_set",
     TraitImplementationConformance = 1046 => "trait_implementation_conformance",
     GenericConstraintSatisfaction = 1047 => "generic_constraint_satisfaction",

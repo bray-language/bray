@@ -621,9 +621,8 @@ impl Compilation {
 
         let application = refined.unwrap_or(application);
         let definition = values.trait_application_data(application).definition();
-        let headers = self.implementation_header_index(definition, cancellation)?;
 
-        for header in headers.value().compatible_headers(subject, values) {
+        for header in &self.compatible_implementation_headers(definition, subject, cancellation)? {
             if implementation_may_satisfy(header, subject, application, values)
                 && self.covers_type(header, subject, cancellation)?
             {

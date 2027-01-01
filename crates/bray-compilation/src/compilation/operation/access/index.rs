@@ -324,9 +324,8 @@ impl Compilation {
             .collect::<Vec<_>>();
 
         let cancellation = site.binding_context.cancellation();
-        let headers = self.implementation_header_index(definition, cancellation)?;
 
-        for header in headers.value().headers() {
+        for header in self.compatible_implementation_headers(definition, subject, cancellation)? {
             let Some(substitution) = self.match_implementation_subject(
                 header.implementation(),
                 header.parameters(),

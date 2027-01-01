@@ -10,7 +10,7 @@ use bray_symbols::{
     UnevaluatedDefaultTemplate,
 };
 
-use super::InterfaceIds;
+use super::{InterfaceIds, InterfaceType};
 use crate::InterfaceSymbolReference;
 
 /// A checked type of one declaration.
@@ -484,19 +484,44 @@ impl InterfaceConditionalOverlap {
 /// What a package interface says about some of its trait implementations without their headers.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImplementationOutline {
-    pub(crate) traits: Vec<InterfaceSymbolReference>,
+    pub(crate) implementations: Vec<OutlinedImplementation>,
     pub(crate) conditional_overlaps: Vec<InterfaceConditionalOverlap>,
 }
 
 impl ImplementationOutline {
-    /// Returns the trait of each requested implementation, in the order of the request.
-    pub fn traits(&self) -> &[InterfaceSymbolReference] {
-        &self.traits
+    /// Returns the requested implementations in the order of the request.
+    pub fn implementations(&self) -> &[OutlinedImplementation] {
+        &self.implementations
     }
 
     /// Returns all implementations of the package that overlap apart from a constraint.
     pub fn conditional_overlaps(&self) -> &[InterfaceConditionalOverlap] {
         &self.conditional_overlaps
+    }
+}
+
+/// The trait of an implementation and the outermost layers of the type that it is for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OutlinedImplementation {
+    pub(crate) definition: InterfaceSymbolReference,
+    pub(crate) subject: InterfaceType,
+    pub(crate) borrowed: Option<InterfaceType>,
+}
+
+impl OutlinedImplementation {
+    /// Returns the implemented trait.
+    pub const fn definition(&self) -> &InterfaceSymbolReference {
+        &self.definition
+    }
+
+    /// Returns the type that the implementation is for.
+    pub const fn subject(&self) -> &InterfaceType {
+        &self.subject
+    }
+
+    /// Returns the type behind the borrow when the implementation is for a borrow.
+    pub const fn borrowed(&self) -> Option<&InterfaceType> {
+        self.borrowed.as_ref()
     }
 }
 

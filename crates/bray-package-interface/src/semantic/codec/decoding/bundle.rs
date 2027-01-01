@@ -9,8 +9,8 @@ use crate::semantic::codec::common::{SemanticDecodeContext, broken_declaration_r
 use crate::semantic::codec::traversal::decode_value;
 use crate::{
     ImplementationOutline, InterfaceImplementationRecord, InterfaceSectionTag, InterfaceSemantics,
-    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceValidationError, PackageInterfaceSurface,
-    ValidatedInterfaceSection,
+    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceType, InterfaceValidationError,
+    OutlinedImplementation, PackageInterfaceSurface, ValidatedInterfaceSection,
 };
 
 pub(crate) const COMPLETE_SEMANTIC_SECTIONS: &[InterfaceSectionTag] = &[
@@ -82,7 +82,7 @@ pub fn decode_semantics(
     Ok(semantics)
 }
 
-/// Decodes the traits that some implementations implement, and which implementations overlap apart from a constraint.
+/// Decodes the traits of some implementations with the outermost layers of their subjects, and which implementations overlap apart from a constraint.
 pub(crate) fn decode_implementation_outline(
     types: ValidatedInterfaceSection<'_>,
     implementations: ValidatedInterfaceSection<'_>,
@@ -90,22 +90,22 @@ pub(crate) fn decode_implementation_outline(
 ) -> Result<ImplementationOutline, InterfaceValidationError> {
     let mut context = SemanticDecodeContext::new();
 
-    let trait_applications = value::decode_type_tables(types)?.trait_applications;
+    let types = value::decode_type_tables(types)?;
     let tables = surface::decode_implementation_tables(implementations)?;
 
     let records = tables
         .implementations
         .decode_all(&mut context, decode_value::<InterfaceImplementationRecord>)?;
 
-    let applications = records
+    let records = records
         .iter()
-        .map(|record| (&record.implementation, record.trait_application))
+        .map(|record| (&record.implementation, (record.trait_application, record.subject)))
         .collect::<BTreeMap<_, _>>();
 
-    let mut traits = Vec::with_capacity(owners.len());
+    let mut implementations = Vec::with_capacity(owners.len());
 
     for owner in owners {
-        let Some(Some(application)) = applications.get(&InterfaceSymbolReference::Local(*owner)) else {
+        let Some((Some(application), subject)) = records.get(&InterfaceSymbolReference::Local(*owner)) else {
             return Err(broken_declaration_rule(
                 Rule::DirectoryRecordMissing,
                 Some(DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
@@ -113,14 +113,27 @@ pub(crate) fn decode_implementation_outline(
         };
 
         let application: InterfaceTraitApplication =
-            trait_applications.decode(application.raw(), &mut context, decode_value)?;
+            types.trait_applications.decode(application.raw(), &mut context, decode_value)?;
 
-        traits.push(application.definition().clone());
+        let subject: InterfaceType = types.types.decode(subject.raw(), &mut context, decode_value)?;
+
+        let borrowed = match &subject {
+            InterfaceType::Borrow { target, .. } => {
+                Some(types.types.decode(target.raw(), &mut context, decode_value)?)
+            }
+            _ => None,
+        };
+
+        implementations.push(OutlinedImplementation {
+            definition: application.definition().clone(),
+            subject,
+            borrowed,
+        });
     }
 
     let conditional_overlaps = tables.conditional_overlaps.decode_all(&mut context, decode_value)?;
 
-    Ok(ImplementationOutline { traits, conditional_overlaps })
+    Ok(ImplementationOutline { implementations, conditional_overlaps })
 }
 
 pub(crate) const fn selected_semantic_sections(

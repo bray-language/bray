@@ -256,14 +256,12 @@ impl Compilation {
             })
         };
 
-        for (_, index) in self.participating_trait_members(context, name)? {
-            for header in index.value().headers() {
-                let trait_application = context.semantic_values().trait_application_data(header.trait_application());
+        for (_, definition) in self.participating_trait_members(context, name)? {
+            if is_operator(definition) {
+                continue;
+            }
 
-                if is_operator(trait_application.definition()) {
-                    continue;
-                }
-
+            for header in self.compatible_implementation_headers(definition, subject, cancellation)? {
                 let matched = self.match_implementation_subject(
                     header.implementation(),
                     header.parameters(),
@@ -473,15 +471,22 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<ImplementationCandidate>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let definition = values.trait_application_data(requirement.trait_application()).definition();
-        let headers = self.implementation_header_index(definition, cancellation)?;
         let candidates = self.implementation_candidate_set_result_with_cancellation(requirement, cancellation)?;
 
-        let (own, general): (Vec<_>, Vec<_>) = candidates.value().candidates().iter().partition(|candidate| {
-            headers.value().header(candidate.implementation()).is_some_and(|header| {
-                header.is_for_parts() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
-            })
-        });
+        let mut own = Vec::new();
+        let mut general = Vec::new();
+
+        for candidate in candidates.value().candidates() {
+            let header = self
+                .participating_implementation_header(candidate.implementation(), cancellation)?
+                .expect("a candidate participates");
+
+            if header.is_for_parts() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_)) {
+                own.push(candidate);
+            } else {
+                general.push(candidate);
+            }
+        }
 
         let fitting = if own.is_empty() {
             general

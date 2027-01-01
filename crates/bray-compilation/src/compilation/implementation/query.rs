@@ -5,10 +5,10 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     GenericSubstitutionId, ImplementationCandidate, ImplementationCandidateSet, ImplementationCoherenceEvidence,
     ImplementationCoherenceParticipant, ImplementationCoherenceQuery, ImplementationHeadTemplateQuery,
-    ImplementationRequirementKey, ImplementationSymbolId, SymbolQueryRequest, TraitSymbolId,
+    ImplementationRequirementKey, ImplementationSymbolId, SymbolKey, SymbolQueryRequest, TraitSymbolId, TypeId,
 };
 
-use super::index::{ImplementationHeader, ImplementationHeaderIndex};
+use super::index::{ImplementationHeader, ImplementationIndex, SubjectBucket};
 use super::traits::TraitImplementation;
 use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
@@ -40,82 +40,118 @@ impl super::super::Compilation {
         Ok(Arc::clone(result))
     }
 
-    /// Returns the headers of the participating implementations of a trait.
-    pub(in crate::compilation) fn implementation_header_index(
+    /// Returns which participating implementations of a trait can be for which types.
+    pub(super) fn implementation_index(
         &self,
         definition: TraitSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<DiagnosticResult<ImplementationHeaderIndex>>, FactQueryError> {
+    ) -> Result<Arc<ImplementationIndex>, FactQueryError> {
         let cell = self.state.implementation_indexes.cell(definition);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,
-            CompilationFactKey::ImplementationHeaderIndex(definition),
+            CompilationFactKey::ImplementationIndex(definition),
             cancellation,
-            || self.compute_implementation_header_index(definition, cancellation).map(Arc::new),
+            || self.compute_implementation_index(definition, cancellation).map(Arc::new),
         )?;
 
         // Exact results are Arc-backed so callers do not retain the cache-cell map lock.
         Ok(Arc::clone(result))
     }
 
-    /// Returns the headers of the participating implementations of the trait that an implementation implements, or
-    /// nothing for one that doesn't participate.
-    pub(in crate::compilation) fn implementation_headers_with(
-        &self,
-        implementation: ImplementationSymbolId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<Arc<DiagnosticResult<ImplementationHeaderIndex>>>, FactQueryError> {
-        self.implemented_traits(cancellation)?
-            .value()
-            .trait_of(implementation)
-            .map(|definition| self.implementation_header_index(definition, cancellation))
-            .transpose()
-    }
-
-    fn compute_implementation_header_index(
+    fn compute_implementation_index(
         &self,
         definition: TraitSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<ImplementationHeaderIndex>, FactQueryError> {
+    ) -> Result<ImplementationIndex, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
         let traits = self.implemented_traits(cancellation)?;
-        let mut headers = Vec::new();
+        let mut subjects = Vec::new();
 
         for participant in traits.value().implementations(definition) {
             cancellation.check()?;
 
-            let imported =
-                self.imported_implementation_header(&context, &participant.key, participant.implementation)?;
+            subjects.push(match participant.subject {
+                Some(subject) => subject,
+                None => {
+                    let header = self.implementation_header(&context, &participant.key, participant.implementation)?;
 
-            headers.push(match imported {
-                Some(header) => header,
-                None => self.declared_implementation_header(&context, participant)?,
+                    SubjectBucket::of_header(&header, values)
+                }
             });
         }
 
-        let diagnostics = DiagnosticBag::merged_all(
-            headers
-                .iter()
-                .map(ImplementationHeader::diagnostics)
-                .chain([traits.diagnostics()]),
-        );
+        Ok(ImplementationIndex::new(subjects))
+    }
 
-        Ok(DiagnosticResult::new(
-            ImplementationHeaderIndex::new(headers, values),
-            diagnostics,
-        ))
+    /// Returns the headers of the participating implementations of a trait that can match a subject, in key order.
+    pub(in crate::compilation) fn compatible_implementation_headers(
+        &self,
+        definition: TraitSymbolId,
+        subject: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ImplementationHeader>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let index = self.implementation_index(definition, cancellation)?;
+        let implementations = self.implemented_traits(cancellation)?.value().implementations(definition);
+
+        index
+            .compatible(subject, self.semantic_value_store()?)
+            .into_iter()
+            .map(|position| {
+                let TraitImplementation { key, implementation, .. } = &implementations[position];
+
+                self.implementation_header(&context, key, *implementation)
+            })
+            .collect()
+    }
+
+    /// Returns the header of a trait implementation, or nothing for one that doesn't participate.
+    pub(in crate::compilation) fn participating_implementation_header(
+        &self,
+        implementation: ImplementationSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ImplementationHeader>, FactQueryError> {
+        if self
+            .implemented_traits(cancellation)?
+            .value()
+            .trait_of(implementation)
+            .is_none()
+        {
+            return Ok(None);
+        }
+
+        let context = self.binding_context(cancellation)?;
+
+        let key = context
+            .symbol_key(implementation.into_any())
+            .map_err(super::super::binder::binding_query_error)?
+            .expect("a participating implementation has a key");
+
+        self.implementation_header(&context, key, implementation).map(Some)
+    }
+
+    /// Returns the header of a trait implementation. Its parts come from other queries, which keep them.
+    pub(super) fn implementation_header(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        key: &SymbolKey,
+        implementation: ImplementationSymbolId,
+    ) -> Result<ImplementationHeader, FactQueryError> {
+        match self.imported_implementation_header(context, key, implementation)? {
+            Some(header) => Ok(header),
+            None => self.declared_implementation_header(context, key, implementation),
+        }
     }
 
     /// Returns the header of a trait implementation of this package or a built-in one.
     fn declared_implementation_header(
         &self,
         context: &CompilationBindingContext<'_>,
-        participant: &TraitImplementation,
+        key: &SymbolKey,
+        implementation: ImplementationSymbolId,
     ) -> Result<ImplementationHeader, FactQueryError> {
-        let implementation = participant.implementation;
-
         let contribution_gate = self
             .product_source_graph()?
             .symbol_contribution_gate(self.symbol_graph()?, implementation.into_any());
@@ -135,7 +171,7 @@ impl super::super::Compilation {
 
         // Headers retain their stable key, the immutable generic template and Arc-backed target dependencies.
         Ok(ImplementationHeader::new(
-            participant.key.clone(),
+            key.clone(),
             implementation,
             coherence.value().subject(),
             trait_application,
@@ -158,15 +194,13 @@ impl super::super::Compilation {
     ) -> Result<DiagnosticResult<ImplementationCandidateSet>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let definition = values.trait_application_data(key.trait_application()).definition();
-        let index = self.implementation_header_index(definition, cancellation)?;
+        let compatible = self.compatible_implementation_headers(definition, key.subject(), cancellation)?;
 
-        let compatible = index.value().compatible_headers(key.subject(), values);
-
-        let diagnostics = DiagnosticBag::merged_all(compatible.iter().map(|header| header.diagnostics()));
+        let diagnostics = DiagnosticBag::merged_all(compatible.iter().map(ImplementationHeader::diagnostics));
 
         let mut matched = Vec::new();
 
-        for header in compatible {
+        for header in &compatible {
             cancellation.check()?;
 
             if self.target_dependency_mismatch(header.target_dependencies())?.is_some() {

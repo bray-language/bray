@@ -25,7 +25,7 @@ pub use declaration::{
     InterfaceConditionalOverlap, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
     InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceImplementationRecord, InterfacePredicateDefinition,
     InterfaceTargetPropertyDependency, InterfaceTraitRefinement, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    InterfaceTypeRequirements, OutlinedImplementation,
 };
 pub use id::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,

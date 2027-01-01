@@ -469,7 +469,7 @@ pub(crate) enum CompilationFactKey {
     /// The trait of each participating implementation.
     ImplementedTraits,
     /// The headers of the participating implementations of one trait.
-    ImplementationHeaderIndex(TraitSymbolId),
+    ImplementationIndex(TraitSymbolId),
     /// Uncommitted implementation candidates for one exact requirement.
     ImplementationCandidateSet(ImplementationRequirementKey),
     /// Checked member fulfillment validity for one trait implementation.
@@ -599,7 +599,7 @@ impl CompilationFactKey {
                 | Self::ConstantInstance(_)
                 | Self::ConstantCall(_)
                 | Self::ConstantCallCycle(_)
-                | Self::ImplementationHeaderIndex(_)
+                | Self::ImplementationIndex(_)
                 | Self::ImplementationCandidateSet(_)
                 | Self::TraitImplementationConformance(_)
                 | Self::GenericConstraintSatisfaction(_)
@@ -666,7 +666,7 @@ impl CompilationFactKey {
             | Self::DependencyImplementation(_)
             | Self::ImportedDiagnostics
             | Self::ImplementedTraits
-            | Self::ImplementationHeaderIndex(_)
+            | Self::ImplementationIndex(_)
             | Self::ImplementationCandidateSet(_)
             | Self::TraitImplementationConformance(_)
             | Self::GenericConstraintSatisfaction(_)

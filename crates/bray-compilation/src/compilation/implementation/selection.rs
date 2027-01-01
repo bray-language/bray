@@ -214,13 +214,7 @@ impl Compilation {
         };
 
         if let ImplementationSelection::Ambiguous(ambiguity) = &selection {
-            let definition = values.trait_application_data(key.trait_application()).definition();
-
-            diagnostics.add_range(self.ambiguous_implementation_diagnostics(
-                definition,
-                ambiguity.candidates(),
-                cancellation,
-            )?);
+            diagnostics.add_range(self.ambiguous_implementation_diagnostics(ambiguity.candidates(), cancellation)?);
         }
 
         Ok(DiagnosticResult::new(selection, diagnostics))

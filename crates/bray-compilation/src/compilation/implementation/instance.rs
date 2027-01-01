@@ -24,27 +24,16 @@ impl Compilation {
     ) -> Result<ImplementationInstanceId, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
-        let participating = self.implementation_headers_with(implementation, cancellation)?;
 
-        let imported = match &participating {
-            Some(_) => None,
-            None => {
-                let key = context
-                    .symbol_key(implementation.into_any())
-                    .map_err(binding_query_error)?
-                    .expect("an imported implementation has a key");
+        let key = context
+            .symbol_key(implementation.into_any())
+            .map_err(binding_query_error)?
+            .expect("a stated implementation has a key");
 
-                self.imported_implementation_header(&context, key, implementation)?
-            }
-        };
-
-        let header = imported
-            .as_ref()
-            .or_else(|| participating.as_ref()?.value().header(implementation))
-            .unwrap_or_else(|| panic!("a stated implementation has a header: {implementation:?}"));
+        let header = self.implementation_header(&context, key, implementation)?;
 
         let substitution = self
-            .match_implementation_header(header, requirement.subject(), requirement.trait_application(), cancellation)?
+            .match_implementation_header(&header, requirement.subject(), requirement.trait_application(), cancellation)?
             .unwrap_or_else(|| {
                 panic!("a stated implementation fits its constraint: {implementation:?}, {requirement:?}")
             });
