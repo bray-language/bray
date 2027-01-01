@@ -15,7 +15,7 @@ use crate::{InterfaceSymbolReference, InterfaceValidationError};
 
 use super::build::{SelectionBuilder, directory_rule};
 
-impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
+impl SelectionBuilder<'_> {
     pub(super) fn include_callable_contract(
         &mut self,
         index: u32,

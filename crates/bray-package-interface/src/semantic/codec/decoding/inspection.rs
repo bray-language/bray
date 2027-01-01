@@ -5,7 +5,8 @@ use crate::{
     ValidatedInterfaceSection,
 };
 
-use super::{contract, declaration, directory, surface, template, value};
+use super::directory::SemanticDirectory;
+use super::{contract, declaration, surface, template, value};
 
 pub(crate) fn decode_inspection_records(
     section: ValidatedInterfaceSection<'_>,
@@ -50,11 +51,11 @@ fn inspect_semantic_directory(
     section: ValidatedInterfaceSection<'_>,
     context: &mut SemanticDecodeContext,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    let directory = directory::decode_semantic_directory(section, context)?;
+    let entries = SemanticDirectory::read(section)?.entries(context)?;
 
     Ok(vec![record(
         InterfaceInspectionRecordKind::SymbolSemantics,
-        directory.len(),
+        entries.len(),
     )])
 }
 
