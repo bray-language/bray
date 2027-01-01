@@ -62,7 +62,7 @@ trusted internal func park_worker(pos owner: &Reference, front: bool, seen: Seen
     }
     else
     {
-        park(&value.spares, seen = seen.spare, spins = 0, serves = false, milliseconds = u32.MAX);
+        park(&value.spares, seen = seen.spare, spins = 0, serves = false, milliseconds = milliseconds);
     }
 }
 

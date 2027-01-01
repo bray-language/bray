@@ -121,7 +121,17 @@ trusted internal func initialize(
             state = std.sync.SpinLock<State>(
                 {
                     next = 1,
-                    entries = none
+                    entries = none,
+                    workers =
+                    {
+                        seen = 0,
+                        deadline = 0
+                    },
+                    others =
+                    {
+                        seen = 0,
+                        deadline = 0
+                    }
                 }
             )
         }

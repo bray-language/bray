@@ -102,8 +102,8 @@ trusted internal func run_worker_task(
     return next;
 }
 
-// Returns how many milliseconds a worker without work may sleep.
-trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scope) -> u32
+// Returns how many milliseconds the front may sleep that has seen this number of changes.
+trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scope, seen: u32) -> u32
     requires(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -112,9 +112,16 @@ trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scop
     )
     ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
 {
+    let selected = trusted worker_current(scope);
+
     trusted bray.runtime.bootstrap.readiness.prepare(trusted worker_execution(scope));
 
-    return trusted deadline_wait(trusted worker_execution(scope), maximum = 1000);
+    return trusted deadline_wait(
+        trusted worker_execution(scope),
+        lanes = (trusted context(&selected)).lanes,
+        seen = seen,
+        maximum = 1000
+    );
 }
 
 trusted internal func leave_worker(pos scope: &bray.runtime.bootstrap.worker.Scope)

@@ -25,7 +25,7 @@ internal callable Poll =
 
 internal callable Wait =
     @abi(c)
-    trusted func(pos owner: DataPointer<Reference>, pos maximum: u32) -> DrivingResult
+    trusted func(pos owner: DataPointer<Reference>, pos lanes: u32, pos seen: u32, pos maximum: u32) -> DrivingResult
         requires(trusted reference_slot(pointer = owner));
 
 internal callable Destroy =
@@ -67,13 +67,19 @@ trusted internal func poll(pos owner: &Reference) -> Result<unit, std.platform.P
     };
 }
 
-trusted internal func wait(pos owner: &Reference, maximum: u32) -> Result<u32, std.platform.PlatformStatus>
+// Returns how many milliseconds an idle thread may sleep that serves `lanes` and has seen this number of changes.
+trusted internal func wait(
+    pos owner: &Reference,
+    lanes: u32,
+    seen: u32,
+    maximum: u32
+) -> Result<u32, std.platform.PlatformStatus>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(foreign_call)
 {
     let operation = (trusted domain(owner)).wait_service;
-    let output = trusted operation(trusted service_pointer(owner), maximum);
+    let output = trusted operation(trusted service_pointer(owner), lanes, seen, maximum);
 
     return if output.status.category == 0
     {
