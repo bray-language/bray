@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/bray-language/bray/discussions
     about: Ask questions and discuss ideas in GitHub Discussions.
   - name: Language and governance proposals
-    url: https://github.com/bray-language/bray/blob/develop/beps/README.md
-    about: Propose language, library, tooling or governance changes through a Bray Enhancement Proposal.
+    url: https://github.com/bray-language/bray/blob/develop/beps/do-i-need-a-bep.md
+    about: Discuss larger changes in GitHub Discussions. Bray Enhancement Proposals start with the first official release.
