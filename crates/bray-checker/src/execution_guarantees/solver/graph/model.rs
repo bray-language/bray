@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_symbols::UnionVariantSymbolId;
@@ -130,8 +130,10 @@ pub(in crate::execution_guarantees::solver) struct Graph {
     /// The integers inside them, as soon as two calls differ in nothing else.
     pub(super) arguments: Interned<(ExecutionCondition, Term)>,
     pub(super) terms: Terms,
-    /// The nodes that compare integers or real numbers.
-    pub(super) comparisons: Vec<usize>,
+    /// How many nodes compare integers or real numbers.
+    pub(super) comparisons: usize,
+    /// The nodes that compare integers or real numbers, as far as they aren't decided.
+    pub(super) undecided: BTreeSet<usize>,
     /// The arguments with each sum.
     pub(super) arguments_with: Vec<Vec<usize>>,
     /// The comparisons with each sum on one of their sides.
@@ -171,7 +173,8 @@ impl Graph {
             calls: Interned::new(),
             arguments: Interned::new(),
             terms: Terms::new(names),
-            comparisons: Vec::new(),
+            comparisons: 0,
+            undecided: BTreeSet::new(),
             arguments_with: Vec::new(),
             comparisons_of: Vec::new(),
             limits: Limits::new(),
@@ -415,6 +418,10 @@ impl Graph {
     fn undo(&mut self, mark: Mark) {
         for node in self.trail.drain(mark.trail..) {
             self.truth[node] = None;
+
+            if matches!(self.nodes.keys()[node], Node::Comparison(_)) {
+                self.undecided.insert(node);
+            }
         }
 
         for node in (mark.nodes..self.nodes.len()).rev() {
@@ -423,7 +430,8 @@ impl Graph {
             }
 
             if let Node::Comparison(comparison) = &self.nodes.keys()[node] {
-                self.comparisons.pop();
+                self.comparisons -= 1;
+                self.undecided.remove(&node);
 
                 for side in comparison.sides() {
                     self.comparisons_of[side].pop();
@@ -506,6 +514,7 @@ impl Graph {
             None => {
                 self.truth[literal.node] = Some(literal.holds);
                 self.trail.push(literal.node);
+                self.undecided.remove(&literal.node);
             }
         }
     }
@@ -518,7 +527,8 @@ impl Graph {
             self.parents.push(Vec::new());
 
             if let Node::Comparison(comparison) = &self.nodes.keys()[id] {
-                self.comparisons.push(id);
+                self.comparisons += 1;
+                self.undecided.insert(id);
 
                 let sums = self.comparisons_of.len().max(self.terms.sums.len());
 

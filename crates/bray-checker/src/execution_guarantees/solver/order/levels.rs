@@ -43,7 +43,7 @@ pub(in crate::execution_guarantees::solver) struct Limits {
     linked: Vec<(usize, usize)>,
     /// Whether there are new links since then.
     is_linked: bool,
-    /// One side of each new link, and from there all sums that new links connect.
+    /// One side of each new link, and then the sum that stands for all sums that links connect with it.
     touched: HashSet<usize>,
     changes: Vec<Change>,
     /// Outlives the limits, because it doesn't depend on them. The same ranges come up at most points of a body.
@@ -186,7 +186,9 @@ impl Limits {
         self.is_linked = false;
         self.touched.clear();
 
-        for sum in self.users.len()..terms.sums.len() {
+        let first = self.users.len();
+
+        for sum in first..terms.sums.len() {
             self.add_sum(terms, sum);
         }
 
@@ -207,7 +209,7 @@ impl Limits {
             }
         }
 
-        self.compare_pairs(terms);
+        self.compare_pairs(terms, first);
 
         let learned = self.settle(terms);
 
@@ -219,9 +221,9 @@ impl Limits {
             return Learned::Impossible;
         }
 
-        let sides = std::mem::take(&mut self.touched);
+        let limits = self.shifted.as_ref().unwrap_or(&self.known);
 
-        self.touched = self.shifted.as_ref().unwrap_or(&self.known).all_connected(sides);
+        self.touched = self.touched.iter().map(|sum| limits.root(*sum)).collect();
 
         Learned::Possible
     }
@@ -257,6 +259,7 @@ impl Limits {
                         self.add_user(operand.sum, id);
                     }
                 }
+                Part::Opposite(_) => return,
             }
         } else {
             for (part, _) in sum {
@@ -338,13 +341,21 @@ impl Limits {
         }
     }
 
-    /// Finds what the known limits say about the pairs of sums with the same difference.
-    fn compare_pairs(&mut self, terms: &Terms) {
-        let (joined, groups) = (self.joined, terms.differences.repeated());
+    /// Finds what the known limits say about the pairs of sums with the same difference. The sums from `first` on are new.
+    fn compare_pairs(&mut self, terms: &Terms, first: usize) {
+        let (joined, groups) = (self.joined, terms.differences.joined());
+
+        if groups.is_empty() {
+            return;
+        }
+
+        if self.shifted.is_none() {
+            self.shifted = Some(Chains::after(&self.known));
+        }
 
         self.joined = groups.len();
 
-        // How many pairs are new in each group. A limit for the only pair of a group says nothing about other pairs.
+        // How many pairs are new in each group.
         let mut new = HashMap::<_, usize>::new();
 
         for group in &groups[joined..] {
@@ -356,16 +367,15 @@ impl Limits {
                 continue;
             };
 
-            let known = if self.least.contains_key(group) {
-                terms.differences.count(*group) - count
-            } else {
+            let pairs = terms.differences.pairs(*group);
+            let known = pairs.len() - count;
+
+            if known == 0 {
                 self.least.insert(*group, Default::default());
                 self.changes.push(Change::Group(*group));
+            }
 
-                0
-            };
-
-            for (left, right) in terms.differences.pairs(*group).skip(known) {
+            for (left, right) in pairs[known..].iter().copied() {
                 for sum in [left, right] {
                     self.pairs[sum].push((*group, left, right));
                     self.changes.push(Change::Pair(sum));
@@ -373,6 +383,23 @@ impl Limits {
 
                 for is_opposite in [false, true] {
                     self.compare_pair((*group, left, right), is_opposite);
+                }
+
+                if terms.differences.is_shared(*group) {
+                    self.share_links(terms, *group, [left, right]);
+                }
+            }
+
+            if let Some(opposite) = terms.differences.opposite(*group) {
+                // The older pairs have no links to it when it is new.
+                let first = if opposite < first {
+                    known
+                } else {
+                    0
+                };
+
+                for pair in &pairs[first..] {
+                    self.link_opposite(opposite, *pair);
                 }
             }
 
@@ -384,14 +411,6 @@ impl Limits {
                     *first = known.min(*first);
                 }
             }
-        }
-
-        if self.least.is_empty() {
-            return;
-        }
-
-        if self.shifted.is_none() {
-            self.shifted = Some(Chains::after(&self.known));
         }
 
         // A new link only says something about pairs that a chain connects through it.
@@ -407,9 +426,16 @@ impl Limits {
                 (limited, limiting, false)
             };
 
+            let mut shared = BTreeSet::new();
+
             for sum in sums {
                 for index in 0..self.pairs[sum].len() {
                     let pair = self.pairs[sum][index];
+
+                    if terms.differences.is_shared(pair.0) {
+                        shared.insert((pair.0, usize::from(sum != pair.1)));
+                    }
+
                     let is_opposite = (sum != pair.1) != is_limiting;
 
                     let (left, right) = directed((pair.1, pair.2), is_opposite);
@@ -423,6 +449,92 @@ impl Limits {
                     }
                 }
             }
+
+            for (group, side) in shared {
+                self.share_link(terms, (group, side), (left, right));
+            }
+        }
+    }
+
+    /// Passes what links say about the sums on one side of a new pair and of others in its group on to the other side.
+    fn share_links(&mut self, terms: &Terms, group: usize, pair: [usize; 2]) {
+        for side in [0, 1] {
+            let partner = |sum: usize| terms.differences.partner(group, side, sum);
+
+            for direction in [0, 1] {
+                for (other, limit) in self.known.nearest(direction, pair[side], |sum| partner(sum).is_some()) {
+                    let other = partner(other).expect("only sums of the group are included");
+                    let (left, right) = directed((pair[1 - side], other), direction == 1);
+
+                    self.link_shifted(left, right, 0, &limit);
+                }
+            }
+        }
+    }
+
+    /// Passes what a new link says about the sums on one side of a group on to the other side. Other sums of the group that
+    /// lie behind these ones got their limits before.
+    fn share_link(&mut self, terms: &Terms, (group, side): (usize, usize), (left, right): (usize, usize)) {
+        let partner = |sum: usize| terms.differences.partner(group, side, sum);
+
+        let [lefts, rights] = [(1, left), (0, right)].map(|(direction, sum)| match partner(sum) {
+            Some(other) => vec![(other, Limit::new(BigInt::ZERO))],
+            None => {
+                let nearest = self.known.nearest(direction, sum, |sum| partner(sum).is_some());
+
+                nearest
+                    .into_iter()
+                    .map(|(sum, limit)| (partner(sum).expect("only sums of the group are included"), limit))
+                    .collect()
+            }
+        });
+
+        // The link can't be borrowed while others are added.
+        let link = self.known.link(left, right).clone();
+
+        for (left, first) in &lefts {
+            for (right, last) in &rights {
+                self.link_shifted(*left, *right, 0, &first.plus(&link).plus(last));
+            }
+        }
+    }
+
+    /// Gives the right side of a pair the limits that it has to the opposite of the pair's difference. These say what the
+    /// range of each left side means for the right sides of all pairs in the group.
+    fn link_opposite(&mut self, opposite: usize, pair: (usize, usize)) {
+        let levels = [0, 1].map(|end| self.known.end(end, pair.0).iter().map(|(level, _)| *level).collect::<Vec<_>>());
+
+        for (end, levels) in levels.into_iter().enumerate() {
+            for level in levels {
+                self.link_opposite_end(opposite, pair, end, level);
+            }
+        }
+    }
+
+    fn link_opposite_end(&mut self, opposite: usize, (sum, other): (usize, usize), end: usize, level: usize) {
+        // The ranges of the difference and its opposite say the same.
+        if sum == 0 || other == 0 {
+            return;
+        }
+
+        let Some(limit) = self.known.end(end, sum).at(level).cloned() else {
+            return;
+        };
+
+        let (left, right) = directed((other, opposite), end == 1);
+
+        self.link_shifted(left, right, level, &limit);
+    }
+
+    /// Adds a limit that follows from the same one for another pair, unless the ranges already say it.
+    fn link_shifted(&mut self, left: usize, right: usize, level: usize, limit: &Limit) {
+        let shifted = self.shifted.as_mut().expect("there are pairs");
+
+        // Most values only have the range of their type, and then a link for each pair would say nothing new.
+        if left != right && !shifted.is_within_ranges(left, right, level, limit) && shifted.add(left, right, level, limit)
+        {
+            self.is_linked = true;
+            self.touched.insert(left);
         }
     }
 
@@ -540,6 +652,12 @@ impl Limits {
                 let pair = self.pairs[*sum][index];
 
                 self.compare_ends(pair, (*sum == pair.1) != (*end == 0), level);
+
+                if *sum == pair.1
+                    && let Some(opposite) = terms.differences.opposite(pair.0)
+                {
+                    self.link_opposite_end(opposite, (pair.1, pair.2), *end, level);
+                }
             }
         }
 
@@ -554,21 +672,20 @@ impl Limits {
         while let Some(entry) = self.unshared.first_entry().filter(|entry| entry.key().0 == level) {
             let ((_, group, is_opposite), first) = entry.remove_entry();
 
+            // The limit can't be borrowed while the links change.
             let limit = self.least[&group][usize::from(is_opposite)]
                 .at(level)
+                .cloned()
                 .expect("the group has a limit on this level");
 
-            for pair in terms.differences.pairs(group).skip(first) {
-                let (left, right) = directed(pair, is_opposite);
+            for pair in &terms.differences.pairs(group)[first..] {
+                let (left, right) = directed(*pair, is_opposite);
 
-                if shifted.add(left, right, level, limit) {
-                    self.is_linked = true;
-                    self.touched.insert(left);
-                }
+                self.link_shifted(left, right, level, &limit);
             }
         }
 
-        shifted.settle(level)
+        self.shifted.as_mut().and_then(|shifted| shifted.settle(level))
     }
 
     fn range_of_parts(&mut self, terms: &Terms, id: usize, level: usize) -> Option<Range> {
@@ -611,15 +728,32 @@ impl Limits {
         self.shifted.as_mut().unwrap_or(&mut self.known)
     }
 
-    /// The sums that the last facts say something new about. They can only have decided comparisons of these, each from the
-    /// range of one of its sides or from links between them.
-    pub(in crate::execution_guarantees::solver) fn affected(&self) -> impl Iterator<Item = usize> {
-        self.narrowed.iter().chain(&self.touched).copied()
+    /// Whether the last facts say something new about a sum. They can only have decided comparisons of such sums, each from
+    /// the range of one of its sides or from links between them.
+    pub(in crate::execution_guarantees::solver) fn is_affected(&self, sum: usize) -> bool {
+        self.narrowed.contains(&sum) || self.is_touched(sum)
+    }
+
+    fn is_touched(&self, sum: usize) -> bool {
+        !self.touched.is_empty() && self.touched.contains(&self.shifted.as_ref().unwrap_or(&self.known).root(sum))
+    }
+
+    /// Returns the sums that the last facts say something new about, unless there are more than `most`.
+    pub(in crate::execution_guarantees::solver) fn affected(&self, most: usize) -> Option<HashSet<usize>> {
+        if self.narrowed.len() > most {
+            return None;
+        }
+
+        let mut affected = self.narrowed.iter().copied().collect::<HashSet<_>>();
+
+        affected.extend(self.shifted.as_ref().unwrap_or(&self.known).all_connected(&self.touched, most)?);
+
+        Some(affected)
     }
 
     /// Whether the last facts can have made another integer equal to this one.
     pub(in crate::execution_guarantees::solver) fn may_meet(&mut self, term: &Term) -> bool {
-        self.touched.contains(&term.sum) || self.narrowed.contains(&term.sum) && self.meeting_term(term).sum == 0
+        self.is_touched(term.sum) || self.narrowed.contains(&term.sum) && self.meeting_term(term).sum == 0
     }
 
     pub(in crate::execution_guarantees::solver) fn truth(&mut self, comparison: &Comparison) -> Option<bool> {

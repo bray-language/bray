@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hashbrown::{HashMap, HashSet};
 use num_bigint::BigInt;
@@ -179,6 +179,15 @@ impl Chains {
         self.pending.insert((level, end, sum));
     }
 
+    /// Whether the ranges of two sums already say that `left` exceeds `right` by at most `limit` from a level on. Everything
+    /// that a link says together with others then follows from the ranges, which can only get smaller.
+    pub(super) fn is_within_ranges(&self, left: usize, right: usize, level: usize, limit: &Limit) -> bool {
+        match (self.ends[0][left].at(level), self.ends[1][right].at(level)) {
+            (Some(left), Some(right)) => left.plus(right) <= *limit,
+            _ => false,
+        }
+    }
+
     pub(super) fn next_level(&self) -> Option<usize> {
         self.pending.first().map(|(level, ..)| *level)
     }
@@ -258,6 +267,11 @@ impl Chains {
         found.map(|(_, _, sum)| *sum)
     }
 
+    /// The limit of a link that there is.
+    pub(super) fn link(&self, left: usize, right: usize) -> &Limit {
+        self.links.between(left, right).expect("the link was added")
+    }
+
     pub(super) fn end(&self, end: usize, sum: usize) -> &LimitByLevel {
         &self.ends[end][sum]
     }
@@ -284,11 +298,52 @@ impl Chains {
         found
     }
 
-    /// Returns the sums that links connect these ones with in any direction, and the sums themselves.
-    pub(super) fn all_connected(&self, mut sums: HashSet<usize>) -> HashSet<usize> {
+    /// Returns the sums that links connect a sum with in one direction, as far as no other one of them lies between. Each
+    /// comes with the limit that the links give the two.
+    pub(super) fn nearest(
+        &self,
+        side: usize,
+        start: usize,
+        is_included: impl Fn(usize) -> bool,
+    ) -> Vec<(usize, Limit)> {
+        let mut reached = BTreeMap::from([(start, Limit::new(BigInt::ZERO))]);
+        let mut pending = VecDeque::from([start]);
+
+        while let Some(sum) = pending.pop_front() {
+            if sum != start && is_included(sum) {
+                continue;
+            }
+
+            // The limits can't be borrowed while others are added.
+            let first = reached[&sum].clone();
+
+            for (other, limit) in self.links.last(side, sum) {
+                let candidate = first.plus(limit);
+
+                if reached.get(&other).is_none_or(|known| candidate < *known) {
+                    reached.insert(other, candidate);
+                    pending.push_back(other);
+                }
+            }
+        }
+
+        reached.remove(&start);
+        reached.retain(|sum, _| is_included(*sum));
+
+        reached.into_iter().collect()
+    }
+
+    /// Returns the sums that links connect these ones with in any direction, and the sums themselves, unless there are more
+    /// than `most`.
+    pub(super) fn all_connected(&self, sums: &HashSet<usize>, most: usize) -> Option<HashSet<usize>> {
         let mut pending = sums.iter().copied().collect::<Vec<_>>();
+        let mut sums = pending.iter().copied().collect::<HashSet<_>>();
 
         while let Some(sum) = pending.pop() {
+            if sums.len() > most {
+                return None;
+            }
+
             for (other, _) in [0, 1].into_iter().flat_map(|side| self.links.of(side, sum)) {
                 if sums.insert(other) {
                     pending.push(other);
@@ -296,7 +351,7 @@ impl Chains {
             }
         }
 
-        sums
+        Some(sums)
     }
 
     /// Whether `left` can exceed `right` by at most `limit`, as far as the links back say.
