@@ -1,5 +1,7 @@
 trusted module core.format;
 
+using core;
+
 /// A result is written like the variant that it is, such as `Ok(3)`.
 impl ResultFormat = Result<T, E>(Format<Destination>)
     with(T: Format<Destination>, E: Format<Destination>, Destination: Sink)
@@ -53,11 +55,10 @@ impl OrderingFormat = Ordering(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        let name: string = match self
+        let name: string = match core.variant_name(&self)
         {
-            case Ordering.Less { yield "Less"; }
-            case Ordering.Equal { yield "Equal"; }
-            case Ordering.Greater { yield "Greater"; }
+            case ?variant { yield variant; }
+            case none { panic("an ordering is one of its variants"); }
         };
 
         return write_aligned<Destination>(destination, name.as_bytes(), options = options);

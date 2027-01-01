@@ -1,7 +1,7 @@
 //! What the built-in functions tell about a value: the names of its type, its variant and its parts.
 
 use bray_checker::{ConstantEvaluationUsage, EvaluatedConstantCall};
-use bray_compiler_known::ImplementationHook;
+use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_diagnostics::DiagnosticResult;
 use bray_lowering::DescribedCase;
 use bray_symbols::{
@@ -44,12 +44,18 @@ impl Compilation {
         };
 
         if hook == ImplementationHook::TypeName {
-            return Ok(vec![DescribedCase {
-                variant: None,
-                results: vec![text(
-                    self.declared_name(definition.into_any(), cancellation)?,
-                )?],
-            }]);
+            let representation = self
+                .available_compiler_known_symbols()
+                .type_representation(values, values.unborrowed_type(ty));
+
+            let name = if representation == Some(RepresentationRole::Unit) {
+                // A keyword names this type, and its declaration has no name that a program can write.
+                self.described(result, ConstantValueKind::string("unit"))?
+            } else {
+                text(self.declared_name(definition.into_any(), cancellation)?)?
+            };
+
+            return Ok(vec![DescribedCase { variant: None, results: vec![name] }]);
         }
 
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;

@@ -130,6 +130,7 @@ func a_recursive_type_shows_all_levels()
 @test
 func a_tuple_of_any_length_shows_its_elements()
 {
+    assert_text(&(4,), "(4,)");
     assert_text(&(1, "a"), "(1, \"a\")");
     assert_text(&(1, (2, 3), true, Shape.Nothing), "(1, (2, 3), true, Nothing)");
 }
@@ -172,6 +173,7 @@ func the_names_of_a_value_are_known_at_run_time()
 
     assert(name_of(&(1, 2), at = 0) == none);
     assert(core.type_name(&(1, 2)) == none);
+    assert(core.type_name(&unit) == "unit");
     assert(core.variant_name(&Empty {}) == none);
 
     let borrowed = &shape;

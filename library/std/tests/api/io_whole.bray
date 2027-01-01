@@ -412,7 +412,7 @@ func seek_origins_print_and_compare()
 {
     let origin: std.io.SeekOrigin = .Current;
 
-    std.testing.assert_equal(&f"{origin}".to_string(), &"current position");
+    std.testing.assert_equal(&f"{origin}".to_string(), &"Current");
     std.testing.assert_equal(&origin, &std.io.SeekOrigin.Current);
     assert(origin != std.io.SeekOrigin.End);
 }

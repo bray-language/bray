@@ -284,7 +284,7 @@ in an [overload](types/implementations.md#trait-implementation-overload-families
 
 A slice, an array or a sequence collection formats as its elements in square brackets, such as `[1, 2]`. A set uses
 curly braces, such as `{1, 2}`, and a map gives each entry as `key: value`, such as `{1: 5, 2: 7}`. A tuple uses
-parentheses, such as `(1, 2)`. A comma and a space separate the parts.
+parentheses, such as `(1, 2)`, or `(1,)` for one element. A comma and a space separate the parts.
 
 A struct or a union can take `Format` from its parts with `@parts(core.format.Format)`:
 

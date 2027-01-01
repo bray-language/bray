@@ -181,6 +181,12 @@ impl FormatParts = T(Format<Destination>)
             return write_aligned<Destination>(destination, name.as_bytes(), options = options);
         }
 
+        // Without the comma, a tuple with one element looks like the element in parentheses.
+        if count == 1 && core.type_name(&self) == none
+        {
+            try writer.write_bracket(&b","[..]);
+        }
+
         return writer.write_bracket(&b")"[..]);
     }
 }
