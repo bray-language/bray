@@ -1,6 +1,7 @@
 @target(target.platform.dynamic_loading)
 trusted module bray.standard_library_tests.dynamic;
 
+using core.ffi;
 using std.dynamic;
 using std.ffi;
 using std.path;
@@ -8,7 +9,7 @@ using std.testing;
 
 callable CStringLength =
     @abi(c)
-    func(pos text: DataPointer<std.ffi.c.Char>) -> std.ffi.c.Size;
+    func(pos text: DataPointer<core.ffi.c.Char>) -> core.ffi.c.Size;
 
 @test
 trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Result<unit, std.ffi.ForeignError>

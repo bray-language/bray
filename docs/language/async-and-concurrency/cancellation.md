@@ -1,7 +1,7 @@
 # Cancellation
 
-Cancellation is a cooperative abnormal exit from an incomplete run. Every executable root, async task, standard-library
-native thread, and conforming child-process root has a logical cancellation state.
+Cancellation is a cooperative abnormal exit from an incomplete run. Every executable root, async task, child thread, and
+conforming child-process root has a logical cancellation state.
 
 A run enters cancellation in either of two ways:
 
@@ -27,8 +27,7 @@ Outside [shielded cleanup](#cleanup-shielding), `checkpoint()` enters cancellati
 it returns normally. Neither declaration is built-in.
 
 A task, a thread and an executable root observe a request at `core.run.checkpoint()`. In a task, it needs no `await` and
-doesn't let other tasks run. `std.task.yield_now()` lets other tasks run. Each run domain adds its own observation
-operations:
+doesn't let other tasks run. Each run domain adds its own observation operations:
 
 - an async task observes before its body starts, before await suspension, after await resumption, and in
   cancellation-aware async operations. A task that is cancelled before its body starts never runs the body, but

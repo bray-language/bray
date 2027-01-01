@@ -1,5 +1,5 @@
-@target(target.c.UNSIGNED_LONG == "u64")
-trusted module std.ffi.c;
+@target(target.c.UNSIGNED_LONG == "u32")
+module core.ffi.c;
 
 using core.convert;
 
@@ -8,10 +8,10 @@ using core.convert;
 /// A value of C `unsigned long`.
 struct UnsignedLong
 {
-    internal raw: u64;
+    internal raw: u32;
 
     /// Creates the value from the Bray type that this target uses for C `unsigned long`.
-    const construct(pos raw: u64) -> Self
+    const construct(pos raw: u32) -> Self
     {
         return
         {
@@ -24,7 +24,7 @@ struct UnsignedLong
     {
         return Ok(
             {
-                raw = try core.convert<u64>(value),
+                raw = try core.convert<u32>(value),
             }
         );
     }
@@ -34,12 +34,12 @@ struct UnsignedLong
     {
         return
         {
-            raw = value.wrap_to<u64>(),
+            raw = value.wrap_to<u32>(),
         };
     }
 
     /// Returns the value as the Bray type that this target uses for it.
-    func value() -> u64
+    func value() -> u32
     {
         return self.raw;
     }

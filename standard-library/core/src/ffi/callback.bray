@@ -1,4 +1,4 @@
-trusted module std.ffi;
+trusted module core.ffi;
 
 using core.memory;
 

@@ -597,9 +597,20 @@ If cancellation of the calling run is observed while consuming `join` or `cancel
 cancellation, waits for the child to terminate, resolves any completed payload under shielding, and then continues the
 caller's cancellation. Consuming the owner can therefore never leave a detached native thread.
 
-`Thread.id()` returns the same observational identity that `std.thread.current_id()` returns inside the child thread.
-The identity does not grant cancellation, joining, affinity, or execution authority and remains an ordinary value after
-the thread terminates. `ThreadFailure.native_code()` returns a target error code when the operating system supplied one
+`std.thread.Id` is a nonforgeable observational value type with no public primary construction. These declarations
+return the identity of a thread without its owner:
+
+```bray
+func current_id() -> Id;
+func main_id() -> Id;
+func is_main() -> bool;
+```
+
+Two `Id` values are equal exactly when they identify the same operating-system thread lifetime in the same process.
+Reuse of a target-native thread number for a later thread does not make the identities equal. `Thread.id()` returns the
+same identity that `std.thread.current_id()` returns inside the child thread. The identity does not grant cancellation,
+joining, affinity, or execution authority, doesn't keep the thread alive, and remains an ordinary value after the thread
+terminates. `ThreadFailure.native_code()` returns a target error code when the operating system supplied one
 and `none` otherwise. The numeric code is inspection data and does not change the stable `ThreadError` category.
 
 `Thread.wake()` publishes one wake token. `park()` consumes a pending token immediately or blocks the current

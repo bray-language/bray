@@ -122,10 +122,9 @@ preserves:
 - the stable total node order within each cleanup domain and explicit concurrency between independent domains,
 - exactly-once cleanup ownership and reports of static cleanup that name their domain.
 
-`std.sync.Once<T>` and other synchronization or interior-mutation abstractions remain ordinary standard-library
-declarations. Their names are not recognized. Their safe contracts must preserve the static storage, publication,
-synchronization, dependency, reentrancy, active-caller failure ownership, waiter retry, cancellation, and cleanup rules
-they expose.
+Synchronization and interior-mutation abstractions remain ordinary standard-library declarations. Their names are not
+recognized. Their safe contracts must preserve the static storage, publication, synchronization, dependency, reentrancy,
+active-caller failure ownership, waiter retry, cancellation, and cleanup rules they expose.
 
 ## Target-available built-in entries
 
@@ -252,7 +251,7 @@ The `RoundingRule` variants have the listed ordinal order from zero through four
 The recognized declarations under `core.simd` are the internal functions whose names start with `elements_` or `mask_`.
 They work on the elements of arrays, and the public operations on vectors are ordinary Bray bodies that call them.
 
-The recognized declarations under `std.ffi` are:
+The recognized declarations under `core.ffi` are:
 
 - `CallbackContext<State>` and its state-consuming primary constructor,
 - `callback_state<State>(context)`.
@@ -263,8 +262,6 @@ entry, as defined by the foreign-callback contract.
 
 The recognized declarations under `core.string` are:
 
-- the inherent `impl string` and its `length`, `is_empty`, `characters`, `as_bytes`, and static `from_utf8`
-  members,
 - the internal primitives `scalar_count`, `empty`, `scalar_at`, `utf8`, and `decode_utf8`,
 - `Characters`, `impl CharactersIterator = Characters(Iterator)`, and its `next` fulfillment.
 
@@ -280,8 +277,6 @@ The recognized declaration under `std.clone` is the implementation of `Cloneable
 The recognized declarations under `core.character` are:
 
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,
-- the inherent `impl char` and its `code_point`, static `from_code_point`, `to_utf8`, `is_alphabetic`, `is_numeric`,
-  and `is_whitespace` members,
 - the internal primitives `scalar_value`, `from_scalar_value`, `alphabetic`, `numeric`, and `whitespace`.
 
 The public string and character members are ordinary Bray bodies. Their internal primitive calls carry the built-in

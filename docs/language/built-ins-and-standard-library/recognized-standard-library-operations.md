@@ -65,22 +65,20 @@ maximum, whichever rule is selected. The ordinary requirement rejects other valu
 conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal value
 for every value of the source type. The answer is `false` when one of the types isn't numeric.
 
-The recognized members of the string API are `string.length()`, `string.is_empty()`, `string.characters()`,
+The public string API includes `string.length()`, `string.is_empty()`, `string.characters()`,
 `string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library implementations over the
 built-in `string` type. String equality and ordering are [built-in
-implementations](built-in-trait-implementations.md#built-in-implementations). The [other text
-functions](../core-data-standard-library.md#text-and-characters) are ordinary declarations without a recognized
-identity.
+implementations](built-in-trait-implementations.md#built-in-implementations). The
+[section about texts](../core-data-standard-library.md#text-and-characters) describes the other members.
 
-Their exact implementation and member identities are recognized, together with the internal primitive declarations that
-implement scalar counting, emptiness, scalar access, UTF-8 byte observation, and validated UTF-8 decoding. A
-public member is never replaced because of its spelling. The member's ordinary Bray body selects the recognized internal
-primitive.
+These members have no recognized identity. Only the internal primitive declarations have one. They implement scalar
+counting, emptiness, scalar access, UTF-8 byte observation, and validated UTF-8 decoding. A public member is never
+replaced because of its spelling. The member's ordinary Bray body selects the recognized internal primitive.
 
 The public character API consists of `char.code_point()`, `char.from_code_point(value)`, `char.to_utf8()`,
 `char.is_alphabetic()`, `char.is_numeric()`, and `char.is_whitespace()`. `core.character.Utf8Encoding.as_slice()`
-returns a slice of the initialized encoded bytes. Their exact standard-library identities and internal character
-primitives are recognized in the same way.
+returns a slice of the initialized encoded bytes. Here too, only the internal character primitives and `Utf8Encoding`
+are recognized.
 
 The public integer API consists of `T.parse(text, radix)`, `T.MIN` and `T.MAX` for each integer type `T`. The integer
 types with 16 to 128 bits also have `value.to_little_endian_bytes()` and `T.from_little_endian_bytes(bytes)`, which use
@@ -90,8 +88,8 @@ the same byte order on every target. Each real type has `T.parse(text)`. The tex
 The recognized layout and raw-buffer declarations are the exact `core.memory` declarations listed by the conformance
 catalog.
 
-The recognized callback-context operation is `std.ffi.callback_state<State>(context)`. It can reconstruct a state borrow
-only for the live context parameter of an exported ABI callback entry and never synthesizes a callable capture.
+The recognized callback-context operation is `core.ffi.callback_state<State>(context)`. It can reconstruct a state
+borrow only for the live context parameter of an exported ABI callback entry and never synthesizes a callable capture.
 
 Device-memory helpers are not recognized.
 

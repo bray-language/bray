@@ -100,13 +100,13 @@ Data layout is controlled by `@layout(...)` and the standard layout helpers.
 An ellipsis after one or more fixed parameters declares a variadic foreign callable contract.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
 @abi(c)
 extern trusted func printf(
-    pos format: DataPointer<std.ffi.c.Char>,
+    pos format: DataPointer<core.ffi.c.Char>,
     ...
-) -> std.ffi.c.Int
+) -> core.ffi.c.Int
     uses(foreign_call);
 ```
 

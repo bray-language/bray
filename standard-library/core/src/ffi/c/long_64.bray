@@ -1,5 +1,5 @@
-@target(target.c.LONG == "i32")
-trusted module std.ffi.c;
+@target(target.c.LONG == "i64")
+module core.ffi.c;
 
 using core.convert;
 
@@ -8,10 +8,10 @@ using core.convert;
 /// A value of C `long`.
 struct Long
 {
-    internal raw: i32;
+    internal raw: i64;
 
     /// Creates the value from the Bray type that this target uses for C `long`.
-    const construct(pos raw: i32) -> Self
+    const construct(pos raw: i64) -> Self
     {
         return
         {
@@ -24,7 +24,7 @@ struct Long
     {
         return Ok(
             {
-                raw = try core.convert<i32>(value),
+                raw = try core.convert<i64>(value),
             }
         );
     }
@@ -34,12 +34,12 @@ struct Long
     {
         return
         {
-            raw = value.wrap_to<i32>(),
+            raw = value.wrap_to<i64>(),
         };
     }
 
     /// Returns the value as the Bray type that this target uses for it.
-    func value() -> i32
+    func value() -> i64
     {
         return self.raw;
     }

@@ -1,5 +1,5 @@
 @target(target.c.LONG_DOUBLE == "r64")
-trusted module std.ffi.c;
+module core.ffi.c;
 
 @parts(Copyable)
 @layout(transparent)

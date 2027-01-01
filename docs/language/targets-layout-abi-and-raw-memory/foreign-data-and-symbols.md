@@ -10,16 +10,16 @@ type.
 a static, it declares provider-owned address-bearing storage.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
 @link(name = "c")
 @symbol(name = "errno")
 @thread_local
-extern trusted static mut errno: std.ffi.c.Int;
+extern trusted static mut errno: core.ffi.c.Int;
 
 @link(name = "native")
 @symbol(name = "native_build_id")
-extern trusted static BUILD_ID: std.ffi.c.UnsignedInt;
+extern trusted static BUILD_ID: core.ffi.c.UnsignedInt;
 ```
 
 An extern static has a required stored type and no initializer. It is valid only at module level. It cannot have generic
@@ -43,9 +43,9 @@ borrow. The reference performs symbol-address resolution only. It does not read,
 validate the reached storage.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
-let address: DataPointer<std.ffi.c.Int> = errno;
+let address: DataPointer<core.ffi.c.Int> = errno;
 ```
 
 The resulting pointer carries the declaration's provider dependency. A thread-local result also carries its exact
@@ -69,13 +69,13 @@ only through its address.
 `@symbol(...)` on an ordinary non-generic static publishes that Bray-owned storage as a native data symbol.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 
 @symbol(name = "bray_abi_version")
-static ABI_VERSION: std.ffi.c.UnsignedInt = std.ffi.c.UnsignedInt(1);
+static ABI_VERSION: core.ffi.c.UnsignedInt = core.ffi.c.UnsignedInt(1);
 
 @symbol(name = "bray_flags")
-trusted static mut ABI_FLAGS: std.ffi.c.UnsignedInt = std.ffi.c.UnsignedInt(0);
+trusted static mut ABI_FLAGS: core.ffi.c.UnsignedInt = core.ffi.c.UnsignedInt(0);
 ```
 
 The static remains owned, initialized, retained, and cleaned by its Bray product. Native symbol visibility does not

@@ -72,7 +72,7 @@ The two `counter_backend` blocks contribute to the same module identity for disj
 
 Target properties cover identity, pointer width, scalar support, endianness, alignment, callable ABI, exact C scalar mappings, atomics, address spaces, allocation, platform services, and linkage. Public signatures, constants, layouts, implementations, and availability that depend on them retain the relevant target dependencies in compiled interfaces.
 
-Every `target.c` property is independent. Gate each `std.ffi.c` wrapper against its own exact scalar spelling, omit only a wrapper whose property is `"unavailable"`, and never infer one C mapping from a neighboring mapping or from the compiler host. The selected scalar must be available, accepted by the C callable ABI, and valid through a transparent wrapper. Use the constructor for the exact scalar, `from_integer` for a checked conversion, and `wrap_integer` for a wrapping one. C string text conversion must also name UTF-8, UTF-16, or UTF-32 explicitly. See [target profiles and properties](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md) and [foreign and platform interoperability](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#c-values-and-strings).
+Every `target.c` property is independent. Gate each `core.ffi.c` wrapper against its own exact scalar spelling, omit only a wrapper whose property is `"unavailable"`, and never infer one C mapping from a neighboring mapping or from the compiler host. The selected scalar must be available, accepted by the C callable ABI, and valid through a transparent wrapper. Use the constructor for the exact scalar, `from_integer` for a checked conversion, and `wrap_integer` for a wrapping one. C string text conversion must also name UTF-8, UTF-16, or UTF-32 explicitly. See [target profiles and properties](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md) and [foreign and platform interoperability](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#c-values-and-strings).
 
 See [target profiles and properties](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md), [target constraints and gates](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-constraints-and-gates.md), and [static storage declarations](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/static-storage-declarations.md).
 
@@ -81,7 +81,7 @@ See [target profiles and properties](https://github.com/bray-language/bray/blob/
 Default product and union layout preserves Bray semantics but makes no public physical-layout promise. `@layout(stable)` fixes Bray-defined target layout, `@layout(c)` selects the target C data layout, and `@layout(transparent)` gives a one-storage-field product its field's layout and ABI.
 
 ```bray
-using std.ffi.c;
+using core.ffi.c;
 using core.memory;
 
 @parts(Copyable)
@@ -154,7 +154,7 @@ union NativeStatus
 @layout(c, tag = none)
 union NativeValue
 {
-    Integer(value: std.ffi.c.Int);
+    Integer(value: core.ffi.c.Int);
     Floating(value: r32);
     Pointer(value: DataPointer<u8>);
 }
@@ -185,7 +185,7 @@ See [layout contracts](https://github.com/bray-language/bray/blob/develop/docs/l
 @link(name = "native_math", kind = static)
 trusted module native_math
 {
-    using std.ffi.c;
+    using core.ffi.c;
 
     @parts(Copyable)
     @layout(c)
@@ -217,16 +217,16 @@ trusted module native_math
         uses(foreign_call);
 
     @symbol(name = "native_counter")
-    extern trusted static mut COUNTER: std.ffi.c.UnsignedInt;
+    extern trusted static mut COUNTER: core.ffi.c.UnsignedInt;
 
     @symbol(name = "native_printf")
     @abi(c)
-    extern trusted func printf(pos format: DataPointer<std.ffi.c.Char>, ...) -> std.ffi.c.Int
+    extern trusted func printf(pos format: DataPointer<core.ffi.c.Char>, ...) -> core.ffi.c.Int
         uses(foreign_call);
 }
 ```
 
-`extern` selects a runtime definition or storage supplied outside the Bray declaration. An extern function supplies a linked callable surface, while an extern static reference produces a provider-rooted `DataPointer<T>`. `mut` records the native storage's mutation contract, with write authority established through ordinary trusted memory rules. `@link` selects an artifact already supplied by the build graph, while `@symbol` identifies the imported or exported native symbol and can select a name or ordinal plus version, binding, and presence policy. An ordinary static with `@symbol` exports Bray-owned storage. A foreign callback is an ABI-qualified capture-free callable. Pass state as an ABI-laid-out context product, or own stable-address state with `std.ffi.CallbackContext<State>`, pass its opaque context pointer, and borrow the state inside the matching exported entry through trusted `std.ffi.callback_state<State>(context)`.
+`extern` selects a runtime definition or storage supplied outside the Bray declaration. An extern function supplies a linked callable surface, while an extern static reference produces a provider-rooted `DataPointer<T>`. `mut` records the native storage's mutation contract, with write authority established through ordinary trusted memory rules. `@link` selects an artifact already supplied by the build graph, while `@symbol` identifies the imported or exported native symbol and can select a name or ordinal plus version, binding, and presence policy. An ordinary static with `@symbol` exports Bray-owned storage. A foreign callback is an ABI-qualified capture-free callable. Pass state as an ABI-laid-out context product, or own stable-address state with `core.ffi.CallbackContext<State>`, pass its opaque context pointer, and borrow the state inside the matching exported entry through trusted `core.ffi.callback_state<State>(context)`.
 
 Variadic syntax follows one or more fixed parameters on an extern trusted function or ABI-qualified callable type. Trailing arguments are positional and receive the selected ABI's default promotions.
 

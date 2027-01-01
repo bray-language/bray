@@ -6,7 +6,8 @@ than inferring them from a C signature or an address.
 
 ## Module responsibilities
 
-`std.ffi` owns shared boundary helpers and explicit callback state. `std.ffi.c` supplies C values and string adapters.
+`core.ffi` owns explicit callback state and `core.ffi.c` supplies the C values, because the rules for foreign functions
+rely on them. `std.ffi` owns the failures of foreign functions and `std.ffi.c` the string adapters.
 `std.dynamic` owns loaded libraries and borrowed symbols. Target-specific `std.os.*` modules expose facilities whose
 representation or meaning cannot be portable. Portable files, processes, time, and threads stay in their service
 modules.

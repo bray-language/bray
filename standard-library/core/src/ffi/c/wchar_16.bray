@@ -1,5 +1,5 @@
 @target(target.c.WCHAR == "u16")
-trusted module std.ffi.c;
+module core.ffi.c;
 
 using core.convert;
 
