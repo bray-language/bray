@@ -298,9 +298,9 @@ fn validate_semantic_coverage(
     for symbol in surface.symbols().symbols() {
         if symbol.kind().is_callable() {
             require_owned_semantic_record(
+                surface,
                 &semantic_directory,
                 symbol.id(),
-                symbol.key(),
                 InterfaceSemanticRecordKind::CallableSignature,
             )?;
         }
@@ -309,18 +309,18 @@ fn validate_semantic_coverage(
 
         if generic_parameters.next().is_some() {
             require_owned_semantic_record(
+                surface,
                 &semantic_directory,
                 symbol.id(),
-                symbol.key(),
                 InterfaceSemanticRecordKind::GenericDeclaration,
             )?;
         }
 
         if symbol.kind() == SymbolKind::CallableParameter {
             require_owned_semantic_record(
+                surface,
                 &semantic_directory,
                 symbol.id(),
-                symbol.key(),
                 InterfaceSemanticRecordKind::CallableParameterDefault,
             )?;
         }
@@ -330,18 +330,18 @@ fn validate_semantic_coverage(
             SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
         ) {
             require_owned_semantic_record(
+                surface,
                 &semantic_directory,
                 symbol.id(),
-                symbol.key(),
                 InterfaceSemanticRecordKind::PredicateDefinition,
             )?;
         }
 
         if symbol.kind().is_implementation() {
             require_owned_semantic_record(
+                surface,
                 &semantic_directory,
                 symbol.id(),
-                symbol.key(),
                 InterfaceSemanticRecordKind::Implementation,
             )?;
         }
@@ -354,8 +354,7 @@ fn validate_semantic_coverage(
             .binary_search_by_key(&symbol.id(), InterfaceSemanticRecord::owner)
             .is_err()
         {
-            // External keys are Arc-backed and make the failure independent of local table IDs.
-            return Err(PackageInterfaceExportBuildError::MissingSemantics(symbol.key().clone()));
+            return Err(missing_semantics(surface, symbol.id()));
         }
     }
 
@@ -363,9 +362,9 @@ fn validate_semantic_coverage(
 }
 
 fn require_owned_semantic_record(
+    surface: &PackageInterfaceSurface,
     semantic_directory: &[InterfaceSemanticRecord],
     owner: InterfaceSymbolId,
-    key: &ExternalSymbolKey,
     kind: InterfaceSemanticRecordKind,
 ) -> Result<(), PackageInterfaceExportBuildError> {
     let present = semantic_directory
@@ -375,8 +374,15 @@ fn require_owned_semantic_record(
     if present {
         Ok(())
     } else {
-        Err(PackageInterfaceExportBuildError::MissingSemantics(key.clone()))
+        Err(missing_semantics(surface, owner))
     }
+}
+
+fn missing_semantics(surface: &PackageInterfaceSurface, symbol: InterfaceSymbolId) -> PackageInterfaceExportBuildError {
+    let key = surface.symbols().key(symbol).expect("the symbol comes from the surface");
+
+    // External keys are Arc-backed and make the failure independent of local table IDs.
+    PackageInterfaceExportBuildError::MissingSemantics(key.clone())
 }
 
 fn canonicalize_owner_addressed_semantics(mut semantics: InterfaceSemantics) -> InterfaceSemantics {
@@ -458,11 +464,11 @@ mod tests {
                 let expected = if present {
                     Ok(())
                 } else {
-                    Err(PackageInterfaceExportBuildError::MissingSemantics(symbol.key().clone()))
+                    Err(super::missing_semantics(bundle.surface(), symbol.id()))
                 };
 
                 assert_eq!(
-                    super::require_owned_semantic_record(&records, symbol.id(), symbol.key(), kind),
+                    super::require_owned_semantic_record(bundle.surface(), &records, symbol.id(), kind),
                     expected,
                 );
             }
@@ -518,7 +524,7 @@ mod tests {
             .symbols()
             .iter()
             .find(|symbol| super::requires_owned_semantic_record(symbol.kind()))
-            .map(|symbol| symbol.key().clone())
+            .and_then(|symbol| complete.surface().symbols().key(symbol.id()).cloned())
             .unwrap_or_else(|| panic!("test surface must contain one declaration"));
 
         assert_eq!(
@@ -542,7 +548,7 @@ mod tests {
             .symbols()
             .iter()
             .find(|symbol| symbol.kind().is_implementation())
-            .map(|symbol| symbol.key().clone())
+            .and_then(|symbol| complete.surface().symbols().key(symbol.id()).cloned())
             .unwrap_or_else(|| panic!("test surface must contain one implementation"));
 
         let semantics = complete.semantics().clone().with_implementations([], []);
@@ -606,7 +612,7 @@ mod tests {
                 .symbols()
                 .iter()
                 .find(|symbol| symbol.kind() == owner_kind)
-                .map(|symbol| symbol.key().clone())
+                .and_then(|symbol| complete.surface().symbols().key(symbol.id()).cloned())
                 .unwrap_or_else(|| panic!("test surface must contain {owner_kind:?}"));
 
             assert_eq!(

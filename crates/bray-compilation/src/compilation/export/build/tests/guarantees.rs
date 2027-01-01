@@ -1433,12 +1433,7 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
         .symbols()
         .symbols()
         .iter()
-        .find(|symbol| {
-            matches!(symbol.key().data(), bray_symbols::ExternalSymbolKeyData::Declaration {
-                identity: bray_symbols::ExternalDeclarationIdentity::Name(name),
-                ..
-            } if name.as_str() == "checked")
-        })
+        .find(|symbol| symbol.identity().name().is_some_and(|name| name.as_str() == "checked"))
         .map(|symbol| bray_package_interface::InterfaceSymbolReference::Local(symbol.id()))
         .expect("fixture function has a symbol record");
 

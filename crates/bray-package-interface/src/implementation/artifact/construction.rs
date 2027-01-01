@@ -175,10 +175,7 @@ impl PackageImplementationArtifact {
             }
 
             if binding.owner().raw() == 0
-                || surface
-                    .symbols()
-                    .symbol(binding.owner())
-                    .is_none_or(|symbol| symbol.key() != binding.key().declaration().key())
+                || surface.symbols().key(binding.owner()) != Some(binding.key().declaration().key())
                 || binding.key().configuration() != &configuration
                 || binding.key().template_schema_revision() != CURRENT_TEMPLATE_SCHEMA_REVISION
                 || binding.key().dependencies() != surface.dependencies()

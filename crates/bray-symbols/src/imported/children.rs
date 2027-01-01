@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{ImportedIdentitySurfaceError, ImportedSymbolIdentityInput, InterfaceSymbolId};
+use crate::{ImportedIdentitySurfaceError, ImportedSymbolIdentity, InterfaceSymbolId};
 
 /// The symbols that each symbol of an interface contains, in the order of their places.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -13,10 +13,10 @@ pub(super) struct ImportedChildren {
 
 impl ImportedChildren {
     /// Puts each symbol at its place. The containers must be valid.
-    pub(super) fn try_new(symbols: &[ImportedSymbolIdentityInput]) -> Result<Self, ImportedIdentitySurfaceError> {
+    pub(super) fn try_new(symbols: &[ImportedSymbolIdentity]) -> Result<Self, ImportedIdentitySurfaceError> {
         let mut ends = vec![0_u32; symbols.len()];
 
-        for container in symbols.iter().filter_map(ImportedSymbolIdentityInput::container) {
+        for container in symbols.iter().filter_map(ImportedSymbolIdentity::container) {
             ends[index(container)] += 1;
         }
 

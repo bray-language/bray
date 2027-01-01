@@ -61,8 +61,6 @@ fn canonical_symbols(
     let records = selected
         .into_values()
         .map(|symbol| {
-            let id = resolve_symbol(&symbol_ids, symbol.key())?;
-
             let container = symbol
                 .key()
                 .owner()
@@ -72,9 +70,7 @@ fn canonical_symbols(
             let kind = symbol.key().kind();
 
             let mut record = ImportedSymbolIdentityInput::new(
-                id,
-                symbol.key().clone(),
-                kind,
+                symbol.key().identity().clone(),
                 container,
                 symbol.place,
                 symbol.visibility,

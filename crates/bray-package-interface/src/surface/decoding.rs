@@ -10,9 +10,10 @@ use super::{
     DependencyInterfaceId, InterfaceDependency, InterfaceProductIdentity, InterfaceReExport, InterfaceSymbolReference,
     PackageInterfaceIdentity, PackageInterfaceSurface,
 };
-use crate::decode::{read_number, wire_error};
+use crate::decode::{invalid_discriminant, read_number, read_tag, wire_error};
+use crate::external_key::{KeyText, read_identity, read_key};
+use crate::framing::malformed;
 use crate::semantic::decode_variant;
-use crate::tag::WireTag;
 use crate::{
     InterfaceContentHash, InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceSectionTag, InterfaceUtf8Failure,
     InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, ValidatedInterfaceSection,
@@ -238,12 +239,11 @@ pub(crate) fn decode_symbols(
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let kind = read_tag(&mut reader, record_context, InterfaceValidationField::SymbolKind)?;
-
+        let identity = read_identity(&mut reader, record_context, KeyText::Table(strings))?;
         let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
         // Only the package has no container.
-        let (container, place) = if kind == SymbolKind::Package {
+        let (container, place) = if identity.kind() == SymbolKind::Package {
             (None, 0)
         } else {
             let container = read_number(&mut reader, record_context, InterfaceValidationField::Container)?;
@@ -252,25 +252,7 @@ pub(crate) fn decode_symbols(
             (Some(InterfaceSymbolId::new(container)), place)
         };
 
-        let key = super::reference::decode_local_key_component(
-            &mut reader,
-            strings,
-            kind,
-            container,
-            &symbols,
-            record_context,
-        )?;
-
-        let id = InterfaceSymbolId::try_from_index(index).ok_or_else(|| {
-            numeric_overflow(
-                record_context,
-                InterfaceValidationField::Index,
-                index as u64,
-                InterfaceIntegerTarget::U32,
-            )
-        })?;
-
-        let symbol = ImportedSymbolIdentityInput::new(id, key, kind, container, place, visibility);
+        let symbol = ImportedSymbolIdentityInput::new(identity, container, place, visibility);
 
         symbols.push(decode_field_properties(&mut reader, symbol, record_context)?);
     }
@@ -378,7 +360,7 @@ pub(crate) fn decode_re_exports(
                     record_context,
                     InterfaceValidationField::Dependency,
                 )?),
-                key: super::reference::decode_external_key(&mut reader, strings, record_context)?,
+                key: read_key(&mut reader, KeyText::Table(strings))?,
             },
             3 => {
                 let key = super::reference::decode_compiler_known_key(&mut reader, strings, record_context)?;
@@ -407,7 +389,7 @@ pub(crate) fn decode_re_exports(
     Ok(re_exports)
 }
 
-pub(super) fn read_string<'a>(
+pub(crate) fn read_string<'a>(
     reader: &mut WireReader<'_>,
     strings: &'a [Arc<str>],
     context: InterfaceValidationContext,
@@ -435,7 +417,7 @@ pub(super) fn read_string<'a>(
     })
 }
 
-pub(super) fn package_identity(
+fn package_identity(
     value: &Arc<str>,
     context: InterfaceValidationContext,
 ) -> Result<PackageIdentity, InterfaceValidationError> {
@@ -459,26 +441,13 @@ fn product_identity(value: &Arc<str>) -> InterfaceProductIdentity {
     InterfaceProductIdentity::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
 }
 
-pub(super) fn symbol_name(
-    value: &Arc<str>,
-    context: InterfaceValidationContext,
-) -> Result<SymbolName, InterfaceValidationError> {
+fn symbol_name(value: &Arc<str>, context: InterfaceValidationContext) -> Result<SymbolName, InterfaceValidationError> {
     SymbolName::try_new(Arc::clone(value)).ok_or_else(|| {
         malformed(
             context,
             InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName },
         )
     })
-}
-
-pub(super) fn read_tag<T: WireTag>(
-    reader: &mut WireReader<'_>,
-    context: InterfaceValidationContext,
-    field: InterfaceValidationField,
-) -> Result<T, InterfaceValidationError> {
-    let actual = read_number(reader, context, field)?;
-
-    T::from_wire(actual).ok_or_else(|| invalid_discriminant(context, field, actual))
 }
 
 fn checked_count(
@@ -516,29 +485,11 @@ fn validate_order<T>(
     Ok(())
 }
 
-pub(super) const fn malformed(
-    context: InterfaceValidationContext,
-    cause: InterfaceMalformedCause,
-) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed { context, cause }
-}
-
 pub(super) const fn missing(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> InterfaceValidationError {
     malformed(context, InterfaceMalformedCause::Missing { field })
-}
-
-pub(super) const fn invalid_discriminant(
-    context: InterfaceValidationContext,
-    field: InterfaceValidationField,
-    actual: u32,
-) -> InterfaceValidationError {
-    malformed(
-        context,
-        InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 },
-    )
 }
 
 const fn numeric_overflow(

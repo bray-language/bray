@@ -60,7 +60,7 @@ impl ImportedMemos {
                 // The name is Arc-backed.
                 Some(MemberEntry::new(
                     member,
-                    identity.name()?.clone(),
+                    identity.identity().name()?.clone(),
                     identity.visibility(),
                     MemberValidity::Valid,
                 ))

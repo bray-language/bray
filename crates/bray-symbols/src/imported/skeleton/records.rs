@@ -1,9 +1,9 @@
 use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
 use crate::relationship::{ModuleRelationships, RelationshipSource, callable_owner};
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbol, ExactSymbolId, ExternalSymbolKeyData, ImportedSymbolIdentity,
+    AnySymbolId, CallableParameterDefaultProviderSymbol, ExactSymbolId, ExternalSymbolIdentity, ImportedSymbolIdentity,
     ModuleOwnerId, ModuleSymbol, PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolId,
-    SymbolKey, SymbolOrigin, SymbolRootKey, UnionPayloadDefaultProviderSymbol,
+    SymbolOrigin, UnionPayloadDefaultProviderSymbol,
 };
 
 use super::surfaces::{ImportedSurface, ImportedSurfaces};
@@ -60,7 +60,7 @@ impl ImportedRecord {
     ) -> Option<Self> {
         let symbol = surface.contained(identity.id());
         let container = identity.container().map(|container| surface.contained(container));
-        let key = imported_symbol_key(identity);
+        let key = surface.key(identity);
         let backing = ImportedSymbolBacking::new(surface.interface(), identity.id());
 
         let record =
@@ -75,13 +75,13 @@ impl ImportedRecord {
                         id,
                         key,
                         // The record owns its identity, which is Arc-backed.
-                        identity.key().package_identity().clone(),
+                        surface.package().clone(),
                         SymbolOrigin::Imported,
                         modules,
                     )))
                 }
                 AnySymbolId::Module(id) => {
-                    let ExternalSymbolKeyData::Module { path, .. } = identity.key().data() else {
+                    let ExternalSymbolIdentity::Module(path) = identity.identity() else {
                         return None;
                     };
 
@@ -143,17 +143,5 @@ impl ImportedRecord {
             };
 
         Some(record)
-    }
-}
-
-fn imported_symbol_key(identity: &ImportedSymbolIdentity) -> SymbolKey {
-    match identity.key().data() {
-        ExternalSymbolKeyData::Package(package) => SymbolKey::package(package.clone()),
-        ExternalSymbolKeyData::Module { package, path } => {
-            SymbolKey::module(SymbolRootKey::Package(package.package_identity().clone()), path.clone())
-        }
-        ExternalSymbolKeyData::Declaration { .. } | ExternalSymbolKeyData::Synthesized { .. } => {
-            SymbolKey::external(identity.key().clone())
-        }
     }
 }

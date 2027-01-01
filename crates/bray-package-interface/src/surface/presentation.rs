@@ -59,27 +59,14 @@ const fn diagnostic_identity_problem(error: ImportedIdentitySurfaceError) -> Dia
         ImportedIdentitySurfaceError::SymbolCountOverflow => {
             DiagnosticInterfaceIdentitySurfaceProblem::SymbolCountOverflow
         }
-        ImportedIdentitySurfaceError::NonCanonicalSymbolId { expected, actual } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::NonCanonicalSymbolId {
-                expected: expected.raw(),
-                actual: actual.raw(),
-            }
-        }
         ImportedIdentitySurfaceError::MissingPackageRoot { actual } => {
             DiagnosticInterfaceIdentitySurfaceProblem::MissingPackageRoot { actual: diagnostic_symbol_kind(actual) }
         }
         ImportedIdentitySurfaceError::PackageRootHasContainer { container } => {
             DiagnosticInterfaceIdentitySurfaceProblem::PackageRootHasContainer { container: container.raw() }
         }
-        ImportedIdentitySurfaceError::PackageIdentityMismatch { symbol } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::PackageIdentityMismatch { symbol: symbol.raw() }
-        }
-        ImportedIdentitySurfaceError::SymbolKindMismatch { symbol, declared, keyed } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::SymbolKindMismatch {
-                symbol: symbol.raw(),
-                declared: diagnostic_symbol_kind(declared),
-                keyed: diagnostic_symbol_kind(keyed),
-            }
+        ImportedIdentitySurfaceError::PackageIdentityMismatch => {
+            DiagnosticInterfaceIdentitySurfaceProblem::PackageIdentityMismatch
         }
         ImportedIdentitySurfaceError::NonCanonicalSymbolOrder { previous, current } => {
             DiagnosticInterfaceIdentitySurfaceProblem::NonCanonicalSymbolOrder {
@@ -96,12 +83,6 @@ const fn diagnostic_identity_problem(error: ImportedIdentitySurfaceError) -> Dia
                 container: container.raw(),
             }
         }
-        ImportedIdentitySurfaceError::ContainerKeyMismatch { symbol, container } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::ContainerKeyMismatch {
-                symbol: symbol.raw(),
-                container: container.raw(),
-            }
-        }
         ImportedIdentitySurfaceError::InvalidMember { symbol, container } => {
             DiagnosticInterfaceIdentitySurfaceProblem::InvalidMember {
                 symbol: symbol.raw(),
@@ -110,12 +91,6 @@ const fn diagnostic_identity_problem(error: ImportedIdentitySurfaceError) -> Dia
         }
         ImportedIdentitySurfaceError::InvalidPlace { symbol, place } => {
             DiagnosticInterfaceIdentitySurfaceProblem::InvalidPlace { symbol: symbol.raw(), place }
-        }
-        ImportedIdentitySurfaceError::UnexpectedRoot { symbol, kind } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::UnexpectedRoot {
-                symbol: symbol.raw(),
-                kind: diagnostic_symbol_kind(kind),
-            }
         }
     }
 }

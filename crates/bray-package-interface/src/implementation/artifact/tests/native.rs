@@ -97,18 +97,18 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     let first_digest = native_digest(first);
     let second_digest = native_digest(second);
 
-    let owner_symbol = fixture
+    let owner_key = fixture
         .bundle
         .surface()
         .symbols()
-        .symbol(fixture.body.owner())
+        .key(fixture.body.owner())
         .unwrap_or_else(|| panic!("test callable must be exported"));
 
     let symbol =
         NonEmptySharedStr::try_new("bray_test_first").unwrap_or_else(|| panic!("test native name must be valid"));
 
     let key = PackageImplementationSpecializationKey::new(
-        ImplementationExternalSymbolIdentity::new(owner_symbol.key()),
+        ImplementationExternalSymbolIdentity::new(owner_key),
         [],
         fixture.bundle.implementation_configuration().clone(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,
@@ -354,10 +354,11 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         .symbols()
         .iter()
         .find(|symbol| symbol.id() != fixture.body.owner())
+        .and_then(|symbol| fixture.bundle.surface().symbols().key(symbol.id()))
         .unwrap_or_else(|| panic!("other exported callable must be present"));
 
     let wrong_key = PackageImplementationSpecializationKey::new(
-        ImplementationExternalSymbolIdentity::new(other_owner.key()),
+        ImplementationExternalSymbolIdentity::new(other_owner),
         [],
         fixture.bundle.implementation_configuration().clone(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,

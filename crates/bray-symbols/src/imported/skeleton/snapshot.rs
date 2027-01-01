@@ -101,10 +101,10 @@ macro_rules! define_imported_symbol_skeleton {
                 package: PackageSymbolId,
                 path: &crate::ModulePathKey,
             ) -> Option<&ModuleSymbol> {
-                let package = self.surfaces.find(package.symbol_id())?.1;
+                let package = self.surfaces.find(package.symbol_id())?.0.package();
 
-                // A key shares the key of its owner and its path.
-                let key = ExternalSymbolKey::module(package.key().clone(), path.clone())?;
+                // A key shares the identity of its package and its path.
+                let key = ExternalSymbolKey::module(ExternalSymbolKey::package(package.clone()), path.clone())?;
 
                 self.module(ModuleSymbolId::try_from_any(self.symbol_by_external_key(&key)?)?)
             }
@@ -214,7 +214,7 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns one imported member's ordinary name.
             pub fn member_name(&self, member: AnySymbolId) -> Option<&SymbolName> {
-                self.surfaces.find(member.symbol_id())?.1.name()
+                self.surfaces.find(member.symbol_id())?.1.identity().name()
             }
 
             /// Returns an imported receiver parameter through checked exact-ID access.

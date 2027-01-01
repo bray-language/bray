@@ -37,9 +37,7 @@ pub(crate) fn publish(
     .expect("native public surface identity must be valid");
 
     let root_symbol = bray_symbols::ImportedSymbolIdentityInput::new(
-        bray_symbols::InterfaceSymbolId::new(0),
-        bray_symbols::ExternalSymbolKey::package(identity.package().clone()),
-        bray_symbols::SymbolKind::Package,
+        bray_symbols::ExternalSymbolIdentity::Package(identity.package().clone()),
         None,
         0,
         bray_symbols::MemberVisibility::Public,

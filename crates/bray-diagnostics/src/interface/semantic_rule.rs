@@ -239,14 +239,8 @@ define_interface_rules! {
         CompilerKnownReferenceRoot => "compiler_known_reference_root";
         /// A constant callable body belongs to a declaration that is not callable.
         ConstantBodyOwnerNotCallable => "constant_body_owner_not_callable";
-        /// A module key belongs to a symbol that is not a module.
-        ModuleKeyKind => "module_key_kind";
-        /// A package key belongs to a symbol that is not a package.
-        PackageKeyKind => "package_key_kind";
         /// A package key belongs to a symbol that has a container.
         PackageKeyContainer => "package_key_container";
-        /// A synthesized key produces a kind other than the kind of its symbol.
-        SynthesizedKeyKind => "synthesized_key_kind";
         /// A directory lists more than one record of one kind for an owner.
         DirectoryRecordDuplicate => "directory_record_duplicate";
     }

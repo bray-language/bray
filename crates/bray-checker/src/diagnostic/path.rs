@@ -1,6 +1,6 @@
 use bray_diagnostics::DiagnosticName;
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKey, ExternalSymbolKeyData, NamedTypeSymbolId, SelfTypeContext, SymbolKey,
+    AnySymbolId, ExternalSymbolIdentity, ExternalSymbolKey, NamedTypeSymbolId, SelfTypeContext, SymbolKey,
     SymbolKeyData, SymbolName, TypeData,
 };
 use bray_syntax::SyntaxKind;
@@ -144,13 +144,10 @@ fn symbol_module_path(key: &SymbolKey) -> Option<&bray_symbols::ModulePathKey> {
 }
 
 fn external_symbol_module_path(key: &ExternalSymbolKey) -> Option<&bray_symbols::ModulePathKey> {
-    match key.data() {
-        ExternalSymbolKeyData::Module { path, .. } => Some(path),
-        ExternalSymbolKeyData::Declaration { owner, .. } | ExternalSymbolKeyData::Synthesized { owner, .. } => {
-            external_symbol_module_path(owner)
-        }
-        ExternalSymbolKeyData::Package(_) => None,
-    }
+    key.ancestors().find_map(|key| match key.identity() {
+        ExternalSymbolIdentity::Module(path) => Some(path),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
