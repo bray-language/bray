@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 using core.atomic;
 using core.memory;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.host;
 
 // The attachment retires the scope, and with it the worker record, after it has left every product.
@@ -25,8 +25,8 @@ trusted internal func worker_attachment(pos owner: &Scope) -> bray.runtime.boots
 
     return
     {
-        context = trusted std.memory.shared_pointer<u8>(
-            std.memory.byte_address<Worker>(std.memory.address_of<Worker>(trusted worker(owner)))
+        context = trusted core.memory.shared_pointer<u8>(
+            core.memory.byte_address<Worker>(core.memory.address_of<Worker>(trusted worker(owner)))
         ),
         detach = detach
     };
@@ -53,7 +53,9 @@ trusted internal func publish_scope(pos owner: &mut Scope) -> (u32, bray.runtime
         return
         {
             acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition {},
-            resource = std.memory.shared_owner<u8>(std.memory.byte_address<Scope>(std.memory.address_of<Scope>(owner))),
+            resource = core.memory.shared_owner<u8>(
+                core.memory.byte_address<Scope>(core.memory.address_of<Scope>(owner))
+            ),
             bind = enter_scope,
             retire = retire_scope
         };
@@ -90,7 +92,7 @@ trusted internal func owned_scope(pos owner: &bray.runtime.bootstrap.host.Execut
     executes(pure, total)
     uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
-    let pointer = trusted std.memory.reinterpret<Scope, u8>(owner.resource.address);
+    let pointer = trusted core.memory.reinterpret<Scope, u8>(owner.resource.address);
 
     let permit = trusted lambda(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner, pos pointer: DataPointer<Scope>)
         requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))

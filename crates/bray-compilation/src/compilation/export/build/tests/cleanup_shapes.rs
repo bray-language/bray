@@ -112,11 +112,10 @@ fn types_that_grow_through_raw_buffers_are_reported() {
         module app;
 
         using core.memory;
-        using std.memory;
 
         struct Node<T>
         {
-            children: std.memory.RawBuffer<Node<(T,)>>?;
+            children: core.memory.RawBuffer<Node<(T,)>>?;
         }
 
         func main()
@@ -128,7 +127,7 @@ fn types_that_grow_through_raw_buffers_are_reported() {
         }
     "#;
 
-    let application = super::fixtures::memory_library_compilation([source]);
+    let application = super::fixtures::standard_library_compilation([source]);
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),

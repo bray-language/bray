@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
@@ -14,15 +13,15 @@ using internal bray.runtime.bootstrap.pool;
 internal struct ThreadReservation
 {
     mut attachment: u64;
-    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
+    mut statics: core.memory.RawBuffer<AdmittedStatic>?;
 }
 
 // The storage that a reservation prepares outside the host lock before it can commit.
 internal struct PreparedReservation
 {
-    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
-    mut reservations: std.memory.RawBuffer<ThreadReservation>?;
-    mut domains: std.memory.RawBuffer<ThreadDomain>?;
+    mut statics: core.memory.RawBuffer<AdmittedStatic>?;
+    mut reservations: core.memory.RawBuffer<ThreadReservation>?;
+    mut domains: core.memory.RawBuffer<ThreadDomain>?;
 }
 
 @parts(Copyable)
@@ -86,7 +85,7 @@ trusted internal func retain_unreserved_product(pos attachment: u64) -> (usize, 
         {
             if let ?mut products = host.products
             {
-                let rows = trusted std.memory.initialized_slice_mut<Product>(&mut products);
+                let rows = trusted core.memory.initialized_slice_mut<Product>(&mut products);
 
                 for product in mut rows.*
                 {
@@ -168,7 +167,7 @@ trusted internal func retain_product(pos key: usize) -> usize?
     return none;
 }
 
-trusted internal func has_domain(pos domains: &mut(std.memory.RawBuffer<ThreadDomain>?), key: usize) -> bool
+trusted internal func has_domain(pos domains: &mut(core.memory.RawBuffer<ThreadDomain>?), key: usize) -> bool
     executes(total)
 {
     if let ?mut rows = domains
@@ -188,7 +187,7 @@ trusted internal func unreserved_attachment(
 {
     if let ?mut storage = input
     {
-        let attachments = trusted std.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
+        let attachments = trusted core.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
             &mut storage.attachments
         );
 
@@ -278,7 +277,7 @@ trusted internal func reserve_thread_records(pos key: usize, attachment: u64, co
     }
 }
 
-trusted internal func admit_thread_statics(pos key: usize, count: usize) -> std.memory.RawBuffer<AdmittedStatic>?
+trusted internal func admit_thread_statics(pos key: usize, count: usize) -> core.memory.RawBuffer<AdmittedStatic>?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call, raw_memory, unchecked_init)
 {
@@ -298,7 +297,7 @@ trusted internal func admit_thread_statics(pos key: usize, count: usize) -> std.
         {
             match consume trusted admit_static(&entry, live = false)
             {
-                case ?owner { trusted internal std.memory.raw_buffer_push<AdmittedStatic>(&mut admitted, owner); }
+                case ?owner { trusted internal core.memory.raw_buffer_push<AdmittedStatic>(&mut admitted, owner); }
                 case none { return none; }
             }
         }
@@ -371,7 +370,7 @@ trusted internal func commit_reservation(
         {
             if record.identity == 0
             {
-                internal std.memory.swap_values<ThreadDomain>(record, &mut domain);
+                internal core.memory.swap_values<ThreadDomain>(record, &mut domain);
             }
 
             return ReservationStep.Done;
@@ -392,7 +391,7 @@ trusted internal func commit_reservation(
 
     if let ?mut domains = row.domains
     {
-        trusted internal std.memory.raw_buffer_push<ThreadDomain>(&mut domains, domain);
+        trusted internal core.memory.raw_buffer_push<ThreadDomain>(&mut domains, domain);
 
         return ReservationStep.Done;
     }
@@ -402,7 +401,7 @@ trusted internal func commit_reservation(
 
 // Gives the thread its own reservation, or one that an ended thread left complete.
 trusted internal func commit_thread_statics(
-    pos input: &mut(std.memory.RawBuffer<Product>?),
+    pos input: &mut(core.memory.RawBuffer<Product>?),
     key: usize,
     attachment: u64,
     prepared: &mut PreparedReservation
@@ -432,7 +431,7 @@ trusted internal func commit_thread_statics(
 
     if let ?mut reservations = product.reservations
     {
-        let rows = trusted std.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
+        let rows = trusted core.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
         let mut selected: usize? = none;
 
         for index in 0..rows.length()
@@ -459,7 +458,7 @@ trusted internal func commit_thread_statics(
                     return ReservationStep.Statics;
                 }
 
-                internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
+                internal core.memory.swap_values<(core.memory.RawBuffer<AdmittedStatic>?)>(
                     &mut rows[index].statics,
                     &mut prepared.statics
                 );
@@ -488,7 +487,7 @@ trusted internal func commit_thread_statics(
 
     if let ?mut reservations = product.reservations
     {
-        trusted internal std.memory.raw_buffer_push<ThreadReservation>(
+        trusted internal core.memory.raw_buffer_push<ThreadReservation>(
             &mut reservations,
             {
                 attachment = attachment,
@@ -506,20 +505,20 @@ trusted internal func commit_thread_statics(
 trusted internal func take_reservation(
     pos product: &mut Product,
     attachment: u64,
-    statics: &mut(std.memory.RawBuffer<AdmittedStatic>?)
+    statics: &mut(core.memory.RawBuffer<AdmittedStatic>?)
 )
     executes(total)
     uses(raw_memory)
 {
     if let ?mut reservations = product.reservations
     {
-        let rows = trusted std.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
+        let rows = trusted core.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
 
         for reservation in mut rows.*
         {
             if reservation.attachment == attachment
             {
-                internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
+                internal core.memory.swap_values<(core.memory.RawBuffer<AdmittedStatic>?)>(
                     &mut reservation.statics,
                     statics
                 );
@@ -531,19 +530,19 @@ trusted internal func take_reservation(
 }
 
 // Leaves the reservations of an ended thread to the next one.
-trusted internal func vacate_reservations(pos input: &mut(std.memory.RawBuffer<Product>?), attachment: u64)
+trusted internal func vacate_reservations(pos input: &mut(core.memory.RawBuffer<Product>?), attachment: u64)
     executes(total)
     uses(raw_memory)
 {
     if let ?mut products = input
     {
-        let rows = trusted std.memory.initialized_slice_mut<Product>(&mut products);
+        let rows = trusted core.memory.initialized_slice_mut<Product>(&mut products);
 
         for product in mut rows.*
         {
             if let ?mut reservations = product.reservations
             {
-                let entries = trusted std.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
+                let entries = trusted core.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
 
                 for reservation in mut entries.*
                 {

@@ -3,7 +3,6 @@ trusted module std.fs;
 
 using core.memory;
 using std.io;
-using std.memory;
 using internal std.os.unix;
 using std.path;
 using internal std.runtime.text;
@@ -502,7 +501,7 @@ trusted internal func native_directory_open(
 
             let directory: DataPointer<u8> = std.os.unix.directory_from_descriptor(descriptor);
 
-            if std.memory.is_null<u8>(directory)
+            if core.memory.is_null<u8>(directory)
             {
                 let error: std.io.IoError = internal unix_io_error();
 
@@ -592,7 +591,7 @@ trusted internal func native_directory_next(
             executes(pure, total) {};
 
         authorize(name, destination, length, capacity);
-        trusted std.memory.copy_overlapping<u8>(source = name, destination = destination, count = length);
+        trusted core.memory.copy_overlapping<u8>(source = name, destination = destination, count = length);
 
         let mut storage: [u64; 18] = [0; 18];
 
@@ -640,7 +639,7 @@ trusted internal func unix_status_storage(pos storage: &mut [u64; 18]) -> DataPo
 {
     assert(std.os.unix.FILE_STATUS_SIZE <= 144, "native file status exceeds its storage");
 
-    return trusted std.memory.reinterpret<u8, u64>(std.memory.address_of_mut<u64>(&mut storage[0]));
+    return trusted core.memory.reinterpret<u8, u64>(core.memory.address_of_mut<u64>(&mut storage[0]));
 }
 
 internal func unix_status_value(pos storage: &[u64], offset: usize, bytes: usize) -> u64
@@ -729,7 +728,7 @@ trusted internal func next_unix_directory_name(pos directory: DataPointer<u8>) -
         return entry;
     }
 
-    return std.memory.byte_offset<u8>(entry, bytes = std.os.unix.DIRECTORY_NAME_OFFSET.truncate_to<isize>());
+    return core.memory.byte_offset<u8>(entry, bytes = std.os.unix.DIRECTORY_NAME_OFFSET.truncate_to<isize>());
 }
 
 trusted internal func unix_directory_name_length(pos name: DataPointer<u8>) -> (bool, usize)
@@ -754,13 +753,13 @@ trusted internal func unix_dot_entry(pos name: DataPointer<u8>, length: usize) -
 {
     if length == 1
     {
-        return trusted internal std.memory.byte_buffer_read(name, index = 0) == 46;
+        return trusted internal core.memory.byte_buffer_read(name, index = 0) == 46;
     }
 
     if length == 2
     {
-        return trusted internal std.memory.byte_buffer_read(name, index = 0) == 46 &&
-            trusted internal std.memory.byte_buffer_read(name, index = 1) == 46;
+        return trusted internal core.memory.byte_buffer_read(name, index = 0) == 46 &&
+            trusted internal core.memory.byte_buffer_read(name, index = 1) == 46;
     }
 
     return false;

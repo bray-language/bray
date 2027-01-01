@@ -87,9 +87,21 @@ Several workers can also slow each other down, because their tasks need the same
 announces that like a blocking operation. If the workers often wait, the watcher compares how many turns they start
 together with how many one worker started before. If that isn't clearly more, all active workers but one stop, and the
 pool waits before it tries more of them again. The wait gets longer each time that more workers don't help. The number of
-turns alone doesn't decide, because tasks can do more or less in each turn when they run side by side. The pool doesn't
-try more workers at all while the turns are so short that scheduling takes most of the time, because all workers take
-tasks from the same queue.
+turns alone doesn't decide, because tasks can do more or less in each turn when they run side by side.
+
+Every active worker has its own queue for movable tasks, so a turn needs no lock that other workers use all the time. A
+task that a worker starts or wakes goes to the end of that worker's queue, and its turns follow in that order. A worker
+with an empty queue takes half of the tasks from another one. One more set of queues is shared. It has the tasks that
+are bound to a thread, and the movable tasks that a thread without a queue made ready, such as the main thread. A worker
+that blocks leaves its queue to the others.
+
+A task that is always ready can't keep others waiting. Workers look at the shared queues after a fixed number of turns,
+even if their own queue has tasks. The same look covers the queue of a worker that blocks or is in a long turn. The
+watcher points the other workers to it.
+
+Whether a task waits is a single word that every thread changes atomically. A wake of a task that is ready or runs
+leaves a note there, which the end of the turn finds. No wake is lost that way, and a wake takes no lock except for the
+queue that gets the task.
 
 A thread that finds no task looks for changes for a few microseconds before it sleeps, because waking a sleeping thread
 takes longer than most short waits. With one processor it sleeps at once, because no other thread can change anything

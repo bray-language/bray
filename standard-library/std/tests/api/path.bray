@@ -3,7 +3,7 @@ trusted module bray.standard_library_tests.path;
 using std.bytes;
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 using std.string;
@@ -83,7 +83,7 @@ trusted func assert_terminated(pos path: &std.path.Path)
         std.testing.assert_equal(&terminated[logical.length() + 1], &0);
 
         std.testing.assert_equal(
-            &(internal std.platform.pointer_handle(std.memory.address_of<u8>(&terminated[0])) % 2),
+            &(internal std.platform.pointer_handle(core.memory.address_of<u8>(&terminated[0])) % 2),
             &0
         );
     }

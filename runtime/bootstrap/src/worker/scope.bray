@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.worker;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.scheduler;
 using internal std.thread;
 

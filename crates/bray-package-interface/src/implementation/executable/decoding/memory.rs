@@ -112,8 +112,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             58 => Ok(Kind::RawBufferPop { element: self.ty()? }),
             56 => Ok(Kind::RawBufferAllocate),
             10 => Ok(Kind::RawDeallocate),
-            11 => Ok(Kind::Allocate),
-            12 => Ok(Kind::Deallocate),
             13 => Ok(Kind::RawBufferCapacity),
             14 => Ok(Kind::RawBufferInitializedCount),
             15 => Ok(Kind::RawBufferPointer),

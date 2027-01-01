@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.test_host.permanent;
 
 using core.memory;
-using std.memory;
 
 /// Borrows a value that its static keeps until the process ends. Statics of the test can still write output while the
 /// program ends them, so the program must not end what the test host needs for that.
@@ -10,7 +9,7 @@ trusted internal func borrow<T>(pos storage: &Uninit<T>) -> &T
     borrows(storage)
     uses(raw_memory, unchecked_alias)
 {
-    let pointer = std.memory.uninit_pointer<T>(storage);
+    let pointer = core.memory.uninit_pointer<T>(storage);
 
     let authorize = trusted lambda(pos pointer: DataPointer<T>)
         ensures(

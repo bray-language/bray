@@ -3,7 +3,6 @@ trusted module std.channel.owner;
 using core.atomic;
 using core.memory;
 using std.channel;
-using std.memory;
 using std.sync.spin_lock;
 
 /// A field of this type carries the predicates below, which are about the value around it.
@@ -31,7 +30,7 @@ trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelC
     return
     {
         instance = std.channel.owner.Marker {},
-        core = internal std.memory.counted_pointer<std.channel.ChannelCore<T>>(pointer),
+        core = internal core.memory.counted_pointer<std.channel.ChannelCore<T>>(pointer),
     };
 }
 
@@ -74,7 +73,7 @@ struct Owner<T>
             authorize_read(pointer);
 
             {
-                let retired = trusted std.memory.read<std.channel.ChannelCore<T>>(pointer);
+                let retired = trusted core.memory.read<std.channel.ChannelCore<T>>(pointer);
 
                 let authorize_lock = trusted lambda(pos retired: &std.channel.ChannelCore<T>)
                     ensures(trusted std.sync.spin_lock.valid(&retired.state.instance))
@@ -93,20 +92,20 @@ struct Owner<T>
             let authorize_release = trusted lambda(pos pointer: DataPointer<std.channel.ChannelCore<T>>)
                 ensures(
                     trusted core.memory.owned_allocation(
-                        pointer = std.memory.byte_address<std.channel.ChannelCore<T>>(pointer),
-                        bytes = internal std.memory.value_allocation_bytes<std.channel.ChannelCore<T>>(),
-                        align = std.memory.align_of<std.channel.ChannelCore<T>>(),
+                        pointer = core.memory.byte_address<std.channel.ChannelCore<T>>(pointer),
+                        bytes = internal core.memory.value_allocation_bytes<std.channel.ChannelCore<T>>(),
+                        align = core.memory.align_of<std.channel.ChannelCore<T>>(),
                     ),
                     trusted core.memory.cleanup_resolved(
-                        pointer = std.memory.byte_address<std.channel.ChannelCore<T>>(pointer),
-                        count = internal std.memory.value_allocation_bytes<std.channel.ChannelCore<T>>(),
+                        pointer = core.memory.byte_address<std.channel.ChannelCore<T>>(pointer),
+                        count = internal core.memory.value_allocation_bytes<std.channel.ChannelCore<T>>(),
                     )
                 )
                 executes(pure, total) {};
 
             authorize_release(pointer);
 
-            trusted internal std.memory.deallocate_value<std.channel.ChannelCore<T>>(pointer);
+            trusted internal core.memory.deallocate_value<std.channel.ChannelCore<T>>(pointer);
         }
     }
 }

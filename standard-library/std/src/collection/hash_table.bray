@@ -1,6 +1,7 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 
 // A search compares the tags of a whole group of buckets at once. One word holds the tags of a group, and its lowest
 // byte belongs to the first bucket. The tag of an empty bucket is zero. Every other tag has its highest bit set.
@@ -22,7 +23,7 @@ internal struct HashedItem<Item>
 /// The tags of all buckets, which alone say which of them hold an item.
 internal struct HashTableTags
 {
-    mut groups: std.memory.RawBuffer<u64>;
+    mut groups: core.memory.RawBuffer<u64>;
 
     func next_slot(pos position: usize, capacity: usize) -> usize
         executes(total)
@@ -66,7 +67,7 @@ internal const HASH_SECRET_REPRODUCIBLE: HashSecret =
 
 internal struct HashTable<Item>
 {
-    mut storage: std.memory.SlotBuffer<HashedItem<Item>, HashTableTags>;
+    mut storage: core.memory.SlotBuffer<HashedItem<Item>, HashTableTags>;
     mut count: usize;
     mut secret: HashSecret;
 
@@ -76,10 +77,10 @@ internal struct HashTable<Item>
         {
             storage =
             {
-                slots = std.memory.RawBuffer<HashedItem<Item>>(),
+                slots = core.memory.RawBuffer<HashedItem<Item>>(),
                 occupancy =
                 {
-                    groups = std.memory.RawBuffer<u64>(),
+                    groups = core.memory.RawBuffer<u64>(),
                 },
             },
             count = 0,
@@ -91,7 +92,7 @@ internal struct HashTable<Item>
     {
         let bucket_count: usize = hash_table_bucket_count(capacity);
         let tags = hash_table_empty_tags(bucket_count / HASH_TABLE_GROUP_BUCKETS);
-        let buckets = std.memory.RawBuffer<HashedItem<Item>>.with_capacity(bucket_count);
+        let buckets = core.memory.RawBuffer<HashedItem<Item>>.with_capacity(bucket_count);
 
         return
         {
@@ -134,7 +135,7 @@ internal func hash_table_bucket_count(pos capacity: usize) -> usize
         return 0;
     }
 
-    let maximum: usize = internal std.memory.SIZE_LIMIT;
+    let maximum: usize = internal core.memory.SIZE_LIMIT;
     let mut bucket_count: usize = HASH_TABLE_GROUP_BUCKETS;
 
     while hash_table_bucket_capacity(bucket_count) < capacity
@@ -147,13 +148,13 @@ internal func hash_table_bucket_count(pos capacity: usize) -> usize
     return bucket_count;
 }
 
-trusted internal func hash_table_empty_tags(pos group_count: usize) -> std.memory.RawBuffer<u64>
+trusted internal func hash_table_empty_tags(pos group_count: usize) -> core.memory.RawBuffer<u64>
 {
-    let mut tags: std.memory.RawBuffer<u64> = std.memory.RawBuffer<u64>.with_capacity(group_count);
+    let mut tags: core.memory.RawBuffer<u64> = core.memory.RawBuffer<u64>.with_capacity(group_count);
 
     for _ in 0..group_count
     {
-        internal std.memory.initialize_spare<u64>(&mut tags, 0);
+        internal core.memory.initialize_spare<u64>(&mut tags, 0);
     }
 
     return tags;
@@ -166,7 +167,7 @@ internal func hash_table_length<Item>(pos table: &HashTable<Item>) -> usize
 
 internal func hash_table_buckets<Item>(pos table: &HashTable<Item>) -> usize
 {
-    return std.memory.capacity<HashedItem<Item>>(&table.storage.slots);
+    return core.memory.capacity<HashedItem<Item>>(&table.storage.slots);
 }
 
 internal func hash_table_capacity<Item>(pos table: &HashTable<Item>) -> usize
@@ -244,7 +245,7 @@ internal func hash_table_end(pos group: usize, pos marks: u64) -> usize
 
 trusted internal func hash_table_item<Item>(pos table: &HashTable<Item>, index: usize) -> &Item
 {
-    let entry: &HashedItem<Item> = internal std.memory.borrow_slot<HashedItem<Item>>(
+    let entry: &HashedItem<Item> = internal core.memory.borrow_slot<HashedItem<Item>>(
         &table.storage.slots,
         index = index,
     );
@@ -254,7 +255,7 @@ trusted internal func hash_table_item<Item>(pos table: &HashTable<Item>, index: 
 
 trusted internal func hash_table_item_mut<Item>(pos table: &mut HashTable<Item>, index: usize) -> &mut Item
 {
-    let entry: &mut HashedItem<Item> = internal std.memory.borrow_slot_mut<HashedItem<Item>>(
+    let entry: &mut HashedItem<Item> = internal core.memory.borrow_slot_mut<HashedItem<Item>>(
         &mut table.storage.slots,
         index = index,
     );
@@ -272,7 +273,7 @@ internal struct HashTableCursor
     trusted mut func next<Item>(pos table: &HashTable<Item>) -> usize?
         uses(raw_memory)
     {
-        let tags: &[u64] = trusted std.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
+        let tags: &[u64] = trusted core.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
 
         while self.marks == 0
         {
@@ -294,11 +295,11 @@ internal struct HashTableCursor
 }
 
 /// Returns the end of the last bucket with an item before `position`, or zero when there is none.
-trusted internal func hash_table_previous_end(pos groups: &std.memory.RawBuffer<u64>, position: usize) -> usize
+trusted internal func hash_table_previous_end(pos groups: &core.memory.RawBuffer<u64>, position: usize) -> usize
     executes(total)
     uses(raw_memory)
 {
-    let tags: &[u64] = trusted std.memory.initialized_slice<u64>(groups);
+    let tags: &[u64] = trusted core.memory.initialized_slice<u64>(groups);
     let mut group: usize = position / HASH_TABLE_GROUP_BUCKETS;
 
     if group < tags.length()
@@ -330,12 +331,12 @@ trusted internal func hash_table_previous_end(pos groups: &std.memory.RawBuffer<
     return 0;
 }
 
-trusted internal func hash_table_clear_tag(pos groups: &mut std.memory.RawBuffer<u64>, pos index: usize)
+trusted internal func hash_table_clear_tag(pos groups: &mut core.memory.RawBuffer<u64>, pos index: usize)
     executes(total)
     uses(raw_memory)
 {
     let group: usize = index / HASH_TABLE_GROUP_BUCKETS;
-    let tags: &mut [u64] = trusted std.memory.initialized_slice_mut<u64>(groups);
+    let tags: &mut [u64] = trusted core.memory.initialized_slice_mut<u64>(groups);
 
     if group < tags.length()
     {
@@ -361,9 +362,9 @@ trusted internal func hash_table_write<Item>(pos table: &mut HashTable<Item>, po
         item = item,
     };
 
-    internal std.memory.write_slot<HashedItem<Item>>(&mut table.storage.slots, entry, index = index);
+    internal core.memory.write_slot<HashedItem<Item>>(&mut table.storage.slots, entry, index = index);
 
-    let tags: &mut [u64] = trusted std.memory.initialized_slice_mut<u64>(&mut table.storage.occupancy.groups);
+    let tags: &mut [u64] = trusted core.memory.initialized_slice_mut<u64>(&mut table.storage.occupancy.groups);
 
     tags[index / HASH_TABLE_GROUP_BUCKETS] |= hash_table_tag(hash) << hash_table_tag_shift(index);
 }
@@ -389,7 +390,7 @@ trusted internal func hash_table_take<Item>(pos table: &mut HashTable<Item>, ind
 
 trusted internal func hash_table_take_entry<Item>(pos table: &mut HashTable<Item>, index: usize) -> HashedItem<Item>
 {
-    let entry: HashedItem<Item> = internal std.memory.take_slot<HashedItem<Item>>(
+    let entry: HashedItem<Item> = internal core.memory.take_slot<HashedItem<Item>>(
         &mut table.storage.slots,
         index = index,
     );
@@ -411,7 +412,7 @@ trusted internal func hash_table_find<Item, Key>(
     with(Item: KeyedItem<Key>)
     uses(raw_memory)
 {
-    let tags: &[u64] = trusted std.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
+    let tags: &[u64] = trusted core.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
 
     if tags.length() == 0
     {
@@ -434,7 +435,7 @@ trusted internal func hash_table_find<Item, Key>(
         {
             let index: usize = hash_table_first(group, candidates);
 
-            let entry: &HashedItem<Item> = internal std.memory.borrow_slot<HashedItem<Item>>(
+            let entry: &HashedItem<Item> = internal core.memory.borrow_slot<HashedItem<Item>>(
                 &table.storage.slots,
                 index = index,
             );
@@ -470,7 +471,7 @@ trusted internal func hash_table_find<Item, Key>(
 trusted internal func hash_table_available<Item>(pos table: &HashTable<Item>, hash: usize) -> usize
     uses(raw_memory)
 {
-    let tags: &[u64] = trusted std.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
+    let tags: &[u64] = trusted core.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
     let mut group: usize = hash_table_group(hash, group_count = tags.length());
 
     loop
@@ -505,7 +506,7 @@ trusted internal func hash_table_reserve_slot<Item>(
 
 trusted internal func hash_table_reserve<Item>(pos table: &mut HashTable<Item>, additional: usize)
 {
-    internal std.memory.require_room(table.count, additional = additional);
+    internal core.memory.require_room(table.count, additional = additional);
 
     let required: usize = table.count + additional;
 
@@ -547,12 +548,12 @@ trusted internal func hash_table_reallocate<Item>(pos table: &mut HashTable<Item
         hash_table_write<Item>(&mut replacement, entry.item, hash = hash, index = available);
     }
 
-    trusted internal std.memory.raw_buffer_replace<u64>(
+    trusted internal core.memory.raw_buffer_replace<u64>(
         destination = &mut table.storage.occupancy.groups,
         source = replacement.storage.occupancy.groups,
     );
 
-    trusted internal std.memory.raw_buffer_replace<HashedItem<Item>>(
+    trusted internal core.memory.raw_buffer_replace<HashedItem<Item>>(
         destination = &mut table.storage.slots,
         source = replacement.storage.slots,
     );
@@ -596,7 +597,7 @@ trusted internal func hash_table_close_hole<Item>(pos table: &mut HashTable<Item
 trusted internal func hash_table_later_item<Item>(pos table: &HashTable<Item>, group: usize) -> usize?
     uses(raw_memory)
 {
-    let tags: &[u64] = trusted std.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
+    let tags: &[u64] = trusted core.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
 
     // Searches already ended at a group that had another empty bucket.
     if hash_table_without_first(hash_table_empty(tags[group])) != 0
@@ -615,7 +616,7 @@ trusted internal func hash_table_later_item<Item>(pos table: &HashTable<Item>, g
         {
             let index: usize = hash_table_first(current, occupied);
 
-            let entry: &HashedItem<Item> = internal std.memory.borrow_slot<HashedItem<Item>>(
+            let entry: &HashedItem<Item> = internal core.memory.borrow_slot<HashedItem<Item>>(
                 &table.storage.slots,
                 index = index,
             );

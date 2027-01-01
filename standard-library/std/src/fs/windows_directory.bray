@@ -3,7 +3,6 @@ trusted module std.fs;
 
 using core.memory;
 using std.io;
-using std.memory;
 using std.os.windows;
 using internal std.platform;
 using std.time;
@@ -37,11 +36,11 @@ trusted internal func native_directory_open_handle(pos path: PlatformPath) -> Re
         first = 1
     };
 
-    let pointer: DataPointer<NativeWindowsDirectory> = internal std.memory.allocate_value<NativeWindowsDirectory>(
+    let pointer: DataPointer<NativeWindowsDirectory> = internal core.memory.allocate_value<NativeWindowsDirectory>(
         native
     );
 
-    return Ok(internal std.platform.pointer_handle(std.memory.byte_address<NativeWindowsDirectory>(pointer)));
+    return Ok(internal std.platform.pointer_handle(core.memory.byte_address<NativeWindowsDirectory>(pointer)));
 }
 
 trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataPointer<NativeWindowsDirectory>
@@ -52,14 +51,14 @@ trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataP
         trusted core.memory.aligned_for<NativeWindowsDirectory>(pointer = result),
         trusted core.memory.initialized_as<NativeWindowsDirectory>(pointer = result),
         trusted core.memory.owned_allocation(
-            pointer = std.memory.byte_address<NativeWindowsDirectory>(result),
-            bytes = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
-            align = std.memory.align_of<NativeWindowsDirectory>(),
+            pointer = core.memory.byte_address<NativeWindowsDirectory>(result),
+            bytes = internal core.memory.value_allocation_bytes<NativeWindowsDirectory>(),
+            align = core.memory.align_of<NativeWindowsDirectory>(),
         ),
     )
     uses(layout_reinterpret)
 {
-    let pointer: DataPointer<NativeWindowsDirectory> = trusted std.memory.reinterpret<NativeWindowsDirectory, u8>(
+    let pointer: DataPointer<NativeWindowsDirectory> = trusted core.memory.reinterpret<NativeWindowsDirectory, u8>(
         internal std.platform.handle_pointer(handle)
     );
 
@@ -71,9 +70,9 @@ trusted internal func native_windows_directory_pointer(pos handle: u64) -> DataP
             trusted core.memory.aligned_for<NativeWindowsDirectory>(pointer = pointer),
             trusted core.memory.initialized_as<NativeWindowsDirectory>(pointer = pointer),
             trusted core.memory.owned_allocation(
-                pointer = std.memory.byte_address<NativeWindowsDirectory>(pointer),
-                bytes = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
-                align = std.memory.align_of<NativeWindowsDirectory>(),
+                pointer = core.memory.byte_address<NativeWindowsDirectory>(pointer),
+                bytes = internal core.memory.value_allocation_bytes<NativeWindowsDirectory>(),
+                align = core.memory.align_of<NativeWindowsDirectory>(),
             ),
         )
         executes(pure, total) {};
@@ -143,18 +142,18 @@ trusted internal func native_directory_open(
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let pattern: std.memory.RawBuffer<u16> = match trusted internal windows_start_pattern(path)
+    let pattern: core.memory.RawBuffer<u16> = match trusted internal windows_start_pattern(path)
     {
         case Ok(buffer) { yield buffer; }
         case Error(status) { return Error(internal std.io.platform_status_error(status)); }
     };
 
     let search_handle: std.os.windows.Handle = trusted std.os.windows.find_first_file_ex_w(
-        std.memory.pointer<u16>(&pattern),
+        core.memory.pointer<u16>(&pattern),
         information_level = std.os.windows.FIND_EX_INFO_BASIC,
-        data = trusted std.memory.reinterpret<u8, u64>(std.memory.address_of_mut<u64>(&mut state[0])),
+        data = trusted core.memory.reinterpret<u8, u64>(core.memory.address_of_mut<u64>(&mut state[0])),
         search_operation = std.os.windows.FIND_EX_SEARCH_NAME_MATCH,
-        search_filter = std.memory.null<u8>(),
+        search_filter = core.memory.null<u8>(),
         flags = std.os.windows.FIND_FIRST_EX_LARGE_FETCH,
     );
 
@@ -191,7 +190,7 @@ trusted internal func native_directory_next(
         }
         else if trusted std.os.windows.find_next_file_w(
             native_handle,
-            data = trusted std.memory.reinterpret<u8, u64>(std.memory.address_of_mut<u64>(&mut state[0]))
+            data = trusted core.memory.reinterpret<u8, u64>(core.memory.address_of_mut<u64>(&mut state[0]))
         ) == 0
         {
             let error: u32 = trusted std.os.windows.get_last_error();
@@ -276,20 +275,20 @@ trusted internal func native_directory_close_handle(pos handle: u64) -> std.plat
     uses(foreign_call, raw_memory)
 {
     let pointer = trusted native_windows_directory_pointer(handle);
-    let native = trusted std.memory.read<NativeWindowsDirectory>(pointer);
+    let native = trusted core.memory.read<NativeWindowsDirectory>(pointer);
 
     // Windows doesn't know the allocation that holds the search handle, so closing the handle leaves it as it was.
     let authorize = trusted lambda(pos pointer: DataPointer<NativeWindowsDirectory>)
         ensures(
             trusted core.memory.valid_write<NativeWindowsDirectory>(pointer = pointer, count = 1),
             trusted core.memory.owned_allocation(
-                pointer = std.memory.byte_address<NativeWindowsDirectory>(pointer),
-                bytes = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
-                align = std.memory.align_of<NativeWindowsDirectory>(),
+                pointer = core.memory.byte_address<NativeWindowsDirectory>(pointer),
+                bytes = internal core.memory.value_allocation_bytes<NativeWindowsDirectory>(),
+                align = core.memory.align_of<NativeWindowsDirectory>(),
             ),
             trusted core.memory.cleanup_resolved(
-                pointer = std.memory.byte_address<NativeWindowsDirectory>(pointer),
-                count = internal std.memory.value_allocation_bytes<NativeWindowsDirectory>(),
+                pointer = core.memory.byte_address<NativeWindowsDirectory>(pointer),
+                count = internal core.memory.value_allocation_bytes<NativeWindowsDirectory>(),
             ),
         )
         executes(pure, total) {};
@@ -305,7 +304,7 @@ trusted internal func native_directory_close_handle(pos handle: u64) -> std.plat
 
     authorize(pointer);
 
-    trusted internal std.memory.deallocate_value<NativeWindowsDirectory>(pointer);
+    trusted internal core.memory.deallocate_value<NativeWindowsDirectory>(pointer);
 
     return status;
 }
@@ -359,7 +358,7 @@ internal func windows_metadata(
 
 trusted internal func windows_start_pattern(
     pos path: PlatformPath
-) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
@@ -374,7 +373,7 @@ trusted internal func windows_start_pattern(
 
 trusted internal func windows_directory_pattern(
     pos path: PlatformPath
-) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
@@ -388,14 +387,14 @@ trusted internal func windows_directory_pattern(
         return Error(internal std.platform.invalid_input_status());
     }
 
-    let mut pattern: std.memory.RawBuffer<u16> = try trusted allocate_windows_directory_pattern(
+    let mut pattern: core.memory.RawBuffer<u16> = try trusted allocate_windows_directory_pattern(
         path.address,
         count = path_bytes
     );
 
     trusted copy_windows_directory_path(path.address, count = path_bytes, buffer = &mut pattern);
 
-    let units: &[u16] = trusted std.memory.initialized_slice<u16>(&pattern);
+    let units: &[u16] = trusted core.memory.initialized_slice<u16>(&pattern);
 
     let last: u16 = if path_bytes > 0
     {
@@ -408,11 +407,11 @@ trusted internal func windows_directory_pattern(
 
     if path_bytes > 0 && last != 47 && last != 92
     {
-        internal std.memory.initialize_spare<u16>(&mut pattern, 92);
+        internal core.memory.initialize_spare<u16>(&mut pattern, 92);
     }
 
-    internal std.memory.initialize_spare<u16>(&mut pattern, 42);
-    internal std.memory.initialize_spare<u16>(&mut pattern, 0);
+    internal core.memory.initialize_spare<u16>(&mut pattern, 42);
+    internal core.memory.initialize_spare<u16>(&mut pattern, 0);
 
     return Ok(pattern);
 }
@@ -420,7 +419,7 @@ trusted internal func windows_directory_pattern(
 trusted internal func allocate_windows_directory_pattern(
     pos address: DataPointer<u8>,
     count: usize
-) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = address, count = count),
         trusted core.memory.initialized_range_as<u8>(pointer = address, count = count),
@@ -430,11 +429,11 @@ trusted internal func allocate_windows_directory_pattern(
         trusted core.memory.initialized_range_as<u8>(pointer = address, count = count),
     )
 {
-    let mut buffer: std.memory.RawBuffer<u16> = std.memory.RawBuffer<u16>.with_capacity(count / 2 + 3);
+    let mut buffer: core.memory.RawBuffer<u16> = core.memory.RawBuffer<u16>.with_capacity(count / 2 + 3);
 
     for _ in 0..count / 2
     {
-        internal std.memory.initialize_spare<u16>(&mut buffer, 0);
+        internal core.memory.initialize_spare<u16>(&mut buffer, 0);
     }
 
     return Ok(buffer);
@@ -443,7 +442,7 @@ trusted internal func allocate_windows_directory_pattern(
 trusted internal func copy_windows_directory_path(
     pos address: DataPointer<u8>,
     count: usize,
-    buffer: &mut std.memory.RawBuffer<u16>
+    buffer: &mut core.memory.RawBuffer<u16>
 )
     requires(
         trusted core.memory.valid_read<u8>(pointer = address, count = count),
@@ -451,14 +450,14 @@ trusted internal func copy_windows_directory_path(
     )
     uses(raw_memory, unchecked_init)
 {
-    let initialized: usize = std.memory.initialized_count<u16>(&buffer.*);
+    let initialized: usize = core.memory.initialized_count<u16>(&buffer.*);
 
     assert(count == initialized * 2, "directory pattern storage must match the source byte count");
 
-    let units: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(buffer);
+    let units: &mut [u16] = trusted core.memory.initialized_slice_mut<u16>(buffer);
 
-    let destination: DataPointer<u8> = std.memory.byte_address<u16>(
-        internal std.memory.slice_pointer_mut<u16>(units, count = initialized)
+    let destination: DataPointer<u8> = core.memory.byte_address<u16>(
+        internal core.memory.slice_pointer_mut<u16>(units, count = initialized)
     );
 
     // The initialized UTF-16 buffer spans count writable bytes; the input remains readable.
@@ -471,7 +470,7 @@ trusted internal func copy_windows_directory_path(
         executes(pure, total) {};
 
     authorize(address, destination, count);
-    trusted std.memory.copy_overlapping<u8>(source = address, destination = destination, count = count);
+    trusted core.memory.copy_overlapping<u8>(source = address, destination = destination, count = count);
 
     // Any two bytes make a u16, so the buffer still holds as many units as before.
     let authorize_units = trusted lambda(pos pointer: DataPointer<u16>, pos count: usize)
@@ -518,8 +517,8 @@ trusted internal func copy_windows_directory_name(
     ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     uses(raw_memory, unchecked_init)
 {
-    let words: DataPointer<u64> = internal std.memory.slice_pointer<u64>(data, count = data.length());
-    let source: DataPointer<u8> = std.memory.byte_offset<u8>(std.memory.byte_address<u64>(words), bytes = 44);
+    let words: DataPointer<u64> = internal core.memory.slice_pointer<u64>(data, count = data.length());
+    let source: DataPointer<u8> = core.memory.byte_offset<u8>(core.memory.byte_address<u64>(words), bytes = 44);
     let length: usize = units * 2;
 
     // The initialized native state contains the name at byte 44, and Windows stores UTF-16 in little endian.
@@ -538,5 +537,5 @@ trusted internal func copy_windows_directory_name(
         executes(pure, total) {};
 
     authorize(source, destination, length, capacity);
-    trusted std.memory.copy_overlapping<u8>(source = source, destination = destination, count = length);
+    trusted core.memory.copy_overlapping<u8>(source = source, destination = destination, count = length);
 }

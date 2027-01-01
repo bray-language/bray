@@ -8,13 +8,15 @@ use crossbeam_channel::Sender;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::checks::{Check, CheckEvent, Checks};
 use super::client::{
     ClientConfiguration, initialize_result, log_failure, log_invalid_notification, publish_workspace_error,
     register_watched_files, show_error, warn_translations_unavailable,
 };
 use super::documents::{Cursor, OpenDocument};
 use super::event_loop::CompletedTask;
-use super::requests::{PendingTask, RequestError, parse_request};
+use super::published::PublishedDiagnostics;
+use super::requests::{PendingRequest, RequestError, parse_request};
 use super::tasks::Tasks;
 use super::updates::{CompletedUpdate, Updates};
 use crate::model::{
@@ -37,6 +39,10 @@ pub(super) struct Session<'output> {
     workspace: Workspace,
     updates: Updates,
     tasks: Tasks,
+    checks: Checks,
+    diagnostics: PublishedDiagnostics,
+    /// The document that the client opened or edited last. Its diagnostics come first.
+    last_changed: Option<String>,
     /// Takes what the session no longer needs to another thread. See [`Session::retire`].
     retired: Sender<Box<dyn Send>>,
     /// The open documents by URI.
@@ -46,6 +52,8 @@ pub(super) struct Session<'output> {
     client: ClientConfiguration,
     /// Whether the client sends no more messages.
     closed: bool,
+    /// Whether the client asked the server to stop.
+    exited: bool,
 }
 
 struct ParkedRequest {
@@ -69,11 +77,15 @@ impl<'output> Session<'output> {
             workspace,
             updates,
             tasks: Tasks::default(),
+            checks: Checks::default(),
+            diagnostics: PublishedDiagnostics::default(),
+            last_changed: None,
             retired,
             documents: BTreeMap::new(),
             parked: Vec::new(),
             client,
             closed: false,
+            exited: false,
         }
     }
 
@@ -94,9 +106,20 @@ impl<'output> Session<'output> {
         self.updates.start_due(&self.workspace, now);
     }
 
-    /// Takes the next query for one of `workers` workers, if one is free for it.
-    pub(super) fn next_task(&mut self, workers: usize) -> Option<PendingTask> {
+    /// Takes the next request for one of `workers` workers, if one is free for it.
+    pub(super) fn next_task(&mut self, workers: usize) -> Option<PendingRequest> {
         self.tasks.start_next(workers)
+    }
+
+    /// Starts the check of a product that changed, when the workspace contains every change and no other check runs.
+    pub(super) fn next_check(&mut self) -> Option<Check> {
+        // Diagnostics of a text that is already replaced would only delay those of the new one.
+        if self.exited || !self.updates.settled() {
+            return None;
+        }
+
+        self.checks
+            .start_next(&self.workspace, self.last_changed.as_deref(), self.client.renderer)
     }
 
     /// Records that the client sends no more messages.
@@ -104,14 +127,14 @@ impl<'output> Session<'output> {
         self.closed = true;
     }
 
-    /// Returns the renderer for the diagnostics of queries.
+    /// Returns the renderer for the diagnostics of requests.
     pub(super) const fn renderer(&self) -> DiagnosticRenderer {
         self.client.renderer
     }
 
     /// Returns whether everything that the client asked for is done.
     pub(super) fn is_finished(&self) -> bool {
-        self.closed && self.tasks.is_idle() && self.parked.is_empty() && self.updates.settled()
+        self.closed && self.tasks.is_idle() && self.checks.is_idle() && self.parked.is_empty() && self.updates.settled()
     }
 
     fn handle_request(&mut self, id: Value, method: &str, params: Value) -> io::Result<()> {
@@ -207,11 +230,13 @@ impl<'output> Session<'output> {
             }
             "exit" => {
                 self.closed = true;
+                self.exited = true;
 
                 // Nobody reads the remaining answers. The process ends with the event loop, even during an update.
                 self.parked.clear();
                 self.updates.abandon();
                 self.tasks.cancel_all();
+                self.checks.cancel();
             }
             "$/cancelRequest" => {
                 if let Some(params) =
@@ -296,6 +321,7 @@ impl<'output> Session<'output> {
 
                 self.retire(replaced);
                 self.stop_outdated_work(&uri)?;
+                self.last_changed = Some(uri.clone());
                 self.documents.insert(uri, document);
 
                 Ok(())
@@ -325,8 +351,10 @@ impl<'output> Session<'output> {
         match edited {
             Ok(change) => {
                 self.push_change(change);
+                self.stop_outdated_work(&uri)?;
+                self.last_changed = Some(uri);
 
-                self.stop_outdated_work(&uri)
+                Ok(())
             }
             Err(error) => publish_workspace_error(self.output, &error),
         }
@@ -337,7 +365,6 @@ impl<'output> Session<'output> {
 
         self.retire(closed);
         self.stop_outdated_work(&uri)?;
-        self.publish_diagnostics(json!({ "uri": uri, "diagnostics": [] }))?;
         self.push_change(WorkspaceChange::Closed { uri });
 
         Ok(())
@@ -381,6 +408,9 @@ impl<'output> Session<'output> {
 
     fn push_change(&mut self, change: WorkspaceChange) {
         self.updates.push(change, Instant::now());
+
+        // The update can replace what is being checked. If it does not, the check starts again and reuses its results.
+        self.checks.cancel();
     }
 
     /// Takes over the workspace that an update produced.
@@ -388,47 +418,111 @@ impl<'output> Session<'output> {
         let replaced = std::mem::replace(&mut self.workspace, update.workspace);
 
         self.retire(replaced);
-        self.updates.finish(update.applied.documents);
+        self.updates.finish();
 
         let stale = self.tasks.cancel_stale(&self.workspace);
 
         self.reject_requests(stale, CONTENT_MODIFIED, LanguageServerMessage::ContentModified)?;
 
-        for error in &update.applied.errors {
+        for error in &update.errors {
             publish_workspace_error(self.output, error)?;
         }
 
-        // Diagnostics of a text that is already replaced would only delay those of the new one.
+        let removed = self.diagnostics.retain_products(|product| self.workspace.contains(product));
+
+        self.publish_diagnostics(removed)?;
+
         if self.updates.settled() {
             self.queue_parked()?;
-
-            for uri in self.updates.take_documents() {
-                if let Some(document) = self.workspace.document(&uri) {
-                    self.tasks.queue_diagnostics(document);
-                }
-            }
         }
 
         Ok(())
     }
 
-    /// Answers the request of a completed query, or publishes its diagnostics.
+    /// Publishes what the running check found.
+    pub(super) fn handle_check(&mut self, event: CheckEvent) -> io::Result<()> {
+        match event {
+            CheckEvent::Document(document, found) => {
+                let Some(found) = self.checked(found)? else {
+                    self.retire(document);
+
+                    return Ok(());
+                };
+
+                let product = &document.compilation_revision.product;
+                let changed = self.diagnostics.replace_document(product, found);
+
+                self.publish_diagnostics(changed)?;
+
+                self.keep_checked(document)
+            }
+            CheckEvent::Product(found) => {
+                let Some(found) = self.checked(found)? else {
+                    return Ok(());
+                };
+
+                let changed = self.diagnostics.replace_product(&self.checks.running().revision.product, found);
+
+                self.publish_diagnostics(changed)
+            }
+            CheckEvent::Ended => {
+                self.checks.finish();
+
+                Ok(())
+            }
+        }
+    }
+
+    /// Returns a result of the running check, unless it failed or is for a text that the client has replaced.
+    fn checked<T>(&mut self, result: Result<T, QueryError>) -> io::Result<Option<T>> {
+        let check = self.checks.running();
+
+        match result {
+            // A panic is a compiler bug, so it is reported even when its result is no longer needed.
+            Err(QueryError::Panicked(panic)) => {
+                log_failure(self.output, LanguageServerMessage::CompilerPanicked, &panic.data())?;
+
+                // The same body can fail for a document and for its product, and one message on the screen is enough.
+                if !std::mem::replace(&mut check.reported_panic, true) {
+                    show_error(self.output, LanguageServerMessage::CompilerPanicked)?;
+                }
+
+                Ok(None)
+            }
+            _ if check.is_cancelled() => Ok(None),
+            Ok(found) => Ok(Some(found)),
+            Err(error) => {
+                log_failure(self.output, LanguageServerMessage::QueryFailed, &error.data())?;
+
+                Ok(None)
+            }
+        }
+    }
+
+    /// Keeps a snapshot that holds the results which completion needs, even when it is out of date.
+    fn keep_checked(&mut self, document: DocumentSnapshot) -> io::Result<()> {
+        if let Some(open) = self.documents.get_mut(&document.uri) {
+            let replaced = open.checked(document);
+
+            self.retire(replaced);
+
+            self.queue_parked()
+        } else {
+            self.retire(document);
+
+            Ok(())
+        }
+    }
+
+    /// Answers the request of a completed query.
     pub(super) fn finish_task(&mut self, task: CompletedTask) -> io::Result<()> {
         let CompletedTask { task, id, document, completion, result } = task;
 
-        let wanted = self.tasks.finish(task, id.as_ref(), &document.uri);
+        let wanted = self.tasks.finish(task, &id);
 
-        // The results behind the diagnostics or a completion stay with the snapshot, even when it is out of date.
-        if wanted
-            && (id.is_none() || completion)
-            && result.is_ok()
-            && let Some(open) = self.documents.get_mut(&document.uri)
-        {
+        if wanted && completion && result.is_ok() {
             // The snapshot shares its compilation.
-            let replaced = open.checked(document.clone());
-
-            self.retire(replaced);
-            self.queue_parked()?;
+            self.keep_checked(document.clone())?;
         }
 
         let reported = self.report_result(&document, id, completion, wanted, result);
@@ -441,7 +535,7 @@ impl<'output> Session<'output> {
     fn report_result(
         &mut self,
         document: &DocumentSnapshot,
-        id: Option<Value>,
+        id: Value,
         completion: bool,
         wanted: bool,
         result: Result<Value, QueryError>,
@@ -450,49 +544,39 @@ impl<'output> Session<'output> {
         if let Err(QueryError::Panicked(panic)) = &result {
             log_failure(self.output, LanguageServerMessage::CompilerPanicked, &panic.data())?;
 
-            return match id {
-                Some(_) if !wanted => Ok(()),
-                Some(id) => write_error_with_data(
+            return if wanted {
+                write_error_with_data(
                     self.output,
                     id,
                     INTERNAL_ERROR,
                     LanguageServerMessage::CompilerPanicked,
                     panic.data(),
-                ),
-                None => show_error(self.output, LanguageServerMessage::CompilerPanicked),
+                )
+            } else {
+                Ok(())
             };
         }
 
-        // The request already has an answer, or a newer text replaced the one that the diagnostics are for.
+        // The request already has an answer.
         if !wanted {
             return Ok(());
         }
 
         let current = self.workspace.is_current(&document.compilation_revision);
 
-        match (id, result) {
+        match result {
             // The list can be out of date, so the next keystroke asks for it again.
-            (Some(id), Ok(items)) if completion && !(current && self.updates.settled()) => {
+            Ok(items) if completion && !(current && self.updates.settled()) => {
                 write_result(self.output, id, json!({ "isIncomplete": true, "items": items }))
             }
-            (Some(id), Ok(result)) => write_result(self.output, id, result),
-            (Some(id), Err(error)) => write_error_with_data(
+            Ok(result) => write_result(self.output, id, result),
+            Err(error) => write_error_with_data(
                 self.output,
                 id,
                 INTERNAL_ERROR,
                 LanguageServerMessage::QueryFailed,
                 error.data(),
             ),
-            (None, Ok(report)) => {
-                let diagnostics = report.get("items").cloned().unwrap_or_else(|| json!([]));
-
-                self.publish_diagnostics(json!({
-                    "uri": document.uri,
-                    "version": document.revision,
-                    "diagnostics": diagnostics,
-                }))
-            }
-            (None, Err(error)) => log_failure(self.output, LanguageServerMessage::QueryFailed, &error.data()),
         }
     }
 
@@ -505,7 +589,11 @@ impl<'output> Session<'output> {
             .expect("the thread that frees compilations runs as long as the event loop");
     }
 
-    fn publish_diagnostics(&mut self, params: Value) -> io::Result<()> {
-        write_notification(self.output, PUBLISH_DIAGNOSTICS, params)
+    fn publish_diagnostics(&mut self, changed: impl IntoIterator<Item = Value>) -> io::Result<()> {
+        for params in changed {
+            write_notification(self.output, PUBLISH_DIAGNOSTICS, params)?;
+        }
+
+        Ok(())
     }
 }

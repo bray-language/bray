@@ -82,7 +82,7 @@ Default product and union layout preserves Bray semantics but makes no public ph
 
 ```bray
 using std.ffi.c;
-using std.memory;
+using core.memory;
 
 @parts(Copyable)
 @layout(stable, align = 16)
@@ -159,19 +159,19 @@ union NativeValue
     Pointer(value: DataPointer<u8>);
 }
 
-const VECTOR_BYTES: usize = std.memory.size_of<Vector>();
+const VECTOR_BYTES: usize = core.memory.size_of<Vector>();
 
-const VECTOR_ALIGNMENT: usize = std.memory.align_of<Vector>();
+const VECTOR_ALIGNMENT: usize = core.memory.align_of<Vector>();
 
-const VECTOR_STRIDE: usize = std.memory.stride_of<Vector>();
+const VECTOR_STRIDE: usize = core.memory.stride_of<Vector>();
 
-func allocation_layout(count: usize) -> Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError>
+func allocation_layout(count: usize) -> Result<core.memory.MemoryLayout, core.memory.MemoryLayoutError>
 {
-    return std.memory.layout_of<Vector>(count = count);
+    return core.memory.layout_of<Vector>(count = count);
 }
 ```
 
-`align` raises aggregate alignment. `pack` caps alignment only for stable plain storage, and packed components cannot be borrowed unless the access is naturally aligned. A bodyless struct is incomplete by default, while explicit `size` and `align` provide opaque storage. A final `[T; ..]` field supplies flexible trailing storage for a C-layout product when `T` has complete plain C storage, with `std.memory.trailing_layout_of<T>(count)` computing its complete allocation layout. A laid-out union may select an integer tag or `tag = none`. The latter keeps one semantic active variant while relying on trusted facts instead of a represented discriminant. Explicit variant tags are unique and complete. Padding has no semantic value or implicit initialization.
+`align` raises aggregate alignment. `pack` caps alignment only for stable plain storage, and packed components cannot be borrowed unless the access is naturally aligned. A bodyless struct is incomplete by default, while explicit `size` and `align` provide opaque storage. A final `[T; ..]` field supplies flexible trailing storage for a C-layout product when `T` has complete plain C storage, with `core.memory.trailing_layout_of<T>(count)` computing its complete allocation layout. A laid-out union may select an integer tag or `tag = none`. The latter keeps one semantic active variant while relying on trusted facts instead of a represented discriminant. Explicit variant tags are unique and complete. Padding has no semantic value or implicit initialization.
 
 The layout helpers describe size, alignment, array stride, and checked allocation layout for the selected target. They do not read, initialize, allocate, or grant access to memory. An explicit layout stabilizes representation only according to that contract. It does not change ownership, lifecycle, field semantics, or callable ABI.
 
@@ -247,7 +247,7 @@ separates passing a raw address from passing an incomplete pointee by value.
 
 `DataPointer<T>` addresses storage, including storage of a callable value. `FunctionPointer<F>` represents a raw function entry and grants no callable authority. Both can contain native null or unusable addresses. Ordinary absence uses `T?`/`none`, with absent and present-null raw pointers distinct.
 
-For an ABI-qualified capture-free callable `F`, `core.memory.function_address<F>` returns `FunctionPointer<F>` and `core.memory.callable_from_pointer<F>` reconstructs a callable only after proving `callable_address_valid<F>`. Both preserve provider dependencies. The three target-supported conversions under `core.memory.function` and `std.memory.function` are `from_data<F>`, `to_data<F>` and `reinterpret<Target, Source>`. They require `layout_reinterpret` and grant no access or callable validity. `byte_address<T>` accepts any `DataPointer<T>`, including stored callable data, preserves its exact address and dependencies, and rejects function pointers by ordinary typing.
+For an ABI-qualified capture-free callable `F`, `core.memory.function_address<F>` returns `FunctionPointer<F>` and `core.memory.callable_from_pointer<F>` reconstructs a callable only after proving `callable_address_valid<F>`. Both preserve provider dependencies. The three target-supported conversions under `core.memory.function` and `core.memory` are `from_data<F>`, `to_data<F>` and `reinterpret<Target, Source>`. They require `layout_reinterpret` and grant no access or callable validity. `byte_address<T>` accepts any `DataPointer<T>`, including stored callable data, preserves its exact address and dependencies, and rejects function pointers by ordinary typing.
 
 ```bray
 trusted module raw_example;
@@ -340,15 +340,12 @@ See the [raw pointer type](https://github.com/bray-language/bray/blob/develop/do
 
 ## Protected storage, allocation, and anchored borrows
 
-`Uninit<T>` owns protected storage with `T`'s size and alignment without creating a `T`. `std.memory.Output<T>` and `InPlace<T>` provide safe one-step initialization, while trusted extraction and raw-to-borrow conversion require exact state and authority proofs.
+`Uninit<T>` owns protected storage with `T`'s size and alignment without creating a `T`. `core.memory.Output<T>` and `InPlace<T>` provide safe one-step initialization, while trusted extraction and raw-to-borrow conversion require exact state and authority proofs.
 
 ```bray
-using core.memory;
-using std.memory;
-
 func construct_output<T>(pos value: T) -> T
 {
-    let mut output: std.memory.Output<T> = std.memory.Output<T>();
+    let mut output: core.memory.Output<T> = core.memory.Output<T>();
 
     return output.write(value);
 }
@@ -356,20 +353,20 @@ func construct_output<T>(pos value: T) -> T
 trusted func construct_in_place<T>(pos value: T) -> T
     uses(unchecked_init)
 {
-    let mut storage: Uninit<T> = std.memory.uninit<T>();
+    let mut storage: Uninit<T> = core.memory.uninit<T>();
 
     {
-        let mut placement: std.memory.InPlace<T> = std.memory.InPlace<T>(&mut storage);
+        let mut placement: core.memory.InPlace<T> = core.memory.InPlace<T>(&mut storage);
         _ = placement.write(value);
     };
 
-    return trusted std.memory.assume_initialized<T>(storage);
+    return trusted core.memory.assume_initialized<T>(storage);
 }
 
 trusted func anchored_read<T, Owner>(
     pos owner: &Owner,
     pos pointer: DataPointer<T>,
-) -> std.memory.AnchoredView<T, Owner>
+) -> core.memory.AnchoredView<T, Owner>
     requires(
         trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
@@ -381,13 +378,13 @@ trusted func anchored_read<T, Owner>(
         trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
-    return trusted std.memory.AnchoredView<T, Owner>(owner, pointer);
+    return trusted core.memory.AnchoredView<T, Owner>(owner, pointer);
 }
 
 trusted func anchored_write<T, Capability>(
     pos capability: &mut Capability,
     pos pointer: DataPointer<T>,
-) -> std.memory.AnchoredViewMut<T, Capability>
+) -> core.memory.AnchoredViewMut<T, Capability>
     requires(
         trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
@@ -399,13 +396,13 @@ trusted func anchored_write<T, Capability>(
         trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
-    return trusted std.memory.AnchoredViewMut<T, Capability>(capability, pointer);
+    return trusted core.memory.AnchoredViewMut<T, Capability>(capability, pointer);
 }
 
-trusted func allocate_words(count: usize) -> std.memory.RawBuffer<u32>
+trusted func allocate_words(count: usize) -> core.memory.RawBuffer<u32>
     uses(layout_reinterpret, manual_alloc)
 {
-    return trusted std.memory.RawBuffer<u32>.with_capacity(count);
+    return trusted core.memory.RawBuffer<u32>.with_capacity(count);
 }
 ```
 
@@ -413,9 +410,9 @@ Trusted code turns raw memory into a borrow by borrowing a raw place. A trusted 
 
 `core.memory.allocate` returns owned writable storage or panics, and deallocation requires the exact pointer, byte count, alignment, and ownership condition. `RawAllocation` is the untyped linear owner. `RawBuffer<T>` is a linear typed-storage owner with a checked initialized prefix. Moving either owner transfers its obligations, while copying an exposed pointer does not.
 
-Allocation lowers through the selected Bray standard-library implementation. Portable code uses `std.memory` owners and layout helpers, while trusted standard-library code reaches target allocators through target-selected `std.platform.heap` declarations.
+Allocation lowers through the selected Bray standard-library implementation. Portable code uses `core.memory` owners and layout helpers, while trusted standard-library code reaches target allocators through target-selected `core.platform.heap` declarations.
 
-See [manual allocation](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/manual-allocation.md), [uninitialized storage and anchored borrows](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md), [the standard-library memory surface](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/standard-library-memory-surface.md), and [raw allocation and buffers](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md).
+See [manual allocation](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/manual-allocation.md), [uninitialized storage and anchored borrows](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md), [memory helpers](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/memory-helpers.md), and [raw allocation and buffers](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md).
 
 ## Device memory and operating-system surfaces
 
@@ -615,7 +612,7 @@ See [target control and inline assembly](https://github.com/bray-language/bray/b
 | Import linked native storage              | `extern static` with `@link`, `@symbol`, and trust               |
 | Export a Bray callable as a native symbol | A Bray body with `@symbol` and `@abi`                            |
 | Export Bray-owned native storage          | An ordinary static with `@symbol`                                |
-| Observe size or allocate typed storage    | `std.memory` layout helpers and owners                           |
+| Observe size or allocate typed storage    | `core.memory` layout helpers and owners                           |
 | Address storage without borrow semantics  | `DataPointer<T>` plus explicit operations                         |
 | Build a value in protected storage        | `Uninit<T>`, `Output<T>`, or `InPlace<T>`                        |
 | Borrow foreign or mapped storage          | Anchored borrow conversion with exact authority                  |

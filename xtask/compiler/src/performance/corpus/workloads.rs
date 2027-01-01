@@ -32,7 +32,7 @@ func main() {}
         source: r#"module incremental_bytes_small;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 func main()
 {
@@ -67,7 +67,6 @@ func main()
         source: r#"module incremental_bytes;
 
 using std.collection;
-using std.memory;
 
 func main()
 {
@@ -191,7 +190,6 @@ func main()
 
 using std.collection;
 using std.format;
-using std.memory;
 
 func main()
 {
@@ -230,7 +228,6 @@ func main()
 
 using std.collection;
 using std.format;
-using std.memory;
 
 func main()
 {
@@ -485,7 +482,7 @@ func main()
         storage: Some(StorageExpectation {
             allocation_count: 1,
             allocated_bytes: 4096,
-            copied_bytes: 4096,
+            copied_bytes: 0,
         }),
     },
     Workload {
@@ -911,7 +908,7 @@ mod tests {
                 Some(super::StorageExpectation {
                     allocation_count: 3,
                     allocated_bytes: 313,
-                    copied_bytes: 28,
+                    copied_bytes: 0,
                 })
             );
         }

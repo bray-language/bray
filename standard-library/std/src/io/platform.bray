@@ -1,7 +1,7 @@
 trusted module std.io;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using internal std.platform;
 using core.run;
 using internal std.sync;
@@ -327,9 +327,9 @@ trusted internal func acquire_standard_error() -> Result<StandardErrorLock, IoEr
 trusted internal func write_standard_output_unlocked(pos source: &[u8]) -> Result<usize, IoError>
 {
     let requested: usize = source.length();
-    let source_pointer: DataPointer<u8> = internal std.memory.slice_pointer(source, count = requested);
+    let source_pointer: DataPointer<u8> = internal core.memory.slice_pointer(source, count = requested);
     let mut transferred: u64 = 0;
-    let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
+    let transferred_pointer: DataPointer<u64> = core.memory.address_of_mut<u64>(&mut transferred);
 
     let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
@@ -352,9 +352,9 @@ trusted internal func write_standard_error_unlocked(pos source: &[u8]) -> Result
     let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_standard_error_write(
-            source = internal std.memory.slice_pointer(source, count = requested),
+            source = internal core.memory.slice_pointer(source, count = requested),
             length = requested as u64,
-            transferred = std.memory.address_of_mut<u64>(&mut transferred),
+            transferred = core.memory.address_of_mut<u64>(&mut transferred),
         );
     };
 
@@ -407,9 +407,9 @@ trusted internal func read_standard_input(pos destination: &mut [u8]) -> Result<
 {
     let lock: StandardInputLock = try acquire_standard_input();
     let capacity: usize = destination.length();
-    let destination_pointer: DataPointer<u8> = internal std.memory.slice_pointer_mut(destination, count = capacity);
+    let destination_pointer: DataPointer<u8> = internal core.memory.slice_pointer_mut(destination, count = capacity);
     let mut transferred: u64 = 0;
-    let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
+    let transferred_pointer: DataPointer<u64> = core.memory.address_of_mut<u64>(&mut transferred);
 
     let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {

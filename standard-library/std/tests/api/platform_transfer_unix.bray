@@ -1,8 +1,8 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 trusted module bray.standard_library_tests.platform_transfer_unix;
 
-using std.memory;
-using internal std.memory;
+using core.memory;
+using internal core.memory;
 using internal std.platform;
 using std.io;
 using internal std.io.checked_transfer;
@@ -24,14 +24,14 @@ func descriptor_requests_are_bounded_without_signed_wraparound()
 trusted func descriptor_zero_length_and_failure_preserve_progress()
 {
     let mut transferred: u64 = 99;
-    let bytes: DataPointer<u8> = std.memory.null<u8>();
+    let bytes: DataPointer<u8> = core.memory.null<u8>();
     let mut byte: u8 = 0;
 
     let empty_read: std.platform.PlatformStatus = trusted internal std.platform.descriptor_read(
         -1,
         destination = bytes,
         length = 0,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     std.testing.assert_equal(&empty_read.category, &0);
@@ -43,7 +43,7 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
         -1,
         source = bytes,
         length = 0,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     std.testing.assert_equal(&empty_write.category, &0);
@@ -53,9 +53,9 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
 
     let failed_read: std.platform.PlatformStatus = trusted internal std.platform.descriptor_read(
         -1,
-        destination = std.memory.address_of_mut<u8>(&mut byte),
+        destination = core.memory.address_of_mut<u8>(&mut byte),
         length = 1,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     assert(failed_read.category != 0);
@@ -65,11 +65,11 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
     transferred = 99;
 
     let source: [u8; 1] = b"x";
-    let progress: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
+    let progress: DataPointer<u64> = core.memory.address_of_mut<u64>(&mut transferred);
 
     let failed_write: std.platform.PlatformStatus = trusted internal std.platform.descriptor_write(
         -1,
-        source = internal std.memory.slice_pointer<u8>(&source[..], count = 1),
+        source = internal core.memory.slice_pointer<u8>(&source[..], count = 1),
         length = 1,
         transferred = progress,
     );

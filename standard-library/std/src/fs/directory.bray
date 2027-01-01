@@ -1,7 +1,7 @@
 trusted module std.fs;
 
 using std.io;
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 
@@ -108,7 +108,7 @@ trusted internal func acquire_directory(pos path: &std.path.Path) -> Result<Dire
 
     let status: std.platform.PlatformStatus = trusted platform_directory_open(
         platform_path(path),
-        opened = std.memory.address_of_mut<u64>(&mut handle),
+        opened = core.memory.address_of_mut<u64>(&mut handle),
     );
 
     try checked_platform_status(status);
@@ -176,15 +176,15 @@ trusted internal func read_directory_entry(
     let mut present: u32 = 0;
     let mut result_metadata: PlatformFileMetadata = empty_platform_metadata();
     let capacity: usize = buffer.length();
-    let destination: DataPointer<u8> = internal std.memory.slice_pointer_mut<u8>(buffer, count = capacity);
+    let destination: DataPointer<u8> = internal core.memory.slice_pointer_mut<u8>(buffer, count = capacity);
 
     let status: std.platform.PlatformStatus = trusted platform_directory_next(
         handle,
         destination,
         capacity = capacity as u64,
-        length = std.memory.address_of_mut<u64>(&mut length),
-        present = std.memory.address_of_mut<u32>(&mut present),
-        metadata = std.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata),
+        length = core.memory.address_of_mut<u64>(&mut length),
+        present = core.memory.address_of_mut<u32>(&mut present),
+        metadata = core.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata),
     );
 
     try checked_platform_status(status);
@@ -206,7 +206,7 @@ trusted internal func directory_entry_from_buffer(
 ) -> Result<DirectoryEntry, std.io.IoError>
 {
     let name: std.path.Path = try trusted internal directory_entry_path(
-        internal std.memory.slice_pointer<u8>(buffer, count = buffer.length()),
+        internal core.memory.slice_pointer<u8>(buffer, count = buffer.length()),
         bytes = buffer.length(),
     );
 
@@ -241,15 +241,15 @@ trusted internal func directory_next(pos directory: &mut Directory) -> Result<Di
 
     loop
     {
-        let mut storage: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
+        let mut storage: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(capacity);
 
-        let initialized: usize = internal std.memory.fill_spare_bytes(&mut storage, value = 0, count = capacity);
+        let initialized: usize = internal core.memory.fill_spare_bytes(&mut storage, value = 0, count = capacity);
 
-        trusted std.memory.set_initialized_count<u8>(&mut storage, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(&mut storage, count = initialized);
 
         let observed: (u32, usize, PlatformFileMetadata) = try trusted read_directory_entry(
             handle,
-            trusted std.memory.initialized_slice_mut<u8>(&mut storage),
+            trusted core.memory.initialized_slice_mut<u8>(&mut storage),
         );
 
         if observed.0 == 0
@@ -259,7 +259,7 @@ trusted internal func directory_next(pos directory: &mut Directory) -> Result<Di
 
         if observed.0 == 1
         {
-            let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
+            let bytes: &[u8] = trusted core.memory.initialized_slice<u8>(&storage);
             let entry: DirectoryEntry = try directory_entry_from_buffer(&bytes[..observed.1], metadata = observed.2);
 
             return Ok(entry);

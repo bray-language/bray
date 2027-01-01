@@ -3,8 +3,6 @@ trusted module bray.runtime.bootstrap.tests.entry;
 
 using core.atomic;
 using core.memory;
-using std.memory;
-using std.memory.function;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host;
@@ -53,7 +51,7 @@ trusted func start_entry() -> u32
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.entry.root(
         callback_address(),
         context = 0,
-        outcome = std.memory.address_of_mut<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
+        outcome = core.memory.address_of_mut<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
     );
 }
 
@@ -62,8 +60,8 @@ trusted func callback_address() -> DataPointer<u8>
 {
     let callback: bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback = body;
 
-    return trusted std.memory.function.to_data<bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback>(
-        trusted std.memory.function_address<bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback>(callback)
+    return trusted core.memory.function.to_data<bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback>(
+        trusted core.memory.function_address<bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback>(callback)
     );
 }
 
@@ -113,7 +111,7 @@ func exchange_registration(
 {
     let mut guard = bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.REGISTRATION.lock();
 
-    return std.memory.replace<(bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration?)>(
+    return core.memory.replace<(bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration?)>(
         guard.get_mut(),
         registration
     );

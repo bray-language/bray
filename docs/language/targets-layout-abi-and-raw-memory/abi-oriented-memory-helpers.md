@@ -15,7 +15,7 @@ ABI-oriented helpers must state:
 - the trusted capabilities used by any raw memory access, layout reinterpretation, intrinsic, or foreign call.
 
 ABI helpers can use `size_of<T>()`, `align_of<T>()`, `stride_of<T>()`, `layout_of<T>(count = count)`,
-`std.memory.offset`, and `std.memory.reinterpret` when their contracts preserve the required conditions.
+`core.memory.offset`, and `core.memory.reinterpret` when their contracts preserve the required conditions.
 
 ABI helpers for `@layout(c)`, `@layout(transparent)`, explicit alignment, packed layout, and explicit representation use
 the layout rules defined by this chapter.

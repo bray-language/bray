@@ -4,15 +4,14 @@ using core.atomic;
 using core.memory;
 using std.channel.owner;
 using std.collection;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using std.sync;
 using internal std.collection.ring;
 
 internal struct ChannelState<T>
 {
     instance: std.channel.owner.Marker;
-    mut storage: std.memory.SlotBuffer<T, std.collection.ring.Ring>;
+    mut storage: core.memory.SlotBuffer<T, std.collection.ring.Ring>;
     capacity: usize;
     mut receiver_open: bool;
     // Without a free slot, a send waits with its message. Such a message is still the sender's.

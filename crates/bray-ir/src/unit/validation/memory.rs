@@ -79,8 +79,6 @@ pub(super) fn validate_memory_operation(
             | CheckedMemoryOperationKind::FromExposedAddress { .. }
             | CheckedMemoryOperationKind::CompareAddress { .. }
             | CheckedMemoryOperationKind::LayoutQuery { .. }
-            | CheckedMemoryOperationKind::Allocate
-            | CheckedMemoryOperationKind::Deallocate
             | CheckedMemoryOperationKind::RawBufferCapacity
             | CheckedMemoryOperationKind::RawBufferInitializedCount
             | CheckedMemoryOperationKind::RawBufferPointer

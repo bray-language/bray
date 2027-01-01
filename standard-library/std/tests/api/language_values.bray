@@ -1,5 +1,6 @@
 module bray.standard_library_tests.language_values;
 
+using core.numeric;
 using std.collection;
 using std.ffi;
 using std.ffi.c;
@@ -50,7 +51,7 @@ internal func assert_is_key<T>(pos value: T, equal: T, other: T)
 func orderings_rules_and_errors_are_keys()
 {
     assert_is_key<Ordering>(Ordering.Less, equal = Ordering.Less, other = Ordering.Greater);
-    assert_is_key<std.numeric.RoundingRule>(TowardZero, equal = TowardZero, other = NearestEven);
+    assert_is_key<core.numeric.RoundingRule>(TowardZero, equal = TowardZero, other = NearestEven);
     assert_is_key<std.numeric.ParseError>(.InvalidDigit(1), equal = .InvalidDigit(1), other = .InvalidDigit(2));
     assert_is_key<std.numeric.ParseError>(.Empty, equal = .Empty, other = .Overflow);
     assert_is_key<std.ffi.ForeignErrorKind>(Unsupported, equal = Unsupported, other = Other);

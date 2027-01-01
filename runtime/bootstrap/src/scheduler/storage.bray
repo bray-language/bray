@@ -1,14 +1,15 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-using core.atomic;
-using core.memory;
-using core.target;
-using internal std.memory;
-using std.sync;
-using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.segments;
+using core.atomic;
+using core.memory;
+using internal core.memory;
+using core.target;
+using std.sync;
+using internal std.sync.spin_lock;
 
 internal func create(pos capabilities: u32, main: u64, processors: usize) -> Reference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
@@ -18,49 +19,79 @@ internal func create(pos capabilities: u32, main: u64, processors: usize) -> Ref
         )
     )
 {
+    // Without worker threads, no thread has a slot.
+    let mut slots = match consume bray.runtime.bootstrap.heap.try_buffer<Slot>(
+        if capabilities & 4 == 0
+        {
+            yield 0;
+        }
+        else
+        {
+            yield processors;
+        }
+    )
+    {
+        case ?buffer { yield buffer; }
+        case none { return none; }
+    };
+
+    while slots.initialized < slots.capacity
+    {
+        internal core.memory.initialize_spare<Slot>(&mut slots, vacant_slot());
+    }
+
     // Forming the queues can fail for want of cleanup storage, so it comes before the memory that holds them.
     let queues: Domain =
     {
-        references = core.atomic.initialize<usize>(1),
         capabilities = capabilities,
         spins = idle_spins(processors = processors),
         main = core.atomic.initialize<u64>(main),
-        state = std.sync.SpinLock<State>(
-            {
-                worker_closed = false,
-                entries = none,
-                queues = none,
-                rows = 0,
-                free_queue = 0,
-                head = 0,
-                tail = 0,
-                movable = 0,
-                bound = 0,
-                readied = 0,
-                walks = 0,
-                selective = false,
-                processors = processors,
-                active = 0,
-                grants = 0,
-                front = 0,
-                turns = 0,
-                watched_turns = 0,
-                watched_waits = 0,
-                trial = NO_TRIAL,
-                has_watcher = false,
-                quiet_looks = QUIET_LOOKS
-            }
-        ),
+        rows = bray.runtime.bootstrap.segments.no_segments(),
+        headers = bray.runtime.bootstrap.segments.no_segments(),
+        slots = slots,
+        signals =
+        {
+            attention = core.atomic.initialize<u32>(0),
+            selective = core.atomic.initialize<u32>(0),
+            walks = core.atomic.initialize<u64>(0)
+        },
+        shared =
+        {
+            references = core.atomic.initialize<usize>(1),
+            waits = core.atomic.initialize<u64>(0),
+            state = std.sync.SpinLock<State>(
+                {
+                    worker_closed = false,
+                    headers = 0,
+                    free_queue = 0,
+                    head = 0,
+                    tail = 0,
+                    stalled = 0,
+                    visits = 0,
+                    movable = 0,
+                    bound = 0,
+                    processors = processors,
+                    active = 0,
+                    grants = 0,
+                    front = 0,
+                    turns = 0,
+                    watched_turns = 0,
+                    watched_waits = 0,
+                    trial = NO_TRIAL,
+                    has_watcher = false,
+                    quiet_looks = QUIET_LOOKS
+                }
+            )
+        },
         workers = idle(),
         spares = idle(),
         watcher = idle(),
-        others = idle(),
-        waits = core.atomic.initialize<u64>(0)
+        others = idle()
     };
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
-    if std.memory.is_null<Domain>(memory.address)
+    if core.memory.is_null<Domain>(memory.address)
     {
         return none;
     }
@@ -79,18 +110,18 @@ trusted internal func initialize(pos memory: core.memory.OwnedPointer<Domain>, p
 {
     let pointer = memory.address;
 
-    trusted std.memory.write<Domain>(pointer, queues);
+    trusted core.memory.write<Domain>(pointer, queues);
 
     return
     {
         acquisition = Acquisition {},
-        pointer = std.memory.shared_owner<Domain>(pointer)
+        pointer = core.memory.shared_owner<Domain>(pointer)
     };
 }
 
 trusted internal func domain(pos owner: &Reference) -> &Domain
     requires(trusted retained(owner = owner))
-    ensures(trusted std.sync.spin_lock.valid(&result.state.instance))
+    ensures(trusted std.sync.spin_lock.valid(&result.shared.state.instance))
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
@@ -115,13 +146,13 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
 }
 
 trusted internal func lock(pos value: &Domain) -> std.sync.SpinLockGuard<State>
-    requires(trusted std.sync.spin_lock.valid(&value.state.instance))
+    requires(trusted std.sync.spin_lock.valid(&value.shared.state.instance))
     ensures(
-        trusted std.sync.spin_lock.valid(&value.state.instance),
+        trusted std.sync.spin_lock.valid(&value.shared.state.instance),
         trusted std.sync.spin_lock.acquired(&result.acquisition)
     )
 {
-    return value.state.lock();
+    return value.shared.state.lock();
 }
 
 trusted internal func destroy_reference(pos reference: Reference)
@@ -137,7 +168,7 @@ trusted internal func destroy_reference(pos reference: Reference)
     let take = trusted lambda(pos owner: &Reference) -> Domain
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
         ensures(
-            trusted std.sync.spin_lock.valid(&result.state.instance),
+            trusted std.sync.spin_lock.valid(&result.shared.state.instance),
             !trusted retained(owner = owner),
             !trusted retiring(owner = owner),
         )
@@ -154,10 +185,13 @@ trusted internal func destroy_reference(pos reference: Reference)
 
         trusted permit(owner);
 
-        return trusted std.memory.read<Domain>(owner.pointer.address);
+        return trusted core.memory.read<Domain>(owner.pointer.address);
     };
 
-    _ = trusted take(&owner);
+    let value = trusted take(&owner);
+
+    bray.runtime.bootstrap.segments.release<Row>(&value.rows);
+    bray.runtime.bootstrap.segments.release<Header>(&value.headers);
 
     bray.runtime.bootstrap.heap.free_value_memory<Domain>(owner.pointer.address);
 }

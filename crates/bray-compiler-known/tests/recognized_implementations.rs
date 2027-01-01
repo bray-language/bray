@@ -24,7 +24,7 @@ fn every_implementation_for_a_scalar_type_is_recognized() {
     let mut unnamed = Vec::new();
     let mut unrecognized = Vec::new();
 
-    for path in source_files(&standard_library_source()) {
+    for path in library_source_files() {
         let text = std::fs::read_to_string(&path).expect("a source file of the standard library is readable");
         let sources = test_source_store([&text]);
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
@@ -98,8 +98,13 @@ fn recognized_implementations() -> BTreeSet<String> {
         .collect()
 }
 
-fn standard_library_source() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library/std/src")
+/// Returns the source files of the packages `core` and `std`.
+fn library_source_files() -> Vec<PathBuf> {
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standard-library");
+
+    ["core/src", "std/src"]
+        .map(|package| source_files(&library.join(package)))
+        .concat()
 }
 
 fn source_files(directory: &Path) -> Vec<PathBuf> {

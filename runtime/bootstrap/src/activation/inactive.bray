@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.inactive;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.activation;
 
 // The compiler-bound caller owns the frame and a separate empty outcome slot. The provider and the captured
@@ -80,7 +79,7 @@ trusted internal func execute(
         executes(pure, total) {};
 
     retained(outcome);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }
 
 trusted internal func resolve(

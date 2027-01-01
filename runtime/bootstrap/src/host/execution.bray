@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal std.thread;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host.attachment;
@@ -68,7 +67,7 @@ trusted internal func prepare_execution_storage() -> u32
 
         let created = trusted internal std.thread.platform_thread_storage_create(
             bray.runtime.bootstrap.thread.destruction.context_destructor_address(),
-            std.memory.address_of_mut<u64>(&mut key)
+            core.memory.address_of_mut<u64>(&mut key)
         );
 
         if created.category != 0
@@ -139,20 +138,20 @@ trusted internal func execution_context_key(
     {
         if let ?pointer = replacement
         {
-            if !std.memory.is_null<u8>(pointer)
+            if !core.memory.is_null<u8>(pointer)
             {
                 return Error(1);
             }
         }
 
-        return Ok(std.memory.null<u8>());
+        return Ok(core.memory.null<u8>());
     }
 
-    let mut previous: DataPointer<u8> = std.memory.null<u8>();
+    let mut previous: DataPointer<u8> = core.memory.null<u8>();
 
     let loaded = trusted internal std.thread.platform_thread_storage_load(
         key - 1,
-        std.memory.address_of_mut<DataPointer<u8>>(&mut previous)
+        core.memory.address_of_mut<DataPointer<u8>>(&mut previous)
     );
 
     if loaded.category != 0

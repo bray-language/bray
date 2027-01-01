@@ -1,11 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.segments;
 using core.atomic;
 using core.memory;
-using std.memory;
+using internal core.memory;
 using std.sync;
-using internal bray.runtime.bootstrap.host;
 
 // Each owned reference holds one queue-storage count. Borrowed access does not
 // create another count or grant permission to release the enclosing owner.
@@ -58,70 +59,156 @@ internal struct Handover
 // The thread that took this task from the scheduler runs its next turn. Until that turn ends, the task stays alive.
 trusted internal predicate turn_acquired(owner: &Observation);
 
-// What the task of a row does.
-@parts(Copyable)
-internal union Phase
+// What the scheduler knows about the task in the cell with the same number. Rows never move. Each part says who uses
+// it.
+//
+// Different threads use different rows, so they must not share a cache line of 64 bytes.
+@layout(stable, align = 64)
+internal struct Row
 {
-    // It waits until something wakes it.
-    Waits;
-    // It is in the queue of its lane.
-    Ready;
-    // The thread that acquired it runs its turn.
-    Runs;
-    // It has ended, and its row stays for the tasks that it started until its owner is known.
-    Ended;
+    // The high half of the registration, and a phase in the low half.
+    word: core.atomic.Atomic<u64>;
+    // The registration of the task that this one waits for. It can have ended.
+    awaited: core.atomic.Atomic<u64>;
+    // How many walks there were when the row became ready. See `first_dependency`.
+    order: core.atomic.Atomic<u64>;
+    // The queue that has the row: the number of a slot, `SHARED`, or zero for none. It only changes under the lock of
+    // that queue.
+    place: core.atomic.Atomic<usize>;
+    // Belongs to the thread that runs the task or that just made it ready.
+    assignment: core.memory.Guarded<Uninit<Assignment>>;
+    // Belongs to the lock of the queue that has the row.
+    links: core.memory.Guarded<Uninit<Links>>;
+    // Belongs to the lock of the state.
+    family: core.memory.Guarded<Uninit<Family>>;
 }
 
-internal struct Entry
+// The phases of a row. No task has a vacant row.
+internal const VACANT: u64 = 0;
+
+// The task waits until something wakes it.
+internal const WAITS: u64 = 1;
+
+// The task is ready or runs. Only the place of its row tells which, so neither a yield nor the start of a turn has to
+// change the word.
+internal const BUSY: u64 = 2;
+
+// A wake came while the task was busy. If its turn starts only now, the turn sees what the wake was for. Otherwise the
+// task needs another turn.
+internal const CALLED: u64 = 3;
+
+// The task has ended, and its row stays for the tasks that it started until its owner is known.
+internal const ENDED: u64 = 4;
+
+internal const PHASE: u64 = 0xffff_ffff;
+
+// The place of a row in a queue of the state.
+internal const SHARED: usize = usize.MAX;
+
+internal struct Assignment
 {
-    // Zero while no task has this row.
     mut registration: u64;
-    mut phase: Phase;
     mut task: u64;
+    mut lane: Lane;
+    mut driver: Lane?;
+}
+
+internal struct Links
+{
+    mut previous: usize;
+    mut next: usize;
+    // The queue of the state that had the row last.
+    mut queue: usize;
+}
+
+internal struct Family
+{
     // The live rows that `set_parent` links. The parent is the task that started this one, or that
     // received it from an ended one.
     mut parent: usize;
     mut first_child: usize;
     mut previous_sibling: usize;
     mut next_sibling: usize;
-    // The registration of the task that this one waits for. It can have ended.
-    mut awaited: u64;
     // The registration of the task below a nested wait for this one.
     mut waiter: u64;
+    // A thread waits for the end of this task.
+    mut watched: bool;
     // The last walk that reached this row, and the row that it visits next.
     mut walk: u64;
     mut reached_next: usize;
-    mut lane: Lane;
-    mut queue: usize;
-    mut previous: usize;
-    mut next: usize;
-    // A wake came while the task ran.
-    mut pending: bool;
-    // The value of `readied` when the row became ready.
-    mut order: u64;
-    // A thread waits for the end of this task.
-    mut watched: bool;
-    mut driver: Lane?;
 }
+
+// Ready rows, in the order in which they get their turns.
+internal struct List
+{
+    mut head: usize;
+    mut tail: usize;
+    mut length: usize;
+}
+
+internal const EMPTY_LIST: List =
+{
+    head = 0,
+    tail = 0,
+    length = 0
+};
+
+// The queue of an active worker. There is one for each processor that the process may use. A normal turn needs only
+// the lock of this queue. Workers without a ready task take some from the other slots.
+@layout(stable, align = 128)
+internal struct Slot
+{
+    queue: std.sync.SpinLock<List>;
+    // The length of the queue, for threads without its lock.
+    length: core.atomic.Atomic<usize>;
+    // How many turns the worker of this slot started. Only that worker changes it.
+    turns: core.atomic.Atomic<u64>;
+    // The thread of the active worker that has the slot, or zero. It changes under the lock of the state. A thread
+    // finds its own identity here only while it has the slot.
+    user: core.atomic.Atomic<u64>;
+    // The number of turns when the watcher last looked.
+    watched_turns: core.atomic.Atomic<u64>;
+}
+
+// What threads without the lock need to know about the state.
+//
+// Every turn reads this, so it must not share a cache line with anything that changes often.
+@layout(stable, align = 128)
+internal struct Signals
+{
+    // `LEAVES` and `WAITING`.
+    attention: core.atomic.Atomic<u32>;
+    // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible, and
+    // one whose turn is over can make a wait continue. It never goes back to zero.
+    selective: core.atomic.Atomic<u32>;
+    // How many walks there were.
+    walks: core.atomic.Atomic<u64>;
+}
+
+// The next active worker that looks for a task has to stop instead.
+internal const LEAVES: u32 = 1;
+
+// A task waits in a queue of the state or in a stalled slot.
+internal const WAITING: u32 = 2;
 
 internal struct State
 {
     mut worker_closed: bool;
-    mut entries: std.memory.RawBuffer<Entry>?;
-    mut queues: std.memory.RawBuffer<Queue>?;
-    // The rows of both tables. A row of the entries belongs to the task cell with the same index.
-    mut rows: usize;
+    // How many headers of queues exist, and the first one that has no lane.
+    mut headers: usize;
     mut free_queue: usize;
+    // The queues with ready rows. They have the tasks that are bound to a thread, and those that a thread without a
+    // slot made ready.
     mut head: usize;
     mut tail: usize;
+    // A slot with ready rows whose worker doesn't start turns, or zero. Other workers take these rows.
+    mut stalled: usize;
+    // How often an active worker looked at the queues of the state and the stalled slot.
+    mut visits: u64;
     // Live tasks on the movable lane, also while they run or wait.
     mut movable: usize;
     // Live tasks that only one thread other than the main one can run. A worker can't take a movable task meanwhile.
     mut bound: usize;
-    mut readied: u64;
-    mut walks: u64;
-    // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible.
-    mut selective: bool;
     // The processors that the process may use.
     processors: usize;
     // Workers that take movable tasks, or run a task at the moment. A worker that announced that it blocks isn't one.
@@ -130,7 +217,8 @@ internal struct State
     mut grants: usize;
     // The worker that takes the next movable task while no worker is active. Zero stands for none.
     mut front: u64;
-    // Turns that have started. The next two are the number of turns and of waits when the watcher last looked.
+    // Turns that threads without a slot have started. The next two are the number of all turns and of waits when the
+    // watcher last looked.
     mut turns: u64;
     mut watched_turns: u64;
     mut watched_waits: u64;
@@ -156,31 +244,45 @@ internal struct Follower
 {
     thread: u64;
     lanes: u32;
+    // The slot of the thread if it is an active worker, or zero. Movable tasks that it makes ready go there.
+    slot: usize;
 }
 
 internal const NO_FOLLOWER: Follower =
 {
     thread = 0,
-    lanes = 0
+    lanes = 0,
+    slot = 0
 };
 
 internal struct Domain
 {
-    references: core.atomic.Atomic<usize>;
     capabilities: u32;
     // How often an idle thread looks for a change before it sleeps.
     spins: usize;
     // The main thread joins a shared execution after its formation.
     main: core.atomic.Atomic<u64>;
-    state: std.sync.SpinLock<State>;
+    rows: bray.runtime.bootstrap.segments.Segments;
+    headers: bray.runtime.bootstrap.segments.Segments;
+    slots: core.memory.RawBuffer<Slot>;
+    signals: Signals;
+    shared: Shared;
     // The first worker without a task and the waits inside a task of a worker, the further workers without a task, the
     // watcher, and the threads that take no movable tasks.
     workers: Idle;
     spares: Idle;
     watcher: Idle;
     others: Idle;
+}
+
+// The parts that many threads change. They must not share a cache line with the parts that every turn reads.
+@layout(stable, align = 128)
+internal struct Shared
+{
+    references: core.atomic.Atomic<usize>;
     // How often a worker waited for a lock or blocked.
     waits: core.atomic.Atomic<u64>;
+    state: std.sync.SpinLock<State>;
 }
 
 trusted internal predicate reference_retained(owner: &Acquisition);
@@ -193,64 +295,89 @@ internal predicate owned_reference(owner: &Reference) = reference_owned(owner = 
 
 trusted internal predicate retiring(owner: &Reference);
 
-internal func vacant_entry() -> Entry
+internal func vacant_row() -> Row
 {
     return
     {
-        registration = 0,
-        phase = Phase.Waits,
-        task = 0,
-        parent = 0,
-        first_child = 0,
-        previous_sibling = 0,
-        next_sibling = 0,
-        awaited = 0,
-        waiter = 0,
-        walk = 0,
-        reached_next = 0,
-        lane =
-        {
-            placement = 0,
-            thread = 0
-        },
-        queue = 0,
-        previous = 0,
-        next = 0,
-        pending = false,
-        order = 0,
-        watched = false,
-        driver = none
+        word = core.atomic.initialize<u64>(VACANT),
+        awaited = core.atomic.initialize<u64>(0),
+        order = core.atomic.initialize<u64>(0),
+        place = core.atomic.initialize<usize>(0),
+        assignment = internal core.memory.open_slot<Assignment>(
+            {
+                registration = 0,
+                task = 0,
+                lane =
+                {
+                    placement = 0,
+                    thread = 0
+                },
+                driver = none
+            }
+        ),
+        links = internal core.memory.open_slot<Links>(
+            {
+                previous = 0,
+                next = 0,
+                queue = 0
+            }
+        ),
+        family = internal core.memory.open_slot<Family>(
+            {
+                parent = 0,
+                first_child = 0,
+                previous_sibling = 0,
+                next_sibling = 0,
+                waiter = 0,
+                watched = false,
+                walk = 0,
+                reached_next = 0
+            }
+        )
     };
 }
 
+// The ready tasks of a lane. Its memory belongs to the lock of the state and stays for the next lane.
 internal struct Queue
 {
     mut lane: Lane;
-    mut head: usize;
-    mut tail: usize;
+    mut rows: List;
     mut previous: usize;
     mut next: usize;
 }
 
-@parts(Copyable)
-internal union Growth
+internal struct Header
 {
-    Entries(pos capacity: usize);
-    Queues(pos capacity: usize);
+    queue: core.memory.Guarded<Uninit<Queue>>;
 }
 
-internal func empty_queue(pos next: usize) -> Queue
+internal func empty_header() -> Header
 {
     return
     {
-        lane =
-        {
-            placement = 0,
-            thread = 0
-        },
-        head = 0,
-        tail = 0,
-        previous = 0,
-        next = next
+        queue = internal core.memory.open_slot<Queue>(
+            {
+                lane =
+                {
+                    placement = 0,
+                    thread = 0
+                },
+                rows = EMPTY_LIST,
+                previous = 0,
+                next = 0
+            }
+        )
+    };
+}
+
+internal func vacant_slot() -> Slot
+{
+    return
+    {
+        queue = std.sync.SpinLock<List>(EMPTY_LIST),
+        length = core.atomic.initialize<usize>(0),
+        turns = core.atomic.initialize<u64>(0),
+        user = core.atomic.initialize<u64>(0),
+        watched_turns = core.atomic.initialize<u64>(0)
     };
 }

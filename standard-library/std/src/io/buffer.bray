@@ -1,7 +1,7 @@
 trusted module std.io;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 /// The capacity of a buffer when the program names none.
 internal const BUFFER_CAPACITY: usize = 8192;

@@ -126,7 +126,7 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 r#"
                 trusted module app;
 
-                using std.memory;
+                using core.memory;
 
                 struct Marker
                 {{
@@ -177,10 +177,10 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 {{
                     if right
                     {{
-                        return std.memory.replace<ScalarReport>(&mut reports.right.report, fresh_report());
+                        return core.memory.replace<ScalarReport>(&mut reports.right.report, fresh_report());
                     }}
 
-                    return std.memory.replace<ScalarReport>(&mut reports.left.report, fresh_report());
+                    return core.memory.replace<ScalarReport>(&mut reports.left.report, fresh_report());
                 }}
 
                 @link(name = "native")
@@ -300,27 +300,26 @@ fn physical_entry_origin_does_not_erase_a_local_lifetime_anchor() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
             struct Anchor
             {{
             }}
             trusted func anchored(pos owner: &Anchor, pos payload: &u32) -> &u32
                 uses(raw_memory, unchecked_alias)
             {{
-                return trusted &std.memory.address_of<u32>(payload).*;
+                return trusted &core.memory.address_of<u32>(payload).*;
             }}
             trusted func address_view(pos owner: &u32) -> DataPointer<u32>
                 ensures(trusted core.memory.valid_read<u32>(pointer = result, count = 1))
                 executes(pure, total)
             {{
-                return std.memory.address_of<u32>(owner);
+                return core.memory.address_of<u32>(owner);
             }}
             func observe(pos pointer: DataPointer<u32>)
                 requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
                 executes(pure, total) {{}}
             func production_probe(pos payload: &u32)
             {{
-                let mut pointer = std.memory.null<u32>();
+                let mut pointer = core.memory.null<u32>();
                 {{
                     let anchor: Anchor = Anchor {{}};
                     let borrowed = anchored(&anchor, payload);
@@ -362,7 +361,6 @@ fn mutable_slice_foreign_output_keeps_its_extent_authority() {
         trusted module app;
 
         using core.memory;
-        using std.memory;
         @abi(c)
         trusted func sink(destination: DataPointer<u8>, length: u64, transferred: DataPointer<u64>)
             requires(
@@ -387,9 +385,9 @@ fn mutable_slice_foreign_output_keeps_its_extent_authority() {
         {
             let lock = try acquire();
             let capacity: usize = destination.length();
-            let pointer = internal std.memory.slice_pointer_mut(destination, count = capacity);
+            let pointer = internal core.memory.slice_pointer_mut(destination, count = capacity);
             let mut transferred: u64 = 0;
-            let transferred_pointer = std.memory.address_of_mut<u64>(&mut transferred);
+            let transferred_pointer = core.memory.address_of_mut<u64>(&mut transferred);
             sink(destination = pointer, length = capacity as u64, transferred = transferred_pointer);
             return Ok(unit);
         }
@@ -544,7 +542,7 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
         r#"
         trusted module app;
 
-        using std.memory;
+        using core.memory;
         struct Owner
         {
             mut first: u32;
@@ -561,7 +559,7 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
                 1,
                 Owner
                 {
-                    first = 2, second = 3, third = 0, fourth = 0, pointer = std.memory.null<u8>()
+                    first = 2, second = 3, third = 0, fourth = 0, pointer = core.memory.null<u8>()
                 }
             );
         }

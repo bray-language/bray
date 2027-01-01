@@ -2,7 +2,7 @@ module bray.standard_library_tests.sync;
 
 using core.atomic;
 using std.atomic;
-using std.memory;
+using core.memory;
 using std.sync;
 using std.task;
 using std.testing;
@@ -44,24 +44,24 @@ internal func failed_initialization() -> Result<i32, i32>
 func synchronization_owners_guard_and_publish_values()
 {
     std.testing.assert_equal(
-        &std.memory.size_of<std.sync.SpinLockGuard<u32>>(),
-        &std.memory.size_of<DataPointer<u8>>()
+        &core.memory.size_of<std.sync.SpinLockGuard<u32>>(),
+        &core.memory.size_of<DataPointer<u8>>()
     );
 
     std.testing.assert_equal(
-        &std.memory.size_of<std.sync.RwLockReadGuard<u32>>(),
-        &std.memory.size_of<DataPointer<u8>>()
+        &core.memory.size_of<std.sync.RwLockReadGuard<u32>>(),
+        &core.memory.size_of<DataPointer<u8>>()
     );
 
     // These two also hold whether a change is unfinished.
     std.testing.assert_equal(
-        &std.memory.size_of<std.sync.MutexGuard<u32>>(),
-        &(2 * std.memory.size_of<DataPointer<u8>>())
+        &core.memory.size_of<std.sync.MutexGuard<u32>>(),
+        &(2 * core.memory.size_of<DataPointer<u8>>())
     );
 
     std.testing.assert_equal(
-        &std.memory.size_of<std.sync.RwLockWriteGuard<u32>>(),
-        &(2 * std.memory.size_of<DataPointer<u8>>())
+        &core.memory.size_of<std.sync.RwLockWriteGuard<u32>>(),
+        &(2 * core.memory.size_of<DataPointer<u8>>())
     );
 
     let spin: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(1);

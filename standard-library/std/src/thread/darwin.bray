@@ -2,7 +2,6 @@
 trusted module std.thread;
 
 using core.memory;
-using std.memory;
 using std.os.darwin;
 using internal std.os.unix;
 
@@ -26,9 +25,9 @@ trusted internal func platform_thread_exit_observe(pos callback: FunctionPointer
     requires(trusted core.memory.callable_address_valid<std.os.unix.ThreadStorageDestructor>(pointer = callback))
     uses(foreign_call, layout_reinterpret)
 {
-    let observer: std.os.unix.ThreadStorageDestructor = trusted std.memory.callable_from_pointer(callback);
+    let observer: std.os.unix.ThreadStorageDestructor = trusted core.memory.callable_from_pointer(callback);
 
-    trusted thread_local_atexit(observer, std.memory.null<u8>());
+    trusted thread_local_atexit(observer, core.memory.null<u8>());
 }
 
 // The C++ ABI of macOS defines this function, so the SDK headers do not declare it.

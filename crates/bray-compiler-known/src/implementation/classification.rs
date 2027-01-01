@@ -142,8 +142,6 @@ impl ImplementationHook {
         Self::MemoryTrailingLayoutOf,
         Self::RawAllocate,
         Self::RawDeallocate,
-        Self::Allocate,
-        Self::Deallocate,
         Self::RawBufferAllocate,
         Self::RawBufferPush,
         Self::RawBufferPop,

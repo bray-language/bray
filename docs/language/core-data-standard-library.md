@@ -451,5 +451,5 @@ Moving bytes to positions that are known only at run time takes many steps on th
 
 - [Language index](index.md)
 - [Built-in declarations](built-ins-and-standard-library.md)
-- [Memory and allocation](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md)
+- [Memory and allocation](targets-layout-abi-and-raw-memory/memory-helpers.md)
 - [I/O and platform services](io-and-platform-services.md)

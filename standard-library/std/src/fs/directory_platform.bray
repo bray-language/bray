@@ -2,7 +2,6 @@ trusted module std.fs;
 
 using core.memory;
 using std.io;
-using std.memory;
 using internal std.platform;
 
 trusted internal func prepare_directory_open(
@@ -45,7 +44,7 @@ trusted internal func platform_directory_open(
     {
         case Ok(handle)
         {
-            trusted std.memory.write<u64>(opened, handle);
+            trusted core.memory.write<u64>(opened, handle);
 
             return internal std.platform.success_status();
         }
@@ -159,13 +158,13 @@ trusted internal func platform_directory_next(
     {
         case NativeDirectoryRead.End
         {
-            trusted std.memory.write<u64>(length, 0);
-            trusted std.memory.write<u32>(present, 0);
+            trusted core.memory.write<u64>(length, 0);
+            trusted core.memory.write<u32>(present, 0);
         }
         case NativeDirectoryRead.NeedsBuffer(required)
         {
-            trusted std.memory.write<u64>(length, required);
-            trusted std.memory.write<u32>(present, 2);
+            trusted core.memory.write<u64>(length, required);
+            trusted core.memory.write<u32>(present, 2);
         }
         case NativeDirectoryRead.Entry(value)
         {
@@ -174,9 +173,9 @@ trusted internal func platform_directory_next(
                 return internal std.platform.invalid_input_status();
             }
 
-            trusted std.memory.write<u64>(length, value.length as u64);
-            trusted std.memory.write<u32>(present, 1);
-            trusted std.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value.metadata));
+            trusted core.memory.write<u64>(length, value.length as u64);
+            trusted core.memory.write<u32>(present, 1);
+            trusted core.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value.metadata));
         }
     }
 

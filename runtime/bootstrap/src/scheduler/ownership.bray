@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.host;
 
 internal const func optional_reference(pos owner: &(Reference?)) -> &Reference
@@ -30,7 +30,7 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
     uses(intrinsic)
 {
     let value = trusted domain(owner);
-    let mut count = core.atomic.load<usize, 1>(&value.references);
+    let mut count = core.atomic.load<usize, 1>(&value.shared.references);
 
     loop
     {
@@ -40,7 +40,7 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
         }
 
         let (previous, acquired) = core.atomic.compare_exchange<usize, 3, 1>(
-            &value.references,
+            &value.shared.references,
             expected = count,
             desired = count + 1
         );
@@ -50,7 +50,7 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
             return
             {
                 acquisition = Acquisition {},
-                pointer = std.memory.shared_owner<Domain>(owner.pointer.address)
+                pointer = core.memory.shared_owner<Domain>(owner.pointer.address)
             };
         }
 
@@ -77,7 +77,7 @@ trusted internal func release_reference(pos reference: Reference) -> Reference?
         )
         uses(intrinsic)
     {
-        let previous = core.atomic.fetch_sub<usize, 3>(&(trusted domain(&reference)).references, 1);
+        let previous = core.atomic.fetch_sub<usize, 3>(&(trusted domain(&reference)).shared.references, 1);
 
         if previous == 0
         {
@@ -89,7 +89,7 @@ trusted internal func release_reference(pos reference: Reference) -> Reference?
             return
             {
                 acquisition = Acquisition {},
-                pointer = std.memory.shared_owner<Domain>(reference.pointer.address)
+                pointer = core.memory.shared_owner<Domain>(reference.pointer.address)
             };
         }
 

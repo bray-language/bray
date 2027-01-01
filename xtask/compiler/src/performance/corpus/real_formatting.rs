@@ -147,7 +147,7 @@ pub(super) const COLLECTION: Workload = Workload {
 
 using std.collection;
 using std.format;
-using std.memory;
+using core.memory;
 
 func main()
 {

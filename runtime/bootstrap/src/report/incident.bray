@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.report.incident;
 
 using core.target;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
 
 @parts(Copyable)
@@ -53,7 +52,7 @@ trusted internal func parts(
         return pointer;
     };
 
-    let value = trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(trusted readable(pointer));
+    let value = trusted core.memory.read<bray.runtime.bootstrap.ReportOutcome>(trusted readable(pointer));
 
     return (value.state, value.report);
 }
@@ -139,7 +138,7 @@ trusted internal func read_record(pos pointer: DataPointer<Record>) -> Record
         return pointer;
     };
 
-    return trusted std.memory.read<Record>(trusted readable(pointer));
+    return trusted core.memory.read<Record>(trusted readable(pointer));
 }
 
 // Writes one cleanup failure that no code receives to standard error. A cleanup report doesn't change any outcome, so

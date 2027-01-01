@@ -4,42 +4,11 @@ use std::sync::{Mutex, OnceLock};
 use bray_package_interface::InterfaceLanguageRevision;
 use bray_symbols::PackageIdentity;
 
-use super::production::exported_dependency;
-use super::{package_version, source_input};
+use super::{exported_dependency, package_version, source_input};
 use crate::{
     Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
     WorkerBudget,
 };
-
-pub(crate) const RUNTIME_MEMORY_SOURCE: &str = r#"trusted internal module std.runtime.memory;
-
-using core.memory;
-
-trusted func allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
-{
-    return core.memory.null<u8>();
-}
-
-trusted func reallocate(
-    pos pointer: DataPointer<u8>,
-    pos kept: usize,
-    pos bytes: usize,
-    pos align: usize,
-) -> DataPointer<u8>
-    executes(total)
-{
-    return core.memory.null<u8>();
-}
-
-trusted func deallocate(
-    pos pointer: DataPointer<u8>,
-    pos bytes: usize,
-    pos align: usize,
-) -> unit
-    executes(total)
-{
-}
-"#;
 
 pub(crate) const RUNTIME_TEXT_SOURCE: &str = r#"trusted internal module std.runtime.text;
 
@@ -199,20 +168,16 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
 
     let request = CompilationRequest::with_options(
         package,
-        [
-            RUNTIME_MEMORY_SOURCE,
-            RUNTIME_TEXT_SOURCE,
-            RUNTIME_CHARACTER_SOURCE,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, source)| {
-            source_input(
-                source,
-                u32::try_from(index).unwrap_or_else(|_| panic!("runtime source identity must fit u32")),
-            )
-        })
-        .collect(),
+        [RUNTIME_TEXT_SOURCE, RUNTIME_CHARACTER_SOURCE]
+            .into_iter()
+            .enumerate()
+            .map(|(index, source)| {
+                source_input(
+                    source,
+                    u32::try_from(index).unwrap_or_else(|_| panic!("runtime source identity must fit u32")),
+                )
+            })
+            .collect(),
         CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target),
     )
     .with_standard_library_source_authority()

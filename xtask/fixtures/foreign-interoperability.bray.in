@@ -2,12 +2,12 @@
 trusted module interoperability;
 
 using core.atomic;
-using std.numeric;
+using core.numeric;
 using std.dynamic;
 using std.ffi;
 using std.ffi.c;
 using std.format;
-using std.memory;
+using core.memory;
 using std.path;
 using std.testing;
 
@@ -359,8 +359,8 @@ trusted func audit_record_calls()
     assert(output.unsigned_narrow == 8);
     assert(output.signed_value == 43);
     assert(output.wide == 103);
-    assert(trusted native_record_size() == std.memory.size_of<NativeRecord>() as u64);
-    assert(trusted native_record_alignment() == std.memory.align_of<NativeRecord>() as u64);
+    assert(trusted native_record_size() == core.memory.size_of<NativeRecord>() as u64);
+    assert(trusted native_record_alignment() == core.memory.align_of<NativeRecord>() as u64);
 }
 
 trusted func audit_strings()
@@ -517,7 +517,7 @@ trusted func audit_native_data()
     let signed_byte: i8 = 10;
     let unsigned_short: u16 = 12;
 
-    assert(!std.memory.is_null<i32>(FOREIGN_COUNTER));
+    assert(!core.memory.is_null<i32>(FOREIGN_COUNTER));
     assert(trusted native_read_counter(FOREIGN_COUNTER) == 40);
     assert(trusted native_read_exported_value() == 41);
     assert(trusted native_sum_variadic(3, signed_byte, unsigned_short, true) == 23);
@@ -993,10 +993,10 @@ callable Narrow = const func(pos source: r64) -> i8
     requires(assert(source > -129.0 && source < 128.0));
 
 callable QueriedNarrow = const func(pos source: r64) -> i8
-    requires(assert(std.numeric.in_truncation_domain<i8>(source)));
+    requires(assert(core.numeric.in_truncation_domain<i8>(source)));
 
 const func truncated_i8(pos source: r64) -> i8
-    requires(assert(std.numeric.in_truncation_domain<i8>(source)))
+    requires(assert(core.numeric.in_truncation_domain<i8>(source)))
 {
     return source.truncate_to<i8>();
 }
@@ -1007,8 +1007,8 @@ trusted func reject_numeric_domain(pos bits: u64)
     let value: r64 = trusted native_real_from_bits(bits);
     let selected: Narrow = truncated_i8;
 
-    assert(!std.numeric.in_truncation_domain<i8>(value));
-    assert(!std.numeric.in_truncation_domain<u8>(value));
+    assert(!core.numeric.in_truncation_domain<i8>(value));
+    assert(!core.numeric.in_truncation_domain<u8>(value));
 
     let indirect: Result<i8, PanicReport> = catch
     {
@@ -1045,17 +1045,17 @@ func runtime_single(pos value: r32) -> r32
 }
 
 const func truncate<Target, Source>(pos source: Source) -> Target
-    with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
-    requires(assert(std.numeric.in_truncation_domain<Target, Source>(source)))
+    with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
+    requires(assert(core.numeric.in_truncation_domain<Target, Source>(source)))
 {
     return source.truncate_to<Target>();
 }
 
 func truncate_indirect<Target, Source>(pos source: Source) -> Target
-    with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
+    with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
 {
     let selected: const func(pos source: Source) -> Target
-        requires(assert(std.numeric.in_truncation_domain<Target, Source>(source))) = truncate<Target, Source>;
+        requires(assert(core.numeric.in_truncation_domain<Target, Source>(source))) = truncate<Target, Source>;
 
     return selected(source);
 }
@@ -1067,13 +1067,13 @@ trusted func audit_numeric_truncation()
     let negative: r64 = trusted native_real_from_bits(NEGATIVE_FRACTION_BITS);
     let maximum: r64 = trusted native_real_from_bits(MAXIMUM_FRACTION_BITS);
     let wide: r64 = trusted native_real_from_bits(WIDE_REAL_BITS);
-    let supported: const func() -> bool = std.numeric.supports_truncation<i8, r64>;
-    let domain: const func(pos source: r64) -> bool = std.numeric.in_truncation_domain<i8, r64>;
+    let supported: const func() -> bool = core.numeric.supports_truncation<i8, r64>;
+    let domain: const func(pos source: r64) -> bool = core.numeric.in_truncation_domain<i8, r64>;
 
     assert(supported());
-    assert(!std.numeric.supports_truncation<i8, bool>());
+    assert(!core.numeric.supports_truncation<i8, bool>());
 
-    let unsupported: const func() -> bool = std.numeric.supports_truncation<i8, bool>;
+    let unsupported: const func() -> bool = core.numeric.supports_truncation<i8, bool>;
 
     assert(!unsupported());
     assert(domain(minimum));

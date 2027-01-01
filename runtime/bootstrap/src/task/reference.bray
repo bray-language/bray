@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.atomic;
 using core.memory;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
@@ -87,7 +87,7 @@ trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard
 
     if let ?storage = value.control
     {
-        let pointer = std.memory.uninit_pointer<std.sync.SpinLock<Control>>(&storage);
+        let pointer = core.memory.uninit_pointer<std.sync.SpinLock<Control>>(&storage);
 
         let permit = trusted lambda(pos owner: &Reference, pos pointer: DataPointer<std.sync.SpinLock<Control>>)
             requires(trusted retained(owner = owner))
@@ -150,7 +150,7 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     return
     {
         acquisition = Marker {},
-        pointer = std.memory.counted_pointer<Slot>(owner.pointer.address)
+        pointer = core.memory.counted_pointer<Slot>(owner.pointer.address)
     };
 }
 

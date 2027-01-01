@@ -2,14 +2,7 @@ use bray_diagnostics::{DiagnosticKind, SeverityKind};
 
 use super::fixtures::{export, implementation_dependency, standard_library_compilation};
 
-const VECTOR_SOURCES: [&str; 11] = [
-    include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
+const VECTOR_SOURCES: [&str; 4] = [
     include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
     include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
     include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -64,7 +57,7 @@ fn a_vector_converts_only_with_a_built_in_conversion_of_its_elements() {
 fn generic_code_converts_a_vector_whose_constraints_it_states() {
     let widened = |constraints| {
         errors(&format!(
-            "using std.numeric;
+            "using core.numeric;
              using std.simd;
              func widened<T>(pos values: std.simd.Simd<T, 4>) -> std.simd.Simd<i64, 4>
                  with(T: Copyable, vector_element<T>(){constraints})
@@ -73,6 +66,6 @@ fn generic_code_converts_a_vector_whose_constraints_it_states() {
     };
 
     // The constraints about `i64` hold without being stated.
-    assert_eq!(widened(", std.numeric.converts_losslessly<i64, T>()"), []);
+    assert_eq!(widened(", core.numeric.converts_losslessly<i64, T>()"), []);
     assert_eq!(widened(""), [DiagnosticKind::CheckingNoConversion]);
 }

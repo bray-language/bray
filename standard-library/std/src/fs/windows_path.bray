@@ -3,7 +3,6 @@ trusted module std.fs;
 
 using core.memory;
 using std.io;
-using std.memory;
 using std.os.windows;
 using std.path;
 using internal std.runtime.text;
@@ -59,8 +58,8 @@ trusted internal func platform_path_create_directory(pos path: PlatformPath) -> 
         {
             return trusted internal windows_path_operation_status(
                 trusted std.os.windows.create_directory_w(
-                    trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
-                    security = std.memory.null<u8>(),
+                    trusted core.memory.reinterpret<u16, u8>(terminated_path.pointer),
+                    security = core.memory.null<u8>(),
                 )
             );
         }
@@ -83,7 +82,7 @@ trusted internal func platform_path_remove_file(pos path: PlatformPath) -> std.p
         case Ok(terminated_path)
         {
             return trusted internal windows_path_operation_status(
-                trusted std.os.windows.delete_file_w(trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer))
+                trusted std.os.windows.delete_file_w(trusted core.memory.reinterpret<u16, u8>(terminated_path.pointer))
             );
         }
         case Error(status) { return status; }
@@ -106,7 +105,7 @@ trusted internal func platform_path_remove_directory(pos path: PlatformPath) -> 
         {
             return trusted internal windows_path_operation_status(
                 trusted std.os.windows.remove_directory_w(
-                    trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer)
+                    trusted core.memory.reinterpret<u16, u8>(terminated_path.pointer)
                 )
             );
         }
@@ -144,8 +143,8 @@ trusted internal func platform_path_rename(
                 {
                     return trusted internal windows_path_operation_status(
                         trusted std.os.windows.move_file_ex_w(
-                            trusted std.memory.reinterpret<u16, u8>(source_path.pointer),
-                            destination = trusted std.memory.reinterpret<u16, u8>(destination_path.pointer),
+                            trusted core.memory.reinterpret<u16, u8>(source_path.pointer),
+                            destination = trusted core.memory.reinterpret<u16, u8>(destination_path.pointer),
                             flags = std.os.windows.MOVEFILE_REPLACE_EXISTING,
                         )
                     );
@@ -172,8 +171,8 @@ trusted internal func platform_file_metadata_value(pos handle: u64) -> Result<Fi
 {
     let mut storage: [u64; 7] = [0; 7];
 
-    let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-        std.memory.address_of_mut<u64>(&mut storage[0])
+    let data: DataPointer<u8> = trusted core.memory.reinterpret<u8, u64>(
+        core.memory.address_of_mut<u64>(&mut storage[0])
     );
 
     if trusted std.os.windows.get_file_information_by_handle(
@@ -194,8 +193,8 @@ trusted internal func read_target_attributes(
 ) -> Result<(usize, usize), std.platform.PlatformStatus>
     uses(foreign_call, layout_reinterpret)
 {
-    let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-        std.memory.address_of_mut<u64>(&mut storage[0])
+    let data: DataPointer<u8> = trusted core.memory.reinterpret<u8, u64>(
+        core.memory.address_of_mut<u64>(&mut storage[0])
     );
 
     if trusted std.os.windows.get_file_attributes_ex_w(path, information_level = 0, data = data) == 0
@@ -215,10 +214,10 @@ trusted internal func read_target_attributes(
         path,
         access = 0,
         share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE | std.os.windows.FILE_SHARE_DELETE,
-        security = std.memory.null<u8>(),
+        security = core.memory.null<u8>(),
         creation = std.os.windows.OPEN_EXISTING,
         attributes = std.os.windows.FILE_FLAG_BACKUP_SEMANTICS,
-        template_file = std.memory.null<u8>(),
+        template_file = core.memory.null<u8>(),
     );
 
     if internal std.platform.pointer_handle(handle) == u64.MAX
@@ -234,8 +233,8 @@ trusted internal func read_target_attributes(
         return Error(internal std.platform.windows_error_status_from(code));
     }
 
-    let target_data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-        std.memory.address_of_mut<u64>(&mut storage[0])
+    let target_data: DataPointer<u8> = trusted core.memory.reinterpret<u8, u64>(
+        core.memory.address_of_mut<u64>(&mut storage[0])
     );
 
     let result: Result<(usize, usize), std.platform.PlatformStatus> =
@@ -268,7 +267,10 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
         {
             let mut storage: [u64; 7] = [0; 7];
 
-            match read_target_attributes(trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer), &mut storage)
+            match read_target_attributes(
+                trusted core.memory.reinterpret<u16, u8>(terminated_path.pointer),
+                &mut storage
+            )
             {
                 case Ok((size_high_offset, size_low_offset))
                 {

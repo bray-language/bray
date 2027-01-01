@@ -113,7 +113,7 @@ exact live extent.
 protected-storage, destruction, finalization, or scoped-lifecycle behavior.
 
 `align_of<Container>()` remains available. `size_of`, `stride_of`, and ordinary `layout_of` require complete fixed-size
-types and are unavailable for the flexible product. `std.memory.trailing_layout_of<Container>(count)` computes the
+types and are unavailable for the flexible product. `core.memory.trailing_layout_of<Container>(count)` computes the
 checked complete storage layout for one container with `count` trailing elements. The zero-count byte size is the
 trailing field offset.
 

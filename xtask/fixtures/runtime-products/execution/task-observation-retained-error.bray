@@ -2,7 +2,7 @@
 trusted module task_observation_retained_error;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using std.task;
 
 @abi(c)
@@ -95,7 +95,7 @@ struct Owner
 
     async finalize() -> Result<unit, Failure>
     {
-        let pending = std.memory.replace(&mut self.pending, none);
+        let pending = core.memory.replace(&mut self.pending, none);
 
         match consume pending
         {
@@ -127,7 +127,7 @@ struct Scope
 
     async consume mut enter() -> Future<RunResult<Future<unit>>>
     {
-        match consume std.memory.replace(&mut self.pending, none)
+        match consume core.memory.replace(&mut self.pending, none)
         {
             case ?pending { return pending; }
             case none { panic("scope entered twice"); }

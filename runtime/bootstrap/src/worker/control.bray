@@ -5,7 +5,7 @@ using core.atomic;
 using core.memory;
 using internal bray.runtime.bootstrap;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
@@ -16,7 +16,7 @@ trusted internal func detach(pos context: core.memory.SharedPointer<u8>)
     requires(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
     uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
-    let pointer = trusted std.memory.reinterpret<Worker, u8>(context.address);
+    let pointer = trusted core.memory.reinterpret<Worker, u8>(context.address);
 
     let permit = trusted lambda(pos context: core.memory.SharedPointer<u8>, pos pointer: DataPointer<Worker>)
         requires(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
@@ -79,13 +79,13 @@ trusted internal func stop_reference(pos reference: &Reference)
 
         if let ?entries = state.entries
         {
-            let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
+            let rows = trusted core.memory.initialized_slice<core.memory.RawBuffer<Worker>>(&entries);
 
             count = rows.length();
 
             for row in rows.*
             {
-                let workers = trusted std.memory.initialized_slice<Worker>(row);
+                let workers = trusted core.memory.initialized_slice<Worker>(row);
 
                 if core.atomic.load<u64, 1>(&workers[0].identity) == native && core.atomic.load<u32, 1>(
                     &workers[0].terminal
@@ -116,12 +116,12 @@ trusted internal func stop_reference(pos reference: &Reference)
 
             if let ?entries = state.entries
             {
-                let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
+                let rows = trusted core.memory.initialized_slice<core.memory.RawBuffer<Worker>>(&entries);
 
                 return
                 {
                     marker = WorkerMarker {},
-                    pointer = std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
+                    pointer = core.memory.shared_owner<Worker>(core.memory.pointer<Worker>(&rows[index]))
                 };
             }
 

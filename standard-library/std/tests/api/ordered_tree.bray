@@ -1,7 +1,7 @@
 trusted module bray.standard_library_tests.ordered_tree;
 
 using std.collection;
-using std.memory;
+using core.memory;
 using std.testing;
 using internal std.collection.OrderedTreeNode;
 
@@ -48,9 +48,9 @@ trusted func assert_balanced(pos map: &std.collection.OrderedMap<usize, u64>)
 {
     let tree = &internal map.tree;
 
-    let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(
-        &internal tree.storage.occupancy.nodes
-    );
+    let nodes: &[std.collection.OrderedTreeNode] = trusted core.memory.initialized_slice<
+        std.collection.OrderedTreeNode
+    >(&internal tree.storage.occupancy.nodes);
 
     match internal tree.root
     {

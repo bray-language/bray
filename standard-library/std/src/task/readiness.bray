@@ -1,6 +1,6 @@
 trusted module std.task;
 
-using std.memory;
+using core.memory;
 
 /// What `start_task_readiness` watches: a socket or the process with a number.
 internal const SOCKET_READINESS: u32 = 0;
@@ -31,7 +31,7 @@ trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness,
     let code: u32 = start_task_readiness(
         handle,
         kind = SOCKET_READINESS,
-        names = std.memory.address_of_mut<usize>(&mut names[0]),
+        names = core.memory.address_of_mut<usize>(&mut names[0]),
     );
 
     if code != 0

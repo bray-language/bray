@@ -3,7 +3,7 @@ trusted module bray.standard_library_tests.ffi;
 using std.bytes;
 using std.ffi;
 using std.ffi.c;
-using std.memory;
+using core.memory;
 using std.testing;
 using internal std.platform.PlatformStatus;
 
@@ -39,8 +39,8 @@ func c_scalar_wrappers_preserve_values_and_layouts()
     std.testing.assert_equal(&C_INT_EXACT.value(), &7);
     std.testing.assert_equal(&checked.value(), &42);
     std.testing.assert_equal(&wrapped.value(), &1);
-    std.testing.assert_equal(&std.memory.size_of<std.ffi.c.Int>(), &std.memory.size_of<i32>());
-    std.testing.assert_equal(&std.memory.align_of<std.ffi.c.Int>(), &std.memory.align_of<i32>());
+    std.testing.assert_equal(&core.memory.size_of<std.ffi.c.Int>(), &core.memory.size_of<i32>());
+    std.testing.assert_equal(&core.memory.align_of<std.ffi.c.Int>(), &core.memory.align_of<i32>());
     assert(std.ffi.c.Boolean(true).value());
     assert(!std.ffi.c.Boolean(false).value());
 }
@@ -55,7 +55,7 @@ trusted func callback_bindings_preserve_state_ownership()
 
     let callback = context.callback(entry);
 
-    assert(!std.memory.is_null<i32>(callback.context()));
+    assert(!core.memory.is_null<i32>(callback.context()));
 }
 
 @test
@@ -91,7 +91,7 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     assert(std.bytes.equals(owned_text.as_borrowed().as_bytes(), &input[..]));
     std.testing.assert_equal(&terminated.length(), &4);
     std.testing.assert_equal(&terminated[3], &0);
-    assert(!std.memory.is_null<u8>(borrowed.pointer()));
+    assert(!core.memory.is_null<u8>(borrowed.pointer()));
 
     let valid: bytes = b"A\0";
     let from_terminated: std.ffi.c.BorrowedNarrowString = try std.ffi.c.borrow_string(&valid[..]);
@@ -116,7 +116,7 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     std.testing.assert_equal(&terminated_units.length(), &3);
     std.testing.assert_equal(&borrowed_units[0].value(), &65);
     std.testing.assert_equal(&terminated_units[2].value(), &0);
-    assert(!std.memory.is_null<std.ffi.c.WideChar>(wide_borrowed.pointer()));
+    assert(!core.memory.is_null<std.ffi.c.WideChar>(wide_borrowed.pointer()));
 
     return Ok(unit);
 }
