@@ -95,7 +95,7 @@ The trait declaration says which operations an implementation must provide. `imp
 
 The generic function can call `value.text()` because `with(T: Label)` guarantees that operation. Bray checks the body against its declared constraints. A type that merely happens to have a `text` method doesn't satisfy `Label` without an explicit trait implementation.
 
-Notice the `<Item>` in `print_label<Item>(&oats)`. Rust can infer generic arguments in many calls, or let us supply them with `::<Item>`. Bray requires the generic arguments explicitly and uses `<Item>` directly after the name. The argument `&oats`, the return type, and the constraint don't fill them in for us.
+Notice the `<Item>` in `print_label<Item>(&oats)`. Rust lets us supply generic arguments with `::<Item>`. Bray writes `<Item>` directly after the name. We could also leave it out here, because the argument `&oats` decides it. Only the arguments of a call can do that. The return type, the expected type, and the constraint don't fill anything in for us.
 
 ## Add behavior that belongs to the item
 

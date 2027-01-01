@@ -426,7 +426,7 @@ Run `bray run`. The application adds:
 Recovered from a panic
 ```
 
-The function panics while `catch` evaluates its operand. Instead of allowing the panic to terminate the run, `catch` converts it into an `Error(PanicReport)` value. The panicked function doesn't resume. We're recovering control at the catch boundary. This is broadly similar to Rust's `std::panic::catch_unwind`, except Bray's `catch` is a language expression and produces Bray's `PanicReport`. Also, `catch` doesn't turn every ordinary `Error` into a panic, nor does it catch task cancellation. Those are different mechanisms with different meanings. We'll look at task outcomes a later part.
+The function panics while `catch` evaluates its operand. Instead of allowing the panic to terminate the run, `catch` converts it into an `Error(PanicReport)` value. The panicked function doesn't resume. We're recovering control at the catch boundary. This is broadly similar to Rust's `std::panic::catch_unwind`, except Bray's `catch` is a language expression and produces Bray's `PanicReport`. Also, `catch` doesn't turn every ordinary `Error` into a panic, nor does it catch task cancellation. Those are different mechanisms with different meanings. We'll look at task outcomes in [part 6](06-async-and-tasks.md).
 
 For now, our application can distinguish an invalid quantity from a genuine panic.
 
