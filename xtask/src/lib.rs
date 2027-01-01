@@ -13,6 +13,7 @@ mod c_format;
 pub mod command;
 mod editor;
 mod formatter_reference;
+pub mod grammar_pages;
 mod install;
 pub mod json;
 mod language_server;

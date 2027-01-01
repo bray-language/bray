@@ -470,7 +470,6 @@ await-expression =
 with-expression =
     "with" irrefutable-pattern [ ":" type-expression ] "=" expression
     block-expression ;
-
 ```
 
 The block after a `with` header belongs to the `with-expression`. It is not parsed as part of the initializer
@@ -1952,7 +1951,8 @@ trait-callable-member-modifiers =
     { trait-callable-member-modifier } ;
 
 trait-callable-member-modifier =
-      callable-modifier
+      "extern"
+    | callable-modifier
     | "static"
     | "consume"
     | "mut" ;
@@ -1962,7 +1962,8 @@ trait-callable-member-tail =
     | ";" ;
 ```
 
-A semicolon tail declares a required callable member.
+A semicolon tail declares a required callable member. With [`extern`](declarations/modifiers.md), it declares a member that
+implementations can omit.
 
 A body tail declares default behavior for implementations that omit the member.
 
@@ -2411,37 +2412,14 @@ When a callable modifier sequence is followed by `lambda`, the form is a `lambda
 
 These terminals are defined by the lexical grammar:
 
-```ebnf
-tuple-element-index =
-    (* defined in lexical-grammar.ebnf *) ;
-
-integer-literal =
-    (* defined in lexical-grammar.ebnf *) ;
-
-real-literal =
-    (* defined in lexical-grammar.ebnf *) ;
-
-imaginary-literal =
-    (* defined in lexical-grammar.ebnf *) ;
-
-character-literal =
-    (* defined in lexical-grammar.ebnf *) ;
-
-string-literal =
-    (* defined in lexical-grammar.ebnf *) ;
-
-byte-string-literal =
-    (* defined in lexical-grammar.ebnf *) ;
-
-template-start =
-    (* defined in lexical-grammar.ebnf *) ;
-
-template-text =
-    (* defined in lexical-grammar.ebnf *) ;
-
-template-end =
-    (* defined in lexical-grammar.ebnf *) ;
-
-identifier =
-    (* defined in lexical-grammar.ebnf *) ;
-```
+- `tuple-element-index`,
+- `integer-literal`,
+- `real-literal`,
+- `imaginary-literal`,
+- `character-literal`,
+- `string-literal`,
+- `byte-string-literal`,
+- `template-start`,
+- `template-text`,
+- `template-end`,
+- `identifier`.

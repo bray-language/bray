@@ -113,6 +113,13 @@ fn language_specification_exists() {
 }
 
 #[test]
+fn specification_pages_show_the_grammar_of_the_ebnf_files() {
+    let root = xtask::workspace::root().expect("the tests must run in the repository");
+
+    xtask::grammar_pages::check(&root).unwrap_or_else(|problem| panic!("{problem}"));
+}
+
+#[test]
 fn specification_links_and_paths_stay_in_the_repository() {
     let tracked = Tracked::load();
     let mut failures = Vec::new();
