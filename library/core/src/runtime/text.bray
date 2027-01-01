@@ -94,9 +94,20 @@ internal func scalars_counted(pos begins: core.simd.Simd<u8, TEXT_BLOCK>) -> usi
 /// Returns how many of the eight bytes in `word` begin a scalar.
 internal func scalars_in_word(pos word: u64) -> usize
 {
-    // Only a byte whose highest bits are 10 doesn't begin a scalar. The multiplication adds up all eight bytes.
-    let begins: u64 = (~word >> 7 | word >> 6) & TEXT_LOW_BITS;
+    return count_begins(scalar_begins(word));
+}
 
+/// Returns a word with the lowest bit of every byte set that begins a scalar in `word`.
+internal func scalar_begins(pos word: u64) -> u64
+{
+    // Only a byte whose highest bits are 10 doesn't begin a scalar.
+    return (~word >> 7 | word >> 6) & TEXT_LOW_BITS;
+}
+
+/// Returns how many bytes of `begins` have their lowest bit set.
+internal func count_begins(pos begins: u64) -> usize
+{
+    // The multiplication adds up all eight bytes.
     return (begins.wrapping_multiply(TEXT_LOW_BITS) >> 56).truncate_to<usize>();
 }
 
@@ -216,28 +227,32 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
         offset += TEXT_BLOCK;
     }
 
-    while remaining >= 8 && length - offset >= 8
+    while length - offset >= 8
     {
-        remaining -= scalars_in_word(internal core.bytes.u64_from_little_endian(bytes, index = offset));
+        let begins: u64 = scalar_begins(internal core.bytes.u64_from_little_endian(bytes, index = offset));
+        let found: usize = count_begins(begins);
+
+        if remaining < found
+        {
+            return offset + place_of_begin(begins, count = remaining);
+        }
+
+        remaining -= found;
         offset += 8;
     }
 
-    while offset < length
+    // The bytes after the text are zero in the word. They would count as scalars.
+    let rest: u64 = (1 << ((length - offset) as u64 * 8)) - 1;
+
+    let begins: u64 = scalar_begins(internal core.bytes.short_from_little_endian(bytes, index = offset)) & rest;
+    let found: usize = count_begins(begins);
+
+    if remaining < found
     {
-        if !continuation(bytes[offset])
-        {
-            if remaining == 0
-            {
-                return offset;
-            }
-
-            remaining -= 1;
-        }
-
-        offset += 1;
+        return offset + place_of_begin(begins, count = remaining);
     }
 
-    return if remaining == 0
+    return if remaining == found
     {
         yield length;
     }
@@ -245,6 +260,24 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
     {
         yield none;
     };
+}
+
+/// Returns which byte of a word holds the first bit of `begins` that comes after `count` others.
+internal func place_of_begin(pos begins: u64, count: usize) -> usize
+{
+    if begins == TEXT_LOW_BITS
+    {
+        return count;
+    }
+
+    let mut later: u64 = begins;
+
+    for _ in 0..count
+    {
+        later &= later.wrapping_subtract(1);
+    }
+
+    return later.count_trailing_zeros().truncate_to<usize>() / 8;
 }
 
 /// Copies the bytes of a text. They have to be valid UTF-8.
