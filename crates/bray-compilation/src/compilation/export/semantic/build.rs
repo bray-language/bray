@@ -16,6 +16,7 @@ use crate::compilation::Compilation;
 use crate::fact::{BatchCompletionError, BatchWork, FactQueryError};
 
 use super::context::SemanticExporter;
+use super::declarations::generic_needs;
 use super::defaults::target_dependencies;
 use super::executable::{executable_templates, prepare_executable_bodies};
 use super::fragment::SemanticFragment;
@@ -71,6 +72,8 @@ pub(in crate::compilation::export) fn build_semantics(
 
     let target_dependencies = target_dependencies(compilation, graph, selected, &mut export)?;
 
+    let generic_needs = generic_needs(compilation, selected, &mut export)?;
+
     let execution = compilation
         .export_execution_contracts(selected, &compilation.state.cancellation)
         .map_err(super::super::fact_query_export_error)?;
@@ -108,6 +111,7 @@ pub(in crate::compilation::export) fn build_semantics(
         .with_values(export.types, export.constant_values, export.constant_terms)
         .with_implementations(implementations, conditional_overlaps)
         .with_target_dependencies(target_dependencies, [])
+        .with_generic_needs(generic_needs)
         .with_runtime_requirements(runtime_requirements)
         .with_provenance(provenance);
 

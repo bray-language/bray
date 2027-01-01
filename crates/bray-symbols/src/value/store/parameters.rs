@@ -39,4 +39,39 @@ impl SemanticValueStore {
 
         parameters.into_iter().collect()
     }
+
+    /// Whether a type or generic arguments are written without a constant expression or a member of a type parameter, so
+    /// that they have a value whatever stands for the parameters in them.
+    pub fn always_has_value(&self, root: SemanticReference) -> bool {
+        let mut pending = vec![root];
+        let mut visited = BTreeSet::new();
+
+        while let Some(reference) = pending.pop() {
+            if !visited.insert(reference.clone()) {
+                continue;
+            }
+
+            let depends_on_a_result = match &reference {
+                SemanticReference::Type(ty) => {
+                    matches!(self.type_data(*ty), TypeData::TypeValuedMemberProjection { .. })
+                }
+                SemanticReference::ConstantTerm(term) => !matches!(
+                    self.constant_term_data(*term),
+                    ConstantTermData::Typed { .. }
+                        | ConstantTermData::Value(_)
+                        | ConstantTermData::IntegerLiteral { .. }
+                        | ConstantTermData::Parameter(_)
+                ),
+                _ => false,
+            };
+
+            if depends_on_a_result {
+                return false;
+            }
+
+            self.written_references(reference, |part| pending.push(part));
+        }
+
+        true
+    }
 }

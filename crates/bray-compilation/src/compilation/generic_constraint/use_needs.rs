@@ -4,14 +4,13 @@
 
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
 use bray_checker::{CheckerRequestContext, TypeNormalizer};
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticStoredTypeProblem};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableSignatureQuery, GenericConstraintObligationKey, GenericNeed,
-    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, NamedTypeSymbolId, ProofOutcome,
-    SelfTypeContext, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableInstanceData, GenericConstraintObligationKey, GenericNeed, GenericOwnerId,
+    GenericSubstitutionId, ImplementationRequirementKey, NamedTypeSymbolId, ProofOutcome, SelfTypeContext,
+    TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
 };
 use hashbrown::HashSet;
 
@@ -19,7 +18,6 @@ use super::application::{applied_declaration, type_applications};
 use super::condition::KnownConditions;
 use super::instantiation::storage_members;
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, GenericUse};
 
@@ -245,10 +243,6 @@ impl<'compilation> NeedCollector<'compilation> {
             contextual_self,
         };
 
-        if let Err(failed) = self.add_signature(callable, arguments)? {
-            return Ok(Err(failed));
-        }
-
         let needs = self.compilation.generic_needs(callable.definition(), self.cancellation)?;
 
         for (need, written_at) in needs.iter() {
@@ -307,16 +301,18 @@ impl<'compilation> NeedCollector<'compilation> {
         arguments: Arguments,
     ) -> Added {
         match self.compilation.resolve_declared_type(template, self.cancellation)? {
-            Some(ty) => self.add_value_type(ty, written_at, arguments),
-            None => Ok(Ok(())),
+            // A type without generic parameters was checked where it is written.
+            Some(ty) if !self.checker.semantic_values().type_is_concrete(ty) => {
+                self.add_value_type(ty, written_at, arguments)
+            }
+            _ => Ok(Ok(())),
         }
     }
 
     /// Adds a type of a generic declaration that holds, takes or gives values of the type.
     fn add_value_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Added {
         let ty = match self.given_type(ty, written_at, arguments)? {
-            Ok(Some(ty)) => ty,
-            Ok(None) => return Ok(Ok(())),
+            Ok(ty) => ty,
             Err(failed) => return Ok(Err(failed)),
         };
 
@@ -332,27 +328,19 @@ impl<'compilation> NeedCollector<'compilation> {
     /// Adds a type of a generic declaration, which can be the type of a place that holds no value of its own.
     fn add_open_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Added {
         match self.given_type(ty, written_at, arguments)? {
-            Ok(Some(ty)) => self.add_type(ty, false),
-            Ok(None) => {}
+            Ok(ty) => self.add_type(ty, false),
             Err(failed) => return Ok(Err(failed)),
         }
 
         Ok(Ok(()))
     }
 
-    /// Returns what a type of a generic declaration is for the given arguments, or `None` for a type without generic
-    /// parameters, which was checked where it is written.
-    fn given_type(
-        &mut self,
-        ty: TypeId,
-        written_at: Option<SourceSpan>,
-        arguments: Arguments,
-    ) -> Added<Option<TypeId>> {
-        if self.checker.semantic_values().type_is_concrete(ty) {
-            return Ok(Ok(None));
+    /// Returns what a type of a generic declaration is for the given arguments.
+    fn given_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Added<TypeId> {
+        // A type that fails as another package writes it is an error there.
+        if written_at.is_some() {
+            self.add_type(ty, true);
         }
-
-        self.add_type(ty, true);
 
         let values = self.checker.semantic_values();
 
@@ -373,47 +361,10 @@ impl<'compilation> NeedCollector<'compilation> {
             return Ok(Err(failed));
         }
 
-        Ok(Ok(Some(ty)))
+        Ok(Ok(ty))
     }
 
-    fn add_signature(&mut self, callable: CallableInstanceData, arguments: Arguments) -> Added {
-        let symbol = callable.definition().callable_symbol();
-
-        let signature = self
-            .compilation
-            .binding_context(self.cancellation)?
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(symbol))
-            .map_err(binding_query_error)?;
-
-        if signature.diagnostics().has_errors() {
-            return Ok(Ok(()));
-        }
-
-        let signature = signature.value();
-
-        let parameters = signature
-            .parameter_type_templates(self.checker.semantic_values())
-            .expect("a checked signature has a callable type with one type for each parameter");
-
-        let written = signature
-            .parameters()
-            .iter()
-            .map(|parameter| AnySymbolId::from(*parameter))
-            .zip(&parameters)
-            .chain([(symbol.into_any(), signature.result())]);
-
-        for (symbol, template) in written {
-            let written_at = self.compilation.written_type_span(symbol)?;
-
-            if let Err(failed) = self.add_written_type(template, written_at, arguments)? {
-                return Ok(Err(failed));
-            }
-        }
-
-        Ok(Ok(()))
-    }
-
-    /// Adds something that a body needs from its generic arguments.
+    /// Adds something that a callable needs from its generic arguments.
     fn add_need(&mut self, need: &GenericNeed, written_at: Option<SourceSpan>, arguments: Arguments) -> Added {
         match need {
             GenericNeed::FixedSize(ty) => self.add_value_type(*ty, written_at, arguments),
