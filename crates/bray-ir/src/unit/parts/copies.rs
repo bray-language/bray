@@ -369,7 +369,7 @@ impl Copies<'_> {
     }
 
     fn copied_state(&mut self, state: MirFrameStateId, position: Position) -> MirFrameStateId {
-        if !self.changing.blocks.contains(&frame_state(self.unit, state).entry()) {
+        if !self.changing.has_state(frame_state(self.unit, state)) {
             return state;
         }
 
@@ -638,7 +638,7 @@ impl Copies<'_> {
             let removed = descriptor
                 .states()
                 .iter()
-                .filter(|state| self.changing.blocks.contains(&state.entry()))
+                .filter(|state| self.changing.has_state(state))
                 .map(MirFrameState::state)
                 .collect::<BTreeSet<_>>();
 

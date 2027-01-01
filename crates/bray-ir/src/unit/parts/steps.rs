@@ -193,26 +193,13 @@ impl Changing {
             });
         }
 
-        // The runtime enters a state at two blocks, and both belong to the same copy.
-        let states = unit
-            .frame_descriptor()
-            .into_iter()
-            .flat_map(|descriptor| descriptor.states())
-            .flat_map(|state| {
-                let blocks = [state.entry(), state.retention().broadcast()];
-
-                [(blocks[0], blocks[1]), (blocks[1], blocks[0])]
-            })
-            .collect::<Vec<_>>();
-
         let mut pending = blocks.iter().copied().collect::<Vec<_>>();
 
         while let Some(block) = pending.pop() {
             let before = followed.get(&block).into_iter().flatten().copied();
             let using = defined[&block].iter().filter_map(|value| users.get(value)).flatten().copied();
-            let paired = states.iter().filter(|(entry, _)| *entry == block).map(|(_, other)| *other);
 
-            for needed in before.chain(using).chain(paired) {
+            for needed in before.chain(using) {
                 if blocks.insert(needed) {
                     pending.push(needed);
                 }
@@ -224,6 +211,12 @@ impl Changing {
             storages,
             stepped: stepped_storages(unit, steps),
         }
+    }
+
+    /// Whether each part needs a frame state of its own. The two blocks at which the runtime enters a state can also be
+    /// shared with other states where they say nothing about the part.
+    pub(super) fn has_state(&self, state: &MirFrameState) -> bool {
+        self.blocks.contains(&state.entry()) || self.blocks.contains(&state.retention().broadcast())
     }
 }
 
