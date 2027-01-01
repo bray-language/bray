@@ -153,8 +153,8 @@ internal func settle(pos spare: &Spare, pos count: usize)
     add(spare, count - settled);
 }
 
-// The stacks of two threads are far apart, so the address of a local value tells threads apart without any storage. A
-// thread can use another share deeper in its stack.
+// Every thread has a stack of at least 512 KiB, so the address of a local value tells threads apart without any storage.
+// A thread whose stack crosses such a boundary uses two shares.
 trusted internal func own_share() -> usize
     ensures(result < SHARES)
     uses(intrinsic)
@@ -162,5 +162,5 @@ trusted internal func own_share() -> usize
     let local: u8 = 0;
     let address = trusted core.target.expose_address<u8>(std.memory.address_of<u8>(&local));
 
-    return ((address >> 16).wrapping_multiply(0x9e3779b97f4a7c15) >> 59) % SHARES;
+    return ((address >> 19).wrapping_multiply(0x9e3779b97f4a7c15) >> 59) % SHARES;
 }
