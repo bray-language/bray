@@ -47,5 +47,5 @@ must provide its source as sections 6 and 13 of the License require. This does n
 
 ## 4. Modified versions
 
-When you convey a modified version of the Runtime Library, you may keep this permission for your version or remove it, as
-section 7 of the License describes.
+When you convey a modified version of the Runtime Library, you may keep this permission for your version or remove it,
+as section 7 of the License describes.
