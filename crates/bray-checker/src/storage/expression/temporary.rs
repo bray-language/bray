@@ -239,14 +239,20 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         self.plan_value_slot(expression, access, Some(purpose));
     }
 
+    /// Whether an access is the value of a borrow that the expression itself has just made, rather than a place that such a
+    /// borrow leads to.
     pub(super) fn has_fresh_borrow(&self, expression: BoundExpressionId, access: StorageAccessId) -> bool {
-        self.builder()
-            .access(access)
-            .expect("planned borrow has an access")
-            .root()
-            .borrow_capability()
-            .and_then(|id| self.builder().borrow_capability(id))
-            .is_some_and(|borrow| borrow.occurrence() == Some(expression.into()))
+        let access = self.builder().access(access).expect("planned borrow has an access");
+
+        let StorageAccessRoot::Borrow(capability) = access.root() else {
+            return false;
+        };
+
+        access.projections().is_empty()
+            && self
+                .builder()
+                .borrow_capability(capability)
+                .is_some_and(|borrow| borrow.occurrence() == Some(expression.into()))
     }
 
     pub(in crate::storage) fn materialization_purpose(

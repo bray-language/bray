@@ -15,7 +15,13 @@ mod chains;
 mod declarations;
 mod tables;
 
-use bray_compilation::{Compilation, WorkerBudget};
+use bray_compilation::{
+    Compilation, CompilationOptions, CompilationRequest, PackageInterfaceExportRequest, SelectedTarget, WorkerBudget,
+};
+use bray_package_interface::{
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
+};
+use bray_symbols::{PackageVersion, ProductKind};
 
 /// Checks the program that `source` gives for `size`, twice `size` and four times `size`.
 fn assert_grows_with_the_program(size: usize, source: impl Fn(usize) -> String) {
@@ -52,11 +58,35 @@ fn assert_grows(size: usize, source: impl Fn(usize) -> String, work: impl Fn(&Co
 
 fn allocated_by(source: &str, work: impl Fn(&Compilation)) -> usize {
     let before = allocation::allocated();
-    let compilation = test_support::compilation_with_sources_and_worker_budget(&[source], WorkerBudget::serial());
+    let compilation = library(source);
 
     work(&compilation);
 
     allocation::allocated() - before
+}
+
+/// Returns a library package with an interface for other packages.
+fn library(source: &str) -> Compilation {
+    let identity = PackageInterfaceIdentity::try_new(
+        test_support::package_identity(),
+        PackageVersion::try_new("0.0.0").expect("the version of the package is valid"),
+        InterfaceProductIdentity::try_new("library").expect("the product identity is valid"),
+        InterfaceProductKind::Library,
+        "public",
+    )
+    .expect("the interface identity is valid");
+
+    let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline())
+        .with_native_link_inputs([test_support::native_library()]);
+
+    Compilation::load(
+        CompilationRequest::with_options(
+            test_support::package_identity(),
+            test_support::source_inputs(&[source]),
+            options,
+        )
+        .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0))),
+    )
 }
 
 /// Returns `count` numbered parts of a program, each on a line of its own.

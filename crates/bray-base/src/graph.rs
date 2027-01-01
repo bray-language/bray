@@ -23,7 +23,7 @@ where
 ///
 /// Roots and their reachable successors form the graph. Components and members follow the supplied
 /// root and successor order. An edge between distinct components points from an earlier
-/// component to a later component. Vertices may be typed identities or storage indices.
+/// component to a later component. Every member but the first has an edge to an earlier member. Vertices may be typed identities or storage indices.
 pub fn strongly_connected_components<N, I>(
     roots: impl IntoIterator<Item = N>,
     successors: impl Fn(N) -> I,

@@ -128,12 +128,7 @@ where
         expression: BoundExpressionId,
         access: StorageAccessId,
     ) -> StorageAccessId {
-        // An access that goes on through the borrow reaches a place, which has storage already.
-        let is_value = self.builder().access(access).is_some_and(|access| {
-            matches!(access.root(), StorageAccessRoot::Borrow(_)) && access.projections().is_empty()
-        });
-
-        if !is_value || !self.has_fresh_borrow(expression, access) {
+        if !self.has_fresh_borrow(expression, access) {
             return access;
         }
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, StoredPart, WriteSet};
+use bray_checker::flow::{DeclaredInputs, InputBorrows, InputPart, PlaceBehind, StoredBorrows, StoredPart, WriteSet};
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_source::{SourceSpan, TextRange};
@@ -333,20 +333,10 @@ impl Compilation {
             vec![false; keeps_stored.len()]
         };
 
-        // A callee can put a borrow that it is lent into memory that it never frees, where the type of the memory has a
-        // place for a borrow of that type.
         let leads_to_lent = match own.result {
-            _ if !has_place_behind => None,
-            Some(result) if !hides_type(result) => Some(
-                own_reach
-                    .iter()
-                    .map(|input| match input.lent {
-                        Some((kind, target)) => self.may_contain(result, &mut TypeContents::place_behind(kind, target)),
-                        None => Ok(false),
-                    })
-                    .collect::<Result<_, _>>()?,
-            ),
-            _ => Some(vec![true; keeps_stored.len()].into()),
+            _ if !has_place_behind => vec![PlaceBehind::Nothing; keeps_stored.len()].into(),
+            Some(result) if !hides_type(result) => self.places_behind(result, &own_reach)?,
+            _ => vec![PlaceBehind::Whole; keeps_stored.len()].into(),
         };
 
         for (keeps, own) in keeps_stored.iter_mut().zip(own_keeps_stored) {

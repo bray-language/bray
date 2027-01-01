@@ -286,10 +286,7 @@ for item in mut delivery
     pack(item, target = policy.target);
 }
 
-const FIRST: usize = 0;
-const SECOND: usize = 1;
-
-if delivery[FIRST].quantity == 3 && delivery[SECOND].quantity == 3
+if delivery[0].quantity == 3 && delivery[1].quantity == 3
 {
     std.io.print_line("Both items packed");
 }
@@ -328,7 +325,7 @@ Before dispatch, we need a count for a report that uses `i64`. Rust's `as` can w
 Add this before the consuming dispatch loop, while `delivery` still owns the items:
 
 ```bray
-let first_count: i32 = delivery[FIRST].quantity;
+let first_count: i32 = delivery[0].quantity;
 let report_count: i64 = first_count as i64;
 
 std.io.print_line(f"Report count: {report_count}");

@@ -222,6 +222,115 @@ func exercise(pos input: Values) -> i32
 }
 
 #[test]
+fn a_custom_index_gives_a_borrow_that_the_value_stores() {
+    for body in [
+        "let first = rows[0]; return first.value;",
+        "let mut first = rows[0]; first = rows[1]; return first.value;",
+        "let first: &Item = rows[0]; return first.value;",
+        "return read(rows[0]);",
+        "return rows[0].value;",
+        "return read(kept(rows));",
+        "let pair = (rows[0], 1); return pair.0.value;",
+        "let holder = Holder { item = rows[0] }; return holder.item.value;",
+        "let item = if rows.item.value > 0 { yield rows[0]; } else { yield rows[1]; }; return item.value;",
+        "let (item, count) = pairs(rows)[0]; return item.value + count;",
+    ] {
+        assert_eq!(
+            source_errors(&format!(
+                r#"
+                module app;
+
+                struct Item {{ value: i32; }}
+                struct Rows {{ item: &Item; }}
+                struct Pairs {{ pair: (&Item, i32); }}
+                struct Holder {{ item: &Item; }}
+
+                impl Rows(ElementIndex<i32>)
+                {{
+                    type Output = &Item;
+
+                    func index(pos selector: &i32) -> &&Item {{ return &self.item; }}
+                }}
+
+                impl Pairs(ElementIndex<i32>)
+                {{
+                    type Output = (&Item, i32);
+
+                    func index(pos selector: &i32) -> &(&Item, i32) {{ return &self.pair; }}
+                }}
+
+                func read(pos item: &Item) -> i32 {{ return item.value; }}
+                func kept(pos rows: &Rows) -> &Item borrows(rows.item) {{ return rows[0]; }}
+                func pairs(pos rows: &Rows) -> Pairs borrows(rows.item) {{ return Pairs {{ pair = (rows.item, 1) }}; }}
+                func exercise(pos rows: &Rows) -> i32 {{ {body} }}
+                "#
+            )),
+            [],
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn a_mutable_borrow_that_a_value_stores_is_lent_on_from_a_custom_index() {
+    let errors = |rows: &str, body: &str| {
+        source_errors(&format!(
+            r#"
+            module app;
+
+            struct Item {{ mut value: i32; }}
+            struct Rows {{ mut item: &mut Item; }}
+            struct Holder {{ mut item: &mut Item; }}
+
+            impl Rows(ElementIndex<i32>)
+            {{
+                type Output = &mut Item;
+
+                func index(pos selector: &i32) -> &&mut Item {{ return &self.item; }}
+            }}
+
+            impl Rows(MutableElementIndex<i32>)
+            {{
+                type Output = &mut Item;
+
+                mut func index(pos selector: &i32) -> &mut &mut Item {{ return &mut self.item; }}
+            }}
+
+            func change(pos item: &mut Item) {{ item.value = 1; }}
+            func exercise(pos rows: {rows}) -> i32 {{ {body} }}
+            "#
+        ))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>()
+    };
+
+    let changes = "change(rows[0]); change(rows[1]); return rows[0].value;";
+
+    for (rows, body) in [
+        ("&mut Rows", changes),
+        ("&mut Rows", "let item = rows[0]; item.value = 1; return item.value;"),
+        ("&mut Rows", "let item: &mut Item = rows[0]; change(item); return item.value;"),
+        (
+            "&mut Rows",
+            "let holder = Holder { item = rows[0] }; change(holder.item); return 0;",
+        ),
+        ("&mut Rows", "let pair = (rows[0], 1); change(pair.0); return pair.1;"),
+        // Reading what lies behind the borrow only needs to share it.
+        ("&Rows", "return rows[0].value;"),
+        ("&Rows", "let item = &rows[0]; return item.*.value;"),
+        ("&Rows", "match rows[0] { case item { return item.value; } }"),
+    ] {
+        assert_eq!(errors(rows, body), [], "{rows}: {body}");
+    }
+
+    assert_eq!(
+        errors("&Rows", "change(rows[0]); return 0;"),
+        [DiagnosticKind::CheckingMissingMutationAuthority]
+    );
+}
+
+#[test]
 fn a_mutable_method_on_an_element_of_a_value_that_cannot_change_is_an_error() {
     let compilation = custom_index_storage_compilation(
         r#"impl Item

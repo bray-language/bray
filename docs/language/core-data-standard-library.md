@@ -384,7 +384,7 @@ No operation accesses storage outside its slice. A slice needs no alignment beyo
 | --- | --- | --- |
 | `+`, `-`, `*` | all | the same vector type |
 | `/` | real | the same vector type |
-| `&`, `|`, `^` | integer | the same vector type |
+| `&`, `\|`, `^` | integer | the same vector type |
 | `<<`, `>>` | integer | one `T` that shifts every element |
 | prefix `-` | signed integer, real | |
 | prefix `~` | integer | |

@@ -1,4 +1,5 @@
 use crate::compilation::template::callable_template_inputs;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
@@ -40,7 +41,6 @@ pub(super) struct ExportedDeclarations {
     pub(super) call_facts: Vec<InterfaceCallFacts>,
     pub(super) type_requirements: Vec<InterfaceTypeRequirements>,
     pub(super) trait_refinements: Vec<InterfaceTraitRefinement>,
-    pub(super) generic_needs: Vec<InterfaceGenericNeeds>,
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
@@ -384,30 +384,27 @@ pub(super) fn export_call_facts(
     Ok(())
 }
 
-/// Exports what the body of a generic callable needs from its generic arguments.
-pub(super) fn export_generic_needs(
+/// Exports what each generic callable and everything that it calls need from its generic arguments.
+pub(super) fn generic_needs(
     compilation: &Compilation,
-    symbol: AnySymbolId,
+    selected: &BTreeSet<AnySymbolId>,
     export: &mut SemanticExporter<'_>,
-    semantics: &mut ExportedDeclarations,
-) -> Result<(), PackageInterfaceExportError> {
-    let (Some(callable), Some(definition)) =
-        (CallableSymbolId::try_from_any(symbol), CallableDefinitionId::try_new(symbol))
-    else {
-        return Ok(());
-    };
+) -> Result<Vec<InterfaceGenericNeeds>, PackageInterfaceExportError> {
+    let callables = selected.iter().copied().filter_map(CallableDefinitionId::try_new);
 
     let needs = compilation
-        .generic_needs(definition, &compilation.state.cancellation)
+        .exported_generic_needs(callables, &compilation.state.cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
-    if !needs.is_empty() {
-        let record = ImportedGenericNeeds::new(callable, needs.iter().map(|(need, _)| need.clone()));
+    needs
+        .into_iter()
+        .map(|(callable, needs)| {
+            let callable = callable.callable_symbol();
+            let record = ImportedGenericNeeds::new(callable, needs);
 
-        semantics.generic_needs.push(export.value(&record)?);
-    }
-
-    Ok(())
+            export.within(callable.into_any(), |export| export.value(&record))
+        })
+        .collect()
 }
 
 /// Exports what a type or a trait requires of every value.
