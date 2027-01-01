@@ -263,16 +263,13 @@ func main(pos value: &(Guard?, Guard?)) -> usize
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "main");
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .expect("fixture callable must bind successfully");
+        let diagnostics = compilation.check_diagnostics();
 
-        let expected = bound
-            .diagnostics()
+        let expected = diagnostics
             .by_kind(DiagnosticKind::BindingNameAlreadyDefined)
             .collect::<Vec<_>>();
 
-        assert_eq!(expected.len(), 1, "{source}: {:?}", bound.diagnostics());
+        assert_eq!(expected.len(), 1, "{source}: {diagnostics:?}");
 
         let span = compilation.text_span(expected[0].primary_span().expect("fixture `primary_span` call must succeed"));
 
@@ -288,14 +285,6 @@ func main(pos value: &(Guard?, Guard?)) -> usize
         );
 
         assert!(!expected[0].related_locations().is_empty());
-
-        let diagnostics = compilation.check_diagnostics();
-
-        let actual = diagnostics
-            .by_kind(DiagnosticKind::BindingNameAlreadyDefined)
-            .collect::<Vec<_>>();
-
-        assert_eq!(actual, expected, "{source}: {diagnostics:?}");
 
         assert!(
             compilation

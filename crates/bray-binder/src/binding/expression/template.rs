@@ -9,6 +9,7 @@ use bray_syntax::{SourceSyntaxNode, TemplateExpressionSyntax, TemplateOptionsSyn
 
 use super::super::BindingResult;
 use super::ExpressionBinder;
+use super::core::NameUse;
 use super::support::names_storage;
 use crate::BindingQueryContext;
 use crate::binder::Binder;
@@ -170,7 +171,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let arguments = self.bind_arguments(binder, scope, syntax.arguments())?;
+        let arguments = self.bind_arguments(binder, scope, syntax.arguments(), NameUse::Value)?;
         let origin = binder.source_origin(syntax);
 
         self.push_template_declaration_call(binder, origin, TemplateDeclaration::Options, arguments)

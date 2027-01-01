@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    SeverityKind,
+    DiagnosticNameKind, SeverityKind,
 };
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{
@@ -34,6 +34,8 @@ pub(super) struct ContextualVariant<'unit> {
     name: &'unit SymbolName,
     origin: BoundNodeOrigin,
     has_leading_dot: bool,
+    /// Whether a declaration without a value, such as a type or a trait, has the name too.
+    names_declaration: bool,
 }
 
 impl<'unit> ContextualVariant<'unit> {
@@ -45,6 +47,7 @@ impl<'unit> ContextualVariant<'unit> {
                     name,
                     origin: variant.origin(),
                     has_leading_dot: true,
+                    names_declaration: false,
                 }),
                 BoundMemberSelector::TupleElement(_) | BoundMemberSelector::Target => None,
             },
@@ -52,11 +55,13 @@ impl<'unit> ContextualVariant<'unit> {
                 name: variant.name(),
                 origin: variant.origin(),
                 has_leading_dot: false,
+                names_declaration: variant.names_declaration(),
             }),
             BoundExpression::PatternReference(reference) => Some(Self {
                 name: reference.name(),
                 origin: reference.origin(),
                 has_leading_dot: false,
+                names_declaration: false,
             }),
             BoundExpression::Call(call)
                 if !matches!(view.expression(call.callee()), Some(BoundExpression::Call(_))) =>
@@ -72,8 +77,18 @@ impl<'unit> ContextualVariant<'unit> {
         self.has_leading_dot
     }
 
+    /// Returns the error about a name that isn't a variant of the expected type. When another declaration has the name,
+    /// the program most likely means that one.
     pub(super) fn diagnostic(&self, kind: DiagnosticKind) -> Diagnostic {
         let span = self.origin.source_anchor().span();
+
+        if self.names_declaration {
+            return Diagnostic::new(DiagnosticKind::BindingWrongNameKind, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+                .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(self.name)))
+                .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value));
+        }
 
         Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
