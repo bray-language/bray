@@ -1,7 +1,7 @@
 use bray_checker::{TypeNormalizer, representation_type_for_context};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    GenericParameterSymbolId, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSymbolId,
+    GenericParameterSymbolId, GenericSubstitutionId, IdMap, ImplementationRequirementKey, ImplementationSymbolId,
     SemanticReference, TraitApplicationId, TypeId,
 };
 
@@ -133,7 +133,18 @@ impl Compilation {
             match_header(implementation, parameters, [pattern, actual], known, values, usize).map_err(match_error)
         };
 
-        let known = match matched(pattern, actual, None)? {
+        let (pattern, first) = match matched(pattern, actual, None)? {
+            HeaderMatch::NeedsChoices => {
+                let Some(stated) = self.stated_header_types(implementation, pattern, cancellation)? else {
+                    return Ok(HeaderMatch::Differs);
+                };
+
+                (stated, matched(stated, actual, None)?)
+            }
+            first => (pattern, first),
+        };
+
+        let known = match first {
             HeaderMatch::NeedsValues(known) => known,
             decided => return Ok(decided),
         };
@@ -153,6 +164,27 @@ impl Compilation {
         };
 
         matched(pattern, actual, Some(known))
+    }
+
+    /// Returns the types of a header with what satisfies their constraints, or nothing for a header of another package,
+    /// which already states it. Few uses need it, and finding it can need other implementations.
+    fn stated_header_types(
+        &self,
+        implementation: ImplementationSymbolId,
+        types: HeaderTypes,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<HeaderTypes>, FactQueryError> {
+        let Some(mut stating) = self.stating_map(implementation.into_any(), cancellation)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(HeaderTypes {
+            subject: stating.ty(&types.subject)?,
+            trait_application: types
+                .trait_application
+                .map(|application| stating.trait_application(&application))
+                .transpose()?,
+        }))
     }
 
     /// Returns a header whose constants have their values. A header with a constant that can't be evaluated stays as it

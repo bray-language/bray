@@ -194,8 +194,7 @@ fn a_type_has_its_own_implementation_beside_a_marked_one() {
 /// package says it only where it is used.
 #[test]
 fn a_part_has_a_generic_implementation_of_this_package() {
-    let provider = compilation(
-        r#"
+    let provider = r#"
         module sends;
 
         trait Sink
@@ -209,11 +208,27 @@ fn a_part_has_a_generic_implementation_of_this_package() {
             func send(pos target: &mut Target);
         }
 
-        @parts
-        impl SendParts = T(Send<Target>)
+        struct Doubled<Target>
             with(Target: Sink)
         {
-            func send(pos target: &mut Target)
+            target: &mut Target;
+        }
+
+        impl DoubledSink = Doubled<Target>(Sink)
+            with(Target: Sink)
+        {
+            mut func take(pos value: u32)
+            {
+                self.target.take(value);
+                self.target.take(value);
+            }
+        }
+
+        @parts
+        impl SendParts = T(Send<TARGET>)
+            with(Target: Sink)
+        {
+            func send(pos target: &mut TARGET)
             {
                 for part in parts self
                 {
@@ -221,8 +236,7 @@ fn a_part_has_a_generic_implementation_of_this_package() {
                 }
             }
         }
-        "#,
-    );
+    "#;
 
     let source = r#"
         module app;
@@ -255,15 +269,23 @@ fn a_part_has_a_generic_implementation_of_this_package() {
         }
     "#;
 
-    for (part, expected) in [
-        ("Plain", None),
-        ("Silent", Some(DiagnosticKind::CheckingPartLacksTrait)),
-    ] {
-        let consumer = crate::test_support::compilation_with_dependencies(
-            &source.replace("PART", part),
-            [implementation_dependency(export(&provider))],
-        );
+    for target in ["Target", "Doubled<Target>"] {
+        let provider = compilation(&provider.replace("TARGET", target));
 
-        assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, part);
+        for (part, expected) in [
+            ("Plain", None),
+            ("Silent", Some(DiagnosticKind::CheckingPartLacksTrait)),
+        ] {
+            let consumer = crate::test_support::compilation_with_dependencies(
+                &source.replace("PART", part),
+                [implementation_dependency(export(&provider))],
+            );
+
+            assert_goal_state_diagnostic_outcome(
+                consumer.check_diagnostics(),
+                expected,
+                &format!("{part} sends to {target}"),
+            );
+        }
     }
 }

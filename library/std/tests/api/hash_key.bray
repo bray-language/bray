@@ -1,0 +1,53 @@
+module bray.standard_library_tests.hash_key;
+
+// Only the type of the map. So the library alone knows how its hasher takes the parts of a key.
+using std.collection.HashMap;
+using std.hash;
+using std.testing;
+
+@parts(Copyable, Equatable)
+struct Letter
+{
+    code: u8;
+}
+
+impl LetterHash = Letter(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.code(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+@parts(Equatable, std.hash.Hashable)
+struct Word
+{
+    first: Letter;
+    others: (Letter, u32);
+}
+
+@test
+func a_key_has_the_hash_that_this_package_declares()
+{
+    let mut counts = std.collection.HashMap<Letter, u32>();
+
+    counts.insert(Letter { code = 1 }, 5);
+    counts.insert(Letter { code = 2 }, 6);
+    counts.insert(Letter { code = 1 }, 7);
+
+    std.testing.assert_equal(&counts.length(), &2);
+}
+
+@test
+func a_key_gets_the_hash_of_a_part_that_this_package_declares()
+{
+    let mut counts = std.collection.HashMap<Word, u32>();
+
+    let letter = Letter { code = 1 };
+
+    counts.insert(Word { first = letter, others = (letter, 2) }, 5);
+    counts.insert(Word { first = letter, others = (letter, 2) }, 6);
+
+    std.testing.assert_equal(&counts.length(), &1);
+}
