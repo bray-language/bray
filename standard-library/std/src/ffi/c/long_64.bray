@@ -1,7 +1,7 @@
 @target(target.c.LONG == "i64")
 trusted module std.ffi.c;
 
-using std.convert;
+using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
@@ -24,7 +24,7 @@ struct Long
     {
         return Ok(
             {
-                raw = try std.convert<i64>(value),
+                raw = try core.convert<i64>(value),
             }
         );
     }

@@ -1,11 +1,11 @@
 trusted module std.time;
 
-using std.convert;
+using core.convert;
 using std.format;
 using std.hash;
 using std.io;
 using std.memory;
-using std.run;
+using core.run;
 using internal std.platform;
 using internal std.task;
 
@@ -105,7 +105,7 @@ struct Instant
 
     internal func moved(by: i128) -> Instant?
     {
-        match std.convert<u64>(self.ticks as i128 + by)
+        match core.convert<u64>(self.ticks as i128 + by)
         {
             case Ok(ticks)
             {
@@ -202,7 +202,7 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
         return Ok(unit);
     }
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield internal std.platform.clock_sleep(
             seconds = duration.seconds().truncate_to<u64>(),

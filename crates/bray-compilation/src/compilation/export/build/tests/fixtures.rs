@@ -8,7 +8,7 @@ use bray_runtime_interface::PlatformServiceBinding;
 use bray_symbols::{CallableExecutionContract, PackageIdentity, ProductKind};
 use bray_testing::test_source_inputs;
 
-use crate::test_support::package_version;
+use crate::test_support::{core_library_dependency, package_version};
 use crate::{
     Compilation, CompilationOptions, CompilationProfileConfiguration, CompilationRequest, DependencyInterfaceInput,
     PackageInterfaceExportRequest, SelectedTarget, WorkerBudget,
@@ -211,8 +211,7 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
 pub(super) use crate::test_support::{native_library, source_constant_value};
 
 /// The standard-library memory sources in dependency order.
-pub(super) const MEMORY_SOURCES: [&str; 8] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
+pub(super) const MEMORY_SOURCES: [&str; 7] = [
     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
     include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
     include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
@@ -237,13 +236,12 @@ pub(super) const LIST_SOURCES: [&str; 10] = [
 ];
 
 /// The spin lock of the standard library, with a processor that no other thread wants.
-pub(super) const SPIN_LOCK_SOURCES: [&str; 7] = [
+pub(super) const SPIN_LOCK_SOURCES: [&str; 6] = [
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/active_waiting.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
-    include_str!("../../../../../../../standard-library/std/src/run.bray"),
     r#"
         module std.atomic;
 
@@ -289,8 +287,11 @@ pub(super) fn standard_library_compilation_with_options(
 
     let sources = test_source_inputs("standard", sources);
 
+    let core = core_library_dependency(options.selected_target());
+
     let request = CompilationRequest::with_options(package, sources, options)
         .with_standard_library_source_authority()
+        .with_dependency_interfaces([core])
         .with_package_interface_export(export);
 
     Compilation::load(request)

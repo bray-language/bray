@@ -379,8 +379,8 @@ impl ExpressionBinder {
             None => None,
         };
 
-        let route = match root {
-            Some((MemberLookupResult::NotFound, _)) => {
+        let route = match &root {
+            Some((found, _)) if binder.starts_module_route(found) => {
                 binder.lookup_module_route(context, syntax.source(), route_tokens.iter().cloned())?
             }
             _ => None,

@@ -7,7 +7,7 @@ using std.channel;
 using std.collection;
 using std.io;
 using std.memory;
-using std.run;
+using core.run;
 using std.string;
 using std.sync;
 using std.testing;
@@ -584,7 +584,7 @@ func timeout_observes_cancellation()
 {
     while true
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
     }
 }
 

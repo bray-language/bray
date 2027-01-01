@@ -1,7 +1,7 @@
 @target(target.c.PTRDIFF == "isize")
 trusted module std.ffi.c;
 
-using std.convert;
+using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
@@ -24,7 +24,7 @@ struct PointerDifference
     {
         return Ok(
             {
-                raw = try std.convert<isize>(value),
+                raw = try core.convert<isize>(value),
             }
         );
     }

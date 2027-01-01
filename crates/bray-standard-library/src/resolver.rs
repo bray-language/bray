@@ -102,19 +102,6 @@ impl StandardLibraryResolver {
         target_inventory(&manifest, target, runtime_abi).cloned()
     }
 
-    /// Returns the public package interface selected for a target and runtime ABI.
-    pub fn interface(
-        &self,
-        target: &TargetIdentity,
-        runtime_abi: RuntimeAbiVersion,
-    ) -> Result<ResolvedStandardLibraryArtifact, StandardLibraryLoadError> {
-        let manifest = self.manifest()?;
-        let selected = target_inventory(&manifest, target, runtime_abi)?;
-        let interface = selected.package_interface();
-
-        self.resolve(interface)
-    }
-
     /// Returns the exact artifacts selected for a target and runtime ABI.
     pub fn target_artifacts(
         &self,
@@ -309,11 +296,10 @@ mod tests {
     use bray_target::TargetIdentity;
     use tempfile::TempDir;
 
-    use super::{StandardLibraryLoadError, StandardLibraryResolver};
+    use super::{ResolvedStandardLibraryArtifact, StandardLibraryLoadError, StandardLibraryResolver};
     use crate::{
         StandardLibraryArtifact, StandardLibraryArtifactKind, StandardLibraryBundleManifest, StandardLibraryRoot,
         StandardLibraryTargetArtifacts, ToolchainSignatureError, ToolchainSigningKey, encode_standard_library_manifest,
-        target_artifacts_for_test,
     };
 
     #[test]
@@ -325,17 +311,21 @@ mod tests {
 
         fixture.write();
 
-        let first = resolver
-            .interface(&fixture.target(), RuntimeAbiVersion::new(1, 0))
-            .unwrap_or_else(|error| panic!("interface must resolve: {error:?}"));
+        let first = interface(&resolver, &fixture.target());
 
         fs::write(first.path(), b"changed").unwrap_or_else(|error| panic!("fixture artifact must change: {error}"));
 
-        let second = resolver
-            .interface(&fixture.target(), RuntimeAbiVersion::new(1, 0))
-            .unwrap_or_else(|error| panic!("cached interface must resolve: {error:?}"));
+        assert_eq!(first, interface(&resolver, &fixture.target()));
+    }
 
-        assert_eq!(first, second);
+    fn interface(resolver: &StandardLibraryResolver, target: &TargetIdentity) -> ResolvedStandardLibraryArtifact {
+        resolver
+            .target_artifacts(target, RuntimeAbiVersion::new(1, 0))
+            .unwrap_or_else(|error| panic!("the artifacts must resolve: {error:?}"))
+            .iter()
+            .find(|artifact| artifact.metadata().kind() == StandardLibraryArtifactKind::PackageInterface)
+            .cloned()
+            .unwrap_or_else(|| panic!("the fixture has an interface"))
     }
 
     #[test]
@@ -434,8 +424,6 @@ mod tests {
         let windows = TargetIdentity::try_new("x86_64-pc-windows-msvc")
             .unwrap_or_else(|| panic!("Windows target identity must be valid"));
 
-        let runtime_abi = RuntimeAbiVersion::new(1, 0);
-
         let manifest = StandardLibraryBundleManifest::try_new([
             write_target_interface_fixture(directory.path(), linux.clone(), b"linux interface"),
             write_target_interface_fixture(directory.path(), windows.clone(), b"windows interface"),
@@ -452,21 +440,8 @@ mod tests {
 
         let resolver = StandardLibraryResolver::new(root);
 
-        assert_eq!(
-            resolver
-                .interface(&linux, runtime_abi)
-                .unwrap_or_else(|error| panic!("Linux interface must resolve: {error:?}"))
-                .bytes(),
-            b"linux interface"
-        );
-
-        assert_eq!(
-            resolver
-                .interface(&windows, runtime_abi)
-                .unwrap_or_else(|error| panic!("Windows interface must resolve: {error:?}"))
-                .bytes(),
-            b"windows interface"
-        );
+        assert_eq!(interface(&resolver, &linux).bytes(), b"linux interface");
+        assert_eq!(interface(&resolver, &windows).bytes(), b"windows interface");
     }
 
     fn write_target_interface_fixture(
@@ -505,7 +480,7 @@ mod tests {
         fs::write(implementation.beneath(root), b"implementation")
             .unwrap_or_else(|error| panic!("implementation must be written: {error}"));
 
-        target_artifacts_for_test(target, runtime_abi, vec![interface, implementation])
+        StandardLibraryTargetArtifacts::try_new(target, runtime_abi, vec![interface, implementation])
             .unwrap_or_else(|error| panic!("target inventory must be valid: {error:?}"))
     }
 
@@ -558,7 +533,7 @@ mod tests {
             let target = TargetIdentity::try_new("x86_64-unknown-linux-gnu")
                 .unwrap_or_else(|| panic!("target identity must be valid"));
 
-            let target = target_artifacts_for_test(
+            let target = StandardLibraryTargetArtifacts::try_new(
                 target,
                 RuntimeAbiVersion::new(1, 0),
                 vec![interface, implementation, archive],
@@ -593,9 +568,9 @@ mod tests {
 
         fn write(&self) {
             let target = &self.manifest.targets()[0];
-            let interface = target.package_interface().beneath(self.directory.path());
-
-            let implementation = target.package_implementation().beneath(self.directory.path());
+            let library = target.packages().next().unwrap_or_else(|| panic!("the fixture has a package"));
+            let interface = library.interface().beneath(self.directory.path());
+            let implementation = library.implementation().beneath(self.directory.path());
 
             let archive = self.archive_path();
 

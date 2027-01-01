@@ -105,7 +105,7 @@ fn profile_metric(report: &CompilationProfileReport, name: &str) -> u64 {
 pub(super) fn audit_target_module(
     target: NativeTarget,
     selected: &SelectedTarget,
-    standard_library: &DependencyInterfaceInput,
+    standard_library: &[DependencyInterfaceInput],
 ) -> Result<(), BuildError> {
     let package = PackageIdentity::try_new("bray.interoperability.audit").ok_or(BuildError::InvalidIdentity)?;
 
@@ -119,7 +119,7 @@ pub(super) fn audit_target_module(
     let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, selected.clone());
 
     let request = CompilationRequest::with_options(package, vec![source], options)
-        .with_dependency_interfaces([standard_library.clone()]);
+        .with_dependency_interfaces(standard_library.iter().cloned());
 
     let compilation = Compilation::load(request);
 

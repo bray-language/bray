@@ -12,8 +12,9 @@ use bray_runtime_interface::RuntimeAbiVersion;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_standard_library::{
     PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
-    PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY, STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryBundleManifest,
-    StandardLibraryLoadError, StandardLibraryResolver, StandardLibraryRoot,
+    PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY, STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifactKind,
+    StandardLibraryBundleManifest, StandardLibraryLoadError, StandardLibraryResolver, StandardLibraryRoot,
+    is_toolchain_library_package,
 };
 use bray_symbols::{PackageIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetIdentity};
@@ -88,32 +89,41 @@ fn write_synthetic_project(root: &Path) -> Result<(), BuildError> {
                 "package": {{"version": "0.1.0"}},
                 "output_root": "build",
                 "targets": [{{"name": "native", "identity": "{}"}}],
-                "packages": [{{"path": "std", "role": "root"}}]
+                "packages": [{{"path": "core", "role": "root"}}, {{"path": "std", "role": "root"}}]
             }}"#,
             target.as_str()
         ),
     )?;
 
+    write_synthetic_package(root, "core", "")?;
+
+    write_synthetic_package(root, "std", r#"{"package": "core", "product": "library"}"#)
+}
+
+fn write_synthetic_package(root: &Path, name: &str, dependency: &str) -> Result<(), BuildError> {
     write_file(
-        &root.join("std").join(PACKAGE_MANIFEST_FILE_NAME),
-        r#"{
+        &root.join(name).join(PACKAGE_MANIFEST_FILE_NAME),
+        &format!(
+            r#"{{
             "format": 1,
-            "identity": "std",
-            "version": {"workspace": true},
-            "source_roots": [{"name": "library", "path": "src"}],
-            "products": [{
+            "identity": "{name}",
+            "version": {{"workspace": true}},
+            "source_roots": [{{"name": "library", "path": "src"}}],
+            "products": [{{
                 "name": "library",
                 "kind": "library",
                 "source_roots": ["library"],
+                "dependencies": [{dependency}],
                 "targets": ["native"],
                 "outputs": ["package_interface", "static_library"]
-            }]
-        }"#,
+            }}]
+        }}"#
+        ),
     )?;
 
     write_file(
-        &root.join("std").join("src").join("std.bray"),
-        "module std;\n\nfunc identity(value: i32) -> i32\n{\n    return value;\n}\n",
+        &root.join(name).join("src").join(format!("{name}.bray")),
+        &format!("module {name};\n\nfunc identity(value: i32) -> i32\n{{\n    return value;\n}}\n"),
     )
 }
 
@@ -126,26 +136,26 @@ fn verify_native_indexes(
             .target_artifacts(target.target(), target.runtime_abi())
             .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?;
 
-        let input = inputs
+        let implementations = inputs
             .iter()
-            .find(|input| {
-                input.metadata().kind() == bray_standard_library::StandardLibraryArtifactKind::PackageImplementation
-            })
-            .expect("a validated manifest has a package implementation for every target");
+            .filter(|input| input.metadata().kind() == StandardLibraryArtifactKind::PackageImplementation);
 
-        let index = bray_package_interface::PackageImplementationArtifact::try_from_bytes(input.shared_bytes())
-            .map_err(bray_package_interface::PackageNativeArtifactError::Validation)
-            .and_then(|package| package.native_artifact())
-            .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
-            .ok_or_else(|| BuildError::conformance("native-index", "the index is missing"))?;
+        for input in implementations {
+            let index = bray_package_interface::PackageImplementationArtifact::try_from_bytes(input.shared_bytes())
+                .map_err(bray_package_interface::PackageNativeArtifactError::Validation)
+                .and_then(|package| package.native_artifact())
+                .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
+                .ok_or_else(|| BuildError::conformance("native-index", "the index is missing"))?;
 
-        if !index.units().iter().any(|unit| {
-            unit.kind() == NativeUnitKind::OpaqueArchive || matches!(unit.summary(), NativeUnitSummary::Exact { .. })
-        }) {
-            return Err(BuildError::conformance(
-                "native-index",
-                format!("the {} index has no exact units or fallback archive", target.target().as_str()),
-            ));
+            if !index.units().iter().any(|unit| {
+                unit.kind() == NativeUnitKind::OpaqueArchive
+                    || matches!(unit.summary(), NativeUnitSummary::Exact { .. })
+            }) {
+                return Err(BuildError::conformance(
+                    "native-index",
+                    format!("the {} index has no exact units or fallback archive", input.metadata().path()),
+                ));
+            }
         }
     }
 
@@ -176,11 +186,17 @@ fn verify_package_interfaces(
     let language_revision = InterfaceLanguageRevision::new(0);
 
     for target in manifest.targets() {
-        let artifact = resolver
-            .interface(target.target(), target.runtime_abi())
+        let artifacts = resolver
+            .target_artifacts(target.target(), target.runtime_abi())
             .map_err(|error| BuildError::conformance("package-interface", format!("{error:?}")))?;
 
-        verify_package_interface(artifact.shared_bytes(), language_revision)?;
+        let interfaces = artifacts
+            .iter()
+            .filter(|artifact| artifact.metadata().kind() == StandardLibraryArtifactKind::PackageInterface);
+
+        for interface in interfaces {
+            verify_package_interface(interface.shared_bytes(), language_revision)?;
+        }
     }
 
     Ok(())
@@ -203,14 +219,14 @@ fn verify_package_interface(
 
     let identity = surface.identity();
 
-    if identity.package().as_str() != PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
+    if !is_toolchain_library_package(identity.package())
         || identity.product().as_str() != PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY
         || identity.kind() != InterfaceProductKind::Library
         || identity.public_surface().as_str() != PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY
     {
         return Err(BuildError::conformance(
             "package-interface",
-            "the interface does not publish the canonical std:library surface",
+            "the interface does not publish the library surface of a toolchain package",
         ));
     }
 

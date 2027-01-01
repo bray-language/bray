@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use bray_standard_library::TOOLCHAIN_LIBRARY_PACKAGES;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 use crate::standard_library::command::BuildError;
@@ -81,7 +82,11 @@ pub(super) fn copy_standard_library_workspace(root: &Path, destination: &Path) -
 
     fs::copy(&manifest, &destination_manifest).map_err(|error| BuildError::write(&destination_manifest, error))?;
 
-    copy_fixture(&source.join("std"), &destination.join("std"))
+    for package in TOOLCHAIN_LIBRARY_PACKAGES {
+        copy_fixture(&source.join(package), &destination.join(package))?;
+    }
+
+    Ok(())
 }
 
 pub(super) const fn target_name(target: NativeTarget) -> &'static str {

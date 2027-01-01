@@ -48,14 +48,20 @@ fn repository_standard_library_workspace_uses_the_reserved_source_boundary() {
     let graph = load_standard_library_project_graph(&root)
         .unwrap_or_else(|error| panic!("repository standard library must load: {error:?}"));
 
-    assert_eq!(graph.packages().len(), 1);
+    let [core, package] = graph.packages() else {
+        panic!("the standard library has the packages `core` and `std`");
+    };
 
     assert_eq!(graph.source_authority(), PackageSourceAuthority::StandardLibrary);
 
-    let package = &graph.packages()[0];
-
+    assert_eq!(core.identity().as_str(), "core");
     assert_eq!(package.identity().as_str(), "std");
-    assert_eq!(package.version().to_string(), "0.1.0");
+
+    for package in [core, package] {
+        assert_eq!(package.version().to_string(), "0.1.0");
+    }
+
+    let core = core.products()[0].identity();
 
     assert_eq!(
         package
@@ -71,6 +77,15 @@ fn repository_standard_library_workspace_uses_the_reserved_source_boundary() {
 
     assert_eq!(api.tested_library(), Some(library.identity()));
     assert_eq!(library.targets().len(), 6);
+
+    assert_eq!(
+        library
+            .dependencies()
+            .iter()
+            .map(|dependency| dependency.product())
+            .collect::<Vec<_>>(),
+        [core]
+    );
 }
 
 #[test]
@@ -409,13 +424,19 @@ fn standard_library_projects_require_and_accept_reserved_package_identities() {
     replace(
         workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""identity": "example.math""#,
-        r#""identity": "std.runtime""#,
+        r#""identity": "core""#,
     );
 
     replace(
         workspace.path().join("app").join("bray-package.json"),
         r#""package": "example.math""#,
-        r#""package": "std.runtime""#,
+        r#""package": "core""#,
+    );
+
+    replace(
+        workspace.path().join("bray-workspace.json"),
+        r#""role": "vendored""#,
+        r#""role": "root""#,
     );
 
     let graph = load_standard_library_project_graph(workspace.path())
@@ -427,7 +448,7 @@ fn standard_library_projects_require_and_accept_reserved_package_identities() {
             .iter()
             .map(|package| package.identity().as_str())
             .collect::<Vec<_>>(),
-        vec!["std", "std.runtime"]
+        ["core", "std"]
     );
 }
 
@@ -756,7 +777,7 @@ fn standard_library_projects_require_the_public_std_root() {
         [
             DiagnosticArgName::FilePath,
             DiagnosticArgName::ProjectManifestField,
-            DiagnosticArgName::ActualPackageIdentity,
+            DiagnosticArgName::ExpectedPackageIdentity,
         ]
     );
 

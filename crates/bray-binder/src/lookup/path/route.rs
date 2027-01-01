@@ -1,17 +1,29 @@
 use bray_source::SourceSnapshot;
-use bray_symbols::{AnySymbolId, MemberLookupResult, ModuleOwnerId};
+use bray_symbols::{AnySymbolId, MemberLookupResult};
 use bray_syntax::SyntaxToken;
 
+use super::super::binding::NameLookupResult;
 use super::super::category::ResolvedName;
 use super::super::diagnostic::NameReference;
 use super::core::{NameAccess, PathBindingContext, visible_imported_path_root};
-use super::prefix::{PathLookup, imported_path_prefix, next_module_prefix, token_reference};
+use super::prefix::{
+    PathLookup, imported_path_prefix, is_compiler_known_module, next_compiler_known_prefix, next_module_prefix,
+    token_reference,
+};
 use crate::{BindingQueryContext, BindingQueryResult, binder::Binder};
 
 impl<C> Binder<'_, C>
 where
     C: BindingQueryContext + ?Sized,
 {
+    /// Returns whether a path has to look for a module, after the lookup of its first name alone.
+    ///
+    /// A module that the compiler provides can have the name of a package, whose modules then belong to the same path.
+    pub(crate) fn starts_module_route(&self, first: &NameLookupResult<ResolvedName>) -> bool {
+        matches!(first, MemberLookupResult::NotFound)
+            || is_compiler_known_module(self.binding_context().symbols(), first)
+    }
+
     pub(crate) fn lookup_module_route(
         &self,
         context: PathBindingContext,
@@ -27,25 +39,11 @@ where
             return Ok(None);
         };
 
-        let source = next_module_prefix(
-            self.binding_context().symbols(),
-            context.module_owner(),
-            None,
-            &references,
-            context.access(),
-        );
+        let symbols = self.binding_context().symbols();
+        let as_route = |(_, length, lookup)| (lookup, length, context.access());
 
-        let local = source
-            .or_else(|| {
-                next_module_prefix(
-                    self.binding_context().symbols(),
-                    ModuleOwnerId::from(self.binding_context().symbols().compiler_known_environment().id()),
-                    None,
-                    &references,
-                    context.access(),
-                )
-            })
-            .map(|(_, length, lookup)| (lookup, length, context.access()));
+        let local =
+            next_module_prefix(symbols, context.module_owner(), None, &references, context.access()).map(as_route);
 
         let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
@@ -82,7 +80,9 @@ where
                 })
             }
             (Some(local), None) => Some(local),
-            (None, imported) => imported,
+            (None, Some(imported)) => Some(imported),
+            // The modules that the compiler provides continue those of the package with the same name.
+            (None, None) => next_compiler_known_prefix(symbols, None, &references, context.access()).map(as_route),
         };
 
         Ok(selected.map(|(result, length, access)| {

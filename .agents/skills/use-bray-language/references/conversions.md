@@ -7,7 +7,7 @@
 ```bray
 module conversion_example;
 
-using std.convert;
+using core.convert;
 
 impl PortToU16 = Port(ConvertTo<u16>)
 {
@@ -54,19 +54,19 @@ func convert_structures(sources: ConversionSources)
 
 func convert_with_policy(text: string, measured: i32, real: r64) -> Result<Port, ParseError>
 {
-    let narrowed: Result<u8, ConversionError> = std.convert<u8>(measured);
+    let narrowed: Result<u8, ConversionError> = core.convert<u8>(measured);
     let rounded: r32 = real.round_to<r32>(rule = NearestEven);
     let truncated: i32 = real.truncate_to<i32>();
     let saturated: u8 = real.saturate_to<u8>();
     let wrapped: u8 = measured.wrap_to<u8>();
 
-    return try std.convert<Port>(text);
+    return try core.convert<Port>(text);
 }
 ```
 
 Plain conversion recursively preserves tuple arity, array length, and nullable presence. A two-element tuple converts to a complex value as its real and imaginary components. `ConvertTo<Target>` and `CheckedConvertTo<Target>` implementations follow ordinary implementation selection.
-Every pair of integer types has a built-in `CheckedConvertTo<Target>` implementation, so `std.convert<u8>(value)` needs only `using std.convert;`. It returns `ConversionError.OutOfRange` when the value does not fit. See [built-in conversion](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md#conversion).
+Every pair of integer types has a built-in `CheckedConvertTo<Target>` implementation, so `core.convert<u8>(value)` needs only `using core.convert;`. It returns `ConversionError.OutOfRange` when the value does not fit. See [built-in conversion](https://github.com/bray-language/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md#conversion).
 
 A conversion consumes its source unless copying or explicit borrowing applies. The target is always written in the operation, expected types do not select it, and conversion never introduces implicit coercion for calls, assignment, operators, overloads, construction, or patterns.
 
-**Remember:** Use adaptation for literals, `as Target` only for total value-preserving conversion, `std.convert<Target>` for failure, and a named policy operation for rounding, truncation, saturation, or wrapping.
+**Remember:** Use adaptation for literals, `as Target` only for total value-preserving conversion, `core.convert<Target>` for failure, and a named policy operation for rounding, truncation, saturation, or wrapping.

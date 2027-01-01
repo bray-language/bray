@@ -3,7 +3,7 @@ trusted module std.fs;
 using std.io;
 using std.memory;
 using std.path;
-using std.run;
+using core.run;
 using internal std.platform;
 
 /// Evidence that the handle belongs to an open file that outlives the operation.
@@ -305,7 +305,7 @@ trusted internal func read_file(pos file: &mut File, pos destination: &mut [u8])
     let mut transferred: u64 = 0;
     let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut transferred);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_file_read(
             handle = handle,
@@ -339,7 +339,7 @@ trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> R
     let mut transferred: u64 = 0;
     let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut transferred);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_file_write(
             handle = handle,
@@ -382,7 +382,7 @@ trusted internal func sync_file(pos file: &mut File) -> Result<unit, std.io.IoEr
 {
     let handle: u64 = try open_handle(&file.*);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_file_sync(handle);
     };

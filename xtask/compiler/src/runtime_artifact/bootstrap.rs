@@ -114,7 +114,7 @@ pub(crate) fn standard_library_directory(root: &Path, target: NativeTarget) -> P
 pub(crate) fn check_source(
     target: NativeTarget,
     selected: &SelectedTarget,
-    standard_library: &DependencyInterfaceInput,
+    standard_library: &[DependencyInterfaceInput],
 ) -> Result<(), String> {
     let workspace = xtask::workspace::root()
         .map_err(|error| format!("could not find the workspace: {error}"))?
@@ -154,7 +154,7 @@ pub(crate) fn check_source(
         let request = CompilationRequest::with_options(product.identity().package().clone(), sources, options)
             .with_platform_services(product.platform_services().iter().cloned())
             .with_runtime_roles(runtime_bindings(component))
-            .with_dependency_interfaces(std::iter::once(standard_library.clone()).chain(dependencies))
+            .with_dependency_interfaces(standard_library.iter().cloned().chain(dependencies))
             .with_package_interface_export(export);
 
         let compilation = Compilation::load(request);

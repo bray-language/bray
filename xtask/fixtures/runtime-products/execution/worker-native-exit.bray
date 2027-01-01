@@ -2,7 +2,7 @@
 trusted module worker_native_exit;
 
 using core.atomic;
-using std.run;
+using core.run;
 using std.task;
 using std.thread;
 
@@ -44,7 +44,7 @@ async func main()
     let task = leave(std.thread.current_id()).start();
 
     // The main thread stays blocked, so only a worker can run the task.
-    with _ = std.run.blocking()
+    with _ = core.run.blocking()
     {
         while core.atomic.load<u32, 1>(&ENDED) == 0
         {

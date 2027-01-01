@@ -6,8 +6,8 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::PackageIdentity;
 
 use crate::test_support::{
-    ProductionFixtureCache, production_fixture, production_native_link_inputs, production_source_inputs,
-    source_function_body_key,
+    ProductionFixtureCache, core_library_dependency, production_fixture, production_native_link_inputs,
+    production_source_inputs, source_function_body_key,
 };
 use crate::{Compilation, CompilationRequest, WorkerBudget};
 
@@ -95,13 +95,16 @@ fn build_production_sync(caller: &str, target: crate::SelectedTarget) -> Compila
         caller,
     );
 
+    let core = core_library_dependency(&target);
+
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
         sources,
         crate::CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target)
             .with_native_link_inputs(production_native_link_inputs([])),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([core]);
 
     let compilation = Compilation::load(request);
 
@@ -380,13 +383,16 @@ fn build_production_host(
     target: crate::SelectedTarget,
     workers: WorkerBudget,
 ) -> Compilation {
+    let core = core_library_dependency(&target);
+
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std").expect("standard library identity must be valid"),
         sources,
         crate::CompilationOptions::new(workers, bray_symbols::ProductKind::Library, target)
             .with_native_link_inputs(production_native_link_inputs([])),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([core]);
 
     let compilation = Compilation::load(request);
 

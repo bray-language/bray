@@ -1,38 +1,63 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use bray_compilation::{CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
+use bray_compilation::{
+    CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget, WorkerBudget,
+};
 use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
 };
-use bray_project::ProjectProduct;
-use bray_standard_library::{PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY};
-use bray_symbols::{NativeLinkRequirement, PackageVersion, ProductIdentity, ProductKind};
+use bray_project::{ProjectGraph, ProjectProduct};
+use bray_standard_library::{
+    PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, PUBLIC_STANDARD_LIBRARY_SURFACE_IDENTITY, TOOLCHAIN_LIBRARY_PACKAGES,
+};
+use bray_symbols::{NativeLinkRequirement, PackageIdentity, PackageVersion, ProductIdentity, ProductKind};
 use bray_tooling::source_inputs_from_file_arguments;
 
 use super::BuildError;
 
-pub(in crate::standard_library) fn request(
-    product: &ProjectProduct,
-    version: &PackageVersion,
-    source_paths: &[PathBuf],
-    selected: &SelectedTarget,
-    worker_budget: WorkerBudget,
-) -> Result<CompilationRequest, BuildError> {
-    let native_links = crate::standard_library::os_bindings::native_links(selected.profile().identity())
-        .map_err(BuildError::OsBindings)?;
-
-    request_with_native_links(product, version, source_paths, selected, worker_budget, native_links)
+/// One package that the toolchain gives to every program.
+pub(super) struct LibraryPackage<'graph> {
+    pub(super) product: &'graph ProjectProduct,
+    pub(super) version: &'graph PackageVersion,
+    pub(super) sources: Vec<PathBuf>,
 }
 
-pub(super) fn request_with_native_links(
-    product: &ProjectProduct,
-    version: &PackageVersion,
-    source_paths: &[PathBuf],
+/// Returns the packages of the standard library. A package follows the packages that it uses.
+pub(super) fn library_packages<'graph>(
+    graph: &'graph ProjectGraph,
+    workspace: &Path,
+) -> Result<Vec<LibraryPackage<'graph>>, BuildError> {
+    TOOLCHAIN_LIBRARY_PACKAGES
+        .into_iter()
+        .map(|identity| {
+            let identity = PackageIdentity::try_new(identity).ok_or(BuildError::InvalidIdentity)?;
+            let package = graph.package(&identity).ok_or(BuildError::MissingProduct)?;
+
+            let product = package
+                .products()
+                .iter()
+                .find(|product| product.identity().name() == PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
+                .ok_or(BuildError::MissingProduct)?;
+
+            Ok(LibraryPackage {
+                product,
+                version: package.version(),
+                sources: product.sources().iter().map(|source| source.beneath(workspace)).collect(),
+            })
+        })
+        .collect()
+}
+
+pub(super) fn request(
+    package: &LibraryPackage<'_>,
+    dependencies: &[DependencyInterfaceInput],
     selected: &SelectedTarget,
     worker_budget: WorkerBudget,
     native_links: Vec<NativeLinkRequirement>,
 ) -> Result<CompilationRequest, BuildError> {
-    let sources = source_inputs_from_file_arguments(source_paths.iter().cloned())
+    let product = package.product;
+
+    let sources = source_inputs_from_file_arguments(package.sources.iter().cloned())
         .map_err(|error| BuildError::Source(format!("{error:?}")))?;
 
     let options = CompilationOptions::new(worker_budget, ProductKind::Library, selected.clone())
@@ -42,7 +67,8 @@ pub(super) fn request_with_native_links(
         CompilationRequest::with_options(product.identity().package().clone(), sources, options)
             .with_standard_library_source_authority()
             .with_platform_services(product.platform_services().iter().cloned())
-            .with_package_interface_export(interface_export_request(product.identity(), version)?),
+            .with_dependency_interfaces(dependencies.iter().cloned())
+            .with_package_interface_export(interface_export_request(product.identity(), package.version)?),
     )
 }
 

@@ -1,7 +1,7 @@
 module thread_cancellation;
 
 using core.atomic;
-using std.run;
+using core.run;
 using std.thread;
 
 static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -13,9 +13,9 @@ struct Shielded
 
     finalize()
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
 
-        assert(std.run.cancellation_requested(), "cleanup lost the request");
+        assert(core.run.cancellation_requested(), "cleanup lost the request");
 
         _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = self.value);
     }
@@ -28,9 +28,9 @@ struct Local
 
     finalize()
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
 
-        assert(!std.run.cancellation_requested(), "the ended run still reports its request");
+        assert(!core.run.cancellation_requested(), "the ended run still reports its request");
 
         _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = self.value);
     }
@@ -53,7 +53,7 @@ func wait_for_cancellation(pos state: usize) -> usize
 
     while true
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
     }
 
     return 0;
@@ -81,7 +81,7 @@ func main()
 
     assert(waiting.cancel() matches Cancelled, "the thread was not cancelled");
     assert(core.atomic.load<usize, 1>(&FINALIZED) == 11, "the thread skipped its cleanup");
-    assert(!std.run.cancellation_requested(), "the request reached the caller");
+    assert(!core.run.cancellation_requested(), "the request reached the caller");
 
     let mut failing = start(fail);
 

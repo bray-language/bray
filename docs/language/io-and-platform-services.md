@@ -22,7 +22,7 @@ The portable public service modules specified by this chapter are:
 | `std.net`     | Network addresses, TCP connections and UDP datagrams                           |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
-Other public `std` modules remain outside this chapter. `std.atomic`, `std.run`, and `std.task` belong to
+Other public `std` modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
 [standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `std.memory`
 belongs to [the standard-library memory surface](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md).
 `std.ffi`, `std.ffi.c`, `std.dynamic`, and the target-specific `std.os.*` modules belong to

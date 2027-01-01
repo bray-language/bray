@@ -733,13 +733,12 @@ const PROJECT_STANDARD_LIBRARY_PACKAGE_IDENTITY_REQUIRED: &[MessageTemplatePart]
 ];
 
 const PROJECT_STANDARD_LIBRARY_ROOT_PACKAGE_REQUIRED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("standard library workspace root package "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualPackageIdentity),
+    MessageTemplatePart::Text("the standard library workspace has no package "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedPackageIdentity),
     MessageTemplatePart::Text(" in "),
     MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
     MessageTemplatePart::Text(" of "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
-    MessageTemplatePart::Text(" is not the required public package std"),
 ];
 
 const REQUEST_STANDARD_LIBRARY_PACKAGE_IDENTITY_REQUIRED: &[MessageTemplatePart] = &[
@@ -2260,7 +2259,7 @@ const NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE: &[MessageTemplatePart] = &[MessageTe
     "select a readable runtime artifact built for the selected target and runtime ABI",
 )];
 const NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "configure a standard-library bundle for the selected target, or supply its compiled 'std' dependency",
+    "configure a standard-library bundle for the selected target, or supply its compiled 'core' and 'std' dependencies",
 )];
 const NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "resolve the dependent value before leaving the scope, or move the referenced storage to an enclosing scope",
@@ -4204,7 +4203,7 @@ const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PropagateNullableValue => MessageTemplate::new(NOTE_PROPAGATE_NULLABLE_VALUE),
         DiagnosticNoteKind::PropagateResult => MessageTemplate::new(NOTE_PROPAGATE_RESULT),
         DiagnosticNoteKind::ConvertNumberByRule => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "`as` converts a number only when every value of its type fits. `std.convert` returns an error for an integer that doesn't fit, and every number has the methods `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
+            "`as` converts a number only when every value of its type fits. `core.convert` returns an error for an integer that doesn't fit, and every number has the methods `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
         )]),
         DiagnosticNoteKind::ConstructFromFields => MessageTemplate::new(&[MessageTemplatePart::Text(
             "write the values of the fields in braces after the name of the type, as in `Point { x = 1, y = 2 }`, or call a constructor with a name.",
