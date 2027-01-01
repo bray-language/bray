@@ -254,6 +254,13 @@ impl Graph {
             owner = value;
 
             for index in self.uses.get(owner).into_iter().flatten() {
+                let equal = self.literals[*index];
+
+                // A program that often reads the same value has many facts about it, so this comes first.
+                if self.value(equal).is_some() {
+                    continue;
+                }
+
                 let K::ValueAlias(left, right) = self.conditions.keys()[*index].kind() else {
                     continue;
                 };
@@ -266,13 +273,9 @@ impl Graph {
                     continue;
                 };
 
-                let equal = self.literals[*index];
+                let other = fields.iter().rev().fold(other.clone(), |value, field| value.project(*field));
 
-                if self.value(equal).is_none() {
-                    let other = fields.iter().rev().fold(other.clone(), |value, field| value.project(*field));
-
-                    found.push((owner.clone(), equal, other));
-                }
+                found.push((owner.clone(), equal, other));
             }
         }
 
