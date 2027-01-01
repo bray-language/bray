@@ -23,6 +23,17 @@ async func main()
     try await readers_and_writers_all_get_the_lock().start().join();
     try await barrier_releases_every_round().start().join();
     await free_spin_lock_admits_any_running_thread();
+    await blocked_workers_leave_their_woken_tasks_to_others();
+
+    // The program ends while these tasks are in the queues of several workers.
+    let first: Task<unit> = start_endless_tasks().start();
+
+    let second: Task<unit> = start_endless_tasks().start();
+
+    for _ in 0..4
+    {
+        await std.task.yield_now();
+    }
 }
 
 internal async func atomic_updates_are_never_lost()
@@ -130,6 +141,71 @@ internal async func tasks_wake_each_other_on_every_worker()
     try await first.join();
     try await second.join();
     try await third.join();
+}
+
+// Each round wakes the other task and then blocks the thread until that task gets a turn on another one.
+internal async func blocked_workers_leave_their_woken_tasks_to_others()
+{
+    let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
+    let barrier: std.sync.Barrier = std.sync.Barrier(participants = 2);
+
+    await wake_and_block(sender, receiver, &barrier);
+}
+
+internal async func wake_and_block(
+    pos sender: std.channel.Sender<i32>,
+    pos receiver: std.channel.Receiver<i32>,
+    pos barrier: &std.sync.Barrier,
+)
+{
+    let waiting: Task<unit> = block_after_each_message(receiver, barrier).start();
+    let waking: Task<unit> = block_after_each_wake(sender, barrier).start();
+
+    try await waking.join();
+    try await waiting.join();
+}
+
+internal async func block_after_each_wake(pos mut sender: std.channel.Sender<i32>, pos barrier: &std.sync.Barrier)
+{
+    for round in 0..6
+    {
+        assert((await sender.send(round)) matches Ok(_));
+
+        _ = barrier.wait();
+
+        await std.task.yield_now();
+    }
+
+    sender.close();
+}
+
+internal async func block_after_each_message(
+    pos mut receiver: std.channel.Receiver<i32>,
+    pos barrier: &std.sync.Barrier,
+)
+{
+    while let ?_ = await receiver.receive()
+    {
+        _ = barrier.wait();
+    }
+
+    receiver.close();
+}
+
+internal async func start_endless_tasks()
+{
+    let first: Task<unit> = yield_forever().start();
+    let second: Task<unit> = yield_forever().start();
+
+    await yield_forever();
+}
+
+internal async func yield_forever()
+{
+    loop
+    {
+        await std.task.yield_now();
+    }
 }
 
 internal async func pass_on(pos mut receiver: std.channel.Receiver<i32>, pos mut sender: std.channel.Sender<i32>)
