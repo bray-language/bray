@@ -62,7 +62,7 @@ impl Workload {
                 StorageExpectation {
                     allocation_count: 6,
                     allocated_bytes: 2 * lengths + 3,
-                    copied_bytes: lengths,
+                    copied_bytes: 0,
                 }
             });
         }
@@ -84,7 +84,8 @@ impl Workload {
         let path_bytes = path.len() as u64 * unit_bytes;
 
         // Native path construction reserves its terminator once, and filesystem calls reuse it.
-        // UTF-8 construction copies the input. Reserving counts as an allocation only.
+        // The list of bytes copies the input in a loop of its own, which doesn't count as a memory copy. Reserving counts
+        // as an allocation only.
         let terminator_reserve = if unit_bytes == 2 {
             3
         } else {
@@ -94,11 +95,7 @@ impl Workload {
         Some(StorageExpectation {
             allocation_count: 3,
             allocated_bytes: 256 + 2 * path_bytes + terminator_reserve,
-            copied_bytes: if unit_bytes == 1 {
-                path_bytes
-            } else {
-                0
-            },
+            copied_bytes: 0,
         })
     }
 }

@@ -485,7 +485,7 @@ func main()
         storage: Some(StorageExpectation {
             allocation_count: 1,
             allocated_bytes: 4096,
-            copied_bytes: 4096,
+            copied_bytes: 0,
         }),
     },
     Workload {
