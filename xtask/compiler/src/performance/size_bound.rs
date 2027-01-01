@@ -2,7 +2,7 @@ use std::path::Path;
 
 use bray_target::NativeTarget;
 
-use super::model::{PeerLanguage, RuntimeLinkage, WorkloadCategory};
+use super::model::{PeerLanguage, RuntimeLinkage};
 
 const HELLO_WORLD: &str = "hello_world";
 
@@ -28,20 +28,15 @@ pub(crate) const HELLO_WORLD_SOURCE: &str = include_str!("../../../../examples/h
 
 /// Fails when the Bray executable of a workload exceeds its smallest comparable peer by more than the allowance.
 ///
-/// Concurrent workloads have no bound, because their Bray executables contain the task scheduler. A C++ peer that loads
-/// its application runtime dynamically does not contain that runtime, so its size is not comparable.
+/// A C++ peer that loads its application runtime dynamically does not contain that runtime, so its size is not
+/// comparable.
 pub(in crate::performance) fn validate_size_bound(
     workload: &str,
-    category: WorkloadCategory,
     linkage: RuntimeLinkage,
     bray: u64,
     rust: u64,
     cpp: u64,
 ) -> Result<(), String> {
-    if category == WorkloadCategory::Concurrent {
-        return Ok(());
-    }
-
     if workload == HELLO_WORLD {
         return validate_peer_size(bray, PeerLanguage::Rust, rust, HELLO_WORLD_ALLOWANCE_PERCENT);
     }
@@ -96,14 +91,14 @@ fn file_bytes(path: &Path) -> Result<u64, String> {
 #[cfg(test)]
 mod tests {
     use super::validate_size_bound;
-    use crate::performance::model::{RuntimeLinkage, WorkloadCategory};
+    use crate::performance::model::RuntimeLinkage;
 
     const STATIC: RuntimeLinkage = RuntimeLinkage::StaticApplicationRuntime;
     const DYNAMIC: RuntimeLinkage = RuntimeLinkage::DynamicApplicationRuntime;
 
     #[test]
     fn hello_world_may_exceed_its_rust_peer_by_at_most_five_percent() {
-        let validate = |bray, rust| validate_size_bound("hello_world", WorkloadCategory::Small, STATIC, bray, rust, 1);
+        let validate = |bray, rust| validate_size_bound("hello_world", STATIC, bray, rust, 1);
 
         assert_eq!(validate(79, 80), Ok(()));
         assert_eq!(validate(84, 80), Ok(()));
@@ -120,9 +115,7 @@ mod tests {
 
     #[test]
     fn workloads_are_bounded_by_their_smallest_comparable_peer() {
-        let validate = |workload, linkage, bray, rust, cpp| {
-            validate_size_bound(workload, WorkloadCategory::Formatting, linkage, bray, rust, cpp)
-        };
+        let validate = |workload, linkage, bray, rust, cpp| validate_size_bound(workload, linkage, bray, rust, cpp);
 
         assert_eq!(validate("format_numbers", STATIC, 100, 400, 80), Ok(()));
         assert_eq!(validate("format_numbers", STATIC, 100, 80, 400), Ok(()));
@@ -141,13 +134,5 @@ mod tests {
 
         assert!(validate("format_numbers", DYNAMIC, 501, 400, 80).is_err());
         assert!(validate("format_writer", STATIC, 501, 400, 80).is_err());
-    }
-
-    #[test]
-    fn concurrent_workloads_have_no_size_bound() {
-        assert_eq!(
-            validate_size_bound("async_output", WorkloadCategory::Concurrent, STATIC, 500, 80, 80),
-            Ok(())
-        );
     }
 }

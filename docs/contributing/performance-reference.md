@@ -70,6 +70,12 @@ Every workload also builds maintained Rust and C++ runtime peers directly throug
 records each exact toolchain, optimization configuration, source digest, process duration, language-controlled duration,
 artifact size, sections, and dependencies. These preparation builds are not ranked as compiler comparisons.
 
+A peer makes the same promises as the Bray program. Rust and C++ have no task scheduler in their standard libraries, so
+the peers of the task workloads bring their own. Its worker threads take tasks from each other, a panic or an exception
+reaches the one who joins the task, a waiting task can be cancelled, and blocking work does not keep other tasks from
+running. Keep it at least as fast as common libraries such as tokio, because a slow peer makes Bray look better than it
+is.
+
 Process and language-controlled rounds rotate their starting language independently so Bray, Rust, and C++ do not
 receive a fixed warm-cache or scheduling advantage. Every execution must produce the same validated output digest and
 side-effect contract. The HTML report states the shared semantic contract for each row. Missing peer sources, failed

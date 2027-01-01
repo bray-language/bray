@@ -167,7 +167,6 @@ fn validate_executable_size(workload: &WorkloadReport, linkage: RuntimeLinkage) 
 
     validate_size_bound(
         &workload.id,
-        workload.category,
         linkage,
         executable_bytes("Bray", Some(&workload.artifacts))?,
         peer_bytes(PeerLanguage::Rust)?,
