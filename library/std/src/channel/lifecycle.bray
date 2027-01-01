@@ -100,7 +100,11 @@ trusted internal func registered<T>(
     {
         shared = shared,
         instance = std.channel.owner.Marker {},
-        ticket = match ticket { case ?queued { yield queued; } case none { yield 0; } },
+        ticket = match ticket
+        {
+            case ?queued { yield queued; }
+            case none { yield 0; }
+        },
         kind = kind,
         active = ticket matches ?_,
     };
@@ -116,6 +120,7 @@ trusted internal func register_send<T>(pos shared: &ChannelCore<T>, value: T) ->
 {
     // The registration takes the event out of the queue before the task waits for something else.
     let event: usize = internal std.task.own_event();
+
     let mut pending: PendingValue<T> = PendingValue<T>(value);
 
     let (ticket, awaited) =
@@ -139,7 +144,15 @@ trusted internal func register_send<T>(pos shared: &ChannelCore<T>, value: T) ->
         else
         {
             // After the end of the receiver, the send ends right away and gets its message back.
-            let awaited: usize? = if channel.receiver_open { yield event; } else { yield none; };
+            let awaited: usize? = if channel.receiver_open
+            {
+                yield event;
+            }
+            else
+            {
+                yield none;
+            };
+
             let ticket: usize? = channel.send_waiters.enqueue(pending.take(), event = event);
 
             // Without slots, a waiting receive can take the message right away.

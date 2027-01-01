@@ -67,8 +67,8 @@ internal struct ChannelState<T>
         }
     }
 
-    // Returns the event that the receive with this ticket has to wait for. It is `none` for the first receive if there is
-    // a message or no sender left to wait for. That receive can rely on it.
+    // Returns the event that the receive with this ticket has to wait for. It is `none` for the first receive if there
+    // is a message or no sender left to wait for. That receive can rely on it.
     trusted mut func event_before_turn(pos ticket: usize, ended: bool) -> usize?
         requires(trusted std.channel.owner.valid(&self.instance))
         ensures(trusted std.channel.owner.valid(&self.instance))

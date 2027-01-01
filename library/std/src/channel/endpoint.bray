@@ -86,8 +86,8 @@ struct Sender<T>
         return self.end_wait_to_send(registration);
     }
 
-    // Adds a send to the queue of the senders, unless its message has room by now. Also returns the event that it has to
-    // wait for.
+    // Adds a send to the queue of the senders, unless its message has room by now. Also returns the event that it has
+    // to wait for.
     internal func start_to_send(pos value: T) -> (WaitRegistration<T>, usize?)
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
