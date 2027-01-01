@@ -88,8 +88,8 @@ pub use predicate::{
 };
 pub use representation::{
     DeclaredCopyContract, DeclaredLayoutMode, DeclaredPartsImplementation, DeclaredStorageShape,
-    DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant,
-    DeclaredUnionTag,
+    DeclaredStructStorageField, DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageField,
+    DeclaredUnionStorageMember, DeclaredUnionStorageVariant, DeclaredUnionTag,
 };
 pub use signature::{
     CallableInvocation, CallableParameterSignature, CallableSignature, CallableSignatureTemplate,

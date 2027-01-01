@@ -343,7 +343,9 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
 #[test]
 fn imported_union_cleanup_retains_members_without_exported_field_identities() {
-    use bray_symbols::{DeclaredStorageShape, DeclaredUnionStorageMember, DeclaredUnionStorageVariant};
+    use bray_symbols::{
+        DeclaredStorageShape, DeclaredUnionStorageField, DeclaredUnionStorageMember, DeclaredUnionStorageVariant,
+    };
 
     let provider = compilation(
         r#"
@@ -408,7 +410,10 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
                         variant.variant(),
                         variant.members().iter().enumerate().map(|(index, member)| {
                             DeclaredUnionStorageMember::new(
-                                (index == 0).then(|| member.field()).flatten(),
+                                match member.field() {
+                                    Some(field) if index == 0 => DeclaredUnionStorageField::Visible(field),
+                                    _ => DeclaredUnionStorageField::Hidden(None),
+                                },
                                 *member.ty(),
                             )
                         }),

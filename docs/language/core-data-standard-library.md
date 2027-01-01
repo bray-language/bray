@@ -169,7 +169,7 @@ congruent to `n` for this modulus. Equal integers of different types contribute 
 
 A struct, a union or a tuple that gets `Hashable`
 [from its parts](declarations/directives.md#traits-from-the-parts-of-a-type) contributes each part in order. A union
-contributes the [index of its variant](types/union-types.md#variant-index) before its parts. A borrow and a box contribute the value behind them.
+contributes the [index of its variant](types/union-types.md#variant-index-and-name) before its parts. A borrow and a box contribute the value behind them.
 
 A string contributes its UTF-8 bytes in blocks of 15. Each component holds the bytes of one block, with the first byte
 in the lowest eight bits. The number of bytes in the block follows from bit 120 on, or from bit 56 on in a block of
@@ -284,7 +284,33 @@ in an [overload](types/implementations.md#trait-implementation-overload-families
 
 A slice, an array or a sequence collection formats as its elements in square brackets, such as `[1, 2]`. A set uses
 curly braces, such as `{1, 2}`, and a map gives each entry as `key: value`, such as `{1: 5, 2: 7}`. A tuple uses
-parentheses, such as `(1, 2)`. A comma and a space separate the parts.
+parentheses, such as `(1, 2)`, or `(1,)` for one element. A comma and a space separate the parts.
+
+A struct or a union can take `Format` from its parts with `@parts(core.format.Format)`:
+
+```bray
+@parts(core.format.Format)
+struct Version
+{
+    major: u32;
+    minor: u32;
+}
+
+@parts(core.format.Format)
+union Shape
+{
+    Empty;
+    Circle(pos radius: u32);
+    Box(width: u32, height: u32);
+}
+```
+
+A struct is written as its name and its fields, such as `Version(major = 1, minor = 2)`. A union is written as the name
+of its variant and the payload, such as `Circle(3)` or `Box(width = 1, height = 2)`. A variant without a payload and a
+struct without fields are only a name, which follows the options as a text does.
+
+Internal fields are written too. A type that has to keep a field out of texts, such as a password, needs an
+implementation by hand.
 
 The options apply to each part, not to the whole text. With width three, the list `[1, 2]` formats as `[  1,   2]`. A
 text within such a value is always quoted, so that a comma in the text can't be taken for the end of a part.

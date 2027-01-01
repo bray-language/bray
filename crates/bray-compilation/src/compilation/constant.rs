@@ -3,6 +3,7 @@ mod call;
 mod code;
 mod contract;
 mod definition;
+mod description;
 mod embedded;
 
 // rust-style: allow(separate-test-module, reason = "the tests compile whole programs to check layout queries on every native target, so they cover constant evaluation and layout lookup together")
@@ -10,7 +11,6 @@ mod embedded;
 mod layout_tests;
 mod repetition;
 mod type_form;
-mod variant;
 
 pub(in crate::compilation) use block::block_constant_key;
 pub(in crate::compilation) use call::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};

@@ -246,21 +246,24 @@ Active-variant conditions participate at that program point.
 Mutation, movement, consumption, destruction, reinitialization, finalization, or capability loss can invalidate
 active-variant conditions when they affect the union value or its storage.
 
-## Variant index
+## Variant index and name
 
-The built-in function `core.variant_index` tells which variant a value has:
+Two built-in functions of the module `core` tell which variant a value has:
 
 ```bray
 const func variant_index<T>(pos value: &T) -> u32?
     executes(pure, total);
+
+const func variant_name<T>(pos value: &T) -> string?
+    executes(pure, total);
 ```
 
 The index of a variant is its position among the variants of the union, in the order of their declaration. The first one
-has the index `0`. A `@tag(...)` directive doesn't change the index.
+has the index `0`. A `@tag(...)` directive doesn't change the index. The name of a variant is the one in its declaration.
 
-The result is `none` for a type that isn't a union, and for a union whose layout has `tag = none`, because such a value
-doesn't store its variant. So generic code can call the function for every type. A borrow of a union has the index of the
-union that it reaches.
+The result of both is `none` for a type that isn't a union, and for a union whose layout has `tag = none`, because such
+a value doesn't store its variant. So generic code can call them for every type. A borrow of a union has the index and
+the name of the variant of the union that it reaches.
 
 ```bray
 using core;

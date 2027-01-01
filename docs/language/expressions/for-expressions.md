@@ -130,7 +130,7 @@ The loop runs once for each part of `self`, in the order of their declaration. T
 the parts of a tuple are its elements. The parts of a union are the payload fields of its active variant, and a variant
 without payload fields has no parts.
 
-The loop skips which variant a union has. [`core.variant_index`](../types/union-types.md#variant-index) tells it, and is
+The loop skips which variant a union has. [`core.variant_index`](../types/union-types.md#variant-index-and-name) tells it, and is
 `none` for a struct and a tuple. In the example, two variants with equal payloads contribute different values because of
 it.
 

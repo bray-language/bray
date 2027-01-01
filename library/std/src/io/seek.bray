@@ -4,31 +4,12 @@ using core.format;
 using std.hash;
 
 /// The place from which `seek` counts its offset.
-@parts(Copyable, Equatable, std.hash.Hashable)
+@parts(Copyable, Equatable, core.format.Format, std.hash.Hashable)
 union SeekOrigin
 {
     Start;
     Current;
     End;
-}
-
-impl SeekOriginFormat = SeekOrigin(core.format.Format<Destination>)
-    with(Destination: core.format.Sink)
-{
-    func format(
-        pos destination: &mut Destination,
-        pos options: &core.format.Options,
-    ) -> Result<unit, Destination(core.format.Sink).Failure>
-    {
-        let text: string = match self
-        {
-            case SeekOrigin.Start { yield "start"; }
-            case SeekOrigin.Current { yield "current position"; }
-            case SeekOrigin.End { yield "end"; }
-        };
-
-        return internal core.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
-    }
 }
 
 /// Has a position that a program can move, such as a file has.

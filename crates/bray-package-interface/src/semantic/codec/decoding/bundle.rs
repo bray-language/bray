@@ -208,8 +208,8 @@ mod tests {
     };
     use bray_symbols::{
         AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, CallFacts,
-        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember, InterfaceSymbolId,
-        PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
+        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageField, DeclaredStructStorageMember,
+        InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolName, SymbolOrdinal,
     };
     use bray_target::TargetIdentity;
 
@@ -488,7 +488,9 @@ mod tests {
             structure.clone(),
             DeclaredStorageShape::Structure(
                 [DeclaredStructStorageMember::new(
-                    None,
+                    DeclaredStructStorageField::Hidden(
+                        SymbolName::try_new("hidden").expect("the name is an identifier"),
+                    ),
                     InterfaceTypeId::new(u32::MAX),
                 )]
                 .into(),

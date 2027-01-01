@@ -1,0 +1,39 @@
+catalog compiler_known revision 1;
+
+scope Core at core {
+    declaration TypeName {
+        implementation TypeName;
+
+        surface {
+            const func type_name<T>(pos value: &T) -> string?
+                executes(pure, total);
+        }
+    }
+
+    declaration VariantIndex {
+        implementation VariantIndex;
+
+        surface {
+            const func variant_index<T>(pos value: &T) -> u32?
+                executes(pure, total);
+        }
+    }
+
+    declaration VariantName {
+        implementation VariantName;
+
+        surface {
+            const func variant_name<T>(pos value: &T) -> string?
+                executes(pure, total);
+        }
+    }
+
+    declaration PartName {
+        implementation PartName;
+
+        surface {
+            const func part_name<T>(pos value: &T, index: u32) -> string?
+                executes(pure, total);
+        }
+    }
+}

@@ -4,9 +4,9 @@ use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticStoredTypeProblem;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageMember,
-    DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant, GenericTypeParameterSymbolId,
-    NamedTypeSymbolId,
+    AvailableCompilerKnownSymbols, DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageField,
+    DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageField, DeclaredUnionStorageMember,
+    DeclaredUnionStorageVariant, GenericTypeParameterSymbolId, NamedTypeSymbolId,
 };
 
 use super::model::{DeclaredStorageMemberIdentity, DeclaredTypeDefinition};
@@ -174,9 +174,10 @@ pub(super) fn storage_shape(definition: &DeclaredTypeDefinition) -> DeclaredStor
                 .fields()
                 .iter()
                 .filter_map(|member| match member.identity() {
-                    DeclaredStorageMemberIdentity::StructField(field) => {
-                        Some(DeclaredStructStorageMember::new(Some(field), member.ty().clone()))
-                    }
+                    DeclaredStorageMemberIdentity::StructField(field) => Some(DeclaredStructStorageMember::new(
+                        DeclaredStructStorageField::Visible(field),
+                        member.ty().clone(),
+                    )),
                     DeclaredStorageMemberIdentity::UnionPayloadField(_) => None,
                 })
                 .collect(),
@@ -188,7 +189,10 @@ pub(super) fn storage_shape(definition: &DeclaredTypeDefinition) -> DeclaredStor
                 .map(|variant| {
                     let members = variant.payload().iter().filter_map(|member| match member.identity() {
                         DeclaredStorageMemberIdentity::UnionPayloadField(field) => {
-                            Some(DeclaredUnionStorageMember::new(Some(field), member.ty().clone()))
+                            Some(DeclaredUnionStorageMember::new(
+                                DeclaredUnionStorageField::Visible(field),
+                                member.ty().clone(),
+                            ))
                         }
                         DeclaredStorageMemberIdentity::StructField(_) => None,
                     });

@@ -82,7 +82,7 @@ impl Compilation {
                         || hook.hook().is_string_comparison()
                         || hook.hook().is_ordering_method()
                         || hook.hook().is_type_form_comparison()
-                        || hook.hook() == ImplementationHook::VariantIndex
+                        || hook.hook().is_description()
                         || hook.hook().is_cursor_operation())
             })
             .map(|hook| hook.hook()))
@@ -146,17 +146,17 @@ impl Compilation {
             .map_err(Into::into);
         }
 
-        if hook == ImplementationHook::VariantIndex {
-            let [parameter] = <[_; 1]>::try_from(parameters).expect("only one value has the variant");
-
-            return bray_lowering::lower_variant_index(
+        if hook.is_description() {
+            return bray_lowering::lower_description(
                 self.semantic_value_store()?,
                 unit,
                 callable,
-                parameter,
+                &parameters,
                 result,
                 instance.key().target(),
-                &self.union_variants(parameter, cancellation)?,
+                self.codegen_representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?,
+                &self.described_cases(hook, parameters[0], result, cancellation)?,
+                self.nothing_described(result)?,
             )
             .map_err(Into::into);
         }
