@@ -3,9 +3,10 @@ use std::sync::Arc;
 
 use crate::relationship::{OverloadRelationships, RelationshipSource};
 use crate::{
-    AnySymbolId, CallablePosition, ExternalSymbolKey, ImportedInterfaceId, ImportedOverloadArm,
+    AnySymbolId, CallablePosition, ExternalSymbolIdentity, ExternalSymbolKey, ImportedInterfaceId, ImportedOverloadArm,
     ImportedPackageIdentitySurface, ImportedSemanticAddress, ImportedSymbolIdentity, ImportedSymbolSkeletonBuildError,
-    ImportedSymbolSkeletonInput, InterfaceSymbolId, PackageIdentity, RuntimeDefaultPresence, SymbolId,
+    ImportedSymbolSkeletonInput, InterfaceSymbolId, PackageIdentity, RuntimeDefaultPresence, SymbolId, SymbolKey,
+    SymbolRootKey,
 };
 
 /// One loaded package surface. Its symbols have consecutive IDs in the order of their keys.
@@ -20,6 +21,25 @@ pub(super) struct ImportedSurface {
 impl ImportedSurface {
     pub(super) const fn interface(&self) -> ImportedInterfaceId {
         self.interface
+    }
+
+    pub(super) const fn package(&self) -> &PackageIdentity {
+        self.symbols.package()
+    }
+
+    /// Returns the key of a symbol in the compilation that imports the surface.
+    pub(super) fn key(&self, identity: &ImportedSymbolIdentity) -> SymbolKey {
+        match identity.identity() {
+            ExternalSymbolIdentity::Package(package) => SymbolKey::package(package.clone()),
+            ExternalSymbolIdentity::Module(path) => {
+                SymbolKey::module(SymbolRootKey::Package(self.package().clone()), path.clone())
+            }
+            ExternalSymbolIdentity::Declaration { .. } | ExternalSymbolIdentity::Synthesized { .. } => {
+                let key = self.symbols.key(identity.id());
+
+                SymbolKey::external(key.expect("the surface contains its own symbol").clone())
+            }
+        }
     }
 
     /// Returns a symbol that the validated surface refers to within itself.

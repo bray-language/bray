@@ -88,9 +88,6 @@ fn format_english_identity_surface_problem(
     match problem {
         Problem::Empty => "package-interface identity table is empty".to_owned(),
         Problem::SymbolCountOverflow => "package-interface identity table exceeds compact symbol identities".to_owned(),
-        Problem::NonCanonicalSymbolId { expected, actual } => {
-            format!("package-interface symbol record has identity {actual}, but its table position requires {expected}")
-        }
         Problem::MissingPackageRoot { actual } => format!(
             "package-interface identity table starts with a {} symbol instead of a package root",
             format_english_interface_symbol_kind(actual)
@@ -98,14 +95,7 @@ fn format_english_identity_surface_problem(
         Problem::PackageRootHasContainer { container } => {
             format!("package root incorrectly names container record {container}")
         }
-        Problem::PackageIdentityMismatch { symbol } => {
-            format!("symbol record {symbol} belongs to another package")
-        }
-        Problem::SymbolKindMismatch { symbol, declared, keyed } => format!(
-            "symbol record {symbol} declares category {}, but its identity encodes {}",
-            format_english_interface_symbol_kind(declared),
-            format_english_interface_symbol_kind(keyed)
-        ),
+        Problem::PackageIdentityMismatch => "package root names another package".to_owned(),
         Problem::NonCanonicalSymbolOrder { previous, current } => {
             format!("package-interface symbol record {current} does not sort after record {previous}")
         }
@@ -115,9 +105,6 @@ fn format_english_identity_surface_problem(
         Problem::InvalidContainer { symbol, container } => {
             format!("symbol record {symbol} names missing, later, or cyclic container {container}")
         }
-        Problem::ContainerKeyMismatch { symbol, container } => {
-            format!("symbol record {symbol} names container {container}, but its external identity names another owner")
-        }
         Problem::InvalidMember { symbol, container } => {
             format!("symbol record {symbol} is of a kind that container {container} cannot have")
         }
@@ -126,10 +113,6 @@ fn format_english_identity_surface_problem(
                 "place {place} of symbol record {symbol} is taken or leaves a gap among the members of its container"
             )
         }
-        Problem::UnexpectedRoot { symbol, kind } => format!(
-            "symbol record {symbol} introduces an unexpected {} root",
-            format_english_interface_symbol_kind(kind)
-        ),
     }
 }
 

@@ -55,7 +55,7 @@ pub use diagnostic::{
 pub use error::SymbolGraphBuildError;
 pub use graph::{SymbolGraph, SymbolGraphRoots};
 
-pub use external::{ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData};
+pub use external::{ExternalDeclarationIdentity, ExternalSymbolIdentity, ExternalSymbolKey};
 pub use id::{
     AnyConstantDefinitionId, AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId,
     CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSymbolId,

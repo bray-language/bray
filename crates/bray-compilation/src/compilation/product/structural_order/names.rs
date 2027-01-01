@@ -1,7 +1,7 @@
 use super::encoding::OrderKey;
 use bray_binder::BindingQueryContext;
 use bray_symbols::{
-    AnySymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, SymbolKey, SymbolKeyData,
+    AnySymbolId, ExternalDeclarationIdentity, ExternalSymbolIdentity, ExternalSymbolKey, SymbolKey, SymbolKeyData,
 };
 
 use super::encoding::{sequence, term};
@@ -74,26 +74,17 @@ impl OrderEncoder<'_, '_> {
 }
 
 fn external(key: &ExternalSymbolKey) -> OrderKey {
-    let mut current = key;
-    let mut declarations = Vec::new();
+    let mut package = sequence([]);
     let mut module = sequence([]);
+    let mut declarations = Vec::new();
 
-    loop {
-        match current.data() {
-            ExternalSymbolKeyData::Package(package) => {
-                declarations.reverse();
-
-                return sequence([
-                    package.as_str().as_bytes().to_vec().into(),
-                    module,
-                    sequence(declarations),
-                ]);
-            }
-            ExternalSymbolKeyData::Module { package, path } => {
+    for key in key.ancestors() {
+        match key.identity() {
+            ExternalSymbolIdentity::Package(identity) => package = identity.as_str().as_bytes().to_vec().into(),
+            ExternalSymbolIdentity::Module(path) => {
                 module = sequence(path.segments().map(|part| part.as_bytes().to_vec().into()));
-                current = package;
             }
-            ExternalSymbolKeyData::Declaration { owner, kind, identity } => {
+            ExternalSymbolIdentity::Declaration { kind, identity } => {
                 let name = match identity {
                     ExternalDeclarationIdentity::Name(name) => name.as_str().as_bytes().to_vec().into(),
                     ExternalDeclarationIdentity::Ordinal(ordinal) => {
@@ -102,18 +93,19 @@ fn external(key: &ExternalSymbolKey) -> OrderKey {
                 };
 
                 declarations.push(sequence([name, kind.as_str().as_bytes().to_vec().into()]));
-                current = owner;
             }
-            ExternalSymbolKeyData::Synthesized { owner, role, ordinal } => {
+            ExternalSymbolIdentity::Synthesized { role, ordinal } => {
                 declarations.push(sequence([
                     term("synthesized", [role.kind().as_str().as_bytes().to_vec().into()]),
                     ordinal
                         .map(|value| value.raw().to_be_bytes().to_vec().into())
                         .unwrap_or_else(|| Vec::new().into()),
                 ]));
-
-                current = owner;
             }
         }
     }
+
+    declarations.reverse();
+
+    sequence([package, module, sequence(declarations)])
 }

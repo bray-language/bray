@@ -167,9 +167,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
     };
 
     let mut identities = vec![ImportedSymbolIdentityInput::new(
-        InterfaceSymbolId::new(0),
-        package_key,
-        SymbolKind::Package,
+        package_key.identity().clone(),
         None,
         0,
         crate::MemberVisibility::Public,
@@ -177,9 +175,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
 
     identities.extend(module_keys.into_iter().enumerate().map(|(index, key)| {
         ImportedSymbolIdentityInput::new(
-            interface_symbol_id(index + 1),
-            key,
-            SymbolKind::Module,
+            key.identity().clone(),
             Some(InterfaceSymbolId::new(0)),
             test_u32(index),
             crate::MemberVisibility::Public,
@@ -187,9 +183,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
     }));
 
     identities.push(ImportedSymbolIdentityInput::new(
-        declaration_id,
-        declaration_key.clone(),
-        spec.declaration_kind,
+        declaration_key.identity().clone(),
         Some(defining_module_id),
         0,
         crate::MemberVisibility::Public,

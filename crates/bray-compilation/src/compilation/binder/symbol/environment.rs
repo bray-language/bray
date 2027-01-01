@@ -1,7 +1,7 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{TypeExpressionBinder, TypeExpressionScope, TypeParameterBinding};
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKeyData, GenericConstParameterSymbolId, GenericParameterSymbolId,
+    AnySymbolId, ExternalSymbolIdentity, GenericConstParameterSymbolId, GenericParameterSymbolId,
     GenericTypeParameterSymbolId, ImplementationSymbolId, ImportedSymbolSkeleton, SymbolGraph, SymbolKey,
     SymbolKeyData, SymbolName, SymbolOrigin, SynthesizedSymbolRole,
 };
@@ -342,8 +342,8 @@ fn is_part_parameter(symbols: &impl GenericParameterAccess, parameter: GenericTy
     symbols.type_parameter_key(parameter).is_some_and(|key| match key.data() {
         SymbolKeyData::Synthesized(key) => key.role() == SynthesizedSymbolRole::ImplementationPartParameter,
         SymbolKeyData::External(key) => matches!(
-            key.data(),
-            ExternalSymbolKeyData::Synthesized {
+            key.identity(),
+            ExternalSymbolIdentity::Synthesized {
                 role: SynthesizedSymbolRole::ImplementationPartParameter,
                 ..
             }

@@ -859,15 +859,8 @@ fn available_internal_metadata_does_not_root_unused_executable_templates() {
     let bundle = super::fixtures::export(&provider);
 
     assert!(bundle.surface().symbols().symbols().iter().any(|symbol| {
-        let bray_symbols::ExternalSymbolKeyData::Declaration {
-            identity: bray_symbols::ExternalDeclarationIdentity::Name(name),
-            ..
-        } = symbol.key().data()
-        else {
-            return false;
-        };
-
-        name.as_str() == "hidden" && symbol.visibility() == bray_symbols::MemberVisibility::Internal
+        symbol.identity().name().is_some_and(|name| name.as_str() == "hidden")
+            && symbol.visibility() == bray_symbols::MemberVisibility::Internal
     }));
 
     let dependency = super::fixtures::implementation_dependency(bundle);
@@ -931,17 +924,14 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
         .symbols()
         .iter()
         .find(|record| {
-            matches!(record.key().data(), bray_symbols::ExternalSymbolKeyData::Declaration {
-            kind: bray_symbols::SymbolKind::Function,
-            identity: bray_symbols::ExternalDeclarationIdentity::Name(name),
-            ..
-        } if name.as_str() == "hidden")
+            record.kind() == bray_symbols::SymbolKind::Function
+                && record.identity().name().is_some_and(|name| name.as_str() == "hidden")
         })
         .expect("the provider exports its internal hidden function's identity");
 
     let slot = dependency.to_index().expect("the dependency slot is representable");
 
-    assert_eq!(key, origin.key());
+    assert_eq!(Some(key), provider_surface.symbols().key(origin.id()));
 
     assert_eq!(
         proxy_bundle.surface().dependencies()[slot].package(),

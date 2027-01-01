@@ -12,31 +12,22 @@ pub enum ExternalDeclarationIdentity {
     Ordinal(SymbolOrdinal),
 }
 
-/// Structured data forming one stable cross-compilation symbol identity.
+/// What identifies a symbol among the symbols of its owner.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum ExternalSymbolKeyData {
-    /// A package root.
+pub enum ExternalSymbolIdentity {
+    /// A package root, which has no owner.
     Package(PackageIdentity),
-    /// A logical package-relative module.
-    Module {
-        /// The package key that owns the module.
-        package: ExternalSymbolKey,
-        /// The complete package-relative module path.
-        path: ModulePathKey,
-    },
-    /// A declaration identified relative to its immediate semantic owner.
+    /// A logical module with its complete package-relative path.
+    Module(ModulePathKey),
+    /// A declaration.
     Declaration {
-        /// The immediate semantic owner.
-        owner: ExternalSymbolKey,
         /// The exact semantic category of the declaration.
         kind: SymbolKind,
         /// The category-specific owner-relative identity rule.
         identity: ExternalDeclarationIdentity,
     },
-    /// A synthesized declaration-surface symbol derived from another external symbol.
+    /// A symbol that the compiler derives from its owner.
     Synthesized {
-        /// The immediate semantic owner.
-        owner: ExternalSymbolKey,
         /// The closed synthesized role.
         role: SynthesizedSymbolRole,
         /// The owner-relative ordinal required by repeated synthesized roles.
@@ -44,14 +35,52 @@ pub enum ExternalSymbolKeyData {
     },
 }
 
-impl ExternalSymbolKeyData {
-    /// Returns the exact semantic kind represented by this key data.
+impl ExternalSymbolIdentity {
+    /// Returns the exact semantic kind of the symbol.
     pub const fn kind(&self) -> SymbolKind {
         match self {
             Self::Package(_) => SymbolKind::Package,
-            Self::Module { .. } => SymbolKind::Module,
+            Self::Module(_) => SymbolKind::Module,
             Self::Declaration { kind, .. } => *kind,
             Self::Synthesized { role, .. } => role.kind(),
+        }
+    }
+
+    /// Returns the name of a declaration that has one.
+    pub const fn name(&self) -> Option<&SymbolName> {
+        match self {
+            Self::Declaration {
+                identity: ExternalDeclarationIdentity::Name(name), ..
+            } => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Returns whether a declaration or a synthesized symbol has a kind and an ordinal that a key can have.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::Package(_) | Self::Module(_) => true,
+            Self::Declaration { kind, .. } => can_be_external_declaration(*kind),
+            Self::Synthesized { role, ordinal } => role.check_ordinal(*ordinal).is_ok(),
+        }
+    }
+
+    /// Orders two symbols as their keys do: by form, then by owner, then by identity.
+    ///
+    /// The owners can be anything that has the order of their keys.
+    pub(crate) fn cmp_with_owners<O: Ord>(&self, owner: &O, other: &Self, other_owner: &O) -> Ordering {
+        self.form()
+            .cmp(&other.form())
+            .then_with(|| owner.cmp(other_owner))
+            .then_with(|| self.cmp(other))
+    }
+
+    const fn form(&self) -> u8 {
+        match self {
+            Self::Package(_) => 0,
+            Self::Module(_) => 1,
+            Self::Declaration { .. } => 2,
+            Self::Synthesized { .. } => 3,
         }
     }
 }
@@ -63,13 +92,19 @@ impl ExternalSymbolKeyData {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ExternalSymbolKey(Arc<ExternalSymbolKeyData>);
 
+#[derive(Debug, Eq, Hash, PartialEq)]
+struct ExternalSymbolKeyData {
+    owner: Option<ExternalSymbolKey>,
+    identity: ExternalSymbolIdentity,
+}
+
 impl Ord for ExternalSymbolKey {
     fn cmp(&self, other: &Self) -> Ordering {
         // Most keys that are compared share the keys of their owners, which `Arc` checks only for equality.
         if Arc::ptr_eq(&self.0, &other.0) {
             Ordering::Equal
         } else {
-            self.0.cmp(&other.0)
+            self.identity().cmp_with_owners(&self.0.owner, other.identity(), &other.0.owner)
         }
     }
 }
@@ -81,23 +116,38 @@ impl PartialOrd for ExternalSymbolKey {
 }
 
 impl ExternalSymbolKey {
+    /// Creates the key of a symbol from the key of its owner. Only a package has no owner, and only a package owns
+    /// modules.
+    pub fn new(owner: Option<Self>, identity: ExternalSymbolIdentity) -> Option<Self> {
+        let has_valid_owner = match (&identity, &owner) {
+            (ExternalSymbolIdentity::Package(_), owner) => owner.is_none(),
+            (ExternalSymbolIdentity::Module(_), owner) => {
+                owner.as_ref().is_some_and(|owner| owner.kind() == SymbolKind::Package)
+            }
+            (_, owner) => owner.is_some(),
+        };
+
+        (has_valid_owner && identity.is_valid()).then(|| Self(Arc::new(ExternalSymbolKeyData { owner, identity })))
+    }
+
     /// Creates an external package-root key.
     pub fn package(identity: PackageIdentity) -> Self {
-        Self::from_data(ExternalSymbolKeyData::Package(identity))
+        Self(Arc::new(ExternalSymbolKeyData {
+            owner: None,
+            identity: ExternalSymbolIdentity::Package(identity),
+        }))
     }
 
     /// Creates a module key when the owner is a package root.
     pub fn module(package: ExternalSymbolKey, path: ModulePathKey) -> Option<Self> {
-        if package.kind() != SymbolKind::Package {
-            return None;
-        }
-
-        Some(Self::from_data(ExternalSymbolKeyData::Module { package, path }))
+        Self::new(Some(package), ExternalSymbolIdentity::Module(path))
     }
 
     /// Creates a named declaration key when the kind can be interface-addressable.
     pub fn named(owner: ExternalSymbolKey, kind: SymbolKind, name: SymbolName) -> Option<Self> {
-        Self::declaration(owner, kind, ExternalDeclarationIdentity::Name(name))
+        let identity = ExternalDeclarationIdentity::Name(name);
+
+        Self::new(Some(owner), ExternalSymbolIdentity::Declaration { kind, identity })
     }
 
     /// Creates an owner-relative ordinal declaration key.
@@ -105,7 +155,9 @@ impl ExternalSymbolKey {
     /// This form covers parameters and independently identified declarations such as overload
     /// arms. The producer remains responsible for selecting the language-defined identity form.
     pub fn ordinal(owner: ExternalSymbolKey, kind: SymbolKind, ordinal: SymbolOrdinal) -> Option<Self> {
-        Self::declaration(owner, kind, ExternalDeclarationIdentity::Ordinal(ordinal))
+        let identity = ExternalDeclarationIdentity::Ordinal(ordinal);
+
+        Self::new(Some(owner), ExternalSymbolIdentity::Declaration { kind, identity })
     }
 
     /// Creates a synthesized key when the role and ordinal shape agree.
@@ -116,53 +168,39 @@ impl ExternalSymbolKey {
     ) -> Result<Self, crate::SynthesizedOrdinalError> {
         role.check_ordinal(ordinal)?;
 
-        Ok(Self::from_data(ExternalSymbolKeyData::Synthesized { owner, role, ordinal }))
+        let identity = ExternalSymbolIdentity::Synthesized { role, ordinal };
+
+        Ok(Self(Arc::new(ExternalSymbolKeyData { owner: Some(owner), identity })))
     }
 
-    /// Returns the structured data forming this key.
-    pub fn data(&self) -> &ExternalSymbolKeyData {
-        &self.0
+    /// Returns what identifies the symbol among the symbols of its owner.
+    pub fn identity(&self) -> &ExternalSymbolIdentity {
+        &self.0.identity
     }
 
     /// Returns the exact symbol kind represented by this key.
     pub fn kind(&self) -> SymbolKind {
-        self.0.kind()
+        self.identity().kind()
     }
 
     /// Returns the immediate semantic owner, or `None` for a package root.
     pub fn owner(&self) -> Option<&Self> {
-        match self.data() {
-            ExternalSymbolKeyData::Package(_) => None,
-            ExternalSymbolKeyData::Module { package, .. } => Some(package),
-            ExternalSymbolKeyData::Declaration { owner, .. } => Some(owner),
-            ExternalSymbolKeyData::Synthesized { owner, .. } => Some(owner),
-        }
+        self.0.owner.as_ref()
+    }
+
+    /// Returns this key and the keys of its owners up to the package.
+    pub fn ancestors(&self) -> impl Iterator<Item = &Self> {
+        std::iter::successors(Some(self), |key| key.owner())
     }
 
     /// Returns the defining package identity.
     pub fn package_identity(&self) -> &PackageIdentity {
-        let mut key = self;
-
-        loop {
-            match key.data() {
-                ExternalSymbolKeyData::Package(identity) => return identity,
-                ExternalSymbolKeyData::Module { package, .. } => key = package,
-                ExternalSymbolKeyData::Declaration { owner, .. } => key = owner,
-                ExternalSymbolKeyData::Synthesized { owner, .. } => key = owner,
-            }
-        }
-    }
-
-    fn declaration(owner: ExternalSymbolKey, kind: SymbolKind, identity: ExternalDeclarationIdentity) -> Option<Self> {
-        if !can_be_external_declaration(kind) {
-            return None;
-        }
-
-        Some(Self::from_data(ExternalSymbolKeyData::Declaration { owner, kind, identity }))
-    }
-
-    fn from_data(data: ExternalSymbolKeyData) -> Self {
-        Self(Arc::new(data))
+        self.ancestors()
+            .find_map(|key| match key.identity() {
+                ExternalSymbolIdentity::Package(identity) => Some(identity),
+                _ => None,
+            })
+            .expect("the owners of every key lead to a package")
     }
 }
 
@@ -182,7 +220,7 @@ const fn can_be_external_declaration(kind: SymbolKind) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData};
+    use super::ExternalSymbolKey;
     use crate::{ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole};
 
     fn package_identity() -> PackageIdentity {
@@ -228,13 +266,7 @@ mod tests {
         assert_eq!(first.kind(), SymbolKind::Function);
         assert_eq!(first.package_identity(), &package_identity());
 
-        assert!(matches!(
-            first.data(),
-            ExternalSymbolKeyData::Declaration {
-                identity: ExternalDeclarationIdentity::Name(name),
-                ..
-            } if name.as_str() == "run"
-        ));
+        assert_eq!(first.identity().name().map(SymbolName::as_str), Some("run"));
     }
 
     #[test]

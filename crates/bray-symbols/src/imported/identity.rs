@@ -1,12 +1,12 @@
-use std::{marker::PhantomData, sync::Arc};
-
-use bray_base::shared_slice;
+use std::cmp::Ordering;
+use std::marker::PhantomData;
+use std::sync::Arc;
 
 use super::children::ImportedChildren;
+use super::keys::ImportedKeys;
 use crate::{
-    CallablePosition, ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData,
-    ImportedInterfaceId, InterfaceSymbolId, MemberVisibility, PackageIdentity, SymbolKind, SymbolName, SymbolOrigin,
-    SymbolRelationshipKind,
+    CallablePosition, ExactSymbolId, ExternalSymbolIdentity, ExternalSymbolKey, ImportedInterfaceId, InterfaceSymbolId,
+    MemberVisibility, PackageIdentity, SymbolKind, SymbolOrigin, SymbolRelationshipKind,
 };
 
 /// One imported symbol identity record awaiting whole-surface validation.
@@ -15,9 +15,7 @@ use crate::{
 /// [`ImportedPackageIdentitySurface`].
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ImportedSymbolIdentityInput {
-    id: InterfaceSymbolId,
-    key: ExternalSymbolKey,
-    kind: SymbolKind,
+    identity: ExternalSymbolIdentity,
     container: Option<InterfaceSymbolId>,
     place: u32,
     visibility: MemberVisibility,
@@ -29,18 +27,14 @@ impl ImportedSymbolIdentityInput {
     /// Creates an immutable decoded identity record.
     ///
     /// The place counts the members of the container from zero, in the order of their declarations.
-    pub fn new(
-        id: InterfaceSymbolId,
-        key: ExternalSymbolKey,
-        kind: SymbolKind,
+    pub const fn new(
+        identity: ExternalSymbolIdentity,
         container: Option<InterfaceSymbolId>,
         place: u32,
         visibility: MemberVisibility,
     ) -> Self {
         Self {
-            id,
-            key,
-            kind,
+            identity,
             container,
             place,
             visibility,
@@ -51,7 +45,7 @@ impl ImportedSymbolIdentityInput {
 
     /// Permits the mutation of a field after initialization.
     pub fn with_mutation(mut self) -> Self {
-        assert!(self.kind.is_field(), "only a field permits mutation: {self:?}");
+        assert!(self.kind().is_field(), "only a field permits mutation: {self:?}");
 
         self.allows_mutation = true;
 
@@ -61,7 +55,7 @@ impl ImportedSymbolIdentityInput {
     /// Sets how the construction of a variant may pass a payload field.
     pub fn with_position(mut self, position: CallablePosition) -> Self {
         assert!(
-            self.kind == SymbolKind::UnionPayloadField,
+            self.kind() == SymbolKind::UnionPayloadField,
             "only a payload field has a call position: {self:?}"
         );
 
@@ -70,90 +64,58 @@ impl ImportedSymbolIdentityInput {
         self
     }
 
+    /// Returns the ordinary Bray symbol kind.
+    pub const fn kind(&self) -> SymbolKind {
+        self.identity.kind()
+    }
+}
+
+/// One symbol identity from a validated imported package surface.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ImportedSymbolIdentity {
+    id: InterfaceSymbolId,
+    input: ImportedSymbolIdentityInput,
+}
+
+impl ImportedSymbolIdentity {
     /// Returns the artifact-local symbol ID.
     pub const fn id(&self) -> InterfaceSymbolId {
         self.id
     }
 
-    /// Returns the stable external identity.
-    pub const fn key(&self) -> &ExternalSymbolKey {
-        &self.key
+    /// Returns what identifies the symbol among the symbols of its container.
+    pub const fn identity(&self) -> &ExternalSymbolIdentity {
+        &self.input.identity
     }
 
     /// Returns the ordinary Bray symbol kind.
     pub const fn kind(&self) -> SymbolKind {
-        self.kind
+        self.input.kind()
     }
 
     /// Returns the artifact-local semantic container.
     pub const fn container(&self) -> Option<InterfaceSymbolId> {
-        self.container
+        self.input.container
     }
 
     /// Returns the position among the members of the container.
     pub const fn place(&self) -> u32 {
-        self.place
-    }
-
-    /// Returns the declaration's accessibility at its own boundary.
-    pub const fn visibility(&self) -> MemberVisibility {
-        self.visibility
-    }
-}
-
-/// One symbol identity from a validated imported package surface.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedSymbolIdentity(ImportedSymbolIdentityInput);
-
-impl ImportedSymbolIdentity {
-    /// Returns the artifact-local symbol ID.
-    pub const fn id(&self) -> InterfaceSymbolId {
-        self.0.id()
-    }
-
-    /// Returns the stable external identity.
-    pub const fn key(&self) -> &ExternalSymbolKey {
-        self.0.key()
-    }
-
-    /// Returns the ordinary Bray symbol kind.
-    pub const fn kind(&self) -> SymbolKind {
-        self.0.kind()
-    }
-
-    /// Returns the artifact-local semantic container.
-    pub const fn container(&self) -> Option<InterfaceSymbolId> {
-        self.0.container()
-    }
-
-    /// Returns the position among the members of the container.
-    pub const fn place(&self) -> u32 {
-        self.0.place()
+        self.input.place
     }
 
     /// Returns how the construction of a variant may pass a payload field.
     pub const fn position(&self) -> CallablePosition {
-        self.0.position
+        self.input.position
     }
 
     /// Returns whether a field permits mutation after initialization.
     pub const fn allows_mutation(&self) -> bool {
-        self.0.allows_mutation
+        self.input.allows_mutation
     }
 
     /// Returns the declaration's accessibility at its own boundary.
     pub const fn visibility(&self) -> MemberVisibility {
-        self.0.visibility()
-    }
-
-    /// Returns the name of a declaration that has one.
-    pub(crate) fn name(&self) -> Option<&SymbolName> {
-        match self.key().data() {
-            ExternalSymbolKeyData::Declaration {
-                identity: ExternalDeclarationIdentity::Name(name), ..
-            } => Some(name),
-            _ => None,
-        }
+        self.input.visibility
     }
 
     /// Returns the origin shared by every symbol constructed from this record.
@@ -161,8 +123,11 @@ impl ImportedSymbolIdentity {
         SymbolOrigin::Imported
     }
 
-    fn from_validated(input: ImportedSymbolIdentityInput) -> Self {
-        Self(input)
+    /// Compares the keys of two symbols of one surface whose containers come before them.
+    fn cmp_key(&self, other: &Self) -> Ordering {
+        // The IDs of the containers have the order of their keys.
+        self.identity()
+            .cmp_with_owners(&self.container(), other.identity(), &other.container())
     }
 }
 
@@ -173,13 +138,6 @@ pub enum ImportedIdentitySurfaceError {
     Empty,
     /// The symbol table is too large for compact interface IDs.
     SymbolCountOverflow,
-    /// A record ID does not match its canonical table position.
-    NonCanonicalSymbolId {
-        /// The table-position ID required by canonical ordering.
-        expected: InterfaceSymbolId,
-        /// The ID supplied by the decoded record.
-        actual: InterfaceSymbolId,
-    },
     /// The first identity record is not the package root.
     MissingPackageRoot {
         /// The kind found at the package-root position.
@@ -190,20 +148,8 @@ pub enum ImportedIdentitySurfaceError {
         /// The invalid container ID.
         container: InterfaceSymbolId,
     },
-    /// A key belongs to a package other than the surface package.
-    PackageIdentityMismatch {
-        /// The record containing the mismatched key.
-        symbol: InterfaceSymbolId,
-    },
-    /// A decoded record kind disagrees with its structured external key.
-    SymbolKindMismatch {
-        /// The mismatched record.
-        symbol: InterfaceSymbolId,
-        /// The record's declared kind.
-        declared: SymbolKind,
-        /// The kind encoded structurally by the key.
-        keyed: SymbolKind,
-    },
+    /// The root names a package other than the surface package.
+    PackageIdentityMismatch,
     /// The records are not in ascending order of their external keys, or two records share a key.
     NonCanonicalSymbolOrder {
         /// The previous record.
@@ -223,13 +169,6 @@ pub enum ImportedIdentitySurfaceError {
         /// The invalid container ID.
         container: InterfaceSymbolId,
     },
-    /// The record's containment edge disagrees with its external key owner.
-    ContainerKeyMismatch {
-        /// The contained record.
-        symbol: InterfaceSymbolId,
-        /// The declared container ID.
-        container: InterfaceSymbolId,
-    },
     /// The container is of a kind that has no members of the record's kind.
     InvalidMember {
         /// The contained record.
@@ -244,13 +183,6 @@ pub enum ImportedIdentitySurfaceError {
         /// The declared place.
         place: u32,
     },
-    /// A second root or a compiler-known root appears in a package surface.
-    UnexpectedRoot {
-        /// The invalid root record.
-        symbol: InterfaceSymbolId,
-        /// The invalid root kind.
-        kind: SymbolKind,
-    },
 }
 
 /// An immutable, semantically validated imported package identity skeleton input.
@@ -258,11 +190,12 @@ pub enum ImportedIdentitySurfaceError {
 /// Records use dense canonical interface IDs in ascending order of their external keys. Every
 /// non-root record follows its semantic container, which makes containment acyclic and permits
 /// deterministic single-pass mapping to compilation-local typed symbol IDs.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ImportedPackageIdentitySurface {
     package: PackageIdentity,
     symbols: Arc<[ImportedSymbolIdentity]>,
     children: ImportedChildren,
+    keys: ImportedKeys,
 }
 
 impl ImportedPackageIdentitySurface {
@@ -271,16 +204,24 @@ impl ImportedPackageIdentitySurface {
         package: PackageIdentity,
         symbols: impl IntoIterator<Item = ImportedSymbolIdentityInput>,
     ) -> Result<Self, ImportedIdentitySurfaceError> {
-        let inputs: Vec<ImportedSymbolIdentityInput> = symbols.into_iter().collect();
+        let inputs: Vec<_> = symbols.into_iter().collect();
 
-        validate_surface(&package, &inputs)?;
+        if InterfaceSymbolId::try_from_index(inputs.len()).is_none() {
+            return Err(ImportedIdentitySurfaceError::SymbolCountOverflow);
+        }
 
-        let children = ImportedChildren::try_new(&inputs)?;
+        let symbols: Arc<[_]> = (0..)
+            .map(InterfaceSymbolId::new)
+            .zip(inputs)
+            .map(|(id, input)| ImportedSymbolIdentity { id, input })
+            .collect();
 
-        let symbols: Vec<ImportedSymbolIdentity> =
-            inputs.into_iter().map(ImportedSymbolIdentity::from_validated).collect();
+        validate_surface(&package, &symbols)?;
 
-        Ok(Self { package, symbols: shared_slice(symbols), children })
+        let children = ImportedChildren::try_new(&symbols)?;
+        let keys = ImportedKeys::new(symbols.len());
+
+        Ok(Self { package, symbols, children, keys })
     }
 
     /// Returns the package identity declared by this surface.
@@ -308,9 +249,26 @@ impl ImportedPackageIdentitySurface {
         self.children.of(container)
     }
 
+    /// Returns the stable external key of a symbol. The key is made when something first asks for it.
+    pub fn key(&self, symbol: InterfaceSymbolId) -> Option<&ExternalSymbolKey> {
+        self.keys.get(self.symbol(symbol)?, self)
+    }
+
     /// Returns the interface-local ID of the record with one exact external key.
     pub fn symbol_by_external_key(&self, key: &ExternalSymbolKey) -> Option<InterfaceSymbolId> {
-        let index = self.symbols.binary_search_by(|symbol| symbol.key().cmp(key)).ok()?;
+        let container = match key.owner() {
+            Some(owner) => Some(self.symbol_by_external_key(owner)?),
+            None => None,
+        };
+
+        let index = self
+            .symbols
+            .binary_search_by(|symbol| {
+                symbol
+                    .identity()
+                    .cmp_with_owners(&symbol.container(), key.identity(), &container)
+            })
+            .ok()?;
 
         Some(self.symbols[index].id())
     }
@@ -394,23 +352,22 @@ impl<I: ExactSymbolId> From<ImportedSemanticKey<I>> for ImportedSemanticAddress 
 
 fn validate_surface(
     package: &PackageIdentity,
-    symbols: &[ImportedSymbolIdentityInput],
+    symbols: &[ImportedSymbolIdentity],
 ) -> Result<(), ImportedIdentitySurfaceError> {
     let Some(root) = symbols.first() else {
         return Err(ImportedIdentitySurfaceError::Empty);
     };
 
-    validate_symbol_order(symbols)?;
-
     validate_package_root(package, root)?;
 
-    for (index, symbol) in symbols.iter().enumerate() {
-        validate_symbol_position(index, symbol)?;
-        validate_symbol_package(package, symbol)?;
-        validate_symbol_kind(symbol)?;
+    for (previous, symbol) in symbols.iter().zip(&symbols[1..]) {
+        validate_containment(symbol, symbols)?;
 
-        if index > 0 {
-            validate_containment(index, symbol, symbols)?;
+        if previous.cmp_key(symbol) != Ordering::Less {
+            return Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
+                previous: previous.id(),
+                current: symbol.id(),
+            });
         }
     }
 
@@ -419,104 +376,36 @@ fn validate_surface(
 
 fn validate_package_root(
     package: &PackageIdentity,
-    root: &ImportedSymbolIdentityInput,
+    root: &ImportedSymbolIdentity,
 ) -> Result<(), ImportedIdentitySurfaceError> {
-    if root.kind() != SymbolKind::Package {
+    let ExternalSymbolIdentity::Package(identity) = root.identity() else {
         return Err(ImportedIdentitySurfaceError::MissingPackageRoot { actual: root.kind() });
-    }
+    };
 
     if let Some(container) = root.container() {
         return Err(ImportedIdentitySurfaceError::PackageRootHasContainer { container });
     }
 
-    if root.key().package_identity() != package || !matches!(root.key().data(), ExternalSymbolKeyData::Package(_)) {
-        return Err(ImportedIdentitySurfaceError::PackageIdentityMismatch { symbol: root.id() });
-    }
-
-    Ok(())
-}
-
-fn validate_symbol_position(
-    index: usize,
-    symbol: &ImportedSymbolIdentityInput,
-) -> Result<(), ImportedIdentitySurfaceError> {
-    let Some(expected) = InterfaceSymbolId::try_from_index(index) else {
-        return Err(ImportedIdentitySurfaceError::SymbolCountOverflow);
-    };
-
-    if symbol.id() != expected {
-        return Err(ImportedIdentitySurfaceError::NonCanonicalSymbolId { expected, actual: symbol.id() });
-    }
-
-    Ok(())
-}
-
-fn validate_symbol_package(
-    package: &PackageIdentity,
-    symbol: &ImportedSymbolIdentityInput,
-) -> Result<(), ImportedIdentitySurfaceError> {
-    if symbol.key().package_identity() != package {
-        return Err(ImportedIdentitySurfaceError::PackageIdentityMismatch { symbol: symbol.id() });
-    }
-
-    Ok(())
-}
-
-fn validate_symbol_kind(symbol: &ImportedSymbolIdentityInput) -> Result<(), ImportedIdentitySurfaceError> {
-    let keyed = symbol.key().kind();
-
-    if symbol.kind() != keyed {
-        return Err(ImportedIdentitySurfaceError::SymbolKindMismatch {
-            symbol: symbol.id(),
-            declared: symbol.kind(),
-            keyed,
-        });
-    }
-
-    if symbol.id().raw() > 0 && matches!(symbol.kind(), SymbolKind::Package | SymbolKind::CompilerKnownEnvironment) {
-        return Err(ImportedIdentitySurfaceError::UnexpectedRoot { symbol: symbol.id(), kind: symbol.kind() });
-    }
-
-    Ok(())
-}
-
-fn validate_symbol_order(symbols: &[ImportedSymbolIdentityInput]) -> Result<(), ImportedIdentitySurfaceError> {
-    for pair in symbols.windows(2) {
-        if pair[0].key() >= pair[1].key() {
-            return Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
-                previous: pair[0].id(),
-                current: pair[1].id(),
-            });
-        }
+    if identity != package {
+        return Err(ImportedIdentitySurfaceError::PackageIdentityMismatch);
     }
 
     Ok(())
 }
 
 fn validate_containment(
-    index: usize,
-    symbol: &ImportedSymbolIdentityInput,
-    symbols: &[ImportedSymbolIdentityInput],
+    symbol: &ImportedSymbolIdentity,
+    symbols: &[ImportedSymbolIdentity],
 ) -> Result<(), ImportedIdentitySurfaceError> {
     let Some(container) = symbol.container() else {
         return Err(ImportedIdentitySurfaceError::MissingContainer { symbol: symbol.id() });
     };
 
-    let Some(container_index) = container.to_index() else {
-        return Err(ImportedIdentitySurfaceError::InvalidContainer { symbol: symbol.id(), container });
-    };
-
-    if container_index >= index {
-        return Err(ImportedIdentitySurfaceError::InvalidContainer { symbol: symbol.id(), container });
-    }
-
-    let Some(container_symbol) = symbols.get(container_index) else {
-        return Err(ImportedIdentitySurfaceError::InvalidContainer { symbol: symbol.id(), container });
-    };
-
-    if symbol.key().owner() != Some(container_symbol.key()) {
-        return Err(ImportedIdentitySurfaceError::ContainerKeyMismatch { symbol: symbol.id(), container });
-    }
+    let container_symbol = container
+        .to_index()
+        .filter(|_| container < symbol.id())
+        .and_then(|index| symbols.get(index))
+        .ok_or(ImportedIdentitySurfaceError::InvalidContainer { symbol: symbol.id(), container })?;
 
     if !SymbolRelationshipKind::contains(container_symbol.kind(), symbol.kind()) {
         return Err(ImportedIdentitySurfaceError::InvalidMember { symbol: symbol.id(), container });
@@ -528,80 +417,63 @@ fn validate_containment(
 #[cfg(test)]
 mod tests {
     use crate::{
-        ExternalSymbolKey, FunctionSymbolId, ImportedInterfaceId, InterfaceSymbolId, ModulePathKey, PackageIdentity,
-        PredicateSymbolId, SymbolKind, SymbolName, SymbolOrigin,
+        ExternalDeclarationIdentity, ExternalSymbolIdentity, ExternalSymbolKey, FunctionSymbolId, ImportedInterfaceId,
+        InterfaceSymbolId, MemberVisibility, ModulePathKey, PackageIdentity, PredicateSymbolId, SymbolKind, SymbolName,
+        SymbolOrigin, SynthesizedSymbolRole,
     };
 
     use super::{ImportedIdentitySurfaceError, ImportedPackageIdentitySurface, ImportedSymbolIdentityInput};
 
     fn package_identity(value: &str) -> PackageIdentity {
-        match PackageIdentity::try_new(value) {
-            Some(identity) => identity,
-            None => panic!("test package identity must be valid"),
-        }
+        PackageIdentity::try_new(value).expect("test package identity must be valid")
     }
 
-    fn symbol_name(value: &str) -> SymbolName {
-        match SymbolName::try_new(value) {
-            Some(name) => name,
-            None => panic!("test symbol name must be valid"),
-        }
+    fn package() -> ImportedSymbolIdentityInput {
+        let identity = ExternalSymbolIdentity::Package(package_identity("example.package"));
+
+        ImportedSymbolIdentityInput::new(identity, None, 0, MemberVisibility::Public)
     }
 
-    fn valid_records() -> (PackageIdentity, Vec<ImportedSymbolIdentityInput>) {
-        let package = package_identity("example.package");
-        let package_key = ExternalSymbolKey::package(package_identity("example.package"));
+    fn module(name: &str, place: u32) -> ImportedSymbolIdentityInput {
+        let path = ModulePathKey::try_new([name]).expect("test module path must be valid");
 
-        let Ok(path) = ModulePathKey::try_new(["example"]) else {
-            panic!("test module path must be valid");
+        member(ExternalSymbolIdentity::Module(path), 0, place)
+    }
+
+    fn function(name: &str, container: u32, place: u32) -> ImportedSymbolIdentityInput {
+        let name = SymbolName::try_new(name).expect("test symbol name must be valid");
+
+        let identity = ExternalSymbolIdentity::Declaration {
+            kind: SymbolKind::Function,
+            identity: ExternalDeclarationIdentity::Name(name),
         };
 
-        let Some(module_key) = ExternalSymbolKey::module(package_key.clone(), path) else {
-            panic!("package key must own a module");
+        member(identity, container, place)
+    }
+
+    fn receiver(container: u32) -> ImportedSymbolIdentityInput {
+        let identity = ExternalSymbolIdentity::Synthesized {
+            role: SynthesizedSymbolRole::ReceiverParameter,
+            ordinal: None,
         };
 
-        let Some(function_key) = ExternalSymbolKey::named(module_key.clone(), SymbolKind::Function, symbol_name("run"))
-        else {
-            panic!("function must support named external identity");
-        };
+        member(identity, container, 0)
+    }
 
-        let records = vec![
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(0),
-                package_key,
-                SymbolKind::Package,
-                None,
-                0,
-                crate::MemberVisibility::Public,
-            ),
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(1),
-                module_key,
-                SymbolKind::Module,
-                Some(InterfaceSymbolId::new(0)),
-                0,
-                crate::MemberVisibility::Public,
-            ),
-            ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(2),
-                function_key,
-                SymbolKind::Function,
-                Some(InterfaceSymbolId::new(1)),
-                0,
-                crate::MemberVisibility::Public,
-            ),
-        ];
+    fn member(identity: ExternalSymbolIdentity, container: u32, place: u32) -> ImportedSymbolIdentityInput {
+        let container = Some(InterfaceSymbolId::new(container));
 
-        (package, records)
+        ImportedSymbolIdentityInput::new(identity, container, place, MemberVisibility::Public)
+    }
+
+    fn surface(
+        records: impl IntoIterator<Item = ImportedSymbolIdentityInput>,
+    ) -> Result<ImportedPackageIdentitySurface, ImportedIdentitySurfaceError> {
+        ImportedPackageIdentitySurface::try_new(package_identity("example.package"), records)
     }
 
     fn valid_surface() -> ImportedPackageIdentitySurface {
-        let (package, records) = valid_records();
-
-        match ImportedPackageIdentitySurface::try_new(package, records) {
-            Ok(surface) => surface,
-            Err(error) => panic!("valid test surface was rejected: {error:?}"),
-        }
+        surface([package(), module("example", 0), function("run", 1, 0)]).expect("the test surface must be valid")
     }
 
     #[test]
@@ -609,6 +481,7 @@ mod tests {
         let first = valid_surface();
         let second = valid_surface();
 
+        assert!(first.key(InterfaceSymbolId::new(2)).is_some());
         assert_eq!(first, second);
         assert_eq!(first.symbols().len(), 3);
 
@@ -616,6 +489,7 @@ mod tests {
             panic!("function identity must exist");
         };
 
+        assert_eq!(function.id(), InterfaceSymbolId::new(2));
         assert_eq!(function.kind(), SymbolKind::Function);
         assert_eq!(function.origin(), SymbolOrigin::Imported);
     }
@@ -642,78 +516,61 @@ mod tests {
     }
 
     #[test]
-    fn noncanonical_ids_are_rejected() {
-        let (package, mut records) = valid_records();
+    fn every_symbol_has_the_key_that_finds_it() {
+        let surface = surface([
+            package(),
+            module("first", 1),
+            module("second", 0),
+            function("open", 1, 0),
+            function("run", 1, 1),
+            function("open", 2, 0),
+            receiver(3),
+            receiver(5),
+        ])
+        .expect("the test surface must be valid");
 
-        let Some(function) = records.pop() else {
-            panic!("valid test records must contain a function");
-        };
+        let keys: Vec<_> = surface
+            .symbols()
+            .iter()
+            .map(|symbol| surface.key(symbol.id()).expect("every symbol has a key"))
+            .collect();
 
-        records.push(ImportedSymbolIdentityInput::new(
-            InterfaceSymbolId::new(8),
-            function.key().clone(),
-            SymbolKind::Function,
-            Some(InterfaceSymbolId::new(1)),
-            0,
-            crate::MemberVisibility::Public,
-        ));
+        assert!(keys.is_sorted_by(|left, right| left < right), "{keys:#?}");
 
-        assert_eq!(
-            ImportedPackageIdentitySurface::try_new(package, records),
-            Err(ImportedIdentitySurfaceError::NonCanonicalSymbolId {
-                expected: InterfaceSymbolId::new(2),
-                actual: InterfaceSymbolId::new(8),
-            })
-        );
-    }
+        for (symbol, key) in surface.symbols().iter().zip(keys) {
+            let owner = symbol.container().and_then(|container| surface.key(container));
 
-    #[test]
-    fn kind_and_key_mismatches_are_rejected() {
-        let (package, mut records) = valid_records();
+            assert_eq!(key.identity(), symbol.identity());
+            assert_eq!(key.owner(), owner);
+            assert_eq!(surface.symbol_by_external_key(key), Some(symbol.id()));
+        }
 
-        let Some(function) = records.pop() else {
-            panic!("valid test records must contain a function");
-        };
+        let other = ExternalSymbolKey::package(package_identity("other.package"));
+        let first = ModulePathKey::try_new(["first"]).expect("test module path must be valid");
 
-        records.push(ImportedSymbolIdentityInput::new(
-            InterfaceSymbolId::new(2),
-            function.key().clone(),
-            SymbolKind::Predicate,
-            Some(InterfaceSymbolId::new(1)),
-            0,
-            crate::MemberVisibility::Public,
-        ));
+        assert_eq!(surface.symbol_by_external_key(&other), None);
 
         assert_eq!(
-            ImportedPackageIdentitySurface::try_new(package, records),
-            Err(ImportedIdentitySurfaceError::SymbolKindMismatch {
-                symbol: InterfaceSymbolId::new(2),
-                declared: SymbolKind::Predicate,
-                keyed: SymbolKind::Function,
-            })
+            ExternalSymbolKey::module(other, first).and_then(|key| surface.symbol_by_external_key(&key)),
+            None
         );
+
+        assert_eq!(surface.key(InterfaceSymbolId::new(8)), None);
     }
 
     #[test]
     fn keys_that_do_not_ascend_are_rejected() {
-        // The last valid record is the function `run`, so the first name comes before it and the second repeats it.
+        // The first name comes before the previous one, and the second repeats it.
         for name in ["early", "run"] {
-            let (package, mut records) = valid_records();
-
-            let key = ExternalSymbolKey::named(records[1].key().clone(), SymbolKind::Function, symbol_name(name))
-                .expect("function must support named external identity");
-
-            records.push(ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(3),
-                key,
-                SymbolKind::Function,
-                Some(InterfaceSymbolId::new(1)),
-                1,
-                crate::MemberVisibility::Public,
-            ));
+            let records = [
+                package(),
+                module("example", 0),
+                function("run", 1, 0),
+                function(name, 1, 1),
+            ];
 
             assert_eq!(
-                ImportedPackageIdentitySurface::try_new(package, records),
+                surface(records),
                 Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
                     previous: InterfaceSymbolId::new(2),
                     current: InterfaceSymbolId::new(3),
@@ -725,56 +582,51 @@ mod tests {
 
     #[test]
     fn invalid_containment_is_rejected_without_indexing_panics() {
-        let (package, mut records) = valid_records();
-
-        let Some(function) = records.pop() else {
-            panic!("valid test records must contain a function");
-        };
-
-        records.push(ImportedSymbolIdentityInput::new(
-            InterfaceSymbolId::new(2),
-            function.key().clone(),
-            SymbolKind::Function,
-            Some(InterfaceSymbolId::new(u32::MAX)),
-            0,
-            crate::MemberVisibility::Public,
-        ));
+        for container in [2, 3, u32::MAX] {
+            assert_eq!(
+                surface([
+                    package(),
+                    module("example", 0),
+                    function("run", container, 0)
+                ]),
+                Err(ImportedIdentitySurfaceError::InvalidContainer {
+                    symbol: InterfaceSymbolId::new(2),
+                    container: InterfaceSymbolId::new(container),
+                })
+            );
+        }
 
         assert_eq!(
-            ImportedPackageIdentitySurface::try_new(package, records),
-            Err(ImportedIdentitySurfaceError::InvalidContainer {
-                symbol: InterfaceSymbolId::new(2),
-                container: InterfaceSymbolId::new(u32::MAX),
+            surface([package(), function("run", 0, 0)]),
+            Err(ImportedIdentitySurfaceError::InvalidMember {
+                symbol: InterfaceSymbolId::new(1),
+                container: InterfaceSymbolId::new(0),
             })
+        );
+    }
+
+    #[test]
+    fn only_the_first_symbol_is_a_root() {
+        assert_eq!(surface([]), Err(ImportedIdentitySurfaceError::Empty));
+
+        assert_eq!(
+            surface([module("example", 0)]),
+            Err(ImportedIdentitySurfaceError::MissingPackageRoot { actual: SymbolKind::Module })
+        );
+
+        assert_eq!(
+            surface([package(), package()]),
+            Err(ImportedIdentitySurfaceError::MissingContainer { symbol: InterfaceSymbolId::new(1) })
         );
     }
 
     #[test]
     fn the_members_of_a_container_take_every_place_from_zero() {
         let surface = |places: [u32; 3]| {
-            let (package, mut records) = valid_records();
+            let members = ["first", "second", "third"].into_iter().zip(places);
+            let functions = members.map(|(name, place)| function(name, 1, place));
 
-            let module = records[1].key().clone();
-
-            records.truncate(2);
-
-            records.extend(["first", "second", "third"].into_iter().zip(places).enumerate().map(
-                |(index, (name, place))| {
-                    let key = ExternalSymbolKey::named(module.clone(), SymbolKind::Function, symbol_name(name))
-                        .expect("function must support named external identity");
-
-                    ImportedSymbolIdentityInput::new(
-                        InterfaceSymbolId::new(index as u32 + 2),
-                        key,
-                        SymbolKind::Function,
-                        Some(InterfaceSymbolId::new(1)),
-                        place,
-                        crate::MemberVisibility::Public,
-                    )
-                },
-            ));
-
-            ImportedPackageIdentitySurface::try_new(package, records)
+            surface([package(), module("example", 0)].into_iter().chain(functions))
         };
 
         let valid = surface([2, 0, 1]).expect("the places of the test members must be valid");
@@ -798,11 +650,9 @@ mod tests {
 
     #[test]
     fn package_mismatches_are_rejected() {
-        let (_, records) = valid_records();
-
         assert_eq!(
-            ImportedPackageIdentitySurface::try_new(package_identity("other.package"), records),
-            Err(ImportedIdentitySurfaceError::PackageIdentityMismatch { symbol: InterfaceSymbolId::new(0) })
+            ImportedPackageIdentitySurface::try_new(package_identity("other.package"), [package()]),
+            Err(ImportedIdentitySurfaceError::PackageIdentityMismatch)
         );
     }
 

@@ -74,7 +74,7 @@ pub(super) fn reference_key<'surface>(
     surface: &'surface PackageInterfaceSurface,
 ) -> Result<&'surface bray_symbols::ExternalSymbolKey, InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => local_symbol_entry(*id, surface).map(|symbol| symbol.key()),
+        InterfaceSymbolReference::Local(id) => surface.symbols().key(*id).ok_or_else(|| missing_symbol(*id, surface)),
         InterfaceSymbolReference::Dependency { key, .. } => Ok(key),
         InterfaceSymbolReference::CompilerKnown(_) => Err(unsupported_reference_shape()),
     }
@@ -137,11 +137,15 @@ fn local_symbol_entry(
     id: bray_symbols::InterfaceSymbolId,
     surface: &PackageInterfaceSurface,
 ) -> Result<&bray_symbols::ImportedSymbolIdentity, InterfaceValidationError> {
-    let symbols = surface.symbols();
+    surface.symbols().symbol(id).ok_or_else(|| missing_symbol(id, surface))
+}
 
-    symbols
-        .symbol(id)
-        .ok_or_else(|| missing_slot(crate::InterfaceValidationField::Declaration, id.raw(), symbols.symbols().len()))
+fn missing_symbol(id: bray_symbols::InterfaceSymbolId, surface: &PackageInterfaceSurface) -> InterfaceValidationError {
+    missing_slot(
+        crate::InterfaceValidationField::Declaration,
+        id.raw(),
+        surface.symbols().symbols().len(),
+    )
 }
 
 const fn unsupported_reference_shape() -> InterfaceValidationError {
