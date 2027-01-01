@@ -458,3 +458,19 @@ fn sums_of_equal_values_have_each_others_limits() {
 
     assert_eq!(facts.decide(&goal, &super::FactGroups::new(types())), Some(true));
 }
+
+#[test]
+fn a_range_contradicts_a_sum_that_differs_by_a_constant() {
+    let [a, b, c, d, e] = [0, 1, 2, 3, 4].map(|slot| value(LARGE + slot));
+
+    // The first fact says that `a + c` is 1, and the second one that `c` is 0. So `a` is 1.
+    let facts = [
+        is(Equal, &is(Add, &a, &b), &is(Add, &is(Subtract, &b, &c), &integer(1))),
+        is(Equal, &value(SMALL), &is(Add, &is(Add, &is(Add, &d, &c), &e), &integer(4))),
+    ];
+
+    let goal = is(LessEqual, &value(LARGE + 5), &is(Add, &a, &integer(1022)));
+    let facts = super::Facts::new(&facts.map(|fact| (fact, true)));
+
+    assert_eq!(facts.decide(&goal, &super::FactGroups::new(types())), Some(true));
+}
