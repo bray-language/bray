@@ -28,13 +28,9 @@ pub(super) fn allocate_signature_symbols(
     let declared_names = declared_names(catalog_declarations);
 
     for declaration in catalog_declarations {
-        let CatalogDeclaration {
-            descriptor,
-            symbol: owner,
-            key: owner_key,
-            signature,
-            ..
-        } = declaration;
+        let CatalogDeclaration { descriptor, symbol: owner, key: owner_key } = declaration;
+
+        let signature = descriptor.signature();
 
         if owner.kind() == SymbolKind::TrustedCapability {
             continue;
@@ -146,7 +142,7 @@ impl SignatureChildKind {
 
 fn signature_children(
     signature: &CatalogDeclarationSignature,
-    declared_names: &BTreeMap<SymbolName, &[CatalogGenericParameter]>,
+    declared_names: &BTreeMap<&str, &[CatalogGenericParameter]>,
 ) -> Vec<SignatureChild> {
     let mut children = Vec::new();
     let mut generic_ordinal = 0_u32;
@@ -174,7 +170,7 @@ fn signature_children(
             .map(|(ordinal, name)| SignatureChild {
                 kind: SignatureChildKind::Callable,
                 ordinal: SymbolOrdinal::new(ordinal as u32),
-                name: SymbolName::try_new(name.clone()),
+                name: SymbolName::try_new(name.as_ref()),
             }),
     );
 
@@ -186,21 +182,17 @@ fn signature_children(
             .map(|(ordinal, name)| SignatureChild {
                 kind: SignatureChildKind::Predicate,
                 ordinal: SymbolOrdinal::new(ordinal as u32),
-                name: SymbolName::try_new(name.clone()),
+                name: SymbolName::try_new(name.as_ref()),
             }),
     );
 
     for candidate in signature.implementation_parameter_candidates() {
-        let Some(name) = SymbolName::try_new(candidate.name()) else {
-            continue;
-        };
-
-        if declared_names.contains_key(&name) {
+        if declared_names.contains_key(candidate.name()) {
             continue;
         }
 
         let declared_kind = candidate.argument_of().and_then(|(declaration, ordinal)| {
-            let parameter = declared_names.get(&SymbolName::try_new(declaration)?)?.get(ordinal)?;
+            let parameter = declared_names.get(declaration)?.get(ordinal)?;
 
             Some(parameter.kind())
         });
@@ -213,7 +205,7 @@ fn signature_children(
         children.push(SignatureChild {
             kind,
             ordinal: SymbolOrdinal::new(generic_ordinal),
-            name: Some(name),
+            name: SymbolName::try_new(candidate.name()),
         });
 
         generic_ordinal = generic_ordinal.saturating_add(1);
@@ -223,13 +215,15 @@ fn signature_children(
 }
 
 /// Maps the name of every declaration to its generic parameters.
-fn declared_names(catalog_declarations: &[CatalogDeclaration]) -> BTreeMap<SymbolName, &[CatalogGenericParameter]> {
+fn declared_names(
+    catalog_declarations: &[CatalogDeclaration],
+) -> BTreeMap<&'static str, &'static [CatalogGenericParameter]> {
     catalog_declarations
         .iter()
-        .filter_map(|CatalogDeclaration { surface, symbol, signature, .. }| {
+        .filter_map(|declaration| {
             Some((
-                super::lookup::member_name(surface, symbol.kind())?,
-                signature.generic_parameters(),
+                super::lookup::member_name(declaration)?,
+                declaration.descriptor.signature().generic_parameters(),
             ))
         })
         .collect()
@@ -337,10 +331,6 @@ mod tests {
             panic!("UnaryCallable descriptor should exist");
         };
 
-        let Some(surface) = COMPILER_KNOWN_CATALOG.declaration_surface(unary.surface()) else {
-            panic!("UnaryCallable surface should exist");
-        };
-
-        assert_eq!(signature_children(&surface.signature(), &BTreeMap::new()).len(), 1);
+        assert_eq!(signature_children(unary.signature(), &BTreeMap::new()).len(), 1);
     }
 }

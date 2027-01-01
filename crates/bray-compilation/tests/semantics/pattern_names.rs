@@ -1,3 +1,4 @@
+use super::support::fixtures::source_errors;
 use super::support::traversal::{first_expression, first_pattern_reference};
 use crate::test_support::{assert_type_representation, compilation, pattern_compilation, source_callable_body_key};
 use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
@@ -646,5 +647,113 @@ fn a_matched_variant_without_an_expected_union_stays_unresolved() {
             [(DiagnosticKind::BindingUnresolvedName, "Empty".to_owned())],
             "{body}"
         );
+    }
+}
+
+/// Declares the union `Operation`, in which `Add` is also the name of a built-in trait and `Star` the name of a struct.
+const OPERATION: &str = r#"
+module app;
+
+struct Star
+{
+    size: i32;
+}
+
+union Operation
+{
+    Add;
+    Star;
+    Less(pos value: i32);
+    Multiply(pos value: i32);
+}
+"#;
+
+#[test]
+fn a_type_or_a_trait_does_not_hide_a_variant_where_a_value_is_needed() {
+    for function in [
+        "func make() -> Operation { return Add; }",
+        "func make() -> Operation { return Star; }",
+        "func make() -> Operation { return (Star); }",
+        "func make() -> Operation { return Multiply(1); }",
+        "func make() -> Operation? { return Star; }",
+        "struct Weight { amount: i32; } func weigh(pos operation: Operation) -> Weight { return { amount = 1 }; } func test() -> i32 { return weigh(Add).amount; }",
+        "func make() -> box Operation { return box(Add); }",
+        "func make(pos first: bool) -> Operation { return if first { yield Add; } else { yield Star; }; }",
+        "func make(pos operation: Operation) -> Operation { return match operation { case Add { yield Star; } case other { yield other; } }; }",
+        // The struct keeps its name wherever the struct is meant.
+        "func make() -> i32 { let star = Star { size = 1 }; return star.size; }",
+    ] {
+        assert_eq!(source_errors(&format!("{OPERATION}\n{function}\n")), [], "{function}");
+    }
+}
+
+#[test]
+fn a_type_or_a_trait_is_no_value_without_a_variant_of_its_name() {
+    for function in [
+        "func make() -> i32 { return Star; }",
+        "func make() -> Star { return Star; }",
+        "func make() -> i32 { return Add; }",
+        "func make() { let operation = Star; }",
+        "func make() -> i32 { return Multiply(1); }",
+        "func make() -> Operation { return Subtract; }",
+    ] {
+        let errors = source_errors(&format!("{OPERATION}\n{function}\n"));
+
+        assert!(
+            matches!(errors.as_slice(), [(DiagnosticKind::BindingWrongNameKind, _)]),
+            "{function}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn a_nested_pattern_matches_a_variant_with_the_name_of_a_type_or_a_trait() {
+    for function in [
+        "func test(pos value: Operation?) -> i32 { return match value { case ?Add { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: Operation?) -> i32 { return match value { case ?Star { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: (Operation, i32)) -> i32 { return match value { case (Star, _) { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: (Operation, Operation)) -> i32 { return match value { case (Star, Star) { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: (Operation, Operation)) -> i32 { return match value { case (Star, _) | (_, Add) { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: (Operation, Operation)) -> i32 { return match value { case (Less(one), _) | (_, Less(one)) { yield one; } case _ { yield 2; } }; }",
+        "func test(pos value: Operation?) -> Operation { return match value { case ?Star { yield Star; } case _ { yield Add; } }; }",
+        "func test(pos value: Operation?) -> bool { return value matches ?Star; }",
+    ] {
+        assert_eq!(source_errors(&format!("{OPERATION}\n{function}\n")), [], "{function}");
+    }
+}
+
+#[test]
+fn a_nested_pattern_cannot_take_a_used_name_for_a_new_variable() {
+    for function in [
+        "func test(pos value: i32?) -> i32 { return match value { case ?Star { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: i32?) -> i32 { return match value { case ?Add { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: (i32, i32)) -> i32 { return match value { case (one, one) { yield one; } }; }",
+        "func test(pos value: (i32, Operation)) -> i32 { return match value { case (Star, Star) { yield 1; } case _ { yield 2; } }; }",
+    ] {
+        let errors = source_errors(&format!("{OPERATION}\n{function}\n"));
+
+        assert!(
+            matches!(errors.as_slice(), [(DiagnosticKind::BindingNameAlreadyDefined, _)]),
+            "{function}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn alternatives_are_compared_without_the_names_of_variants() {
+    for function in [
+        "func test(pos value: (i32, i32)) -> i32 { return match value { case (one, 1) | (1, two) { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: (Operation, i32)) -> i32 { return match value { case (Star, one) | (Add, _) { yield 1; } case _ { yield 2; } }; }",
+        "func test(pos value: i32) -> i32 { return match value { case one | two { yield 1; } }; }",
+    ] {
+        let source = format!("{OPERATION}\n{function}\n");
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::BindingIncoherentAlternativePattern,
+        );
+
+        assert_eq!(source_errors(&source).len(), 1, "{function}");
     }
 }

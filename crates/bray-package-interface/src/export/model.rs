@@ -1,112 +1,68 @@
 use std::sync::Arc;
 
-use bray_symbols::{CallablePosition, ExternalSymbolKey, InterfaceSymbolId, MemberVisibility, SymbolKind, SymbolName};
+use bray_symbols::{
+    CallablePosition, ExternalSymbolKey, InterfaceSymbolId, MemberVisibility, SymbolKind, SymbolName,
+    SymbolRelationshipKind,
+};
 
 use crate::{
     DependencyInterfaceId, InterfaceLanguageRevision, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
     InterfaceSemantics, InterfaceValidationError, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
-    SymbolRelationshipKind,
 };
 
 /// One symbol selected for a library product's public identity surface.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExportSymbolInput {
     key: ExternalSymbolKey,
-    containing_symbol: Option<ExternalSymbolKey>,
-    visibility: MemberVisibility,
+    pub(super) place: u32,
+    pub(super) visibility: MemberVisibility,
+    pub(super) position: CallablePosition,
+    pub(super) allows_mutation: bool,
 }
 
 impl ExportSymbolInput {
-    /// Creates one selected symbol using stable identities rather than table positions.
-    pub const fn new(
-        key: ExternalSymbolKey,
-        containing_symbol: Option<ExternalSymbolKey>,
-        visibility: MemberVisibility,
-    ) -> Self {
-        Self { key, containing_symbol, visibility }
-    }
-
-    /// Returns the selected symbol's stable external identity.
-    pub const fn key(&self) -> &ExternalSymbolKey {
-        &self.key
-    }
-
-    /// Returns the selected declaration's accessibility.
-    pub const fn visibility(&self) -> MemberVisibility {
-        self.visibility
-    }
-
-    /// Returns the stable identity of the selected containing symbol.
-    pub const fn containing_symbol(&self) -> Option<&ExternalSymbolKey> {
-        self.containing_symbol.as_ref()
-    }
-}
-
-/// One selected typed relationship expressed without artifact-local IDs.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ExportRelationshipInput {
-    kind: SymbolRelationshipKind,
-    owner: ExternalSymbolKey,
-    member: ExternalSymbolKey,
-    ordinal: u32,
-    position: CallablePosition,
-    allows_mutation: bool,
-}
-
-impl ExportRelationshipInput {
-    /// Creates one owner-relative relationship between selected stable identities.
-    pub const fn new(
-        kind: SymbolRelationshipKind,
-        owner: ExternalSymbolKey,
-        member: ExternalSymbolKey,
-        ordinal: u32,
-    ) -> Self {
+    /// Creates one selected symbol at its place among the selected members of its owner.
+    pub const fn new(key: ExternalSymbolKey, place: u32, visibility: MemberVisibility) -> Self {
         Self {
-            kind,
-            owner,
-            member,
-            ordinal,
+            key,
+            place,
+            visibility,
             position: CallablePosition::NamedOnly,
             allows_mutation: false,
         }
     }
 
-    /// Marks the related field as permitting mutation after initialization.
+    /// Permits the mutation of a field after initialization.
     pub const fn with_mutation(mut self) -> Self {
         self.allows_mutation = true;
 
         self
     }
 
-    /// Sets the related payload field's call-position permission.
+    /// Sets how the construction of a variant may pass a payload field.
     pub const fn with_position(mut self, position: CallablePosition) -> Self {
         self.position = position;
 
         self
     }
 
-    pub(super) const fn kind(&self) -> SymbolRelationshipKind {
-        self.kind
+    /// Returns the selected symbol's stable external identity.
+    pub const fn key(&self) -> &ExternalSymbolKey {
+        &self.key
     }
+}
 
-    pub(super) const fn owner(&self) -> &ExternalSymbolKey {
-        &self.owner
-    }
+/// One declaration that an overload family refers to, expressed without artifact-local IDs.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExportOverloadArmInput {
+    pub(super) overload: ExternalSymbolKey,
+    pub(super) arm: ExternalSymbolKey,
+}
 
-    pub(super) const fn member(&self) -> &ExternalSymbolKey {
-        &self.member
-    }
-
-    pub(super) const fn ordinal(&self) -> u32 {
-        self.ordinal
-    }
-
-    pub(super) const fn position(&self) -> CallablePosition {
-        self.position
-    }
-
-    pub(super) const fn allows_mutation(&self) -> bool {
-        self.allows_mutation
+impl ExportOverloadArmInput {
+    /// Names one arm of an overload family.
+    pub const fn new(overload: ExternalSymbolKey, arm: ExternalSymbolKey) -> Self {
+        Self { overload, arm }
     }
 }
 
@@ -349,10 +305,9 @@ fn validate_semantic_coverage(
             )?;
         }
 
-        if !surface
-            .relationships_for(symbol.id(), SymbolRelationshipKind::GenericParameter)
-            .is_empty()
-        {
+        let mut generic_parameters = surface.members(symbol.id(), SymbolRelationshipKind::GenericParameter);
+
+        if generic_parameters.next().is_some() {
             require_owned_semantic_record(
                 &semantic_directory,
                 symbol.id(),
@@ -515,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn overload_sets_are_fully_described_by_surface_relationships() {
+    fn overload_sets_are_fully_described_by_their_arms() {
         assert!(!super::requires_owned_semantic_record(SymbolKind::CallableOverload));
 
         assert!(!super::requires_owned_semantic_record(SymbolKind::ImplementationOverload));

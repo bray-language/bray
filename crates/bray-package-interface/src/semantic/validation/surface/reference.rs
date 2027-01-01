@@ -56,14 +56,10 @@ pub(in crate::semantic::validation) fn relationship_members(
     member_kind: SymbolKind,
 ) -> Vec<InterfaceSymbolReference> {
     surface
-        .relationships_for(owner, relationship_kind)
-        .iter()
-        .filter_map(|relationship| {
-            let member = surface.symbols().symbol(relationship.member())?;
-
-            (member.kind() == member_kind).then_some(InterfaceSymbolReference::Local(relationship.member()))
-        })
-        .collect::<Vec<_>>()
+        .members(owner, relationship_kind)
+        .filter(|member| member.kind() == member_kind)
+        .map(|member| InterfaceSymbolReference::Local(member.id()))
+        .collect()
 }
 
 pub(super) fn reference_owner<'surface>(

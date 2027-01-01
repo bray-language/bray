@@ -155,10 +155,10 @@ pub enum InterfaceValidationField {
     RuntimeCapability,
     /// Execution lane requirement tag.
     ExecutionLaneRequirement,
-    /// Kind tag of a symbol relationship.
-    RelationshipKind,
-    /// Mutation flag of a symbol relationship.
-    RelationshipMutation,
+    /// Place of a symbol among the members of its container.
+    Place,
+    /// Mutation flag of a field.
+    Mutation,
     /// Kind tag of a product.
     ProductKind,
     /// Key of a compiler-known symbol reference.

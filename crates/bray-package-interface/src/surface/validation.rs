@@ -1,9 +1,13 @@
-use bray_symbols::{CallablePosition, ImportedPackageIdentitySurface, ImportedSymbolIdentityInput, SymbolKind};
+use std::sync::Arc;
+
+use bray_symbols::{
+    ImportedOverloadArm, ImportedPackageIdentitySurface, ImportedSymbolIdentityInput, SymbolKind,
+    SymbolRelationshipKind,
+};
 
 use super::{
     DependencyInterfaceId, InterfaceDependency, InterfaceProductKind, InterfaceReExport, InterfaceSymbolReference,
-    PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationship,
-    SymbolRelationshipKind,
+    PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
 };
 
 impl PackageInterfaceSurface {
@@ -12,7 +16,7 @@ impl PackageInterfaceSurface {
         identity: PackageInterfaceIdentity,
         dependencies: impl IntoIterator<Item = InterfaceDependency>,
         symbols: impl IntoIterator<Item = ImportedSymbolIdentityInput>,
-        relationships: impl IntoIterator<Item = SymbolRelationship>,
+        overload_arms: impl IntoIterator<Item = ImportedOverloadArm>,
         re_exports: impl IntoIterator<Item = InterfaceReExport>,
     ) -> Result<Self, PackageInterfaceSurfaceBuildError> {
         if identity.kind() != InterfaceProductKind::Library {
@@ -25,7 +29,7 @@ impl PackageInterfaceSurface {
         let symbols = ImportedPackageIdentitySurface::try_new(identity.package().clone(), symbols)
             .map_err(PackageInterfaceSurfaceBuildError::Identity)?;
 
-        let relationships = canonical_relationships(&symbols, relationships)?;
+        let overload_arms = canonical_overload_arms(&symbols, overload_arms)?;
 
         let re_exports = canonical_re_exports(&symbols, &dependencies, &dependency_remap, re_exports)?;
 
@@ -33,7 +37,7 @@ impl PackageInterfaceSurface {
             identity,
             dependencies: dependencies.into(),
             symbols,
-            relationships: relationships.into(),
+            overload_arms,
             re_exports: re_exports.into(),
         })
     }
@@ -71,85 +75,31 @@ fn canonical_dependencies(
     Ok((dependencies.into_iter().map(|(_, dependency)| dependency).collect(), remap))
 }
 
-fn canonical_relationships(
+fn canonical_overload_arms(
     symbols: &ImportedPackageIdentitySurface,
-    relationships: impl IntoIterator<Item = SymbolRelationship>,
-) -> Result<Vec<SymbolRelationship>, PackageInterfaceSurfaceBuildError> {
-    let mut relationships: Vec<_> = relationships.into_iter().collect();
+    arms: impl IntoIterator<Item = ImportedOverloadArm>,
+) -> Result<Arc<[ImportedOverloadArm]>, PackageInterfaceSurfaceBuildError> {
+    let mut arms: Vec<_> = arms.into_iter().collect();
 
-    relationships.sort();
+    // The sort keeps the arms of a family in their order.
+    arms.sort_by_key(|arm| arm.overload());
 
-    let mut contained = vec![false; symbols.symbols().len()];
-    let mut group = None;
-    let mut expected = 0;
-
-    for relationship in &relationships {
-        let Some(owner) = symbols.symbol(relationship.owner()) else {
-            return Err(PackageInterfaceSurfaceBuildError::RelationshipSymbolOutOfBounds(*relationship));
+    for arm in &arms {
+        let symbol = |id| {
+            symbols
+                .symbol(id)
+                .ok_or(PackageInterfaceSurfaceBuildError::OverloadArmOutOfBounds(id))
         };
 
-        let Some(member) = symbols.symbol(relationship.member()) else {
-            return Err(PackageInterfaceSurfaceBuildError::RelationshipSymbolOutOfBounds(*relationship));
-        };
+        let overload = symbol(arm.overload())?;
+        let member = symbol(arm.arm())?;
 
-        if !relationship.kind().supports(owner.kind(), member.kind()) {
-            return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
-        }
-
-        if relationship.allows_mutation()
-            && !matches!(member.kind(), SymbolKind::StructField | SymbolKind::UnionPayloadField)
-        {
-            return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
-        }
-
-        if relationship.position() == CallablePosition::PositionalOrNamed
-            && member.kind() != SymbolKind::UnionPayloadField
-        {
-            return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
-        }
-
-        // The relationships of one kind and owner follow each other.
-        let current = (relationship.kind(), relationship.owner());
-
-        if group.replace(current) != Some(current) {
-            expected = 0;
-        }
-
-        if relationship.ordinal() != expected {
-            return Err(PackageInterfaceSurfaceBuildError::InvalidRelationshipPosition {
-                relationship: *relationship,
-                expected,
-            });
-        }
-
-        expected += 1;
-
-        if relationship.kind() == SymbolRelationshipKind::OverloadArm {
-            continue;
-        }
-
-        if member.container() != Some(relationship.owner()) {
-            return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
-        }
-
-        let position = member.id().to_index().expect("a symbol of the table has an index");
-
-        if std::mem::replace(&mut contained[position], true) {
-            return Err(PackageInterfaceSurfaceBuildError::DuplicateContainment(member.id()));
+        if !SymbolRelationshipKind::OverloadArm.supports(overload.kind(), member.kind()) {
+            return Err(PackageInterfaceSurfaceBuildError::InvalidOverload(overload.id()));
         }
     }
 
-    let missing = symbols
-        .symbols()
-        .iter()
-        .zip(contained)
-        .find(|(symbol, contained)| symbol.container().is_some() && !contained);
-
-    if let Some((symbol, _)) = missing {
-        return Err(PackageInterfaceSurfaceBuildError::MissingContainment(symbol.id()));
-    }
-
-    Ok(relationships)
+    Ok(arms.into())
 }
 
 fn canonical_re_exports(

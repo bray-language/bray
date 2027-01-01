@@ -19,7 +19,18 @@ use super::validation::{local_name, paths_overlap, project_path, read_manifest_s
 /// workspace's explicit package inventory, and `.bray` files beneath declared
 /// source roots. It performs no search, acquisition, registry access, or network I/O.
 pub fn load_project_graph(workspace_root: &Path) -> Result<ProjectGraph, ProjectLoadError> {
-    load_project_graph_with_authority(workspace_root, PackageSourceAuthority::Ordinary, None)
+    load_project_graph_for(workspace_root, PackageSourceAuthority::Ordinary, NativeTarget::current())
+}
+
+/// Loads one workspace with the selected package authority.
+///
+/// A workspace that lists no targets is built for `default_target`.
+pub fn load_project_graph_for(
+    workspace_root: &Path,
+    source_authority: PackageSourceAuthority,
+    default_target: Option<NativeTarget>,
+) -> Result<ProjectGraph, ProjectLoadError> {
+    load_project_graph_with_authority(workspace_root, source_authority, default_target, None)
 }
 
 /// Loads one toolchain-owned standard library workspace.
@@ -27,7 +38,7 @@ pub fn load_project_graph(workspace_root: &Path) -> Result<ProjectGraph, Project
 /// Every package in the workspace must use a reserved namespace, `core` or `std`. This
 /// authority does not change source-language trust or semantic checking rules.
 pub fn load_standard_library_project_graph(workspace_root: &Path) -> Result<ProjectGraph, ProjectLoadError> {
-    load_project_graph_with_authority(workspace_root, PackageSourceAuthority::StandardLibrary, None)
+    load_project_graph_for(workspace_root, PackageSourceAuthority::StandardLibrary, NativeTarget::current())
 }
 
 /// Loads an ordinary workspace and executes selected generators through the supplied sandbox host.
@@ -37,7 +48,12 @@ pub fn load_project_graph_with_generators(
     workspace_root: &Path,
     host: &mut crate::GeneratorHost<'_>,
 ) -> Result<ProjectGraph, ProjectLoadError> {
-    load_project_graph_with_authority(workspace_root, PackageSourceAuthority::Ordinary, Some(host))
+    load_project_graph_with_authority(
+        workspace_root,
+        PackageSourceAuthority::Ordinary,
+        NativeTarget::current(),
+        Some(host),
+    )
 }
 
 /// Loads a toolchain-owned standard-library workspace with an explicit sandbox host.
@@ -46,12 +62,18 @@ pub fn load_standard_library_project_graph_with_generators(
     workspace_root: &Path,
     host: &mut crate::GeneratorHost<'_>,
 ) -> Result<ProjectGraph, ProjectLoadError> {
-    load_project_graph_with_authority(workspace_root, PackageSourceAuthority::StandardLibrary, Some(host))
+    load_project_graph_with_authority(
+        workspace_root,
+        PackageSourceAuthority::StandardLibrary,
+        NativeTarget::current(),
+        Some(host),
+    )
 }
 
 fn load_project_graph_with_authority(
     workspace_root: &Path,
     source_authority: PackageSourceAuthority,
+    default_target: Option<NativeTarget>,
     host: Option<&mut crate::GeneratorHost<'_>>,
 ) -> Result<ProjectGraph, ProjectLoadError> {
     let workspace_manifest_path = workspace_root.join(WORKSPACE_MANIFEST_FILE_NAME);
@@ -75,7 +97,7 @@ fn load_project_graph_with_authority(
         .map(|package| workspace_package_version(&package.version, &workspace_manifest_path))
         .transpose()?;
 
-    let targets = load_targets(manifest.targets, &workspace_manifest_path)?;
+    let targets = load_targets(manifest.targets, default_target, &workspace_manifest_path)?;
 
     let packages = load_packages(
         workspace_root,
@@ -112,13 +134,18 @@ fn load_project_graph_with_authority(
 
 fn load_targets(
     manifests: Vec<TargetManifest>,
+    default_target: Option<NativeTarget>,
     workspace_manifest_path: &Path,
 ) -> Result<Arc<[ProjectTarget]>, ProjectLoadError> {
     if manifests.is_empty() {
-        return Err(ProjectLoadError::missing_selection(
-            workspace_manifest_path.to_path_buf(),
-            Field::WorkspaceTargets,
-        ));
+        let Some(target) = default_target else {
+            return Err(ProjectLoadError::missing_selection(
+                workspace_manifest_path.to_path_buf(),
+                Field::WorkspaceTargets,
+            ));
+        };
+
+        return Ok([ProjectTarget::new(target.as_str().into(), target.into())].into());
     }
 
     let mut targets = manifests

@@ -32,8 +32,8 @@ impl Workspace {
             return Ok(BTreeSet::new());
         }
 
-        let graph =
-            load_workspace_graph(&self.root, self.graph.source_authority()).map_err(WorkspaceError::ProjectLoad)?;
+        let graph = load_workspace_graph(&self.root, self.graph.source_authority(), Some(self.target.native()))
+            .map_err(WorkspaceError::ProjectLoad)?;
 
         let (reopened, products) = self.reopened_for(graph)?;
 

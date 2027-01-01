@@ -1,32 +1,28 @@
 use std::collections::BTreeMap;
 
-use bray_compiler_known::CatalogDeclarationSurfaceSyntax;
-use bray_syntax::{PreparsedSyntaxEvent, SyntaxKind};
-
 use super::super::table::KnownSymbolTable;
 use super::CompilerKnownSymbolProvider;
 use super::declaration::CatalogDeclaration;
 use crate::{
-    AnySymbolId, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity, MemberVisibility,
-    NamedTypeSymbolId, SymbolKind, SymbolName,
+    AnySymbolId, ExactSymbolId, ImplementationSymbolId, MemberEntry, MemberLookupIndex, MemberLookupResult,
+    MemberValidity, MemberVisibility, NamedTypeSymbolId, SymbolKind, SymbolName, TraitSymbolId,
 };
 
 pub(super) fn add_member_entry(
     entries: &mut BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
-    surface: &CatalogDeclarationSurfaceSyntax,
-    symbol: AnySymbolId,
+    declaration: &CatalogDeclaration,
     owner: AnySymbolId,
 ) {
-    if has_internal_visibility(surface) {
+    if declaration.descriptor.signature().is_internal() {
         return;
     }
 
-    let Some(name) = member_name(surface, symbol.kind()) else {
+    let Some(name) = member_name(declaration).and_then(SymbolName::try_new) else {
         return;
     };
 
     entries.entry(owner).or_default().push(MemberEntry::new(
-        symbol,
+        declaration.symbol,
         name,
         MemberVisibility::Public,
         MemberValidity::Valid,
@@ -94,18 +90,20 @@ impl CompilerKnownSymbolProvider {
 pub(super) fn internal_types(declarations: &[CatalogDeclaration]) -> BTreeMap<SymbolName, NamedTypeSymbolId> {
     let mut types = BTreeMap::new();
 
-    for CatalogDeclaration { surface, symbol, .. } in declarations {
-        let ty = match symbol {
-            AnySymbolId::Struct(ty) => NamedTypeSymbolId::Struct(*ty),
-            AnySymbolId::Union(ty) => NamedTypeSymbolId::Union(*ty),
+    for declaration in declarations {
+        let ty = match declaration.symbol {
+            AnySymbolId::Struct(ty) => NamedTypeSymbolId::Struct(ty),
+            AnySymbolId::Union(ty) => NamedTypeSymbolId::Union(ty),
             _ => continue,
         };
 
-        if !has_internal_visibility(surface) {
+        if !declaration.descriptor.signature().is_internal() {
             continue;
         }
 
-        let name = member_name(surface, symbol.kind()).expect("compiler-known hidden type has a declaration name");
+        let name = member_name(declaration)
+            .and_then(SymbolName::try_new)
+            .expect("compiler-known hidden type has a declaration name");
 
         assert!(
             types.insert(name.clone(), ty).is_none(),
@@ -116,9 +114,44 @@ pub(super) fn internal_types(declarations: &[CatalogDeclaration]) -> BTreeMap<Sy
     types
 }
 
-pub(super) fn member_name(surface: &CatalogDeclarationSurfaceSyntax, kind: SymbolKind) -> Option<SymbolName> {
+/// Returns the trait of each implementation that has one.
+pub(super) fn implemented_traits(
+    declarations: &[CatalogDeclaration],
+) -> BTreeMap<ImplementationSymbolId, TraitSymbolId> {
+    let mut traits = BTreeMap::new();
+
+    for declaration in declarations {
+        let Some(definition) = TraitSymbolId::try_from_any(declaration.symbol) else {
+            continue;
+        };
+
+        let name = member_name(declaration).expect("a compiler-known trait has a declaration name");
+
+        assert!(
+            traits.insert(name, definition).is_none(),
+            "compiler-known trait names are unique: {name}"
+        );
+    }
+
+    declarations
+        .iter()
+        .filter_map(|CatalogDeclaration { descriptor, symbol, .. }| {
+            let implementation = ImplementationSymbolId::try_from_any(*symbol)?;
+            let name = descriptor.signature().implemented_trait()?;
+
+            let definition = traits
+                .get(name)
+                .unwrap_or_else(|| panic!("a compiler-known implementation has a compiler-known trait: {name}"));
+
+            Some((implementation, *definition))
+        })
+        .collect()
+}
+
+/// Returns the name of a declaration, or nothing when its kind has none.
+pub(super) fn member_name(declaration: &CatalogDeclaration) -> Option<&'static str> {
     if matches!(
-        kind,
+        declaration.symbol.kind(),
         SymbolKind::InherentImplementation
             | SymbolKind::UnnamedTraitImplementation
             | SymbolKind::ImplementationOverload
@@ -137,41 +170,5 @@ pub(super) fn member_name(surface: &CatalogDeclarationSurfaceSyntax, kind: Symbo
         return None;
     }
 
-    // The name is the first identifier outside the directives, which name themselves.
-    let mut directives = 0_usize;
-
-    surface.events().find_map(|event| match event {
-        PreparsedSyntaxEvent::EnterNode(kind) => {
-            directives += usize::from(is_directives(kind));
-
-            None
-        }
-        PreparsedSyntaxEvent::ExitNode(kind) => {
-            directives -= usize::from(is_directives(kind));
-
-            None
-        }
-        PreparsedSyntaxEvent::Token { kind: SyntaxKind::IdentifierToken, text } if directives == 0 => {
-            SymbolName::try_new(text)
-        }
-        PreparsedSyntaxEvent::Token { .. } => None,
-    })
-}
-
-const fn is_directives(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::CallableDirectives
-            | SyntaxKind::FunctionDirectives
-            | SyntaxKind::ModuleDirectives
-            | SyntaxKind::StaticDirectives
-            | SyntaxKind::TypeDirectives
-            | SyntaxKind::VariantDirectives
-    )
-}
-
-fn has_internal_visibility(surface: &CatalogDeclarationSurfaceSyntax) -> bool {
-    surface
-        .events()
-        .any(|event| matches!(event, PreparsedSyntaxEvent::Token { kind: SyntaxKind::InternalKeyword, .. }))
+    declaration.descriptor.signature().first_name()
 }

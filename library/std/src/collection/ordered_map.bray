@@ -123,6 +123,7 @@ struct OrderedMap<Key, Value>
 
     internal func get_stored(pos key: &Key) -> (&Value)?
         with(Key: TotalOrder<Key>)
+        borrows(&self)
     {
         let place: OrderedTreePlace = ordered_tree_find<OrderedMapItem<Key, Value>, Key>(&self.tree, key)?;
 
@@ -138,6 +139,7 @@ struct OrderedMap<Key, Value>
 
     internal func get_stored_or(pos key: &Key, default: &Value) -> &Value
         with(Key: TotalOrder<Key>)
+        borrows(&self, default)
     {
         return match self.get_stored(key)
         {
@@ -156,6 +158,7 @@ struct OrderedMap<Key, Value>
     /// Returns the value of `key` for a change, or `none` when the map has no such key.
     mut func get_mut(pos key: &Key) -> (&mut Value)?
         with(Key: TotalOrder<Key>)
+        borrows(&mut self)
     {
         let place: OrderedTreePlace = ordered_tree_find<OrderedMapItem<Key, Value>, Key>(&self.tree, key)?;
 
@@ -332,6 +335,7 @@ struct OrderedMap<Key, Value>
     /// Borrows the first entry whose key is greater than or equal to `key`.
     func lower_bound(pos key: &Key) -> (&Key, &Value)?
         with(Key: TotalOrder<Key>)
+        borrows(&self)
     {
         let place: OrderedTreePlace = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
             &self.tree,
@@ -345,6 +349,7 @@ struct OrderedMap<Key, Value>
     /// Borrows the first entry whose key is greater than `key`.
     func upper_bound(pos key: &Key) -> (&Key, &Value)?
         with(Key: TotalOrder<Key>)
+        borrows(&self)
     {
         let place: OrderedTreePlace = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
             &self.tree,

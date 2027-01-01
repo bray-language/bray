@@ -1,9 +1,6 @@
 # Do I need a BEP?
 
-**Not yet.** The BEP process starts with Bray's first official release. Until then, use ordinary issues and pull
-requests for every change, also for changes to the language.
-
-After the first official release, the answer depends on what you change:
+That depends on what you change:
 
 | Your change | What you need |
 | --- | --- |

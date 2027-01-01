@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::for_each_declaration_symbol;
-use crate::relationship::RelationshipIndex;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExactSymbolId,
     ExternalSymbolKey, ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility,
@@ -23,7 +22,6 @@ macro_rules! define_imported_symbol_skeleton {
         #[derive(Clone, Debug, Eq, PartialEq)]
         pub struct ImportedSymbolSkeleton {
             pub(super) surfaces: ImportedSurfaces,
-            pub(super) relationships: RelationshipIndex,
             pub(super) re_exports: ImportedReExports,
             pub(super) memos: ImportedMemos,
         }
@@ -66,11 +64,11 @@ macro_rules! define_imported_symbol_skeleton {
 
             fn record(&self, symbol: impl Into<AnySymbolId>) -> Option<&ImportedRecord> {
                 self.memos
-                    .record(symbol.into().symbol_id(), &self.surfaces, &self.relationships)
+                    .record(symbol.into().symbol_id(), &self.surfaces)
             }
 
             fn names(&self, owner: AnySymbolId) -> Option<&MemberLookupIndex<AnySymbolId>> {
-                self.memos.names(owner, &self.surfaces, &self.relationships)
+                self.memos.names(owner, &self.surfaces)
             }
 
             /// Returns an imported package through checked exact-ID access.

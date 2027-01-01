@@ -3,10 +3,10 @@ use std::borrow::Cow;
 use crate::{AvailabilityRule, ImplementationHook, RepresentationRole};
 
 use super::{
-    CatalogDeclarationSurface, CatalogPath, CatalogTokenSpelling, CatalogTypeSurface, CompilerKnownDeclarationId,
-    CompilerKnownDeclarationKey, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueId,
-    CompilerKnownValueKey, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
+    CatalogDeclarationSignature, CatalogDeclarationSurface, CatalogPath, CatalogTokenSpelling, CatalogTypeSurface,
+    CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownScopeId, CompilerKnownScopeKey,
+    CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationId,
+    RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
 };
 
 /// Declaration category represented by an embedded Bray surface.
@@ -151,6 +151,7 @@ pub struct CompilerKnownDeclarationDescriptor {
     pub(super) owner: CompilerKnownDeclarationOwner,
     pub(super) kind: CatalogDeclarationKind,
     pub(super) surface: CatalogDeclarationSurface,
+    pub(super) signature: CatalogDeclarationSignature,
     pub(super) representation_role: Option<RepresentationRole>,
     pub(super) implementation_hook: Option<ImplementationHook>,
     pub(super) availability_rule: AvailabilityRule,
@@ -180,6 +181,11 @@ impl CompilerKnownDeclarationDescriptor {
     /// Returns the stable handle to generated pre-parsed declaration syntax.
     pub const fn surface(&self) -> CatalogDeclarationSurface {
         self.surface
+    }
+
+    /// Returns what the syntax of the declaration says about the symbols that it declares.
+    pub const fn signature(&self) -> &CatalogDeclarationSignature {
+        &self.signature
     }
 
     /// Returns protected representation behavior when this declaration has it.
@@ -383,8 +389,8 @@ impl RecognizedStandardLibraryDeclarationDescriptor {
 #[cfg(test)]
 mod tests {
     use super::{CatalogDeclarationKind, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationOwner};
-    use crate::catalog::CompilerKnownDeclarationId;
     use crate::catalog::test_support::{declaration_key, declaration_surface};
+    use crate::catalog::{CatalogDeclarationSignature, CompilerKnownDeclarationId};
     use crate::{AvailabilityRule, ImplementationHook, RepresentationRole};
 
     #[test]
@@ -431,6 +437,7 @@ mod tests {
             owner,
             kind: CatalogDeclarationKind::Function,
             surface: declaration_surface(),
+            signature: CatalogDeclarationSignature::default(),
             representation_role: Some(RepresentationRole::RawPointer),
             implementation_hook: Some(ImplementationHook::RawPointerRead),
             availability_rule: AvailabilityRule::RawMemory,

@@ -13,6 +13,7 @@ use bray_syntax::{
 use super::super::BindingResult;
 use super::super::name::symbol_name;
 use super::ExpressionBinder;
+use super::core::NameUse;
 use crate::BindingQueryContext;
 use crate::binder::Binder;
 use crate::binding::BindingError;
@@ -41,7 +42,7 @@ impl ExpressionBinder {
 
                     let origin = binder.postfix_origin(syntax, &call);
 
-                    self.bind_call(binder, scope, &call, origin, current)
+                    self.bind_call(binder, scope, &call, origin, current, NameUse::Value)
                         .and_then(|expression| self.push(binder, expression))
                 }
                 SyntaxKind::GenericArgumentList => {
@@ -152,6 +153,7 @@ impl ExpressionBinder {
         syntax: &CallOperationSyntax,
         origin: BoundNodeOrigin,
         callee: BoundExpressionId,
+        argument_use: NameUse,
     ) -> BindingResult<BoundExpression, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
@@ -169,7 +171,7 @@ impl ExpressionBinder {
             );
         }
 
-        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments())?;
+        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments(), argument_use)?;
 
         let recovered = syntax.is_recovered()
             || rejects_generic_arguments
@@ -197,6 +199,7 @@ impl ExpressionBinder {
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
         syntax: impl IntoIterator<Item = ArgumentSyntax>,
+        name_use: NameUse,
     ) -> BindingResult<Vec<BoundArgument>, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
@@ -204,7 +207,7 @@ impl ExpressionBinder {
         let mut arguments = Vec::new();
 
         for argument in syntax {
-            let expression = self.bind_expression(binder, scope, Some(&argument.expression()))?;
+            let expression = self.bind_used_expression(binder, scope, Some(&argument.expression()), name_use)?;
 
             let name = argument.identifier_token().and_then(|token| symbol_name(&token));
 

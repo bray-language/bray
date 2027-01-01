@@ -53,12 +53,14 @@ let result: ParseResult<i32> = EndOfInput;
 A leading-dot variant construction expression is valid when expression context provides a known union type and that
 union contains the named variant.
 
-An unqualified variant name first uses ordinary lexical value and callable lookup. An ordinary declaration with the same
-name is selected normally and prevents contextual variant lookup.
+An unqualified variant name first uses ordinary lexical value and callable lookup. A value or a callable declaration
+with the same name is selected normally and prevents contextual variant lookup. A type is callable when its name is
+followed by call arguments. A trait, a module, or a type whose name isn't called is neither a value nor callable, so it
+doesn't prevent contextual variant lookup.
 
-When ordinary lookup finds no declaration, an unqualified variant name can resolve against a known concrete expected
-union type. Return types, explicit local type annotations, known callable parameter types, and other expression contexts
-can provide that expected type.
+When ordinary lookup finds no value and nothing callable, an unqualified variant name can resolve against a known
+concrete expected union type. Return types, explicit local type annotations, known callable parameter types, and other
+expression contexts can provide that expected type.
 
 Contextual variant lookup does not introduce union variants into lexical scope.
 
@@ -70,7 +72,7 @@ If the expected union type is absent or insufficient, the union and variant must
 If the expected union type is known but does not contain the unqualified variant, the expression is rejected as an
 unknown variant of that union.
 
-Leading-dot construction remains available even when an ordinary lexical declaration has the same name because the
+Leading-dot construction remains available even when a value or a callable declaration has the same name because the
 leading dot explicitly requests expected-type-directed variant lookup.
 
 A no-payload variant construction expression uses no parentheses.

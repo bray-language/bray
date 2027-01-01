@@ -357,7 +357,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
         value: String,
     },
     UnavailableCpu(UnavailableCpuJson),
-    TestTargetAmbiguous {
+    NoTargetForThisComputer {
         product: String,
         targets: Vec<String>,
     },
@@ -379,7 +379,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectSelectionJson {
         product: String,
         part: &'static str,
     },
-    TargetRequired,
     InvalidTestFilter {
         value: String,
     },
@@ -460,7 +459,7 @@ impl DiagnosticProjectSelectionJson {
             }
             Problem::UnknownTarget(value) => Self::UnknownTarget { value: value.structured_output_source().to_owned() },
             Problem::UnavailableCpu(cpu) => Self::UnavailableCpu(UnavailableCpuJson::from_cpu(cpu)),
-            Problem::TestTargetAmbiguous { product, targets } => Self::TestTargetAmbiguous {
+            Problem::NoTargetForThisComputer { product, targets } => Self::NoTargetForThisComputer {
                 product: product.as_str().to_owned(),
                 targets: targets.iter().map(|target| target.as_str().to_owned()).collect(),
             },
@@ -482,7 +481,6 @@ impl DiagnosticProjectSelectionJson {
                 product: product.as_str().to_owned(),
                 part: part.as_str(),
             },
-            Problem::TargetRequired => Self::TargetRequired,
             Problem::InvalidTestFilter(value) => {
                 Self::InvalidTestFilter { value: value.structured_output_source().to_owned() }
             }

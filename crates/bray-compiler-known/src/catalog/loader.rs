@@ -9,10 +9,11 @@ use super::validation::{
     ValidatedCatalog, ValidatedDeclaration, ValidatedDeclarationOwner, ValidatedScope, ValidatedValue, validate_catalog,
 };
 use super::{
-    CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceInventory, CompilerKnownCatalog,
-    CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownScopeId,
-    CompilerKnownScopeKey, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationId,
-    RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
+    CatalogDeclarationSignature, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceInventory,
+    CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
+    CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueId, CompilerKnownValueKey,
+    RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryScopeId,
+    RecognizedStandardLibraryScopeKey,
 };
 
 pub use super::validation::CatalogFragmentValidator;
@@ -205,6 +206,7 @@ fn build_compiler_known_declarations(declarations: &[ValidatedDeclaration]) -> V
                 },
                 kind: declaration.kind,
                 surface: declaration.surface,
+                signature: CatalogDeclarationSignature::default(),
                 representation_role: declaration.representation_role,
                 implementation_hook: declaration.implementation_hook,
                 availability_rule: declaration.availability_rule,

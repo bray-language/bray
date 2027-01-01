@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
+use bray_diagnostics::Diagnostic;
 use bray_source::StableRange;
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId, SymbolName, TypeId};
 
@@ -215,6 +216,7 @@ pub struct BoundPattern {
     name: Option<SymbolName>,
     literal: Option<BoundPatternLiteral>,
     is_contextual_name: bool,
+    name_conflict: Option<Arc<Diagnostic>>,
     is_mutable: bool,
     is_recovered: bool,
 }
@@ -241,6 +243,7 @@ impl BoundPattern {
             name: None,
             literal: None,
             is_contextual_name: false,
+            name_conflict: None,
             is_mutable: false,
             is_recovered: false,
         }
@@ -291,6 +294,13 @@ impl BoundPattern {
     /// Returns this pattern with deferred subject-aware name resolution recorded.
     pub const fn with_contextual_name(mut self, is_contextual_name: bool) -> Self {
         self.is_contextual_name = is_contextual_name;
+
+        self
+    }
+
+    /// Returns this pattern with the error that its name causes unless the subject makes it a variant.
+    pub fn with_name_conflict(mut self, conflict: Option<Diagnostic>) -> Self {
+        self.name_conflict = conflict.map(Arc::new);
 
         self
     }
@@ -348,6 +358,12 @@ impl BoundPattern {
     /// Returns whether the name must also be resolved through the checked subject type.
     pub const fn is_contextual_name(&self) -> bool {
         self.is_contextual_name
+    }
+
+    /// Returns the error about a name that another declaration has already. It only counts when the name turns out to be
+    /// a new variable instead of a variant of the subject.
+    pub fn name_conflict(&self) -> Option<&Diagnostic> {
+        self.name_conflict.as_deref()
     }
 
     /// Returns whether this binding pattern requested mutable storage access.

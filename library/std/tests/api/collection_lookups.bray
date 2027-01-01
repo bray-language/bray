@@ -1,0 +1,167 @@
+module bray.standard_library_tests.collection_lookups;
+
+using std.collection;
+using std.hash;
+using std.testing;
+
+struct Entry
+{
+    mut text: string;
+}
+
+// The key ends with the function, the entry stays in the map.
+func text_of(pos entries: &std.collection.HashMap<string, Entry>, pos name: string) -> (&string)?
+{
+    if let ?entry = entries.get(&name)
+    {
+        return &entry.text;
+    }
+
+    return none;
+}
+
+func text_for_change(pos entries: &mut std.collection.HashMap<string, Entry>, pos name: string) -> (&mut string)?
+{
+    if let ?entry = entries.get_mut(&name)
+    {
+        return &mut entry.text;
+    }
+
+    return none;
+}
+
+func stored_name(pos names: &std.collection.HashSet<string>, pos name: string) -> (&string)?
+{
+    return names.get(&name);
+}
+
+func ordered_text(pos entries: &std.collection.OrderedMap<u64, Entry>, pos number: u64) -> (&string)?
+{
+    if let ?entry = entries.get(&number)
+    {
+        return &entry.text;
+    }
+
+    return none;
+}
+
+func ordered_text_for_change(pos entries: &mut std.collection.OrderedMap<u64, Entry>, pos number: u64) -> (&mut string)?
+{
+    if let ?entry = entries.get_mut(&number)
+    {
+        return &mut entry.text;
+    }
+
+    return none;
+}
+
+func text_from(pos entries: &std.collection.OrderedMap<u64, Entry>, pos number: u64) -> (&string)?
+{
+    if let ?(_, entry) = entries.lower_bound(&number)
+    {
+        return &entry.text;
+    }
+
+    return none;
+}
+
+func text_after(pos entries: &std.collection.OrderedMap<u64, Entry>, pos number: u64) -> (&string)?
+{
+    if let ?(_, entry) = entries.upper_bound(&number)
+    {
+        return &entry.text;
+    }
+
+    return none;
+}
+
+func stored_number(pos numbers: &std.collection.OrderedSet<u64>, pos number: u64) -> (&u64)?
+{
+    return numbers.get(&number);
+}
+
+func number_from(pos numbers: &std.collection.OrderedSet<u64>, pos number: u64) -> (&u64)?
+{
+    return numbers.lower_bound(&number);
+}
+
+func number_after(pos numbers: &std.collection.OrderedSet<u64>, pos number: u64) -> (&u64)?
+{
+    return numbers.upper_bound(&number);
+}
+
+@test
+func a_function_returns_what_a_hash_map_holds_for_its_own_key()
+{
+    let mut entries = std.collection.HashMap<string, Entry>();
+
+    entries.insert(
+        "first",
+        {
+            text = "one"
+        }
+    );
+
+    if let ?text = text_for_change(&mut entries, "first")
+    {
+        text.* = "two";
+    }
+
+    let text = std.testing.assert_present(text_of(&entries, "first"));
+
+    std.testing.assert_equal(text, &"two");
+    assert(text_of(&entries, "second") matches none);
+}
+
+@test
+func a_function_returns_what_a_hash_set_holds_for_its_own_value()
+{
+    let mut names = std.collection.HashSet<string>();
+
+    names.insert("first");
+
+    std.testing.assert_equal(std.testing.assert_present(stored_name(&names, "first")), &"first");
+    assert(stored_name(&names, "second") matches none);
+}
+
+@test
+func a_function_returns_what_an_ordered_map_holds_for_its_own_key()
+{
+    let mut entries = std.collection.OrderedMap<u64, Entry>();
+
+    entries.insert(
+        10,
+        {
+            text = "ten"
+        }
+    );
+
+    entries.insert(
+        20,
+        {
+            text = "twenty"
+        }
+    );
+
+    if let ?text = ordered_text_for_change(&mut entries, 10)
+    {
+        text.* = "changed";
+    }
+
+    std.testing.assert_equal(std.testing.assert_present(ordered_text(&entries, 10)), &"changed");
+    std.testing.assert_equal(std.testing.assert_present(text_from(&entries, 10)), &"changed");
+    std.testing.assert_equal(std.testing.assert_present(text_after(&entries, 10)), &"twenty");
+}
+
+@test
+func a_function_returns_what_an_ordered_set_holds_for_its_own_value()
+{
+    let mut numbers = std.collection.OrderedSet<u64>();
+
+    numbers.insert(10);
+    numbers.insert(20);
+
+    std.testing.assert_equal(std.testing.assert_present(stored_number(&numbers, 10)), &10);
+    std.testing.assert_equal(std.testing.assert_present(number_from(&numbers, 10)), &10);
+    std.testing.assert_equal(std.testing.assert_present(number_after(&numbers, 10)), &20);
+}

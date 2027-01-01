@@ -4,8 +4,6 @@ To submit a Bray Enhancement Proposal, open a pull request in the
 [official Bray repository](https://github.com/bray-language/bray).
 [BEP 1](bep-0001.md) defines which changes require a proposal, and [Do I need a BEP?](do-i-need-a-bep.md) summarizes them.
 
-**The process starts with Bray's first official release.** Until then, use ordinary issues and pull requests instead.
-
 1. For feedback before drafting, open a discussion in the repository's **BEPs** category.
    Skip this step if you want to write the draft first.
 2. Copy [the template](template.md) to `beps/bep-0000.md`.

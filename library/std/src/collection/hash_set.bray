@@ -133,6 +133,7 @@ struct HashSet<Value>
 
     internal func get_stored(pos value: &Value) -> (&Value)?
         with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
+        borrows(&self)
     {
         let hash: usize = hash_table_hash<SetItem<Value>, Value>(&self.table, value);
 
@@ -151,6 +152,7 @@ struct HashSet<Value>
 
     internal func get_stored_or(pos value: &Value, default: &Value) -> &Value
         with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
+        borrows(&self, default)
     {
         return match self.get_stored(value)
         {

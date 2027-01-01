@@ -18,9 +18,6 @@
       "source_roots": [
         "main"
       ],
-      "targets": [
-        "native"
-      ],
       "dependencies": [],
       "outputs": [
         "executable"

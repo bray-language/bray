@@ -141,23 +141,11 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
             [problem_text("package", package.as_str())],
         ),
         Problem::SurfaceIdentity(cause) => problem("surface_identity", identity_surface_problem_fields(*cause)),
-        Problem::SurfaceRelationshipSymbolOutOfBounds(relationship) => {
-            problem("surface_relationship_symbol_out_of_bounds", relationship_fields(*relationship))
+        Problem::SurfaceOverloadArmOutOfBounds(symbol) => {
+            problem("surface_overload_arm_out_of_bounds", [problem_count("symbol", *symbol)])
         }
-        Problem::SurfaceInvalidRelationship(relationship) => {
-            problem("surface_invalid_relationship", relationship_fields(*relationship))
-        }
-        Problem::SurfaceInvalidRelationshipPosition { relationship, expected } => problem(
-            "surface_invalid_relationship_position",
-            relationship_fields(*relationship)
-                .into_iter()
-                .chain([problem_count("expected", *expected)]),
-        ),
-        Problem::SurfaceMissingContainment(symbol) => {
-            problem("surface_missing_containment", [problem_count("symbol", *symbol)])
-        }
-        Problem::SurfaceDuplicateContainment(symbol) => {
-            problem("surface_duplicate_containment", [problem_count("symbol", *symbol)])
+        Problem::SurfaceInvalidOverload(symbol) => {
+            problem("surface_invalid_overload", [problem_count("symbol", *symbol)])
         }
         Problem::SurfaceExportOwnerOutOfBounds(owner) => {
             problem("surface_export_owner_out_of_bounds", [problem_count("owner", *owner)])
@@ -219,9 +207,15 @@ fn identity_surface_problem_fields(
             fields.push(problem_count("previous", previous));
             fields.push(problem_count("current", current));
         }
-        Problem::InvalidContainer { symbol, container } | Problem::ContainerKeyMismatch { symbol, container } => {
+        Problem::InvalidContainer { symbol, container }
+        | Problem::ContainerKeyMismatch { symbol, container }
+        | Problem::InvalidMember { symbol, container } => {
             fields.push(problem_count("symbol", symbol));
             fields.push(problem_count("container", container));
+        }
+        Problem::InvalidPlace { symbol, place } => {
+            fields.push(problem_count("symbol", symbol));
+            fields.push(problem_count("place", place));
         }
         Problem::UnexpectedRoot { symbol, kind } => {
             fields.push(problem_count("symbol", symbol));
@@ -230,31 +224,6 @@ fn identity_surface_problem_fields(
     }
 
     fields
-}
-
-fn relationship_fields(
-    relationship: bray_diagnostics::DiagnosticInterfaceRelationship,
-) -> [DiagnosticProblemFieldJson; 6] {
-    let position = match relationship.position() {
-        bray_diagnostics::DiagnosticCallablePosition::NamedOnly => "named_only",
-        bray_diagnostics::DiagnosticCallablePosition::PositionalOrNamed => "positional_or_named",
-    };
-
-    [
-        problem_text("relationship", relationship.kind().as_str()),
-        problem_count("owner", relationship.owner()),
-        problem_count("member", relationship.member()),
-        problem_count("ordinal", relationship.ordinal()),
-        problem_text("position", position),
-        problem_text(
-            "allows_mutation",
-            if relationship.allows_mutation() {
-                "true"
-            } else {
-                "false"
-            },
-        ),
-    ]
 }
 
 pub(in crate::output::diagnostic::json) fn interface_semantic_problem_json(

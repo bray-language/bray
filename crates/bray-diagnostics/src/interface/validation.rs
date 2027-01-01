@@ -111,8 +111,8 @@ define_interface_validation_fields! {
     SemanticValueVariant => "semantic_value_variant", "Variant tag of a semantic value outside any named family.";
     RuntimeCapability => "runtime_capability", "Runtime capability tag.";
     ExecutionLaneRequirement => "execution_lane_requirement", "Execution lane requirement tag.";
-    RelationshipKind => "relationship_kind", "Kind tag of a symbol relationship.";
-    RelationshipMutation => "relationship_mutation", "Mutation flag of a symbol relationship.";
+    Place => "place", "Place of a symbol among the members of its container.";
+    Mutation => "mutation", "Mutation flag of a field.";
     ProductKind => "product_kind", "Kind tag of a product.";
     CompilerKnownReference => "compiler_known_reference", "Key of a compiler-known symbol reference.";
     RuntimeKind => "runtime_kind", "Runtime selection tag.";
