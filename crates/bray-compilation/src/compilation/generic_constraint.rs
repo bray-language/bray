@@ -3,6 +3,7 @@ mod candidate;
 mod condition;
 mod context;
 mod evaluation;
+mod exported_needs;
 mod failed_uses;
 mod generic_needs;
 mod growth;

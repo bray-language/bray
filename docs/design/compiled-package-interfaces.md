@@ -69,6 +69,10 @@ Callable records carry declarations and their contracts: `requires`, `ensures`, 
 calls against these declarations alone, so a change inside a provider's body reaches consumers only through its
 declaration.
 
+The exception is what a generic callable needs from its generic arguments, such as a type with a fixed size or a constant
+expression that has a value. The record covers the callable, everything that it calls and the types that it uses, so a
+consumer checks a generic call without following the declarations behind it.
+
 Declaration-owned templates preserve checked behavior and explicit contextual inputs for defaults, predicates,
 constraints, and constant definitions. Definition states remain explicit so absence of a body cannot imply trust.
 Consumers substitute and evaluate or lower these templates without definition-site lookup, overload resolution, or

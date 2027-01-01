@@ -109,7 +109,8 @@ pub use typing::pattern::{
 };
 pub use typing::representation::{
     DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, RepresentationIntegerType, StoredParts,
-    TypeRepresentationContext, check_declared_type_representation, invalid_stored_type_diagnostic, stored_type_problem,
+    TypeRepresentationContext, check_declared_type_representation, invalid_stored_type_diagnostic,
+    stored_type_parameters, stored_type_problem,
 };
 pub(crate) use typing::selection::{CallableCandidate, CallableCandidateState, ReceiverSelection};
 pub use typing::selection::{
