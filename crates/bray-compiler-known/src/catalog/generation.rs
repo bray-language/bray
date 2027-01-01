@@ -11,6 +11,7 @@ use bray_syntax::{
 };
 
 use super::rendering::render_catalog;
+use super::signature::declaration_signature;
 use super::surface::CatalogSurfaceSyntax;
 use super::{
     CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogDiagnostic,
@@ -107,6 +108,12 @@ pub fn generate_catalog_output(catalog_directory: &Path) -> Result<GeneratedCata
 
     let mut validator = BrayFragmentValidator::default();
     let mut catalog = build_catalog(inventory, &mut validator)?;
+
+    for declaration in catalog.compiler_known_declarations.to_mut() {
+        let surface = &validator.declaration_surfaces[&declaration.surface.anchor()];
+
+        declaration.signature = declaration_signature(surface.events());
+    }
 
     let (declaration_surfaces, type_surfaces) = validator.into_surfaces();
 

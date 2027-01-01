@@ -1,19 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{
     ImplementationOutline, ImportedInterfaceSymbolResolver, InterfaceSemanticInternError, InterfaceSymbolReference,
     InterfaceSymbolResolver,
 };
 use bray_symbols::{
-    AnySymbolId, ExactSymbolId, ImplementationParticipationKind, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, ImportedInterfaceId, InterfaceSymbolId, SymbolKey, SymbolQueryRequest,
-    TraitApplicationTemplate, TraitSymbolId,
+    AnySymbolId, ExactSymbolId, ImplementationParticipationKind, ImplementationSymbolId, ImportedInterfaceId,
+    InterfaceSymbolId, SymbolKey, TraitSymbolId,
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, implemented_source_trait};
+use crate::compilation::binder::{binding_query_error, implemented_source_trait};
 use crate::compilation::imported::{semantic_content_diagnostics, validation_diagnostics};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -122,18 +120,6 @@ fn ordered_pair(first: ImplementationSymbolId, second: ImplementationSymbolId) -
     }
 }
 
-/// Returns the trait of a built-in implementation. The compiler only declares valid ones, so their headings say it all.
-fn built_in_trait(
-    context: &CompilationBindingContext<'_>,
-    implementation: ImplementationSymbolId,
-) -> Result<Option<TraitSymbolId>, FactQueryError> {
-    let application = context
-        .resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(implementation))
-        .map_err(binding_query_error)?;
-
-    Ok(application.value().as_ref().map(TraitApplicationTemplate::definition))
-}
-
 impl Compilation {
     pub(in crate::compilation) fn implemented_traits(
         &self,
@@ -155,6 +141,7 @@ impl Compilation {
         let participation = self.participating_implementations(cancellation)?;
 
         let participants = participation.value().implementations();
+        let compiler_known = self.available_compiler_known_symbols().provider();
 
         let mut result = ImplementedTraits::default();
         let mut origins = Vec::with_capacity(participants.len());
@@ -182,7 +169,7 @@ impl Compilation {
 
             let (origin, definition) = match participant.evidence().kind() {
                 ImplementationParticipationKind::CompilerKnown => {
-                    (ImplementationOrigin::BuiltIn, built_in_trait(&context, implementation)?)
+                    (ImplementationOrigin::BuiltIn, compiler_known.implemented_trait(implementation))
                 }
                 ImplementationParticipationKind::Declared | ImplementationParticipationKind::Using => (
                     ImplementationOrigin::Source,
@@ -342,13 +329,14 @@ fn resolve<Id>(
 #[cfg(test)]
 mod tests {
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-    use bray_symbols::{ImplementationCoherenceQuery, SymbolQueryRequest};
+    use bray_symbols::{
+        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, SymbolQueryRequest,
+    };
 
-    use super::ImplementationOrigin;
     use crate::test_support::compilation;
 
     #[test]
-    fn the_heading_of_a_built_in_implementation_gives_the_trait_that_its_header_has() {
+    fn the_catalog_gives_a_built_in_implementation_the_trait_that_its_header_has() {
         let compilation = compilation("module app;");
         let cancellation = &compilation.state.cancellation;
 
@@ -360,18 +348,22 @@ mod tests {
             .implemented_traits(cancellation)
             .expect("the traits must be available");
 
-        let mut built_in = traits
+        let participation = compilation
+            .participating_implementations(cancellation)
+            .expect("the participating implementations must be available");
+
+        let mut built_in = participation
             .value()
-            .implementations
+            .implementations()
             .iter()
-            .flat_map(|(definition, implementations)| implementations.iter().map(|header| (*definition, header)))
-            .filter(|(_, header)| header.origin == ImplementationOrigin::BuiltIn)
+            .filter(|participant| participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown)
+            .filter(|participant| !matches!(participant.implementation(), ImplementationSymbolId::Inherent(_)))
             .peekable();
 
         assert!(built_in.peek().is_some());
 
-        for (definition, header) in built_in {
-            let request = SymbolQueryRequest::<ImplementationCoherenceQuery>::new(header.implementation);
+        for participant in built_in {
+            let request = SymbolQueryRequest::<ImplementationCoherenceQuery>::new(participant.implementation());
             let coherence = context.resolve_symbol_query(request).expect("a header must be available");
 
             let application = coherence
@@ -381,7 +373,12 @@ mod tests {
 
             let expected = context.semantic_values().trait_application_data(application).definition();
 
-            assert_eq!(expected, definition, "{:?}", header.key);
+            assert_eq!(
+                traits.value().trait_of(participant.implementation()),
+                Some(expected),
+                "{:?}",
+                participant.key()
+            );
         }
     }
 }

@@ -18,9 +18,10 @@ use crate::record::{
 };
 use crate::relationship::{ModuleRelationships, RelationshipIndex};
 use crate::{
-    AnySymbolId, CompilerKnownEnvironmentSymbolId, ConstantSymbolId, ExactSymbolId, MemberEntry, MemberLookupIndex,
-    MemberValidity, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId, NamedTypeSymbolId,
-    ReceiverParameterSymbolId, SymbolId, SymbolKey, SymbolName, SymbolOrigin, SymbolProvider, SymbolRootKey,
+    AnySymbolId, CompilerKnownEnvironmentSymbolId, ConstantSymbolId, ExactSymbolId, ImplementationSymbolId,
+    MemberEntry, MemberLookupIndex, MemberValidity, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId,
+    NamedTypeSymbolId, ReceiverParameterSymbolId, SymbolId, SymbolKey, SymbolName, SymbolOrigin, SymbolProvider,
+    SymbolRootKey, TraitSymbolId,
 };
 
 const HEAP_STORAGE_POLICY_KEY: &str = "Heap";
@@ -120,6 +121,7 @@ pub struct CompilerKnownSymbolProvider {
     symbol_keys: BTreeMap<SymbolKey, AnySymbolId>,
     target_properties: BTreeMap<bray_target::TargetPropertyKind, ConstantSymbolId>,
     symbol_target_properties: BTreeMap<ConstantSymbolId, bray_target::TargetPropertyKind>,
+    implemented_traits: BTreeMap<ImplementationSymbolId, TraitSymbolId>,
     role_registry: CompilerKnownSymbolRoleRegistry,
     pub(super) member_indexes: KnownSymbolTable<MemberLookupIndex<AnySymbolId>>,
     pub(super) internal_types: BTreeMap<SymbolName, NamedTypeSymbolId>,
@@ -228,6 +230,7 @@ impl CompilerKnownSymbolProvider {
                 .map(|scope| (scope.key().clone(), scopes[&scope.id()]))
                 .collect(),
             internal_types: super::lookup::internal_types(&catalog_declarations),
+            implemented_traits: super::lookup::implemented_traits(&catalog_declarations),
             declarations,
             symbol_keys,
             target_properties,
@@ -295,6 +298,11 @@ impl CompilerKnownSymbolProvider {
         self.catalog()
             .compiler_known_declaration(declaration)
             .map(|descriptor| descriptor.key())
+    }
+
+    /// Returns the trait that a compiler-known implementation implements. An inherent implementation has none.
+    pub fn implemented_trait(&self, implementation: ImplementationSymbolId) -> Option<TraitSymbolId> {
+        self.implemented_traits.get(&implementation).copied()
     }
 
     /// Returns the symbols of all declarations in the order of their stable keys.
@@ -504,7 +512,8 @@ fn build_declarations(
     let mut identities = Vec::with_capacity(catalog_declarations.len() + parameters.len());
 
     for declaration in catalog_declarations {
-        let CatalogDeclaration { descriptor, surface, symbol, key, signature } = declaration;
+        let CatalogDeclaration { descriptor, symbol, key } = declaration;
+        let signature = descriptor.signature();
 
         let owner = match descriptor.owner() {
             CompilerKnownDeclarationOwner::Scope(scope) => scopes[&scope].into_any(),
@@ -521,7 +530,7 @@ fn build_declarations(
             relationships.allow_positional(*symbol);
         }
 
-        add_member_entry(&mut member_entries, surface, *symbol, owner);
+        add_member_entry(&mut member_entries, declaration, owner);
 
         identities.push((
             *symbol,
