@@ -215,6 +215,10 @@ impl LoanAnalysis<'_> {
             held.inside.insert(*loan);
         }
 
+        if let Some(itself) = &mut given.result_itself {
+            itself.union_with(&held.own);
+        }
+
         given.result.union_with(&held.own);
         given.result_leads_to.union_with(&held.inside);
         given.result_leads_to.union_with(&behind);

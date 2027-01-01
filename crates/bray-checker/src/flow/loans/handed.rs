@@ -29,6 +29,8 @@ pub(super) struct HandedInput<'operand> {
     pub(super) stores_behind: bool,
     /// Whether the code can only move or end the values with the borrows that are already inside the input, each as a whole.
     pub(super) moves_whole: bool,
+    /// Whether the result can hold those values only behind its references.
+    pub(super) is_kept_behind: bool,
     /// Where in the input the code stores no borrow that was already inside another value that it is lent.
     pub(super) closed: ClosedStorage,
     /// The type of the values that the input addresses, when it is a raw pointer and the code can store a borrow in them.
@@ -41,8 +43,10 @@ pub(super) struct Given {
     pub(super) arguments: DenseSet<LoanId>,
     /// The loans that the result may lead to.
     pub(super) result_leads_to: DenseSet<LoanId>,
-    /// The loans that its result may hold.
+    /// The loans that its result may hold or lead to.
     pub(super) result: DenseSet<LoanId>,
+    /// The loans that its result may hold itself, when the places that they borrow lead to all others.
+    pub(super) result_itself: Option<DenseSet<LoanId>>,
     /// What the code got through each input.
     inputs: Vec<HandedOver>,
 }
@@ -79,6 +83,8 @@ struct HandedOver {
     holds_several: bool,
     /// The loans that the callee may store in what it can change.
     passed_on: DenseSet<LoanId>,
+    /// The loans that lie behind the values that the callee can only move as a whole.
+    behind_whole: Option<DenseSet<LoanId>>,
     /// The loans of which the input may hold more than one borrow, such as the borrows of two parts of one value.
     several: DenseSet<LoanId>,
     /// Whether the callee can store a borrow that the body can name in what the input leads to.
@@ -96,6 +102,26 @@ impl HandedOver {
     fn stays_whole(&self, loan: LoanId) -> bool {
         self.moves_whole && !(self.is_lent && self.own.contains(loan))
     }
+
+    /// Returns where a loan of the input lies in a value that the callee stores.
+    fn level(&self, loan: LoanId) -> Level {
+        match &self.behind_whole {
+            Some(behind) if !behind.contains(loan) => Level::Value,
+            Some(_) if !self.own.contains(loan) => Level::Behind,
+            _ => Level::Anywhere,
+        }
+    }
+}
+
+/// Where a borrow lies in a value.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Level {
+    /// The value itself holds it.
+    Value,
+    /// Only what the references in the value lead to holds it.
+    Behind,
+    /// Either of both.
+    Anywhere,
 }
 
 impl LoanAnalysis<'_> {
@@ -116,8 +142,11 @@ impl LoanAnalysis<'_> {
             arguments: DenseSet::empty(self.loans.len()),
             result_leads_to: DenseSet::empty(self.loans.len()),
             result: DenseSet::empty(self.loans.len()),
+            result_itself: None,
             inputs: Vec::new(),
         };
+
+        let mut result_itself = self.nothing().own;
 
         // What the code can put from one part of an input into another.
         let mut copied = Vec::new();
@@ -147,29 +176,41 @@ impl LoanAnalysis<'_> {
                     let kept = self.reached_from_place(state, place.storage(), place.projections());
 
                     given.result_leads_to.union_with(&kept);
-                    given.result.union_with(&kept);
+                    result_itself.union_with(&kept);
                 }
             } else {
                 let leads_to_result = leads_to_result.as_ref().unwrap_or(&passed_on);
 
                 given.result_leads_to.union_with(leads_to_result);
 
-                given.result.union_with(if input.stored == StoredBorrows::Kept {
+                let held_by_result = if input.stored == StoredBorrows::Kept {
                     &passed_on
                 } else {
                     leads_to_result
-                });
+                };
+
+                if !input.is_kept_behind {
+                    result_itself.union_with(held_by_result);
+                }
+
+                given.result.union_with(held_by_result);
             }
 
             let behind_address = input.raw_target.map(|_| passed_on.clone());
             let mut stored = None;
+            let mut behind_whole = None;
 
             match borrows {
                 InputBorrows::Owned => {
                     if input.stored == StoredBorrows::Kept && kept_places.is_none() {
                         given.result.union_with(&held.own);
+
+                        if !input.is_kept_behind {
+                            result_itself.union_with(&held.own);
+                        }
                     }
 
+                    behind_whole = input.moves_whole.then(|| passed_on.clone());
                     passed_on.union_with(&held.own);
                 }
                 InputBorrows::Lent { kept, stored: is_stored } => {
@@ -181,7 +222,7 @@ impl LoanAnalysis<'_> {
                             for part in parts.iter().filter(|part| part.kept) {
                                 let part = self.borrow(state, &part.place, part.loan);
 
-                                given.result.union_with(&part.own);
+                                result_itself.union_with(&part.own);
                                 given.result_leads_to.union_with(&part.inside);
 
                                 if input.leads_to_lent {
@@ -190,7 +231,7 @@ impl LoanAnalysis<'_> {
                             }
                         }
                         _ if kept => {
-                            given.result.union_with(&held.own);
+                            result_itself.union_with(&held.own);
 
                             if input.leads_to_lent {
                                 given.result_leads_to.union_with(&held.own);
@@ -301,6 +342,7 @@ impl LoanAnalysis<'_> {
                 closed: input.closed,
                 holds_several: (self.loans.rules.holds_several)(ty),
                 passed_on,
+                behind_whole,
                 several,
                 changed,
                 behind_address,
@@ -323,11 +365,28 @@ impl LoanAnalysis<'_> {
             state.hold_in_borrowed(self.loans, target, &Held::anywhere(held));
         }
 
-        self.loans.take_all(&mut given.result);
-        self.loans.take_all(&mut given.result_leads_to);
-        given.result.union_with(&given.result_leads_to);
+        self.complete_result(state, &mut given, result_itself);
 
         given
+    }
+
+    /// Adds the loans that the result of a call holds itself, and keeps them apart from those that only lie behind it when
+    /// the places that they borrow lead to all others.
+    fn complete_result(&self, state: &LoanState, given: &mut Given, mut itself: DenseSet<LoanId>) {
+        given.result.union_with(&itself);
+
+        self.loans.take_all(&mut given.result);
+        self.loans.take_all(&mut given.result_leads_to);
+        self.loans.take_all(&mut itself);
+        given.result.union_with(&given.result_leads_to);
+
+        let mut behind = given.result.clone();
+
+        behind.subtract(&itself);
+
+        if !behind.is_empty() && !state.lies_elsewhere(self.loans, &itself, behind) {
+            given.result_itself = Some(itself);
+        }
     }
 
     /// Returns what the references in the result of a call lead to through an input, or nothing when that is all that the
@@ -551,8 +610,10 @@ impl LoanState {
                             continue;
                         }
 
+                        let level = from.level(loan);
+
                         if into.behind_address.is_some() {
-                            stored.push((written, loan));
+                            stored.push((written, loan, level));
 
                             continue;
                         }
@@ -589,7 +650,7 @@ impl LoanState {
                             split.push(loan);
                         }
 
-                        stored.push((written, loan));
+                        stored.push((written, loan, level));
                     }
                 }
             }
@@ -602,12 +663,18 @@ impl LoanState {
         stored.sort_unstable();
         stored.dedup();
 
-        for (target, loan) in stored {
-            let mut held = DenseSet::empty(loans.len());
+        for (target, loan, level) in stored {
+            let mut held = Held::nothing(loans);
 
-            held.insert(loan);
+            if level != Level::Behind {
+                held.own.insert(loan);
+            }
 
-            self.hold_in_borrowed(loans, target, &Held::anywhere(held));
+            if level != Level::Value {
+                held.inside.insert(loan);
+            }
+
+            self.hold_in_borrowed(loans, target, &held);
         }
     }
 }

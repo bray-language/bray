@@ -112,6 +112,7 @@ mod memory_operations;
 mod method_arguments;
 mod mismatched_types;
 mod moved_values;
+mod nested_borrows;
 mod never_arguments;
 mod nullable_and_union_patterns;
 mod nullable_equality;

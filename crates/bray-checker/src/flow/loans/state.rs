@@ -505,20 +505,25 @@ impl LoanState {
     /// the borrows in that value.
     pub(super) fn leads_elsewhere(&self, loans: &Loans<'_>, held: &Held) -> bool {
         // The result of a call also holds what it leads to.
-        if !held.own.iter().any(|loan| held.inside.contains(loan)) {
-            return false;
-        }
+        held.own.iter().any(|loan| held.inside.contains(loan))
+            && self.lies_elsewhere(loans, &held.own, held.inside.clone())
+    }
 
+    /// Returns whether code can't reach all of some loans through the places that others borrow.
+    pub(super) fn lies_elsewhere(
+        &self,
+        loans: &Loans<'_>,
+        borrowed: &DenseSet<LoanId>,
+        mut reached: DenseSet<LoanId>,
+    ) -> bool {
         let borrowed = Held {
-            own: held.own.clone(),
+            own: borrowed.clone(),
             inside: DenseSet::empty(loans.len()),
         };
 
-        let mut elsewhere = held.inside.clone();
+        reached.subtract(&self.reached_through(loans, &borrowed));
 
-        elsewhere.subtract(&self.reached_through(loans, &borrowed));
-
-        !elsewhere.is_empty()
+        !reached.is_empty()
     }
 
     /// Returns what a borrow of a raw place leads to, without what its pointer depends on.
