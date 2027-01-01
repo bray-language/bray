@@ -2,7 +2,7 @@
 
 Bray is a programming language with ownership, borrowing, explicit resource management, and a compiler that checks how values are used. If that sounds familiar, good. Rust has already prepared you for a programming language that occasionally knows better than you do.
 
-Bray takes its name from the sound a donkey makes. Like its namesake, it is stubborn, opinionated, and thoroughly unimpressed by your intentions. If your code doesn't make sense, Bray would rather complain than politely pretend otherwise.
+Bray takes its name from the sound a donkey makes. Like its namesake, it is stubborn, opinionated, and thoroughly unimpressed by your intentions. If your code doesn't make sense, it will say so. Loudly.
 
 In this guide, we'll build a small pantry inventory, split it into modules, and eventually move the inventory into its own library package. Our application will add stock, look up an item, and report whether its quantity is low. Nothing revolutionary, but it does give us an excuse to explore the language without immediately implementing a distributed database.
 
