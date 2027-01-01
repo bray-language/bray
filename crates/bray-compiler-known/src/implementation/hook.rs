@@ -250,6 +250,8 @@ define_catalog_enum! {
         TaskEventDeadlineWithdrawal => "TaskEventDeadlineWithdrawal",
         /// Signals two task events whenever a socket becomes ready.
         TaskReadinessRegistration => "TaskReadinessRegistration",
+        /// Asks the system to report when a socket is ready for what one of its two task events stands for.
+        TaskReadinessRequest => "TaskReadinessRequest",
         /// Stops signaling the readiness of a socket.
         TaskReadinessWithdrawal => "TaskReadinessWithdrawal",
         /// Suspends the current task until a runtime task event is signaled.

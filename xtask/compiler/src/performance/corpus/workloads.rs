@@ -293,9 +293,11 @@ func main()
         scale: 1024,
         units: "values",
         batching: BatchingPolicy::SingleExecution,
-        source: r#"module format_writer;
+        source: r#"trusted module format_writer;
 
 using core.format;
+using core.memory;
+using core.target;
 using std.io;
 
 struct ValidatingWriter
@@ -350,18 +352,22 @@ impl ValidatingWriterIo = ValidatingWriter(std.io.Writer)
     }
 }
 
-func main()
+trusted func main()
+    uses(raw_memory)
 {
     let mut writer: ValidatingWriter = ValidatingWriter();
 
     {
         let mut sink: std.io.FormattingSink<ValidatingWriter> = std.io.FormattingSink<ValidatingWriter>(&mut writer);
 
-        let value: u32 = 42;
+        let number: u32 = 42;
         let mut formatted: usize = 0;
 
         while formatted < 1024
         {
+            // The peers hide the number from the optimizer too. Without that, no formatting is left to measure.
+            let value: u32 = trusted core.target.volatile_load<u32>(core.memory.address_of<u32>(&number));
+
             match consume sink.write_value(&value)
             {
                 case Ok(_) {}
