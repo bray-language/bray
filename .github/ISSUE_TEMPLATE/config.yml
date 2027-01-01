@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Security problems
+    url: https://github.com/bray-language/bray/blob/develop/SECURITY.md
+    about: Report a security problem privately instead of in a public issue.
   - name: Questions and ideas
     url: https://github.com/bray-language/bray/discussions
     about: Ask questions and discuss ideas in GitHub Discussions.
   - name: Language and governance proposals
     url: https://github.com/bray-language/bray/blob/develop/beps/do-i-need-a-bep.md
-    about: Discuss larger changes in GitHub Discussions. Bray Enhancement Proposals start with the first official release.
+    about: Propose language, library, tooling or governance changes through a Bray Enhancement Proposal.

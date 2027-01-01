@@ -27,9 +27,6 @@ BEP decisions follow the BDFL authority and review rules in [BEP 1](../../beps/b
 
 ## BEP discussions
 
-The BEP process starts with Bray's first official release.
-Until then, a discussion in Ideas or an issue is enough for any change.
-
 Each BEP has one canonical thread in BEPs.
 That thread contains design feedback, final comment announcements, and decisions.
 The BEP document records the current status and links to the decision.
