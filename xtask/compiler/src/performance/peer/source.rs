@@ -173,16 +173,16 @@ pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'st
             Some("complete 1024 standard-output calls that each write one byte and flush before returning")
         }
         "async_output" => Some(
-            "complete and await 128 sequential asynchronous standard-output calls that each write one byte and flush before returning",
+            "start one task that completes and awaits 128 sequential asynchronous standard-output calls, which each write one byte and flush without keeping other tasks from running, and join it",
         ),
         "contended_output" => Some(
-            "start two concurrent tasks that each complete 64 standard-output operations that write one byte and flush before returning, then join both tasks",
+            "start two tasks that each complete and await 64 sequential asynchronous standard-output calls, which each write one byte and flush without keeping other tasks from running, and join both",
         ),
         "task_switches" => Some(
-            "start two tasks that share one queue of ready tasks and each give up their turn 8192 times, join both, and validate the number of turns",
+            "start two tasks that any worker thread can run and that each give up their turn 8192 times, join both, and validate the number of turns",
         ),
         "task_starts" => Some(
-            "start 1024 tasks one after another that each compute the next value of a sequence, join each one before the next starts, and validate the last value",
+            "start 1024 tasks that any worker thread can run, one after another, that each compute the next value of a sequence, join each one before the next starts, and validate the last value",
         ),
         "captured_output" => Some(
             "write one retained borrowed 4096-byte range into a preallocated captured-output sink, retain the captured bytes, and validate its final length",

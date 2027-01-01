@@ -185,6 +185,14 @@ fn build_rust(
     })
 }
 
+const RUST_TASK_WORKLOADS: [&str; 4] = [
+    "async_output",
+    "contended_output",
+    "task_switches",
+    "task_starts",
+];
+const CPP_TASK_WORKLOADS: [&str; 4] = ["10", "14", "32", "33"];
+
 fn rust_configuration(
     source: &Path,
     executable: &Path,
@@ -197,6 +205,11 @@ fn rust_configuration(
     let mut arguments = rust_executable_arguments(source, target, linker);
 
     arguments.extend(["--cfg".to_owned(), format!("peer_workload=\"{workload}\"")]);
+
+    // The one who joins a task receives its panic.
+    if RUST_TASK_WORKLOADS.contains(&workload) {
+        arguments.extend(["-C".to_owned(), "panic=unwind".to_owned()]);
+    }
 
     let mut environment = BTreeMap::new();
 
@@ -387,8 +400,13 @@ fn cpp_configuration(
 
     arguments.push(format!("-DBRAY_WORKLOAD={selector}"));
 
-    if selector == "14" && target.object_format() == ObjectFormat::Elf {
-        arguments.push("-pthread".to_owned());
+    // The one who joins a task receives its exception.
+    if CPP_TASK_WORKLOADS.contains(&selector) {
+        arguments.push("-fexceptions".to_owned());
+
+        if target.object_format() == ObjectFormat::Elf {
+            arguments.push("-pthread".to_owned());
+        }
     }
 
     if let Some(inner_iterations) = controlled_inner_iterations {
@@ -921,7 +939,7 @@ mod tests {
     }
 
     #[test]
-    fn linux_contended_output_enables_native_thread_support() {
+    fn a_cpp_peer_with_tasks_has_threads_and_exceptions() {
         let target = NativeTarget::X86_64LinuxGnu;
 
         let contended = cpp_configuration(
@@ -944,9 +962,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("C++ fixture configuration must build: {error}"));
 
-        assert!(contended.arguments.iter().any(|argument| argument == "-pthread"));
-
-        assert!(!sequential.arguments.iter().any(|argument| argument == "-pthread"));
+        for required in ["-pthread", "-fexceptions"] {
+            assert!(contended.arguments.iter().any(|argument| argument == required));
+            assert!(!sequential.arguments.iter().any(|argument| argument == required));
+        }
     }
 
     #[test]

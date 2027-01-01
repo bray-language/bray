@@ -1,5 +1,3 @@
-#[cfg(peer_workload = "async_output")]
-use std::future::Future;
 #[cfg(any(peer_timing, peer_workload = "file_output"))]
 use std::fs::File;
 #[cfg(peer_workload = "file_output")]
@@ -22,8 +20,6 @@ use std::io::Write as _;
 use std::io::Read as _;
 #[cfg(peer_workload = "process_pipe_transfer")]
 use std::process::{Command, Stdio};
-#[cfg(peer_workload = "async_output")]
-use std::sync::Arc;
 #[cfg(any(peer_timing, peer_workload = "monotonic_clock"))]
 use std::time::Instant;
 
@@ -330,59 +326,6 @@ fn write_standard_output() -> bool {
     let mut locked = output.lock();
 
     locked.write_all(b"x").is_ok() && locked.flush().is_ok()
-}
-
-#[cfg(peer_workload = "contended_output")]
-fn workload() -> bool {
-    std::thread::scope(|scope| {
-        let first = scope.spawn(write_standard_output_repeatedly);
-        let second = scope.spawn(write_standard_output_repeatedly);
-
-        first.join().unwrap_or(false) && second.join().unwrap_or(false)
-    })
-}
-
-#[cfg(peer_workload = "contended_output")]
-fn write_standard_output_repeatedly() -> bool {
-    (0..64).all(|_| write_standard_output())
-}
-
-#[cfg(peer_workload = "async_output")]
-fn workload() -> bool {
-    block_on(async {
-        for _ in 0..128 {
-            if !write_standard_output_async().await {
-                return false;
-            }
-        }
-
-        true
-    })
-}
-
-#[cfg(peer_workload = "async_output")]
-async fn write_standard_output_async() -> bool {
-    write_standard_output()
-}
-
-#[cfg(peer_workload = "async_output")]
-fn block_on(future: impl Future<Output = bool>) -> bool {
-    struct Wake;
-
-    impl std::task::Wake for Wake {
-        fn wake(self: Arc<Self>) {}
-    }
-
-    let waker = std::task::Waker::from(Arc::new(Wake));
-    let mut context = std::task::Context::from_waker(&waker);
-    let mut future = std::pin::pin!(future);
-
-    loop {
-        match future.as_mut().poll(&mut context) {
-            std::task::Poll::Ready(value) => return value,
-            std::task::Poll::Pending => std::hint::spin_loop(),
-        }
-    }
 }
 
 #[cfg(peer_workload = "filesystem_metadata")]
