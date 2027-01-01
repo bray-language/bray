@@ -27,24 +27,6 @@ trusted internal func required(
     borrows()
     uses(intrinsic)
 {
-    return match consume trusted active(cursor, state = state, operation = operation, argument = argument)
-    {
-        case ?execution { yield execution; }
-        case none { yield trusted core.target.abort(); }
-    };
-}
-
-trusted internal func active(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    state: u32,
-    operation: u32,
-    argument: usize
-) -> Execution?
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
-    borrows()
-    uses(intrinsic)
-{
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);
     let descriptor = trusted bray.runtime.bootstrap.activation.execution.describe(cursor);
 
@@ -52,7 +34,7 @@ trusted internal func active(
         bray.runtime.bootstrap.activation.callback.RESOLVE && argument >=
         bray.runtime.bootstrap.activation.callback.EXIT_COUNT
     {
-        return none;
+        trusted core.target.abort();
     }
 
     let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer);
@@ -79,7 +61,7 @@ trusted internal func active(
     )
     {
         case ?requirements { yield requirements; }
-        case none { return none; }
+        case none { trusted core.target.abort(); }
     };
 
     let origin = if header.retained_affinity == 1
@@ -91,13 +73,11 @@ trusted internal func active(
         yield header.origin;
     };
 
-    let execution: Execution =
+    return
     {
         address = address,
         state = state,
         requirements = requirements,
         origin = origin
     };
-
-    return execution;
 }
