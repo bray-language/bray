@@ -12,31 +12,8 @@ using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
 
-// Returns what the task needs in order to run next.
-trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.bootstrap.activation.requirements.Execution
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-    when(trusted owned_reference(owner = owner))
-    {
-        ensures(trusted owned_reference(owner = owner))
-    }
-    when(trusted resolution_owner(owner = owner))
-    {
-        ensures(trusted resolution_owner(owner = owner))
-    }
-{
-    let guard = trusted lock_cell(owner);
-    let control = guard.get();
-
-    return control.execution;
-}
-
-// The dispatcher keeps the cell until all producer and notification callbacks
-// have returned. The active bit is only a branch condition. The
-// producer-issued contract on the complete carrier supplies authority.
-// Like a lock acquisition, this noncopy marker is issued only after acquiring
-// the actual cell reservation. It stays within the complete Dispatch carrier.
-// No operation accepts it with an independently supplied storage pointer.
+// Stands for the turn that the scheduler gave to the calling thread. It is the only thread that runs or reads the frame
+// until the turn ends, and the cell stays until then. No operation accepts this marker with a separate storage pointer.
 @layout(c)
 internal struct DispatchAcquisition {}
 
@@ -53,36 +30,6 @@ internal struct Dispatch
     // The end of the turn also takes the next task for this thread.
     takes: bool;
     root: usize;
-    active: bool;
-    // The dispatch started with a worker failure, which only it can clear.
-    failed: bool;
-}
-
-// Producer callbacks contain abnormal outcomes in Progress. This claim stays
-// inside dispatch. A finished task ends it with its outcome, and every other one
-// suspends here with what it needs next. Explicit release avoids admitting a
-// fallible local destructor during cleanup. The result tells whether the task has
-// a worker failure, which another thread can have recorded in the meantime.
-trusted internal func release_dispatch(
-    pos owner: Dispatch,
-    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    failure: &bray.runtime.bootstrap.worker.Failure
-) -> bool
-    requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
-{
-    let reference = trusted dispatch_reference(&owner);
-    let mut guard = trusted lock_cell(reference);
-
-    let control = guard.get_mut();
-
-    if owner.failed
-    {
-        control.failure = failure.*;
-    }
-
-    suspend(control, execution.*);
-
-    return control.failure.stage != 0;
 }
 
 trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
@@ -93,82 +40,53 @@ trusted internal func dispatch_reference(pos owner: &Dispatch) -> &Reference
     return owner.reference;
 }
 
-// Also returns the worker failure that the task has to learn of.
-trusted internal func acquire_dispatch(
+// The caller took the task from the scheduler.
+trusted internal func begin_dispatch(
     pos reference: &Reference,
     driver: usize,
     follower: bray.runtime.bootstrap.scheduler.Follower,
     takes: bool
-) -> (Dispatch, bray.runtime.bootstrap.worker.Failure)
-    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
+) -> Dispatch
+    requires(trusted retained(owner = reference))
     ensures(
         trusted retained(owner = reference),
-        trusted dispatch_acquired(owner = &result.0.acquisition),
-        !result.0.active || result.0.root != 0
+        trusted dispatch_acquired(owner = &result.acquisition),
+        result.root != 0
     )
     uses(intrinsic)
 {
-    let available = core.atomic.load<usize, 0>(&(trusted cell(reference)).waiting) == 0 || trusted withdraw_stale_wait(
-        reference
-    );
-
-    let (root, failure) =
-    {
-        let mut guard = trusted lock_cell(reference);
-        let control = guard.get_mut();
-        let failure = control.failure;
-
-        if !available || !begin_dispatch(control)
-        {
-            let refused: Dispatch =
-            {
-                acquisition = DispatchAcquisition {},
-                reference = reference,
-                driver = driver,
-                follower = follower,
-                takes = takes,
-                root = 0,
-                active = false,
-                failed = failure.stage != 0
-            };
-
-            return (refused, failure);
-        }
-
-        yield (control.root, failure);
-    };
+    let root = core.atomic.load<usize, 0>(&(trusted cell(reference)).root);
 
     if root == 0
     {
         trusted core.target.abort();
     }
 
-    let claim: Dispatch =
+    return
     {
         acquisition = DispatchAcquisition {},
         reference = reference,
         driver = driver,
         follower = follower,
         takes = takes,
-        root = root,
-        active = true,
-        failed = failure.stage != 0
+        root = root
     };
-
-    return (claim, failure);
 }
 
-// Withdraws the wait of a task that something else made ready. False means that the task has to wait on.
-trusted internal func withdraw_stale_wait(pos reference: &Reference) -> bool
-    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
-    ensures(trusted retained(owner = reference))
+// Ends a wait that something else interrupted. False means that the task has to wait on.
+trusted internal func resume_dispatch(pos owner: &Dispatch, failed: bool) -> bool
+    requires(
+        trusted dispatch_acquired(owner = &owner.acquisition),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
-    let failed =
-    {
-        let guard = trusted lock_cell(reference);
+    let reference = trusted dispatch_reference(owner);
 
-        yield guard.get().failure.stage != 0;
-    };
+    if core.atomic.load<usize, 0>(&(trusted cell(reference)).waiting) == 0
+    {
+        return true;
+    }
 
     // A wake without observable cancellation leaves an unready wait in place.
     // Recovery from a worker failure keeps it only while cleanup shields delivery.
@@ -185,7 +103,7 @@ trusted internal func withdraw_stale_wait(pos reference: &Reference) -> bool
 }
 
 trusted internal func cursor(pos owner: &Dispatch) -> bray.runtime.bootstrap.activation.run.Cursor
-    requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
+    requires(owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
     uses(intrinsic)
 {

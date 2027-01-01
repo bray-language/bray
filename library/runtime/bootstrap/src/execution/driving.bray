@@ -222,7 +222,8 @@ trusted internal func release_continuing(
 
         if denied.stage != 0
         {
-            trusted record_task_failure(reference, denied);
+            _ = trusted bray.runtime.bootstrap.task.record_failure(reference, denied);
+
             trusted retain_ready_driver(trusted context(selected), owner, registration = registration);
 
             _ = trusted wake_reference(reference);

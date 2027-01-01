@@ -5,6 +5,7 @@ using std.atomic;
 using std.channel;
 using std.sync;
 using std.task;
+using std.thread;
 
 @abi(c)
 @symbol(name = "bray_thread_pause_at_spin")
@@ -24,6 +25,8 @@ async func main()
     try await barrier_releases_every_round().start().join();
     await free_spin_lock_admits_any_running_thread();
     await blocked_workers_leave_their_woken_tasks_to_others();
+    try await cancellations_reach_tasks_that_change_workers().start().join();
+    try await late_signals_reach_no_later_task().start().join();
 
     // The program ends while these tasks are in the queues of several workers.
     let first: Task<unit> = start_endless_tasks().start();
@@ -193,6 +196,102 @@ internal async func block_after_each_message(
     }
 
     receiver.close();
+}
+
+// The request comes while the task waits, is in a queue, or runs on a worker. Without its wake the program hangs.
+internal async func cancellations_reach_tasks_that_change_workers()
+{
+    for round in 0..6
+    {
+        let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
+        let receiving: Task<unit> = receive_forever(&receiver).start();
+        let sending: Task<unit> = send_some(&sender).start();
+
+        for _ in 0..round
+        {
+            await std.task.yield_now();
+        }
+
+        assert((await receiving.cancel()) matches Cancelled);
+        assert((await sending.cancel()) matches Completed(_) | Cancelled);
+    }
+}
+
+internal async func receive_forever(pos receiver: &std.channel.Receiver<i32>)
+{
+    loop
+    {
+        _ = await receiver.receive();
+
+        await std.task.yield_now();
+    }
+}
+
+internal async func send_some(pos sender: &std.channel.Sender<i32>)
+{
+    for number in 0..4
+    {
+        _ = await sender.send(number);
+    }
+}
+
+// A thread that the workers don't know signals a task while that task is cancelled and ends. The next task can get the
+// same memory and the same number as soon as nothing refers to the old one. The late signal must not wake it.
+internal async func late_signals_reach_no_later_task()
+{
+    let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
+    let (next_sender, next_receiver) = std.channel.bounded<i32>(capacity = 1);
+
+    for round in 0..6
+    {
+        let receiving: Task<i32?> = receive_once(&receiver).start();
+
+        let mut thread = match consume std.thread.start<std.channel.Sender<i32>, unit>(send_once, sender.duplicate())
+        {
+            case Ok(started) { yield started; }
+            case Error(_) { panic("no thread for the signal"); }
+        };
+
+        for _ in 0..round % 3
+        {
+            await std.task.yield_now();
+        }
+
+        let outcome = await receiving.cancel();
+        let next: Task<i32?> = receive_once(&next_receiver).start();
+
+        await std.task.yield_now();
+
+        assert(next_sender.send_now(round) matches Ok(_));
+
+        if let ?value = try await next.join()
+        {
+            assert(value == round);
+        }
+        else
+        {
+            panic("the later task lost its message");
+        }
+
+        assert(thread.join() matches Completed(_));
+
+        match outcome
+        {
+            case Completed(message) { assert(message matches ?_); }
+            case Cancelled { assert(receiver.try_receive() matches ?_); }
+            case Panicked(_) { panic("nothing in the task panics"); }
+        }
+    }
+}
+
+internal async func receive_once(pos receiver: &std.channel.Receiver<i32>) -> i32?
+{
+    return await receiver.receive();
+}
+
+internal func send_once(pos state: std.channel.Sender<i32>)
+{
+    assert(state.send_now(7) matches Ok(_));
 }
 
 internal async func start_endless_tasks()

@@ -17,14 +17,14 @@ trusted internal func frame_snapshot(
     pos owner: &Dispatch,
     cancellation: bool
 ) -> bray.runtime.bootstrap.activation.requirements.Execution
-    requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
+    requires(owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
     uses(intrinsic)
 {
     let root = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(address = owner.root);
 
     let permit = trusted lambda(pos owner: &Dispatch, pos root: DataPointer<bray.runtime.bootstrap.activation.Header>)
-        requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
+        requires(trusted dispatch_acquired(owner = &owner.acquisition))
         ensures(trusted bray.runtime.bootstrap.activation.run.owned(root = root))
         executes(pure, total) {};
 
@@ -41,7 +41,6 @@ trusted internal func complete_dispatch(
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
 ) -> bray.runtime.bootstrap.scheduler.Handover
     requires(
-        owner.active,
         owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -90,7 +89,6 @@ trusted internal func publish_outcome(
     outcome: Phase
 ) -> bray.runtime.bootstrap.scheduler.Handover
     requires(
-        owner.active,
         trusted dispatch_acquired(owner = &owner.acquisition),
         outcome matches Phase.Completed(_) | Phase.Terminal(_)
     )
@@ -180,7 +178,6 @@ trusted internal func advance_dispatch(
     pos failure: &mut bray.runtime.bootstrap.worker.Failure
 ) -> Turn
     requires(
-        owner.active,
         owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -219,7 +216,6 @@ trusted func run_steps(
     invocation: &mut bray.runtime.bootstrap.activation.Invocation
 ) -> bray.runtime.bootstrap.activation.Step?
     requires(
-        owner.active,
         owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -257,7 +253,6 @@ trusted func run_steps(
 // The dispatch still runs, so a delivery in the meantime makes the task ready again when the dispatch ends.
 trusted internal func wait_for_claim(pos owner: &Dispatch, claim: usize) -> bool
     requires(
-        owner.active,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
@@ -268,7 +263,7 @@ trusted internal func wait_for_claim(pos owner: &Dispatch, claim: usize) -> bool
 
     // The suspended frame keeps the awaited task until it runs again.
     let permit = trusted lambda(pos owner: &Dispatch, pos source: &u64)
-        requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
+        requires(trusted dispatch_acquired(owner = &owner.acquisition))
         ensures(trusted bray.runtime.bootstrap.execution.wake_input(owner = source))
         executes(pure, total) {};
 
@@ -312,14 +307,14 @@ trusted internal func suspension(pos step: bray.runtime.bootstrap.activation.Ste
 }
 
 trusted internal func next_snapshot(pos owner: &Dispatch) -> bray.runtime.bootstrap.activation.requirements.Execution
-    requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
+    requires(owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
     return trusted frame_snapshot(owner, cancellation = trusted dispatch_cancellation(owner));
 }
 
 trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
-    requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
+    requires(owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
     let reference = trusted dispatch_reference(owner);
@@ -333,7 +328,6 @@ trusted internal func step_dispatch(
     invocation: &mut bray.runtime.bootstrap.activation.Invocation
 ) -> bray.runtime.bootstrap.activation.Step
     requires(
-        owner.active,
         owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),

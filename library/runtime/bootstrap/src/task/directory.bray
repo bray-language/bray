@@ -30,6 +30,11 @@ internal struct Slot
     // The address of the task that this one waits for, the address of the entry of an event with `WAITS_FOR_EVENT`, or
     // zero. A dispatch reads it without a lock, because only the dispatches of a task start a wait.
     waiting: core.atomic.Atomic<usize>;
+    // The frame that the cell owns. Zero before the start and after the release. It stays the same while the task has
+    // turns, so a turn reads it without a lock.
+    root: core.atomic.Atomic<usize>;
+    // One once the task has to learn of the failure of a worker. The wake that follows gives it a turn that sees this.
+    failed: core.atomic.Atomic<u32>;
     // The event that the task keeps for its waits, or zero before the first one. Only a dispatch of the task uses it.
     event: core.atomic.Atomic<usize>;
 }
@@ -48,6 +53,8 @@ internal func empty_slot(pos identity: u64, next: usize) -> Slot
         ),
         registration = none,
         waiting = core.atomic.initialize<usize>(0),
+        root = core.atomic.initialize<usize>(0),
+        failed = core.atomic.initialize<u32>(0),
         event = core.atomic.initialize<usize>(0)
     };
 }
