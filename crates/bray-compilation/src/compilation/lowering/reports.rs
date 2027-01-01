@@ -573,6 +573,17 @@ impl Compilation {
             reached.results.push(signature.result());
         }
 
+        self.effects_on(ty, *callable, signature, cancellation)
+    }
+
+    /// Returns what a call may do that gets a value of a type as its only input.
+    fn effects_on(
+        &self,
+        ty: TypeId,
+        callable: CallableInstanceData,
+        signature: &CallableSignature,
+        cancellation: &CancellationToken,
+    ) -> Result<EndEffects, FactQueryError> {
         let effects = EndEffects {
             reads_borrowed: self.may_lead_outside(ty)?,
             ..self.declared_effects(signature)?
@@ -582,7 +593,7 @@ impl Compilation {
             return Ok(effects);
         }
 
-        let (borrowed, changes_outside) = self.lifecycle_changes(*callable, cancellation)?;
+        let (borrowed, changes_outside) = self.declared_changes(callable, cancellation)?;
 
         Ok(EndEffects {
             changes_borrowed: borrowed && effects.reads_borrowed,
@@ -597,9 +608,9 @@ impl Compilation {
             || self.may_contain(ty, &mut TypeContents::raw_pointers())?)
     }
 
-    /// Returns whether the declaration of a lifecycle call lets it change storage that the borrows and raw pointers in its
-    /// value lead to, and storage that the value doesn't lead to.
-    fn lifecycle_changes(
+    /// Returns whether the declaration of a call with one input lets it change storage that the borrows and raw pointers in
+    /// the input lead to, and storage that the input doesn't lead to.
+    fn declared_changes(
         &self,
         callable: CallableInstanceData,
         cancellation: &CancellationToken,
@@ -611,7 +622,6 @@ impl Compilation {
             .declares_constant_callable(definition, cancellation)?
             .then(WriteSet::mutable_inputs));
 
-        // The value is the only input.
         let changes_borrowed = limited.as_ref().is_none_or(|writes| writes.includes(0));
 
         let changes_outside = limited.is_none_or(|writes| writes.reaches_outside());
@@ -644,10 +654,13 @@ impl Compilation {
             Some((_, _, callable, signature)) => {
                 reached.release.push(*callable);
 
+                let effects = self.effects_on(storage, *callable, signature, cancellation)?;
+
+                // The storage also holds what the value holds.
                 Ok(EndEffects {
-                    reads_borrowed: self.may_lead_outside(target)?,
+                    reads_borrowed: effects.reads_borrowed || self.may_lead_outside(target)?,
                     releases_memory: true,
-                    ..self.declared_effects(signature)?
+                    ..effects
                 })
             }
             None => Ok(EndEffects::UNKNOWN),

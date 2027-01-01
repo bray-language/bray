@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use bray_ir::{MirOperand, MirOperationKind, MirTerminatorKind};
 use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeData;
 
 use super::support::lowered_mir;
-use crate::test_support::{compilation, source_callable_body_key};
+use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
+use crate::{CancellationToken, Compilation};
 
 const ASYNC_LOWERING_SOURCE: &str = r#"
 module app;
@@ -878,4 +881,67 @@ fn a_task_stays_on_its_thread_while_cleanup_waits_for_an_async_finalizer() {
 
     assert!(!waits.is_empty() && waits.iter().all(|pinned| *pinned), "{waits:?}");
     assert!(awaits.contains(&false), "the await of `pause` can change thread: {awaits:?}");
+}
+
+fn function_with_awaits(awaits: usize) -> Compilation {
+    compilation(&format!(
+        r#"
+        module app;
+
+        async func child() -> i32
+        {{
+            return 1;
+        }}
+
+        async func caller()
+        {{
+            {}
+        }}
+        "#,
+        "let _ = await child();\n".repeat(awaits)
+    ))
+}
+
+#[test]
+fn every_await_of_a_function_adds_the_same_cleanup() {
+    let candidates = |awaits| {
+        let application = function_with_awaits(awaits);
+        let key = source_function_body_key(&application, "caller");
+
+        let (mir, _) = application
+            .unchecked_mir(&key, &CancellationToken::new())
+            .expect("the body must be available")
+            .expect("the fixture has no errors");
+
+        mir.cleanup_candidates().len()
+    };
+
+    let [few, more, most] = [2, 4, 6].map(candidates);
+
+    // What an earlier await finished with must not end again at each later one.
+    assert_eq!(most - more, more - few);
+}
+
+#[test]
+fn awaits_without_cleanup_share_their_cancellation_exits() {
+    let exits = |awaits| {
+        let application = function_with_awaits(awaits);
+        let lowered = crate::test_support::source_function_lowering(&application, "caller");
+
+        let exits = lowered_mir(&lowered)
+            .blocks()
+            .iter()
+            .filter_map(|block| match block.terminator().kind() {
+                MirTerminatorKind::CancelCurrentRun { cleanup } => Some(cleanup.edge().target()),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+
+        exits.len()
+    };
+
+    let few = exits(2);
+
+    assert!(few > 0);
+    assert_eq!(exits(6), few);
 }

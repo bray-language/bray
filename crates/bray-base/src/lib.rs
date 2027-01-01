@@ -7,6 +7,7 @@ mod cancellation;
 mod content_hash;
 mod digest;
 mod directory;
+mod disjoint_set;
 mod file_staging;
 mod graph;
 mod hex;
@@ -25,6 +26,7 @@ pub use cancellation::Cancellation;
 pub use content_hash::{ContentHashBuilder, ContentHasher};
 pub use digest::{Sha256Reader, StableDigestHasher, sha256, sha256_file};
 pub use directory::{atomic_rename_exclusive, retry_permission_denied};
+pub use disjoint_set::DisjointSet;
 pub use file_staging::{
     CompletedStagedFile, FileReplacementMode, StagedFile, is_staged_file_name, write_file_atomically,
     write_file_durably,

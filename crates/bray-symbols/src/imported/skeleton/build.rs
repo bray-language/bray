@@ -4,24 +4,11 @@ use crate::collection::SymbolPositions;
 use crate::relationship::RelationshipIndex;
 use crate::{
     AnySymbolId, CallablePosition, ExternalDeclarationIdentity, ExternalSymbolKeyData, ImportedSemanticAddress,
-    ImportedSymbolIdentity, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
-    MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity, SymbolId, SymbolRelationshipKind,
+    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, MemberEntry,
+    MemberLookupIndex, MemberLookupResult, MemberValidity, SymbolId, SymbolRelationshipKind,
 };
 
-use super::snapshot::LocalSymbolIndex;
-
-#[derive(Clone)]
-pub(super) struct AssignedIdentity {
-    pub(super) interface: crate::ImportedInterfaceId,
-    pub(super) identity: ImportedSymbolIdentity,
-    pub(super) id: AnySymbolId,
-}
-
-struct AssignedSymbols {
-    identities: Vec<AssignedIdentity>,
-    local_index: LocalSymbolIndex,
-    external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
-}
+use super::surfaces::{ImportedSurface, ImportedSurfaces};
 
 pub(super) fn build_imported_symbol_skeleton(
     inputs: impl IntoIterator<Item = ImportedSymbolSkeletonInput>,
@@ -30,21 +17,15 @@ pub(super) fn build_imported_symbol_skeleton(
 
     validate_and_sort_inputs(&mut inputs)?;
 
-    let assigned = assign_symbol_ids(&inputs)?;
-    let relationship_index = build_relationships(&inputs, &assigned.local_index);
+    let surfaces = ImportedSurfaces::new(&inputs)?;
+    let relationship_index = build_relationships(&inputs, &surfaces);
 
-    let member_indexes = build_member_indexes(&assigned.identities, &relationship_index);
-    let re_exports = build_re_exports(&inputs, &assigned.local_index, &member_indexes)?;
+    let member_indexes = build_member_indexes(&surfaces, &relationship_index);
+    let re_exports = build_re_exports(&inputs, &surfaces, &member_indexes)?;
 
-    let records = super::records::build_records(assigned.identities, &assigned.local_index, &relationship_index)?;
+    let records = super::records::build_records(&surfaces, &relationship_index)?;
 
-    Ok(records.finish(
-        assigned.external_index,
-        assigned.local_index,
-        re_exports,
-        member_indexes,
-        &relationship_index,
-    ))
+    Ok(records.finish(surfaces, re_exports, member_indexes, &relationship_index))
 }
 
 fn validate_and_sort_inputs(
@@ -70,64 +51,14 @@ fn validate_and_sort_inputs(
     Ok(())
 }
 
-fn assign_symbol_ids(
-    inputs: &[ImportedSymbolSkeletonInput],
-) -> Result<AssignedSymbols, ImportedSymbolSkeletonBuildError> {
-    let mut identities = inputs
-        .iter()
-        .flat_map(|input| {
-            input
-                .symbols()
-                .symbols()
-                .iter()
-                .cloned()
-                .map(move |identity| (input.interface(), identity))
-        })
-        .collect::<Vec<_>>();
-
-    let actual = u64::try_from(identities.len()).unwrap_or(u64::MAX);
-
-    if actual > SymbolId::IMPORTED_CAPACITY {
-        return Err(ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
-            actual,
-            maximum: SymbolId::IMPORTED_CAPACITY,
-        });
-    }
-
-    // Every surface is already in key order, so this merges the surfaces. Their packages differ, so all keys do too.
-    identities.sort_by(|left, right| left.1.key().cmp(right.1.key()));
-
-    let mut assigned = Vec::with_capacity(identities.len());
-
-    let mut local_index = LocalSymbolIndex::default();
-    let mut external_index = Vec::with_capacity(identities.len());
-
-    for (raw, (interface, identity)) in (SymbolId::FIRST_IMPORTED.raw()..=u32::MAX).zip(identities) {
-        let symbol_id = SymbolId::new(raw);
-
-        let id = AnySymbolId::from_kind(identity.kind(), symbol_id)
-            .ok_or(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(identity.kind()))?;
-
-        // The index shares the Arc-backed key with the identity.
-        external_index.push((identity.key().clone(), id));
-
-        // Interface-local IDs follow the key order, so each symbol lands at the position of its ID.
-        local_index.push(interface, id);
-
-        assigned.push(AssignedIdentity { interface, identity, id });
-    }
-
-    Ok(AssignedSymbols { identities: assigned, local_index, external_index })
-}
-
 /// Indexes the relationships of all interfaces, which each surface has already validated and ordered.
-fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], local_index: &LocalSymbolIndex) -> RelationshipIndex {
+fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], surfaces: &ImportedSurfaces) -> RelationshipIndex {
     let mut index = RelationshipIndex::new(SymbolPositions::Following(SymbolId::FIRST_IMPORTED));
 
-    for input in inputs {
+    for (input, surface) in inputs.iter().zip(surfaces.iter()) {
         for relationship in input.relationships() {
-            let owner = local_index.contained(input.interface(), relationship.owner());
-            let member = local_index.contained(input.interface(), relationship.member());
+            let owner = surface.contained(relationship.owner());
+            let member = surface.contained(relationship.member());
 
             if relationship.allows_mutation() {
                 index.allow_mutation(member);
@@ -150,15 +81,15 @@ fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], local_index: &Loc
 
 fn build_re_exports(
     inputs: &[ImportedSymbolSkeletonInput],
-    local_index: &LocalSymbolIndex,
+    surfaces: &ImportedSurfaces,
     member_indexes: &BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
 ) -> Result<super::snapshot::ImportedReExports, ImportedSymbolSkeletonBuildError> {
     let mut re_exports = BTreeMap::<_, BTreeMap<_, _>>::new();
 
     for input in inputs {
         for edge in input.re_exports() {
-            let owner = lookup_symbol(local_index, ImportedSemanticAddress::new(input.interface(), edge.owner()))?;
-            let target = lookup_symbol(local_index, edge.target())?;
+            let owner = lookup_symbol(surfaces, ImportedSemanticAddress::new(input.interface(), edge.owner()))?;
+            let target = lookup_symbol(surfaces, edge.target())?;
 
             if !matches!(owner, AnySymbolId::Module(_)) {
                 return Err(ImportedSymbolSkeletonBuildError::InvalidLookupOwner(owner));
@@ -182,37 +113,17 @@ fn build_re_exports(
 }
 
 fn build_member_indexes(
-    identities: &[AssignedIdentity],
+    surfaces: &ImportedSurfaces,
     relationship_index: &RelationshipIndex,
 ) -> BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>> {
-    let member_entry = |member: AnySymbolId| {
-        // The symbol IDs count the identities.
-        let position = member.symbol_id().raw() - SymbolId::FIRST_IMPORTED.raw();
-        let identity = &identities[position as usize].identity;
-
-        let ExternalSymbolKeyData::Declaration {
-            identity: ExternalDeclarationIdentity::Name(name), ..
-        } = identity.key().data()
-        else {
-            return None;
-        };
-
-        Some(MemberEntry::new(
-            member,
-            name.clone(),
-            identity.visibility(),
-            MemberValidity::Valid,
-        ))
-    };
-
-    identities
+    surfaces
         .iter()
-        .filter_map(|assigned| {
+        .flat_map(|surface| surface.symbols().map(move |(owner, _)| (surface, owner)))
+        .filter_map(|(surface, owner)| {
             let entries = relationship_index
-                .children(assigned.id)
+                .children(owner)
                 .iter()
-                .copied()
-                .filter_map(member_entry)
+                .filter_map(|member| member_entry(surface, *member))
                 .collect::<Vec<_>>();
 
             if entries.is_empty() {
@@ -222,16 +133,35 @@ fn build_member_indexes(
             let index = MemberLookupIndex::new(entries)
                 .expect("validated imported relationships must contain distinct members");
 
-            Some((assigned.id, index))
+            Some((owner, index))
         })
         .collect()
 }
 
+fn member_entry(surface: &ImportedSurface, member: AnySymbolId) -> Option<MemberEntry<AnySymbolId>> {
+    let identity = surface.identity(member);
+
+    let ExternalSymbolKeyData::Declaration {
+        identity: ExternalDeclarationIdentity::Name(name), ..
+    } = identity.key().data()
+    else {
+        return None;
+    };
+
+    // The name is Arc-backed.
+    Some(MemberEntry::new(
+        member,
+        name.clone(),
+        identity.visibility(),
+        MemberValidity::Valid,
+    ))
+}
+
 fn lookup_symbol(
-    local_index: &LocalSymbolIndex,
+    surfaces: &ImportedSurfaces,
     address: ImportedSemanticAddress,
 ) -> Result<AnySymbolId, ImportedSymbolSkeletonBuildError> {
-    local_index
+    surfaces
         .symbol(address)
         .ok_or(ImportedSymbolSkeletonBuildError::LookupSymbolOutOfBounds {
             interface: address.interface(),

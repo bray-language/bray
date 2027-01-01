@@ -379,7 +379,7 @@ const HIDDEN_VALUES: &str = r#"
     trait Event { func moment() -> u32; }
     trait Halves { consume func split() -> (Self, Self); }
 
-    struct Owner { own: box Pair; }
+    struct Owner { own: box Pair; destruct() {} }
 
     struct Slot<T>
     {

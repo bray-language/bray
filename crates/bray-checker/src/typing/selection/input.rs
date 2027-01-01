@@ -163,9 +163,7 @@ where
     matches!(
         request.semantic_values().type_data(form),
         TypeData::Named { .. } | TypeData::Array { .. } | TypeData::Tuple(_)
-    ) && given_values(request.view(), argument)
-        .into_iter()
-        .any(|value| construction_rejects_type(request, value, expected))
+    ) && given_values(request.view(), argument).any(|value| construction_rejects_type(request, value, expected))
 }
 
 /// Checks each part of a tuple, an array, a box or a borrow against its place in the expected type. An expected type of
@@ -304,7 +302,7 @@ where
         return true;
     }
 
-    given_values(request.view(), expression).into_iter().any(|value| {
+    given_values(request.view(), expression).any(|value| {
         let is_construction = match request.view().expression(value) {
             Some(BoundExpression::BoxConstruction(_) | BoundExpression::StructConstruction(_)) => true,
             Some(source) => is_contextual_variant(request, value) || qualified_variant_union(request, source).is_some(),

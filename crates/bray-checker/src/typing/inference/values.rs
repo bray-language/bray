@@ -30,7 +30,6 @@ where
     };
 
     let values = given_values(request.view(), expression)
-        .into_iter()
         .map(with_type)
         .filter(|(_, ty)| !is_never(request, *ty))
         .collect::<Vec<_>>();
@@ -58,21 +57,34 @@ where
 }
 
 /// Returns the expressions that give an expression its value, or the expression itself when it makes the value.
-pub(crate) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
-    let mut values = Vec::new();
-    let mut pending = vec![expression];
+pub(crate) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> GivenValues<'_> {
+    GivenValues { view, next: Some(expression), pending: Vec::new() }
+}
 
-    while let Some(expression) = pending.pop() {
-        let given = directly_given_values(view, expression);
+/// The expressions that give an expression its value, in source order.
+pub(crate) struct GivenValues<'view> {
+    view: BoundUnitView<'view>,
+    /// The expression to look at first. Most expressions make their value, so most lists need no memory.
+    next: Option<BoundExpressionId>,
+    /// The expressions after it, the last one first.
+    pending: Vec<BoundExpressionId>,
+}
 
-        if given.is_empty() {
-            values.push(expression);
-        } else {
-            pending.extend(given.into_iter().rev());
+impl Iterator for GivenValues<'_> {
+    type Item = BoundExpressionId;
+
+    fn next(&mut self) -> Option<BoundExpressionId> {
+        loop {
+            let expression = self.next.take().or_else(|| self.pending.pop())?;
+            let given = directly_given_values(self.view, expression);
+
+            if given.is_empty() {
+                return Some(expression);
+            }
+
+            self.pending.extend(given.into_iter().rev());
         }
     }
-
-    values
 }
 
 /// Whether an expression makes its value, possibly behind trust boundaries, and doesn't get it from a `yield` or `break`.
@@ -154,9 +166,7 @@ pub(crate) fn has_type_by_itself<C>(request: CheckerUnitView<'_, C>, expression:
 where
     C: CheckerRequestContext + ?Sized,
 {
-    given_values(request.view(), expression)
-        .into_iter()
-        .any(|value| value_has_type_by_itself(request, value))
+    given_values(request.view(), expression).any(|value| value_has_type_by_itself(request, value))
 }
 
 fn value_has_type_by_itself<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool

@@ -3,6 +3,7 @@ mod error;
 mod input;
 mod records;
 mod snapshot;
+mod surfaces;
 
 pub use error::ImportedSymbolSkeletonBuildError;
 pub use input::{ImportedReExport, ImportedSymbolSkeletonInput, SymbolRelationship};
