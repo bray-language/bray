@@ -1,0 +1,28 @@
+module blocking_sockets;
+
+using std.io;
+using std.net;
+
+// Blocking calls need nothing of what lets tasks wait for a socket. The program would otherwise not start on
+// Windows 10.
+func main() -> Result<unit, std.io.IoError>
+{
+    let loopback = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 0);
+    let listener = try std.net.TcpListener.bind(loopback);
+    let mut near = try std.net.TcpStream.connect(listener.address());
+    let (stream, _) = try listener.accept();
+    let mut far = stream;
+
+    try near.write_all(&b"hello"[..]);
+
+    let mut received: [u8; 5] = [0; 5];
+
+    try far.read_exact(&mut received[..]);
+
+    assert(received == b"hello");
+
+    try near.close();
+    try far.close();
+
+    return listener.close();
+}

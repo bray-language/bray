@@ -58,6 +58,7 @@ trusted internal func platform_process_pipe_write(
         source = source,
         length = length,
         transferred = transferred,
+        is_socket = true,
     );
 }
 

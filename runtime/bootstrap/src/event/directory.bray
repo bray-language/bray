@@ -1,137 +1,41 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.event;
 
-using internal bray.runtime.bootstrap.domain;
+using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal std.memory;
 using internal bray.runtime.bootstrap.heap;
-using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.task;
 
 // Creates an event and returns its name. Zero means that there is no memory.
 trusted internal func create(pos runtime: u64) -> usize
 {
-    let allocated = allocate_domain();
+    let mut position = take_empty();
 
-    if allocated matches none
+    if position == 0
     {
-        return 0;
-    }
+        position = add_entry();
 
-    let owner = trusted take_optional_reference(allocated);
-    let identity = trusted publish(&owner, runtime = runtime);
-
-    // The directory retains the event name. The call's independent storage
-    // owner ends here, including when directory publication rejects it.
-    trusted release_event(owner);
-
-    return identity;
-}
-
-// Directory backing is prepared outside the resident acquisition. Empty entries
-// are reused, so retained storage follows peak simultaneous names, not history.
-trusted internal func publish(pos owner: &Reference, runtime: u64) -> usize
-    requires(trusted retained(owner = owner), trusted owned_reference(owner = owner))
-    ensures(trusted retained(owner = owner), trusted owned_reference(owner = owner))
-{
-    let mut prepared: std.memory.RawBuffer<DirectoryEntry>? = none;
-
-    while true
-    {
-        let capacity = match consume trusted publish_prepared(owner, runtime = runtime, prepared = &mut prepared)
-        {
-            case Ok(identity) { return identity; }
-            case Error(capacity) { yield capacity; }
-        };
-
-        if !trusted prepare_directory(owner, prepared = &mut prepared, capacity = capacity)
+        if position == 0
         {
             return 0;
         }
     }
-}
 
-trusted internal func publish_prepared(
-    pos owner: &Reference,
-    runtime: u64,
-    prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
-) -> Result<usize, usize>
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-    uses(raw_memory, intrinsic)
-{
-    let lease = trusted event_access(owner);
+    let entry = positioned(position);
 
-    if !lease.active
+    core.atomic.store<u64, 0>(&entry.runtime, runtime);
+
+    // A late signal for an earlier event can still have the lock.
     {
-        return Ok(0);
+        let mut held = lock(entry);
+
+        held.word &= ~CLOSED;
     }
 
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-    if host.transitioning
-    {
-        return Ok(0);
-    }
-
-    if let ?mut buffer = host.events && host.empty_event != 0
-    {
-        let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
-        let position = host.empty_event;
-
-        if position > rows.length()
-        {
-            trusted core.target.abort();
-        }
-
-        let row = &mut rows[position - 1];
-
-        host.empty_event = row.next;
-
-        row.generation += 1;
-        row.runtime = runtime;
-        row.owner = trusted retain_event(owner);
-        row.next = 0;
-
-        return Ok(event_name(host.retired_events + position, row.generation));
-    }
-
-    match consume trusted reserve_directory(owner, &mut host.events, prepared = prepared)
-    {
-        case Ok(ready)
-        {
-            if !ready
-            {
-                return Ok(0);
-            }
-
-            if let ?mut buffer = host.events
-            {
-                if host.retired_events + buffer.initialized >= u32.MAX.truncate_to<usize>()
-                {
-                    return Ok(0);
-                }
-
-                trusted internal std.memory.initialize_spare<DirectoryEntry>(
-                    &mut buffer,
-                    {
-                        generation = 1,
-                        runtime = runtime,
-                        owner = trusted retain_event(owner),
-                        next = 0
-                    }
-                );
-
-                return Ok(event_name(host.retired_events + buffer.initialized, 1));
-            }
-
-            return trusted core.target.abort();
-        }
-        case Error(capacity) { return Error(capacity); }
-    };
+    return name_of(position, entry);
 }
 
 internal func event_name(pos number: usize, pos generation: u32) -> usize
@@ -139,324 +43,287 @@ internal func event_name(pos number: usize, pos generation: u32) -> usize
     return generation.truncate_to<usize>() << 32 | number;
 }
 
-trusted internal func names_live(pos directory: &(std.memory.RawBuffer<DirectoryEntry>?)) -> bool
-    executes(pure, total)
-    uses(raw_memory)
+internal func name_of(pos position: usize, pos entry: &Entry) -> usize
 {
-    if let ?buffer = directory
-    {
-        let rows = trusted std.memory.initialized_slice<DirectoryEntry>(&buffer);
+    return event_name(
+        core.atomic.load<usize, 0>(&table().retired) + position,
+        core.atomic.load<u32, 0>(&entry.generation)
+    );
+}
 
-        for row in rows.*
+// Finds the entry with the number in a name. The entry can have another event by now.
+internal func find(pos identity: usize) -> (&Entry)?
+{
+    let position = position_of(identity);
+
+    if position == 0
+    {
+        return none;
+    }
+
+    return positioned(position);
+}
+
+// Returns zero for a name of an earlier table or an unknown one.
+internal func position_of(pos identity: usize) -> usize
+{
+    let events = table();
+    let number = identity.truncate_to<u32>().truncate_to<usize>();
+    let retired = core.atomic.load<usize, 0>(&events.retired);
+
+    if number <= retired || number - retired > core.atomic.load<usize, 1>(&events.created)
+    {
+        return 0;
+    }
+
+    return number - retired;
+}
+
+// Whether the entry had the event of a name when it had this word. The caller read `word` with acquire order before.
+internal func is_named(pos entry: &Entry, pos identity: usize, runtime: u64) -> bool
+{
+    let owner = core.atomic.load<u64, 0>(&entry.runtime);
+
+    return core.atomic.load<u32, 0>(&entry.generation) == (identity >> 32).truncate_to<u32>() && owner != NO_RUNTIME &&
+        (runtime == EVERY_RUNTIME || owner == EVERY_RUNTIME || owner == runtime);
+}
+
+// Returns the number of the segment and the index in it.
+internal func place_of(pos position: usize) -> (usize, usize)
+    requires(assert(position != 0))
+{
+    // Counted from here, every segment starts at a power of two.
+    let shifted = position - 1 + FIRST_SEGMENT;
+
+    let power = 63 - (shifted as u64).count_leading_zeros().truncate_to<usize>();
+
+    return (power - FIRST_POWER, shifted - (1 << power));
+}
+
+internal func positioned(pos position: usize) -> &Entry
+    requires(assert(position != 0))
+    borrows()
+{
+    let (segment, index) = place_of(position);
+    let start = core.atomic.load<usize, 1>(&table().segments[segment]);
+
+    return entry_at(start + index * std.memory.stride_of<Entry>());
+}
+
+// Returns the position of an entry that no other thread has, or zero without an empty one.
+internal func take_empty() -> usize
+{
+    let empty = &table().empty;
+    let mut first = core.atomic.load<u64, 1>(empty);
+
+    loop
+    {
+        let position = first.truncate_to<u32>();
+
+        if position == 0
         {
-            if row.owner matches ?_
+            return 0;
+        }
+
+        let next = core.atomic.load<u32, 0>(&positioned(position.truncate_to<usize>()).next);
+
+        let (previous, taken) = core.atomic.compare_exchange<u64, 1, 1>(
+            empty,
+            expected = first,
+            desired = following(first, next)
+        );
+
+        if taken
+        {
+            return position.truncate_to<usize>();
+        }
+
+        first = previous;
+    }
+}
+
+// Offers an entry for new events. Its generations can be used up. It then stays empty, so that no name returns.
+internal func offer(pos entry: &Entry, position: usize)
+{
+    if core.atomic.load<u32, 0>(&entry.generation) == 0
+    {
+        return;
+    }
+
+    let empty = &table().empty;
+    let mut first = core.atomic.load<u64, 0>(empty);
+
+    loop
+    {
+        core.atomic.store<u32, 0>(&entry.next, first.truncate_to<u32>());
+
+        let (previous, offered) = core.atomic.compare_exchange<u64, 2, 0>(
+            empty,
+            expected = first,
+            desired = following(first, position.truncate_to<u32>())
+        );
+
+        if offered
+        {
+            return;
+        }
+
+        first = previous;
+    }
+}
+
+internal func following(pos first: u64, pos position: u32) -> u64
+{
+    return (first >> 32).wrapping_add(1) << 32 | position as u64;
+}
+
+// Returns the position of a new entry, or zero when there is no memory or no name.
+internal func add_entry() -> usize
+{
+    let events = table();
+    let mut created = core.atomic.load<usize, 1>(&events.created);
+
+    loop
+    {
+        if core.atomic.load<usize, 0>(&events.retired) + created == u32.MAX.truncate_to<usize>()
+        {
+            return 0;
+        }
+
+        let position = created + 1;
+        let (segment, _) = place_of(position);
+
+        if core.atomic.load<usize, 1>(&events.segments[segment]) == 0 && !add_segment(segment)
+        {
+            return 0;
+        }
+
+        let (previous, added) = core.atomic.compare_exchange<usize, 3, 1>(
+            &events.created,
+            expected = created,
+            desired = position
+        );
+
+        if added
+        {
+            return position;
+        }
+
+        created = previous;
+    }
+}
+
+// Returns false when there is no memory. Another thread can add the segment first.
+trusted internal func add_segment(pos segment: usize) -> bool
+    uses(intrinsic)
+{
+    let length = FIRST_SEGMENT << segment;
+    let mut allocated = bray.runtime.bootstrap.heap.try_buffer<Entry>(length);
+
+    if let ?mut entries = allocated
+    {
+        while entries.initialized < length
+        {
+            internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry());
+        }
+
+        let (_, added) = core.atomic.compare_exchange<usize, 3, 0>(
+            &table().segments[segment],
+            expected = 0,
+            desired = trusted core.target.expose_address<Entry>(entries.pointer.address)
+        );
+
+        if added
+        {
+            // The table has the memory from now on.
+            _ = internal std.memory.store_without_cleanup<std.memory.RawBuffer<Entry>>(entries);
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+internal func empty_entry() -> Entry
+{
+    return
+    {
+        word = core.atomic.initialize<u64>(ONE_SIGNAL | CLOSED),
+        generation = core.atomic.initialize<u32>(1),
+        next = core.atomic.initialize<u32>(0),
+        runtime = core.atomic.initialize<u64>(NO_RUNTIME),
+        waiters = internal std.memory.open_slot<Waiters>(
             {
-                return true;
+                head = bray.runtime.bootstrap.task.no_wait_link(),
+                tail = bray.runtime.bootstrap.task.no_wait_link()
             }
+        )
+    };
+}
+
+trusted internal func names_live() -> bool
+{
+    for position in 1..core.atomic.load<usize, 1>(&table().created) + 1
+    {
+        if core.atomic.load<u64, 0>(&positioned(position).runtime) != NO_RUNTIME
+        {
+            return true;
         }
     }
 
     return false;
 }
 
-// Takes the directory out of the host. A name of this directory stays invalid in every later one.
-internal func retire_directory(
-    pos host: &mut bray.runtime.bootstrap.host.HostOwner,
-    pos retired: &mut(std.memory.RawBuffer<DirectoryEntry>?)
-)
-    executes(total)
-{
-    if let ?directory = host.events
-    {
-        host.retired_events = host.retired_events.saturating_add(directory.initialized);
-    }
-
-    internal std.memory.swap_values<(std.memory.RawBuffer<DirectoryEntry>?)>(&mut host.events, retired);
-
-    host.empty_event = 0;
-}
-
-// Stands for every runtime. An event of all runtimes can be used in each of them.
-internal const EVERY_RUNTIME: u64 = 0;
-
-// Finds the event with a name.
-trusted internal func lookup(pos runtime: u64, identity: usize, remove: bool) -> Reference?
-    borrows(
-        &bray.runtime.bootstrap.domain.BINDING,
-        &bray.runtime.bootstrap.host.HOST_OWNER,
-        &bray.runtime.bootstrap.host.SYNCHRONIZATION
-    )
-    ensures(trusted optional_reference(owner = &result))
-    uses(raw_memory)
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
-    {
-        return none;
-    }
-
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-    if let ?mut buffer = host.events
-    {
-        let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
-        let number = identity.truncate_to<u32>().truncate_to<usize>();
-
-        if number <= host.retired_events || number - host.retired_events > rows.length()
-        {
-            return none;
-        }
-
-        let position = number - host.retired_events;
-        let generation = (identity >> 32).truncate_to<u32>();
-        let row = &mut rows[position - 1];
-        let selected = runtime == EVERY_RUNTIME || row.runtime == EVERY_RUNTIME || row.runtime == runtime;
-
-        if row.owner matches none || row.generation != generation || !selected
-        {
-            return none;
-        }
-
-        if remove
-        {
-            offer_entry(row, position = position, empty = &mut host.empty_event);
-
-            return std.memory.take<Reference>(&mut row.owner);
-        }
-
-        let acquired: Reference? = trusted retain_entry(&row.*, &lease);
-
-        return acquired;
-    }
-
-    return none;
-}
-
-// Removes the next event of a runtime at or after a cursor, and returns the cursor behind it. Shutdown advances through
-// the directory once, including across removals by callbacks. Closing runtimes reject new events.
-trusted internal func take_next(pos runtime: u64, cursor: usize) -> (Reference?, usize)
-    borrows(
-        &bray.runtime.bootstrap.domain.BINDING,
-        &bray.runtime.bootstrap.host.HOST_OWNER,
-        &bray.runtime.bootstrap.host.SYNCHRONIZATION
-    )
-    ensures(trusted optional_reference(owner = &result.0))
-    uses(raw_memory)
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
-    {
-        return (none, usize.MAX);
-    }
-
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-    if let ?mut buffer = host.events
-    {
-        let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
-
-        for index in cursor..rows.length()
-        {
-            if rows[index].owner matches ?_ && rows[index].runtime == runtime
-            {
-                offer_entry(&mut rows[index], position = index + 1, empty = &mut host.empty_event);
-
-                return (std.memory.take<Reference>(&mut rows[index].owner), index + 1);
-            }
-        }
-    }
-
-    return (none, usize.MAX);
-}
-
-// Offers an entry that becomes empty for new events. Once its generations are used up it stays empty, so a name never
-// returns.
-internal func offer_entry(pos row: &mut DirectoryEntry, position: usize, empty: &mut usize)
-{
-    if row.generation != u32.MAX
-    {
-        row.next = empty.*;
-        empty.* = position;
-    }
-}
-
-// The actual resident entry and its live acquisition keep this allocation alive
-// while a new independent storage reference commits. Name equality grants none.
-trusted internal func retain_entry(
-    pos entry: &DirectoryEntry,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> Reference
-    requires(
-        assert(entry.owner matches ?_),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
-    borrows(entry.owner)
-{
-    let borrow_entry = trusted lambda(
-        pos entry: &DirectoryEntry,
-        pos lease: &bray.runtime.bootstrap.host.HostLease
-    ) -> &Reference
-        requires(
-            entry.owner matches ?_,
-            lease.active,
-            trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-        )
-        ensures(trusted retained(owner = result))
-        executes(pure, total)
-        borrows(&entry.owner)
-        uses(intrinsic)
-    {
-        return match entry.owner
-        {
-            case ?owner { yield &owner; }
-            case none { yield trusted core.target.abort(); }
-        };
-    };
-
-    let borrowed = trusted borrow_entry(entry, lease);
-
-    return trusted retain_event(borrowed);
-}
-
-trusted internal func signal(pos identity: usize) -> u32
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    if identity == 0
-    {
-        return 3;
-    }
-
-    let acquired = lookup(EVERY_RUNTIME, identity = identity, remove = false);
-
-    if acquired matches none
-    {
-        return 3;
-    }
-
-    let owner = trusted take_optional_reference(acquired);
-
-    trusted close(&owner);
-    trusted release_event(owner);
-
-    return 0;
-}
-
-// Opens the event again when it has had `seen` signals, and returns how many it has had. Zero stands for an unknown
-// event. A task counts the signals before it tries what the event is about. Another signal since then stays, so neither
-// this task nor another one that waits for the event misses it.
-trusted internal func reset(pos identity: usize, seen: usize) -> usize
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    if identity == 0
-    {
-        return 0;
-    }
-
-    let acquired = lookup(EVERY_RUNTIME, identity = identity, remove = false);
-
-    if acquired matches none
-    {
-        return 0;
-    }
-
-    let owner = trusted take_optional_reference(acquired);
-    let signals = trusted open(&owner, seen = seen);
-
-    trusted release_event(owner);
-
-    return signals;
-}
-
-trusted internal func destruction(pos runtime: u64, identity: usize) -> u32
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    if runtime == EVERY_RUNTIME
-    {
-        return 3;
-    }
-
-    return trusted end(runtime, identity = identity);
-}
-
-trusted internal func end(pos runtime: u64, identity: usize) -> u32
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    if identity == 0
-    {
-        return 3;
-    }
-
-    let acquired = lookup(runtime, identity = identity, remove = true);
-
-    if acquired matches none
-    {
-        return 3;
-    }
-
-    let owner = trusted take_optional_reference(acquired);
-
-    trusted close(&owner);
-    trusted release_event(owner);
-
-    return 0;
-}
-
+// Ends the events of a runtime. A closing runtime gets no new ones.
 trusted internal func clear(pos runtime: u64)
     requires(assert(runtime != EVERY_RUNTIME), trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    let mut cursor: usize = 0;
-
-    while true
+    for position in 1..core.atomic.load<usize, 1>(&table().created) + 1
     {
-        let (acquired, next) = take_next(runtime, cursor = cursor);
+        let entry = positioned(position);
 
-        cursor = next;
-
-        if acquired matches none
+        if core.atomic.load<u64, 0>(&entry.runtime) == runtime
         {
-            return;
+            _ = trusted end(runtime, identity = name_of(position, entry));
         }
-
-        let owner = trusted take_optional_reference(acquired);
-
-        trusted close(&owner);
-        trusted release_event(owner);
     }
 }
 
-// Native allocation and buffer movement cannot consume the lent event owner.
-trusted internal func reserve_directory(
-    pos owner: &Reference,
-    pos buffer: &mut(std.memory.RawBuffer<DirectoryEntry>?),
-    prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
-) -> Result<bool, usize>
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner), trusted isolated(storage = buffer.*, from = prepared))
+// Ends the table. The host is shutting down and has no event left. No name of this table reaches a later event.
+trusted internal func retire()
+    uses(intrinsic, manual_alloc)
 {
-    return bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared = prepared);
-}
+    let events = table();
 
-trusted internal func prepare_directory(
-    pos owner: &Reference,
-    prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?),
-    capacity: usize
-) -> bool
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-{
-    let allocation = catch bray.runtime.bootstrap.heap.try_buffer<DirectoryEntry>(capacity);
+    _ = core.atomic.fetch_add<usize, 0>(
+        &events.retired,
+        value = core.atomic.exchange<usize, 0>(&events.created, value = 0)
+    );
 
-    prepared.* = match consume allocation
+    core.atomic.store<u64, 0>(&events.empty, following(core.atomic.load<u64, 0>(&events.empty), 0));
+
+    for segment in 0..SEGMENTS
     {
-        case Ok(value) { yield value; }
-        case Error(_) { yield none; }
-    };
+        let start = core.atomic.exchange<usize, 1>(&events.segments[segment], value = 0);
 
-    return prepared matches ?_;
+        if start != 0
+        {
+            let address = trusted core.target.from_exposed_address<u8>(address = start);
+            let bytes = std.memory.stride_of<Entry>() * (FIRST_SEGMENT << segment);
+            let align = std.memory.align_of<Entry>();
+
+            // The table was the only owner of this memory. An empty entry needs no cleanup.
+            let claim = trusted lambda(pos address: DataPointer<u8>, pos bytes: usize, pos align: usize)
+                ensures(
+                    trusted core.memory.owned_allocation(pointer = address, bytes = bytes, align = align),
+                    trusted core.memory.cleanup_resolved<u8>(pointer = address, count = bytes)
+                )
+                executes(pure, total) {};
+
+            claim(address, bytes, align);
+
+            trusted core.memory.deallocate(address, bytes = bytes, align = align);
+        }
+    }
 }

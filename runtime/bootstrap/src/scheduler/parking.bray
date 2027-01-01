@@ -94,9 +94,23 @@ trusted internal func park_reference(pos owner: &Reference, lanes: u32, seen: u3
         idle_threads(value, lanes = lanes),
         seen = seen,
         spins = value.spins,
-        serves = true,
+        serves = waits_for_sockets(value),
         milliseconds = milliseconds
     );
+}
+
+// Whether a thread that waits for a certain task or event also waits for the sockets. An active worker looks at them
+// between its turns. With one processor, a thread that every ready socket wakes would only interrupt that worker.
+internal func waits_for_sockets(pos value: &Domain) -> bool
+{
+    if value.spins != 0
+    {
+        return true;
+    }
+
+    let mut guard = trusted lock(value);
+
+    return guard.get_mut().active == 0;
 }
 
 // With `serves`, the thread also waits for the sockets, unless another one does.

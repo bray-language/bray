@@ -1,0 +1,37 @@
+module async_child_entry;
+
+using std.io;
+using std.path;
+using std.process;
+
+// Waits for a child process in the entry function itself. No task is ever started.
+async func main() -> Result<unit, std.process.ChildError>
+{
+    let mut command = std.process.ChildCommand(ending_program());
+
+    command.set_standard_input(policy = Null);
+    command.set_standard_output(policy = Null);
+
+    let mut child = try command.spawn();
+
+    assert((try await child.wait_async()) matches Code(0));
+
+    return Ok(unit);
+}
+
+/// Returns a program that ends when it has read its empty input.
+func ending_program() -> std.path.Path
+{
+    // Only Windows sets this variable.
+    let path: string = match std.process.environment_value(&std.path.NativeText.from_string(&"SystemRoot"))
+    {
+        case Ok(?directory) { yield f"{directory}\\System32\\sort.exe".to_string(); }
+        case _ { yield "/bin/cat"; }
+    };
+
+    return match consume std.path.Path.from_native(std.path.NativeText.from_string(&path))
+    {
+        case ?program { yield program; }
+        case none { panic("the path of the program is not valid"); }
+    };
+}

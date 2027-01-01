@@ -30,7 +30,11 @@ Notifications wake the run, not a particular frame address. The dispatcher consu
 wait before advancing. The scheduler combines exclusive dispatch with a pending-wake handshake so a notification racing
 with dispatch release cannot disappear or cause concurrent execution.
 
-An event is signaled once and stays signaled. An event wait retains its event. A join wait observes persistent child
+An event is signaled once and stays signaled. Every event has a lock of its own, so operations on different events don't
+wait for each other. A signal that finds no waiter changes one word and takes no lock. A wait doesn't retain its event,
+because the end of an event wakes the waiters too. A name never reaches a later event, so a late signal from another
+thread does no harm. Each wait knows how many signals its event had when it started. A signal ends only the waits from
+before it, even if the event opens again while it still wakes them. A join wait observes persistent child
 terminal state without consuming its result. A body that awaits a join waits in its own activation, which keeps the task
 until it takes the result. Only a join that is stored or passed on has an activation of its own. Installed registrations
 cover the interval between checking readiness and releasing dispatch. Delayed notifications may request another check but
@@ -115,7 +119,9 @@ A task that can't read from a socket or write to it yet suspends, and a readines
 when it is worth another try. The process has one queue. No thread exists only to wait for it, because handing a task to
 another thread costs more than most requests do. A thread that finds no task waits for the queue instead of sleeping, so
 it continues with the socket's task itself. A change that would wake a sleeping thread interrupts this wait. Only one
-thread of the process waits like that, and the others sleep as before.
+thread of the process waits like that, and the others sleep as before. With one processor, a thread that waits for
+a certain task leaves the queue to the active worker. Otherwise every ready socket would interrupt that worker only to
+wake the thread.
 
 While tasks are ready no thread waits, so the workers look at the queue themselves after a few turns. The watcher looks
 too, because a turn can take long. It rests while another thread waits for the queue. Several executions share the
@@ -132,7 +138,9 @@ process, because the owner in the standard library does that once its task conti
 the system can then give the number of the process to another one.
 
 The service that drives the queue becomes part of a program only when the program can wait for a socket or, outside
-Windows, for a child process. The scheduler reaches it through an address that the first of them publishes.
+Windows, for a child process. The scheduler reaches it through an address that is published when a task waits for one of
+them for the first time. A program that only makes blocking calls therefore needs nothing of what the queue asks of the
+operating system.
 
 ## Host roots and reentry
 

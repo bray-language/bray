@@ -18,8 +18,14 @@ static SERVICE: Service =
     drive_service = drive_place,
     interrupt_service = interrupt_place,
     prepare_service = bray.runtime.bootstrap.execution.prepare_socket_wait,
+    unwatch_service = unwatch_in_place,
     retire_service = retire_place
 };
+
+trusted internal func unwatch_in_place(pos handle: usize, kind: u32)
+{
+    unwatch_handle(core.atomic.load<usize, 1>(&(place()).queue), handle = handle, kind = kind);
+}
 
 trusted internal func drive_place(pos changes: (&core.atomic.Atomic<u32>)?, seen: u32, milliseconds: u32) -> bool
 {

@@ -129,7 +129,14 @@ impl Compilation {
             // Static cleanup is synchronous and never requires the main thread.
             runtime_roles.insert(RuntimeAbiRole::MainThreadLaneStartup);
 
-            if runtime_roles.contains(&RuntimeAbiRole::TaskStart) {
+            // The workers also watch the sockets and processes that a task or the root waits for.
+            if [
+                RuntimeAbiRole::TaskStart,
+                RuntimeAbiRole::TaskReadinessRegistration,
+            ]
+            .iter()
+            .any(|role| runtime_roles.contains(role))
+            {
                 runtime_roles.insert(RuntimeAbiRole::ExecutionWorkersStartup);
             }
         }
