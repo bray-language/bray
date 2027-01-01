@@ -1,8 +1,7 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
-trusted internal module std.platform.heap;
+trusted internal module core.platform.heap;
 
 using core.memory;
-using std.memory;
 
 trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8>
     executes(total)
@@ -20,7 +19,7 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
 internal func has_ordinary_alignment(pos align: usize) -> bool
     executes(pure, total)
 {
-    return align / 2 <= std.memory.align_of<DataPointer<u8>>();
+    return align / 2 <= core.memory.align_of<DataPointer<u8>>();
 }
 
 // Moves an allocation when it can't grow where it is, with its first `kept` bytes. A null pointer asks for a new
@@ -46,7 +45,7 @@ trusted internal func reallocate(
 
     let moved: DataPointer<u8> = allocate(bytes, align = align);
 
-    if std.memory.is_null<u8>(moved)
+    if core.memory.is_null<u8>(moved)
     {
         return moved;
     }

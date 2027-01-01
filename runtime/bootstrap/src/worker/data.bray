@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.worker;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using std.sync;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host;
@@ -46,7 +45,7 @@ internal struct Domain
 
 internal struct State
 {
-    mut entries: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?;
+    mut entries: core.memory.RawBuffer<core.memory.RawBuffer<Worker>>?;
     // Workers that are about to start. A row whose start failed stays until the pool stops.
     mut starting: usize;
     mut live: usize;

@@ -2,7 +2,7 @@
 trusted module bray.standard_library_tests.windows_native_text;
 
 using std.format;
-using std.memory;
+using core.memory;
 using std.testing;
 using internal std.platform;
 using internal std.platform.AlignedWindowsText;
@@ -28,33 +28,33 @@ trusted func native_text_storage_is_aligned_and_terminated()
 {
     let bytes: bytes = b"A\0B\0";
 
-    let storage: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let storage: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.platform.owned_windows_text(&bytes[..], terminate = true)
     );
 
-    let units: &[u16] = trusted std.memory.initialized_slice<u16>(&storage);
+    let units: &[u16] = trusted core.memory.initialized_slice<u16>(&storage);
 
     std.testing.assert_equal(&units.length(), &3);
     assert(units[0] == 65 && units[1] == 66 && units[2] == 0);
 
     std.testing.assert_equal(
-        &(internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&storage))) % 2),
+        &(internal std.platform.pointer_handle(core.memory.byte_address<u16>(core.memory.pointer<u16>(&storage))) % 2),
         &0
     );
 
     let empty: bytes = b"";
 
-    let empty_storage: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let empty_storage: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.platform.owned_windows_text(&empty[..], terminate = true)
     );
 
-    let empty_units: &[u16] = trusted std.memory.initialized_slice<u16>(&empty_storage);
+    let empty_units: &[u16] = trusted core.memory.initialized_slice<u16>(&empty_storage);
 
     assert(empty_units.length() == 1 && empty_units[0] == 0);
 
     let odd: bytes = b"A";
 
-    _ = std.testing.assert_error<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>(
+    _ = std.testing.assert_error<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>(
         internal std.platform.owned_windows_text(&odd[..], terminate = true)
     );
 }
@@ -64,7 +64,7 @@ trusted func borrowed_unaligned_windows_text_remains_valid_for_comparison()
     uses(raw_memory)
 {
     let mut bytes: [u8; 5] = [0; 5];
-    let base: u64 = internal std.platform.pointer_handle(std.memory.address_of<u8>(&bytes[0]));
+    let base: u64 = internal std.platform.pointer_handle(core.memory.address_of<u8>(&bytes[0]));
 
     let offset: usize = if base % 2 == 0
     {
@@ -87,7 +87,7 @@ trusted func borrowed_unaligned_windows_text_remains_valid_for_comparison()
     );
 
     std.testing.assert_equal(
-        &(internal std.platform.pointer_handle(std.memory.byte_address<u16>(aligned.pointer)) % 2),
+        &(internal std.platform.pointer_handle(core.memory.byte_address<u16>(aligned.pointer)) % 2),
         &0
     );
 
@@ -95,7 +95,7 @@ trusted func borrowed_unaligned_windows_text_remains_valid_for_comparison()
     {
         case ?owned
         {
-            let units: &[u16] = trusted std.memory.initialized_slice<u16>(&owned);
+            let units: &[u16] = trusted core.memory.initialized_slice<u16>(&owned);
 
             assert(units.length() == 2 && units[0] == 65 && units[1] == 98);
         }
@@ -117,45 +117,45 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
     let argument: bytes = b"a\0";
     let arguments: [&[u8]; 1] = [&argument[..]];
 
-    let application: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let application: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.process.windows_terminated_text(&executable[..], allow_empty = false)
     );
 
-    let application_units: &[u16] = trusted std.memory.initialized_slice<u16>(&application);
+    let application_units: &[u16] = trusted core.memory.initialized_slice<u16>(&application);
 
     assert(application_units.length() == 5 && application_units[0] == 67 && application_units[4] == 0);
 
     assert(
-        internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&application))) % 2 ==
-            0
+        internal std.platform.pointer_handle(core.memory.byte_address<u16>(core.memory.pointer<u16>(&application))) %
+            2 == 0
     );
 
     let empty: bytes = b"";
 
-    let absent_directory: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let absent_directory: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.process.windows_terminated_text(&empty[..], allow_empty = true)
     );
 
-    std.testing.assert_equal(&std.memory.initialized_count<u16>(&absent_directory), &0);
+    std.testing.assert_equal(&core.memory.initialized_count<u16>(&absent_directory), &0);
 
-    let command: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let command: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.process.windows_command_line(&executable[..], arguments = &arguments[..])
     );
 
-    let units: &[u16] = trusted std.memory.initialized_slice<u16>(&command);
+    let units: &[u16] = trusted core.memory.initialized_slice<u16>(&command);
 
     std.testing.assert_equal(&units.length(), &11);
     assert(units[0] == 34 && units[1] == 67 && units[2] == 58 && units[3] == 92 && units[4] == 120);
     assert(units[5] == 34 && units[6] == 32 && units[7] == 34 && units[8] == 97 && units[9] == 34 && units[10] == 0);
 
     std.testing.assert_equal(
-        &(internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&command))) % 2),
+        &(internal std.platform.pointer_handle(core.memory.byte_address<u16>(core.memory.pointer<u16>(&command))) % 2),
         &0
     );
 
     let invalid: bytes = b"x\0\0\0y\0";
 
-    _ = std.testing.assert_error<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>(
+    _ = std.testing.assert_error<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>(
         internal std.process.windows_terminated_text(&invalid[..], allow_empty = false)
     );
 
@@ -166,11 +166,11 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
         }
     ];
 
-    let environment: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let environment: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.process.windows_environment(&entries[0..0])
     );
 
-    let block: &[u16] = trusted std.memory.initialized_slice<u16>(&environment);
+    let block: &[u16] = trusted core.memory.initialized_slice<u16>(&environment);
 
     assert(block.length() == 2 && block[0] == 0 && block[1] == 0);
 
@@ -188,11 +188,11 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
         },
     ];
 
-    let sorted: std.memory.RawBuffer<u16> = accepted<std.memory.RawBuffer<u16>>(
+    let sorted: core.memory.RawBuffer<u16> = accepted<core.memory.RawBuffer<u16>>(
         internal std.process.windows_environment(&sorted_entries[..])
     );
 
-    let sorted_block: &[u16] = trusted std.memory.initialized_slice<u16>(&sorted);
+    let sorted_block: &[u16] = trusted core.memory.initialized_slice<u16>(&sorted);
 
     std.testing.assert_equal(&sorted_block.length(), &9);
     assert(sorted_block[0] == 65 && sorted_block[1] == 61 && sorted_block[2] == 97 && sorted_block[3] == 0);

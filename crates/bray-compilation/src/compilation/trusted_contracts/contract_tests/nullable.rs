@@ -187,7 +187,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
         format!(
             r#"
             trusted module app;
-            using std.memory;
+            using core.memory;
 
             @layout(c)
             struct Marker
@@ -247,14 +247,14 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 ensures(result matches none || trusted optional_owner(owner = &result))
             {{
-                return std.memory.replace<(Owner?)>(owner, none);
+                return core.memory.replace<(Owner?)>(owner, none);
             }}
 
             trusted async func forward_owner(pos owner: &mut(Owner?)) -> Owner?
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 ensures(result matches none || trusted optional_owner(owner = &result))
             {{
-                return std.memory.replace<(Owner?)>(owner, none);
+                return core.memory.replace<(Owner?)>(owner, none);
             }}
 
             trusted {caller_async}func caller(pos owner: &mut(Owner?), pos other: &mut(Owner?))
@@ -299,7 +299,7 @@ fn type_requirements_follow_values_out_of_nullable_slots() {
             r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
 
             struct Marker
             {{
@@ -325,7 +325,7 @@ fn type_requirements_follow_values_out_of_nullable_slots() {
 
             func taken(pos holder: &mut Holder)
             {{
-                match consume std.memory.take(&mut holder.token)
+                match consume core.memory.take(&mut holder.token)
                 {{
                     case ?value {{ release({part}); }}
                     case none {{}}

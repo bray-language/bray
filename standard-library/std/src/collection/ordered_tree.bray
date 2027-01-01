@@ -1,6 +1,7 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.order;
 
 /// The number of items that every node except the root holds at least.
@@ -33,7 +34,7 @@ internal const ORDERED_TREE_NODE_LIMIT: usize = u32.MAX as usize + 1;
 internal func ordered_tree_require_nodes(pos count: usize)
 {
     assert(
-        count <= ORDERED_TREE_NODE_LIMIT && count <= internal std.memory.SIZE_LIMIT / ORDERED_TREE_NODE_CAPACITY,
+        count <= ORDERED_TREE_NODE_LIMIT && count <= internal core.memory.SIZE_LIMIT / ORDERED_TREE_NODE_CAPACITY,
         "no allocation can hold this many elements"
     );
 }
@@ -76,7 +77,7 @@ internal struct OrderedTreeSearch
 /// The nodes that were in use at least once, which say where the items are. A free node has none.
 internal struct OrderedTreeNodes
 {
-    mut nodes: std.memory.RawBuffer<OrderedTreeNode>;
+    mut nodes: core.memory.RawBuffer<OrderedTreeNode>;
 
     func next_slot(pos position: usize, capacity: usize) -> usize
         executes(total)
@@ -97,7 +98,7 @@ internal struct OrderedTreeNodes
 internal struct OrderedTree<Item>
 {
     // Both buffers of the storage grow by whole nodes.
-    mut storage: std.memory.SlotBuffer<Item, OrderedTreeNodes>;
+    mut storage: core.memory.SlotBuffer<Item, OrderedTreeNodes>;
     mut root: usize?;
     mut free: u32?;
     mut used: usize;
@@ -109,10 +110,10 @@ internal struct OrderedTree<Item>
         {
             storage =
             {
-                slots = std.memory.RawBuffer<Item>(),
+                slots = core.memory.RawBuffer<Item>(),
                 occupancy =
                 {
-                    nodes = std.memory.RawBuffer<OrderedTreeNode>(),
+                    nodes = core.memory.RawBuffer<OrderedTreeNode>(),
                 },
             },
             root = none,
@@ -132,10 +133,10 @@ internal struct OrderedTree<Item>
         {
             storage =
             {
-                slots = std.memory.RawBuffer<Item>.with_capacity(node_capacity * ORDERED_TREE_NODE_CAPACITY),
+                slots = core.memory.RawBuffer<Item>.with_capacity(node_capacity * ORDERED_TREE_NODE_CAPACITY),
                 occupancy =
                 {
-                    nodes = std.memory.RawBuffer<OrderedTreeNode>.with_capacity(node_capacity),
+                    nodes = core.memory.RawBuffer<OrderedTreeNode>.with_capacity(node_capacity),
                 },
             },
             root = none,
@@ -170,7 +171,7 @@ internal func ordered_tree_length<Item>(pos tree: &OrderedTree<Item>) -> usize
 /// Returns how many items fit without growth. The nodes can hold more when the order of the insertions fills them well.
 internal func ordered_tree_capacity<Item>(pos tree: &OrderedTree<Item>) -> usize
 {
-    let node_capacity: usize = std.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
+    let node_capacity: usize = core.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
     if node_capacity == 0
     {
@@ -191,18 +192,18 @@ internal func ordered_tree_is_empty<Item>(pos tree: &OrderedTree<Item>) -> bool
 trusted internal func ordered_tree_node<Item>(pos tree: &OrderedTree<Item>, pos index: usize) -> &OrderedTreeNode
     uses(raw_memory)
 {
-    return &trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes)[index];
+    return &trusted core.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes)[index];
 }
 
 /// Returns the end of the last item before the slot `position`, or zero when there is none.
 trusted internal func ordered_tree_previous_end(
-    pos storage: &std.memory.RawBuffer<OrderedTreeNode>,
+    pos storage: &core.memory.RawBuffer<OrderedTreeNode>,
     position: usize
 ) -> usize
     executes(total)
     uses(raw_memory)
 {
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(storage);
+    let nodes: &[OrderedTreeNode] = trusted core.memory.initialized_slice<OrderedTreeNode>(storage);
     let mut node: usize = position / ORDERED_TREE_NODE_CAPACITY;
 
     if node < nodes.length()
@@ -241,11 +242,11 @@ trusted internal func ordered_tree_previous_end(
 }
 
 /// Ends the items of a node before the slot at `index`.
-trusted internal func ordered_tree_shorten(pos storage: &mut std.memory.RawBuffer<OrderedTreeNode>, pos index: usize)
+trusted internal func ordered_tree_shorten(pos storage: &mut core.memory.RawBuffer<OrderedTreeNode>, pos index: usize)
     executes(total)
     uses(raw_memory)
 {
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(storage);
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(storage);
     let node: usize = index / ORDERED_TREE_NODE_CAPACITY;
 
     if node < nodes.length()
@@ -263,7 +264,7 @@ internal func ordered_tree_slot(pos node: usize, position: usize) -> usize
 
 trusted internal func ordered_tree_item<Item>(pos tree: &OrderedTree<Item>, place: OrderedTreePlace) -> &Item
 {
-    return internal std.memory.borrow_slot<Item>(
+    return internal core.memory.borrow_slot<Item>(
         &tree.storage.slots,
         index = ordered_tree_slot(place.node, position = place.position),
     );
@@ -274,7 +275,7 @@ trusted internal func ordered_tree_item_mut<Item>(
     place: OrderedTreePlace
 ) -> &mut Item
 {
-    return internal std.memory.borrow_slot_mut<Item>(
+    return internal core.memory.borrow_slot_mut<Item>(
         &mut tree.storage.slots,
         index = ordered_tree_slot(place.node, position = place.position)
     );

@@ -133,9 +133,9 @@ whenever the requirements of `/` and `%` hold.
 signed type and with zero for an unsigned type. `&`, `|`, `^`, and `~` work on the two's complement bits and always have
 a result.
 
-The
-[`std.numeric` arithmetic policies](../built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies)
-wrap, saturate, or return no value instead. Code that wants one of these behaviors calls them explicitly.
+The [`core.numeric` arithmetic
+policies](../built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies) wrap,
+saturate, or return no value instead. Code that wants one of these behaviors calls them explicitly.
 
 ```bray
 func share(pos amount: u64, pos people: u64) -> u64

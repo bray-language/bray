@@ -1,5 +1,5 @@
 @target(target.identity.SYSTEM == "windows")
-trusted internal module std.platform.heap;
+trusted internal module core.platform.heap;
 
 using core.memory;
 

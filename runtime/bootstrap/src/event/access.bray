@@ -1,14 +1,14 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.event;
 
-using core.atomic;
-using core.memory;
-using core.target;
-using internal std.memory;
-using internal std.sync;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.segments;
+using core.atomic;
+using core.memory;
+using internal core.memory;
+using core.target;
+using internal std.sync;
 
 trusted internal func table() -> &Table
     borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.host.SYNCHRONIZATION)
@@ -30,7 +30,7 @@ trusted internal func entry_address(pos entry: &Entry) -> usize
     executes(total)
     uses(intrinsic)
 {
-    return trusted core.target.expose_address<Entry>(std.memory.address_of<Entry>(entry));
+    return trusted core.target.expose_address<Entry>(core.memory.address_of<Entry>(entry));
 }
 
 trusted internal func lock(pos entry: &Entry) -> Held

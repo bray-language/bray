@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 
 using core.memory;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
@@ -40,7 +40,7 @@ trusted internal func create(
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
-    if std.memory.is_null<Domain>(memory.address)
+    if core.memory.is_null<Domain>(memory.address)
     {
         return Error((execution, 1));
     }
@@ -70,7 +70,7 @@ trusted internal func initialize(
 {
     let pointer = memory.address;
 
-    trusted std.memory.write<Domain>(
+    trusted core.memory.write<Domain>(
         pointer,
         {
             scheduler = scheduler,
@@ -94,7 +94,7 @@ trusted internal func initialize(
     return
     {
         marker = Marker {},
-        pointer = std.memory.counted_pointer<Domain>(pointer)
+        pointer = core.memory.counted_pointer<Domain>(pointer)
     };
 }
 
@@ -139,7 +139,7 @@ trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<Stat
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted domain(owner);
-    let pointer = std.memory.address_of<std.sync.SpinLock<State>>(&value.state);
+    let pointer = core.memory.address_of<std.sync.SpinLock<State>>(&value.state);
 
     let authorize = trusted lambda(pos owner: &Reference, pos pointer: DataPointer<std.sync.SpinLock<State>>)
         requires(trusted retained(owner = &owner.marker))
@@ -212,7 +212,7 @@ trusted internal func destruction(pos pointer: DataPointer<Reference>)
 
         trusted permit(slot);
 
-        return trusted std.memory.read<Reference>(slot);
+        return trusted core.memory.read<Reference>(slot);
     };
 
     trusted destroy_storage(trusted retire(pointer));
@@ -277,7 +277,7 @@ trusted internal func destroy_storage(pos owner: Reference)
 
             trusted permit(owner);
 
-            return trusted std.memory.read<Domain>(owner.pointer.address);
+            return trusted core.memory.read<Domain>(owner.pointer.address);
         };
 
         let value = trusted take_storage(&owner);
@@ -288,11 +288,11 @@ trusted internal func destroy_storage(pos owner: Reference)
         }
 
         return (
-            trusted std.memory.read<bray.runtime.bootstrap.scheduler.Reference>(
-                std.memory.address_of<bray.runtime.bootstrap.scheduler.Reference>(&value.scheduler)
+            trusted core.memory.read<bray.runtime.bootstrap.scheduler.Reference>(
+                core.memory.address_of<bray.runtime.bootstrap.scheduler.Reference>(&value.scheduler)
             ),
-            trusted std.memory.read<std.sync.SpinLock<State>>(
-                std.memory.address_of<std.sync.SpinLock<State>>(&value.state)
+            trusted core.memory.read<std.sync.SpinLock<State>>(
+                core.memory.address_of<std.sync.SpinLock<State>>(&value.state)
             )
         );
     };
@@ -352,7 +352,7 @@ trusted internal func release_execution(pos owner: &Reference)
         )
         uses(raw_memory, unchecked_init, intrinsic)
     {
-        let pointer = std.memory.address_of<(bray.runtime.bootstrap.execution.Reference?)>(
+        let pointer = core.memory.address_of<(bray.runtime.bootstrap.execution.Reference?)>(
             &(trusted domain(owner)).execution
         );
 
@@ -377,9 +377,9 @@ trusted internal func release_execution(pos owner: &Reference)
 
         trusted permit(owner, pointer);
 
-        let backing = trusted std.memory.read<(bray.runtime.bootstrap.execution.Reference?)>(pointer);
+        let backing = trusted core.memory.read<(bray.runtime.bootstrap.execution.Reference?)>(pointer);
 
-        trusted std.memory.write<(bray.runtime.bootstrap.execution.Reference?)>(pointer, none);
+        trusted core.memory.write<(bray.runtime.bootstrap.execution.Reference?)>(pointer, none);
 
         if backing matches none
         {

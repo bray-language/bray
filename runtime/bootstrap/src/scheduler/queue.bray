@@ -1,9 +1,9 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using internal bray.runtime.bootstrap.segments;
 using core.atomic;
 using core.target;
-using internal bray.runtime.bootstrap.segments;
 
 // A queue is known by the address of its header. Zero stands for no queue.
 internal func queue_at(pos queue: usize) -> &mut Queue

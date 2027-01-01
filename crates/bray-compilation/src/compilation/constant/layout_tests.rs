@@ -27,28 +27,28 @@ fn constant_layout_queries_use_physical_layout_on_every_native_target() {
 fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
     let cases = [
         (
-            "const BAD: usize = std.memory.size_of<[u8]>();",
+            "const BAD: usize = core.memory.size_of<[u8]>();",
             bray_diagnostics::DiagnosticKind::CheckingFixedLayoutQueryTypeUnsupported,
         ),
         (
-            "const BAD: Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError> = std.memory.layout_of<[u8]>(count = 1);",
+            "const BAD: Result<core.memory.MemoryLayout, core.memory.MemoryLayoutError> = core.memory.layout_of<[u8]>(count = 1);",
             bray_diagnostics::DiagnosticKind::CheckingFixedLayoutQueryTypeUnsupported,
         ),
         (
-            "const BAD: Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError> = std.memory.trailing_layout_of<u64>(count = 1);",
+            "const BAD: Result<core.memory.MemoryLayout, core.memory.MemoryLayoutError> = core.memory.trailing_layout_of<u64>(count = 1);",
             bray_diagnostics::DiagnosticKind::CheckingTrailingLayoutQueryTypeUnsupported,
         ),
         (
-            "const BAD: usize = std.memory.size_of<[u64; 18446744073709551615]>();",
+            "const BAD: usize = core.memory.size_of<[u64; 18446744073709551615]>();",
             bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
         ),
         // One byte and one element above the size limit of a 64-bit target.
         (
-            "const BAD: usize = std.memory.size_of<[u8; 9223372036854775808]>();",
+            "const BAD: usize = core.memory.size_of<[u8; 9223372036854775808]>();",
             bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
         ),
         (
-            "const BAD: usize = std.memory.size_of<[unit; 9223372036854775808]>();",
+            "const BAD: usize = core.memory.size_of<[unit; 9223372036854775808]>();",
             bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
         ),
     ];
@@ -61,7 +61,7 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
 
     let compilation = production_standard_library_compilation(
         SelectedTarget::baseline(),
-        &format!("module app; using std.memory; {declarations}"),
+        &format!("module app; using core.memory; {declarations}"),
     );
 
     for (case, (source, expected)) in cases.into_iter().enumerate() {

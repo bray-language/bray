@@ -43,6 +43,22 @@ impl TrustedConditions<'_, '_> {
         memory
     }
 
+    /// Returns the value whose type says that it owns the memory at a pointer, when the pointer comes from that value.
+    pub(super) fn memory_holder(&self, pointer: &ExecutionCondition) -> Option<ExecutionCondition> {
+        let extent = Extent { pointer: pointer.without_owners(), count: None };
+        let mut value = &extent.pointer;
+
+        while let Some((_, holder)) = step_out(value) {
+            if self.premises.requires_ownership(holder, &extent) {
+                return Some(holder.clone());
+            }
+
+            value = holder;
+        }
+
+        None
+    }
+
     /// Returns what the body knows about a value that owns memory.
     pub(super) fn memory_owner(&self, value: &ExecutionCondition) -> MemoryOwner {
         MemoryOwner {

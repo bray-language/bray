@@ -1,10 +1,10 @@
 trusted module std.random;
 
 using core.memory;
+using internal core.memory;
 using std.format;
 using std.hash;
 using std.io;
-using std.memory;
 using internal std.platform;
 
 /// Why the system gave no random bytes.
@@ -232,7 +232,7 @@ struct Generator
 func fill_entropy(pos destination: &mut [u8]) -> Result<unit, EntropyError>
 {
     let count: usize = destination.length();
-    let pointer: DataPointer<u8> = std.memory.slice_pointer_mut(destination, count = count);
+    let pointer: DataPointer<u8> = internal core.memory.slice_pointer_mut(destination, count = count);
 
     return trusted fill_entropy_from_platform(destination = pointer, count = count);
 }
@@ -248,7 +248,7 @@ trusted internal func fill_entropy_from_platform(
     let status: std.platform.PlatformStatus = trusted internal std.platform.entropy_fill(
         destination = destination,
         length = count as u64,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     if status.reserved != 0 || transferred > count as u64

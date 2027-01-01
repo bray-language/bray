@@ -2,7 +2,7 @@
 trusted module std.process;
 
 using std.fs;
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 
@@ -15,7 +15,7 @@ trusted internal func windows_spawn_storage(
 {
     let program: std.path.Path? = try internal std.fs.start_path(executable);
 
-    let executable_storage: std.memory.RawBuffer<u16> = try internal windows_terminated_text(
+    let executable_storage: core.memory.RawBuffer<u16> = try internal windows_terminated_text(
         match &program
         {
             case ?path { yield path_span(&path); }
@@ -24,10 +24,10 @@ trusted internal func windows_spawn_storage(
         allow_empty = false,
     );
 
-    let command_line: std.memory.RawBuffer<u16> = try internal windows_command_line(executable, arguments = arguments);
-    let environment_storage: std.memory.RawBuffer<u16> = try internal windows_environment(environment);
+    let command_line: core.memory.RawBuffer<u16> = try internal windows_command_line(executable, arguments = arguments);
+    let environment_storage: core.memory.RawBuffer<u16> = try internal windows_environment(environment);
 
-    let working_storage: std.memory.RawBuffer<u16> = try internal windows_working_directory(working_directory);
+    let working_storage: core.memory.RawBuffer<u16> = try internal windows_working_directory(working_directory);
 
     return Ok(
         {
@@ -42,7 +42,7 @@ trusted internal func windows_spawn_storage(
 // A child without a directory of its own gets the directory in which this product instance started.
 trusted internal func windows_working_directory(
     pos requested: &[u8]
-) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>
 {
     if requested.length() == 0
     {
@@ -99,7 +99,7 @@ trusted internal func windows_text_unit(pos text: &[u8], pos index: usize) -> u1
 trusted internal func windows_terminated_text(
     pos text: &[u8],
     allow_empty: bool,
-) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>
 {
     _ = try internal windows_text_units(text, allow_empty = allow_empty, allow_equals = true);
 
@@ -111,16 +111,16 @@ trusted internal func windows_terminated_text(
     return internal std.platform.owned_windows_text(text, terminate = true);
 }
 
-trusted internal func windows_buffer(pos size: usize) -> std.memory.RawBuffer<u8>
+trusted internal func windows_buffer(pos size: usize) -> core.memory.RawBuffer<u8>
     uses(unchecked_init)
 {
-    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(size);
+    let mut buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(size);
 
     if size > 0
     {
-        let initialized: usize = internal std.memory.fill_spare_bytes(&mut buffer, value = 0, count = size);
+        let initialized: usize = internal core.memory.fill_spare_bytes(&mut buffer, value = 0, count = size);
 
-        trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
     }
 
     return buffer;

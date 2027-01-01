@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn exact_imported_identity_is_recognized_without_changing_the_symbol() {
-        let fixture = interface_fixture_at_module(1, "std", ["std", "numeric"], "supports_truncation");
+        let fixture = interface_fixture_at_module(1, "core", ["core", "numeric"], "supports_truncation");
         let function_key = fixture.function_key.clone();
         let imported = Arc::new(build_skeleton([fixture.input]));
 
@@ -255,9 +255,9 @@ mod tests {
 
     #[test]
     fn selected_package_identity_excludes_same_shaped_declarations_from_other_packages() {
-        let standard = interface_fixture_at_module(1, "std", ["std", "numeric"], "supports_truncation");
+        let standard = interface_fixture_at_module(1, "core", ["core", "numeric"], "supports_truncation");
 
-        let imitation = interface_fixture_at_module(2, "user.package", ["std", "numeric"], "supports_truncation");
+        let imitation = interface_fixture_at_module(2, "user.package", ["core", "numeric"], "supports_truncation");
 
         let standard_key = standard.function_key.clone();
         let imitation_key = imitation.function_key.clone();
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn exported_lookup_names_do_not_participate_in_recognition() {
-        let fixture = interface_fixture_with_lookup(1, "std", ["std", "numeric"], "supports_truncation", "renamed");
+        let fixture = interface_fixture_with_lookup(1, "core", ["core", "numeric"], "supports_truncation", "renamed");
 
         let imported = Arc::new(build_skeleton([fixture.input]));
 
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn unavailable_recognized_declarations_are_excluded_deterministically() {
-        let fixture = interface_fixture_at_module(1, "std", ["std", "numeric"], "supports_truncation");
+        let fixture = interface_fixture_at_module(1, "core", ["core", "numeric"], "supports_truncation");
         let imported = Arc::new(build_skeleton([fixture.input]));
 
         let unavailable = Arc::clone(&imported).recognize_standard_library(|_| false);

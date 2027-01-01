@@ -1,10 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.execution;
 
-using core.memory;
-using core.atomic;
-using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.callback;
 using internal bray.runtime.bootstrap.activation.composition;
@@ -12,6 +8,9 @@ using internal bray.runtime.bootstrap.activation.execution;
 using internal bray.runtime.bootstrap.activation.requirements;
 using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.task;
+using core.atomic;
+using core.memory;
+using core.target;
 
 // How many bytes of the stack awaited frames may use until the dispatcher runs the next one. Every thread has several
 // times as much. Beyond that depth an await costs as much as one that suspends.
@@ -171,10 +170,10 @@ trusted func runs_at_once(
     // The dispatcher keeps the invocation on its own stack.
     let local: u8 = 0;
 
-    let here = trusted core.target.expose_address<u8>(std.memory.address_of<u8>(&local));
+    let here = trusted core.target.expose_address<u8>(core.memory.address_of<u8>(&local));
 
     let base = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Invocation>(
-        std.memory.address_of<bray.runtime.bootstrap.activation.Invocation>(invocation)
+        core.memory.address_of<bray.runtime.bootstrap.activation.Invocation>(invocation)
     );
 
     if base.wrapping_subtract(here) > STACK_BYTES

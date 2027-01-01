@@ -2,7 +2,6 @@
 trusted module interoperability;
 
 using core.memory;
-using std.memory;
 
 struct NativeOwner;
 

@@ -1,4 +1,4 @@
-module std.numeric;
+module core.numeric;
 
 /// Which of two neighboring values a rounding conversion gives for a number between them.
 @parts(Copyable, Equatable)

@@ -2,7 +2,6 @@ trusted internal module std.platform;
 
 using core.target;
 using core.memory;
-using std.memory;
 
 @parts(Copyable)
 @layout(c)
@@ -40,7 +39,7 @@ internal struct NativeTextPair
     value: NativeTextSpan;
 }
 
-trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u64) -> std.memory.RawBuffer<u8>
+trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u64) -> core.memory.RawBuffer<u8>
     requires(
         trusted core.memory.valid_read<u8>(pointer = address, count = length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = address, count = length as usize),
@@ -49,22 +48,22 @@ trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u6
 {
     let count: usize = length as usize;
 
-    if count as u64 != length || count > 0 && std.memory.is_null<u8>(address)
+    if count as u64 != length || count > 0 && core.memory.is_null<u8>(address)
     {
         panic("the platform process context text is invalid");
     }
 
-    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = count);
+    let mut buffer: core.memory.RawBuffer<u8> = internal core.memory.allocate_bytes(capacity = count);
 
     if count > 0
     {
-        let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+        let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
             &mut buffer,
             source = address,
             count = count,
         );
 
-        trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
     }
 
     return buffer;
@@ -74,7 +73,7 @@ trusted internal func terminated_native_text(
     pos address: DataPointer<u8>,
     length: u64,
     terminator_bytes: usize,
-) -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+) -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = address, count = length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = address, count = length as usize),
@@ -88,29 +87,29 @@ trusted internal func terminated_native_text(
         return Error(invalid_input_status());
     }
 
-    if count > 0 && std.memory.is_null<u8>(address)
+    if count > 0 && core.memory.is_null<u8>(address)
     {
         return Error(invalid_input_status());
     }
 
     let total: usize = count + terminator_bytes;
 
-    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = total);
+    let mut buffer: core.memory.RawBuffer<u8> = internal core.memory.allocate_bytes(capacity = total);
 
     if count > 0
     {
-        let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+        let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
             &mut buffer,
             source = address,
             count = count,
         );
 
-        trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
     }
 
-    let initialized: usize = internal std.memory.fill_spare_bytes(&mut buffer, value = 0, count = terminator_bytes);
+    let initialized: usize = internal core.memory.fill_spare_bytes(&mut buffer, value = 0, count = terminator_bytes);
 
-    trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
+    trusted core.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
 
     return Ok(buffer);
 }
@@ -128,7 +127,7 @@ trusted internal func read_native_i32(pos pointer: DataPointer<i32>) -> i32
     )
     uses(raw_memory)
 {
-    return trusted std.memory.read<i32>(pointer);
+    return trusted core.memory.read<i32>(pointer);
 }
 
 trusted internal func read_native_u16(pos pointer: DataPointer<u16>) -> u16
@@ -144,7 +143,7 @@ trusted internal func read_native_u16(pos pointer: DataPointer<u16>) -> u16
     )
     uses(raw_memory)
 {
-    return trusted std.memory.read<u16>(pointer);
+    return trusted core.memory.read<u16>(pointer);
 }
 
 trusted internal func read_native_u32(pos pointer: DataPointer<u8>) -> u32
@@ -158,10 +157,10 @@ trusted internal func read_native_u32(pos pointer: DataPointer<u8>) -> u32
     )
     uses(raw_memory)
 {
-    return trusted internal std.memory.byte_buffer_read(pointer, index = 0) as u32 |
-        trusted internal std.memory.byte_buffer_read(pointer, index = 1) as u32 << 8 |
-        trusted internal std.memory.byte_buffer_read(pointer, index = 2) as u32 << 16 |
-        trusted internal std.memory.byte_buffer_read(pointer, index = 3) as u32 << 24;
+    return trusted internal core.memory.byte_buffer_read(pointer, index = 0) as u32 |
+        trusted internal core.memory.byte_buffer_read(pointer, index = 1) as u32 << 8 |
+        trusted internal core.memory.byte_buffer_read(pointer, index = 2) as u32 << 16 |
+        trusted internal core.memory.byte_buffer_read(pointer, index = 3) as u32 << 24;
 }
 
 trusted internal func read_native_u64(pos pointer: DataPointer<u8>) -> u64
@@ -180,7 +179,7 @@ trusted internal func read_native_u64(pos pointer: DataPointer<u8>) -> u64
 
     for index in 0..byte_count
     {
-        value |= trusted internal std.memory.byte_buffer_read(pointer, index = index) as u64 << index as u64 * 8;
+        value |= trusted internal core.memory.byte_buffer_read(pointer, index = index) as u64 << index as u64 * 8;
     }
 
     return value;
@@ -200,7 +199,7 @@ trusted internal func read_native_pointer<T>(pos pointer: DataPointer<DataPointe
     executes(pure, total)
     uses(raw_memory)
 {
-    return trusted std.memory.read<DataPointer<T>>(pointer);
+    return trusted core.memory.read<DataPointer<T>>(pointer);
 }
 
 trusted internal func pointer_handle(pos pointer: DataPointer<u8>) -> u64

@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric;
 
 using core.memory;
-using std.memory;
 
 // The compiler-bound numeric caller supplies initialized operand records and
 // an exclusive result destination for one supported IEEE component width.
@@ -38,7 +37,7 @@ trusted internal func read_real(pos pointer: DataPointer<RealBits>) -> RealBits
         return value;
     };
 
-    return trusted std.memory.read<RealBits>(trusted readable(pointer));
+    return trusted core.memory.read<RealBits>(trusted readable(pointer));
 }
 
 trusted internal func write_real(pos pointer: DataPointer<RealBits>, pos value: RealBits)
@@ -56,7 +55,7 @@ trusted internal func write_real(pos pointer: DataPointer<RealBits>, pos value: 
         return destination;
     };
 
-    trusted std.memory.write<RealBits>(trusted writable(pointer), value);
+    trusted core.memory.write<RealBits>(trusted writable(pointer), value);
 }
 
 trusted internal func read_complex(pos pointer: DataPointer<ComplexBits>) -> ComplexBits
@@ -75,7 +74,7 @@ trusted internal func read_complex(pos pointer: DataPointer<ComplexBits>) -> Com
         return value;
     };
 
-    return trusted std.memory.read<ComplexBits>(trusted readable(pointer));
+    return trusted core.memory.read<ComplexBits>(trusted readable(pointer));
 }
 
 trusted internal func write_complex(pos pointer: DataPointer<ComplexBits>, pos value: ComplexBits)
@@ -93,7 +92,7 @@ trusted internal func write_complex(pos pointer: DataPointer<ComplexBits>, pos v
         return destination;
     };
 
-    trusted std.memory.write<ComplexBits>(trusted writable(pointer), value);
+    trusted core.memory.write<ComplexBits>(trusted writable(pointer), value);
 }
 
 internal func real_bits(pos value: RealBits) -> u128

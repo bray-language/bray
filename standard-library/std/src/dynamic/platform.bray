@@ -4,7 +4,6 @@ trusted module std.dynamic;
 using core.memory;
 using std.ffi;
 using std.fs;
-using std.memory;
 using std.path;
 using internal std.platform;
 
@@ -24,7 +23,7 @@ trusted internal func acquire_library_path(
     let status: std.platform.PlatformStatus = trusted platform_dynamic_library_open_path(
         internal std.fs.platform_path(path),
         policy = load_policy_value(policy),
-        opened = std.memory.address_of_mut<u64>(&mut handle),
+        opened = core.memory.address_of_mut<u64>(&mut handle),
     );
 
     try internal std.ffi.checked_foreign_library_status(status);
@@ -55,7 +54,7 @@ trusted internal func acquire_library_system(
     let status: std.platform.PlatformStatus = trusted platform_dynamic_library_open_system(
         system_library_value(identity),
         policy = load_policy_value(policy),
-        opened = std.memory.address_of_mut<u64>(&mut handle),
+        opened = core.memory.address_of_mut<u64>(&mut handle),
     );
 
     try internal std.ffi.checked_foreign_library_status(status);
@@ -181,7 +180,7 @@ trusted internal func platform_dynamic_library_open_path(
     {
         case Ok(handle)
         {
-            trusted std.memory.write<u64>(opened, value = handle);
+            trusted core.memory.write<u64>(opened, value = handle);
 
             return internal std.platform.success_status();
         }
@@ -218,7 +217,7 @@ trusted internal func platform_dynamic_library_symbol(
     {
         case Ok(pointer)
         {
-            trusted std.memory.write<DataPointer<u8>>(address, value = pointer);
+            trusted core.memory.write<DataPointer<u8>>(address, value = pointer);
 
             return internal std.platform.success_status();
         }
@@ -253,7 +252,7 @@ trusted internal func platform_dynamic_library_open_system(
     {
         case Ok(handle)
         {
-            trusted std.memory.write<u64>(opened, value = handle);
+            trusted core.memory.write<u64>(opened, value = handle);
 
             return internal std.platform.success_status();
         }

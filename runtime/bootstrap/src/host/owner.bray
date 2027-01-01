@@ -1,15 +1,14 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.host;
 
+using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.event;
-using core.target;
+using internal bray.runtime.bootstrap.thread.destruction;
 using core.atomic;
 using core.memory;
-using std.memory;
-using internal bray.runtime.bootstrap;
-using internal bray.runtime.bootstrap.thread.destruction;
+using internal core.memory;
+using core.target;
 using internal std.platform;
-using internal std.memory;
 using internal std.thread;
 
 trusted internal func initialize_host() -> u32
@@ -51,9 +50,11 @@ trusted internal func initialize_host() -> u32
     let prepare_host_storage = trusted lambda() -> HostStorage?
         ensures(trusted prepared_host_storage(owner = &result))
     {
-        let backing: std.memory.RawBuffer<Attachment>? = internal bray.runtime.bootstrap.heap.try_buffer<Attachment>(1);
+        let backing: core.memory.RawBuffer<Attachment>? = internal bray.runtime.bootstrap.heap.try_buffer<Attachment>(
+            1
+        );
 
-        let buffer: std.memory.RawBuffer<Attachment> = match consume backing
+        let buffer: core.memory.RawBuffer<Attachment> = match consume backing
         {
             case ?buffer { yield buffer; }
             case none { return none; }
@@ -63,7 +64,7 @@ trusted internal func initialize_host() -> u32
 
         let status: std.platform.PlatformStatus = trusted internal std.thread.platform_thread_storage_create(
             internal bray.runtime.bootstrap.thread.destruction.attachment_destructor_address(),
-            std.memory.address_of_mut<u64>(&mut key),
+            core.memory.address_of_mut<u64>(&mut key),
         );
 
         if status.category != 0
@@ -95,7 +96,7 @@ trusted internal func initialize_host() -> u32
 
         let cleanup_status = trusted internal std.thread.platform_thread_storage_create(
             internal bray.runtime.bootstrap.thread.destruction.attachment_destructor_address(),
-            std.memory.address_of_mut<u64>(&mut cleanup_key)
+            core.memory.address_of_mut<u64>(&mut cleanup_key)
         );
 
         if cleanup_status.category == 0
@@ -113,7 +114,7 @@ trusted internal func initialize_host() -> u32
 
         let control_status = trusted internal std.thread.platform_thread_storage_create(
             internal bray.runtime.bootstrap.thread.destruction.context_destructor_address(),
-            std.memory.address_of_mut<u64>(&mut control_key)
+            core.memory.address_of_mut<u64>(&mut control_key)
         );
 
         if control_status.category == 0
@@ -163,7 +164,7 @@ trusted internal func initialize_host() -> u32
 
                 let usable = storage.usable();
 
-                internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, prepared);
+                internal core.memory.swap_values<(HostStorage?)>(&mut host.storage, prepared);
 
                 if !usable
                 {
@@ -286,11 +287,11 @@ trusted internal func load_attachment_identity(pos key: u64) -> u64
     executes(total)
     uses(intrinsic)
 {
-    let mut value: DataPointer<u8> = std.memory.null<u8>();
+    let mut value: DataPointer<u8> = core.memory.null<u8>();
 
     let status: std.platform.PlatformStatus = trusted internal std.thread.platform_thread_storage_load(
         key,
-        std.memory.address_of_mut<DataPointer<u8>>(&mut value),
+        core.memory.address_of_mut<DataPointer<u8>>(&mut value),
     );
 
     if status.category != 0
@@ -320,7 +321,7 @@ trusted internal func find_attachment(
     writes()
     uses(raw_memory)
 {
-    let entries: &mut [Attachment] = trusted std.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
+    let entries: &mut [Attachment] = trusted core.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
 
     for index in 0..entries.length()
     {
@@ -339,7 +340,7 @@ trusted internal func insert_attachment(
     pos host: &mut HostStorage,
     identity: u64,
     native_thread: u64,
-    prepared: &mut(std.memory.RawBuffer<Attachment>?)
+    prepared: &mut(core.memory.RawBuffer<Attachment>?)
 ) -> Result<bool, usize>
     executes(total)
     uses(raw_memory, unchecked_init)
@@ -354,7 +355,7 @@ trusted internal func insert_attachment(
     }
 
     {
-        let entries: &mut [Attachment] = trusted std.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
+        let entries: &mut [Attachment] = trusted core.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
 
         for entry in mut entries.*
         {
@@ -370,7 +371,7 @@ trusted internal func insert_attachment(
         }
     }
 
-    let buffer: &mut std.memory.RawBuffer<Attachment> = &mut host.attachments;
+    let buffer: &mut core.memory.RawBuffer<Attachment> = &mut host.attachments;
 
     match consume internal bray.runtime.bootstrap.heap.grow<Attachment>(buffer, prepared = prepared)
     {
@@ -389,7 +390,7 @@ trusted internal func insert_attachment(
         return Ok(false);
     }
 
-    trusted internal std.memory.raw_buffer_push<Attachment>(
+    trusted internal core.memory.raw_buffer_push<Attachment>(
         buffer,
         Attachment
         {
@@ -426,7 +427,7 @@ trusted internal func retire_cleanup_execution()
         return;
     }
 
-    let callback = trusted std.memory.function.from_data<CleanupRetirement>(
+    let callback = trusted core.memory.function.from_data<CleanupRetirement>(
         trusted core.target.from_exposed_address<u8>(address = address)
     );
 
@@ -437,7 +438,7 @@ trusted internal func retire_cleanup_execution()
 
     published(callback);
 
-    let retire = trusted std.memory.callable_from_pointer<CleanupRetirement>(callback);
+    let retire = trusted core.memory.callable_from_pointer<CleanupRetirement>(callback);
 
     trusted retire();
 }
@@ -484,7 +485,9 @@ trusted internal func shutdown_host() -> u32
 
             if let ?products = host.products
             {
-                let rows = trusted std.memory.initialized_slice<bray.runtime.bootstrap.host.product.Product>(&products);
+                let rows = trusted core.memory.initialized_slice<bray.runtime.bootstrap.host.product.Product>(
+                    &products
+                );
 
                 for row in rows.*
                 {
@@ -531,7 +534,7 @@ trusted internal func shutdown_host() -> u32
                 core.atomic.store<u64, 2>(&synchronization.key, 0);
                 core.atomic.store<u64, 2>(&synchronization.cleanup_key, 0);
                 core.atomic.store<u64, 2>(&synchronization.execution_key, 0);
-                internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
+                internal core.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
             }
 
             host.transitioning = true;
@@ -618,7 +621,7 @@ trusted internal func shutdown_host() -> u32
         pos lease: &HostLease,
         pos anchor: &mut HostAnchor,
         pos retired: &mut(HostStorage?),
-        pos products: &mut(std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?)
+        pos products: &mut(core.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?)
     ) -> u32
         requires(
             trusted prepared_host_storage(owner = &retired.*),
@@ -664,7 +667,7 @@ trusted internal func shutdown_host() -> u32
 
                 let usable = storage.usable();
 
-                internal std.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
+                internal core.memory.swap_values<(HostStorage?)>(&mut host.storage, retired);
 
                 if usable
                 {
@@ -680,7 +683,7 @@ trusted internal func shutdown_host() -> u32
             }
         }
 
-        internal std.memory.swap_values<(std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?)>(
+        internal core.memory.swap_values<(core.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?)>(
             &mut host.products,
             products
         );
@@ -697,7 +700,7 @@ trusted internal func shutdown_host() -> u32
         return selected;
     }
 
-    let mut products: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>? = none;
+    let mut products: core.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>? = none;
 
     let status =
     {

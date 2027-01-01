@@ -149,6 +149,7 @@ scope CoreMemory at core.memory {
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_as<T>(pointer = pointer),
                 )
+                borrows(pointer.*)
                 uses(raw_memory);
         }
     }

@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.attachment;
@@ -76,7 +75,7 @@ trusted internal func driver_startup() -> u32
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
-    if std.memory.is_null<Context>(memory.address)
+    if core.memory.is_null<Context>(memory.address)
     {
         _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
 
@@ -165,7 +164,7 @@ trusted internal func origin_driver_startup() -> u32
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
-    if std.memory.is_null<Context>(memory.address)
+    if core.memory.is_null<Context>(memory.address)
     {
         _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
 

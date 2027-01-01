@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.deadline;
 
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.heap;
 
 // Returns the identity of the entry. Zero means that there is no memory.
@@ -10,7 +10,7 @@ trusted internal func register(pos owner: &Reference, deadline: u64, event: usiz
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let mut prepared: std.memory.RawBuffer<Entry>? = none;
+    let mut prepared: core.memory.RawBuffer<Entry>? = none;
 
     while true
     {
@@ -46,7 +46,7 @@ trusted internal func register(pos owner: &Reference, deadline: u64, event: usiz
 // Returns the number of entries to prepare memory for when the current memory is full.
 trusted internal func register_prepared(
     pos owner: &Reference,
-    prepared: &mut(std.memory.RawBuffer<Entry>?),
+    prepared: &mut(core.memory.RawBuffer<Entry>?),
     deadline: u64,
     event: usize
 ) -> Result<u64, usize>
@@ -81,7 +81,7 @@ trusted internal func register_prepared(
 
     if let ?mut entries = current.entries
     {
-        internal std.memory.initialize_spare<Entry>(
+        internal core.memory.initialize_spare<Entry>(
             &mut entries,
             {
                 deadline = deadline,
@@ -92,7 +92,7 @@ trusted internal func register_prepared(
 
         let last = entries.initialized - 1;
 
-        sift_up(trusted std.memory.initialized_slice_mut<Entry>(&mut entries), last);
+        sift_up(trusted core.memory.initialized_slice_mut<Entry>(&mut entries), last);
 
         return Ok(identity);
     }

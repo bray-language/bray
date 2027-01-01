@@ -3,8 +3,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
@@ -19,7 +18,10 @@ trusted internal func install_previous(pos owner: &Current, previous: bray.runti
     uses(raw_memory, unchecked_init)
 {
     let value = trusted context(owner);
-    let pointer = internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&value.previous);
+
+    let pointer = internal core.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+        &value.previous
+    );
 
     let permit = trusted lambda(
         pos owner: &Current,
@@ -36,7 +38,7 @@ trusted internal func install_previous(pos owner: &Current, previous: bray.runti
         executes(pure, total) {};
 
     trusted permit(owner, pointer);
-    trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, previous);
+    trusted core.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, previous);
 }
 
 trusted internal func take_previous(pos owner: &Current) -> bray.runtime.bootstrap.host.ExecutionOwner?
@@ -49,7 +51,10 @@ trusted internal func take_previous(pos owner: &Current) -> bray.runtime.bootstr
     uses(raw_memory, unchecked_init)
 {
     let value = trusted context(owner);
-    let pointer = internal std.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&value.previous);
+
+    let pointer = internal core.memory.open_slot_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+        &value.previous
+    );
 
     let permit = trusted lambda(
         pos owner: &Current,
@@ -69,9 +74,9 @@ trusted internal func take_previous(pos owner: &Current) -> bray.runtime.bootstr
 
     trusted permit(owner, pointer);
 
-    let previous = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
+    let previous = trusted core.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);
 
-    trusted std.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, none);
+    trusted core.memory.write<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer, none);
 
     return previous;
 }

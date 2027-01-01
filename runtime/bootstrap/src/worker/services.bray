@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.worker;
 
 using core.atomic;
-using std.memory;
 using core.memory;
 using core.target;
 using internal bray.runtime.bootstrap.scheduler;
@@ -55,7 +54,7 @@ trusted internal func destroy_reference(pos owner: Reference)
         ensures(trusted reference_slot(pointer = result), trusted retirement_entry(pointer = result))
         executes(pure, total)
     {
-        return std.memory.address_of<Reference>(owner);
+        return core.memory.address_of<Reference>(owner);
     };
 
     trusted operation(trusted authorize(&owner));
@@ -132,7 +131,7 @@ trusted internal func service_pointer(pos owner: &Reference) -> DataPointer<Refe
     ensures(trusted retained(owner = &owner.marker), trusted reference_slot(pointer = result))
     executes(pure, total)
 {
-    return std.memory.address_of<Reference>(owner);
+    return core.memory.address_of<Reference>(owner);
 }
 
 trusted internal func borrow_reference(

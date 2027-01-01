@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.scheduler;
 
@@ -38,7 +38,7 @@ trusted internal func borrow_wake_claim(pos source: &u64) -> Reference
     borrows()
     uses(raw_memory, unchecked_alias, intrinsic)
 {
-    let address = (trusted std.memory.read<u64>(std.memory.address_of<u64>(source))).truncate_to<usize>();
+    let address = (trusted core.memory.read<u64>(core.memory.address_of<u64>(source))).truncate_to<usize>();
     let pointer = trusted core.target.from_exposed_address<Slot>(address = address);
 
     let permit = trusted lambda(pos source: &u64, pos pointer: DataPointer<Slot>)
@@ -67,7 +67,7 @@ trusted internal func borrow_wake_claim(pos source: &u64) -> Reference
         return
         {
             acquisition = Marker {},
-            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot))
+            pointer = core.memory.counted_pointer<Slot>(core.memory.address_of<Slot>(slot))
         };
     };
 

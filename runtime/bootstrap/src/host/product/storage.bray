@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.target;
 using core.memory;
 using core.atomic;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
 
@@ -18,9 +17,9 @@ internal struct Product
     // Attaching threads that are securing their cleanup. They read the descriptor, so cleanup waits for them.
     mut reservers: usize;
     mut failure: u32?;
-    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
+    mut statics: core.memory.RawBuffer<AdmittedStatic>?;
     mut thread_statics: usize;
-    mut reservations: std.memory.RawBuffer<ThreadReservation>?;
+    mut reservations: core.memory.RawBuffer<ThreadReservation>?;
     mut provider: LoadedProvider?;
 }
 
@@ -32,12 +31,12 @@ internal union ProductReservation
     Failed(pos status: u32);
 }
 
-trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Product>, key: usize) -> (&mut Product)?
+trusted internal func find_product(pos products: &mut core.memory.RawBuffer<Product>, key: usize) -> (&mut Product)?
     executes(pure, total)
     borrows(&mut products.pointer.address[0..products.initialized])
     uses(raw_memory)
 {
-    let rows = trusted std.memory.initialized_slice_mut<Product>(products);
+    let rows = trusted core.memory.initialized_slice_mut<Product>(products);
 
     for index in 0..rows.length()
     {
@@ -54,7 +53,7 @@ trusted internal func reserve_product_locked(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
     key: usize,
     descriptor: Descriptor,
-    prepared: &mut(std.memory.RawBuffer<Product>?),
+    prepared: &mut(core.memory.RawBuffer<Product>?),
     provider: &mut(LoadedProvider?)
 ) -> ProductReservation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -155,9 +154,9 @@ trusted internal func reserve_product_locked(
 
         if let ?mut products = host.products
         {
-            let rows = trusted std.memory.initialized_slice_mut<Product>(&mut products);
+            let rows = trusted core.memory.initialized_slice_mut<Product>(&mut products);
 
-            internal std.memory.swap_values<Product>(&mut rows[index], &mut replacement);
+            internal core.memory.swap_values<Product>(&mut rows[index], &mut replacement);
 
             if let ?slot = activation
             {
@@ -201,7 +200,7 @@ trusted internal func reserve_product_locked(
         host.next_identity += 1;
     }
 
-    let products: &mut std.memory.RawBuffer<Product> = if let ?mut products = host.products
+    let products: &mut core.memory.RawBuffer<Product> = if let ?mut products = host.products
     {
         yield &mut products;
     }
@@ -212,11 +211,11 @@ trusted internal func reserve_product_locked(
 
     let value = trusted fresh_product(key, descriptor, provider = provider, epoch = epoch);
 
-    trusted internal std.memory.raw_buffer_push<Product>(products, value);
+    trusted internal core.memory.raw_buffer_push<Product>(products, value);
 
     if let ?slot = activation
     {
-        let rows = trusted std.memory.initialized_slice_mut<Product>(products);
+        let rows = trusted core.memory.initialized_slice_mut<Product>(products);
 
         trusted publish_activation(slot, &rows[rows.length() - 1]);
     }
@@ -263,15 +262,15 @@ trusted internal func fresh_product(
         statics = none,
         thread_statics = 0,
         reservations = none,
-        provider = std.memory.take<LoadedProvider>(provider)
+        provider = core.memory.take<LoadedProvider>(provider)
     };
 }
 
-trusted internal func vacant_product(pos products: &mut std.memory.RawBuffer<Product>) -> usize?
+trusted internal func vacant_product(pos products: &mut core.memory.RawBuffer<Product>) -> usize?
     executes(pure, total)
     uses(raw_memory)
 {
-    let rows = trusted std.memory.initialized_slice_mut<Product>(products);
+    let rows = trusted core.memory.initialized_slice_mut<Product>(products);
 
     for index in 0..rows.length()
     {

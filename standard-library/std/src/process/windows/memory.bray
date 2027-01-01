@@ -1,12 +1,12 @@
 @target(target.identity.SYSTEM == "windows")
 trusted module std.process;
 
-using std.memory;
+using core.memory;
 using internal std.platform;
 
-trusted internal func windows_text_pointer(pos buffer: &std.memory.RawBuffer<u16>) -> DataPointer<u16>
+trusted internal func windows_text_pointer(pos buffer: &core.memory.RawBuffer<u16>) -> DataPointer<u16>
 {
-    return std.memory.pointer<u16>(buffer);
+    return core.memory.pointer<u16>(buffer);
 }
 
 internal func write_windows_unit(pos destination: &mut [u16], pos value: u16, index: usize) -> unit

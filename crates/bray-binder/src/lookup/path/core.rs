@@ -130,6 +130,13 @@ pub(crate) fn visible_imported_path_root<'binding_context, C>(
 where
     C: BindingQueryContext + ?Sized,
 {
+    let origin = binding_context.symbols().module(module).map(|module| module.origin());
+
+    // What the compiler provides speaks of its own modules, also where a package has a module of the same name.
+    if origin == Some(bray_symbols::SymbolOrigin::CompilerKnown) {
+        return Ok(None);
+    }
+
     let acknowledged = super::dependency::module_using_access(
         binding_context.symbols(),
         binding_context.declarations(),

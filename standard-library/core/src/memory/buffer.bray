@@ -1,4 +1,4 @@
-trusted module std.memory;
+trusted module core.memory;
 
 using core.memory;
 
@@ -32,7 +32,7 @@ struct RawBuffer<T>
             )
             executes(pure, total) {};
 
-        let address = null<T>();
+        let address = core.memory.null<T>();
 
         permit(address);
 
@@ -272,7 +272,7 @@ trusted internal func copy_bytes_from_pointer(pos destination: &mut [u8], source
 
     let destination_pointer: DataPointer<u8> = internal slice_pointer_mut<u8>(destination, count = count);
 
-    trusted copy_overlapping<u8>(source = source, destination = destination_pointer, count = count);
+    trusted core.memory.copy_overlapping<u8>(source = source, destination = destination_pointer, count = count);
 }
 
 trusted internal func fill_bytes(pos destination: &mut [u8], value: u8)
@@ -344,7 +344,7 @@ trusted internal func copy_spare_raw_bytes(
     let initialized: usize = initialized_count<u8>(&buffer.*);
     let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
 
-    trusted copy_overlapping<u8>(source = source, destination = destination, count = count);
+    trusted core.memory.copy_overlapping<u8>(source = source, destination = destination, count = count);
 
     return initialized + count;
 }

@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.memory;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.pool;
@@ -42,8 +42,8 @@ internal struct LoadedProvider
 {
     services: u32;
     mut native: bray.runtime.bootstrap.provider.Reference;
-    mut residency: std.memory.RawBuffer<Residency>;
-    mut dependencies: std.memory.RawBuffer<ProviderDependency>?;
+    mut residency: core.memory.RawBuffer<Residency>;
+    mut dependencies: core.memory.RawBuffer<ProviderDependency>?;
     mut observing: bool;
     mut observed: u64?;
 
@@ -77,7 +77,7 @@ trusted internal func take_dependency_root(
     )
     borrows(owner.root)
 {
-    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
+    return core.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.root,
         bray.runtime.bootstrap.provider.resident_reference()
     );
@@ -92,7 +92,7 @@ trusted internal func take_native_provider(pos owner: &mut LoadedProvider) -> br
     )
     borrows(owner.native)
 {
-    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
+    return core.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.native,
         bray.runtime.bootstrap.provider.resident_reference()
     );
@@ -139,7 +139,7 @@ trusted internal func pin_provider(pos provider: &LoadedProvider) -> RootCallbac
     uses(intrinsic)
 {
     let cell = trusted provider_residency(provider);
-    let context = trusted core.target.expose_address<Residency>(std.memory.address_of<Residency>(cell));
+    let context = trusted core.target.expose_address<Residency>(core.memory.address_of<Residency>(cell));
 
     // This exact admitted owner retains the initialized cell until the newly
     // acquired callback capability is discharged. No external handle is decoded.
@@ -191,7 +191,7 @@ trusted internal func stamp_provider(pos provider: &mut LoadedProvider, epoch: u
     requires(trusted native_host())
     uses(raw_memory, intrinsic)
 {
-    let rows = trusted std.memory.initialized_slice_mut<Residency>(&mut provider.residency);
+    let rows = trusted core.memory.initialized_slice_mut<Residency>(&mut provider.residency);
 
     if rows.length() != 1 || rows[0].epoch != 0
     {
@@ -231,7 +231,7 @@ trusted internal func publish_provider<T>(pos output: DataPointer<T>, pos value:
         return pointer;
     };
 
-    trusted std.memory.write<T>(trusted writable(output), value);
+    trusted core.memory.write<T>(trusted writable(output), value);
 }
 
 trusted internal func same_provider(pos established: &LoadedProvider, pos incoming: &LoadedProvider) -> bool
@@ -252,8 +252,8 @@ trusted internal func same_provider(pos established: &LoadedProvider, pos incomi
     {
         if let ?right = incoming.dependencies
         {
-            let left_rows = trusted std.memory.initialized_slice<ProviderDependency>(&left);
-            let right_rows = trusted std.memory.initialized_slice<ProviderDependency>(&right);
+            let left_rows = trusted core.memory.initialized_slice<ProviderDependency>(&left);
+            let right_rows = trusted core.memory.initialized_slice<ProviderDependency>(&right);
 
             if left_rows.length() != right_rows.length()
             {
@@ -312,9 +312,9 @@ trusted internal func acquire_loaded_root(pos owner: &LoadedProvider) -> bray.ru
 
     return
     {
-        context = trusted core.target.expose_address<Residency>(std.memory.address_of<Residency>(cell)),
+        context = trusted core.target.expose_address<Residency>(core.memory.address_of<Residency>(cell)),
         acquisition = bray.runtime.bootstrap.provider.Acquisition {},
-        callbacks = std.memory.shared_pointer<bray.runtime.bootstrap.provider.Callbacks>(
+        callbacks = core.memory.shared_pointer<bray.runtime.bootstrap.provider.Callbacks>(
             bray.runtime.bootstrap.domain.root_callbacks()
         )
     };

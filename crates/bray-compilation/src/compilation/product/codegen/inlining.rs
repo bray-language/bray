@@ -1078,6 +1078,7 @@ mod tests {
                 crate::test_support::runtime_standard_library_dependency(
                     &crate::SelectedTarget::baseline(),
                 ),
+                crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline()),
             ]),
         );
 

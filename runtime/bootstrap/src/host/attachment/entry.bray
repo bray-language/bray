@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.host;
 
 using core.target;
 using core.atomic;
-using std.memory;
+using core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.thread.destruction;
 using internal std.platform;
@@ -21,7 +21,7 @@ trusted internal func thread_attachment_enter() -> u32
 
 trusted internal func enter_attachment_locked(
     pos lease: &HostLease,
-    prepared: &mut(std.memory.RawBuffer<Attachment>?)
+    prepared: &mut(core.memory.RawBuffer<Attachment>?)
 ) -> Result<(u32, u64), usize>
     requires(lease.active, trusted host_access_live(owner = &lease.acquisition))
     ensures(trusted host_access_live(owner = &lease.acquisition))
@@ -140,7 +140,7 @@ trusted internal func enter_attachment_locked(
 
     if published.category != 0
     {
-        _ = internal std.thread.platform_thread_storage_store(storage.cleanup_key, std.memory.null<u8>());
+        _ = internal std.thread.platform_thread_storage_store(storage.cleanup_key, core.memory.null<u8>());
 
         {
             let selected = find_attachment(storage, identity = next, native_thread = 0);

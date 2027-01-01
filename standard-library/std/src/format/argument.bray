@@ -1,6 +1,6 @@
 trusted module std.format;
 
-using std.memory;
+using core.memory;
 
 /// A value to print, together with the options for it. The value can be a borrow.
 struct Argument<Value>

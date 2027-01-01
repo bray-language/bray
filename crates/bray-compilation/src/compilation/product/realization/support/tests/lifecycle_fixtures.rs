@@ -51,106 +51,12 @@ pub(super) fn reachable_cleanup_operations(mir: &MirUnit, entry: bray_ir::MirBlo
 }
 
 pub(super) fn standard_memory_request(source: &str, imported: bool) -> crate::CompilationRequest {
-    use crate::test_support::{package_identity, source_inputs};
+    use crate::test_support::{core_library_dependency, core_library_request, package_identity, source_inputs};
 
     if imported {
         return crate::CompilationRequest::new(package_identity(), source_inputs(&[source]))
-            .with_dependency_interfaces([standard_memory_dependency()]);
+            .with_dependency_interfaces([core_library_dependency(&crate::SelectedTarget::baseline())]);
     }
 
-    crate::CompilationRequest::new(
-        bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
-        source_inputs(&[
-            include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),
-            source,
-        ]),
-    )
-    .with_standard_library_source_authority()
-}
-
-pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
-    use crate::{Compilation, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest};
-
-    use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
-        PackageInterfaceIdentity, ValidatedPackageInterface, encode_package_interface,
-    };
-
-    use std::sync::Arc;
-
-    let package = bray_symbols::PackageIdentity::try_new("std").expect("standard package identity is valid");
-
-    let product = InterfaceProductIdentity::try_new("library").expect("library product identity is valid");
-
-    let identity = PackageInterfaceIdentity::try_new(
-        package.clone(),
-        crate::test_support::package_version(),
-        product.clone(),
-        InterfaceProductKind::Library,
-        "public",
-    )
-    .expect("standard interface identity is valid");
-
-    let provider = Compilation::load(
-        CompilationRequest::with_options(
-            package.clone(),
-            crate::test_support::source_inputs(&[
-                include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),
-            ]),
-            crate::CompilationOptions::new(
-                crate::WorkerBudget::serial(),
-                bray_symbols::ProductKind::Library,
-                crate::SelectedTarget::baseline(),
-            ),
-        )
-        .with_standard_library_source_authority()
-        .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0))),
-    );
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "standard memory provider must check before export: {:?}",
-        provider.check_diagnostics()
-    );
-
-    let bundle = provider
-        .package_interface_export_bundle()
-        .as_ref()
-        .expect("provider export must resolve")
-        .as_ref()
-        .expect("provider export must succeed");
-
-    let encoded = encode_package_interface(bundle).expect("standard interface must encode");
-    let policy = InterfaceLanguageRevision::new(0);
-
-    let validated =
-        ValidatedPackageInterface::try_new(encoded.bytes(), policy).expect("standard interface must validate");
-
-    let implementation = PackageImplementationArtifact::try_new(
-        &validated,
-        bundle.surface(),
-        bundle.semantics(),
-        bundle.implementation_configuration().clone(),
-        [],
-        bundle.executable_templates().iter().cloned(),
-        [],
-    )
-    .expect("standard portable implementation must retain exported templates");
-
-    DependencyInterfaceInput::new(package, product, "std.brayi", encoded.shared_bytes(), policy)
-        .with_implementation_artifact("std.brayimpl", Arc::new(implementation))
+    core_library_request(&crate::SelectedTarget::baseline(), source)
 }

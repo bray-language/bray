@@ -2,7 +2,7 @@
 trusted module sync_retained_error_future;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 
 @abi(c)
 @symbol(name = "bray_allocation_probe_begin")
@@ -61,7 +61,7 @@ struct Owner
 
     finalize() -> Result<unit, Failure>
     {
-        let stored: Future<unit>? = std.memory.replace(&mut self.pending, none);
+        let stored: Future<unit>? = core.memory.replace(&mut self.pending, none);
 
         return match consume stored
         {

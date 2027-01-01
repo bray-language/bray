@@ -3,8 +3,7 @@ trusted internal module bray.runtime.bootstrap.readiness;
 
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
@@ -12,7 +11,7 @@ using internal bray.runtime.bootstrap.host;
 // Returns the registration of the new record. Zero means that there is no memory.
 trusted internal func add_record(pos handle: usize, kind: u32, readable: usize, writable: usize) -> usize
 {
-    let mut prepared: std.memory.RawBuffer<Record>? = none;
+    let mut prepared: core.memory.RawBuffer<Record>? = none;
 
     loop
     {
@@ -40,7 +39,7 @@ trusted internal func add_record(pos handle: usize, kind: u32, readable: usize, 
 
 // Returns the number of records to prepare memory for when the current memory is full.
 trusted internal func add_prepared(
-    pos prepared: &mut(std.memory.RawBuffer<Record>?),
+    pos prepared: &mut(core.memory.RawBuffer<Record>?),
     handle: usize,
     kind: u32,
     readable: usize,
@@ -61,7 +60,7 @@ trusted internal func add_prepared(
     if let ?mut buffer = host.records && host.empty_record != 0
     {
         let position = host.empty_record;
-        let row = &mut trusted std.memory.initialized_slice_mut<Record>(&mut buffer)[position - 1];
+        let row = &mut trusted core.memory.initialized_slice_mut<Record>(&mut buffer)[position - 1];
 
         host.empty_record = row.next;
         host.watched_sources += 1;
@@ -95,7 +94,7 @@ trusted internal func add_prepared(
             return Ok(0);
         }
 
-        internal std.memory.initialize_spare<Record>(
+        internal core.memory.initialize_spare<Record>(
             &mut buffer,
             {
                 generation = 1,
@@ -132,7 +131,7 @@ trusted internal func take_record(pos registration: usize) -> (usize, u32, Watch
 
     if let ?mut buffer = host.records
     {
-        let rows = trusted std.memory.initialized_slice_mut<Record>(&mut buffer);
+        let rows = trusted core.memory.initialized_slice_mut<Record>(&mut buffer);
 
         if let ?position = record_position(&rows.*, registration = registration)
         {

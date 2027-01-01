@@ -3,7 +3,6 @@ trusted module std.process;
 
 using core.memory;
 using std.fs;
-using std.memory;
 using internal std.os.unix;
 using std.path;
 using internal std.platform;
@@ -18,9 +17,9 @@ internal struct ChildDescriptors
 
 internal struct SpawnStorage
 {
-    text: std.memory.RawBuffer<u8>;
-    arguments: std.memory.RawBuffer<DataPointer<u8>>;
-    environment: std.memory.RawBuffer<DataPointer<u8>>;
+    text: core.memory.RawBuffer<u8>;
+    arguments: core.memory.RawBuffer<DataPointer<u8>>;
+    environment: core.memory.RawBuffer<DataPointer<u8>>;
     executable: DataPointer<u8>;
     working_directory: DataPointer<u8>;
 }
@@ -40,10 +39,10 @@ trusted internal func platform_child_spawn(
 ) -> std.platform.PlatformStatus
     uses(layout_reinterpret, raw_memory, unchecked_init)
 {
-    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(child), value = 0);
-    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_input), value = 0);
-    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_output), value = 0);
-    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_error), value = 0);
+    trusted core.memory.write<u64>(core.memory.address_of_mut<u64>(child), value = 0);
+    trusted core.memory.write<u64>(core.memory.address_of_mut<u64>(standard_input), value = 0);
+    trusted core.memory.write<u64>(core.memory.address_of_mut<u64>(standard_output), value = 0);
+    trusted core.memory.write<u64>(core.memory.address_of_mut<u64>(standard_error), value = 0);
 
     // An absolute directory replaces the start directory, which can then be unavailable.
     let start_directory: i32 = if internal std.path.path_has_root(working_directory)
@@ -113,11 +112,11 @@ trusted internal func platform_child_spawn(
         }
     };
 
-    let mut actions: std.memory.RawBuffer<u64> = std.memory.RawBuffer<u64>.with_capacity(
+    let mut actions: core.memory.RawBuffer<u64> = core.memory.RawBuffer<u64>.with_capacity(
         std.os.unix.SPAWN_FILE_ACTION_WORDS
     );
 
-    let actions_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(std.memory.pointer<u64>(&actions));
+    let actions_pointer: DataPointer<u8> = trusted core.memory.reinterpret<u8, u64>(core.memory.pointer<u64>(&actions));
     let initialized: i32 = std.os.unix.initialize_spawn_actions(actions_pointer);
 
     if initialized != 0
@@ -152,11 +151,11 @@ trusted internal func platform_child_spawn(
     let mut process: i32 = 0;
 
     let spawned: i32 = std.os.unix.spawn(
-        std.memory.address_of_mut<i32>(&mut process),
+        core.memory.address_of_mut<i32>(&mut process),
         executable = storage.executable,
         actions = actions_pointer,
-        arguments = std.memory.pointer<DataPointer<u8>>(&storage.arguments),
-        environment = std.memory.pointer<DataPointer<u8>>(&storage.environment),
+        arguments = core.memory.pointer<DataPointer<u8>>(&storage.arguments),
+        environment = core.memory.pointer<DataPointer<u8>>(&storage.environment),
     );
 
     let destroyed: i32 = std.os.unix.destroy_spawn_actions(actions_pointer);
@@ -178,7 +177,7 @@ trusted internal func platform_child_spawn(
     {
         _ = std.os.unix.signal(process, force = true);
         let mut ignored: i32 = 0;
-        _ = std.os.unix.wait(process, status = std.memory.address_of_mut<i32>(&mut ignored));
+        _ = std.os.unix.wait(process, status = core.memory.address_of_mut<i32>(&mut ignored));
 
         internal release_parent_descriptors(input);
         internal release_parent_descriptors(output);
@@ -192,20 +191,20 @@ trusted internal func platform_child_spawn(
         return internal std.platform.other_status();
     }
 
-    trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(child), value = process.truncate_to<u64>());
+    trusted core.memory.write<u64>(core.memory.address_of_mut<u64>(child), value = process.truncate_to<u64>());
 
-    trusted std.memory.write<u64>(
-        std.memory.address_of_mut<u64>(standard_input),
+    trusted core.memory.write<u64>(
+        core.memory.address_of_mut<u64>(standard_input),
         value = internal descriptor_handle(input.parent)
     );
 
-    trusted std.memory.write<u64>(
-        std.memory.address_of_mut<u64>(standard_output),
+    trusted core.memory.write<u64>(
+        core.memory.address_of_mut<u64>(standard_output),
         value = internal descriptor_handle(output.parent)
     );
 
-    trusted std.memory.write<u64>(
-        std.memory.address_of_mut<u64>(standard_error),
+    trusted core.memory.write<u64>(
+        core.memory.address_of_mut<u64>(standard_error),
         value = internal descriptor_handle(error.parent)
     );
 
@@ -237,8 +236,8 @@ trusted internal func platform_child_wait(
     {
         case Ok(value)
         {
-            trusted std.memory.write<u32>(terminal, value = 1);
-            trusted std.memory.write<PlatformExitStatus>(status, value);
+            trusted core.memory.write<u32>(terminal, value = 1);
+            trusted core.memory.write<PlatformExitStatus>(status, value);
 
             return internal std.platform.success_status();
         }
@@ -275,7 +274,7 @@ trusted internal func prepare_child_wait(
 
     loop
     {
-        let waited: i32 = std.os.unix.wait(process, status = std.memory.address_of_mut<i32>(&mut native_status));
+        let waited: i32 = std.os.unix.wait(process, status = core.memory.address_of_mut<i32>(&mut native_status));
 
         if waited == process
         {
@@ -329,7 +328,7 @@ trusted internal func platform_child_reap(
         case Error(error) { return error; }
     }
 
-    if std.memory.is_null<PlatformExitStatus>(status)
+    if core.memory.is_null<PlatformExitStatus>(status)
     {
         return internal std.platform.invalid_input_status();
     }
@@ -352,7 +351,7 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
 
     loop
     {
-        let waited: i32 = std.os.unix.wait(process, status = std.memory.address_of_mut<i32>(&mut status));
+        let waited: i32 = std.os.unix.wait(process, status = core.memory.address_of_mut<i32>(&mut status));
 
         if waited == process
         {

@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.entry.bridge;
 
 using core.target;
 using core.memory;
-using std.memory;
 using internal std.thread;
 using internal std.platform;
 using internal bray.runtime.bootstrap.entry.bridge.address;
@@ -19,11 +18,11 @@ trusted internal func load_control(pos key: u64) -> Result<usize, u32>
         return Ok(0);
     }
 
-    let mut pointer: DataPointer<u8> = std.memory.null<u8>();
+    let mut pointer: DataPointer<u8> = core.memory.null<u8>();
 
     let status = trusted internal std.thread.platform_thread_storage_load(
         key - 1,
-        std.memory.address_of_mut<DataPointer<u8>>(&mut pointer)
+        core.memory.address_of_mut<DataPointer<u8>>(&mut pointer)
     );
 
     if status.category != 0
