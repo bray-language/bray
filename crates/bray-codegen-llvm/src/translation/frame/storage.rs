@@ -1,33 +1,21 @@
-use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest};
-use bray_runtime_interface::RuntimeAbiRole;
-use inkwell::{AddressSpace, builder::Builder, module::Module, values::PointerValue};
+use bray_codegen::{CodegenFailure, CodegenRequest};
+use inkwell::{AddressSpace, builder::Builder, values::PointerValue};
 
 use super::layout::FrameLayout;
 use crate::mapping::LlvmTypeMappings;
 
-pub(super) fn claim<'context>(
-    module: &Module<'context>,
+/// Starts the frame in the storage that the caller of its constructor has taken for it.
+pub(super) fn initialize<'context>(
     request: CodegenRequest<'_>,
-    instance: &CodegenInstance,
     layout: &FrameLayout<'context>,
+    claim: PointerValue<'context>,
     activation: PointerValue<'context>,
     builder: &Builder<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<PointerValue<'context>, CodegenFailure> {
     let context = types.context();
     let context_type = layout.context_type();
-    let word = crate::native::pointer_integer_type(context, request.target());
-    let claim_type = context.struct_type(&[word.into(), word.into()], false);
-    let claim = crate::translation::allocate_temporary(context, builder, claim_type, "frame.claim")?;
-
-    let descriptor = crate::mapping::cleanup::storage_descriptor(module, request.mappings(), instance.key());
-
-    let role = RuntimeAbiRole::FrameClaim;
-    let function = crate::native::declare_runtime_function(module, context, request.target(), role)?;
-
-    builder
-        .build_call(function, &[descriptor.as_pointer_value().into(), claim.into()], "")
-        .map_err(CodegenFailure::backend_library)?;
+    let claim_type = crate::mapping::frame::claim_type(context, request.target());
 
     let claim = builder
         .build_load(claim_type, claim, "frame.claimed")
@@ -41,6 +29,11 @@ pub(super) fn claim<'context>(
 
     let record = builder
         .build_extract_value(claim, 1, "frame.record")
+        .map_err(CodegenFailure::backend_library)?
+        .into_int_value();
+
+    let secured = builder
+        .build_extract_value(claim, 2, "frame.secured")
         .map_err(CodegenFailure::backend_library)?
         .into_int_value();
 
@@ -87,20 +80,27 @@ pub(super) fn claim<'context>(
 
     let header_type = crate::native::activation::header_type(context, request.target());
 
-    // The same bundle admits frame bytes and one primary report before capture
-    // transfer. Keep the claimed record with its inactive owner through dispatch.
-    let destination = builder
-        .build_struct_gep(
-            header_type,
-            storage,
+    // The record stays with the frame until its outcome is taken.
+    for (field, value, name) in [
+        (
             crate::native::activation::HEADER_RECORD_FIELD,
+            record,
             "frame.report.record",
-        )
-        .map_err(CodegenFailure::backend_library)?;
+        ),
+        (
+            crate::native::activation::HEADER_SECURED_FIELD,
+            secured,
+            "frame.storage.secured",
+        ),
+    ] {
+        let destination = builder
+            .build_struct_gep(header_type, storage, field, name)
+            .map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_store(destination, record)
-        .map_err(CodegenFailure::backend_library)?;
+        builder
+            .build_store(destination, value)
+            .map_err(CodegenFailure::backend_library)?;
+    }
 
     Ok(storage)
 }

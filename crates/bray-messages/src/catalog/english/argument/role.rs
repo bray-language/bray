@@ -77,6 +77,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::RootCompletionResolution => "root completion resolution",
         Role::PanicReporting => "panic reporting",
         Role::PanicReportDestruction => "panic report destruction",
+        Role::FrameAdmission => "frame admission",
         Role::FrameClaim => "frame claim",
         Role::OutgoingAdmission => "outgoing admission",
         Role::OutgoingDischarge => "outgoing discharge",

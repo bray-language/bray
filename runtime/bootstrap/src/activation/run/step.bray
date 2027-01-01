@@ -16,9 +16,9 @@ internal const DEFERRED: u32 = 3;
 
 trusted internal func step(
     pos mut cursor: Cursor,
-    driver: usize,
     cancellation: bool,
-    abandoning: bool = false,
+    abandoning: bool,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation,
 ) -> bray.runtime.bootstrap.activation.Step
     requires(
         trusted selected(cursor = &cursor),
@@ -42,7 +42,7 @@ trusted internal func step(
 
     if root_state.broadcast_next != 0
     {
-        return trusted broadcast(&mut cursor, driver = driver);
+        return trusted broadcast(&mut cursor, invocation = invocation);
     }
 
     let abandon_input = if abandoning && header.phase == bray.runtime.bootstrap.activation.RUNNING
@@ -110,7 +110,7 @@ trusted internal func step(
 
         if header.kind == 1 && header.disposition == 0
         {
-            let status = trusted transfer(&mut cursor, driver = driver);
+            let status = trusted transfer(&mut cursor, invocation = invocation);
 
             return if status == 0
             {
@@ -133,7 +133,7 @@ trusted internal func step(
     {
         if header.parent != 0
         {
-            trusted retire(cursor);
+            trusted retire(cursor, invocation = invocation);
 
             return continued();
         }
@@ -153,9 +153,9 @@ trusted internal func step(
 
     let (kind, state, payload, status) = trusted advance(
         &mut cursor,
-        driver = driver,
         operation = operation,
-        argument = argument
+        argument = argument,
+        invocation = invocation
     );
 
     if status != 0
@@ -163,15 +163,12 @@ trusted internal func step(
         return deferred(header.state, status = status);
     }
 
-    let updated = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
-
     if bray.runtime.bootstrap.activation.execution.suspended(kind)
     {
-        if kind == 0 && updated.child != 0
-        {
-            trusted descend(&mut cursor);
-        }
-        else
+        // The body ran the frames that it awaits itself, and the last one of them says why the run waits.
+        let descended = trusted descend_to_last(&mut cursor);
+
+        if kind != 0 || !descended
         {
             return
             {

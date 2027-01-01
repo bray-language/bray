@@ -33,6 +33,19 @@ internal struct Progress
     mut report: bray.runtime.bootstrap.PanicReportData;
 }
 
+// The calls of callbacks in one turn of a task. Each callback gets the address of its progress, and the runtime finds
+// the rest from there when the body awaits another frame.
+@layout(c)
+internal struct Invocation
+{
+    mut progress: Progress;
+    // The context of the dispatching thread, or zero outside of a dispatch.
+    driver: usize;
+    // How often the turn may still enter, continue or end a frame.
+    mut transitions: u32;
+    mut kept: bray.runtime.bootstrap.storage.Kept;
+}
+
 // How a frame ended, or how one that it waited for did. A panic keeps its report in a record of the pool, so that the
 // outcome stays small.
 @layout(c)
@@ -78,6 +91,8 @@ internal struct Header
     // How the last child ended, until the frame takes it.
     mut incoming: Outcome;
     mut disposition: u32;
+    // One if a reservation expects the storage back in the pool, otherwise zero.
+    secured: u32;
 }
 
 internal const INACTIVE: u32 = 0;
@@ -94,7 +109,19 @@ internal const COMMITTED: u32 = 4;
 // replacing the outcome of the source.
 internal const RESOLVING: u32 = 5;
 
-internal func empty_progress() -> Progress
+internal func new_invocation(driver: usize, transitions: u32) -> Invocation
+    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report))
+{
+    return
+    {
+        progress = no_progress(),
+        driver = driver,
+        transitions = transitions,
+        kept = bray.runtime.bootstrap.storage.none_kept()
+    };
+}
+
+internal func no_progress() -> Progress
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     executes(pure, total)
 {

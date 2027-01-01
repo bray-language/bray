@@ -2,6 +2,7 @@
 trusted module bray.runtime.bootstrap.tests.storage;
 
 using std.memory;
+using std.testing;
 using internal bray.runtime.bootstrap.tests.task_cell;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing;
@@ -72,42 +73,125 @@ trusted func released_storage_serves_the_next_frame()
     assert(first.address != second.address);
     assert(first.address % 1024 == 0 && second.address % 1024 == 0);
 
-    trusted release(&descriptors[0], first);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(&descriptors[0], first);
 
     let next = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.take_claim(&descriptors[0]);
 
     assert(next.address == first.address);
 
-    trusted release(&descriptors[0], next);
-    trusted release(&descriptors[1], second);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(&descriptors[0], next);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(&descriptors[1], second);
 
     permit_frames(frames);
 
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.discharge(2, frames = frames);
 }
 
+@test
+trusted func kept_storage_serves_the_next_frame_of_its_class()
+{
+    bray.runtime.bootstrap.tests.task_cell.permit_protocol_access();
+
+    let small = shape(bytes = 400);
+    let large = shape(bytes = 5000);
+    let mut kept = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.none_kept();
+    let first = trusted admit(&small);
+    let second = trusted admit(&small);
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.storage.keep(&mut kept, &small, claim = first));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.storage.keep(&mut kept, &small, claim = second));
+    assert((bray_runtime_bootstrap.bray.runtime.bootstrap.storage.take_kept(&mut kept, &large)).is_absent());
+
+    // The storage that was used last comes first, with its own record.
+    for expected in [second, first]
+    {
+        let next = std.testing.assert_present<bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Claim>(
+            bray_runtime_bootstrap.bray.runtime.bootstrap.storage.take_kept(&mut kept, &small)
+        );
+
+        assert(next.address == expected.address && next.record == expected.record);
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(&small, next);
+    }
+
+    assert((bray_runtime_bootstrap.bray.runtime.bootstrap.storage.take_kept(&mut kept, &small)).is_absent());
+}
+
+@test
+trusted func the_pool_gets_kept_storage_back()
+{
+    bray.runtime.bootstrap.tests.task_cell.permit_protocol_access();
+
+    let small = shape(bytes = 400);
+    let mut kept = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.none_kept();
+    let first = trusted admit(&small);
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.storage.keep(&mut kept, &small, claim = first));
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.storage.release_kept(&mut kept);
+    assert((bray_runtime_bootstrap.bray.runtime.bootstrap.storage.take_kept(&mut kept, &small)).is_absent());
+
+    let next = trusted admit(&small);
+
+    assert(next.address == first.address);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(&small, next);
+}
+
+@test
+trusted func a_turn_keeps_frames_up_to_a_certain_class()
+{
+    bray.runtime.bootstrap.tests.task_cell.permit_protocol_access();
+
+    let largest = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.block_size(
+        bray_runtime_bootstrap.bray.runtime.bootstrap.storage.KEPT_CLASSES - 1
+    );
+
+    for (bytes, expected) in [(largest, true), (largest + 1, false)]
+    {
+        let descriptor = shape(bytes = bytes);
+        let mut kept = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.none_kept();
+        let claim = trusted admit(&descriptor);
+
+        let accepted = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.keep(
+            &mut kept,
+            &descriptor,
+            claim = claim
+        );
+
+        assert(accepted == expected);
+
+        if accepted
+        {
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.storage.release_kept(&mut kept);
+        }
+        else
+        {
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.release_frame(&descriptor, claim);
+        }
+    }
+}
+
+func shape(bytes: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor
+{
+    return
+    {
+        bytes = bytes,
+        align = 8
+    };
+}
+
+trusted func admit(
+    pos descriptor: &bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor
+) -> bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Claim
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.protocol_access())
+{
+    return std.testing.assert_present<bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Claim>(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.admit_frame(descriptor)
+    );
+}
+
 trusted func permit_frames(pos frames: DataPointer<&[bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor]>)
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.secured_frames(frames = frames))
     executes(pure, total) {}
-
-trusted func release(
-    pos descriptor: &bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor,
-    pos claim: bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Claim
-)
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.protocol_access())
-{
-    {
-        let mut guard = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.lock();
-
-        bray_runtime_bootstrap.bray.runtime.bootstrap.storage.release_block(
-            guard.get_mut(),
-            descriptor,
-            block = claim.address
-        );
-    }
-
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.recycle_reservation(claim.record);
-}
 
 func class_of(pos bytes: usize, pos align: usize) -> usize
 {
