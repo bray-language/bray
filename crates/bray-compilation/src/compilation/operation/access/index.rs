@@ -1,8 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnitView,
-    CheckedExpressionTypes, CheckedSemanticSelections, IndexTarget, SelectedOperation, SelectedReceiver,
-    SemanticSelection,
+    CheckedExpressionSemantics, CheckedExpressionTypes, CheckedSemanticSelections, IndexTarget, SelectedOperation,
+    SelectedReceiver, SemanticSelection,
 };
 use bray_checker::{CheckerRequestContext, CheckerUnitView, numeric_literal_types, semantic_unit_context};
 use bray_compiler_known::CompilerKnownOperationRole;
@@ -10,7 +10,8 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_symbols::{
-    BorrowKind, CheckedConstraintKind, GenericArgument, NamedTypeSymbolId, ReceiverMode, TypeData, TypeId,
+    BorrowKind, CheckedConstraintKind, GenericArgument, NamedTypeSymbolId, ReceiverMode, SemanticValueStore, TypeData,
+    TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -155,7 +156,7 @@ impl Compilation {
         key: &OperationSubject,
         binding_context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
-        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        semantics: &CheckedExpressionSemantics,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
@@ -185,7 +186,7 @@ impl Compilation {
 
         let source_subject = expression_type(types, *subject)?;
         let subject = self.resolve_access_subject_type(binding_context, source_subject, diagnostics)?;
-        let borrow_kind = custom_index_borrow_kind(unit, semantics.selections(), key.expression())?;
+        let borrow_kind = custom_index_borrow_kind(unit, semantics, self.semantic_value_store()?, key.expression())?;
         let mut selector_types = selector_types(request, types, selectors)?;
 
         // Without a bound, as in `values[..]`, each contract of the subject fits.
@@ -471,10 +472,12 @@ where
 /// Returns the access that the program needs to what an index reaches.
 ///
 /// The type of the reached value decides which methods it has. So an index before a method call shares the value until
-/// the call has a method, and the next round of the selection borrows it as that method declares.
+/// the call has a method, and the next round of the selection borrows it as that method declares. In the same way, a
+/// reached mutable borrow is lent on where the program uses it as a value, which needs mutable access to it.
 fn custom_index_borrow_kind(
     unit: &bray_bound_tree::BoundUnit,
-    selections: &CheckedSemanticSelections,
+    semantics: &CheckedExpressionSemantics,
+    values: &SemanticValueStore,
     expression: BoundExpressionId,
 ) -> Result<BorrowKind, FactQueryError> {
     let view = unit.view();
@@ -519,7 +522,7 @@ fn custom_index_borrow_kind(
             BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_)
                 if parent_expression.child_expressions().next() == Some(child) =>
             {
-                if let Some(mode) = called_receiver_mode(view, selections, parent) {
+                if let Some(mode) = called_receiver_mode(view, semantics.selections(), parent) {
                     return Ok(match mode {
                         ReceiverMode::Mutable => BorrowKind::Mutable,
                         ReceiverMode::Shared | ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
@@ -530,11 +533,18 @@ fn custom_index_borrow_kind(
 
                 child = parent;
             }
-            _ => return Ok(BorrowKind::Shared),
+            // A pattern borrows what it matches.
+            BoundExpression::Match(_) => return Ok(BorrowKind::Shared),
+            _ => break,
         }
     }
 
-    Ok(BorrowKind::Shared)
+    let value = semantics.types().expression(child).map(|value| values.type_data(value.ty()));
+
+    Ok(match value {
+        Some(TypeData::Borrow { kind: BorrowKind::Mutable, .. }) => BorrowKind::Mutable,
+        _ => BorrowKind::Shared,
+    })
 }
 
 /// Returns how the method that a member names takes its receiver, once a call of the member has selected it.
