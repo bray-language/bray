@@ -723,6 +723,32 @@ fn a_nested_pattern_matches_a_variant_with_the_name_of_a_type_or_a_trait() {
 }
 
 #[test]
+fn a_variable_with_a_used_name_gives_one_error_however_often_it_is_used() {
+    for function in [
+        "func test() -> i32 { let Star = 1; return Star + Star; }",
+        "func test() -> i32 { let Star: i32 = 1; return Star; }",
+        "func test() -> i32 { const Star: i32 = 1; return Star; }",
+        "func test() -> i32 { let (Star, other) = (1, 2); return Star + other; }",
+        "func test() -> i32 { let first = true; let first = 1; return first + 1; }",
+        "func test() { for Star in 0..3 { _ = Star + 1; } }",
+        "func test(pos value: i32?) -> i32 { if let ?Star = value { return Star; } return 1; }",
+        "func test(pos value: i32?) -> i32 { return match value { case ?Star { yield Star; } case _ { yield 2; } }; }",
+        "func test(pos value: (i32, i32)) -> i32 { return match value { case (Star, _) { yield Star + 1; } }; }",
+        "func test() -> i32 { let target = 1; return target + target; }",
+        "func test(pos value: i32) -> i32 { return match value { case target { yield target + 1; } }; }",
+        "func test(pos value: i32?) -> i32 { if let ?target = value { return target; } return 1; }",
+        "func test(pos value: (i32, i32)) -> i32 { return match value { case (target, _) { yield target; } }; }",
+    ] {
+        let errors = source_errors(&format!("{OPERATION}\n{function}\n"));
+
+        assert!(
+            matches!(errors.as_slice(), [(DiagnosticKind::BindingNameAlreadyDefined, _)]),
+            "{function}: {errors:?}"
+        );
+    }
+}
+
+#[test]
 fn a_nested_pattern_cannot_take_a_used_name_for_a_new_variable() {
     for function in [
         "func test(pos value: i32?) -> i32 { return match value { case ?Star { yield 1; } case _ { yield 2; } }; }",

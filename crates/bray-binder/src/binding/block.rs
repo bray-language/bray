@@ -208,13 +208,17 @@ where
         let context = operations.path_context(self, scope)?;
 
         let symbol = match symbol_name(&token) {
-            Some(name) if name_is_available(self, context, syntax.source(), &token) => {
+            Some(name) => {
+                let is_available = name_is_available(self, context, syntax.source(), &token);
+
+                // Each use of a name that another declaration has already finds this constant too, and doesn't get an
+                // error of its own.
                 let symbol = self.unit_mut().push_constant(
                     scope,
                     name,
                     [anchor],
                     Some(SymbolOrdinal::new(0)),
-                    syntax.is_recovered(),
+                    syntax.is_recovered() || !is_available,
                 )?;
 
                 self.unit_mut().activate_local(scope, symbol);
@@ -225,7 +229,7 @@ where
 
                 Some(symbol)
             }
-            Some(_) | None => None,
+            None => None,
         };
 
         Ok(BoundLocalConstant::new(
@@ -493,8 +497,27 @@ mod tests {
         };
 
         assert_eq!(binding.bindings().len(), 2);
-        assert_eq!(result.unit().local_symbols().bindings().len(), 2);
-        assert!(result.unit().local_symbols().constants().is_empty());
+
+        // The declarations whose names exist already stay, so that each use of such a name finds them too.
+        let symbols = result.unit().local_symbols();
+
+        assert_eq!(
+            symbols
+                .bindings()
+                .iter()
+                .map(|binding| binding.is_recovered())
+                .collect::<Vec<_>>(),
+            [false, false, true]
+        );
+
+        assert_eq!(
+            symbols
+                .constants()
+                .iter()
+                .map(|constant| constant.is_recovered())
+                .collect::<Vec<_>>(),
+            [true]
+        );
     }
 
     struct TestOperations {

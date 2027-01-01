@@ -178,13 +178,16 @@ fn a_source_that_no_loop_can_take_points_to_what_is_missing() {
         ("stored", DiagnosticNoteKind::MoveIterationSource),
         ("mut stored", DiagnosticNoteKind::MoveIterationSource),
         ("number", DiagnosticNoteKind::ImplementTraitOfView),
+        ("text", DiagnosticNoteKind::IterateOverCharacters),
     ] {
         let source_text = format!(
             "{COUNTER} func run() {{
                 let number = 1;
+                let text = \"one\";
                 let mut stored = counter();
 
                 _ = number;
+                _ = text;
                 stored.value = 1;
 
                 for value in {source} {{ _ = value; }}

@@ -46,6 +46,7 @@ impl StringEncoder {
 
         for symbol in surface.symbols().symbols() {
             collect_identity_text(symbol.identity(), &mut values);
+            values.extend(symbol.name().map(|name| name.as_str().to_owned()));
         }
 
         for edge in surface.re_exports() {
@@ -170,6 +171,10 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
         if symbol.kind() == SymbolKind::UnionPayloadField {
             encode_value(&mut encoder, &symbol.position());
         }
+
+        if has_parameter_name(symbol.identity()) {
+            encoder.write_optional_number(symbol.name().map(|name| strings.id(name.as_str())));
+        }
     }
 
     encoded_section(
@@ -177,6 +182,11 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
         checked_u64(surface.symbols().symbols().len()),
         encoder,
     )
+}
+
+/// Whether the record of a symbol has a place for a name besides its identity.
+pub(super) fn has_parameter_name(identity: &ExternalSymbolIdentity) -> bool {
+    identity.kind().is_generic_parameter() && identity.name().is_none()
 }
 
 fn encode_overload_arms(surface: &PackageInterfaceSurface) -> EncodedSurfaceSection {
@@ -296,7 +306,7 @@ mod tests {
 
     use bray_symbols::{
         ExternalSymbolKey, ImportedOverloadArm, ImportedSymbolIdentityInput, InterfaceSymbolId, MemberVisibility,
-        ModulePathKey, PackageIdentity, SymbolKind, SymbolName,
+        ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal,
     };
 
     use super::{EncodedSurfaceSection, encode_surface};
@@ -405,7 +415,7 @@ mod tests {
         assert_eq!(build(missing, function), Some(Error::OverloadArmOutOfBounds(missing)));
     }
 
-    /// Returns a module with a struct that has a field, a function and an overload family.
+    /// Returns a module with a generic struct that has a field, a function and an overload family.
     fn symbols() -> Vec<ImportedSymbolIdentityInput> {
         let package = ExternalSymbolKey::package(package_identity("example.package"));
         let module = module_key(package.clone(), "api");
@@ -417,7 +427,12 @@ mod tests {
 
         let structure = named(&module, SymbolKind::Struct, "Widget");
 
+        let parameter =
+            ExternalSymbolKey::ordinal(structure.clone(), SymbolKind::GenericTypeParameter, SymbolOrdinal::new(0))
+                .expect("a struct must take a type");
+
         let mut keys = [
+            parameter,
             named(&structure, SymbolKind::StructField, "value"),
             structure,
             named(&module, SymbolKind::Function, "run"),
@@ -447,6 +462,8 @@ mod tests {
 
                 if key.kind().is_field() {
                     symbol.with_mutation()
+                } else if key.kind().is_generic_parameter() {
+                    symbol.with_parameter_name(symbol_name("T"))
                 } else {
                     symbol
                 }

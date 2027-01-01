@@ -1,7 +1,7 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget, BoundUnitView,
-    ConstructionInputId, ConstructionTarget,
+    BoundUnresolvedReferenceKind, ConstructionInputId, ConstructionTarget,
 };
 use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::{
@@ -61,7 +61,7 @@ impl<'unit> ContextualVariant<'unit> {
                 name: reference.name(),
                 origin: reference.origin(),
                 has_leading_dot: false,
-                names_declaration: false,
+                names_declaration: reference.unresolved_kind() == BoundUnresolvedReferenceKind::WrongKind,
             }),
             BoundExpression::Call(call)
                 if !matches!(view.expression(call.callee()), Some(BoundExpression::Call(_))) =>

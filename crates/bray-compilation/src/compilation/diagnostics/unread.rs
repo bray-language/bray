@@ -110,7 +110,12 @@ impl Compilation {
 
         let mut names = Vec::new();
 
-        for (id, _) in tree.expressions().filter(|(id, _)| !replaced.contains(id)) {
+        for (id, expression) in tree.expressions().filter(|(id, _)| !replaced.contains(id)) {
+            // A name that several declarations have can mean each of them.
+            if let BoundExpression::UnresolvedReference(reference) = expression {
+                names.extend(reference.candidates().iter().map(|candidate| candidate.declared()));
+            }
+
             names.extend(self.named_value(unit, id, cancellation)?);
         }
 

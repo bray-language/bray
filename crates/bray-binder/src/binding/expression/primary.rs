@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     BoundAnonymousCallableExpression, BoundBlockExpression, BoundExpression, BoundExpressionId, BoundNameExpression,
     BoundPatternReferenceExpression, BoundStructuredExpressionKind, BoundUnqualifiedVariantExpression,
-    BoundUnresolvedReferenceExpression,
+    BoundUnresolvedReferenceExpression, BoundUnresolvedReferenceKind,
 };
 use bray_symbols::{LocalScopeId, MemberLookupResult, SelfTypeContext, SymbolName};
 use bray_syntax::{
@@ -373,8 +373,17 @@ impl ExpressionBinder {
             None => None,
         };
 
+        let has_operation = syntax.member_access_operations().next().is_some()
+            || syntax.element_index_operations().next().is_some()
+            || syntax.slice_index_operations().next().is_some()
+            || syntax.target_selection_operations().next().is_some();
+
         let route = match &root {
-            Some((found, _)) if binder.starts_module_route(found) => {
+            // A name that stands alone belongs to a pattern around it before it belongs to a module.
+            Some((found, token))
+                if binder.starts_module_route(found)
+                    && (has_operation || binder.contextual_pattern_binding(scope, token.text())?.is_none()) =>
+            {
                 binder.lookup_module_route(context, syntax.source(), route_tokens.iter().cloned())?
             }
             _ => None,
@@ -416,11 +425,6 @@ impl ExpressionBinder {
                 }
             },
             (None, Some(root)) => {
-                let has_operation = syntax.member_access_operations().next().is_some()
-                    || syntax.element_index_operations().next().is_some()
-                    || syntax.slice_index_operations().next().is_some()
-                    || syntax.target_selection_operations().next().is_some();
-
                 let name_use = if has_operation {
                     NameUse::Qualifier
                 } else {
@@ -609,7 +613,15 @@ impl ExpressionBinder {
                 return self.push_error(binder, Some(syntax));
             };
 
-            return match classify_reference_result(found) {
+            let found = match classify_reference_result(found) {
+                // The name of the variable can belong to something that is no value, which the pattern reports.
+                ReferenceResolution::Resolved(target) if !name_use.accepts(target) => {
+                    ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::WrongKind, vec![target])
+                }
+                found => found,
+            };
+
+            return match found {
                 ReferenceResolution::Unresolved(kind, candidates) => self.push(
                     binder,
                     BoundExpression::PatternReference(BoundPatternReferenceExpression::new(
@@ -653,18 +665,19 @@ impl ExpressionBinder {
             (ReferenceResolution::Resolved(target), _) => {
                 self.push_resolved_reference(binder, origin, is_recovered, target, access)
             }
-            (
-                ReferenceResolution::Unresolved(bray_bound_tree::BoundUnresolvedReferenceKind::NotFound, _),
-                Some(name),
-            ) if names_variants => self.push(
-                binder,
-                BoundExpression::UnqualifiedVariant(BoundUnqualifiedVariantExpression::new(
-                    origin,
-                    name,
-                    None,
-                    is_recovered,
-                )),
-            ),
+            (ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::NotFound, _), Some(name))
+                if names_variants =>
+            {
+                self.push(
+                    binder,
+                    BoundExpression::UnqualifiedVariant(BoundUnqualifiedVariantExpression::new(
+                        origin,
+                        name,
+                        None,
+                        is_recovered,
+                    )),
+                )
+            }
             (ReferenceResolution::Unresolved(kind, candidates), _) => self.push(
                 binder,
                 BoundExpression::UnresolvedReference(BoundUnresolvedReferenceExpression::new(

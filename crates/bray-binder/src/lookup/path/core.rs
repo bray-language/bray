@@ -1181,14 +1181,8 @@ mod tests {
 
         let result = finish(binder);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
-            [DiagnosticKind::BindingMalformedName]
-        );
+        // The declaration has an error of its own.
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
     }
 
     #[test]
@@ -1217,14 +1211,8 @@ mod tests {
 
         let result = finish(binder);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
-            [DiagnosticKind::BindingMalformedName]
-        );
+        // The declaration has an error of its own.
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
     }
 
     #[test]
@@ -1296,10 +1284,6 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(&ambiguous, DiagnosticKind::BindingAmbiguousName);
 
-        let malformed = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingMalformedName);
-
-        bray_testing::assert_goal_state_diagnostic_kind(&malformed, DiagnosticKind::BindingMalformedName);
-
         let kinds = result
             .diagnostics()
             .iter()
@@ -1313,7 +1297,6 @@ mod tests {
                 DiagnosticKind::BindingWrongNameKind,
                 DiagnosticKind::BindingInaccessibleName,
                 DiagnosticKind::BindingAmbiguousName,
-                DiagnosticKind::BindingMalformedName,
             ]
         );
 

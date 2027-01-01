@@ -1,4 +1,5 @@
 // rust-style: allow(sibling-module-prefix, reason = "type expressions name types in every position, while type holds only the struct and union declarations")
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{PathSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax};
 
 use super::callable::CALLABLE_FORM_START_KINDS;
@@ -76,7 +77,12 @@ impl Parser {
         } else {
             builder.push_box_keyword(prefix);
 
-            if self.at(SyntaxKind::OpenBracketToken) {
+            if self.scan_ahead(Parser::scan_boxed_array) {
+                // The array is read as the type of the value, so only the missing parentheses are an error.
+                self.parse_with_syntax_note(DiagnosticNoteKind::ParenthesizeBoxedArray, |parser| {
+                    parser.expect(SyntaxKind::OpenParenToken)
+                });
+            } else if self.at(SyntaxKind::OpenBracketToken) {
                 builder.push_type_form_argument_list(self.parse_type_form_argument_list());
             }
         }

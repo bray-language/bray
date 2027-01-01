@@ -390,8 +390,15 @@ where
         Err(error) => return CheckerOutcome::from_query_error(error),
     };
 
+    let is_selected = |operation| {
+        operation_selections
+            .iter()
+            .chain(&entries)
+            .any(|entry| entry.expression() == operation)
+    };
+
     let (mut propagation_entries, propagation_diagnostics) =
-        match crate::typing::selection::select_propagations(request, &types) {
+        match crate::typing::selection::select_propagations(request, &types, is_selected) {
             Ok(Some(result)) => result,
             Ok(None) => return CheckerOutcome::Cancelled,
             Err(error) => return CheckerOutcome::from_query_error(error),

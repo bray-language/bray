@@ -1,6 +1,7 @@
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundOperator, CheckedExpressionTypes, SelectedOperation, SelectionKind,
 };
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticSelectionKind, DiagnosticValuePart, SeverityKind,
@@ -12,7 +13,7 @@ use crate::diagnostic::{diagnostic_type, expression_span, rewritten_value_note};
 use crate::representation::type_representation;
 use crate::typing::selection::{
     CandidateSelection, IterationSourceSelectionRequest, OperationSelectionRequest, SelectionFailure, iteration,
-    operation,
+    operation, tries_operation,
 };
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, type_is_copyable,
@@ -81,6 +82,8 @@ where
 
     let is_number = |ty| type_representation(request, ty).is_some_and(|role| role.numeric_kind().is_some());
 
+    let is_text = |ty| type_representation(request, ty) == Some(RepresentationRole::String);
+
     let is_declared = |ty| {
         matches!(request.semantic_values().type_data(ty), TypeData::Named { .. })
             && type_representation(request, ty).is_none()
@@ -94,8 +97,16 @@ where
         .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), source)?))
         .with_arg(DiagnosticArg::expected_type(diagnostic_type(request.context(), target)?));
 
-    let note = if is_number(source) && is_number(target) {
+    let note = if tries_operation(request, types, expression) {
+        Some(DiagnosticNoteKind::ParenthesizeTriedValue)
+    } else if is_number(source) && is_number(target) {
         Some(DiagnosticNoteKind::ConvertNumberByRule)
+    } else if is_text(source) && is_number(target) {
+        Some(DiagnosticNoteKind::ParseNumber)
+    } else if is_text(target)
+        && type_representation(request, source).is_some_and(RepresentationRole::is_formatted_scalar)
+    {
+        Some(DiagnosticNoteKind::FormatValue)
     } else if is_declared(source) || is_declared(target) {
         Some(DiagnosticNoteKind::ImplementConversion)
     } else {

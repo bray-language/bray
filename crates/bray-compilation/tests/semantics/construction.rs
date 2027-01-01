@@ -155,6 +155,11 @@ fn a_missing_conversion_names_both_types_and_the_way_to_convert() {
         ("usize", "u32", Some(DiagnosticNoteKind::ConvertNumberByRule)),
         ("r64", "i32", Some(DiagnosticNoteKind::ConvertNumberByRule)),
         ("i32", "bool", None),
+        ("string", "i32", Some(DiagnosticNoteKind::ParseNumber)),
+        ("string", "r64", Some(DiagnosticNoteKind::ParseNumber)),
+        ("string", "bool", None),
+        ("i32", "string", Some(DiagnosticNoteKind::FormatValue)),
+        ("char", "string", Some(DiagnosticNoteKind::FormatValue)),
         ("Port", "u16", Some(DiagnosticNoteKind::ImplementConversion)),
         ("u16", "Port", Some(DiagnosticNoteKind::ImplementConversion)),
     ] {

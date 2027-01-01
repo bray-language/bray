@@ -1,7 +1,6 @@
 use bray_syntax::{
     GenericArgumentListSyntax, GenericArgumentListSyntaxBuilder, GenericArgumentSyntax, GenericConstParameterSyntax,
     GenericParameterListSyntax, GenericParameterListSyntaxBuilder, GenericTypeParameterSyntax, SyntaxKind, SyntaxToken,
-    TypeFormArgumentListSyntax, TypeFormArgumentListSyntaxBuilder, TypeFormArgumentSyntax,
 };
 
 use super::delimiter::DelimiterDepth;
@@ -37,7 +36,7 @@ const GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 10] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const GENERIC_ARGUMENT_START_KINDS: [SyntaxKind; 26] = [
+pub(super) const GENERIC_ARGUMENT_START_KINDS: [SyntaxKind; 26] = [
     SyntaxKind::AmpersandToken,
     SyntaxKind::AmpersandAmpersandToken,
     SyntaxKind::BangToken,
@@ -71,18 +70,6 @@ const GENERIC_ARGUMENT_LIST_TERMINATORS: [SyntaxKind; 9] = [
     SyntaxKind::GreaterGreaterToken,
     SyntaxKind::CloseParenToken,
     SyntaxKind::CloseBracketToken,
-    SyntaxKind::EqualsToken,
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::OpenBraceToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
-
-const TYPE_FORM_ARGUMENT_LIST_TERMINATORS: [SyntaxKind; 9] = [
-    SyntaxKind::CloseBracketToken,
-    SyntaxKind::GreaterToken,
-    SyntaxKind::GreaterGreaterToken,
-    SyntaxKind::CloseParenToken,
     SyntaxKind::EqualsToken,
     SyntaxKind::SemicolonToken,
     SyntaxKind::OpenBraceToken,
@@ -218,48 +205,6 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_type_form_argument_list(&mut self) -> TypeFormArgumentListSyntax {
-        let start = self.peek().full_range().start();
-
-        let recovery_kinds = separated_list_recovery_kinds(
-            &GENERIC_ARGUMENT_START_KINDS,
-            SyntaxKind::CommaToken,
-            &TYPE_FORM_ARGUMENT_LIST_TERMINATORS,
-        );
-
-        let spec = SeparatedListSpec {
-            separator_kind: SyntaxKind::CommaToken,
-            terminators: &TYPE_FORM_ARGUMENT_LIST_TERMINATORS,
-            recovery_kinds: &recovery_kinds,
-            allow_trailing_separator: true,
-        };
-
-        let mut builder = TypeFormArgumentListSyntax::builder(self.syntax_source(), start);
-
-        builder.push_open_bracket_token(self.expect(SyntaxKind::OpenBracketToken));
-        self.parse_separated_list(&mut builder, spec, Parser::parse_type_form_argument);
-        builder.push_close_bracket_token(self.expect(SyntaxKind::CloseBracketToken));
-
-        builder.build()
-    }
-
-    fn parse_type_form_argument(&mut self) -> TypeFormArgumentSyntax {
-        let start = self.peek().full_range().start();
-        let mut builder = TypeFormArgumentSyntax::builder(self.syntax_source(), start);
-
-        if self.should_parse_generic_argument_as_expression(&TYPE_FORM_ARGUMENT_LIST_TERMINATORS) {
-            let mut at_boundary = Parser::at_type_form_argument_boundary;
-
-            builder.push_expression(self.parse_non_assignment_expression_until(&mut at_boundary));
-        } else {
-            let mut at_boundary = Parser::at_type_form_argument_boundary;
-
-            builder.push_type_expression(self.parse_type_expression_until(&mut at_boundary));
-        }
-
-        builder.build()
-    }
-
     fn at_generic_argument_boundary(&mut self) -> bool {
         self.at_generic_close() || self.at(SyntaxKind::CommaToken) || self.at_any(&GENERIC_ARGUMENT_LIST_TERMINATORS)
     }
@@ -268,11 +213,7 @@ impl Parser {
         self.at_generic_close() || self.at_any(&GENERIC_ARGUMENT_LIST_TERMINATORS)
     }
 
-    fn at_type_form_argument_boundary(&mut self) -> bool {
-        self.at(SyntaxKind::CommaToken) || self.at_any(&TYPE_FORM_ARGUMENT_LIST_TERMINATORS)
-    }
-
-    fn should_parse_generic_argument_as_expression(&mut self, terminators: &[SyntaxKind]) -> bool {
+    pub(super) fn should_parse_generic_argument_as_expression(&mut self, terminators: &[SyntaxKind]) -> bool {
         self.scan_ahead(|scan| scan.scan_generic_argument_is_expression(terminators))
     }
 
@@ -478,16 +419,6 @@ impl SeparatedListSyntaxSink<GenericArgumentSyntax> for GenericArgumentListSynta
 
     fn push_separator(&mut self, separator: SyntaxToken) {
         GenericArgumentListSyntaxBuilder::push_separator_token(self, separator);
-    }
-}
-
-impl SeparatedListSyntaxSink<TypeFormArgumentSyntax> for TypeFormArgumentListSyntaxBuilder {
-    fn push_item(&mut self, item: TypeFormArgumentSyntax) {
-        TypeFormArgumentListSyntaxBuilder::push_type_form_argument(self, item);
-    }
-
-    fn push_separator(&mut self, separator: SyntaxToken) {
-        TypeFormArgumentListSyntaxBuilder::push_separator_token(self, separator);
     }
 }
 
@@ -852,28 +783,6 @@ mod tests {
 
         assert_eq!(argument.type_expressions().count(), 1);
         assert_eq!(argument.expressions().count(), 0);
-        assert!(diagnostics.is_empty());
-    }
-
-    #[test]
-    fn parser_parses_type_form_argument_lists() {
-        let sources = source_store(["[Heap, 1]"]);
-        let snapshot = source(&sources, 0);
-
-        let mut parser = Parser::new(snapshot);
-
-        let list = parser.parse_type_form_argument_list();
-        let diagnostics = parser.finish();
-        let arguments = list.type_form_arguments().collect::<Vec<_>>();
-
-        let [type_argument, constant_argument] = arguments.as_slice() else {
-            panic!("expected two type-form arguments: {arguments:?}");
-        };
-
-        assert_eq!(list.full_text(), "[Heap, 1]");
-        assert_eq!(list.separator_tokens().count(), 1);
-        assert_eq!(type_argument.type_expressions().count(), 1);
-        assert_eq!(constant_argument.expressions().count(), 1);
         assert!(diagnostics.is_empty());
     }
 }

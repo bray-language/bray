@@ -39,8 +39,9 @@ impl BoundPatternBinding {
 /// What a name in a pattern introduces.
 enum IntroducedName {
     Binding(LocalBindingSymbolId),
-    /// Nothing, because another declaration has the name already.
-    Taken(Diagnostic),
+    /// A variable that nothing can name, because another declaration has the name already. Each use of the name then
+    /// finds that variable too, and doesn't get an error of its own.
+    Taken(LocalBindingSymbolId, Diagnostic),
 }
 
 struct PatternBindingState {
@@ -146,7 +147,10 @@ macro_rules! define_pattern_binder {
                             shorthand_binding = Some(binding);
                             introduced.push(binding);
                         }
-                        IntroducedName::Taken(conflict) => self.add_diagnostic(conflict),
+                        IntroducedName::Taken(binding, conflict) => {
+                            introduced.push(binding);
+                            self.add_diagnostic(conflict);
+                        }
                     }
                 }
 
@@ -175,16 +179,18 @@ macro_rules! define_pattern_binder {
                 _ => None,
             };
 
-            let (direct_binding, name_conflict) = match introduced_name {
-                Some(IntroducedName::Binding(binding)) => (Some(binding), None),
+            let (direct_binding, taken_binding, name_conflict) = match introduced_name {
+                Some(IntroducedName::Binding(binding)) => (Some(binding), None, None),
                 // The subject can have a variant with the name, which needs no new variable.
-                Some(IntroducedName::Taken(conflict)) if is_contextual_name => (None, Some(conflict)),
-                Some(IntroducedName::Taken(conflict)) => {
+                Some(IntroducedName::Taken(binding, conflict)) if is_contextual_name => {
+                    (None, Some(binding), Some(conflict))
+                }
+                Some(IntroducedName::Taken(binding, conflict)) => {
                     self.add_diagnostic(conflict);
 
-                    (None, None)
+                    (None, Some(binding), None)
                 }
-                None => (None, None),
+                None => (None, None, None),
             };
 
             if let Some(binding) = direct_binding {
@@ -193,7 +199,7 @@ macro_rules! define_pattern_binder {
 
             let direct_bindings = direct_binding.into_iter().collect::<Vec<_>>();
 
-            introduced.extend(direct_bindings.iter().copied());
+            introduced.extend(direct_binding.or(taken_binding));
 
             let mut unique = BTreeSet::new();
 
@@ -222,7 +228,7 @@ macro_rules! define_pattern_binder {
                 .push_pattern(pattern)
                 .map_err(crate::unit::BoundUnitConstructionError::from)?;
 
-            if is_contextual_name && let Some(binding) = direct_binding {
+            if is_contextual_name && let Some(binding) = direct_binding.or(taken_binding) {
                 contextual_bindings.push((binding, pattern));
             }
 
@@ -280,16 +286,13 @@ where
 
         let span = syntax.source().span(token.range());
 
-        if let Some(prior) = state.pending_names.get(&name).copied() {
-            return Ok(Some(IntroducedName::Taken(name_already_defined(&name, span, [prior]))));
-        }
-
-        if let Some(conflict) = name_conflict(self, state.context, &name, span) {
-            return Ok(Some(IntroducedName::Taken(conflict)));
-        }
+        let conflict = match state.pending_names.get(&name).copied() {
+            Some(prior) => Some(name_already_defined(&name, span, [prior])),
+            None => name_conflict(self, state.context, &name, span),
+        };
 
         // The pending-name set and local symbol independently retain shared name text.
-        state.pending_names.insert(name.clone(), span);
+        state.pending_names.entry(name.clone()).or_insert(span);
 
         let current = SymbolOrdinal::new(*ordinal);
 
@@ -302,10 +305,13 @@ where
             name,
             [anchor],
             Some(current),
-            anchor.is_recovered() || token.is_missing(),
+            anchor.is_recovered() || conflict.is_some(),
         )?;
 
-        Ok(Some(IntroducedName::Binding(binding)))
+        Ok(Some(match conflict {
+            Some(conflict) => IntroducedName::Taken(binding, conflict),
+            None => IntroducedName::Binding(binding),
+        }))
     }
 
     fn push_coherent_bindings(

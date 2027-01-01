@@ -16,6 +16,7 @@ mod generic_needs;
 mod generics;
 mod guarantees;
 mod header_type_members;
+mod imported_names;
 mod indexing;
 mod layout;
 mod lifecycle;
