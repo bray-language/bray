@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor, MirStorageKind,
-    MirSuccessor, MirTerminatorKind, MirUnit,
+    MirBlockId, MirCallArgument, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirSourceAnchor,
+    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{AccessPath, AccessPathRoot, SemanticValueStoreError, StaticSymbolId, TypeId};
 
@@ -32,6 +32,8 @@ pub struct EscapingBorrow {
     pub input: Option<u32>,
     /// The type of the value that holds the borrow, when it gets behind a hidden borrow.
     pub stored: Option<TypeId>,
+    /// The call whose declaration lets its result keep the borrow or lets it store the borrow.
+    pub call: Option<SyntaxAnchor>,
 }
 
 /// How a borrow gets away from what limits it.
@@ -204,7 +206,16 @@ pub fn escaping_borrows(
     let mut found = unnamed_elements(ownership, obligations, None, &escaping)?;
 
     for ((loan, exit), location) in escaping {
-        let escaping = escaping_borrow(unit, loans, loan, exit, location);
+        let call = match exit {
+            BorrowExit::Result | BorrowExit::Scope => keeping_call(ownership, &analysis, loan),
+            BorrowExit::Storage => Some(location).filter(|location| is_call(unit, *location)),
+            _ => None,
+        };
+
+        let escaping = EscapingBorrow {
+            call: call.and_then(|call| source(unit, call)),
+            ..escaping_borrow(unit, loans, loan, exit, location)
+        };
 
         if !found.contains(&escaping) {
             found.push(escaping);
@@ -212,6 +223,12 @@ pub fn escaping_borrows(
     }
 
     Ok(found)
+}
+
+/// Returns whether an operation is a call.
+fn is_call(unit: &MirUnit, location: BodyLocation) -> bool {
+    matches!(location, BodyLocation::Operation(operation)
+        if matches!(unit.operation(operation).map(MirOperation::kind), Some(MirOperationKind::Call(_))))
 }
 
 /// Returns the loans that a result holds, or that its references lead to, although the body's declaration doesn't say so.
@@ -710,5 +727,45 @@ pub(super) fn escaping_borrow(
             }
             _ => storage.ty(),
         }),
+        call: None,
     }
+}
+
+/// Finds the last call whose result keeps a borrow that the call gets beside another one, which the result could come from
+/// instead.
+fn keeping_call(ownership: &BodyOwnership<'_>, analysis: &LoanAnalysis<'_>, loan: LoanId) -> Option<BodyLocation> {
+    let unit = ownership.unit;
+    let mut found = None;
+
+    for block in ownership.facts.order() {
+        ownership.loans.held.replay(analysis, unit, *block, |location, state| {
+            let BodyLocation::Operation(id) = location else {
+                return;
+            };
+
+            let operation = unit.operation(id).expect("a block lists operations of its body");
+
+            let (MirOperationKind::Call(call), Some(result)) = (operation.kind(), operation.result()) else {
+                return;
+            };
+
+            let holds = |argument: &MirCallArgument, wanted: &dyn Fn(LoanId) -> bool| {
+                analysis.operand(state, argument.value()).iter().any(wanted)
+            };
+
+            let gets =
+                |wanted: &dyn Fn(LoanId) -> bool| call.arguments().iter().any(|argument| holds(argument, wanted));
+
+            if gets(&|held| held == loan)
+                && gets(&|held| held != loan)
+                && analysis
+                    .operand(&analysis.after(state, id, operation), &MirOperand::Value(result))
+                    .contains(loan)
+            {
+                found = Some(location);
+            }
+        });
+    }
+
+    found
 }

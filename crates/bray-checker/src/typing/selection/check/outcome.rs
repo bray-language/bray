@@ -174,10 +174,17 @@ where
     };
 
     for rejection in rejections {
-        if let SelectionCandidateRejectionReason::ReceiverCapability { required: ReceiverMode::Mutable, .. } =
-            rejection.reason()
+        if let SelectionCandidateRejectionReason::ReceiverCapability {
+            required: ReceiverMode::Mutable,
+            is_fixed_by_field,
+            ..
+        } = rejection.reason()
         {
-            return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::MakeStorageMutable)));
+            return Ok(Some(DiagnosticNote::new(if *is_fixed_by_field {
+                DiagnosticNoteKind::MakeFieldMutable
+            } else {
+                DiagnosticNoteKind::MakeStorageMutable
+            })));
         }
 
         let SelectionCandidateRejectionReason::CallableArgument(SelectionCallableArgumentRejection::Type {

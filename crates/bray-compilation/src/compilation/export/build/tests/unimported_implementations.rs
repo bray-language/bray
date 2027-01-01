@@ -51,6 +51,8 @@ const API: &str = r#"
         consume func iterate() -> Counter { return { left = 3 }; }
     }
 
+    func counter() -> Counter { return { left = 3 }; }
+
     impl CounterCounts = Counter(Iterator)
     {
         type Element = i32;
@@ -347,6 +349,26 @@ fn a_loop_names_each_implementation_that_is_not_imported() {
     assert_eq!(errors("", body), expected("WidgetCounts", "&example.package.api.Widget"));
     assert_eq!(errors(iterable, body), expected("CounterCounts", "example.package.api.Counter"));
     assert_eq!(errors(&format!("{iterable} {iterator}"), body), []);
+}
+
+#[test]
+fn a_loop_over_an_iterator_names_its_implementation() {
+    let imports = "using example.package.api.counter;";
+    let body = "for count in example.package.api.counter() { _ = count; }";
+
+    assert_eq!(
+        errors(imports, body),
+        [(
+            DiagnosticKind::CheckingImplementationNotImported,
+            String::from(
+                "the implementation 'example.package.api.CounterCounts' for example.package.api.Counter is not imported"
+            ),
+        )]
+    );
+
+    let imports = format!("{imports} using example.package.api.CounterCounts;");
+
+    assert_eq!(errors(&imports, body), []);
 }
 
 #[test]

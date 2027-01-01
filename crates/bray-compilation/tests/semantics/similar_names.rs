@@ -226,3 +226,50 @@ fn the_error_says_that_a_nullable_may_hold_nothing() {
         assert!(!compilation(&source).check_diagnostics().has_errors(), "{source}");
     }
 }
+
+#[test]
+fn a_word_of_another_language_is_shown_as_bray_writes_it() {
+    for (declarations, spelling) in [
+        ("func test() -> Queue? { return null; }", "none"),
+        ("func test(pos count: int) {}", "i32"),
+        ("func test(pos ratio: double) {}", "r64"),
+        ("func test(pos text: String) {}", "string"),
+        (
+            "struct Counter { count: i32; func current() -> i32 { return this.count; } }",
+            "self",
+        ),
+    ] {
+        assert_eq!(
+            help(declarations),
+            [format!("Bray writes this as '{spelling}'.")],
+            "{declarations}"
+        );
+    }
+
+    // A member with such a name is missing like every other member, and a declaration can have such a name.
+    assert!(help("func test(pos queue: &Queue) -> i32 { return queue.null; }").is_empty());
+    assert!(help("func test(pos null: i32) -> i32 { return null; }").is_empty());
+}
+
+#[test]
+fn a_missing_method_does_not_mean_the_trait_of_an_operator() {
+    let notes = notes_in(&format!(
+        "{DECLARATIONS}
+        trait Small {{}}
+
+        struct Total<Value> {{ value: Value; }}
+
+        impl TotalSum = Total<Value>(Add<Total<Value>>) with(Value: Small)
+        {{
+            type Output = i32;
+
+            func add(pos rhs: &Total<Value>) -> i32 {{ return 1; }}
+        }}
+
+        func test(pos total: &mut Total<i32>) {{ total.add(1); }}
+    }}"
+    ));
+
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0].0, RenderedDiagnosticNoteKind::Note, "{notes:?}");
+}

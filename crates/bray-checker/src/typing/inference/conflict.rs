@@ -140,7 +140,7 @@ where
             .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, conflict.value.ty)?));
 
         if let Some(note) = callable_contract_note(request.context(), conflict.value.ty, conflict.expected)? {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
+            diagnostic = diagnostic.with_note(note);
         } else if is_text(request, conflict.expected) && request.context().is_template(conflict.value.ty)? {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::MakeStringOfTemplate));
         } else if let TypeSite::Expression(value) = conflict.value.site

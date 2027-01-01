@@ -434,7 +434,7 @@ where
 }
 
 /// Returns whether what the surrounding declarations state proves constraints. The outcome is recovered when they don't,
-/// but could without an error in what they state.
+/// but could without an error in what they state, and when the constraints themselves have an error.
 fn stated_constraint_outcome<'context, C>(
     context: &'context C,
     obligation: GenericConstraintObligationKey,
@@ -456,7 +456,7 @@ where
     if required.diagnostics().has_errors() {
         diagnostics.extend(required.diagnostics().iter().cloned());
 
-        return Ok(ProofOutcome::Unknown);
+        return Ok(ProofOutcome::Recovered);
     }
 
     if required.value().constraints().is_empty() {

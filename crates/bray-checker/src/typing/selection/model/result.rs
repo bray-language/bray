@@ -88,6 +88,8 @@ pub enum SelectionCandidateRejectionReason {
         provided: ReceiverCapability,
         /// Ownership mode required by the candidate.
         required: ReceiverMode,
+        /// Whether only a field that isn't declared with `mut` keeps the code from changing the receiver.
+        is_fixed_by_field: bool,
     },
     /// One callable argument does not match the candidate surface.
     CallableArgument(SelectionCallableArgumentRejection),

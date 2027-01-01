@@ -63,6 +63,8 @@ define_diagnostic_categories! {
     BorrowOrigin,
     /// The expression that established storage retained by a dependent value.
     DependencyStorageOrigin,
+    /// The call whose declaration lets it keep a borrow.
+    CallKeepsBorrow,
     /// The input through which a call lends a borrow.
     LentInput,
     /// The `await` after which a task can continue on another thread.
@@ -117,6 +119,7 @@ impl DiagnosticRelatedLocationKind {
             Self::FirstTraitName => "first_trait_name",
             Self::BorrowOrigin => "borrow_origin",
             Self::DependencyStorageOrigin => "dependency_storage_origin",
+            Self::CallKeepsBorrow => "call_keeps_borrow",
             Self::LentInput => "lent_input",
             Self::Suspension => "suspension",
             Self::FiniteIteratorPromise => "finite_iterator_promise",

@@ -50,6 +50,7 @@ where
             SelectionCandidateRejectionReason::ReceiverCapability {
                 provided: ReceiverCapability::Shared | ReceiverCapability::Mutable,
                 required,
+                ..
             } if required.consumes()
         )
     });

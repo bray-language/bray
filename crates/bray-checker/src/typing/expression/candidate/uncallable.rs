@@ -123,6 +123,12 @@ where
         return Some(DiagnosticNoteKind::ParenthesizeComparison);
     }
 
+    let is_member = matches!(request.view().expression(call.callee()), Some(BoundExpression::MemberAccess(_)));
+
+    if is_member && call.arguments().is_empty() {
+        return Some(DiagnosticNoteKind::ReadMemberWithoutCall);
+    }
+
     let values = request.semantic_values();
 
     let (TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. }) = values.type_data(ty) else {

@@ -462,3 +462,100 @@ fn an_unknown_trait_in_a_constraint_gives_no_error_where_the_constraint_is_neede
         );
     }
 }
+
+#[test]
+fn a_constraint_with_an_error_is_the_only_error_of_the_code_that_needs_it() {
+    let declarations = "module app;
+        struct Queue<T> with(T: Comparable)
+        {
+            mut first: T?;
+
+            construct() -> Self { return { first = none }; }
+
+            func is_before(pos left: &T, pos right: &T) -> bool { return left.* < right.*; }
+        }
+        struct Job { rank: i32; }";
+
+    let compilation = compilation(&format!(
+        "{declarations} func user() {{ let queue = Queue<Job>(); _ = queue; }}"
+    ));
+
+    let kinds = compilation
+        .check_diagnostics()
+        .errors()
+        .map(|diagnostic| diagnostic.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::BindingGenericArgumentCountMismatch]);
+}
+
+#[test]
+fn an_error_in_a_declaration_is_not_repeated_where_the_program_uses_it() {
+    let declarations = "module app;
+        struct Job { rank: i32; }
+        func takes(pos value: Missing) -> i32 { return 1; }
+        func gives(pos value: i32) -> Missing { return 1; }
+        func needs(pos value: i32) -> i32 requires(value > missing) { return value; }
+        func fills(pos value: i32, step: i32 = missing) -> i32 { return value; }
+        func orders<T>(pos value: T) -> T with(T: Comparable) { return value; }
+        overload run = { takes, only }
+        func only(pos value: bool) -> bool { return value; }
+        struct Counter
+        {
+            mut value: i32;
+
+            mut func add(pos amount: Missing) -> i32 { return self.value; }
+
+            func sum(pos other: i32) -> i32 requires(other > missing) { return self.value; }
+        }";
+
+    let declared = compilation(declarations).check_diagnostics().errors().count();
+
+    for body in [
+        "_ = takes({ rank = 1 });",
+        "let count = takes(1); let next = count + 1; _ = next;",
+        "let next: i32 = takes(Job { rank = 1 }) + 1; _ = next;",
+        "let given = gives(1); _ = given;",
+        "let count = needs(1); let next = count + 1; _ = next;",
+        "let count = fills(1); let next = count + 1; _ = next;",
+        "let job = orders(Job { rank = 1 }); let next = job.rank + 1; _ = next;",
+        "let flag = run(true); if flag { return; }",
+        "let mut counter = Counter { value = 1 }; let next = counter.add(1) + 1; _ = next;",
+        "let counter = Counter { value = 1 }; let next = counter.sum(1) + 1; _ = next;",
+    ] {
+        let compilation = compilation(&format!("{declarations} func user() {{ {body} }}"));
+
+        let kinds = compilation
+            .check_diagnostics()
+            .errors()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(kinds.len(), declared, "{body}: {kinds:?}");
+    }
+}
+
+#[test]
+fn a_mistake_in_the_use_of_a_declaration_with_an_error_is_still_reported() {
+    let declarations = "module app; func takes(pos value: Missing) -> i32 { return 1; }";
+
+    for (body, kind) in [
+        (
+            "let text: string = takes(1); _ = text;",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+        ),
+        ("_ = takes(1, 2);", DiagnosticKind::CheckingIncompatibleCandidate),
+    ] {
+        let compilation = compilation(&format!("{declarations} func user() {{ {body} }}"));
+
+        let mut kinds = compilation
+            .check_diagnostics()
+            .errors()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        kinds.sort();
+
+        assert_eq!(kinds, [DiagnosticKind::BindingUnresolvedName, kind], "{body}");
+    }
+}

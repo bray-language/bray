@@ -26,7 +26,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::foreign::compiler_known_representation;
 use crate::compilation::generic_constraint::ConstraintEvidence;
-use crate::compilation::implementation::{NeededTrait, UnimportedImplementation};
+use crate::compilation::implementation::{NeededTrait, UnimportedImplementation, implementation_requirement};
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -83,10 +83,16 @@ impl Compilation {
             if is_borrow_of(subject, source_type) && matches!(values.type_data(source_type), TypeData::Borrow { .. }) {
                 (source_type, DiagnosticNoteKind::IterateOverBorrowedValue)
             } else {
-                let needed = NeededTrait::Application(application);
+                let iterator = self.iteration_protocol()?.iterator_trait();
+                let iterator = implementation_requirement(values, subject, iterator, [], [])?.trait_application();
 
-                if let Some(unimported) = self.unimported_implementation_diagnostic(site, &[subject], needed)? {
-                    return Ok(unimported);
+                // An iterator is its own cursor, so an implementation of either trait lets the loop go through it.
+                for application in [application, iterator] {
+                    let needed = NeededTrait::Application(application);
+
+                    if let Some(unimported) = self.unimported_implementation_diagnostic(site, &[subject], needed)? {
+                        return Ok(unimported);
+                    }
                 }
 
                 (subject, help)
@@ -229,7 +235,8 @@ impl Compilation {
     }
 
     /// Says that a value lacks a trait with a member of this name, when an implementation for its type exists but its
-    /// `with(...)` clause doesn't hold.
+    /// `with(...)` clause doesn't hold. A method call doesn't mean the trait of an operator, whose methods have common names
+    /// such as `add`.
     pub(super) fn unfulfilled_member_diagnostic(
         &self,
         site: &OperationSite<'_, '_>,
@@ -239,8 +246,24 @@ impl Compilation {
         let context = site.binding_context;
         let cancellation = context.cancellation();
 
+        let symbols = self.available_compiler_known_symbols();
+
+        let is_operator = |definition| {
+            CompilerKnownOperationRole::ALL.iter().any(|role| {
+                symbols
+                    .operation_contract(*role)
+                    .is_some_and(|contract| contract.trait_definition() == definition)
+            })
+        };
+
         for (_, index) in self.participating_trait_members(context, name)? {
             for header in index.value().headers() {
+                let trait_application = context.semantic_values().trait_application_data(header.trait_application());
+
+                if is_operator(trait_application.definition()) {
+                    continue;
+                }
+
                 let matched = self.match_implementation_subject(
                     header.implementation(),
                     header.parameters(),

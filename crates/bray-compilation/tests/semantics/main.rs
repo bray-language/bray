@@ -24,6 +24,7 @@ mod array_repetition;
 mod associated_constants;
 mod asynchronous;
 mod atomic_operations;
+mod borrow_help;
 mod borrowed_writes;
 mod borrows_between_parts;
 mod borrows_entries;

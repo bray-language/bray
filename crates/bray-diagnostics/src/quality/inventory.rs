@@ -1367,6 +1367,7 @@ impl DiagnosticKind {
                     &[StorageAccess],
                     [
                         DiagnosticNoteKind::MakeStorageMutable,
+                        DiagnosticNoteKind::MakeFieldMutable,
                         DiagnosticNoteKind::WriteThroughBorrow,
                         DiagnosticNoteKind::AssignToNamedStorage
                     ]
@@ -1411,7 +1412,11 @@ impl DiagnosticKind {
                 related_note_components!(
                     &[],
                     DiagnosticRelatedLocationKind::DependencyStorageOrigin,
-                    DiagnosticNoteKind::EscapingStorageDependencyResolution
+                    [
+                        DiagnosticNoteKind::EscapingStorageDependencyResolution,
+                        DiagnosticNoteKind::LimitResultBorrows,
+                        DiagnosticNoteKind::LimitWrittenStorage,
+                    ]
                 ),
             ),
             Self::CheckingStoredStaticBorrow => Self::quality_source(

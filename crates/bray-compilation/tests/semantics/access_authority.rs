@@ -252,6 +252,34 @@ fn an_assignment_to_an_unnamed_value_says_that_nothing_keeps_it() {
 }
 
 #[test]
+fn a_change_of_a_field_without_mut_points_to_the_field() {
+    use DiagnosticNoteKind::{MakeFieldMutable, MakeStorageMutable};
+
+    for (parameter, change, hint) in [
+        ("mut pos counter: Counter", "counter.fixed = 3;", MakeFieldMutable),
+        ("pos counter: &mut Counter", "counter.fixed = 3;", MakeFieldMutable),
+        ("pos counter: Counter", "counter.fixed = 3;", MakeStorageMutable),
+        ("mut pos pair: Pair", "pair.counter.value = 3;", MakeFieldMutable),
+        ("mut pos pair: Pair", "pair.counter.add();", MakeFieldMutable),
+        ("pos pair: &mut Pair", "pair.counter.add();", MakeFieldMutable),
+        ("pos pair: &Pair", "pair.counter.add();", MakeStorageMutable),
+        ("pos pair: Pair", "pair.counter.add();", MakeStorageMutable),
+        ("mut pos reader: Reader", "reader.counter.add();", MakeStorageMutable),
+        ("pos outer: Outer", "outer.inner.add();", MakeStorageMutable),
+    ] {
+        let source = format!("struct Pair {{ counter: Counter; }}\n\nfunc run({parameter})\n{{\n    {change}\n}}");
+
+        let hints = program(&source)
+            .check_diagnostics()
+            .errors()
+            .flat_map(|error| error.notes().iter().map(|note| note.kind()).collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+
+        assert_eq!(hints, [hint], "{source}");
+    }
+}
+
+#[test]
 fn a_pattern_name_without_mut_does_not_change() {
     for (pattern, subject) in [
         (".One(counter = {name})", "&mut choice"),

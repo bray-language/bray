@@ -579,7 +579,7 @@ impl ReferenceSelector<'_, '_> {
         let note = bray_checker::callable_contract_note(checker_context, actual.callable_type(), expected)?;
 
         self.diagnostics.add(match note {
-            Some(note) => diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(note)),
+            Some(note) => diagnostic.with_note(note),
             None => diagnostic,
         });
 

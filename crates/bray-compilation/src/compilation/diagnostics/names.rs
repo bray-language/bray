@@ -8,6 +8,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{NameAccess, SymbolKind, SymbolName};
+use bray_syntax::SyntaxKind;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, using_path_candidates};
@@ -65,6 +66,8 @@ impl Compilation {
 
         let members = self.member_completion_candidates_at(source, position, cancellation, priority)?;
 
+        let is_member = members.is_some();
+
         // Each name with the text that selects it from here. The other names can stand here by themselves.
         let mut selectable = BTreeMap::new();
 
@@ -104,6 +107,13 @@ impl Compilation {
             let path = DiagnosticArg::declaration_name(path.clone());
 
             return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::WriteFullPath).with_arg(path)));
+        }
+
+        if !is_member && let Some(spelling) = bray_spelling(name.as_str()) {
+            return Ok(Some(
+                DiagnosticNote::new(DiagnosticNoteKind::BraySpelling)
+                    .with_arg(DiagnosticArg::declaration_name(spelling)),
+            ));
         }
 
         let similar = selectable
@@ -189,6 +199,34 @@ impl Compilation {
 
         Ok(())
     }
+}
+
+/// Returns what Bray writes for a name that other languages have for the same thing.
+fn bray_spelling(name: &str) -> Option<DiagnosticName> {
+    let declared = match name {
+        "null" | "NULL" | "nullptr" | "nil" | "None" | "undefined" => {
+            return Some(DiagnosticName::keyword(SyntaxKind::NoneKeyword));
+        }
+        "this" => return Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword)),
+        "var" => return Some(DiagnosticName::keyword(SyntaxKind::LetKeyword)),
+        "switch" => return Some(DiagnosticName::keyword(SyntaxKind::MatchKeyword)),
+        "not" => return Some(DiagnosticName::keyword(SyntaxKind::BangToken)),
+        "and" => return Some(DiagnosticName::keyword(SyntaxKind::AmpersandAmpersandToken)),
+        "or" => return Some(DiagnosticName::keyword(SyntaxKind::PipePipeToken)),
+        "str" | "String" => "string",
+        "Bool" | "boolean" => "bool",
+        "int" | "Int" | "integer" => "i32",
+        "long" => "i64",
+        "uint" => "u32",
+        "byte" => "u8",
+        "float" | "f32" => "r32",
+        "double" | "f64" => "r64",
+        "void" => "unit",
+        "Err" => "Error",
+        _ => return None,
+    };
+
+    SymbolName::try_new(declared).map(|declared| DiagnosticName::of(&declared))
 }
 
 /// Returns how far `declared` is from `name`, or nothing when they have too little in common for one to be meant with the

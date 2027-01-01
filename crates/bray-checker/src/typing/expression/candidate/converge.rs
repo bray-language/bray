@@ -25,7 +25,7 @@ use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
 use super::missing_implementation::missing_implementation_error;
 use super::prepare::{PreparedCall, SelectedExpressions};
-use super::receiver::{is_qualifier, receiver_capability};
+use super::receiver::{is_qualifier, receiver_selection};
 use super::rounds::CallRounds;
 use super::uncallable::uncallable_diagnostic;
 use super::view::formed_views;
@@ -580,7 +580,12 @@ where
 
             let expected = lent_parameter_type(request, parameter, actual);
 
-            match crate::diagnostic::borrow_note(request, argument, actual, expected)? {
+            let note = match crate::diagnostic::borrow_note(request, argument, actual, expected)? {
+                Some(note) => Some(note),
+                None => crate::callable_contract_note(request.context(), actual, parameter)?,
+            };
+
+            match note {
                 Some(note) => mismatch.with_note(note),
                 None => mismatch,
             }
@@ -684,10 +689,7 @@ where
 
     let receiver = receiver
         .filter(|receiver| !is_qualifier(request, member_targets, *receiver))
-        .map(|receiver| {
-            receiver_capability(request, types, member_targets, receiver)
-                .map(|capability| crate::ReceiverSelection::new(receiver, capability))
-        })
+        .map(|receiver| receiver_selection(request, types, member_targets, receiver))
         .transpose()?;
 
     Ok(CallableSelectionRequest {
