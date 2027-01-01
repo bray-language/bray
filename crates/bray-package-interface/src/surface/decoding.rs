@@ -6,6 +6,7 @@ use bray_symbols::{
     SymbolName,
 };
 
+use super::encoding::has_parameter_name;
 use super::{
     DependencyInterfaceId, InterfaceDependency, InterfaceProductIdentity, InterfaceReExport, InterfaceSymbolReference,
     PackageInterfaceIdentity, PackageInterfaceSurface,
@@ -254,7 +255,9 @@ pub(crate) fn decode_symbols(
 
         let symbol = ImportedSymbolIdentityInput::new(identity, container, place, visibility);
 
-        symbols.push(decode_field_properties(&mut reader, symbol, record_context)?);
+        let symbol = decode_field_properties(&mut reader, symbol, record_context)?;
+
+        symbols.push(decode_parameter_name(&mut reader, strings, symbol, record_context)?);
     }
 
     reader
@@ -262,6 +265,32 @@ pub(crate) fn decode_symbols(
         .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     Ok(symbols)
+}
+
+/// Decodes the name of a generic parameter that its place identifies.
+fn decode_parameter_name(
+    reader: &mut WireReader<'_>,
+    strings: &[Arc<str>],
+    symbol: ImportedSymbolIdentityInput,
+    context: InterfaceValidationContext,
+) -> Result<ImportedSymbolIdentityInput, InterfaceValidationError> {
+    if !has_parameter_name(symbol.identity()) {
+        return Ok(symbol);
+    }
+
+    let field = InterfaceValidationField::SymbolName;
+
+    match read_number(reader, context, field)? {
+        0 => Ok(symbol),
+        1 => {
+            let text = Arc::clone(read_string(reader, strings, context)?);
+
+            SymbolName::try_new(text)
+                .map(|name| symbol.with_parameter_name(name))
+                .ok_or_else(|| malformed(context, InterfaceMalformedCause::InvalidValue { field }))
+        }
+        actual => Err(invalid_discriminant(context, field, actual)),
+    }
 }
 
 /// Decodes the mutation and the call position, which only the record of a field has.

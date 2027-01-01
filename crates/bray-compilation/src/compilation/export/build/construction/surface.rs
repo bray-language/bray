@@ -352,13 +352,8 @@ fn external_declaration_key(
     owner_key: ExternalSymbolKey,
     symbol: AnySymbolId,
 ) -> Option<ExternalSymbolKey> {
-    let is_generic_parameter = matches!(
-        symbol.kind(),
-        SymbolKind::GenericTypeParameter | SymbolKind::GenericConstParameter
-    );
-
     // A refinement in another package can name the parameters of the trait that it refines.
-    let use_ordinal = (is_generic_parameter && owner.kind() != SymbolKind::Trait)
+    let use_ordinal = (symbol.kind().is_generic_parameter() && owner.kind() != SymbolKind::Trait)
         || matches!(
             symbol.kind(),
             SymbolKind::InherentImplementation
@@ -419,7 +414,14 @@ fn export_symbol(
         panic!("an exported symbol must be a member of its exported owner: {symbol:?}");
     });
 
-    with_field_properties(graph, symbol, ExportSymbolInput::new(key, place, visibility))
+    let has_parameter_name = symbol.kind().is_generic_parameter() && key.identity().name().is_none();
+    let input = with_field_properties(graph, symbol, ExportSymbolInput::new(key, place, visibility));
+
+    match graph.member_name(symbol) {
+        // The names of symbols are backed by shared text.
+        Some(name) if has_parameter_name => input.with_parameter_name(name.clone()),
+        _ => input,
+    }
 }
 
 /// Returns the symbol that contains a symbol in an interface.

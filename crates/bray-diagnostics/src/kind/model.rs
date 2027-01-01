@@ -323,7 +323,6 @@ define_diagnostic_categories! {
     /// Name binding found an ordinary name in a different semantic category.
     BindingWrongNameKind,
     /// Name binding found a candidate whose declaration surface is malformed.
-    BindingMalformedName,
     /// A local declaration attempts to shadow an existing ordinary name.
     BindingNameAlreadyDefined,
     /// Alternatives do not introduce one coherent set of pattern bindings.
@@ -1091,7 +1090,6 @@ impl DiagnosticKind {
             Self::BindingAmbiguousName => 6002,
             Self::BindingInaccessibleName => 6003,
             Self::BindingWrongNameKind => 6004,
-            Self::BindingMalformedName => 6005,
             Self::BindingNameAlreadyDefined => 6006,
             Self::BindingIncoherentAlternativePattern => 6007,
             Self::BindingInvalidCallableAbi => 6008,
@@ -1564,7 +1562,6 @@ impl DiagnosticKind {
             Self::BindingAmbiguousName => "binding_ambiguous_name",
             Self::BindingInaccessibleName => "binding_inaccessible_name",
             Self::BindingWrongNameKind => "binding_wrong_name_kind",
-            Self::BindingMalformedName => "binding_malformed_name",
             Self::BindingNameAlreadyDefined => "binding_name_already_defined",
             Self::BindingIncoherentAlternativePattern => "binding_incoherent_alternative_pattern",
             Self::BindingInvalidCallableAbi => "binding_invalid_callable_abi",

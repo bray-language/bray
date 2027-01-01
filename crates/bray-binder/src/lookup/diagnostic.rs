@@ -127,8 +127,8 @@ pub(crate) fn lookup_diagnostic<T, C>(
         MemberLookupResult::WrongKind(_) => DiagnosticKind::BindingWrongNameKind,
         MemberLookupResult::Ambiguous(_) => DiagnosticKind::BindingAmbiguousName,
         MemberLookupResult::Inaccessible(_) => DiagnosticKind::BindingInaccessibleName,
-        MemberLookupResult::Malformed(candidates) if candidates.is_empty() => return None,
-        MemberLookupResult::Malformed(_) => DiagnosticKind::BindingMalformedName,
+        // The declaration has an error of its own.
+        MemberLookupResult::Malformed(_) => return None,
     };
 
     let mut diagnostic = name_diagnostic(reference, kind);

@@ -78,10 +78,18 @@ impl Compilation {
         let is_borrow_of =
             |ty, source| matches!(*values.type_data(ty), TypeData::Borrow { target, .. } if target == source);
 
+        let is_text = matches!(
+            *values.type_data(source_type),
+            TypeData::Named { definition, .. }
+                if compiler_known_representation(self, definition) == Some(RepresentationRole::String)
+        );
+
         // The loop borrows the borrow, and only a borrow of the value behind it could be `Iterable`.
         let (reported, help) =
             if is_borrow_of(subject, source_type) && matches!(values.type_data(source_type), TypeData::Borrow { .. }) {
                 (source_type, DiagnosticNoteKind::IterateOverBorrowedValue)
+            } else if is_text {
+                (source_type, DiagnosticNoteKind::IterateOverCharacters)
             } else {
                 let iterator = self.iteration_protocol()?.iterator_trait();
                 let iterator = implementation_requirement(values, subject, iterator, [], [])?.trait_application();

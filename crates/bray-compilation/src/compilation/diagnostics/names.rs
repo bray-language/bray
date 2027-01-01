@@ -7,7 +7,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{NameAccess, SymbolKind, SymbolName};
+use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess, SymbolKind, SymbolName, UnionSymbolId};
 use bray_syntax::SyntaxKind;
 
 use crate::compilation::Compilation;
@@ -71,6 +71,9 @@ impl Compilation {
         // Each name with the text that selects it from here. The other names can stand here by themselves.
         let mut selectable = BTreeMap::new();
 
+        // Each union that can stand here, with the text that selects it.
+        let mut unions = Vec::new();
+
         match members {
             Some(members) => {
                 for member in members {
@@ -87,7 +90,7 @@ impl Compilation {
                         && !kind.is_implementation()
                 };
 
-                self.add_names_through_usings(&mut selectable, span, &fits, cancellation)?;
+                self.add_names_through_usings(&mut selectable, &mut unions, span, &fits, cancellation)?;
 
                 let locals = self.local_completion_candidates_at(source, position, cancellation, priority)?;
 
@@ -97,6 +100,12 @@ impl Compilation {
                     .chain(locals.into_iter().map(|(local, _)| local));
 
                 for candidate in visible.filter(|candidate| fits(candidate.kind())) {
+                    if let (Some(AnySymbolId::Union(union)), Some(name)) =
+                        (candidate.symbol(), SymbolName::try_new(candidate.name()))
+                    {
+                        unions.push((DiagnosticName::of(&name), union));
+                    }
+
                     selectable.insert(candidate.name().to_owned(), None);
                 }
             }
@@ -107,6 +116,23 @@ impl Compilation {
             let path = DiagnosticArg::declaration_name(path.clone());
 
             return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::WriteFullPath).with_arg(path)));
+        }
+
+        let binding_context = self.binding_context(cancellation)?;
+
+        for (path, union) in unions {
+            let member = binding_context
+                .lookup_member(union.into(), name.as_str())
+                .map_err(binding_query_error)?;
+
+            if matches!(member, MemberLookupResult::Found(AnySymbolId::UnionVariant(_))) {
+                let path = DiagnosticName::qualified(&[path, DiagnosticName::of(&name)]);
+
+                return Ok(Some(
+                    DiagnosticNote::new(DiagnosticNoteKind::NameVariantByUnion)
+                        .with_arg(DiagnosticArg::declaration_name(path)),
+                ));
+            }
         }
 
         if !is_member && let Some(spelling) = bray_spelling(name.as_str()) {
@@ -136,6 +162,7 @@ impl Compilation {
     fn add_names_through_usings(
         &self,
         selectable: &mut BTreeMap<String, Option<DiagnosticName>>,
+        unions: &mut Vec<(DiagnosticName, UnionSymbolId)>,
         span: SourceSpan,
         fits: &impl Fn(SymbolKind) -> bool,
         cancellation: &CancellationToken,
@@ -190,6 +217,11 @@ impl Compilation {
                             let path =
                                 DiagnosticName::qualified(&[parent.as_slice(), &[DiagnosticName::of(&name)]].concat());
 
+                            if let AnySymbolId::Union(union) = member {
+                                // The name of the union can also be what the program means.
+                                unions.push((path.clone(), union));
+                            }
+
                             selectable.insert(name.as_str().to_owned(), Some(path));
                         }
                     }
@@ -207,6 +239,7 @@ fn bray_spelling(name: &str) -> Option<DiagnosticName> {
         "null" | "NULL" | "nullptr" | "nil" | "None" | "undefined" => {
             return Some(DiagnosticName::keyword(SyntaxKind::NoneKeyword));
         }
+        "Box" => return Some(DiagnosticName::keyword(SyntaxKind::BoxKeyword)),
         "this" => return Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword)),
         "var" => return Some(DiagnosticName::keyword(SyntaxKind::LetKeyword)),
         "switch" => return Some(DiagnosticName::keyword(SyntaxKind::MatchKeyword)),
@@ -230,13 +263,16 @@ fn bray_spelling(name: &str) -> Option<DiagnosticName> {
 }
 
 /// Returns how far `declared` is from `name`, or nothing when they have too little in common for one to be meant with the
-/// other. The names can differ in case and `_`, by few letters, or by letters at the end, such as `len` and `length`.
+/// other. The names can differ in case and `_`, by few letters, by letters at the end, such as `len` and `length`, or by
+/// words at the start, such as `Map` and `HashMap`.
 fn difference(name: &str, declared: &str) -> Option<(bool, usize)> {
     const SHORTEST_START: usize = 3;
 
     if name == declared {
         return None;
     }
+
+    let ends_with_word = name.starts_with(char::is_uppercase) && declared.ends_with(name);
 
     let letters = |name: &str| name.to_lowercase().chars().filter(|letter| *letter != '_').collect::<Vec<_>>();
 
@@ -250,7 +286,7 @@ fn difference(name: &str, declared: &str) -> Option<(bool, usize)> {
 
     let continues = name.starts_with(&declared) || declared.starts_with(&name);
 
-    (continues && name.len().min(declared.len()) >= SHORTEST_START).then_some((true, edits))
+    ((continues || ends_with_word) && name.len().min(declared.len()) >= SHORTEST_START).then_some((true, edits))
 }
 
 /// Counts the letters to add, remove, replace or exchange with their neighbor to get from one name to another.
@@ -294,6 +330,7 @@ mod tests {
             ("pop", "pop_first"),
             ("push_back", "push"),
             ("len", "length"),
+            ("Map", "HashMap"),
         ] {
             assert!(difference(name, declared).is_some(), "{name} and {declared}");
         }
@@ -303,6 +340,7 @@ mod tests {
             ("size", "length"),
             ("i", "index"),
             ("first", "last"),
+            ("name", "rename"),
             ("same", "same"),
         ] {
             assert!(difference(name, declared).is_none(), "{name} and {declared}");

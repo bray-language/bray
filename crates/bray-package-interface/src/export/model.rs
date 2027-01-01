@@ -18,6 +18,7 @@ pub struct ExportSymbolInput {
     pub(super) visibility: MemberVisibility,
     pub(super) position: CallablePosition,
     pub(super) allows_mutation: bool,
+    pub(super) parameter_name: Option<SymbolName>,
 }
 
 impl ExportSymbolInput {
@@ -29,6 +30,7 @@ impl ExportSymbolInput {
             visibility,
             position: CallablePosition::NamedOnly,
             allows_mutation: false,
+            parameter_name: None,
         }
     }
 
@@ -42,6 +44,13 @@ impl ExportSymbolInput {
     /// Sets how the construction of a variant may pass a payload field.
     pub const fn with_position(mut self, position: CallablePosition) -> Self {
         self.position = position;
+
+        self
+    }
+
+    /// Sets the name of a generic parameter that its place identifies.
+    pub fn with_parameter_name(mut self, name: SymbolName) -> Self {
+        self.parameter_name = Some(name);
 
         self
     }

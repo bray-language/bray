@@ -51,7 +51,7 @@ The complete foreign-data contract is defined in
 [Foreign data and symbols](../targets-layout-abi-and-raw-memory/foreign-data-and-symbols.md).
 
 The declared type must have statically known finite size and alignment for every demanded closed instance. Dynamically
-sized state is stored through a sized owner such as `box [T]`, `string`, or another sized storage representation.
+sized state is stored through a sized owner such as `box ([T])`, `string`, or another sized storage representation.
 
 The declared type must be [disposable](../contracts-and-trust/static-constraints.md#type-conditions), because no code
 can finish a static when the product ends. The type of a product static must be

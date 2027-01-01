@@ -143,6 +143,48 @@ fn the_error_shows_the_full_path_of_a_name_that_a_using_names_itself() {
 }
 
 #[test]
+fn the_error_names_the_union_of_a_variant_that_nothing_expects() {
+    const UNIONS: &str = "
+        module app.events
+        {
+            using app;
+
+            union Event { Key(pos key: char); Click(x: i32); Quit; }
+        }
+
+        module app
+        {
+            using app.events;
+
+            union Answer { Yes; No; }
+            struct YesMarker { value: i32; }
+    ";
+
+    let written = |variant: &str| {
+        format!(
+            "Write '{variant}'. A variant can stand without its union only where the type around it already says which union it is."
+        )
+    };
+
+    for (statement, variants) in [
+        ("let answer = Yes;", vec!["Answer.Yes"]),
+        (
+            "let events = [Key('a'), Quit];",
+            vec!["app.events.Event.Key", "app.events.Event.Quit"],
+        ),
+        ("let number: i32 = No;", vec!["Answer.No"]),
+    ] {
+        let source = format!("{UNIONS} func test() {{ {statement} }} }}");
+
+        assert_eq!(
+            help_in(&source),
+            variants.into_iter().map(written).collect::<Vec<_>>(),
+            "{statement}"
+        );
+    }
+}
+
+#[test]
 fn the_error_has_no_help_when_nothing_is_similar() {
     for declarations in [
         "func test(pos queue: &Queue) { queue.reverse(); }",

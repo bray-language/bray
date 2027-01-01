@@ -249,6 +249,11 @@ impl SymbolKind {
         matches!(self, Self::StructField | Self::UnionPayloadField)
     }
 
+    /// Returns whether this kind denotes a type or a constant that a generic declaration takes.
+    pub const fn is_generic_parameter(self) -> bool {
+        matches!(self, Self::GenericTypeParameter | Self::GenericConstParameter)
+    }
+
     /// Returns whether this kind denotes the provider of a default value.
     pub const fn is_default_provider(self) -> bool {
         matches!(

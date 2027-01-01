@@ -2127,12 +2127,6 @@ const BINDING_WRONG_NAME_KIND: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ExpectedNameKind),
 ];
 
-const BINDING_MALFORMED_NAME: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("name "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
-    MessageTemplatePart::Text(" refers to a malformed declaration"),
-];
-
 const NOTE_SOURCE_FILE_MUST_BE_READABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "source files must be readable before compilation",
 )];
@@ -3026,7 +3020,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::BindingUnusedUsing => MessageTemplate::new(BINDING_UNUSED_USING),
         DiagnosticKind::BindingUnreadVariable => MessageTemplate::new(BINDING_UNREAD_VARIABLE),
         DiagnosticKind::BindingWrongNameKind => MessageTemplate::new(BINDING_WRONG_NAME_KIND),
-        DiagnosticKind::BindingMalformedName => MessageTemplate::new(BINDING_MALFORMED_NAME),
         DiagnosticKind::BindingNameAlreadyDefined => MessageTemplate::new(BINDING_NAME_ALREADY_DEFINED),
         DiagnosticKind::BindingIncoherentAlternativePattern => {
             MessageTemplate::new(BINDING_INCOHERENT_ALTERNATIVE_PATTERN)
@@ -3891,6 +3884,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NameByFullPath
         | DiagnosticNoteKind::SimilarName
         | DiagnosticNoteKind::BraySpelling
+        | DiagnosticNoteKind::NameVariantByUnion
         | DiagnosticNoteKind::ReadMemberWithoutCall
         | DiagnosticNoteKind::FindElementByMember
         | DiagnosticNoteKind::TypeWithoutMember
@@ -4029,6 +4023,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::YieldFromScopedBody => MessageTemplate::new(NOTE_YIELD_FROM_SCOPED_BODY),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
+        DiagnosticNoteKind::ParenthesizeBoxedArray => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Brackets after `box` name where the value is stored. Write the type of an array or a slice in parentheses, as in `box ([u8; 4])`.",
+        )]),
         DiagnosticNoteKind::ParenthesizeLeadingBlock => MessageTemplate::new(NOTE_PARENTHESIZE_LEADING_BLOCK),
         DiagnosticNoteKind::MatchRefutableBinding => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A `let` has no `else`. Use a `match` that leaves the block when the pattern rejects the value, as in `let item = match value { case ?item { yield item; } case none { return; } };`.",
@@ -4110,8 +4107,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::UsePresentValue
         | DiagnosticNoteKind::AwaitFuture
         | DiagnosticNoteKind::HandleResult
+        | DiagnosticNoteKind::ParenthesizeTriedValue
         | DiagnosticNoteKind::GiveResult
         | DiagnosticNoteKind::FormatValue
+        | DiagnosticNoteKind::CompareNumber
+        | DiagnosticNoteKind::ParseNumber
+        | DiagnosticNoteKind::IterateOverCharacters
         | DiagnosticNoteKind::DeclareResultType
         | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
@@ -4338,6 +4339,13 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text("."),
         ]),
+        DiagnosticNoteKind::NameVariantByUnion => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(
+                ". A variant can stand without its union only where the type around it already says which union it is.",
+            ),
+        ]),
         DiagnosticNoteKind::ReadMemberWithoutCall => MessageTemplate::new(&[MessageTemplatePart::Text(
             "This member is a value and not a function, so leave out the parentheses.",
         )]),
@@ -4481,11 +4489,24 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::HandleResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The value can be an error. Write `try` before it to pass the error on, or handle both cases with `match`.",
         )]),
+        DiagnosticNoteKind::ParenthesizeTriedValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`try` applies to the whole expression after it. Write parentheses around it and the value that can be an \
+             error, as in `(try value) == other`.",
+        )]),
         DiagnosticNoteKind::GiveResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Write `Ok(value)` for a success or `Error(value)` for an error.",
         )]),
         DiagnosticNoteKind::FormatValue => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Put the value into a template literal to get its text, as in `f\"{value}\".to_string()`.",
+        )]),
+        DiagnosticNoteKind::CompareNumber => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A number is neither true nor false. Compare it, as in `count != 0`.",
+        )]),
+        DiagnosticNoteKind::ParseNumber => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Read the number with `parse`, as in `i32.parse(&text)`. It returns an error for a text that is no number.",
+        )]),
+        DiagnosticNoteKind::IterateOverCharacters => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Go through the characters of the text, as in `for character in text.characters()`.",
         )]),
         DiagnosticNoteKind::DeclareResultType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Only a function with a result type returns a value. Write the type after the parameters, as in `func size() -> usize`.",

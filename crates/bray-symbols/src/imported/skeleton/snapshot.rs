@@ -215,7 +215,7 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns one imported member's ordinary name.
             pub fn member_name(&self, member: AnySymbolId) -> Option<&SymbolName> {
-                self.surfaces.find(member.symbol_id())?.1.identity().name()
+                self.surfaces.find(member.symbol_id())?.1.name()
             }
 
             /// Returns an imported receiver parameter through checked exact-ID access.

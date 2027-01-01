@@ -434,6 +434,91 @@ fn an_operator_names_the_trait_that_a_type_lacks() {
 }
 
 #[test]
+fn a_try_before_an_operation_says_which_parentheses_it_needs() {
+    let compilation_of = |expression: &str| {
+        compilation(&format!(
+            "module app;
+            struct Plain {{ value: i32; }}
+            func next() -> Result<i32, bool> {{ return Ok(1); }}
+            func check(pos plain: Plain) -> Result<i32, bool>
+            {{
+                _ = {expression};
+
+                return Ok(1);
+            }}"
+        ))
+    };
+
+    for (expression, kind, note) in [
+        (
+            "try next() == 0",
+            DiagnosticKind::CheckingTypeLacksTrait,
+            DiagnosticNoteKind::ParenthesizeTriedValue,
+        ),
+        (
+            "try next() + 1",
+            DiagnosticKind::CheckingTypeLacksTrait,
+            DiagnosticNoteKind::ParenthesizeTriedValue,
+        ),
+        (
+            "try next() + try next()",
+            DiagnosticKind::CheckingTypeLacksTrait,
+            DiagnosticNoteKind::ParenthesizeTriedValue,
+        ),
+        (
+            "try next() * 2 > 3",
+            DiagnosticKind::CheckingTypeLacksTrait,
+            DiagnosticNoteKind::ParenthesizeTriedValue,
+        ),
+        (
+            "try next() as i64",
+            DiagnosticKind::CheckingNoConversion,
+            DiagnosticNoteKind::ParenthesizeTriedValue,
+        ),
+        // Without a `try` around it, the operation needs one.
+        (
+            "next() == 0",
+            DiagnosticKind::CheckingTypeLacksTrait,
+            DiagnosticNoteKind::HandleResult,
+        ),
+        (
+            "try (next() == 0)",
+            DiagnosticKind::CheckingTypeLacksTrait,
+            DiagnosticNoteKind::ParenthesizeTriedValue,
+        ),
+    ] {
+        let compilation = compilation_of(expression);
+
+        let [diagnostic] = compilation.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
+            panic!("{expression}: {:#?}", compilation.check_diagnostics());
+        };
+
+        assert_eq!(diagnostic.kind(), kind, "{expression}");
+
+        assert_eq!(
+            diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>(),
+            [note],
+            "{expression}"
+        );
+    }
+
+    for expression in [
+        "(try next()) == 0",
+        "(try next()) + (try next())",
+        "1 + try next()",
+        "(try next()) as i64",
+    ] {
+        let compilation = compilation_of(expression);
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{expression}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
+
+#[test]
 fn an_operand_with_an_error_of_its_own_gives_no_second_error() {
     let errors = source_errors(
         "module app;

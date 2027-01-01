@@ -104,14 +104,16 @@ where
         self.known_types
     }
 
-    /// Whether an expression is a name that no declaration has, so that it can only be a variant of the expected union.
+    /// Whether an expression is a name that no value has, so that it can only be a variant of the expected union.
     /// Inside `case First { … }`, `First` is one once the type of the matched value makes the pattern a variant.
     pub fn names_unqualified_variant(self, expression: BoundExpressionId) -> bool {
         match self.view().expression(expression) {
             Some(BoundExpression::UnqualifiedVariant(_)) => true,
             Some(BoundExpression::PatternReference(reference)) => {
-                reference.unresolved_kind() == BoundUnresolvedReferenceKind::NotFound
-                    && !self.view().is_callee(expression)
+                matches!(
+                    reference.unresolved_kind(),
+                    BoundUnresolvedReferenceKind::NotFound | BoundUnresolvedReferenceKind::WrongKind
+                ) && !self.view().is_callee(expression)
                     && self
                         .known_types
                         .and_then(|types| types.pattern(reference.pattern()))
