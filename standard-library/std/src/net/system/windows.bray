@@ -161,24 +161,11 @@ trusted internal func listen_socket(pos socket: usize) -> bool
 trusted internal func connect_socket(pos socket: usize, pos address: &SystemAddress) -> bool
     uses(foreign_call)
 {
-    let is_connected: bool = trusted std.os.windows.connect_socket(
+    return trusted std.os.windows.connect_socket(
         socket,
         address = std.memory.address_of<u32>(&address.words[0]),
         length = address.length.truncate_to<i32>(),
     ) == 0;
-
-    if !is_connected
-    {
-        let error: u32 = trusted std.os.windows.get_last_error();
-
-        // The system finishes a connection to the same machine at once. The first question about the socket, such as
-        // its error, would wait for that until the next tick of the clock. This one returns at once.
-        _ = wait_for_readiness(socket, writing = true, milliseconds = 0);
-
-        trusted std.os.windows.set_last_error(error);
-    }
-
-    return is_connected;
 }
 
 trusted internal func own_name(pos socket: usize, pos address: &mut SystemAddress) -> bool
@@ -213,9 +200,8 @@ trusted internal func peer_name(pos socket: usize, pos address: &mut SystemAddre
     return code == 0;
 }
 
-/// Returns whether the system says that a connection is still being made. Only Windows does, where the address of the
-/// other end is known from the start.
-trusted internal func is_connecting(pos socket: usize) -> bool
+/// Returns whether the connection is made, or none when the system doesn't say that. Only Windows does.
+trusted internal func is_connected(pos socket: usize) -> bool?
     uses(foreign_call)
 {
     // The seconds since the connection was made. All bits are set until then.
@@ -231,7 +217,7 @@ trusted internal func is_connecting(pos socket: usize) -> bool
         length = std.memory.address_of_mut<i32>(&mut length[0]),
     );
 
-    return code != 0 || seconds[0] == -1;
+    return code == 0 && seconds[0] != -1;
 }
 
 /// Returns how many bytes arrived, or none when it failed.
