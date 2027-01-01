@@ -12,6 +12,7 @@ using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
+using internal bray.runtime.bootstrap.storage;
 
 trusted internal func frame_snapshot(
     pos owner: &Dispatch,
@@ -169,6 +170,10 @@ internal union Turn
     Paused(pos pause: Pause, pos execution: bray.runtime.bootstrap.activation.requirements.Execution);
 }
 
+// How often a turn may enter, continue or end a frame before the scheduler looks at the other tasks. A turn that ends
+// here costs little compared with that many transitions.
+const TRANSITIONS: u32 = 256;
+
 // A dispatch runs outside the cell lock. Producer code may wake, observe or
 // resolve other tasks, while this noncopy claim excludes another dispatcher.
 trusted internal func advance_dispatch(
@@ -185,18 +190,54 @@ trusted internal func advance_dispatch(
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
-    for _ in 0..256
+    let mut invocation = bray.runtime.bootstrap.activation.new_invocation(
+        driver = owner.driver,
+        transitions = TRANSITIONS
+    );
+
+    let ended = trusted run_steps(owner, worker_failed = failure.stage != 0, invocation = &mut invocation);
+
+    // The host can close as soon as the task has its outcome, so nothing of the pool may stay here.
+    trusted bray.runtime.bootstrap.storage.release_kept(&mut invocation.kept);
+
+    if let ?step = ended
     {
-        let step = trusted step_dispatch(owner, worker_failed = failure.stage != 0);
+        if step.outcome == bray.runtime.bootstrap.activation.run.FINISHED
+        {
+            return Turn.Finished(trusted complete_dispatch(owner, failure));
+        }
+
+        return Turn.Paused(suspension(step), trusted next_snapshot(owner));
+    }
+
+    return Turn.Paused(Pause.Yielded, trusted next_snapshot(owner));
+}
+
+// Runs the frames of a task until it finishes or pauses. Returns nothing when the turn has used up its transitions.
+trusted func run_steps(
+    pos owner: &Dispatch,
+    worker_failed: bool,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation
+) -> bray.runtime.bootstrap.activation.Step?
+    requires(
+        owner.active,
+        owner.root != 0,
+        trusted dispatch_acquired(owner = &owner.acquisition),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
+{
+    while invocation.transitions != 0
+    {
+        invocation.transitions -= 1;
+
+        let step = trusted step_dispatch(owner, worker_failed = worker_failed, invocation = invocation);
 
         if step.outcome == bray.runtime.bootstrap.activation.run.CONTINUE
         {
             continue;
-        }
-
-        if step.outcome == bray.runtime.bootstrap.activation.run.FINISHED
-        {
-            return Turn.Finished(trusted complete_dispatch(owner, failure));
         }
 
         if step.outcome == bray.runtime.bootstrap.activation.run.SUSPEND && step.kind == 7 && !trusted wait_for_claim(
@@ -207,10 +248,10 @@ trusted internal func advance_dispatch(
             continue;
         }
 
-        return Turn.Paused(suspension(step), trusted next_snapshot(owner));
+        return step;
     }
 
-    return Turn.Paused(Pause.Yielded, trusted next_snapshot(owner));
+    return none;
 }
 
 // Registers the task for the outcome of the one that its frame waits for. False means that the outcome is there.
@@ -287,7 +328,11 @@ trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
     return trusted cancellation_observable(reference);
 }
 
-trusted internal func step_dispatch(pos owner: &Dispatch, worker_failed: bool) -> bray.runtime.bootstrap.activation.Step
+trusted internal func step_dispatch(
+    pos owner: &Dispatch,
+    worker_failed: bool,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation
+) -> bray.runtime.bootstrap.activation.Step
     requires(
         owner.active,
         owner.root != 0,
@@ -310,8 +355,8 @@ trusted internal func step_dispatch(pos owner: &Dispatch, worker_failed: bool) -
 
     return trusted bray.runtime.bootstrap.activation.run.step(
         trusted cursor(owner),
-        driver = owner.driver,
         cancellation = cancellation,
-        abandoning = failed
+        abandoning = failed,
+        invocation = invocation
     );
 }

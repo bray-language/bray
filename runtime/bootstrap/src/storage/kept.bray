@@ -1,0 +1,191 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.storage;
+
+using core.memory;
+using core.target;
+using std.memory;
+using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap;
+
+// Frames of the first classes have up to 16 KiB. Writing such a frame costs far more than the pool.
+internal const KEPT_CLASSES: usize = 32;
+
+// The storage of the frames that ended in this turn of a task. Only the thread of the turn uses it, so the next frame
+// of the same class needs no lock. Each kept block still has its record, and starts with both addresses.
+internal struct Kept
+{
+    // Most turns keep no storage, so they don't initialize the blocks.
+    mut present: bool;
+    mut blocks: Uninit<[usize; KEPT_CLASSES]>;
+}
+
+internal func none_kept() -> Kept
+{
+    return
+    {
+        present = false,
+        blocks = std.memory.uninit<[usize; KEPT_CLASSES]>()
+    };
+}
+
+// Keeps the storage of a frame that has ended, unless frames of its class are never kept.
+trusted internal func keep(pos kept: &mut Kept, pos descriptor: &Descriptor, claim: Claim) -> bool
+{
+    let index = class_index(descriptor);
+
+    if index >= KEPT_CLASSES
+    {
+        return false;
+    }
+
+    if !kept.present
+    {
+        let clear = trusted lambda(pos blocks: &[usize; KEPT_CLASSES])
+            ensures(trusted core.memory.cleanup_taken_over<[usize; KEPT_CLASSES]>(value = blocks))
+            executes(pure, total) {};
+
+        let empty: [usize; KEPT_CLASSES] = [0; KEPT_CLASSES];
+
+        clear(&empty);
+
+        _ = trusted std.memory.uninit_write<[usize; KEPT_CLASSES]>(&mut kept.blocks, empty);
+
+        kept.present = true;
+    }
+
+    let blocks = kept_blocks(kept);
+
+    write_kept(
+        claim.address,
+        value =
+        {
+            address = blocks[index],
+            record = claim.record,
+            secured = 0
+        }
+    );
+
+    blocks[index] = claim.address;
+
+    return true;
+}
+
+// Returns kept storage that fits the frame, if there is any.
+trusted internal func take_kept(pos kept: &mut Kept, pos descriptor: &Descriptor) -> Claim?
+{
+    let index = class_index(descriptor);
+
+    if index >= KEPT_CLASSES || !kept.present
+    {
+        return none;
+    }
+
+    let blocks = kept_blocks(kept);
+    let block = blocks[index];
+
+    if block == 0
+    {
+        return none;
+    }
+
+    let entry = read_kept(block);
+
+    blocks[index] = entry.address;
+
+    return
+    {
+        address = block,
+        record = entry.record,
+        secured = 0
+    };
+}
+
+// Gives all kept storage back to the pool.
+trusted internal func release_kept(pos kept: &mut Kept)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    if !kept.present
+    {
+        return;
+    }
+
+    kept.present = false;
+
+    let blocks = kept_blocks(kept);
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+    let pool = guard.get_mut();
+
+    for index in 0..KEPT_CLASSES
+    {
+        let mut block = blocks[index];
+
+        while block != 0
+        {
+            let entry = read_kept(block);
+
+            release_block(pool, index, block = block);
+            trusted bray.runtime.bootstrap.recycle_record(pool, handle = entry.record);
+
+            block = entry.address;
+        }
+    }
+}
+
+// The turn has kept storage, so the blocks are initialized.
+trusted func kept_blocks(pos kept: &mut Kept) -> &mut [usize; KEPT_CLASSES]
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = std.memory.uninit_pointer_mut<[usize; KEPT_CLASSES]>(&mut kept.blocks);
+
+    let permit = trusted lambda(pos pointer: DataPointer<[usize; KEPT_CLASSES]>)
+        ensures(
+            trusted core.memory.valid_write<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<[usize; KEPT_CLASSES]>(pointer = pointer),
+            trusted core.memory.initialized_as<[usize; KEPT_CLASSES]>(pointer = pointer),
+            trusted core.memory.exclusive_alias_valid<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<[usize; KEPT_CLASSES]>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+
+    return trusted &mut pointer.*;
+}
+
+// A kept block belongs to the turn, and every block has room for two addresses at its start.
+trusted func read_kept(pos block: usize) -> Claim
+    uses(intrinsic, raw_memory)
+{
+    let pointer = trusted core.target.from_exposed_address<Claim>(address = block);
+
+    let permit = trusted lambda(pos pointer: DataPointer<Claim>)
+        ensures(
+            trusted core.memory.valid_read<Claim>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<Claim>(pointer = pointer),
+            trusted core.memory.initialized_as<Claim>(pointer = pointer)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+
+    return trusted std.memory.read<Claim>(pointer);
+}
+
+trusted func write_kept(pos block: usize, value: Claim)
+    uses(intrinsic, raw_memory, unchecked_init)
+{
+    let pointer = trusted core.target.from_exposed_address<Claim>(address = block);
+
+    let permit = trusted lambda(pos pointer: DataPointer<Claim>)
+        ensures(
+            trusted core.memory.valid_write<Claim>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<Claim>(pointer = pointer)
+        )
+        executes(pure, total) {};
+
+    permit(pointer);
+    trusted std.memory.write<Claim>(pointer, value);
+}

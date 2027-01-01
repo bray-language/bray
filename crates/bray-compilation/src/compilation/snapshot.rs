@@ -105,7 +105,7 @@ fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut Compilatio
 
     updated.fact_runtime = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
 
-    // The previous snapshot can still publish results. Everything that the kept ones refer to is in its store by now.
+    // The snapshot before can still compute results. Copied only now, the values include all that the reused results hold.
     fork_semantic_values(previous, updated);
 
     // The runtime changes while the tables are made.
@@ -414,11 +414,12 @@ mod tests {
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductKind, TypeData};
-    use bray_syntax::{SourceSyntaxNode, SyntaxText};
+    use bray_syntax::SourceSyntaxNode;
     use bray_target::NativeTarget;
     use bray_testing::EditedProject;
 
     use super::Compilation;
+    use crate::fact::{CancellationToken, QueryPriority};
     use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};
     use crate::test_support::{
         assert_boolean_constants, core_library_dependency, encoded_semantic_dependency, package_identity,
@@ -907,38 +908,60 @@ const LINUX: bool = system() == "linux";
     }
 
     #[test]
-    fn old_and_updated_snapshots_answer_requests_concurrently() {
-        let previous = compilation([source(10, 0, "module old;\n")]);
+    fn an_update_during_a_check_holds_every_value_that_its_results_use() {
+        // Each function has types of its own, so the check finds new values until it ends.
+        let functions = (1..25)
+            .map(|size| {
+                format!(
+                    "func read{size}(pos values: &[i32; {size}]) -> (i32, [u8; {size}]?)\n{{\n    return (values[0], none);\n}}\n"
+                )
+            })
+            .collect::<String>();
 
-        let updated = previous.updated(request(
-            [source(10, 1, "module new;\n")],
-            options(ProductKind::Library, SelectedTarget::baseline()),
-        ));
+        let checked = format!("module app.checked;\n\n{functions}");
 
-        let texts = std::thread::scope(|scope| {
-            let previous = scope.spawn(|| {
-                previous
-                    .source_unit_syntax(SourceId::new(0))
-                    .map(|result| result.source_unit().full_text())
-            });
+        // An update parses the edited source while the check goes on, and a long one gives it more time to find values.
+        let edited = |version: u64| {
+            let constants = (0..1000)
+                .map(|index| format!("const value{index}: i32 = {version};\n"))
+                .collect::<String>();
 
-            let updated = scope.spawn(|| {
-                updated
-                    .source_unit_syntax(SourceId::new(0))
-                    .map(|result| result.source_unit().full_text())
-            });
+            source(10, version, &format!("module app.changed;\n\n{constants}"))
+        };
 
-            [previous, updated]
-                .map(|request| request.join().unwrap_or_else(|_| panic!("snapshot request must not panic")))
+        let previous = compilation([edited(0), source(11, 0, &checked)]);
+
+        let is_correct = |compilation: &Compilation| {
+            compilation
+                .semantic_diagnostics_for_source(
+                    SourceId::new(1),
+                    &CancellationToken::new(),
+                    QueryPriority::Interactive,
+                )
+                .expect("the check of a source must complete")
+                .is_empty()
+        };
+
+        previous.declaration_table_result();
+
+        let updates = std::thread::scope(|scope| {
+            let check = scope.spawn(|| assert!(is_correct(&previous)));
+            let mut updates = Vec::new();
+
+            for version in 1.. {
+                updates.push(previous.updated_sources(vec![edited(version), source(11, 0, &checked)]));
+
+                if check.is_finished() {
+                    break;
+                }
+            }
+
+            updates
         });
 
-        assert_eq!(
-            texts,
-            [
-                Some(String::from("module old;\n")),
-                Some(String::from("module new;\n"))
-            ]
-        );
+        for updated in updates {
+            assert!(is_correct(&updated));
+        }
     }
 
     #[test]

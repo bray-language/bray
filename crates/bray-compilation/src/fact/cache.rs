@@ -35,6 +35,9 @@ struct FactCellPublication<T> {
     key: Arc<CompilationFactKey>,
     /// The number of the fact, unless the runtime keeps no records.
     fact: Option<FactNumber>,
+    /// Whether an update can take the value over. A value that is computed again after its release can hold semantic
+    /// values that are newer than the ones that an update copied, although the fact was known then.
+    is_reusable: bool,
     value: T,
 }
 
@@ -110,7 +113,7 @@ impl<T> FactCell<T> {
     /// Creates a cell with the published value of a recorded fact.
     pub(super) fn filled(key: Arc<CompilationFactKey>, fact: FactNumber, value: T) -> Self {
         Self::with_publication(
-            OnceLock::from(FactCellPublication { key, fact: Some(fact), value }),
+            OnceLock::from(FactCellPublication { key, fact: Some(fact), is_reusable: true, value }),
             FactCellState::Ready,
         )
     }
@@ -182,6 +185,7 @@ impl<T> FactCell<T> {
                 .storage
                 .publication
                 .get()
+                .filter(|publication| publication.is_reusable)
                 .and_then(|publication| publication.fact)
                 .is_some_and(|fact| survivors.hold(fact))
     }
@@ -620,8 +624,15 @@ impl<T> FactCell<T> {
         if self.storage.publication.get().is_none() {
             // The publication, the record and the task share one key.
             let key = Arc::clone(context.key());
-            let fact = runtime.record(Arc::clone(&key), dependencies);
-            let publication = FactCellPublication { key, fact, value };
+
+            let (fact, is_reusable) = runtime.record(Arc::clone(&key), dependencies).unzip();
+
+            let publication = FactCellPublication {
+                key,
+                fact,
+                is_reusable: is_reusable.unwrap_or_default(),
+                value,
+            };
 
             assert!(
                 self.storage.publication.set(publication).is_ok(),
@@ -1792,6 +1803,7 @@ mod tests {
             let publication = FactCellPublication {
                 key: Arc::clone(&published_key),
                 fact: published_child.storage.publication.get().expect("the child is published").fact,
+                is_reusable: true,
                 value: 3_u32,
             };
 

@@ -68,6 +68,12 @@ trusted internal func query(
 internal func combine(pos own: State, origin: u64, retained: State, retained_origin: u64) -> State?
     executes(pure, total)
 {
+    // Most frames run on any thread.
+    if own.affinity == 0 && own.lanes == 0 && retained.affinity == 0 && retained.lanes == 0
+    {
+        return own;
+    }
+
     if !valid(own) || !valid(retained)
     {
         return none;

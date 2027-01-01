@@ -84,15 +84,19 @@ fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn composition_requires_the_exact_pending_owner() {
+fn a_child_attaches_only_to_the_await_of_its_parent() {
     let cases = [
         ("", false),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.composition.composition_pending(owner = &other))",
+            "requires(trusted bray.runtime.bootstrap.activation.composition.awaited(parent = &parent.*, producer = &producer.acquisition, state = 2, destination = destination))",
             false,
         ),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.composition.composition_pending(owner = &owner))",
+            "requires(trusted bray.runtime.bootstrap.activation.composition.awaited(parent = &parent.*, producer = &producer.acquisition, state = 1, destination = other))",
+            false,
+        ),
+        (
+            "requires(trusted bray.runtime.bootstrap.activation.composition.awaited(parent = &parent.*, producer = &producer.acquisition, state = 1, destination = destination))",
             true,
         ),
     ]
@@ -103,20 +107,27 @@ fn composition_requires_the_exact_pending_owner() {
             r#"
             trusted internal module bray.runtime.bootstrap;
 
+            using internal bray.runtime.bootstrap.activation;
             using internal bray.runtime.bootstrap.activation.composition;
-            using internal bray.runtime.bootstrap.entry;
+            using internal bray.runtime.bootstrap.execution;
             using internal bray.runtime.bootstrap.pool;
             trusted func production_probe_{case}(
-                pos owner: bray.runtime.bootstrap.activation.composition.Composition,
-                pos other: bray.runtime.bootstrap.activation.composition.Composition,
-            ) -> usize
+                pos parent: &mut bray.runtime.bootstrap.activation.run.Cursor,
+                pos producer: bray.runtime.bootstrap.activation.Producer,
+                pos selected: &bray.runtime.bootstrap.execution.Current,
+                pos destination: usize,
+                pos other: usize,
+            )
                 requires(
+                    trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*),
+                    trusted bray.runtime.bootstrap.activation.producer_owned(owner = &producer.acquisition),
+                    trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition),
+                    selected.status == 0,
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
-                    trusted bray.runtime.bootstrap.entry.native_entry(),
                 )
                 {requirement}
             {{
-                return bray.runtime.bootstrap.activation.composition.compose_owned(owner);
+                _ = bray.runtime.bootstrap.activation.composition.attach_child(parent, producer, selected = selected, state = 1, destination = destination, abandoned = false);
             }}
         "#
         );
@@ -124,8 +135,8 @@ fn composition_requires_the_exact_pending_owner() {
         (
             caller,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            "return bray.runtime.bootstrap.activation.composition.compose_owned(owner)",
-            "composition_owned",
+            "_ = bray.runtime.bootstrap.activation.composition.attach_child",
+            "awaited",
         )
     });
 

@@ -391,7 +391,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(|block| block.operations().last())
             .is_some_and(|id| {
                 self.unit.operation(*id).is_some_and(|operation| {
-                    matches!(operation.kind(), bray_ir::MirOperationKind::AdmitOutgoing { .. })
+                    matches!(
+                        operation.kind(),
+                        bray_ir::MirOperationKind::AdmitOutgoing { runtime, .. }
+                            if runtime.role() != bray_runtime_interface::RuntimeAbiRole::FrameAdmission
+                    )
                 }) && self.outgoing_capacity(*id) == 0
             })
     }

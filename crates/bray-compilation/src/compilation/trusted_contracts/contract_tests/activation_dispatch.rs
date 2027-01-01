@@ -98,9 +98,9 @@ fn activation_dispatch_requires_exact_native_ownership() {
                 )
                 {requirements}
             {{
-                let mut outcome = bray.runtime.bootstrap.activation.empty_progress();
+                let mut invocation = bray.runtime.bootstrap.activation.new_invocation(driver = 0, transitions = 1);
 
-                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, driver = 0, operation = 0, argument = 0, outcome = &mut outcome);
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, operation = 0, argument = 0, invocation = &mut invocation);
             }}
         "#
         );
@@ -143,12 +143,12 @@ fn activation_callback_requires_the_ready_descriptor() {
                 pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
                 pos other: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
                 pos frame: usize,
-                pos progress: &mut bray.runtime.bootstrap.activation.Progress,
+                pos invocation: &mut bray.runtime.bootstrap.activation.Invocation,
             )
                 requires(trusted bray.runtime.bootstrap.entry.native_entry())
                 {requirement}
             {{
-                bray.runtime.bootstrap.activation.callback.call(descriptor, frame = frame, operation = 0, argument = 0, output = progress);
+                bray.runtime.bootstrap.activation.callback.call(descriptor, frame = frame, operation = 0, argument = 0, invocation = invocation);
             }}
         "#
         );

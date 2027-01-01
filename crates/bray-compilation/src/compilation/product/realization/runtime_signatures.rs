@@ -81,7 +81,9 @@ impl Compilation {
 
         let signature = CodegenCallableSignature::new(parameters, result, CallableAbi::Bray, false);
 
-        Ok(if framed || matches!(reference, MirHelperReference::StaticFinalize(_)) {
+        Ok(if framed {
+            signature.with_frame_storage()
+        } else if matches!(reference, MirHelperReference::StaticFinalize(_)) {
             signature.with_panic_report_context()
         } else {
             signature

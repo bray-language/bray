@@ -102,26 +102,18 @@ fn only_rare_calls<'context>(uses: &Uses<'context>, often: &HashSet<BasicBlock<'
             .all(|(call, ..)| !often.contains(&call.get_parent().expect("a call is in a block")))
 }
 
-/// Returns the given blocks and those that control reaches from them without `avoided` and without a branch that it
-/// almost never takes.
-pub(super) fn reached_often<'context>(
-    mut pending: Vec<BasicBlock<'context>>,
-    avoided: &HashSet<BasicBlock<'context>>,
-) -> HashSet<BasicBlock<'context>> {
+/// Returns the blocks that a function reaches without a branch that it almost never takes.
+fn blocks_that_run_often(function: FunctionValue<'_>) -> HashSet<BasicBlock<'_>> {
+    let mut pending = function.get_first_basic_block().into_iter().collect::<Vec<_>>();
     let mut reached = HashSet::new();
 
     while let Some(block) = pending.pop() {
-        if !avoided.contains(&block) && reached.insert(block) {
+        if reached.insert(block) {
             pending.extend(likely_successors(block));
         }
     }
 
     reached
-}
-
-/// Returns the blocks that a function reaches without a branch that it almost never takes.
-fn blocks_that_run_often(function: FunctionValue<'_>) -> HashSet<BasicBlock<'_>> {
-    reached_often(function.get_first_basic_block().into_iter().collect(), &HashSet::new())
 }
 
 /// Returns the blocks that follow a block, without those that its branch almost never takes.

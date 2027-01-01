@@ -26,6 +26,12 @@ pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &Cod
 /// Index of the record for a panic of the frame in [`header_type`].
 pub(crate) const HEADER_RECORD_FIELD: u32 = 13;
 
+/// Index of how the last child of the frame ended in [`header_type`].
+pub(crate) const HEADER_INCOMING_FIELD: u32 = 15;
+
+/// Index of whether the end of the frame must give its storage back to a reservation in [`header_type`].
+pub(crate) const HEADER_SECURED_FIELD: u32 = 17;
+
 /// Mirrors the runtime's `bray.runtime.bootstrap.activation.Header` field for field.
 pub(crate) fn header_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let word = super::pointer_integer_type(context, target);
@@ -60,6 +66,7 @@ pub(crate) fn header_type<'context>(context: &'context Context, target: &Codegen
             word.into(),
             word.into(),
             outcome.into(),
+            context.i32_type().into(),
             context.i32_type().into(),
         ],
         false,

@@ -25,6 +25,7 @@ trusted internal func required(
 ) -> Execution
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    borrows()
     uses(intrinsic)
 {
     return match consume trusted active(cursor, state = state, operation = operation, argument = argument)
@@ -42,6 +43,7 @@ trusted internal func active(
 ) -> Execution?
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    borrows()
     uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);

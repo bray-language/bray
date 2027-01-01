@@ -120,6 +120,13 @@ impl Compilation {
             } => self
                 .invocation_outgoing_requirements(owner, operation_id, selection, *result, cancellation)
                 .map(Some),
+            // A lifecycle frame names its function through a helper instead.
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { call, .. }) if call.is_cleanup() => call
+                .callable_selection()
+                .map(|selection| {
+                    self.invocation_outgoing_requirements(owner, operation_id, &selection, call.result(), cancellation)
+                })
+                .transpose(),
             MirOperationKind::Call(call) if call.is_cleanup() => {
                 let selection = call.callable_selection().unwrap_or_else(|| {
                     panic!(

@@ -236,6 +236,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             (false, None) => {}
         }
 
+        if signature.takes_frame_storage() {
+            arguments.push(self.frame_claim()?.into());
+        }
+
         Ok(result_storage)
     }
 
