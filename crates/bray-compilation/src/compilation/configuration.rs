@@ -98,14 +98,15 @@ impl BuildConfiguration {
         matches!(self, Self::Development)
     }
 
-    /// Returns whether the linker optimizes the units of the product together.
+    /// Returns whether the linker optimizes the `units` of the product together.
     ///
-    /// A library publishes its units as native objects, because its consumers link them without optimizing them again.
-    pub(super) const fn uses_thin_lto(self, product: ProductKind) -> bool {
+    /// A single unit has nothing to be combined with, because libraries and the runtime are linked as machine code. A
+    /// library publishes its units as native objects, because its consumers link them without optimizing them again.
+    pub(super) const fn uses_thin_lto(self, product: ProductKind, units: usize) -> bool {
         match self {
             Self::Development => false,
             Self::Release | Self::ObservedRelease | Self::TimedRelease { .. } => {
-                !matches!(product, ProductKind::Library)
+                units > 1 && !matches!(product, ProductKind::Library)
             }
         }
     }
@@ -134,9 +135,10 @@ mod tests {
         assert_eq!(release.optimization(), OptimizationLevel::Full);
         assert_eq!(release.debug_information(), DebugInformationMode::None);
 
-        assert!(BuildConfiguration::Release.uses_thin_lto(ProductKind::Executable));
-        assert!(!BuildConfiguration::Release.uses_thin_lto(ProductKind::Library));
-        assert!(!BuildConfiguration::Development.uses_thin_lto(ProductKind::Executable));
+        assert!(BuildConfiguration::Release.uses_thin_lto(ProductKind::Executable, 2));
+        assert!(!BuildConfiguration::Release.uses_thin_lto(ProductKind::Executable, 1));
+        assert!(!BuildConfiguration::Release.uses_thin_lto(ProductKind::Library, 2));
+        assert!(!BuildConfiguration::Development.uses_thin_lto(ProductKind::Executable, 2));
 
         assert_eq!(observed.runtime_observations(), bray_codegen::RuntimeObservationMode::Memory);
 
