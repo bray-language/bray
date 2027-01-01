@@ -699,8 +699,18 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [DestroyPanicReport]
             }
+            FrameAdmission {
+                "Take the storage and the report record of a new frame, or refuse it.", "frame_admission",
+                native: (FRAME_ADMISSION_SYMBOL = "bray_runtime_frame_admission", [Pointer, Pointer, Pointer, OutcomePointer] -> Void),
+                service: Report,
+                call_hook: (),
+                compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.frame_admission"), host_control: false,
+                capabilities: [],
+                effects: [ActivateCleanupStorage, ConstructPanicReport]
+            }
             FrameClaim {
-                "Take the admitted storage and the report record of a new frame.", "frame_claim",
+                "Take the secured storage and the report record of a cleanup frame.", "frame_claim",
                 native: (FRAME_CLAIM_SYMBOL = "bray_runtime_frame_claim", [Pointer, Pointer] -> Void),
                 service: Report,
                 call_hook: (),
@@ -879,8 +889,8 @@ macro_rules! runtime_role_catalog {
                 effects: [AcquireTerminalState, EstablishVisibility]
             }
             AwaitedFrameComposition {
-                "Compose one erased directly awaited frame into its parent.", "awaited_frame_composition",
-                native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [Pointer, U32, Usize, U8] -> Void),
+                "Run a frame that its parent awaits, or leave it to the dispatcher.", "awaited_frame_composition",
+                native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [Pointer, Pointer, U32, Usize, U8, Pointer] -> U32),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,

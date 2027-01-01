@@ -212,7 +212,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             parameters.push(BasicMetadataTypeEnum::from(self.map(ty)?));
         }
 
-        if signature.has_panic_report_context() {
+        if signature.has_hidden_parameter() {
             parameters.push(self.default_pointer_type()?.into());
         }
 

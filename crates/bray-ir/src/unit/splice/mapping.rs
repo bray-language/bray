@@ -141,11 +141,13 @@ pub(super) fn copy_unit_layout<'unit>(
     Ok(())
 }
 
+/// Assigns the results of the operations in some blocks their new identities, which follow each other from `next` on.
+/// `replaced` says how many values stand in place of an operation that doesn't stay.
 pub(super) fn predict_results(
     unit: &MirUnit,
     ids: &mut LocalIds,
     blocks: impl Iterator<Item = MirBlockId>,
-    skip: Option<(MirOperationId, usize)>,
+    replaced: &BTreeMap<MirOperationId, usize>,
     next: &mut usize,
     output_unit: MirUnitId,
 ) -> Result<(), MirCapacityError> {
@@ -153,9 +155,7 @@ pub(super) fn predict_results(
         let block = unit.block(block).expect("selected block exists");
 
         for operation_id in block.operations() {
-            if let Some((skipped, inserted)) = skip
-                && *operation_id == skipped
-            {
+            if let Some(inserted) = replaced.get(operation_id) {
                 *next += inserted;
                 continue;
             }

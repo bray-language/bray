@@ -2,9 +2,13 @@ use super::super::core::UnitTranslator;
 use super::super::support::{extract_value, int_value, llvm};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
 use bray_ir::{MirHelperReference, MirRunResultVariants};
+use bray_runtime_abi::NativeFrameProgressKind;
+use inkwell::IntPredicate;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
+    /// Runs the awaited frame, or leaves it to the dispatcher. The suspension that follows continues at once when the
+    /// frame has completed.
     pub(super) fn compose_awaited_frame(
         &mut self,
         operation: bray_ir::MirOperationId,
@@ -38,15 +42,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let disposition = self.types.context().i8_type().const_int(u64::from(disposition.code()), false);
 
-        self.invoke_native_runtime(
-            runtime,
-            &[
-                frame.into(),
-                state.into(),
-                address.into(),
-                disposition.into(),
-            ],
-        )
+        let parent = self.frame_context_pointer()?;
+        let progress = self.frame_progress();
+
+        let completed = self
+            .invoke_native_runtime(
+                runtime,
+                &[
+                    parent.into(),
+                    frame.into(),
+                    state.into(),
+                    address.into(),
+                    disposition.into(),
+                    progress.into(),
+                ],
+            )?
+            .and_then(int_value)
+            .expect("awaiting a frame returns whether it has completed");
+
+        self.awaited_completion = Some(completed);
+
+        Ok(None)
     }
 
     pub(super) fn cleanup_inactive_frame(
@@ -380,11 +396,59 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
+    /// Takes how the last child of this frame ended. The runtime only has to say more about one that has not completed.
+    pub(super) fn take_awaited_outcome(
+        &mut self,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let outcome = self.checked_call_panic_report_context()?;
+        let context = self.types.context();
+        let frame = self.frame_context_pointer()?;
+        let header_type = crate::native::activation::header_type(context, self.request.target());
+        let incoming = crate::native::activation::HEADER_INCOMING_FIELD;
+
+        // How a frame ended starts with its kind.
+        let kind_pointer = llvm(self.builder.build_struct_gep(header_type, frame, incoming, "awaited.kind"))?;
+        let kind = llvm(self.builder.build_load(context.i32_type(), kind_pointer, "awaited.kind"))?.into_int_value();
+        let completed = u64::from(NativeFrameProgressKind::COMPLETED.code());
+
+        let failed = llvm(self.builder.build_int_compare(
+            IntPredicate::NE,
+            kind,
+            context.i32_type().const_int(completed, false),
+            "awaited.failed",
+        ))?;
+
+        let take = context.append_basic_block(self.function, "awaited.take");
+        let finish = context.append_basic_block(self.function, "awaited.completed");
+        let taken = context.append_basic_block(self.function, "awaited.taken");
+
+        crate::translation::panic::build_failure_branch(context, &self.builder, failed, take, finish)?;
+
+        self.builder.position_at_end(take);
+        self.invoke_native_runtime(runtime, &[frame.into(), outcome.into()])?;
+        llvm(self.builder.build_unconditional_branch(taken))?;
+
+        // The outcome says already that the call has completed.
+        self.builder.position_at_end(finish);
+        llvm(self.builder.build_store(kind_pointer, context.i32_type().const_zero()))?;
+        llvm(self.builder.build_unconditional_branch(taken))?;
+
+        self.builder.position_at_end(taken);
+
+        Ok(outcome)
+    }
+
     pub(super) fn translate_frame_creation(
         &mut self,
         operation_id: bray_ir::MirOperationId,
         call: &bray_ir::MirCall,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
+        // Every other call follows the admission of its frame.
+        if call.is_cleanup() {
+            self.claim_secured_frame(operation_id)?;
+        }
+
         let future = self.translate_call(operation_id, call)?;
 
         if call.takes_present_completion() {

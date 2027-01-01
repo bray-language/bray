@@ -133,7 +133,18 @@ fn translate_constructor<'context>(
 
     builder.position_at_end(block);
 
-    let storage = super::storage::claim(module, request, instance, layout, activation, &builder, types)?;
+    assert!(
+        symbol.signature().takes_frame_storage(),
+        "{:?} creates a frame, so its caller passes the storage",
+        instance.key().template()
+    );
+
+    let claim = function
+        .get_last_param()
+        .and_then(pointer_value)
+        .expect("the last parameter of a constructor is the storage of its frame");
+
+    let storage = super::storage::initialize(request, layout, claim, activation, &builder, types)?;
 
     initialize_parameters(&builder, function, symbol.signature(), instance, layout, storage, types)?;
 

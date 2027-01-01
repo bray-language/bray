@@ -17,12 +17,15 @@ The activation chain uses admitted frame storage rather than growing a separate 
 enclosing storage, while recursive or erased frames use owned indirection. Only the run's exclusive dispatcher may
 change the chain or invoke generated operations. Runtime locks are released before callbacks execute.
 
-An iterative driver enters children and returns results at callback boundaries. Async depth therefore does not become
-native call-stack depth. A child that can never suspend is an ordinary call without an activation, and one that can may
-share the activation of its parent. Both add only a bounded depth, because a function that can await itself always keeps
-its own activation. Results move once into admitted
-destinations, and frames remain alive until their remaining cleanup and storage borrows end. Ordinary synchronous
-foreign reentry retains its native nesting.
+A child that can never suspend is an ordinary call without an activation, and one that can may share the activation of
+its parent. Any other child starts on the native stack of its parent, because most children complete without suspending,
+and an await then costs little more than a call. The parent continues as soon as the child has completed.
+
+An iterative driver takes over when a child suspends, fails, needs another thread or observes cancellation. It enters
+and resumes frames at callback boundaries, so all native calls of the run have returned before the run waits. It also
+takes over when the native stack gets deep or the turn has used its transitions. Async depth therefore does not become
+native call-stack depth. Results move once into admitted destinations, and frames remain alive until their remaining
+cleanup and storage borrows end. Ordinary synchronous foreign reentry retains its native nesting.
 
 ## Wakes and readiness
 

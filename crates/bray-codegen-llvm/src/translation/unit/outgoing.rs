@@ -3,7 +3,7 @@ use super::support::llvm;
 use bray_codegen::{CodegenCleanupRequirement, CodegenFailure};
 use bray_ir::{MirOperationId, MirRuntimeReference};
 use bray_runtime_interface::RuntimeAbiRole;
-use inkwell::values::{BasicValueEnum, PointerValue};
+use inkwell::values::PointerValue;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     fn outgoing_requirements(&self, operation: MirOperationId) -> &'request [CodegenCleanupRequirement] {
@@ -14,49 +14,92 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR translation requires outgoing requirements")
     }
 
-    /// Secures the frame of the root and returns the arguments that discharge it.
+    /// Takes the storage of the frame of the root.
     pub(super) fn admit_root_frame(
         &mut self,
         root: &bray_ir::BoundUnitKey,
         outcome: PointerValue<'context>,
-    ) -> Result<[BasicValueEnum<'context>; 2], CodegenFailure> {
+    ) -> Result<(), CodegenFailure> {
         let descriptor = crate::mapping::cleanup::storage_descriptor(
             self.module,
             self.request.mappings(),
             self.request.unit().executable_root_instance(root),
         );
 
-        let records = self.pointer_integer_type().const_int(1, false);
-        let frames = crate::mapping::cleanup::frame_slice(&self.builder, descriptor.as_pointer_value(), 1, self.types)?;
+        self.admit_frame(descriptor.as_pointer_value(), outcome)
+    }
+
+    /// Takes the storage that the next call of an async function gives its frame, or leaves a failure in `outcome`.
+    fn admit_frame(
+        &mut self,
+        descriptor: PointerValue<'context>,
+        outcome: PointerValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        // A run keeps the storage of the frames that ended in it, and only the body of a frame knows its run.
+        let invocation = if self.frame_context().is_some() && !self.frame_broadcast {
+            self.frame_progress()
+        } else {
+            descriptor.get_type().const_null()
+        };
+
+        let claim = self.frame_claim()?;
 
         self.invoke_native_runtime(
-            MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, self.unit.target().runtime_abi()),
-            &[records.into(), frames.into(), outcome.into()],
+            MirRuntimeReference::new(RuntimeAbiRole::FrameAdmission, self.unit.target().runtime_abi()),
+            &[
+                descriptor.into(),
+                invocation.into(),
+                claim.into(),
+                outcome.into(),
+            ],
         )?;
 
-        Ok([records.into(), frames.into()])
+        Ok(())
+    }
+
+    /// Takes the storage of a cleanup frame, which the value that ends has secured.
+    pub(super) fn claim_secured_frame(&mut self, operation: MirOperationId) -> Result<(), CodegenFailure> {
+        let mappings = self.request.mappings();
+
+        let helper = mappings
+            .operation(self.instance.key(), operation)
+            .and_then(|mapping| mapping.helpers().first())
+            .and_then(bray_codegen::CodegenHelperMapping::symbol);
+
+        let callee = match helper {
+            Some(bray_codegen::CodegenSymbolKey::Instance(callee)) => callee,
+            _ => mappings
+                .callable(self.instance.key(), bray_codegen::CodegenCallSite::Operation(operation))
+                .and_then(bray_codegen::CodegenCallableMapping::instance)
+                .expect("a cleanup call selects the function that creates its frame"),
+        };
+
+        let descriptor = crate::mapping::cleanup::storage_descriptor(self.module, mappings, callee);
+        let claim = self.frame_claim()?;
+
+        self.invoke_native_runtime(
+            MirRuntimeReference::new(RuntimeAbiRole::FrameClaim, self.unit.target().runtime_abi()),
+            &[descriptor.as_pointer_value().into(), claim.into()],
+        )?;
+
+        Ok(())
+    }
+
+    /// Returns the address of the storage and the record that the next frame of this unit gets.
+    pub(super) fn frame_claim(&mut self) -> Result<PointerValue<'context>, CodegenFailure> {
+        if let Some(claim) = self.frame_claim {
+            return Ok(claim);
+        }
+
+        let ty = crate::mapping::frame::claim_type(self.types.context(), self.request.target());
+        let claim = self.allocate_temporary(ty, "frame.claim")?;
+
+        self.frame_claim = Some(claim);
+
+        Ok(claim)
     }
 
     pub(super) fn outgoing_capacity(&self, operation: MirOperationId) -> u32 {
-        let kind = self
-            .unit
-            .operation(operation)
-            .expect("outgoing operation belongs to the translated unit")
-            .kind();
-
-        if matches!(
-            kind,
-            bray_ir::MirOperationKind::AdmitOutgoing {
-                owner: bray_ir::MirOutgoingOwner::FrameFactory(_),
-                ..
-            } | bray_ir::MirOperationKind::DischargeOutgoing {
-                owner: bray_ir::MirOutgoingOwner::FrameFactory(_),
-                ..
-            }
-        ) {
-            return 1;
-        }
-
         u32::try_from(self.outgoing_requirements(operation).len())
             .expect("outgoing requirement count must fit native ABI")
     }
@@ -67,6 +110,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         owner: &bray_ir::MirOutgoingOwner,
         runtime: MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
+        if runtime.role() == RuntimeAbiRole::FrameAdmission {
+            return self.translate_frame_admission(operation, owner);
+        }
+
         let capacity = self.outgoing_capacity(operation);
 
         if capacity == 0 {
@@ -74,14 +121,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let frames = match owner {
-            bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
-                let factory = super::support::pointer_value(self.operand(callee)?)
-                    .expect("asynchronous callable values retain their immutable factory record");
-
-                let descriptor = crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?;
-
-                crate::mapping::cleanup::frame_slice(&self.builder, descriptor, 1, self.types)?
-            }
+            bray_ir::MirOutgoingOwner::FrameFactory(_) => panic!("only a frame admission names a factory: {owner:?}"),
             bray_ir::MirOutgoingOwner::Value(_)
             | bray_ir::MirOutgoingOwner::Contents(_)
             | bray_ir::MirOutgoingOwner::Invocation { .. } => crate::mapping::cleanup::frames(
@@ -131,6 +171,35 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.invoke_runtime(runtime, &arguments)?;
 
         Ok(())
+    }
+
+    fn translate_frame_admission(
+        &mut self,
+        operation: MirOperationId,
+        owner: &bray_ir::MirOutgoingOwner,
+    ) -> Result<(), CodegenFailure> {
+        let descriptor = match owner {
+            bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
+                let factory = super::support::pointer_value(self.operand(callee)?)
+                    .expect("asynchronous callable values retain their immutable factory record");
+
+                crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?
+            }
+            _ => {
+                let [callee] = self.outgoing_requirements(operation) else {
+                    panic!("an admitted async call creates one frame: {owner:?}");
+                };
+
+                crate::mapping::cleanup::storage_descriptor(self.module, self.request.mappings(), callee.callable())
+                    .as_pointer_value()
+            }
+        };
+
+        let context = self.checked_call_panic_report_context()?;
+
+        self.set_pending_call_context(context)?;
+
+        self.admit_frame(descriptor, context)
     }
 
     /// Lets the report of a failed cleanup call keep the record that its owner secured.

@@ -1,0 +1,164 @@
+module awaits_in_own_frames;
+
+using core.atomic;
+using std.task;
+using std.testing;
+
+// Every function here can await itself, so each call has a frame of its own. The caller runs it at once, and the frame
+// has to behave the same whether it waits, panics or ends.
+static STEPS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static STARTED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// Appends one digit to the order of what happened.
+func record(pos step: usize)
+{
+    core.atomic.store<usize, 2>(&STEPS, core.atomic.load<usize, 1>(&STEPS) * 10 + step);
+}
+
+func recorded(pos expected: usize)
+{
+    assert(core.atomic.load<usize, 1>(&STEPS) == expected, "the steps ran in another order");
+    core.atomic.store<usize, 2>(&STEPS, 0);
+}
+
+struct Mark
+{
+    step: usize;
+
+    destruct()
+    {
+        record(self.step);
+    }
+}
+
+struct Large
+{
+    mut items: [usize; 64];
+}
+
+@parts(Copyable)
+union Ending
+{
+    Value;
+    Panic;
+    Endless;
+}
+
+// The innermost call ends as the caller asks for, before or after it has waited.
+async func descend(pos depth: usize, pos wait: bool, pos ending: Ending) -> usize
+{
+    let mark = Mark
+    {
+        step = depth
+    };
+
+    if depth > 1
+    {
+        let below = await descend(depth - 1, wait, ending);
+
+        return below + 1;
+    }
+
+    if wait
+    {
+        await std.task.yield_now();
+    }
+
+    match ending
+    {
+        case Value { return 1; }
+        case Panic { panic("the innermost call fails"); }
+        case Endless
+        {
+            core.atomic.store<u32, 2>(&STARTED, 1);
+
+            loop
+            {
+                await std.task.yield_now();
+            }
+        }
+    }
+}
+
+async func failure_reaches_caller(pos wait: bool) -> bool
+{
+    let failed: Result<usize, PanicReport> = catch
+    {
+        yield await descend(3, wait, Ending.Panic);
+    };
+
+    return match consume failed
+    {
+        case Ok(_) { yield false; }
+        case Error(_) { yield true; }
+    };
+}
+
+// The frames for even and odd depths have different sizes, and each of them gives its value away.
+async func fill(pos depth: usize, pos wait: bool) -> Large
+{
+    if depth == 0
+    {
+        if wait
+        {
+            await std.task.yield_now();
+        }
+
+        return Large
+        {
+            items = [1; 64]
+        };
+    }
+
+    let mut below = await fill_from_list(depth - 1, wait);
+
+    below.items[depth] += depth;
+
+    return below;
+}
+
+async func fill_from_list(pos depth: usize, pos wait: bool) -> Large
+{
+    let kept: [usize; 200] = [depth; 200];
+    let mut below = await fill(depth, wait);
+
+    below.items[0] += kept[199];
+
+    return below;
+}
+
+func verify(pos filled: &Large)
+{
+    assert(filled.items[0] == 7 && filled.items[1] == 2 && filled.items[4] == 5 && filled.items[63] == 1);
+}
+
+async func main()
+{
+    for wait in [false, true]
+    {
+        assert((await descend(3, wait, Ending.Value)) == 3);
+        recorded(123);
+
+        // A frame that fails gives its storage back like any other one.
+        for round in 0..100
+        {
+            assert(await failure_reaches_caller(wait), "the panic did not reach the catch boundary");
+            recorded(123);
+
+            let filled = await fill(4, wait);
+
+            verify(&filled);
+        }
+
+        let endless: Task<usize> = descend(3, wait, Ending.Endless).start();
+
+        while core.atomic.exchange<u32, 3>(&STARTED, value = 0) == 0
+        {
+            await std.task.yield_now();
+        }
+
+        std.testing.assert_cancelled<usize>(await endless.cancel());
+        recorded(123);
+    }
+}

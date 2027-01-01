@@ -32,16 +32,13 @@ internal func class_index(pos descriptor: &Descriptor) -> usize
         bytes = descriptor.align * STEPS;
     }
 
-    let mut steps = bytes - 1 >> 4;
-    let mut doublings: usize = 0;
+    // Three bits stay of the highest ones, which say where the size lies within its doubling.
+    let steps = bytes - 1 >> 4;
 
-    while steps >= STEPS * 2
-    {
-        steps >>= 1;
-        doublings += 1;
-    }
+    let highest = 64 - (steps as u64).count_leading_zeros();
+    let doublings = highest.saturating_subtract(3).truncate_to<usize>();
 
-    return doublings * STEPS + steps + 1 - STEPS;
+    return doublings * STEPS + (steps >> doublings) + 1 - STEPS;
 }
 
 internal func block_size(pos index: usize) -> usize
@@ -159,10 +156,23 @@ trusted internal func reserve_blocks(
 trusted internal func take_block(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos descriptor: &Descriptor) -> usize
     uses(intrinsic)
 {
-    let class = &mut pool.classes[class_index(descriptor)];
+    let index = class_index(descriptor);
+
+    if pool.classes[index].credits == 0
+    {
+        trusted core.target.abort();
+    }
+
+    return take_free_block(pool, index);
+}
+
+trusted internal func take_free_block(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos index: usize) -> usize
+    uses(intrinsic)
+{
+    let class = &mut pool.classes[index];
     let block = class.free;
 
-    if block == 0 || class.credits == 0
+    if block == 0
     {
         trusted core.target.abort();
     }
@@ -173,13 +183,9 @@ trusted internal func take_block(pos pool: &mut bray.runtime.bootstrap.ReportPoo
     return block;
 }
 
-trusted internal func release_block(
-    pos pool: &mut bray.runtime.bootstrap.ReportPool,
-    pos descriptor: &Descriptor,
-    block: usize
-)
+trusted internal func release_block(pos pool: &mut bray.runtime.bootstrap.ReportPool, pos index: usize, block: usize)
 {
-    let class = &mut pool.classes[class_index(descriptor)];
+    let class = &mut pool.classes[index];
 
     write_next(block, next = class.free);
 

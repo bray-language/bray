@@ -4,250 +4,339 @@ trusted internal module bray.runtime.bootstrap.activation.composition;
 using core.target;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
+using internal bray.runtime.bootstrap.activation.callback;
+using internal bray.runtime.bootstrap.activation.execution;
+using internal bray.runtime.bootstrap.activation.requirements;
+using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
 using std.memory;
 
-trusted internal func compose_owned(pos mut owner: Composition) -> usize
+// The body of the parent awaits this frame right now and continues in the state afterward. The destination is the
+// place for the result, or zero for a frame that ends without running.
+trusted internal predicate awaited(
+    parent: &bray.runtime.bootstrap.activation.run.Cursor,
+    producer: &bray.runtime.bootstrap.activation.ProducerAcquisition,
+    state: u32,
+    destination: usize
+);
+
+// Starts the frame and makes it the child of its parent.
+trusted internal func attach_child(
+    pos parent: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos producer: bray.runtime.bootstrap.activation.Producer,
+    selected: &bray.runtime.bootstrap.execution.Current,
+    state: u32,
+    destination: usize,
+    abandoned: bool
+) -> bray.runtime.bootstrap.activation.run.Cursor
     requires(
-        trusted composition_pending(owner = &owner),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.entry.native_entry()
-    )
-    uses(intrinsic)
-{
-    if owner.request.disposition > 1
-    {
-        return 0;
-    }
-
-    let state = owner.request.state;
-    let origin = owner.origin;
-    let disposition = owner.request.disposition;
-
-    let execution = match consume trusted bray.runtime.bootstrap.activation.requirements.active(
-        &mut owner.parent,
-        state = state,
-        operation = 0,
-        argument = 0
-    )
-    {
-        case ?execution { yield execution; }
-        case none { return 0; }
-    };
-
-    // Inactive abandonment enters cleanup directly. It cannot acquire authority
-    // from the source body's requirements or execute that body to discover work.
-    let operation: u32 = if disposition != 0
-    {
-        yield bray.runtime.bootstrap.activation.callback.RESOLVE;
-    }
-    else
-    {
-        yield bray.runtime.bootstrap.activation.callback.RESUME;
-    };
-
-    let argument: usize = if disposition != 0
-    {
-        yield 3;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    let own = match consume trusted inspect_child(
-        &mut owner.parent,
-        bray.runtime.bootstrap.activation.producer_reference(&owner.request.producer),
-        operation = operation,
-        argument = argument,
-        origin = origin
-    )
-    {
-        case ?requirements { yield requirements; }
-        case none { return 0; }
-    };
-
-    let combined = match consume bray.runtime.bootstrap.activation.requirements.combine(
-        own.requirements,
-        origin = own.origin,
-        retained = execution.requirements,
-        retained_origin = execution.origin
-    )
-    {
-        case ?requirements { yield requirements; }
-        case none { return 0; }
-    };
-
-    let requested: bray.runtime.bootstrap.activation.requirements.Execution =
-    {
-        address = execution.address,
-        state = execution.state,
-        requirements = combined,
-        origin = if execution.requirements.affinity == 1
-        {
-            yield execution.origin;
-        }
-        else
-        {
-            yield origin;
-        },
-    };
-
-    // The parent has to be able to continue somewhere in its own execution.
-    let admission = trusted admit_child(&owner.parent, &requested);
-
-    if admission != 0
-    {
-        return 0;
-    }
-
-    // Consume the complete composition while admitting its producer. The returned
-    // owner retains the exact parent, connection and destination for attachment.
-    let begin_child = trusted lambda(pos mut owner: Composition, pos admission: u32) -> (Composition, usize)
-        requires(
-            admission == 0,
-            trusted composition_pending(owner = &owner),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
-        ensures(
-            trusted composition_owned(owner = &result.0.request.acquisition),
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result.0.parent),
-            result.0.request.producer matches none
-        )
-    {
-        let take = trusted lambda(pos owner: &mut Composition) -> bray.runtime.bootstrap.activation.Producer
-            requires(trusted composition_pending(owner = &owner.*))
-            ensures(
-                owner.request.producer matches none,
-                trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition)
-            )
-            borrows(owner.request.producer)
-            uses(intrinsic)
-        {
-            let producer = std.memory.take<bray.runtime.bootstrap.activation.Producer>(&mut owner.request.producer);
-
-            return match consume producer
-            {
-                case ?value { yield value; }
-                case none { yield trusted core.target.abort(); }
-            };
-        };
-
-        let producer = trusted take(&mut owner);
-
-        let authorize = trusted lambda(pos value: &bray.runtime.bootstrap.activation.Producer, pos origin: u64)
-            requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition))
-            ensures(
-                trusted bray.runtime.bootstrap.activation.entry_authorized(owner = &value.acquisition, origin = origin)
-            )
-            executes(pure, total) {};
-
-        trusted authorize(&producer, owner.origin);
-
-        let address = trusted bray.runtime.bootstrap.activation.begin(producer, origin = owner.origin);
-
-        return (owner, address);
-    };
-
-    let (mut admitted, address) = trusted begin_child(owner, admission);
-
-    // Successful resident admission establishes the new child owner. These local
-    // writes only connect the returned header to the already retained parent.
-    let connect = trusted lambda(
-        pos owner: &mut Composition,
-        pos child: DataPointer<bray.runtime.bootstrap.activation.Header>,
-        pos execution: bray.runtime.bootstrap.activation.requirements.Execution,
-        pos address: usize,
-    )
-        requires(
-            trusted composition_owned(owner = &owner.request.acquisition),
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &owner.parent)
-        )
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &owner.parent))
-    {
-        let acquire = trusted lambda(
-            pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
-        ) -> bray.runtime.bootstrap.activation.run.Cursor
-            ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
-            executes(pure, total)
-        {
-            return
-            {
-                root = pointer,
-                pointer = pointer
-            };
-        };
-
-        // Resident admission returned fresh child storage, distinct from parent.
-        let mut attached_cursor = acquire(child);
-
-        {
-            let retained = trusted bray.runtime.bootstrap.activation.execution.access(&mut owner.parent);
-            let attached = trusted bray.runtime.bootstrap.activation.execution.access(&mut attached_cursor);
-
-            bray.runtime.bootstrap.activation.attach(
-                retained,
-                attached,
-                parent_address = execution.address,
-                child_address = address,
-                affinity = execution.requirements.affinity,
-                lanes = execution.requirements.lanes,
-                origin = execution.origin
-            );
-
-            attached.destination = owner.request.destination;
-            attached.disposition = owner.request.disposition as u32;
-
-            if owner.request.disposition != 0
-            {
-                _ = bray.runtime.bootstrap.activation.abandon(attached);
-            }
-        }
-    };
-
-    let child = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(address = address);
-
-    trusted connect(&mut admitted, child, execution, address);
-
-    return address;
-}
-
-// The metadata protocol retains both owners through provider reentry.
-// Its callback cannot dispatch the exclusively held parent or child.
-trusted internal func inspect_child(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos value: &bray.runtime.bootstrap.activation.Producer,
-    operation: u32,
-    argument: usize,
-    origin: u64
-) -> bray.runtime.bootstrap.activation.requirements.Execution?
-    requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition),
+        trusted awaited(parent = &parent.*, producer = &producer.acquisition, state = state, destination = destination),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*),
+        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &producer.acquisition),
+        trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition),
+        selected.status == 0,
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition)
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result),
+        trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition)
     )
+    borrows()
+    uses(intrinsic)
 {
-    return trusted bray.runtime.bootstrap.activation.requirements.read(
-        value,
+    let origin = trusted bray.runtime.bootstrap.execution.running_thread(selected);
+
+    let retained = trusted bray.runtime.bootstrap.activation.requirements.required(
+        parent,
+        state = state,
+        operation = bray.runtime.bootstrap.activation.callback.RESUME,
+        argument = 0
+    );
+
+    trusted admit_child(&producer, selected, &retained, origin = origin, abandoned = abandoned);
+
+    let authorize = trusted lambda(pos producer: &bray.runtime.bootstrap.activation.Producer, pos origin: u64)
+        requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &producer.acquisition))
+        ensures(
+            trusted bray.runtime.bootstrap.activation.producer_owned(owner = &producer.acquisition),
+            trusted bray.runtime.bootstrap.activation.entry_authorized(owner = &producer.acquisition, origin = origin)
+        )
+        executes(pure, total) {};
+
+    trusted authorize(&producer, origin);
+
+    let address = trusted bray.runtime.bootstrap.activation.begin(producer, origin = origin);
+
+    let frame = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(address = address);
+
+    // The parent stays where it is while its child starts.
+    let keep = trusted lambda(pos parent: &mut bray.runtime.bootstrap.activation.run.Cursor)
+        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*))
+        executes(pure, total) {};
+
+    keep(parent);
+
+    {
+        let resident = trusted bray.runtime.bootstrap.activation.execution.access(parent);
+        let mut child = started(frame);
+        let attached = trusted bray.runtime.bootstrap.activation.execution.access(&mut child);
+
+        bray.runtime.bootstrap.activation.attach(
+            resident,
+            attached,
+            parent_address = retained.address,
+            child_address = address,
+            affinity = retained.requirements.affinity,
+            lanes = retained.requirements.lanes,
+            origin = retained.origin
+        );
+
+        attached.destination = destination;
+
+        if abandoned
+        {
+            _ = bray.runtime.bootstrap.activation.abandon(attached);
+        }
+    }
+
+    return started(frame);
+}
+
+// The frame that has just started has no other owner than the run of its parent.
+trusted func started(
+    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
+) -> bray.runtime.bootstrap.activation.run.Cursor
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
+    executes(pure, total)
+{
+    return
+    {
+        root = pointer,
+        pointer = pointer
+    };
+}
+
+// The parent keeps what it needs while the child runs, and the execution has to have a thread that satisfies both. A
+// child without needs of its own asks for nothing that the parent doesn't have already.
+trusted func admit_child(
+    pos producer: &bray.runtime.bootstrap.activation.Producer,
+    pos selected: &bray.runtime.bootstrap.execution.Current,
+    pos retained: &bray.runtime.bootstrap.activation.requirements.Execution,
+    origin: u64,
+    abandoned: bool
+)
+    requires(
+        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &producer.acquisition),
+        trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition),
+        selected.status == 0
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &producer.acquisition),
+        trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition)
+    )
+    uses(intrinsic)
+{
+    // A frame that ends without running enters its cleanup at once, so it doesn't need what its body needs.
+    let (operation, argument): (u32, usize) = if abandoned
+    {
+        yield (bray.runtime.bootstrap.activation.callback.RESOLVE, 3);
+    }
+    else
+    {
+        yield (bray.runtime.bootstrap.activation.callback.RESUME, 0);
+    };
+
+    let own = trusted bray.runtime.bootstrap.activation.requirements.read(
+        producer,
         state = 0,
         operation = operation,
         argument = argument,
         origin = origin
     );
+
+    if let ?needs = own
+    {
+        if needs.requirements.affinity == 0 && needs.requirements.lanes == 0
+        {
+            return;
+        }
+
+        let combined = bray.runtime.bootstrap.activation.requirements.combine(
+            needs.requirements,
+            origin = needs.origin,
+            retained = retained.requirements,
+            retained_origin = retained.origin
+        );
+
+        if let ?requirements = combined
+        {
+            let execution: bray.runtime.bootstrap.activation.requirements.Execution =
+            {
+                address = retained.address,
+                state = retained.state,
+                requirements = requirements,
+                origin = if retained.requirements.affinity == 1
+                {
+                    yield retained.origin;
+                }
+                else
+                {
+                    yield origin;
+                }
+            };
+
+            if trusted bray.runtime.bootstrap.execution.is_placeable(selected, &execution)
+            {
+                return;
+            }
+        }
+    }
+
+    trusted core.target.abort();
 }
 
-// Admission reads the execution of this thread and leaves the held parent alone.
-trusted internal func admit_child(
-    pos parent: &bray.runtime.bootstrap.activation.run.Cursor,
-    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution
-) -> u32
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = parent))
-    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = parent))
+// Runs the body of a child on the stack of its parent. True means that the child has completed and ended, and that its
+// result is at the destination. Otherwise the run continues with the last frame, for the reason in the progress.
+trusted internal func run_child(
+    pos parent: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos mut child: bray.runtime.bootstrap.activation.run.Cursor,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation
+) -> bool
+    requires(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*))
 {
-    return bray.runtime.bootstrap.execution.composition_status(execution);
+    trusted call_child(
+        &mut child,
+        operation = bray.runtime.bootstrap.activation.callback.RESUME,
+        argument = 0,
+        invocation = invocation
+    );
+
+    let kind = invocation.progress.kind;
+
+    if kind != 1
+    {
+        trusted bray.runtime.bootstrap.activation.execution.accept_progress(
+            trusted bray.runtime.bootstrap.activation.execution.access(&mut child),
+            operation = bray.runtime.bootstrap.activation.callback.RESUME,
+            progress = &mut invocation.progress
+        );
+
+        if !bray.runtime.bootstrap.activation.execution.suspended(kind)
+        {
+            leave_to_dispatcher(invocation);
+        }
+
+        return false;
+    }
+
+    let destination = (trusted bray.runtime.bootstrap.activation.execution.access(&mut child)).destination;
+
+    // A result can already be where it belongs.
+    if invocation.progress.payload != destination
+    {
+        trusted call_child(
+            &mut child,
+            operation = bray.runtime.bootstrap.activation.callback.MOVE,
+            argument = destination,
+            invocation = invocation
+        );
+    }
+
+    {
+        let ended = trusted bray.runtime.bootstrap.activation.execution.access(&mut child);
+
+        ended.phase = bray.runtime.bootstrap.activation.COMMITTED;
+    }
+
+    let permit = trusted lambda(pos child: &mut bray.runtime.bootstrap.activation.run.Cursor)
+        ensures(
+            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*),
+            trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = child.pointer)
+        )
+        executes(pure, total) {};
+
+    permit(&mut child);
+    trusted bray.runtime.bootstrap.activation.execution.recycle(&mut child, kept = &mut invocation.kept);
+
+    let resident = trusted bray.runtime.bootstrap.activation.execution.access(parent);
+
+    resident.child = 0;
+
+    resident.incoming =
+    {
+        kind = 1,
+        state = 0,
+        payload = destination,
+        report = bray.runtime.bootstrap.empty_records()
+    };
+
+    return true;
+}
+
+// The run continues with its last frame as soon as the callback of the dispatcher returns.
+internal func leave_to_dispatcher(pos invocation: &mut bray.runtime.bootstrap.activation.Invocation)
+{
+    invocation.progress.kind = 0;
+    invocation.progress.payload = 0;
+}
+
+// Nothing borrows a header during the call, because the callback can change it.
+trusted func call_child(
+    pos child: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    operation: u32,
+    argument: usize,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation
+)
+    requires(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        operation == bray.runtime.bootstrap.activation.callback.RESUME || operation ==
+            bray.runtime.bootstrap.activation.callback.MOVE
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &invocation.progress.report)
+    )
+    uses(intrinsic)
+{
+    let descriptor = (trusted bray.runtime.bootstrap.activation.execution.access(child)).descriptor;
+    let frame = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(child.pointer);
+
+    let permit = trusted lambda(pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>)
+        ensures(trusted bray.runtime.bootstrap.activation.callback.ready(descriptor = descriptor))
+        executes(pure, total) {};
+
+    permit(descriptor);
+
+    trusted bray.runtime.bootstrap.activation.callback.call(
+        descriptor,
+        frame = frame,
+        operation = operation,
+        argument = argument,
+        invocation = invocation
+    );
+
+    let returned = trusted lambda(
+        pos child: &mut bray.runtime.bootstrap.activation.run.Cursor,
+        pos invocation: &mut bray.runtime.bootstrap.activation.Invocation
+    )
+        ensures(
+            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*),
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted bray.runtime.bootstrap.native_report_callbacks(report = &invocation.progress.report)
+        )
+        executes(pure, total) {};
+
+    returned(child, invocation);
 }

@@ -52,13 +52,6 @@ internal callable MoveAction =
     trusted func(pos frame: usize, pos destination: usize)
         requires(trusted bray.runtime.bootstrap.entry.native_entry());
 
-// Whether the operation continues the body of the frame or its cleanup, which may suspend again.
-internal func resumable(pos operation: u32, argument: usize) -> bool
-    executes(pure, total)
-{
-    return operation == RESUME || operation == CANCEL || operation == RESOLVE && argument != SYNCHRONOUS_DISPOSAL;
-}
-
 trusted internal func action<F>(pos callback: DataPointer<u8>) -> FunctionPointer<F>
     ensures(trusted core.memory.callable_address_valid<F>(pointer = result))
     executes(pure, total)
@@ -67,13 +60,13 @@ trusted internal func action<F>(pos callback: DataPointer<u8>) -> FunctionPointe
     return trusted std.memory.function.from_data<F>(callback);
 }
 
-// Calls the callback of the frame for the operation, which writes its progress to the output. `MOVE` has no progress.
+// Calls the callback of the frame for the operation, which writes its progress. `MOVE` has no progress.
 trusted internal func call(
     pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
     frame: usize,
     operation: u32,
     argument: usize,
-    output: &mut bray.runtime.bootstrap.activation.Progress
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation
 )
     requires(
         trusted ready(descriptor = descriptor),
@@ -113,10 +106,13 @@ trusted internal func call(
     if operation == RESOLVE
     {
         // A frame without cleanup leaves the progress alone, which means that the cleanup is complete.
-        output.kind = 1;
+        invocation.progress.kind = 1;
     }
 
-    let progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(output);
+    let progress = trusted std.memory.reinterpret<
+        bray.runtime.bootstrap.activation.Progress,
+        bray.runtime.bootstrap.activation.Invocation
+    >(std.memory.address_of_mut<bray.runtime.bootstrap.activation.Invocation>(invocation));
 
     if operation == RESOLVE
     {
@@ -145,4 +141,39 @@ trusted internal func call(
     let callback = trusted std.memory.callable_from_pointer<ProgressAction>(action<ProgressAction>(selected));
 
     trusted callback(progress, frame);
+}
+
+// The body that runs got this progress from `call`, and lends it to the runtime until the runtime returns.
+trusted internal predicate running(progress: DataPointer<bray.runtime.bootstrap.activation.Progress>);
+
+// Returns the call that the progress belongs to.
+trusted internal func invocation(
+    pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>
+) -> DataPointer<bray.runtime.bootstrap.activation.Invocation>
+    requires(trusted running(progress = progress))
+    ensures(
+        trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Invocation>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Invocation>(pointer = result),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Invocation>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.activation.Invocation>(
+            pointer = result,
+            count = 1
+        ),
+        trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Invocation>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Invocation>(
+            pointer = result,
+            count = 1
+        ),
+        trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Invocation>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Invocation>(
+            pointer = result,
+            count = 1
+        )
+    )
+    uses(layout_reinterpret)
+{
+    return trusted std.memory.reinterpret<
+        bray.runtime.bootstrap.activation.Invocation,
+        bray.runtime.bootstrap.activation.Progress
+    >(progress);
 }
