@@ -338,7 +338,7 @@ Run `bray run`. `Report count: 3` appears before the final `oats` and `rice` lin
 
 Every `i32` value fits in `i64`, so this conversion preserves the count. We still have to write it explicitly. Assigning `first_count` directly to an `i64` binding doesn't insert a conversion, even though a literal could adapt to that expected type. Once the value has a type, widening it requires `as`.
 
-For a conversion that can fail, use `std.convert<Target>`, which returns a `Result`. For deliberate rounding, saturation, or wrapping, call a method of the number, such as `value.saturate_to<u8>()`. Plain `as` doesn't silently choose one of those policies. See the [conversion rules](../../language/expressions/conversion-expressions.md) for the available forms.
+For a conversion that can fail, use `core.convert<Target>`, which returns a `Result`. For deliberate rounding, saturation, or wrapping, call a method of the number, such as `value.saturate_to<u8>()`. Plain `as` doesn't silently choose one of those policies. See the [conversion rules](../../language/expressions/conversion-expressions.md) for the available forms.
 
 ## Check the finished delivery
 

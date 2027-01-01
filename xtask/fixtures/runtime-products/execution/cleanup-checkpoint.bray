@@ -2,7 +2,7 @@ module cleanup_checkpoint;
 
 using core.atomic;
 using std.channel;
-using std.run;
+using core.run;
 using std.task;
 
 static BEGUN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -27,9 +27,9 @@ struct Session
 {
     async finalize()
     {
-        assert(std.run.cancellation_requested(), "cleanup lost the request");
+        assert(core.run.cancellation_requested(), "cleanup lost the request");
 
-        std.run.checkpoint();
+        core.run.checkpoint();
 
         let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
         let sending = send_later(sender).start();
@@ -42,7 +42,7 @@ struct Session
         }
 
         try await sending.join();
-        std.run.checkpoint();
+        core.run.checkpoint();
 
         _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
     }
@@ -56,7 +56,7 @@ async func wait_for_cancellation()
 
     loop
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
         await std.task.yield_now();
     }
 }

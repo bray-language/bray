@@ -529,7 +529,7 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
 
     audit_link_symbols(&contents, &required, &forbidden).map_err(CommandError::BootstrapLinkMapBoundary)?;
 
-    for archive in ["bray_runtime_test_host", "std"] {
+    for archive in ["bray_runtime_test_host", "core", "std"] {
         if crate::link_map::contains_archive(&contents, archive) {
             return Err(CommandError::BootstrapLinkMapBoundary(format!("retained {archive}")));
         }

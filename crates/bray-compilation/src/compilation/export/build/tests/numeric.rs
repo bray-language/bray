@@ -3,8 +3,7 @@ use bray_symbols::ConstantValueKind;
 
 use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
 
-const NUMERIC_SOURCES: [&str; 3] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
+const NUMERIC_SOURCES: [&str; 2] = [
     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
 ];
@@ -821,14 +820,14 @@ fn checked_integer_conversion_is_built_in() {
                 "
             func {source}_to_{target}(pos value: {source}) -> Result<{target}, ConversionError>
             {{
-                return std.convert<{target}>(value);
+                return core.convert<{target}>(value);
             }}
         "
             )
         })
         .collect::<String>();
 
-    let source = format!("module app;\nusing std.convert;\n{functions}");
+    let source = format!("module app;\nusing core.convert;\n{functions}");
 
     let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticProjectManifestField as Field;
-use bray_standard_library::{PackageSourceAuthority, is_public_standard_library_package};
+use bray_standard_library::{PackageSourceAuthority, TOOLCHAIN_LIBRARY_PACKAGES};
 use bray_symbols::{PackageIdentity, PackageVersion, ProductKind};
 use bray_target::{BuildTarget, NativeTarget, TargetIdentity};
 
@@ -24,7 +24,7 @@ pub fn load_project_graph(workspace_root: &Path) -> Result<ProjectGraph, Project
 
 /// Loads one toolchain-owned standard library workspace.
 ///
-/// Every package in the workspace must use the reserved `std` namespace. This
+/// Every package in the workspace must use a reserved namespace, `core` or `std`. This
 /// authority does not change source-language trust or semantic checking rules.
 pub fn load_standard_library_project_graph(workspace_root: &Path) -> Result<ProjectGraph, ProjectLoadError> {
     load_project_graph_with_authority(workspace_root, PackageSourceAuthority::StandardLibrary, None)
@@ -243,19 +243,22 @@ fn load_packages(
         ));
     }
 
-    if source_authority.is_standard_library()
-        && !packages.iter().any(|package| {
-            is_public_standard_library_package(&package.identity) && package.role == crate::PackageRole::Root
-        })
-    {
-        return Err(ProjectLoadError::standard_library_root_package_required(
-            workspace_manifest_path.to_path_buf(),
-            Field::WorkspaceRootPackage,
-            DiagnosticSnippet::of(
-                &PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-                    .expect("the public standard-library package identity is valid"),
-            ),
-        ));
+    if source_authority.is_standard_library() {
+        let missing = TOOLCHAIN_LIBRARY_PACKAGES.into_iter().find(|required| {
+            !packages
+                .iter()
+                .any(|package| package.identity.as_str() == *required && package.role == crate::PackageRole::Root)
+        });
+
+        if let Some(missing) = missing {
+            return Err(ProjectLoadError::standard_library_root_package_required(
+                workspace_manifest_path.to_path_buf(),
+                Field::WorkspaceRootPackage,
+                DiagnosticSnippet::of(
+                    &PackageIdentity::try_new(missing).expect("the identity of a library package is valid"),
+                ),
+            ));
+        }
     }
 
     validate_source_ownership(&packages)?;

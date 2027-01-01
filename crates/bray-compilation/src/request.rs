@@ -8,8 +8,7 @@ use bray_runtime_interface::{PlatformServiceBinding, RuntimeRoleSourceBinding};
 use bray_source::{SourceInput, SourceSpan};
 pub use bray_standard_library::PackageSourceAuthority;
 use bray_standard_library::{
-    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryLoadError,
-    StandardLibraryResolver,
+    PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryLoadError, StandardLibraryResolver,
 };
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, ProductKind};
 
@@ -267,26 +266,31 @@ impl DependencyInterfaceInput {
     pub(crate) fn for_standard_library(
         resolver: StandardLibraryResolver,
         target: SelectedTarget,
-    ) -> Result<(Self, Vec<bray_package_interface::PackageArtifactInput>), StandardLibraryLoadError> {
+    ) -> Result<(Vec<Self>, Vec<bray_package_interface::PackageArtifactInput>), StandardLibraryLoadError> {
         let inventory = resolver.target_inventory(target.profile().identity(), target.runtime_abi())?;
 
         let artifact = |record: &bray_standard_library::StandardLibraryArtifact| record.input(resolver.root().path());
 
-        let interface = Self::from_artifact(
-            PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-                .expect("standard library package identity must be valid"),
-            InterfaceProductIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
-                .expect("standard library product identity must be valid"),
-            artifact(inventory.package_interface()),
-            InterfaceLanguageRevision::new(0),
-        )
-        .with_implementation_input(artifact(inventory.package_implementation()));
+        let packages = inventory
+            .packages()
+            .map(|package| {
+                Self::from_artifact(
+                    PackageIdentity::try_new(package.identity())
+                        .expect("the identity of a library package must be valid"),
+                    InterfaceProductIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
+                        .expect("standard library product identity must be valid"),
+                    artifact(package.interface()),
+                    InterfaceLanguageRevision::new(0),
+                )
+                .with_implementation_input(artifact(package.implementation()))
+            })
+            .collect();
 
-        Ok((interface, inventory.native_dependencies().map(artifact).collect()))
+        Ok((packages, inventory.native_dependencies().map(artifact).collect()))
     }
 
     pub(crate) fn is_standard_library(&self) -> bool {
-        self.package.as_str() == PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
+        bray_standard_library::is_toolchain_library_package(&self.package)
     }
 
     /// Returns the language revision that this artifact must have.

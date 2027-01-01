@@ -8,7 +8,6 @@ use bray_symbols::{ProductIdentity, ProductKind};
 use bray_target::{BuildTarget, TargetOutputKind};
 use bray_tooling::{ProductCompilationInputs, product_dependencies};
 
-use super::graph::is_public_standard_library;
 use super::traversal::ProjectCompiler;
 use crate::tack::error::{operation_diagnostics, tool_execution_failure};
 use crate::tack::model::{TackBuildConfiguration, TackInspection};
@@ -64,7 +63,7 @@ impl<'project> ProjectCompiler<'project> {
         let standard_library_root = inputs.standard_library_root().or_else(|| {
             (inputs.source_authority().is_standard_library()
                 && action.requires_runtime(product)
-                && !is_public_standard_library(product.identity()))
+                && !bray_tooling::is_toolchain_library_product(product.identity()))
             .then_some(&standard_library)
         });
 

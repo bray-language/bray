@@ -3,8 +3,7 @@ use bray_symbols::ConstantValueKind;
 
 use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
 
-pub(super) const NUMERIC_SOURCES: [&str; 3] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
+pub(super) const NUMERIC_SOURCES: [&str; 2] = [
     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
 ];

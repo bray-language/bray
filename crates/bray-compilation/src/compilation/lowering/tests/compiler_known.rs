@@ -6,11 +6,11 @@ use bray_ir::{MirCallTarget, MirOperationKind, MirPanicCause, MirTerminatorKind,
 use bray_symbols::BorrowKind;
 
 use super::support::{lowered_mir, standard_text_compilation};
-use crate::Compilation;
 use crate::test_support::{
-    compilation_with_target_operations, source_callable_body_key, source_function_body_key,
+    compilation_with_target_operations, core_library_compilation, source_callable_body_key, source_function_body_key,
     source_trait_callable_fulfillment_body_key, source_type_callable_member_body_key,
 };
+use crate::{Compilation, SelectedTarget};
 
 #[test]
 fn qualified_compiler_provided_memory_calls_lower_to_explicit_mir() {
@@ -377,11 +377,10 @@ fn generic_trait_calls_dispatch_through_the_constraint() {
 
 #[test]
 fn standard_run_utilities_lower_to_current_run_operations() {
-    let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
+    let compilation = core_library_compilation(
+        &SelectedTarget::baseline(),
         r#"
-        trusted module std.run;
+        trusted module core.run;
 
         func caller()
         {
@@ -391,7 +390,7 @@ fn standard_run_utilities_lower_to_current_run_operations() {
             }
         }
         "#,
-    ]);
+    );
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -531,8 +530,6 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
 #[test]
 fn standard_task_yield_is_an_asynchronous_computation() {
     let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../standard-library/std/src/task/run.bray"),
         include_str!("../../../../../../standard-library/std/src/task/event.bray"),
     ]);
@@ -575,8 +572,6 @@ fn standard_task_yield_is_an_asynchronous_computation() {
 #[test]
 fn standard_task_events_lower_creation_and_waiting() {
     let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../standard-library/std/src/task/run.bray"),
         include_str!("../../../../../../standard-library/std/src/task/event.bray"),
     ]);

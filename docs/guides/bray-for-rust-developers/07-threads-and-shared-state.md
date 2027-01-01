@@ -252,7 +252,7 @@ With these lines in place of the two assignments, `bray check` accepts `note`. P
 
 ## Get everybody back before closing
 
-In Rust, dropping a `JoinHandle` detaches the thread. It keeps running, unless `main` ends first and takes the whole process with it. Let's see what a Bray thread does when we walk away. Add `using std.run;` to the imports, and a watchman with a lantern:
+In Rust, dropping a `JoinHandle` detaches the thread. It keeps running, unless `main` ends first and takes the whole process with it. Let's see what a Bray thread does when we walk away. Add `using core.run;` to the imports, and a watchman with a lantern:
 
 ```bray
 struct Lantern
@@ -271,7 +271,7 @@ func keep_watch(pos state: Lantern)
 
     loop
     {
-        std.run.checkpoint();
+        core.run.checkpoint();
     }
 }
 ```
@@ -300,7 +300,7 @@ Everybody is back
 
 The block owns `watchman`. When that ownership ends, Bray asks the thread to stop and waits until it has. A thread can't be detached. The wait also covers the thread's own cleanup, so the lantern is out before anybody says that we're done.
 
-Stopping is a request. An ordinary thread that is busy won't notice it by itself. `std.run.checkpoint()` is the place where our watchman looks up and leaves. Remove the checkpoint, and the program waits at the end of the block forever. A long computation should therefore call `checkpoint()` now and then. If you want to stop a thread at a moment of your own choosing and see its outcome, call `cancel()` instead of `join()`.
+Stopping is a request. An ordinary thread that is busy won't notice it by itself. `core.run.checkpoint()` is the place where our watchman looks up and leaves. Remove the checkpoint, and the program waits at the end of the block forever. A long computation should therefore call `checkpoint()` now and then. If you want to stop a thread at a moment of your own choosing and see its outcome, call `cancel()` instead of `join()`.
 
 `ManualResetEvent` tells `main` that the watchman has started. `wait()` blocks until another thread calls `set()`. Without it, we might close the gate before the watchman has even arrived.
 

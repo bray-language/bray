@@ -8,7 +8,7 @@ using std.io;
 using std.memory;
 using std.path;
 using internal std.platform;
-using std.run;
+using core.run;
 using internal std.task;
 
 /// The count of the child that this program starts next.
@@ -671,7 +671,7 @@ trusted internal func wait_for_child(pos process: &mut ChildProcess) -> Result<E
     let mut terminal: u32 = 0;
     let mut status: PlatformExitStatus = internal std.process.empty_exit_status();
 
-    let waited: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let waited: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal std.process.platform_child_wait(
             child = handle,

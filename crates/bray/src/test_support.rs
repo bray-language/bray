@@ -197,6 +197,11 @@ impl ProjectWorkspace {
                 ],
                 "packages": [
                     {
+                        "path": "core",
+                        "role": "root",
+                        "features": []
+                    },
+                    {
                         "path": "std",
                         "role": "root",
                         "features": []
@@ -204,6 +209,31 @@ impl ProjectWorkspace {
                 ]
             }"#,
         );
+
+        workspace.write(
+            "core/bray-package.json",
+            r#"{
+                "format": 1,
+                "identity": "core",
+                "version": {"workspace": true},
+                "features": [],
+                "source_roots": [
+                    {"name": "library", "path": "src"}
+                ],
+                "products": [
+                    {
+                        "name": "library",
+                        "kind": "library",
+                        "source_roots": ["library"],
+                        "targets": ["native"],
+                        "dependencies": [],
+                        "outputs": ["package_interface"]
+                    }
+                ]
+            }"#,
+        );
+
+        workspace.write("core/src/core.bray", "module core;\n");
 
         workspace.write(
             "std/bray-package.json",

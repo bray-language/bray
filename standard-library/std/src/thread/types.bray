@@ -6,7 +6,7 @@ using std.atomic;
 using std.format;
 using std.hash;
 using std.memory;
-using std.run;
+using core.run;
 
 // The thread has not published its identity yet.
 internal const THREAD_STARTING: u32 = 0;

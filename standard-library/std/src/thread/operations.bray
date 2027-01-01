@@ -10,7 +10,7 @@ using std.atomic;
 using std.memory;
 using internal std.memory;
 using std.memory.function;
-using std.run;
+using core.run;
 
 /// Starts a thread that calls `entry` with `state`.
 ///
@@ -457,7 +457,7 @@ trusted internal func observe_thread<T>(
         let mut cancellation_sent: bool = request_cancellation;
 
         // A finalizer that waits for a thread keeps it running while cleanup is shielded.
-        let mut caller_cancelled: bool = internal std.run.cancellation_deliverable();
+        let mut caller_cancelled: bool = internal core.run.cancellation_deliverable();
 
         if caller_cancelled
         {
@@ -475,7 +475,7 @@ trusted internal func observe_thread<T>(
         {
             state = internal wait_for_thread_state(control);
 
-            if !caller_cancelled && internal std.run.cancellation_deliverable()
+            if !caller_cancelled && internal core.run.cancellation_deliverable()
             {
                 caller_cancelled = true;
 
@@ -521,7 +521,7 @@ trusted internal func observe_thread<T>(
         // The value of a completed thread ends with the cancellation.
         let completed: T? = internal resolve_thread_outcome_during_cancellation<T>(outcome);
 
-        std.run.checkpoint();
+        core.run.checkpoint();
         panic("requested run cancellation was not propagated");
     }
 
@@ -531,7 +531,7 @@ trusted internal func observe_thread<T>(
 trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u32, ThreadStorage<T>)
 {
     // The thread can still be ending after it published its terminal state.
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield internal platform_thread_join(thread.owner);
     };

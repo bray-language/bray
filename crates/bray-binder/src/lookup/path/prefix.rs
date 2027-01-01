@@ -54,15 +54,16 @@ pub(super) fn imported_path_prefix(
         return (lookup, root.consumed_components() + length);
     }
 
-    if !remaining.is_empty()
-        && let Some(package) = root.symbols().package(root.package())
+    if let Some(package) = root.symbols().package(root.package())
         && let Ok(path) = ModulePathKey::try_new(package.identity().as_str().split('.'))
         && let Some(module) = root.symbols().module_by_path(root.package(), &path)
     {
-        return (
-            module_name_lookup(module, access, None, Some(root.symbols())),
-            root.consumed_components(),
-        );
+        let lookup = module_name_lookup(module, access, None, Some(root.symbols()));
+
+        // A path that ends here can name the package, even if the package keeps the module of that name to itself.
+        if !remaining.is_empty() || matches!(lookup, MemberLookupResult::Found(_)) {
+            return (lookup, root.consumed_components());
+        }
     }
 
     (
@@ -163,59 +164,94 @@ pub(super) fn next_imported_module_prefix(
     None
 }
 
-pub(super) fn compiler_known_module_for_imported(
-    symbols: &SymbolGraph,
-    imported_symbols: &ImportedSymbolSkeleton,
-    module: ModuleSymbolId,
-) -> Option<ModuleSymbolId> {
-    let module = imported_symbols.module(module)?;
-
-    let ModuleOwnerId::Package(package) = module.owner() else {
-        return None;
-    };
-
-    let package = imported_symbols.package(package)?;
-
-    let package_components = package.identity().as_str().split('.');
-
-    let qualified = module
-        .path()
-        .segments()
-        .take(package_components.clone().count())
-        .eq(package_components.clone());
-
-    let path = if qualified {
-        module.path().clone()
-    } else {
-        // A package identity with an empty dot-separated part names no module.
-        ModulePathKey::try_new(package_components.chain(module.path().segments())).ok()?
-    };
-
-    symbols
-        .module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), &path)
-        .map(ModuleSymbol::id)
-}
-
-pub(super) fn compiler_known_module_for_owner(
+/// Returns the path below which the compiler provides further declarations and modules of a package or a module.
+///
+/// The modules that the compiler provides continue the modules with the same names in packages. So `core.memory` belongs
+/// to the package `core`, although no source declares it.
+pub(super) fn compiler_known_continuation(
     symbols: &SymbolGraph,
     imported_symbols: Option<&ImportedSymbolSkeleton>,
     owner: AnySymbolId,
-) -> Option<ModuleSymbolId> {
-    let AnySymbolId::Module(module) = owner else {
-        return None;
+) -> Option<ModulePathKey> {
+    let (package, path) = match owner {
+        AnySymbolId::Package(package) => (package, None),
+        AnySymbolId::Module(module) => {
+            if let Some(module) = symbols.module(module) {
+                let is_package_module = matches!(module.owner(), ModuleOwnerId::Package(_));
+
+                // A module path shares its segments.
+                return is_package_module.then(|| module.path().clone());
+            }
+
+            let module = imported_symbols?.module(module)?;
+
+            let ModuleOwnerId::Package(package) = module.owner() else {
+                return None;
+            };
+
+            (package, Some(module.path()))
+        }
+        _ => return None,
+    };
+
+    let package = imported_symbols?.package(package)?.identity().as_str().split('.');
+
+    let Some(path) = path else {
+        return ModulePathKey::try_new(package).ok();
+    };
+
+    if path.segments().take(package.clone().count()).eq(package.clone()) {
+        // A module path shares its segments.
+        return Some(path.clone());
+    }
+
+    // A package identity with an empty dot-separated part names no module.
+    ModulePathKey::try_new(package.chain(path.segments())).ok()
+}
+
+/// Returns the module that the compiler provides under the name of a module of a package.
+pub(super) fn compiler_known_module(symbols: &SymbolGraph, path: &ModulePathKey) -> Option<ModuleSymbolId> {
+    symbols
+        .module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), path)
+        .map(ModuleSymbol::id)
+}
+
+/// Finds the module that the compiler provides and that `references` start with, below `parent`.
+pub(super) fn next_compiler_known_prefix(
+    symbols: &SymbolGraph,
+    parent: Option<&ModulePathKey>,
+    references: &[NameReference],
+    access: NameAccess,
+) -> Option<ModulePrefixLookup> {
+    let environment = ModuleOwnerId::from(symbols.compiler_known_environment().id());
+
+    next_module_prefix(symbols, environment, parent, references, access)
+}
+
+/// Returns whether a name leads to a module that the compiler provides.
+pub(super) fn is_compiler_known_module(symbols: &SymbolGraph, lookup: &NameLookupResult<ResolvedName>) -> bool {
+    let MemberLookupResult::Found(ResolvedName::Surface(AnySymbolId::Module(module))) = lookup else {
+        return false;
     };
 
     symbols
-        .module(module)
-        .filter(|module| !matches!(module.owner(), ModuleOwnerId::CompilerKnownEnvironment(_)))
-        .and_then(|module| {
-            symbols.module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), module.path())
-        })
-        .map(ModuleSymbol::id)
-        .or_else(|| {
-            imported_symbols
-                .and_then(|imported_symbols| compiler_known_module_for_imported(symbols, imported_symbols, module))
-        })
+        .module(*module)
+        .is_some_and(|module| matches!(module.owner(), ModuleOwnerId::CompilerKnownEnvironment(_)))
+}
+
+/// Combines what a name is among declarations with the module of a package that it names.
+///
+/// The module of the package replaces one that the compiler provides under the same name, because it continues that one.
+pub(super) fn combine_with_module(
+    symbols: &SymbolGraph,
+    ordinary: NameLookupResult<ResolvedName>,
+    module: NameLookupResult<ResolvedName>,
+) -> NameLookupResult<ResolvedName> {
+    if !matches!(module, MemberLookupResult::NotFound) && is_compiler_known_module(symbols, &ordinary) {
+        return module;
+    }
+
+    combine_name_lookups(ordinary, module)
 }
 
 pub(super) fn module_prefix_as_path_prefix((_, length, lookup): ModulePrefixLookup) -> PathPrefixLookup {

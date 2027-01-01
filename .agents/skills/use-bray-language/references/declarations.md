@@ -26,7 +26,7 @@ can own an unbraced production prefix followed by braced module contributions:
 @target(target.atomic.U64)
 module declaration_example;
 
-using std.convert;
+using core.convert;
 using internal declaration_example.detail;
 export parse;
 ```

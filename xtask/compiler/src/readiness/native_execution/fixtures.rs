@@ -26,7 +26,6 @@ pub(super) const ASYNC_ERROR_FIXTURE: &str = "xtask/fixtures/native-execution/as
 pub(super) const ASYNC_TASKS_FIXTURE: &str = "xtask/fixtures/runtime-products/execution/async-tasks.bray";
 pub(super) const ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE: &str =
     "xtask/fixtures/native-execution/async-task-panic-shutdown.bray";
-pub(super) const STANDARD_RUN_SOURCE: &str = "standard-library/std/src/run.bray";
 pub(super) const STANDARD_POINTER_SOURCE: &str = "standard-library/std/src/memory/pointer.bray";
 pub(super) const STANDARD_TASK_SOURCE: &str = "standard-library/std/src/task/run.bray";
 pub(super) const STANDARD_TASK_EVENT_SOURCE: &str = "standard-library/std/src/task/event.bray";

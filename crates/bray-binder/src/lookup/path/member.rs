@@ -8,8 +8,8 @@ use super::super::category::{ResolvedMemberName, ResolvedName, classify_member};
 use super::super::diagnostic::{NameReference, malformed_lookup, report_lookup_result};
 use super::core::NameAccess;
 use super::prefix::{
-    compiler_known_module_for_owner, lookup_surface_name_with_imports, next_imported_module_prefix,
-    source_module_prefix, token_reference,
+    combine_with_module, compiler_known_continuation, compiler_known_module, lookup_surface_name_with_imports,
+    next_compiler_known_prefix, next_imported_module_prefix, source_module_prefix, token_reference,
 };
 use crate::{BindingQueryContext, BindingQueryResult, binder::Binder};
 
@@ -56,7 +56,9 @@ where
 
     let mut ordinary = lookup_surface_name_with_imports(symbols, imported_symbols, owner, reference.text(), access);
 
-    if let Some(compiler_known) = compiler_known_module_for_owner(symbols, imported_symbols, owner) {
+    let continuation = compiler_known_continuation(symbols, imported_symbols, owner);
+
+    if let Some(compiler_known) = continuation.as_ref().and_then(|path| compiler_known_module(symbols, path)) {
         ordinary = combine_name_lookups(
             ordinary,
             lookup_surface_name(symbols, compiler_known.into(), reference.text(), access),
@@ -80,23 +82,17 @@ where
                     })
                     .map_or(MemberLookupResult::NotFound, |(_, _, lookup)| lookup)
             },
-            |module| {
-                let local = source_module_prefix(symbols, module.owner(), Some(module.path()), reference, access);
-
-                if !matches!(local, MemberLookupResult::NotFound) {
-                    return local;
-                }
-
-                source_module_prefix(
-                    symbols,
-                    ModuleOwnerId::from(symbols.compiler_known_environment().id()),
-                    Some(module.path()),
-                    reference,
-                    access,
-                )
-            },
+            |module| source_module_prefix(symbols, module.owner(), Some(module.path()), reference, access),
         ),
         _ => MemberLookupResult::NotFound,
+    };
+
+    let module_prefix = match (module_prefix, &continuation) {
+        (MemberLookupResult::NotFound, Some(path)) => {
+            next_compiler_known_prefix(symbols, Some(path), std::slice::from_ref(reference), access)
+                .map_or(MemberLookupResult::NotFound, |(_, _, lookup)| lookup)
+        }
+        (found, _) => found,
     };
 
     if matches!(ordinary, MemberLookupResult::NotFound)
@@ -108,5 +104,5 @@ where
             .map(ResolvedName::Surface, ResolvedName::Surface);
     }
 
-    Ok(combine_name_lookups(ordinary, module_prefix).classify(classify_member))
+    Ok(combine_with_module(symbols, ordinary, module_prefix).classify(classify_member))
 }

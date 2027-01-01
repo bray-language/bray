@@ -53,13 +53,17 @@ impl Compilation {
     }
 
     fn revised_request(&self, sources: Vec<SourceInput>) -> CompilationRequest {
+        // The resolver of a standard library root adds the packages of the toolchain again. A package below that root
+        // names them as ordinary dependencies.
+        let has_resolver = self.state.standard_library.is_some();
+
         let mut request =
             CompilationRequest::with_options(self.state.package_identity.clone(), sources, self.state.options.clone())
                 .with_dependency_interfaces(
                     self.state
                         .dependency_interfaces
                         .iter()
-                        .filter(|input| !input.is_standard_library())
+                        .filter(|input| !has_resolver || !input.is_standard_library())
                         .cloned(),
                 );
 
@@ -407,7 +411,7 @@ mod tests {
     use bray_package_interface::PackageArtifactInput;
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
-    use bray_symbols::{ProductKind, TypeData};
+    use bray_symbols::{PackageIdentity, ProductKind, TypeData};
     use bray_syntax::{SourceSyntaxNode, SyntaxText};
     use bray_target::NativeTarget;
     use bray_testing::EditedProject;
@@ -415,8 +419,8 @@ mod tests {
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};
     use crate::test_support::{
-        assert_boolean_constants, encoded_semantic_dependency, package_identity, source_callable_body_key,
-        source_function_body_key,
+        assert_boolean_constants, core_library_dependency, encoded_semantic_dependency, package_identity,
+        source_callable_body_key, source_function_body_key,
     };
     use crate::{SelectedTarget, WorkerBudget};
 
@@ -729,6 +733,25 @@ func after(pos value: i32) -> i32
         );
 
         assert_eq!(updated.source_diagnostics(), previous.source_diagnostics());
+    }
+
+    #[test]
+    fn a_revision_of_a_toolchain_package_keeps_the_toolchain_packages_below_it() {
+        let previous = Compilation::load(
+            CompilationRequest::with_options(
+                PackageIdentity::try_new("std").expect("the package identity is valid"),
+                vec![source(10, 0, "module std;\n")],
+                options(ProductKind::Library, SelectedTarget::baseline()),
+            )
+            .with_standard_library_source_authority()
+            .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]),
+        );
+
+        let updated = previous.updated_sources(vec![source(10, 1, "module std;\n")]);
+
+        let dependencies = updated.state.dependency_interfaces.iter().map(|input| input.package().as_str());
+
+        assert!(dependencies.eq(["core"]));
     }
 
     #[test]

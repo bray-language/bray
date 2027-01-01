@@ -1,7 +1,7 @@
 @target(target.c.SIGNED_CHAR == "i8")
 trusted module std.ffi.c;
 
-using std.convert;
+using core.convert;
 
 @parts(Copyable)
 @layout(transparent)
@@ -24,7 +24,7 @@ struct SignedChar
     {
         return Ok(
             {
-                raw = try std.convert<i8>(value),
+                raw = try core.convert<i8>(value),
             }
         );
     }

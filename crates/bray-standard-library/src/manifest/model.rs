@@ -9,11 +9,10 @@ use bray_symbols::NativeLinkRequirement;
 use bray_target::TargetIdentity;
 
 use super::wire::encode_payload;
+use crate::{PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, TOOLCHAIN_LIBRARY_PACKAGES};
 
 /// Fixed bundle manifest file name beneath a configured standard library root.
 pub const STANDARD_LIBRARY_MANIFEST_FILE_NAME: &str = "manifest.json";
-const STANDARD_LIBRARY_INTERFACE_FILE_NAME: &str = "std.brayi";
-const STANDARD_LIBRARY_IMPLEMENTATION_FILE_NAME: &str = "std.brayimpl";
 
 /// Returns the canonical portable artifact directory for a target and runtime ABI.
 pub fn standard_library_target_artifact_directory(target: &TargetIdentity, runtime_abi: RuntimeAbiVersion) -> String {
@@ -260,6 +259,12 @@ impl StandardLibraryArtifact {
         &self.native_links
     }
 
+    fn has_file_name(&self, stem: &str, extension: &str) -> bool {
+        let file = self.path.rsplit('/').next();
+
+        file.and_then(|file| file.strip_suffix(extension)) == Some(stem)
+    }
+
     /// Resolves the portable path beneath a configured bundle root.
     pub fn beneath(&self, root: &Path) -> PathBuf {
         self.path
@@ -330,19 +335,18 @@ impl StandardLibraryTargetArtifacts {
             return Err(StandardLibraryManifestError::InvalidTargetArtifact);
         }
 
-        let interface_path = format!("{prefix}{STANDARD_LIBRARY_INTERFACE_FILE_NAME}");
+        let packages = package_names(&artifacts, StandardLibraryArtifactKind::PackageInterface, &prefix, ".brayi")
+            .filter(|packages| packages.contains(&PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY))
+            .ok_or(StandardLibraryManifestError::InvalidInterfaceArtifact)?;
 
-        let implementation_path = format!("{prefix}{STANDARD_LIBRARY_IMPLEMENTATION_FILE_NAME}");
-
-        if !has_exact_artifact(&artifacts, StandardLibraryArtifactKind::PackageInterface, &interface_path) {
-            return Err(StandardLibraryManifestError::InvalidInterfaceArtifact);
-        }
-
-        if !has_exact_artifact(
+        let implemented = package_names(
             &artifacts,
             StandardLibraryArtifactKind::PackageImplementation,
-            &implementation_path,
-        ) {
+            &prefix,
+            ".brayimpl",
+        );
+
+        if implemented.as_ref() != Some(&packages) {
             return Err(StandardLibraryManifestError::InvalidImplementationArtifact);
         }
 
@@ -364,14 +368,22 @@ impl StandardLibraryTargetArtifacts {
         &self.artifacts
     }
 
-    /// Returns the package interface selected for this target.
-    pub fn package_interface(&self) -> &StandardLibraryArtifact {
-        required_artifact(&self.artifacts, StandardLibraryArtifactKind::PackageInterface)
-    }
+    /// Returns the packages of this target, each after the ones that it depends on.
+    pub fn packages(&self) -> impl Iterator<Item = StandardLibraryPackageArtifacts<'_>> {
+        TOOLCHAIN_LIBRARY_PACKAGES.into_iter().filter_map(|identity| {
+            let artifact = |kind, extension| {
+                self.artifacts
+                    .iter()
+                    .find(|artifact| artifact.kind() == kind && artifact.has_file_name(identity, extension))
+            };
 
-    /// Returns the package implementation selected for this target.
-    pub fn package_implementation(&self) -> &StandardLibraryArtifact {
-        required_artifact(&self.artifacts, StandardLibraryArtifactKind::PackageImplementation)
+            let interface = artifact(StandardLibraryArtifactKind::PackageInterface, ".brayi")?;
+
+            let implementation = artifact(StandardLibraryArtifactKind::PackageImplementation, ".brayimpl")
+                .unwrap_or_else(|| panic!("a validated inventory implements the package {identity}"));
+
+            Some(StandardLibraryPackageArtifacts { identity, interface, implementation })
+        })
     }
 
     /// Returns independent native dependency packages for this target.
@@ -379,6 +391,31 @@ impl StandardLibraryTargetArtifacts {
         self.artifacts
             .iter()
             .filter(|artifact| artifact.kind() == StandardLibraryArtifactKind::NativeDependency)
+    }
+}
+
+/// The compiled package of one library in a bundle.
+#[derive(Clone, Copy, Debug)]
+pub struct StandardLibraryPackageArtifacts<'inventory> {
+    identity: &'static str,
+    interface: &'inventory StandardLibraryArtifact,
+    implementation: &'inventory StandardLibraryArtifact,
+}
+
+impl<'inventory> StandardLibraryPackageArtifacts<'inventory> {
+    /// Returns the identity of the package.
+    pub const fn identity(self) -> &'static str {
+        self.identity
+    }
+
+    /// Returns the interface that other packages compile against.
+    pub const fn interface(self) -> &'inventory StandardLibraryArtifact {
+        self.interface
+    }
+
+    /// Returns the bodies and the native code of the package.
+    pub const fn implementation(self) -> &'inventory StandardLibraryArtifact {
+        self.implementation
     }
 }
 
@@ -432,21 +469,24 @@ impl StandardLibraryBundleManifest {
     }
 }
 
-fn has_exact_artifact(artifacts: &[StandardLibraryArtifact], kind: StandardLibraryArtifactKind, path: &str) -> bool {
-    let mut matches = artifacts.iter().filter(|artifact| artifact.kind() == kind);
-
-    matches.next().is_some_and(|artifact| artifact.path() == path) && matches.next().is_none()
-}
-
-fn required_artifact(
-    artifacts: &[StandardLibraryArtifact],
+/// Returns the packages that the artifacts of one kind belong to, or `None` for a file that belongs to no package.
+fn package_names<'artifact>(
+    artifacts: &'artifact [StandardLibraryArtifact],
     kind: StandardLibraryArtifactKind,
-) -> &StandardLibraryArtifact {
-    // Construction validates both required package artifacts before storing the inventory.
+    prefix: &str,
+    extension: &str,
+) -> Option<BTreeSet<&'artifact str>> {
     artifacts
         .iter()
-        .find(|artifact| artifact.kind() == kind)
-        .unwrap_or_else(|| panic!("validated target inventory must contain {kind:?}"))
+        .filter(|artifact| artifact.kind() == kind)
+        .map(|artifact| {
+            artifact
+                .path()
+                .strip_prefix(prefix)?
+                .strip_suffix(extension)
+                .filter(|name| TOOLCHAIN_LIBRARY_PACKAGES.contains(name))
+        })
+        .collect()
 }
 
 /// A standard library bundle manifest violates its semantic or wire contract.
@@ -460,9 +500,9 @@ pub enum StandardLibraryManifestError {
     NonCanonicalEncoding,
     /// A digest is malformed.
     InvalidDigest,
-    /// A target interface artifact is missing, duplicated, or has the wrong path.
+    /// The interface of the standard library is missing, or an interface has the wrong path.
     InvalidInterfaceArtifact,
-    /// A target implementation artifact is missing, duplicated, or has the wrong path.
+    /// The implementation of a package is missing, or an implementation has the wrong path.
     InvalidImplementationArtifact,
     /// A target artifact is outside its exact target and runtime ABI directory.
     InvalidTargetArtifact,
@@ -490,14 +530,4 @@ pub enum StandardLibraryManifestError {
     BundleDigestMismatch,
     /// A platform length cannot fit the manifest contract.
     LengthExceeded,
-}
-
-/// Completes a minimal target artifact set for tests of standard-library consumers.
-#[cfg(any(test, feature = "test-support"))]
-pub fn target_artifacts_for_test(
-    target: TargetIdentity,
-    runtime_abi: RuntimeAbiVersion,
-    artifacts: Vec<StandardLibraryArtifact>,
-) -> Result<StandardLibraryTargetArtifacts, StandardLibraryManifestError> {
-    StandardLibraryTargetArtifacts::try_new(target, runtime_abi, artifacts)
 }

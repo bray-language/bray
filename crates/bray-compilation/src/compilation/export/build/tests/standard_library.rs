@@ -15,8 +15,8 @@ use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::{
-    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, declaration_diagnostics, native_library, source_function_body_key,
-    source_module_function_body_key, source_named_trait_callable_fulfillment_body_key,
+    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, core_library_dependency, declaration_diagnostics, native_library,
+    source_function_body_key, source_module_function_body_key, source_named_trait_callable_fulfillment_body_key,
 };
 use crate::{
     Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget, WorkerBudget,
@@ -518,7 +518,6 @@ fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
 #[test]
 fn readdressed_borrowed_views_preserve_the_original_storage_type() {
     let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
         r#"
@@ -1204,7 +1203,6 @@ fn bulk_writes_to_a_list_publish_the_initialized_prefix() {
 #[test]
 fn integer_truncation_certifies_execution_without_certifying_other_calls_or_numeric_domains() {
     let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         r#"
         module app;
@@ -1254,7 +1252,6 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         ),
     ] {
         let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
             source,
         ]);
@@ -1310,7 +1307,6 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
         .replace("nul_terminated_read", predicate);
 
         let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
             &declarations,
             &copying,
@@ -1353,7 +1349,6 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
             let source = source.replace("u8", element).replace("nul_terminated_read", predicate);
 
             let compilation = standard_library_compilation([
-                include_str!("../../../../../../../standard-library/std/src/std.bray"),
                 include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
                 include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
                 include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
@@ -1423,7 +1418,6 @@ fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
                 test_source_inputs(
                     "native-directory",
                     [
-                        include_str!("../../../../../../../standard-library/std/src/std.bray"),
                         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
                         &source,
                     ],
@@ -1646,7 +1640,6 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
 
             let compilation = standard_library_compilation_with_options(
                 [
-                    include_str!("../../../../../../../standard-library/std/src/std.bray"),
                     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
                     include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
                     include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
@@ -1804,7 +1797,10 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
                 crate::test_support::package_identity(),
                 test_source_inputs("consumer", [&consumer_source]),
             )
-            .with_dependency_interfaces([dependency]),
+            .with_dependency_interfaces([
+                core_library_dependency(&SelectedTarget::default()),
+                dependency,
+            ]),
         );
 
         assert!(
@@ -1817,7 +1813,6 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             let source = source.replace("count = prefix[0]", "count = prefix[1]");
 
             let compilation = standard_library_compilation([
-                include_str!("../../../../../../../standard-library/std/src/std.bray"),
                 include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
                 include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
                 include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
@@ -2658,7 +2653,6 @@ fn standard_memory_api_fixture_checks() {
 #[test]
 fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_constraints() {
     let provider = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/character/scalar.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
@@ -2746,7 +2740,10 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
 
     let consumer = Compilation::load(
         CompilationRequest::new(consumer_package, vec![source])
-            .with_dependency_interfaces([dependency])
+            .with_dependency_interfaces([
+                core_library_dependency(&SelectedTarget::default()),
+                dependency,
+            ])
             .with_standard_library_source_authority(),
     );
 
@@ -2762,7 +2759,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     // This interface fixture never executes its buffer adapters. Give them explicit diverging
     // bodies so imported reachability cannot silently treat Bray declarations as foreign imports.
     let provider = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         r#"
             trusted module std.memory;
@@ -3152,8 +3148,11 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     let options = CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::default());
 
-    let request = CompilationRequest::with_options(consumer_package, vec![source], options)
-        .with_dependency_interfaces([dependency]);
+    let request =
+        CompilationRequest::with_options(consumer_package, vec![source], options).with_dependency_interfaces([
+            core_library_dependency(&SelectedTarget::default()),
+            dependency,
+        ]);
 
     let consumer = Compilation::load(request);
 
@@ -3178,7 +3177,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             .as_ref()
             .unwrap_or_else(|| panic!("formatting interface must contribute a skeleton")),
     )
-    .recognize_standard_library(&provider_package, |_| true);
+    .recognize_standard_library(|_| true);
 
     let recognized_key = |value| {
         RecognizedStandardLibraryDeclarationKey::try_new(value)
@@ -3812,7 +3811,6 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
 #[test]
 fn imported_nested_integer_truncation_retains_compiler_operation_proofs() {
     let provider = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         r"
         module api;
@@ -3872,10 +3870,7 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
         )
     );
 
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        declarations.as_str(),
-    ];
+    let sources = [declarations.as_str()];
 
     let provider = standard_library_compilation(sources);
 
@@ -4211,7 +4206,6 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
         );
 
         let application = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
             &source,
         ]);
@@ -4353,7 +4347,6 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
     "#;
 
     let declarations = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
         owner,
@@ -4581,13 +4574,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
         native_library(),
     ]);
 
-    let provider = standard_library_compilation_with_options(
-        [
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            declarations,
-        ],
-        options.clone(),
-    );
+    let provider = standard_library_compilation_with_options([declarations], options.clone());
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
@@ -4684,14 +4671,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             let application = if imported {
                 super::fixtures::execution_consumer(&provider, &source)
             } else {
-                standard_library_compilation_with_options(
-                    [
-                        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-                        declarations,
-                        &source,
-                    ],
-                    options.clone(),
-                )
+                standard_library_compilation_with_options([declarations, &source], options.clone())
             };
 
             let diagnostics = application.check_diagnostics();
@@ -4793,7 +4773,6 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
         );
 
         let sources = [
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
@@ -4946,7 +4925,6 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
     "#;
 
     let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
@@ -5199,10 +5177,7 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
         }
     "#;
 
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        declarations,
-    ];
+    let sources = [declarations];
 
     let provider = standard_library_compilation(sources);
 

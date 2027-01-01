@@ -1,4 +1,4 @@
-module std;
+module core;
 
 /// Converts a value through its participating checked-conversion implementation.
 func convert<Target, Source>(pos source: Source) -> Result<Target, Source(CheckedConvertTo<Target>).Error>

@@ -2,25 +2,35 @@
 
 A **standard-library declaration** is an ordinary declaration supplied by a standard-library package.
 
-The standard-library root package is `std`.
+## The packages `core` and `std`
 
-The `std` package namespace is reserved exclusively for standard-library packages. Built-in declarations, target
-properties, and private runtime ABI symbols do not occupy `std` paths.
+The standard library consists of the root packages `core` and `std`.
 
-User and vendored packages cannot declare the package identity `std` or an identity beneath the reserved `std` package
-namespace.
+`core` declares what the language itself relies on, such as the logical run of a program and the checked conversion. It
+has no dependencies. It shares its namespace with the [built-in modules](built-in-declarations.md), such as
+`core.memory`, and a path under `core` resolves the same way for both.
+
+`std` declares everything else, such as collections, files, threads and tasks. It depends on `core`.
+
+The `core` and `std` package namespaces are reserved exclusively for standard-library packages and, under `core`, for
+built-in modules. Target properties and private runtime ABI symbols do not occupy these paths.
+
+User and vendored packages cannot declare the package identities `core` and `std` or an identity beneath one of these
+reserved package namespaces.
 
 Source can use a reserved package identity only when the package and build layer explicitly classifies it as
 standard-library source. That classification controls package identity only. It does not grant trusted implementation
 capabilities or change any module, declaration, contract, ownership, capability, or checking rule.
 
-The package and build layer supplies `std` as an explicit package input. This does not make any declaration ambient, and
-a standard library is never downloaded or searched for implicitly.
+The package and build layer supplies `core` and `std` as explicit package inputs. This does not make any declaration
+ambient, and a standard library is never downloaded or searched for implicitly.
+
+## Visibility and contracts
 
 Standard-library declarations are not automatically visible.
 
-Source code can use a standard-library declaration only when the declaration is reachable through the `std` package root
-and visible through normal import or path rules.
+Source code can use a standard-library declaration only when the declaration is reachable through the root of its
+package and visible through normal import or path rules.
 
 When this specification writes a standard-library declaration without a body, that bodyless form describes the
 declaration surface and contract.

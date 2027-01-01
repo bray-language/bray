@@ -2,8 +2,7 @@ use bray_diagnostics::{DiagnosticKind, SeverityKind};
 
 use super::fixtures::{export, implementation_dependency, standard_library_compilation};
 
-const VECTOR_SOURCES: [&str; 12] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
+const VECTOR_SOURCES: [&str; 11] = [
     include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
     include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
     include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),

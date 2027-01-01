@@ -434,7 +434,6 @@ fn a_proof_from_the_size_limit_rejects_the_import_on_another_pointer_width() {
 fn layout_provider() -> Compilation {
     let provider = super::fixtures::standard_library_compilation_with_options(
         [
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
             include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
             include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
             include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),

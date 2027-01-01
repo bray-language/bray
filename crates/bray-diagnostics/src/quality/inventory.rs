@@ -424,11 +424,15 @@ impl DiagnosticKind {
                     ActualTargetPredicateValueKind,
                 ]),
             ),
-            Self::ProjectPackageIdentityReserved
-            | Self::ProjectStandardLibraryPackageIdentityRequired
-            | Self::ProjectStandardLibraryRootPackageRequired => Self::quality_external(
-                &[FilePath, ProjectManifestField, ActualPackageIdentity],
-                primary_components!(&[FilePath, ProjectManifestField, ActualPackageIdentity]),
+            Self::ProjectPackageIdentityReserved | Self::ProjectStandardLibraryPackageIdentityRequired => {
+                Self::quality_external(
+                    &[FilePath, ProjectManifestField, ActualPackageIdentity],
+                    primary_components!(&[FilePath, ProjectManifestField, ActualPackageIdentity]),
+                )
+            }
+            Self::ProjectStandardLibraryRootPackageRequired => Self::quality_external(
+                &[FilePath, ProjectManifestField, ExpectedPackageIdentity],
+                primary_components!(&[FilePath, ProjectManifestField, ExpectedPackageIdentity]),
             ),
             Self::ProjectManifestDuplicateSelection => Self::quality_external(
                 &[FilePath, ProjectManifestField, ReferencedName],

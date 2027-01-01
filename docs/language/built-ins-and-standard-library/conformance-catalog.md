@@ -206,12 +206,12 @@ The atomic and target-control declarations follow their
 [target-control](../targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md) rules. Naming a support
 type does not make an operation available on an unsupported target.
 
-No built-in declaration is owned by the `std` package. The `std` root is reserved exclusively for ordinary
-standard-library packages and their declarations.
+No built-in declaration is owned by a package. The other paths under `core` and all paths under `std` are reserved
+exclusively for ordinary standard-library packages and their declarations.
 
 ## Recognized standard-library entries
 
-The general checked-conversion facade is `std.convert<Target, Source>(source)`. It is an ordinary
+The general checked-conversion facade is `core.convert<Target, Source>(source)`. It is an ordinary
 standard-library function, not a recognized declaration.
 
 The recognized numeric-policy declarations under `std.numeric` are:
