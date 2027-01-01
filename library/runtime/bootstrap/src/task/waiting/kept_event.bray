@@ -1,0 +1,45 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.task;
+
+using internal bray.runtime.bootstrap.event;
+using internal bray.runtime.bootstrap.execution;
+using core.atomic;
+
+// A task waits for one thing at a time, so it can use one event for all of its waits. Returns this event after opening
+// it, or zero without memory for it. The dispatch of the task calls this.
+trusted internal func open_event(pos reference: &Reference) -> usize
+    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = reference))
+{
+    let kept = &(trusted cell(reference)).event;
+    let identity = core.atomic.load<usize, 0>(kept);
+
+    if identity != 0
+    {
+        _ = trusted bray.runtime.bootstrap.event.reset(identity, seen = none);
+
+        return identity;
+    }
+
+    let execution = trusted execution_reference(reference);
+
+    let created = trusted bray.runtime.bootstrap.event.create(
+        (trusted bray.runtime.bootstrap.execution.domain(execution)).identity
+    );
+
+    core.atomic.store<usize, 0>(kept, created);
+
+    return created;
+}
+
+// Ends the event of a task that nothing refers to anymore. It can have ended together with the execution before.
+trusted internal func end_event(pos slot: &Slot)
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    let identity = core.atomic.load<usize, 0>(&slot.event);
+
+    if identity != 0
+    {
+        _ = trusted bray.runtime.bootstrap.event.end(bray.runtime.bootstrap.event.EVERY_RUNTIME, identity = identity);
+    }
+}

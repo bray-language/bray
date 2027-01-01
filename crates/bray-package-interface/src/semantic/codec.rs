@@ -5,7 +5,6 @@ pub(in crate::semantic) use common::{
 };
 mod decoding;
 mod encoding;
-mod index;
 mod record;
 mod traversal;
 
@@ -15,9 +14,8 @@ pub use decoding::decode_semantics;
 pub(crate) use decoding::{
     COMPLETE_SEMANTIC_SECTIONS, decode_implementation_outline, decode_inspection_records,
     decode_selected_checked_template, decode_selected_semantic_graph, decode_selected_template_values,
-    decode_semantics_with_context, decode_source_provenance, decode_template_payload, selected_semantic_sections,
+    decode_source_provenance, decode_template_payload, selected_semantic_sections,
 };
 pub use encoding::{EncodedSemanticSection, encode_semantics};
 pub(crate) use encoding::{encode_template_payload, encode_validated_semantics};
-pub(crate) use index::SemanticRecordIndex;
 pub(crate) use traversal::{decode_variant, encode_value};

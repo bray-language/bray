@@ -164,7 +164,6 @@ fn read_compiler_known_key(
 
 pub(crate) struct SemanticDecodeContext {
     validation: InterfaceValidationContext,
-    index: Option<Arc<super::index::SemanticRecordIndex>>,
 }
 
 impl SemanticDecodeContext {
@@ -174,18 +173,7 @@ impl SemanticDecodeContext {
 
     /// Creates a context whose own failures name `validation`, the container being decoded.
     pub(crate) const fn in_context(validation: InterfaceValidationContext) -> Self {
-        Self { validation, index: None }
-    }
-
-    pub(crate) const fn with_index(index: Arc<super::index::SemanticRecordIndex>) -> Self {
-        Self {
-            validation: InterfaceValidationContext::Artifact,
-            index: Some(index),
-        }
-    }
-
-    pub(super) fn record_index(&self) -> Option<&Arc<super::index::SemanticRecordIndex>> {
-        self.index.as_ref()
+        Self { validation }
     }
 
     pub(crate) fn allocate_items<T>(

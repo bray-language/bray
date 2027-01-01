@@ -20,6 +20,7 @@ impl InterfaceSemantics {
         symbol_count: usize,
         dependency_count: usize,
     ) -> Result<(), InterfaceValidationError> {
+        self.validate_record_owners()?;
         self.validate_surface_ordering()?;
         self.validate_trait_member_projections(surface)?;
         self.validate_constraints(symbol_count, dependency_count)?;
@@ -105,6 +106,21 @@ impl InterfaceSemantics {
         }
 
         super::reference::validate_owned_parameter(&application.definition(), member, kind, surface)
+    }
+
+    /// Checks that each record belongs to a symbol of this package. Only such a record has a place in the directory.
+    fn validate_record_owners(&self) -> Result<(), InterfaceValidationError> {
+        let mut result = Ok(());
+
+        self.visit_record_owners(|owner, kind, index| {
+            if result.is_ok() {
+                result = local_symbol(owner)
+                    .map(drop)
+                    .map_err(|error| semantic_record_error(error, kind, index));
+            }
+        });
+
+        result
     }
 
     fn validate_surface_ordering(&self) -> Result<(), InterfaceValidationError> {

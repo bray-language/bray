@@ -912,6 +912,7 @@ mod tests {
             "StandardCharacterTextPattern",
             "StandardByteBytePattern",
             "StandardStringLengthPrimitive",
+            "StandardCurrentTaskEvent",
             "StandardTaskCancel",
             "StandardTaskEventCreation",
             "StandardTaskEventDeadlineRegistration",
