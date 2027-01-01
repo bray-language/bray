@@ -5,8 +5,8 @@ use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymb
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, ExternalSymbolKeyData, ImportedSymbolSkeleton,
-    ImportedSymbolSkeletonBuildError, ModuleOwnerId, ModuleSymbol, PackageSymbol,
-    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolId, SymbolKey, SymbolOrigin, SymbolRootKey,
+    ImportedSymbolSkeletonBuildError, ModuleOwnerId, ModuleSymbol, PackageSymbol, ReceiverParameterSymbol,
+    StructFieldDefaultProviderSymbol, SymbolId, SymbolKey, SymbolOrigin, SymbolRootKey,
     UnionPayloadDefaultProviderSymbol,
 };
 

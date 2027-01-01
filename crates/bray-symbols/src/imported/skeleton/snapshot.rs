@@ -345,8 +345,8 @@ impl_provider!(
 #[cfg(test)]
 mod tests {
     use crate::{
-        AnySymbolId, FunctionSymbol, FunctionSymbolId, ImportedInterfaceId, ImportedSymbolSkeleton, MemberEntry, MemberLookupResult, SymbolId, SymbolName,
-        SymbolOrigin, SymbolProvider,
+        AnySymbolId, FunctionSymbol, FunctionSymbolId, ImportedInterfaceId, ImportedSymbolSkeleton, MemberEntry,
+        MemberLookupResult, SymbolId, SymbolName, SymbolOrigin, SymbolProvider,
     };
 
     use super::super::test_support::{build_skeleton, interface_fixture, package_identity};
@@ -424,7 +424,11 @@ mod tests {
             assert_eq!(used.lookup_member(function, name), MemberLookupResult::NotFound);
         }
 
-        assert_eq!(used.member_name(FunctionSymbolId::from_symbol_id(SymbolId::new(0)).into()), None);
+        assert_eq!(
+            used.member_name(FunctionSymbolId::from_symbol_id(SymbolId::new(0)).into()),
+            None
+        );
+
         assert_eq!(used, untouched);
     }
 

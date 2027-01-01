@@ -47,7 +47,10 @@ impl ImportedMembers {
         owner: AnySymbolId,
         surfaces: &ImportedSurfaces,
     ) -> Option<&MemberLookupIndex<AnySymbolId>> {
-        let members = self.owners.get(owner.symbol_id()).filter(|members| !members.children.is_empty())?;
+        let members = self
+            .owners
+            .get(owner.symbol_id())
+            .filter(|members| !members.children.is_empty())?;
 
         Some(members.names.get_or_init(|| {
             let entries = members.children.iter().filter_map(|member| {

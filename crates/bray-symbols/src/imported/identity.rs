@@ -3,8 +3,8 @@ use std::{marker::PhantomData, sync::Arc};
 use bray_base::shared_slice;
 
 use crate::{
-    ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ImportedInterfaceId, InterfaceSymbolId, MemberVisibility,
-    PackageIdentity, SymbolKind, SymbolName, SymbolOrigin,
+    ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ImportedInterfaceId,
+    InterfaceSymbolId, MemberVisibility, PackageIdentity, SymbolKind, SymbolName, SymbolOrigin,
 };
 
 /// One imported symbol identity record awaiting whole-surface validation.

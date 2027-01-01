@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::collection::SymbolPositions;
 use crate::relationship::RelationshipIndex;
 use crate::{
-    AnySymbolId, CallablePosition, ImportedSemanticAddress,
-    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, MemberLookupResult, SymbolId, SymbolRelationshipKind,
+    AnySymbolId, CallablePosition, ImportedSemanticAddress, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
+    ImportedSymbolSkeletonInput, MemberLookupResult, SymbolId, SymbolRelationshipKind,
 };
 
 use super::members::ImportedMembers;
