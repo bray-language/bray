@@ -1,3 +1,4 @@
+use super::signature::{CatalogDeclarationSignature, CatalogGenericParameter, CatalogImplementationParameterCandidate};
 use super::surface::{CatalogSurfaceElement, CatalogSurfaceSyntax};
 use super::{
     CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogTypeSurface, CompilerKnownCatalog,
@@ -20,7 +21,7 @@ pub(super) fn render_catalog(
          use crate::{AvailabilityRule, CatalogGrammarRevision, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole};\n\n\
          use super::super::surface::CatalogSurfaceElement::{EnterNode, ExitNode, Token};\n\
          use super::super::surface::CatalogSurfaceSyntax;\n\
-         use super::super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogPath, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceId, CatalogTokenSpelling, CatalogTypeSurface, CatalogTypeSurfaceSyntax, CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownImplementationBinding, CompilerKnownIterationBinding, CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey};\n\n",
+         use super::super::{CatalogDeclarationKind, CatalogDeclarationSignature, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter, CatalogGenericParameterKind, CatalogImplementationParameterCandidate, CatalogPath, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceId, CatalogTokenSpelling, CatalogTypeSurface, CatalogTypeSurfaceSyntax, CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownImplementationBinding, CompilerKnownIterationBinding, CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey};\n\n",
     );
 
     output.push_str(&format!(
@@ -176,12 +177,13 @@ fn render_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
         };
 
         output.push_str(&format!(
-            "    CompilerKnownDeclarationDescriptor {{\n        id: CompilerKnownDeclarationId::new({}),\n        key: CompilerKnownDeclarationKey::from_static({:?}),\n        owner: {},\n        kind: CatalogDeclarationKind::{:?},\n        surface: {},\n        representation_role: {},\n        implementation_hook: {},\n        availability_rule: AvailabilityRule::{:?},\n    }},\n",
+            "    CompilerKnownDeclarationDescriptor {{\n        id: CompilerKnownDeclarationId::new({}),\n        key: CompilerKnownDeclarationKey::from_static({:?}),\n        owner: {},\n        kind: CatalogDeclarationKind::{:?},\n        surface: {},\n        signature: {},\n        representation_role: {},\n        implementation_hook: {},\n        availability_rule: AvailabilityRule::{:?},\n    }},\n",
             declaration.id().raw(),
             declaration.key().as_str(),
             owner,
             declaration.kind(),
             render_declaration_surface(declaration.surface()),
+            render_signature(declaration.signature()),
             render_option("RepresentationRole", declaration.representation_role()),
             render_option("ImplementationHook", declaration.implementation_hook()),
             declaration.availability_rule(),
@@ -189,6 +191,54 @@ fn render_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
     }
 
     output.push_str("];\n\n");
+}
+
+fn render_signature(signature: &CatalogDeclarationSignature) -> String {
+    let generic_parameter = |parameter: &CatalogGenericParameter| {
+        format!(
+            "CatalogGenericParameter {{ kind: CatalogGenericParameterKind::{:?}, name: {} }}",
+            parameter.kind(),
+            render_text(parameter.name())
+        )
+    };
+
+    let candidate = |candidate: &CatalogImplementationParameterCandidate| {
+        let argument_of = candidate.argument_of().map_or_else(
+            || "None".to_owned(),
+            |(declaration, ordinal)| format!("Some(({}, {ordinal}))", render_text(declaration)),
+        );
+
+        format!(
+            "CatalogImplementationParameterCandidate {{ name: {}, kind: CatalogGenericParameterKind::{:?}, argument_of: {argument_of} }}",
+            render_text(candidate.name()),
+            candidate.kind(),
+        )
+    };
+
+    let optional_text =
+        |text: Option<&str>| text.map_or_else(|| "None".to_owned(), |text| format!("Some({})", render_text(text)));
+
+    format!(
+        "CatalogDeclarationSignature {{ name: {}, generic_parameters: {}, implementation_parameter_candidates: {}, implemented_trait: {}, callable_parameters: {}, predicate_parameters: {}, is_internal: {}, is_static: {}, is_mutable: {}, is_positional: {} }}",
+        optional_text(signature.first_name()),
+        render_list(signature.generic_parameters(), generic_parameter),
+        render_list(signature.implementation_parameter_candidates(), candidate),
+        optional_text(signature.implemented_trait()),
+        render_list(signature.callable_parameters(), |name| render_text(name)),
+        render_list(signature.predicate_parameters(), |name| render_text(name)),
+        signature.is_internal(),
+        signature.is_static(),
+        signature.is_mutable(),
+        signature.is_positional(),
+    )
+}
+
+fn render_text(text: &str) -> String {
+    format!("Cow::Borrowed({text:?})")
+}
+
+fn render_list<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
+    format!("Cow::Borrowed(&[{}])", items.iter().map(render).collect::<Vec<_>>().join(", "))
 }
 
 fn render_values(output: &mut String, catalog: &CompilerKnownCatalog) {

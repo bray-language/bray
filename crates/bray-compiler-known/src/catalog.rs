@@ -14,6 +14,7 @@ mod operation;
 #[cfg(any(test, feature = "generation"))]
 mod parser;
 mod role;
+mod signature;
 mod source;
 mod surface;
 #[cfg(test)]
@@ -53,15 +54,16 @@ pub use role::{
     CompilerKnownCatalogRoleRegistry, CompilerKnownImplementationBinding, CompilerKnownIterationBinding,
     CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget,
 };
+pub use signature::{
+    CatalogDeclarationSignature, CatalogGenericParameter, CatalogGenericParameterKind,
+    CatalogImplementationParameterCandidate,
+};
 #[cfg(any(test, feature = "generation"))]
 pub use source::generator_input_inventory;
 pub use source::{CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTokenSpelling, CatalogTypeSurface};
 #[cfg(any(test, feature = "generation"))]
 pub use source::{CatalogKind, CatalogSource, CatalogSourceInventory};
-pub use surface::{
-    CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter, CatalogGenericParameterKind,
-    CatalogImplementationParameterCandidate, CatalogTypeSurfaceSyntax,
-};
+pub use surface::{CatalogDeclarationSurfaceSyntax, CatalogTypeSurfaceSyntax};
 
 #[cfg(feature = "generation")]
 pub use generation::{CatalogGenerationError, GeneratedCatalogOutput, generate_catalog_output};
