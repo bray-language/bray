@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.execution;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 
 // Observation copies scheduling metadata only. Reports and record lists remain
 // owned by the initialized resident header.
@@ -145,7 +144,7 @@ trusted internal func describe(
 
     trusted authorize(&cursor.*, descriptor);
 
-    return trusted std.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
+    return trusted core.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
 }
 
 trusted internal func certify(pos cursor: &bray.runtime.bootstrap.activation.run.Cursor, root: bool)

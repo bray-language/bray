@@ -98,10 +98,17 @@ it.
 
 ## Consuming reserved frame storage
 
-A new frame takes a block that its owner has reserved, and becomes the only owner of that block. The compiler gives a
-reservation and the frame that uses it the same storage descriptor, so taking the block cannot fail and needs no check
-of its size, its provider or its earlier use. The address of the frame is the only name that the runtime and generated
-code use for it. The runtime keeps its own state at the start of the frame, where every operation finds it.
+A new frame for cleanup takes a block that its owner has reserved, and becomes the only owner of that block. The
+compiler gives a reservation and the frame that uses it the same storage descriptor, so taking the block cannot fail and
+needs no check of its size, its provider or its earlier use. Any other frame takes its block right before its
+constructor runs. Only this step can fail, and then the inputs still belong to the caller.
+
+Most frames end in the turn that created them. The run therefore keeps their blocks until the turn ends, and the next
+frame of the same size gets one without a lock. The pool gets all of them back before another thread can continue the
+run or close its host. A block from a reservation returns to the pool at once, because the reservation counts on it.
+
+The address of the frame is the only name that the runtime and generated code use for it. The runtime keeps its own
+state at the start of the frame, where every operation finds it.
 
 Source discharge releases unused allowance. A block that a frame uses is no longer available reservation storage, and
 whole-owner discharge cannot reclaim it. The frame keeps it through its last activation and the delivery of its result.

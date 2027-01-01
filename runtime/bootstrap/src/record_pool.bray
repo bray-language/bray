@@ -6,29 +6,28 @@ using core.target;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.storage;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.pool.spare;
-using internal std.memory;
+using internal core.memory;
 
 internal struct ReportSlab
 {
     first: usize;
-    mut records: std.memory.RawBuffer<ReportRecord>;
+    mut records: core.memory.RawBuffer<ReportRecord>;
 }
 
 internal struct ReportPool
 {
-    mut slabs: std.memory.RawBuffer<ReportSlab>?;
+    mut slabs: core.memory.RawBuffer<ReportSlab>?;
     mut free: usize;
     mut total: usize;
     // The memory that the blocks of all classes are part of.
-    mut regions: std.memory.RawBuffer<std.memory.RawBuffer<u8>>?;
+    mut regions: core.memory.RawBuffer<core.memory.RawBuffer<u8>>?;
     mut classes: [bray.runtime.bootstrap.storage.Class; bray.runtime.bootstrap.storage.CLASS_COUNT];
 }
 
-trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut std.memory.RawBuffer<ReportSlab>
+trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut core.memory.RawBuffer<ReportSlab>
     uses(intrinsic)
 {
     if let ?mut slabs = pool.slabs
@@ -127,7 +126,7 @@ trusted func add_records(
 ) -> Result<usize, bray.runtime.bootstrap.pool.growth.Request>
 {
     let maximum: usize = usize.MAX >> 1;
-    let limit: usize = maximum / std.memory.size_of<ReportRecord>() - pool.total;
+    let limit: usize = maximum / core.memory.size_of<ReportRecord>() - pool.total;
 
     if required > limit
     {
@@ -168,20 +167,20 @@ trusted func add_records(
         return Error(bray.runtime.bootstrap.pool.growth.Request.Records(additional));
     }
 
-    let allocation = std.memory.take<std.memory.RawBuffer<ReportRecord>>(&mut prepared.records);
+    let allocation = core.memory.take<core.memory.RawBuffer<ReportRecord>>(&mut prepared.records);
 
     match consume allocation
     {
         case ?storage
         {
-            let mut slab: std.memory.RawBuffer<ReportRecord> = storage;
+            let mut slab: core.memory.RawBuffer<ReportRecord> = storage;
 
             let first: usize = pool.total + 1;
             let mut head: usize = pool.free;
 
             for index in 0..additional
             {
-                trusted internal std.memory.initialize_spare<ReportRecord>(
+                trusted internal core.memory.initialize_spare<ReportRecord>(
                     &mut slab,
                     {
                         value = trusted stored_primary(empty_primary()),
@@ -199,7 +198,7 @@ trusted func add_records(
                 records = slab
             };
 
-            internal std.memory.initialize_spare<ReportSlab>(slab_index(pool), entry);
+            internal core.memory.initialize_spare<ReportSlab>(slab_index(pool), entry);
             pool.free = head;
             pool.total += additional;
 
@@ -217,8 +216,8 @@ trusted internal func record(pos pool: &mut ReportPool, handle: usize) -> &mut R
         trusted core.target.abort();
     }
 
-    let index: &mut std.memory.RawBuffer<ReportSlab> = slab_index(pool);
-    let slabs: &mut [ReportSlab] = trusted std.memory.initialized_slice_mut<ReportSlab>(index);
+    let index: &mut core.memory.RawBuffer<ReportSlab> = slab_index(pool);
+    let slabs: &mut [ReportSlab] = trusted core.memory.initialized_slice_mut<ReportSlab>(index);
     let mut low: usize = 0;
     let mut high: usize = slabs.length();
 
@@ -241,7 +240,7 @@ trusted internal func record(pos pool: &mut ReportPool, handle: usize) -> &mut R
     {
         let offset: usize = handle - slabs[low].first;
 
-        let records: &mut [ReportRecord] = trusted std.memory.initialized_slice_mut<ReportRecord>(
+        let records: &mut [ReportRecord] = trusted core.memory.initialized_slice_mut<ReportRecord>(
             &mut slabs[low].records
         );
 
@@ -353,7 +352,7 @@ trusted internal func take_report_value(pos mut chain: ReportRecords) -> (Report
 
     let handle = detach_record(pool, &mut chain);
 
-    let found = std.memory.replace<StoredReportPrimary>(
+    let found = core.memory.replace<StoredReportPrimary>(
         &mut record(pool, handle = handle).value,
         trusted stored_primary(empty_primary())
     );

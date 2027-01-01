@@ -1,16 +1,12 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
-use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
-
-pub(super) const NUMERIC_SOURCES: [&str; 2] = [
-    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-];
+use super::fixtures::{execution_consumer, source_constant_value};
+use crate::test_support::core_library_with;
 
 #[test]
 fn numeric_saturation_and_wrapping_agree_in_source_and_imported_constants() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (policy, source_type, target_type, value, expected) in [
         ("saturate_to", "i32", "u8", "300", "255"),
@@ -44,7 +40,7 @@ fn numeric_saturation_and_wrapping_agree_in_source_and_imported_constants() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
         let imported = execution_consumer(&provider, &source);
 
         for compilation in [&local, &imported] {
@@ -61,20 +57,20 @@ fn numeric_saturation_and_wrapping_agree_in_source_and_imported_constants() {
 
 #[test]
 fn numeric_saturation_requires_a_value_other_than_nan() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (condition, valid) in [
         ("true", false),
         ("value != 1.0", false),
         ("value == value", true),
         ("value < 300.0", true),
-        ("std.numeric.in_saturation_domain<u8>(value)", true),
+        ("core.numeric.in_saturation_domain<u8>(value)", true),
     ] {
         let source = format!(
             r#"
             module app;
 
-            using std.numeric;
+            using core.numeric;
 
             func limited(pos value: r64) -> u8
                 requires({condition})
@@ -84,7 +80,7 @@ fn numeric_saturation_requires_a_value_other_than_nan() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
         let imported = execution_consumer(&provider, &source);
 
         for compilation in [&local, &imported] {
@@ -102,7 +98,7 @@ fn numeric_saturation_requires_a_value_other_than_nan() {
 
 #[test]
 fn a_test_of_the_input_domain_allows_the_conversion() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (policy, domain) in [
         ("truncate_to", "in_truncation_domain"),
@@ -113,17 +109,17 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
             r#"
             module app;
 
-            using std.numeric;
+            using core.numeric;
 
             func required(pos value: r64) -> u8
-                requires(std.numeric.{domain}<u8>(value))
+                requires(core.numeric.{domain}<u8>(value))
             {{
                 return value.{policy}<u8>();
             }}
 
             func tested(pos value: r64) -> u8
             {{
-                if std.numeric.{domain}<u8>(value)
+                if core.numeric.{domain}<u8>(value)
                 {{
                     return required(value);
                 }}
@@ -133,7 +129,7 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
         let imported = execution_consumer(&provider, &source);
 
         for compilation in [&local, &imported] {
@@ -144,7 +140,7 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
 
 #[test]
 fn numeric_policies_reject_types_that_they_have_no_result_for() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (policy, source_type, target_type) in [
         ("saturate_to", "i32", "r64"),
@@ -170,7 +166,7 @@ fn numeric_policies_reject_types_that_they_have_no_result_for() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
         let imported = execution_consumer(&provider, &source);
 
         let expected = match (policy, source_type) {
@@ -212,7 +208,7 @@ fn a_constant_function_uses_the_integer_policies() {
         const OVERFLOWS: bool = LOWEST.checked_divide(-1) matches none;
     ";
 
-    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let compilation = core_library_with(source);
 
     bray_testing::assert_error_free(compilation.check_diagnostics(), true, source);
 

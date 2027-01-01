@@ -3,8 +3,8 @@ trusted module bray.standard_library_tests.platform_transfer_windows;
 
 using std.io;
 using internal std.io.checked_transfer;
-using std.memory;
-using internal std.memory;
+using core.memory;
+using internal core.memory;
 using std.os.windows;
 using internal std.platform;
 using std.testing;
@@ -24,13 +24,13 @@ trusted func handle_zero_length_and_failure_preserve_progress()
 {
     let mut transferred: u64 = 99;
     let handle: u64 = 0;
-    let bytes: DataPointer<u8> = std.memory.null<u8>();
+    let bytes: DataPointer<u8> = core.memory.null<u8>();
 
     let read: std.platform.PlatformStatus = trusted internal std.platform.handle_read(
         handle,
         destination = bytes,
         length = 0,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     std.testing.assert_equal(&read.category, &0);
@@ -42,14 +42,14 @@ trusted func handle_zero_length_and_failure_preserve_progress()
         handle,
         source = bytes,
         length = 0,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     std.testing.assert_equal(&write.category, &0);
     std.testing.assert_equal(&transferred, &0);
 
     let mut byte: u8 = 0;
-    let destination: DataPointer<u8> = std.memory.address_of_mut<u8>(&mut byte);
+    let destination: DataPointer<u8> = core.memory.address_of_mut<u8>(&mut byte);
 
     transferred = 99;
 
@@ -57,7 +57,7 @@ trusted func handle_zero_length_and_failure_preserve_progress()
         handle,
         destination = destination,
         length = 1,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     assert(failed_read.category != 0);
@@ -70,9 +70,9 @@ trusted func handle_zero_length_and_failure_preserve_progress()
 
     let failed_write: std.platform.PlatformStatus = trusted internal std.platform.handle_write(
         handle,
-        source = internal std.memory.slice_pointer<u8>(&source[..], count = 1),
+        source = internal core.memory.slice_pointer<u8>(&source[..], count = 1),
         length = 1,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        transferred = core.memory.address_of_mut<u64>(&mut transferred),
     );
 
     assert(failed_write.category != 0);

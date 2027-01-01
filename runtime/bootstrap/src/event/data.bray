@@ -3,15 +3,14 @@ trusted internal module bray.runtime.bootstrap.event;
 
 using core.atomic;
 using core.memory;
+using internal bray.runtime.bootstrap.segments;
 using internal bray.runtime.bootstrap.task;
 
 // The events of the process. An entry never moves, so an operation on an event needs no lock for the table. The memory
 // stays until the host shuts down. No execution and no attached thread is left then, so nothing uses an event.
 internal struct Table
 {
-    // The addresses of the segments. The first one has `FIRST_SEGMENT` entries and every other one twice as many as the
-    // one before it.
-    segments: [core.atomic.Atomic<usize>; SEGMENTS];
+    segments: bray.runtime.bootstrap.segments.Segments;
     // How many entries exist. Their positions start at one.
     created: core.atomic.Atomic<usize>;
     // The number of entries in the tables that earlier shutdowns ended. A name has the sum of this and the position of
@@ -22,23 +21,11 @@ internal struct Table
     empty: core.atomic.Atomic<u64>;
 }
 
-internal const FIRST_POWER: usize = 6;
-
-internal const FIRST_SEGMENT: usize = 1 << FIRST_POWER;
-
-// A name has 32 bits for the entry, and this many segments hold all of them.
-internal const SEGMENTS: usize = 27;
-
 internal const func empty_table() -> Table
 {
     return
     {
-        segments = [
-            each _ in 0..SEGMENTS
-            {
-                yield core.atomic.initialize<usize>(0);
-            }
-        ],
+        segments = bray.runtime.bootstrap.segments.no_segments(),
         created = core.atomic.initialize<usize>(0),
         retired = core.atomic.initialize<usize>(0),
         empty = core.atomic.initialize<u64>(0)

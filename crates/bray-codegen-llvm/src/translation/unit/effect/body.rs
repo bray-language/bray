@@ -607,11 +607,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let runtime =
                     self.operation_runtime_helper(operation_id, MirHelperReference::CommitAwaitedCompletion(*child))?;
 
-                let outcome = self.checked_call_panic_report_context()?;
-
-                let frame = self.frame_context_pointer()?;
-
-                self.invoke_native_runtime(runtime, &[frame.into(), outcome.into()])?;
+                let outcome = self.take_awaited_outcome(runtime)?;
 
                 self.set_pending_call_context(outcome)?;
 

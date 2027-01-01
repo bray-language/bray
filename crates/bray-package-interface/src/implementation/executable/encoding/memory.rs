@@ -159,8 +159,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             Kind::RawBufferAllocate => self.wire.write_number(56),
             Kind::RawDeallocate => self.wire.write_number(10),
-            Kind::Allocate => self.wire.write_number(11),
-            Kind::Deallocate => self.wire.write_number(12),
             Kind::RawBufferCapacity => self.wire.write_number(13),
             Kind::RawBufferInitializedCount => self.wire.write_number(14),
             Kind::RawBufferPointer => self.wire.write_number(15),

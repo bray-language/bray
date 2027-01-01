@@ -154,13 +154,11 @@ mod tests {
     use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
     use bray_diagnostics::DiagnosticKind;
     use bray_ir::{MirBlockKind, MirCleanupPhase, MirOperationKind, MirTerminatorKind, MirUnitId, MirUnitKey};
-    use bray_symbols::{NamedTypeSymbolId, PackageIdentity, StructSymbolId};
+    use bray_symbols::{NamedTypeSymbolId, StructSymbolId};
 
     use crate::compilation::operation::selected_storage_callable;
     use crate::compilation::substitution::named_type;
     use crate::fact::CancellationToken;
-    use crate::test_support::{RUNTIME_MEMORY_SOURCE, source_input};
-    use crate::{Compilation, CompilationRequest};
 
     #[test]
     fn box_construction_infers_contained_types_and_respects_explicit_policy() {
@@ -311,13 +309,7 @@ mod tests {
 
     #[test]
     fn heap_methods_have_valid_declaration_owned_bodies_and_failed_creation_cleans_input() {
-        let request = CompilationRequest::new(
-            PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
-            vec![source_input(RUNTIME_MEMORY_SOURCE, 0)],
-        )
-        .with_standard_library_source_authority();
-
-        let compilation = Compilation::load(request);
+        let compilation = crate::test_support::core_library_with("module app;");
         let cancellation = CancellationToken::new();
 
         let binding = compilation

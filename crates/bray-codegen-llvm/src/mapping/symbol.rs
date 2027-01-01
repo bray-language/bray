@@ -385,7 +385,7 @@ fn apply_signature_attributes(
         })?;
     }
 
-    if signature.has_panic_report_context() {
+    if signature.has_hidden_parameter() {
         // The caller owns this hidden destination independently of semantic arguments/results. The callee keeps no
         // pointer to it, so stores to other memory leave it unchanged.
         apply_enum_attribute(function, AttributeLoc::Param(parameter_index), "noalias", 0, types)?;
@@ -476,7 +476,7 @@ pub(crate) fn apply_signature_call_attributes(
         })?;
     }
 
-    if signature.has_panic_report_context() {
+    if signature.has_hidden_parameter() {
         apply_call_enum_attribute(call, AttributeLoc::Param(parameter_index), "noalias", 0, types)?;
         apply_call_enum_attribute(call, AttributeLoc::Param(parameter_index), "captures", 0, types)?;
     }

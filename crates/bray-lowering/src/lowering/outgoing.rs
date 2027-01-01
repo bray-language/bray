@@ -109,6 +109,22 @@ impl Lowerer<'_> {
         self.admit_outgoing_after(block, source, owner, &[])
     }
 
+    /// Takes the storage of the frame that the next operation creates.
+    pub(in crate::lowering) fn admit_frame(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        owner: bray_ir::MirOutgoingOwner,
+    ) -> Result<MirBlockId, LoweringError> {
+        self.admit_with(
+            bray_runtime_interface::RuntimeAbiRole::FrameAdmission,
+            block,
+            source,
+            owner,
+            &[],
+        )
+    }
+
     /// Admits `owner` and discharges the `admitted` owners again when the admission is refused.
     fn admit_outgoing_after(
         &mut self,
@@ -117,13 +133,27 @@ impl Lowerer<'_> {
         owner: bray_ir::MirOutgoingOwner,
         admitted: &[bray_ir::MirOutgoingOwner],
     ) -> Result<MirBlockId, LoweringError> {
+        self.admit_with(
+            bray_runtime_interface::RuntimeAbiRole::OutgoingAdmission,
+            block,
+            source,
+            owner,
+            admitted,
+        )
+    }
+
+    fn admit_with(
+        &mut self,
+        role: bray_runtime_interface::RuntimeAbiRole,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        owner: bray_ir::MirOutgoingOwner,
+        admitted: &[bray_ir::MirOutgoingOwner],
+    ) -> Result<MirBlockId, LoweringError> {
         self.builder.push_operation(
             block,
             Self::retained_source(source),
-            MirOperationKind::AdmitOutgoing {
-                owner,
-                runtime: self.runtime_reference(bray_runtime_interface::RuntimeAbiRole::OutgoingAdmission),
-            },
+            MirOperationKind::AdmitOutgoing { owner, runtime: self.runtime_reference(role) },
             None,
         )?;
 

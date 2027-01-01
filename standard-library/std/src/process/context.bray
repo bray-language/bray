@@ -5,7 +5,7 @@ using std.collection;
 using std.format;
 using std.hash;
 using std.io;
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 
@@ -144,7 +144,7 @@ func environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeT
 {
     let expected: &[u8] = internal std.path.native_bytes(key);
 
-    let storage: std.memory.RawBuffer<u8> = match consume internal std.platform.environment_storage()
+    let storage: core.memory.RawBuffer<u8> = match consume internal std.platform.environment_storage()
     {
         case Ok(value) { yield value; }
         case Error(status)

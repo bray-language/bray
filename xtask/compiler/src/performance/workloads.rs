@@ -32,7 +32,7 @@ pub(super) const DEQUE_MIXED_ENDS: Workload = Workload {
     source: r#"module deque_mixed_ends;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 func main()
 {
@@ -132,7 +132,6 @@ pub(super) const HASH_MAP_GROWTH_AND_HEALTHY_LOOKUP: Workload = Workload {
 
 using std.collection;
 using std.hash;
-using std.memory;
 
 func main()
 {
@@ -184,7 +183,6 @@ pub(super) const HASH_MAP_COLLISION_LOOKUP: Workload = Workload {
 
 using std.collection;
 using std.hash;
-using std.memory;
 
 struct CollisionKey
 {
@@ -325,7 +323,6 @@ pub(super) const ORDERED_COLLECTIONS_MONOTONIC_UPDATES: Workload = Workload {
     source: r#"module ordered_collections_monotonic_updates;
 
 using std.collection;
-using std.memory;
 
 func main()
 {
@@ -449,7 +446,6 @@ pub(super) const UNSTABLE_SORT: Workload = Workload {
     source: r#"module unstable_sort;
 
 using std.collection;
-using std.memory;
 using std.order;
 
 func main()

@@ -2,9 +2,9 @@ trusted module std.channel;
 
 using core.atomic;
 using core.memory;
+using internal core.memory;
 using std.channel.owner;
 using std.collection;
-using std.memory;
 using std.sync.spin_lock;
 using std.task;
 
@@ -27,7 +27,7 @@ internal struct PendingValue<T>
     mut func take() -> T
         ensures(self.storage matches none)
     {
-        let stored: T? = std.memory.take<T>(&mut self.storage);
+        let stored: T? = core.memory.take<T>(&mut self.storage);
 
         return match consume stored
         {
@@ -238,13 +238,13 @@ trusted internal func release_sender<T>(pos shared: &ChannelCore<T>)
 // Returns the queued messages, which the receiver ends.
 trusted internal func release_receiver<T>(
     pos shared: &ChannelCore<T>
-) -> (std.memory.SlotBuffer<T, std.collection.ring.Ring>)?
+) -> (core.memory.SlotBuffer<T, std.collection.ring.Ring>)?
     requires(
         trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
     )
 {
-    let messages: (std.memory.SlotBuffer<T, std.collection.ring.Ring>)? =
+    let messages: (core.memory.SlotBuffer<T, std.collection.ring.Ring>)? =
     {
         let mut state = shared.state.lock();
         let channel: &mut ChannelState<T> = state.get_mut();
@@ -256,7 +256,7 @@ trusted internal func release_receiver<T>(
         authorize_state(&channel.instance);
         channel.receiver_open = false;
 
-        let result: (std.memory.SlotBuffer<T, std.collection.ring.Ring>)? = internal std.collection.ring.take_all<T>(
+        let result: (core.memory.SlotBuffer<T, std.collection.ring.Ring>)? = internal std.collection.ring.take_all<T>(
             &mut channel.storage
         );
 

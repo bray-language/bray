@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.execution;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 
 // The native dispatcher exclusively owns this exact admitted header. Retaining
 // callbacks may attach a child but cannot dispatch or retire the executing frame.
@@ -31,10 +30,9 @@ trusted internal predicate completion_destination(
 // to.
 trusted internal func invoke_retaining(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    driver: usize,
     operation: u32,
     argument: usize,
-    outcome: &mut bray.runtime.bootstrap.activation.Progress,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation,
 ) -> u32
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -52,10 +50,10 @@ trusted internal func invoke_retaining(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &invocation.progress.report),
     )
 {
-    let selected = bray.runtime.bootstrap.execution.driver_context(driver);
+    let selected = bray.runtime.bootstrap.execution.driver_context(invocation.driver);
     let thread = trusted bray.runtime.bootstrap.execution.running_thread(&selected);
 
     // The frame stays while its dispatcher looks up the context of the thread.
@@ -88,11 +86,7 @@ trusted internal func invoke_retaining(
 
     resident.origin = thread;
 
-    let previous = trusted bray.runtime.bootstrap.execution.enter_frame(
-        &selected,
-        &execution,
-        resumable = bray.runtime.bootstrap.activation.callback.resumable(operation, argument = argument)
-    );
+    let previous = trusted bray.runtime.bootstrap.execution.enter_frame(&selected, frame = execution.address);
 
     // Nothing borrows the header during the call, because the callback can change it. The frame and the code of its
     // callbacks stay.
@@ -103,7 +97,7 @@ trusted internal func invoke_retaining(
         pos frame: usize,
         pos operation: u32,
         pos argument: usize,
-        pos outcome: &mut bray.runtime.bootstrap.activation.Progress
+        pos invocation: &mut bray.runtime.bootstrap.activation.Invocation
     )
         requires(
             trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -116,7 +110,7 @@ trusted internal func invoke_retaining(
             trusted bray.runtime.bootstrap.entry.native_entry(),
             trusted bray.runtime.bootstrap.pool.protocol_access(),
             trusted bray.runtime.bootstrap.execution.view_owned(owner = &selected.acquisition),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report)
+            trusted bray.runtime.bootstrap.native_report_callbacks(report = &invocation.progress.report)
         )
     {
         let permit = trusted lambda(pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>)
@@ -130,11 +124,11 @@ trusted internal func invoke_retaining(
             frame = frame,
             operation = operation,
             argument = argument,
-            output = outcome
+            invocation = invocation
         );
     };
 
-    trusted run(&cursor.*, &selected, descriptor, execution.address, operation, argument, outcome);
+    trusted run(&cursor.*, &selected, descriptor, execution.address, operation, argument, invocation);
 
     trusted bray.runtime.bootstrap.execution.leave_frame(&selected, previous = previous);
 
@@ -148,9 +142,44 @@ trusted internal func destroy(pos cursor: &mut bray.runtime.bootstrap.activation
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted retiring(pointer = cursor.pointer)
     )
+{
+    let (layout, claim) = trusted end(cursor);
+
+    trusted bray.runtime.bootstrap.outgoing.release_frame(&layout, claim);
+}
+
+// Ends a frame like `destroy`, and lets the next frame of this turn have its storage.
+trusted internal func recycle(
+    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    kept: &mut bray.runtime.bootstrap.storage.Kept
+)
+    requires(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted retiring(pointer = cursor.pointer)
+    )
+{
+    let (layout, claim) = trusted end(cursor);
+
+    // A reservation can need its storage again in this turn, and a frame that panicked has given its record away.
+    if claim.secured != 0 || claim.record == 0 || !bray.runtime.bootstrap.storage.keep(kept, &layout, claim = claim)
+    {
+        trusted bray.runtime.bootstrap.outgoing.release_frame(&layout, claim);
+    }
+}
+
+// Checks that nothing in the frame is left, and returns its storage.
+trusted func end(
+    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor
+) -> (bray.runtime.bootstrap.storage.Descriptor, bray.runtime.bootstrap.storage.Claim)
+    requires(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+        trusted retiring(pointer = cursor.pointer)
+    )
     uses(intrinsic)
 {
     let layout = (trusted describe(cursor)).storage;
+    let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer);
     let header = trusted access(cursor);
 
     if header.phase != bray.runtime.bootstrap.activation.COMMITTED || header.child != 0 || header.outcome.kind != 0 ||
@@ -159,18 +188,12 @@ trusted internal func destroy(pos cursor: &mut bray.runtime.bootstrap.activation
         trusted core.target.abort();
     }
 
-    let record = header.record;
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get_mut();
-
-    trusted bray.runtime.bootstrap.storage.release_block(
-        pool,
-        &layout,
-        block = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer)
-    );
-
-    if record != 0
+    let claim: bray.runtime.bootstrap.storage.Claim =
     {
-        trusted bray.runtime.bootstrap.recycle_record(pool, handle = record);
-    }
+        address = address,
+        record = header.record,
+        secured = header.secured
+    };
+
+    return (layout, claim);
 }

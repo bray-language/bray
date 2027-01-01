@@ -2,7 +2,7 @@ trusted module std.task;
 
 using std.channel;
 using std.collection;
-using std.memory;
+using core.memory;
 
 /// Holds a changing number of tasks.
 ///
@@ -89,7 +89,7 @@ struct Group
 
     internal mut async func remove(pos place: usize)
     {
-        let ended: Task<unit>? = std.memory.take<Task<unit>>(&mut self.tasks[place]);
+        let ended: Task<unit>? = core.memory.take<Task<unit>>(&mut self.tasks[place]);
 
         self.free_places.push(place);
         self.running -= 1;

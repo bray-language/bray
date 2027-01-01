@@ -5,6 +5,9 @@ VS Code shows the same diagnostics as `bray check`, together with hover, go to d
 signature help, document symbols and semantic highlighting. It also sets up comments, brackets and indentation for
 `.bray` files, and highlights keywords, numbers, characters, strings and comments before the language server answers.
 
+The problems list covers every file of the products that the open files belong to, also the files that are not open.
+The open files come first.
+
 The extension is not published to a marketplace. Install it from a checkout of the repository.
 
 ## Install from the checkout

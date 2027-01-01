@@ -84,14 +84,15 @@ impl Lowerer<'_> {
 
             let current = lowerer.admit_scoped_exit(expression, current, &source)?;
 
-            let entry_owner = suspends.then_some(bray_ir::MirOutgoingOwner::Invocation {
-                selection: bray_ir::MirCallableSelection::new(callable, None, None, []),
-                result: invocation_result,
-            });
+            let current = if suspends {
+                let entry = bray_ir::MirOutgoingOwner::Invocation {
+                    selection: bray_ir::MirCallableSelection::new(callable, None, None, []),
+                    result: invocation_result,
+                };
 
-            let current = match &entry_owner {
-                Some(owner) => lowerer.admit_outgoing(current, &source, owner.clone())?,
-                None => current,
+                lowerer.admit_frame(current, &source, entry)?
+            } else {
+                current
             };
 
             let value = crate::lifecycle_call::lower_lifecycle_call(
@@ -110,10 +111,6 @@ impl Lowerer<'_> {
                         .push_operation(current, Self::retained_source(&source), operation, ty)
                 },
             )?;
-
-            if let Some(owner) = entry_owner {
-                lowerer.discharge_outgoing(current, &source, owner)?;
-            }
 
             let (current, value) = if matches!(invocation_result, BoundCallResult::Immediate(_)) {
                 lowerer.finish_typed_call_panic_check(

@@ -1,7 +1,7 @@
 use bray_symbols::ConstantValueKind;
 
-use super::fixtures::{export, implementation_dependency, source_constant_value, standard_library_compilation};
-use super::saturation::NUMERIC_SOURCES;
+use super::fixtures::{export, implementation_dependency, source_constant_value};
+use crate::test_support::core_library_with;
 
 /// The rules in the order of the expected results below.
 const RULES: [&str; 5] = [
@@ -14,7 +14,7 @@ const RULES: [&str; 5] = [
 
 #[test]
 fn rounding_follows_its_rule_in_source_and_imported_constants() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
     let dependency = implementation_dependency(export(&provider));
 
     for (source_type, target_type, value, expected) in [
@@ -74,7 +74,7 @@ fn rounding_follows_its_rule_in_source_and_imported_constants() {
             "#
             );
 
-            let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+            let local = core_library_with(&source);
             let imported = crate::test_support::compilation_with_dependencies(&source, [dependency.clone()]);
 
             for compilation in [&local, &imported] {

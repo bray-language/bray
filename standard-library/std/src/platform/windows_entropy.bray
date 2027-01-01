@@ -2,7 +2,6 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
 using std.os.windows;
 
 trusted internal func prepare_entropy_fill(
@@ -44,8 +43,8 @@ trusted internal func prepare_entropy_fill(
         };
 
         let result: i32 = trusted std.os.windows.bcrypt_gen_random(
-            std.memory.null<u8>(),
-            destination = std.memory.offset<u8>(destination, elements = completed.truncate_to<isize>()),
+            core.memory.null<u8>(),
+            destination = core.memory.offset<u8>(destination, elements = completed.truncate_to<isize>()),
             length = requested,
             flags = std.os.windows.BCRYPT_USE_SYSTEM_PREFERRED_RNG,
         );

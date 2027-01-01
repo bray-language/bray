@@ -284,7 +284,7 @@
       "tests": [
         "independent_queries_compute_concurrently",
         "concurrent_requests_compute_one_value",
-        "old_and_updated_snapshots_answer_requests_concurrently"
+        "an_update_during_a_check_holds_every_value_that_its_results_use"
       ]
     },
     {

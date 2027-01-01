@@ -2,7 +2,7 @@
 trusted module ordinary_finalization;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using std.task;
 
 @abi(c)
@@ -184,7 +184,7 @@ struct FailingOwner
     {
         await std.task.yield_now();
 
-        let stored: Future<unit>? = std.memory.replace(&mut self.pending, none);
+        let stored: Future<unit>? = core.memory.replace(&mut self.pending, none);
 
         match consume stored
         {
@@ -296,9 +296,9 @@ async func reject_generator_admission()
 trusted async func represented_buffer()
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    let mut owners: std.memory.RawBuffer<BufferOwner> = std.memory.RawBuffer<BufferOwner>.with_capacity(4);
+    let mut owners: core.memory.RawBuffer<BufferOwner> = core.memory.RawBuffer<BufferOwner>.with_capacity(4);
 
-    trusted internal std.memory.raw_buffer_push<BufferOwner>(
+    trusted internal core.memory.raw_buffer_push<BufferOwner>(
         &mut owners,
         BufferOwner
         {
@@ -306,7 +306,7 @@ trusted async func represented_buffer()
         }
     );
 
-    trusted internal std.memory.raw_buffer_push<BufferOwner>(
+    trusted internal core.memory.raw_buffer_push<BufferOwner>(
         &mut owners,
         BufferOwner
         {
@@ -314,7 +314,7 @@ trusted async func represented_buffer()
         }
     );
 
-    trusted internal std.memory.raw_buffer_push<BufferOwner>(
+    trusted internal core.memory.raw_buffer_push<BufferOwner>(
         &mut owners,
         BufferOwner
         {

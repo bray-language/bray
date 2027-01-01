@@ -70,14 +70,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            CheckedMemoryOperationKind::Allocate => {
-                self.translate_owned_memory_allocation(id, operation, memory).map(Some)
-            }
-            CheckedMemoryOperationKind::Deallocate => {
-                self.translate_owned_memory_deallocation(id, memory)?;
-
-                Ok(None)
-            }
             CheckedMemoryOperationKind::RawBufferPush { element } => {
                 self.translate_raw_buffer_push(memory, element).map(|()| None)
             }
@@ -611,7 +603,7 @@ mod tests {
             .map(|(_, next)| *next)
             .collect::<Vec<_>>();
 
-        assert_eq!(after_deallocations.len(), 4);
+        assert_eq!(after_deallocations.len(), 3);
 
         for next in after_deallocations {
             assert!(
@@ -1134,44 +1126,6 @@ mod tests {
             [MirOperand::Value(size)],
             [types.usize],
             Some(types.usize),
-        );
-
-        let layout = builder
-            .push_operation(
-                entry,
-                source.clone(),
-                MirOperationKind::Aggregate(MirAggregate::new(
-                    MirAggregateKind::Tuple,
-                    [MirOperand::Value(size), MirOperand::Value(size)],
-                )),
-                Some(types.layout),
-            )
-            .unwrap_or_else(|error| panic!("memory layout fixture must be valid: {error:?}"))
-            .result()
-            .unwrap_or_else(|| panic!("memory layout fixture must produce a value"));
-
-        let allocation = push_memory(
-            &mut builder,
-            entry,
-            &source,
-            CheckedMemoryOperationKind::Allocate,
-            [MirOperand::Value(layout)],
-            [types.layout],
-            Some(types.allocation),
-        )
-        .result()
-        .unwrap_or_else(|| panic!("memory allocation operation must produce a value"));
-
-        let entry = checked_memory_continuation(&mut builder, entry, &source, types);
-
-        push_memory(
-            &mut builder,
-            entry,
-            &source,
-            CheckedMemoryOperationKind::Deallocate,
-            [MirOperand::Value(allocation)],
-            [types.allocation],
-            None,
         );
 
         let completed = push_buffer_and_byte_operations(&mut builder, entry, &source, types, address, null, size);

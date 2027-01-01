@@ -7,8 +7,8 @@ The exact recognized identities are listed by the [conformance catalog](conforma
 `core.convert<Target, Source>(source)` is an ordinary standard-library facade over `CheckedConvertTo<Target>` and is not
 recognized.
 
-Every number has the methods `round_to`, `truncate_to` and `saturate_to` of the trait `std.numeric.NumberConversion`.
-Every integer also has the methods of the trait `std.numeric.Integer`, which are `wrap_to`, the [integer arithmetic
+Every number has the methods `round_to`, `truncate_to` and `saturate_to` of the trait `core.numeric.NumberConversion`.
+Every integer also has the methods of the trait `core.numeric.Integer`, which are `wrap_to`, the [integer arithmetic
 policies](#integer-arithmetic-policies) and the [integer bit operations](#integer-bit-operations). The methods work
 without a `using` declaration. In the rules below, the source is the number that the method is called on.
 
@@ -20,15 +20,15 @@ establish this requirement, so NaN, infinity and other out-of-domain inputs neve
 
 Conversions targeting a real type require a lossless source-to-target type conversion. Precision-losing real conversions
 belong to an explicitly named rounding policy. Boolean, character, complex and aggregate types do not participate.
-`std.numeric.supports_truncation<Target, Source>()` reports the supported type domain, and
-`std.numeric.in_truncation_domain<Target, Source>(source)` observes the value domain for a supported pair.
+`core.numeric.supports_truncation<Target, Source>()` reports the supported type domain, and
+`core.numeric.in_truncation_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
 `source.saturate_to<Target>()` exposes `const`. The target is an integer type, and the source is an integer or a real
 type. It returns the source, without the fraction of a real number, when the target type can hold that value, and
 otherwise the minimum or maximum value of the target type that is nearest to it. Positive infinity gives the maximum and
 negative infinity the minimum. NaN has no nearest value, so the ordinary requirement rejects it.
-`std.numeric.supports_saturation<Target, Source>()` reports the supported type domain, and
-`std.numeric.in_saturation_domain<Target, Source>(source)` observes the value domain for a supported pair. It holds for
+`core.numeric.supports_saturation<Target, Source>()` reports the supported type domain, and
+`core.numeric.in_saturation_domain<Target, Source>(source)` observes the value domain for a supported pair. It holds for
 every integer, and for a real `source` when `source == source`.
 
 `source.wrap_to<Target>()` exposes `const` and has
@@ -41,7 +41,7 @@ selected input requirements. The `const` modifier does not itself confer totalit
 
 `source.round_to<Target>(rule)` exposes `const`. It converts a real number to an integer type, or an integer or a real
 number to a real type. A value that the target type holds stays the same. Any other value lies between two neighboring
-values of the target type, and `rule` selects one of them. It is a `std.numeric.RoundingRule` and `NearestEven` by
+values of the target type, and `rule` selects one of them. It is a `core.numeric.RoundingRule` and `NearestEven` by
 default:
 
 | Rule | Result |
@@ -58,10 +58,10 @@ power of two after it. Infinity and NaN stay infinity and NaN, and a result of z
 
 A real target type accepts every source value. An integer target type accepts the real numbers from its minimum to its
 maximum, whichever rule is selected. The ordinary requirement rejects other values, NaN and infinity.
-`std.numeric.supports_rounding<Target, Source>()` reports the supported type domain, and
-`std.numeric.in_rounding_domain<Target, Source>(source)` observes the value domain for a supported pair.
+`core.numeric.supports_rounding<Target, Source>()` reports the supported type domain, and
+`core.numeric.in_rounding_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
-`std.numeric.converts_losslessly<Target, Source>()` returns whether a numeric type has a built-in [plain
+`core.numeric.converts_losslessly<Target, Source>()` returns whether a numeric type has a built-in [plain
 conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal value
 for every value of the source type. The answer is `false` when one of the types isn't numeric.
 
@@ -87,8 +87,8 @@ types with 16 to 128 bits also have `value.to_little_endian_bytes()` and `T.from
 the same byte order on every target. Each real type has `T.parse(text)`. The text is a borrowed string or a
 `std.string.TextSlice`. These are ordinary standard-library implementations over the built-in types.
 
-The recognized raw-memory operations, layout declarations, allocation owner, and raw-buffer declarations are the exact
-`std.memory` declarations listed by the conformance catalog.
+The recognized layout and raw-buffer declarations are the exact `core.memory` declarations listed by the conformance
+catalog.
 
 The recognized callback-context operation is `std.ffi.callback_state<State>(context)`. It can reconstruct a state borrow
 only for the live context parameter of an exported ABI callback entry and never synthesizes a callable capture.

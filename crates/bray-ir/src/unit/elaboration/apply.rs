@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    MirBlockId, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirScopeEnd, MirSourceAnchor, MirStorage,
-    MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, named_place,
+    MirBlockId, MirDropFlag, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirScopeEnd, MirSourceAnchor,
+    MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, named_place,
 };
 use bray_mir_construction::MirConstructionCapability;
 
@@ -104,6 +104,12 @@ pub fn elaborate_cleanup(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
+    let mut flags_of = BTreeMap::<_, Vec<_>>::new();
+
+    for (flag, storage) in plan.flags().iter().zip(&flags) {
+        flags_of.entry(flag.storage()).or_default().push((flag, *storage));
+    }
+
     let elaboration = Elaboration {
         unit,
         plan,
@@ -111,6 +117,7 @@ pub fn elaborate_cleanup(
         reach_target,
         end_calls,
         flags: &flags,
+        flags_of,
     };
 
     elaboration.place_flags(&mut builder, &candidates)?;
@@ -158,6 +165,8 @@ pub(super) struct Elaboration<'plan> {
     pub(super) end_calls: Option<MakeEndCalls<'plan>>,
     /// The storage of each drop flag of the plan.
     pub(super) flags: &'plan [MirStorageId],
+    /// The drop flags for the parts of each storage, with the storage of each flag.
+    flags_of: BTreeMap<MirStorageId, Vec<(&'plan MirDropFlag, MirStorageId)>>,
 }
 
 /// One place effect, as an operation, terminator or edge visits it.
@@ -200,10 +209,11 @@ impl Elaboration<'_> {
         }
 
         let entry = self.unit.entry();
+        let predecessors = predecessors(self.unit);
 
         assert_eq!(
-            predecessors(self.unit, entry),
-            0,
+            predecessors.get(&entry),
+            None,
             "the entry block of {:?} has no predecessor",
             self.unit.key()
         );
@@ -294,7 +304,7 @@ impl Elaboration<'_> {
                 edges => {
                     for (target, edge) in edges.iter_mut().filter(|(_, edge)| !edge.is_empty()) {
                         assert_eq!(
-                            predecessors(self.unit, *target),
+                            predecessors[target],
                             1,
                             "drop flag stores entering {target:?} in {:?} need a block with one predecessor",
                             self.unit.key()
@@ -377,7 +387,7 @@ impl Elaboration<'_> {
 
             let (storage, projections) = self.named_projections(*storage, projections);
 
-            for (flag, flag_storage) in self.plan.flags().iter().zip(self.flags) {
+            for (flag, flag_storage) in self.flags_of.get(&storage).into_iter().flatten() {
                 if let Some(FlagMatch::Covers { entries, below }) =
                     match_flag(flag, *flag_storage, self.scalars.flag, (storage, &projections))
                 {
@@ -405,14 +415,16 @@ fn collect(visit: impl FnOnce(&mut dyn FnMut(MirStorageId, &[MirProjection], Mir
     effects
 }
 
-fn predecessors(unit: &MirUnit, target: MirBlockId) -> usize {
-    let mut count = 0;
+/// Returns how many edges lead to each block that any edge leads to.
+fn predecessors(unit: &MirUnit) -> BTreeMap<MirBlockId, usize> {
+    let mut counts = BTreeMap::new();
 
     for block in unit.blocks() {
-        block.terminator().kind().for_each_successor_edge(|successor| {
-            count += usize::from(successor.target() == target);
-        });
+        block
+            .terminator()
+            .kind()
+            .for_each_successor_edge(|successor| *counts.entry(successor.target()).or_default() += 1);
     }
 
-    count
+    counts
 }

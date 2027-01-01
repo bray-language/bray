@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.requirements;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.activation;
 
 trusted internal func read(

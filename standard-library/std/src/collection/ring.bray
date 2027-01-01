@@ -1,6 +1,7 @@
 trusted internal module std.collection.ring;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.order;
 
 /// The occupied slots of a ring, which begin at `head` and continue at the first slot after the last one.
@@ -87,21 +88,21 @@ internal func index_after(index: usize, storage_capacity: usize) -> usize
 }
 
 /// Allocates memory for a ring without values.
-trusted internal func allocate<T>(capacity: usize) -> std.memory.SlotBuffer<T, Ring>
+trusted internal func allocate<T>(capacity: usize) -> core.memory.SlotBuffer<T, Ring>
 {
-    return from_slots<T>(std.memory.RawBuffer<T>.with_capacity(capacity));
+    return from_slots<T>(core.memory.RawBuffer<T>.with_capacity(capacity));
 }
 
 /// Takes a ring with its memory out of `storage`, which gets one without values or memory.
-trusted internal func take_all<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> std.memory.SlotBuffer<T, Ring>
+trusted internal func take_all<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>) -> core.memory.SlotBuffer<T, Ring>
 {
-    let empty: std.memory.SlotBuffer<T, Ring> = from_slots<T>(std.memory.RawBuffer<T>());
+    let empty: core.memory.SlotBuffer<T, Ring> = from_slots<T>(core.memory.RawBuffer<T>());
 
-    return std.memory.replace<std.memory.SlotBuffer<T, Ring>>(storage, empty);
+    return core.memory.replace<core.memory.SlotBuffer<T, Ring>>(storage, empty);
 }
 
 /// Returns a ring without values that uses empty slots.
-internal const func from_slots<T>(pos slots: std.memory.RawBuffer<T>) -> std.memory.SlotBuffer<T, Ring>
+internal const func from_slots<T>(pos slots: core.memory.RawBuffer<T>) -> core.memory.SlotBuffer<T, Ring>
 {
     return
     {
@@ -115,7 +116,7 @@ internal const func from_slots<T>(pos slots: std.memory.RawBuffer<T>) -> std.mem
 }
 
 /// Returns the slot of the value at a logical index, or the first spare slot for the index after the last value.
-internal func slot_of<T>(pos storage: &std.memory.SlotBuffer<T, Ring>, logical_index: usize) -> usize
+internal func slot_of<T>(pos storage: &core.memory.SlotBuffer<T, Ring>, logical_index: usize) -> usize
     executes(pure, total)
 {
     return index_of(
@@ -126,7 +127,7 @@ internal func slot_of<T>(pos storage: &std.memory.SlotBuffer<T, Ring>, logical_i
 }
 
 /// Stores a value before the first one. The ring must have room for it.
-trusted internal func store_front<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, pos value: T)
+trusted internal func store_front<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>, pos value: T)
 {
     let following: usize = if storage.occupancy.head == 0
     {
@@ -139,26 +140,26 @@ trusted internal func store_front<T>(pos storage: &mut std.memory.SlotBuffer<T, 
 
     let index: usize = following.wrapping_subtract(1);
 
-    internal std.memory.write_slot<T>(&mut storage.slots, value, index = index);
+    internal core.memory.write_slot<T>(&mut storage.slots, value, index = index);
     storage.occupancy.head = index;
     storage.occupancy.count = storage.occupancy.count.wrapping_add(1);
 }
 
 /// Stores a value after the last one. The ring must have room for it.
-trusted internal func store_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, pos value: T)
+trusted internal func store_back<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>, pos value: T)
 {
     let index: usize = slot_of<T>(&storage.*, logical_index = storage.occupancy.count);
 
-    internal std.memory.write_slot<T>(&mut storage.slots, value, index = index);
+    internal core.memory.write_slot<T>(&mut storage.slots, value, index = index);
     storage.occupancy.count = storage.occupancy.count.wrapping_add(1);
 }
 
 /// Takes the first value out of a ring that isn't empty.
-trusted internal func take_front<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> T
+trusted internal func take_front<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>) -> T
     ensures(storage.occupancy.count == old.storage.occupancy.count - 1)
 {
     let index: usize = storage.occupancy.head;
-    let value: T = internal std.memory.take_slot<T>(&mut storage.slots, index = index);
+    let value: T = internal core.memory.take_slot<T>(&mut storage.slots, index = index);
 
     storage.occupancy.head = index_after(index = index, storage_capacity = storage.slots.capacity);
     storage.occupancy.count -= 1;
@@ -167,11 +168,11 @@ trusted internal func take_front<T>(pos storage: &mut std.memory.SlotBuffer<T, R
 }
 
 /// Takes the last value out of a ring that isn't empty.
-trusted internal func take_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> T
+trusted internal func take_back<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>) -> T
     ensures(storage.occupancy.count == old.storage.occupancy.count - 1)
 {
     let index: usize = slot_of<T>(&storage.*, logical_index = storage.occupancy.count - 1);
-    let value: T = internal std.memory.take_slot<T>(&mut storage.slots, index = index);
+    let value: T = internal core.memory.take_slot<T>(&mut storage.slots, index = index);
 
     storage.occupancy.count -= 1;
 
@@ -179,14 +180,14 @@ trusted internal func take_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ri
 }
 
 /// Moves a value to another logical index. The values from the new index up to the old one move by one to make room.
-trusted internal func relocate<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, from: usize, to: usize)
+trusted internal func relocate<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>, from: usize, to: usize)
 {
     let start: usize = slot_of<T>(&storage.*, logical_index = from);
     let end: usize = slot_of<T>(&storage.*, logical_index = to);
 
     if (from < to) == (start < end)
     {
-        internal std.memory.relocate_slot<T>(&mut storage.slots, from = start, to = end);
+        internal core.memory.relocate_slot<T>(&mut storage.slots, from = start, to = end);
 
         return;
     }
@@ -203,13 +204,13 @@ trusted internal func relocate<T>(pos storage: &mut std.memory.SlotBuffer<T, Rin
         yield (0, last);
     };
 
-    internal std.memory.relocate_slot<T>(&mut storage.slots, from = start, to = leaving);
-    internal std.memory.swap_slots<T>(&mut storage.slots, left = leaving, right = entering);
-    internal std.memory.relocate_slot<T>(&mut storage.slots, from = entering, to = end);
+    internal core.memory.relocate_slot<T>(&mut storage.slots, from = start, to = leaving);
+    internal core.memory.swap_slots<T>(&mut storage.slots, left = leaving, right = entering);
+    internal core.memory.relocate_slot<T>(&mut storage.slots, from = entering, to = end);
 }
 
 /// Returns the values in their order, after moving them if they continue at the first slot.
-trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> &mut [T]
+trusted internal func align_values<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>) -> &mut [T]
 {
     let head: usize = storage.occupancy.head;
     let count: usize = storage.occupancy.count;
@@ -217,15 +218,15 @@ trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T,
 
     if count <= contiguous
     {
-        return internal std.memory.borrow_slots_mut<T>(&mut storage.slots, from = head, count = count);
+        return internal core.memory.borrow_slots_mut<T>(&mut storage.slots, from = head, count = count);
     }
 
     let continued: usize = count - contiguous;
 
-    internal std.memory.shift_slots<T>(&mut storage.slots, from = head, to = continued, count = contiguous);
+    internal core.memory.shift_slots<T>(&mut storage.slots, from = head, to = continued, count = contiguous);
     storage.occupancy.head = 0;
 
-    let values: &mut [T] = internal std.memory.borrow_slots_mut<T>(&mut storage.slots, from = 0, count = count);
+    let values: &mut [T] = internal core.memory.borrow_slots_mut<T>(&mut storage.slots, from = 0, count = count);
 
     // The last values are in front of the first ones. Reversing both groups and then all values exchanges the groups.
     values[..continued].reverse();
@@ -237,15 +238,15 @@ trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T,
 }
 
 /// Moves the values to new memory, where they start at the first slot. The capacity must be enough for all of them.
-trusted internal func reallocate<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, new_capacity: usize)
+trusted internal func reallocate<T>(pos storage: &mut core.memory.SlotBuffer<T, Ring>, new_capacity: usize)
     uses(manual_alloc)
 {
-    let mut replacement: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(new_capacity);
+    let mut replacement: core.memory.RawBuffer<T> = core.memory.RawBuffer<T>.with_capacity(new_capacity);
     let head: usize = storage.occupancy.head;
     let count: usize = storage.occupancy.count;
     let contiguous: usize = std.order.minimum<usize>(count, storage.slots.capacity - head);
 
-    internal std.memory.move_slots<T>(
+    internal core.memory.move_slots<T>(
         source = &mut storage.slots,
         destination = &mut replacement,
         from = head,
@@ -253,7 +254,7 @@ trusted internal func reallocate<T>(pos storage: &mut std.memory.SlotBuffer<T, R
         count = contiguous
     );
 
-    internal std.memory.move_slots<T>(
+    internal core.memory.move_slots<T>(
         source = &mut storage.slots,
         destination = &mut replacement,
         from = 0,
@@ -263,5 +264,5 @@ trusted internal func reallocate<T>(pos storage: &mut std.memory.SlotBuffer<T, R
 
     storage.occupancy.head = 0;
 
-    trusted internal std.memory.raw_buffer_replace<T>(destination = &mut storage.slots, source = replacement);
+    trusted internal core.memory.raw_buffer_replace<T>(destination = &mut storage.slots, source = replacement);
 }

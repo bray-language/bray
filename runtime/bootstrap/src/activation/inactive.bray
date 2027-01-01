@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.inactive;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.activation;
 
 // The compiler-bound caller owns the frame and a separate empty outcome slot. The provider and the captured
@@ -80,7 +79,7 @@ trusted internal func execute(
         executes(pure, total) {};
 
     retained(outcome);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 }
 
 trusted internal func resolve(
@@ -95,6 +94,7 @@ trusted internal func resolve(
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     uses(intrinsic)
 {
+    let mut invocation = bray.runtime.bootstrap.activation.new_invocation(driver = 0, transitions = 0);
     let header = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
 
     if header.parent != 0 || header.child != 0 || header.phase != bray.runtime.bootstrap.activation.INACTIVE ||
@@ -113,30 +113,26 @@ trusted internal func resolve(
         };
     }
 
-    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
-
     let status = if disposing
     {
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
-            driver = 0,
             operation = bray.runtime.bootstrap.activation.callback.RESOLVE,
             argument = bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL,
-            outcome = &mut progress
+            invocation = &mut invocation
         );
     }
     else
     {
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
-            driver = 0,
             operation = bray.runtime.bootstrap.activation.callback.BROADCAST,
             argument = 0,
-            outcome = &mut progress
+            invocation = &mut invocation
         );
     };
 
-    if status != bray.runtime.bootstrap.STATUS_SUCCESS || progress.kind < 1 || progress.kind > 3
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS || invocation.progress.kind < 1 || invocation.progress.kind > 3
     {
         trusted core.target.abort();
     }
@@ -149,9 +145,9 @@ trusted internal func resolve(
 
         return
         {
-            state = progress.kind - 1,
+            state = invocation.progress.kind - 1,
             payload = 0,
-            report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
+            report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut invocation.progress)
         };
     }
 
@@ -161,7 +157,7 @@ trusted internal func resolve(
 
     return
     {
-        state = if progress.kind == 3
+        state = if invocation.progress.kind == 3
         {
             yield 2;
         }
@@ -170,6 +166,6 @@ trusted internal func resolve(
             yield 0;
         },
         payload = 0,
-        report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
+        report = trusted bray.runtime.bootstrap.activation.execution.take_report(&mut invocation.progress)
     };
 }

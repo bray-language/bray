@@ -4,65 +4,36 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using internal bray.runtime.bootstrap;
-using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host;
 
 // Makes the frame the one whose callback runs on this thread, and returns what `leave_frame` restores. Outside of an
 // execution there is nothing to record.
-trusted internal func enter_frame(
-    pos selected: &Current,
-    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    resumable: bool
-) -> (usize, usize)
+trusted internal func enter_frame(pos selected: &Current, frame: usize) -> usize
     requires(trusted view_owned(owner = &selected.acquisition))
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
     if selected.status != 0
     {
-        return (0, 0);
+        return 0;
     }
 
-    let frame = &(trusted context(selected)).frame;
-    let previous = core.atomic.load<usize, 0>(frame);
+    let running = &(trusted context(selected)).frame;
+    let previous = core.atomic.load<usize, 0>(running);
 
-    core.atomic.store<usize, 0>(frame, execution.address);
+    core.atomic.store<usize, 0>(running, frame);
 
-    let task = trusted current_task(selected);
-
-    let producer: usize = if task matches ?_
-    {
-        yield trusted bray.runtime.bootstrap.task.enter_callback(
-            trusted take_task_view(&task),
-            execution,
-            resumable = resumable
-        );
-    }
-    else
-    {
-        yield 0;
-    };
-
-    return (previous, producer);
+    return previous;
 }
 
-trusted internal func leave_frame(pos selected: &Current, previous: (usize, usize))
+trusted internal func leave_frame(pos selected: &Current, previous: usize)
     requires(trusted view_owned(owner = &selected.acquisition))
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    if selected.status != 0
+    if selected.status == 0
     {
-        return;
+        core.atomic.store<usize, 0>(&(trusted context(selected)).frame, previous);
     }
-
-    let task = trusted current_task(selected);
-
-    if task matches ?_
-    {
-        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), previous = previous.1);
-    }
-
-    core.atomic.store<usize, 0>(&(trusted context(selected)).frame, previous.0);
 }
 
 trusted internal func running_thread(pos selected: &Current) -> u64

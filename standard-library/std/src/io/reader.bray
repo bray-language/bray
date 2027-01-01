@@ -1,7 +1,7 @@
 trusted module std.io;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 /// Gives bytes one part after the other, such as a file does.
 trait Reader
@@ -192,7 +192,7 @@ internal func copy_buffered_bytes<Source>(pos reader: &mut BufferedReader<Source
         let buffered: &[u8] = reader.storage.as_slice();
         let source: &[u8] = &buffered[reader.start..reader.start + copied];
 
-        internal std.memory.copy_bytes(&mut destination[..copied], source);
+        internal core.memory.copy_bytes(&mut destination[..copied], source);
     }
 
     reader.start += copied;

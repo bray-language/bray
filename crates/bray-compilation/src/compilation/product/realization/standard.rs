@@ -227,12 +227,10 @@ mod tests {
     use bray_compiler_known::{COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationKey};
     use bray_diagnostics::DiagnosticBag;
     use bray_ir::MirStandardLibraryHelper;
-    use bray_symbols::{ExecutionProperty, PackageIdentity, TypeData};
+    use bray_symbols::{ExecutionProperty, TypeData};
 
     use crate::compilation::generic_constraint::KnownConditions;
     use crate::fact::CancellationToken;
-    use crate::test_support::{RUNTIME_MEMORY_SOURCE, source_input};
-    use crate::{Compilation, CompilationRequest};
 
     #[test]
     fn demanded_helpers_report_an_absent_standard_library_dependency() {
@@ -310,14 +308,7 @@ mod tests {
 
     #[test]
     fn source_runtime_memory_helpers_are_recognized() {
-        let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-            .unwrap_or_else(|| panic!("standard-library package identity must be valid"));
-
-        let source = source_input(RUNTIME_MEMORY_SOURCE, 0);
-
-        let request = CompilationRequest::new(package, vec![source]).with_standard_library_source_authority();
-
-        let compilation = Compilation::load(request);
+        let compilation = crate::test_support::core_library_with("module app;");
 
         assert!(
             !compilation.check_diagnostics().has_errors(),

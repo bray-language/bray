@@ -1,22 +1,23 @@
 module std.numeric;
 
+using core.numeric;
 using std.format;
 using std.hash;
 
 /// Returns a number that tells the cases apart.
-internal func rule_number(pos value: &RoundingRule) -> u8
+internal func rule_number(pos value: &core.numeric.RoundingRule) -> u8
 {
     return match value
     {
-        case RoundingRule.NearestEven { yield 0; }
-        case RoundingRule.TowardZero { yield 1; }
-        case RoundingRule.TowardNegativeInfinity { yield 2; }
-        case RoundingRule.TowardPositiveInfinity { yield 3; }
-        case RoundingRule.AwayFromZero { yield 4; }
+        case core.numeric.RoundingRule.NearestEven { yield 0; }
+        case core.numeric.RoundingRule.TowardZero { yield 1; }
+        case core.numeric.RoundingRule.TowardNegativeInfinity { yield 2; }
+        case core.numeric.RoundingRule.TowardPositiveInfinity { yield 3; }
+        case core.numeric.RoundingRule.AwayFromZero { yield 4; }
     };
 }
 
-impl RoundingRuleHashable = RoundingRule(std.hash.Hashable<Sink>)
+impl RoundingRuleHashable = core.numeric.RoundingRule(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
 {
     func contribute(pos sink: &mut Sink) -> unit
@@ -25,7 +26,7 @@ impl RoundingRuleHashable = RoundingRule(std.hash.Hashable<Sink>)
     }
 }
 
-impl RoundingRuleFormat = RoundingRule(std.format.Format<Destination>)
+impl RoundingRuleFormat = core.numeric.RoundingRule(std.format.Format<Destination>)
     with(Destination: std.format.Sink)
 {
     func format(
@@ -35,11 +36,11 @@ impl RoundingRuleFormat = RoundingRule(std.format.Format<Destination>)
     {
         let name: string = match self
         {
-            case RoundingRule.NearestEven { yield "to nearest, ties to even"; }
-            case RoundingRule.TowardZero { yield "toward zero"; }
-            case RoundingRule.TowardNegativeInfinity { yield "toward negative infinity"; }
-            case RoundingRule.TowardPositiveInfinity { yield "toward positive infinity"; }
-            case RoundingRule.AwayFromZero { yield "away from zero"; }
+            case core.numeric.RoundingRule.NearestEven { yield "to nearest, ties to even"; }
+            case core.numeric.RoundingRule.TowardZero { yield "toward zero"; }
+            case core.numeric.RoundingRule.TowardNegativeInfinity { yield "toward negative infinity"; }
+            case core.numeric.RoundingRule.TowardPositiveInfinity { yield "toward positive infinity"; }
+            case core.numeric.RoundingRule.AwayFromZero { yield "away from zero"; }
         };
 
         return internal std.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);

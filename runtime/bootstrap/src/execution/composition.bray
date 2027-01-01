@@ -1,161 +1,226 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.execution;
 
-using core.memory;
-using core.atomic;
-using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.activation;
+using internal bray.runtime.bootstrap.activation.callback;
 using internal bray.runtime.bootstrap.activation.composition;
+using internal bray.runtime.bootstrap.activation.execution;
+using internal bray.runtime.bootstrap.activation.requirements;
+using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.task;
+using core.atomic;
+using core.memory;
+using core.target;
 
-// The compiler lends the owned frame and its exact result destination for this current producer call. A non-result
-// disposition has destination zero.
-trusted internal predicate composition_frame_input(
+// How many bytes of the stack awaited frames may use until the dispatcher runs the next one. Every thread has several
+// times as much. Beyond that depth an await costs as much as one that suspends.
+const STACK_BYTES: usize = 128 * 1024;
+
+// The body of the parent runs with this progress. It gives up the frame that it awaits, continues in the state
+// afterward, and has a place for the result unless the frame ends without running.
+trusted internal predicate composition_input(
+    parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
     frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
     state: u32,
     destination: usize,
-    disposition: u8
+    disposition: u8,
+    progress: DataPointer<bray.runtime.bootstrap.activation.Progress>
 );
 
-trusted internal func composition_request(
-    pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    state: u32,
-    destination: usize,
-    disposition: u8
-) -> bray.runtime.bootstrap.activation.composition.Request
-    requires(
-        trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
-        trusted composition_frame_input(
-            frame = frame,
-            state = state,
-            destination = destination,
-            disposition = disposition
-        )
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.composition.request_pending(owner = &result),
-        !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame)
-    )
-{
-    return
-    {
-        acquisition = bray.runtime.bootstrap.activation.composition.RequestAcquisition {},
-        producer = trusted bray.runtime.bootstrap.activation.take_inactive(frame),
-        state = state,
-        destination = destination,
-        disposition = disposition
-    };
-}
-
+// Runs a frame that the parent awaits. One means that the frame has completed, so the parent continues at once. Zero
+// means that the run waits or continues in another frame, so the parent has to return. The progress says why already.
 @abi(c)
 trusted internal func awaited_composition(
+    pos parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
     pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
     state: u32,
     destination: usize,
-    disposition: u8
-)
+    disposition: u8,
+    progress: DataPointer<bray.runtime.bootstrap.activation.Progress>
+) -> u32
     requires(
         trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
-        trusted composition_frame_input(
+        trusted composition_input(
+            parent = parent,
             frame = frame,
             state = state,
             destination = destination,
-            disposition = disposition
+            disposition = disposition,
+            progress = progress
         ),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(!trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame))
-    uses(intrinsic)
+    uses(intrinsic, raw_memory, unchecked_alias)
 {
-    let request = trusted composition_request(
-        frame,
+    let accept = trusted lambda(
+        pos parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
+        pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>
+    )
+        ensures(
+            trusted bray.runtime.bootstrap.activation.execution.owned(pointer = parent),
+            trusted bray.runtime.bootstrap.activation.callback.running(progress = progress)
+        )
+        executes(pure, total) {};
+
+    accept(parent, progress);
+
+    let current_call = trusted bray.runtime.bootstrap.activation.callback.invocation(progress);
+    let invocation = trusted &mut current_call.*;
+    let selected = driver_context(invocation.driver);
+
+    if selected.status != 0
+    {
+        trusted core.target.abort();
+    }
+
+    let mut cursor = trusted bray.runtime.bootstrap.activation.execution.select(parent);
+    let producer = trusted bray.runtime.bootstrap.activation.take_inactive(frame);
+
+    let permit = trusted lambda(
+        pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
+        pos producer: &bray.runtime.bootstrap.activation.Producer,
+        pos state: u32,
+        pos destination: usize
+    )
+        ensures(
+            trusted bray.runtime.bootstrap.activation.composition.awaited(
+                parent = cursor,
+                producer = &producer.acquisition,
+                state = state,
+                destination = destination
+            )
+        )
+        executes(pure, total) {};
+
+    permit(&cursor, &producer, state, destination);
+
+    let mut child = trusted bray.runtime.bootstrap.activation.composition.attach_child(
+        &mut cursor,
+        producer,
+        selected = &selected,
         state = state,
         destination = destination,
-        disposition = disposition
+        abandoned = disposition != 0
     );
 
-    let selected = trusted entered_current();
-
-    if selected.status != 0 || !trusted has_execution(&selected)
+    if disposition == 0 && trusted runs_at_once(&selected, &mut child, &invocation.*)
     {
-        trusted core.target.abort();
+        invocation.transitions -= 1;
+
+        // Both frames stay where they are while their run accounts for the call.
+        let keep = trusted lambda(
+            pos parent: &mut bray.runtime.bootstrap.activation.run.Cursor,
+            pos child: &mut bray.runtime.bootstrap.activation.run.Cursor
+        )
+            ensures(
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &parent.*),
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*)
+            )
+            executes(pure, total) {};
+
+        keep(&mut cursor, &mut child);
+
+        let completed = trusted bray.runtime.bootstrap.activation.composition.run_child(
+            &mut cursor,
+            child,
+            invocation = invocation
+        );
+
+        return if completed
+        {
+            yield 1;
+        }
+        else
+        {
+            yield 0;
+        };
     }
 
-    let origin = (trusted context(&selected)).thread;
-    let parent = trusted composition_parent(&selected, &request, origin = origin);
+    bray.runtime.bootstrap.activation.composition.leave_to_dispatcher(invocation);
 
-    let status = trusted bray.runtime.bootstrap.task.compose_reference(parent, request, origin = origin);
-
-    if status != 0
-    {
-        trusted core.target.abort();
-    }
+    return 0;
 }
 
-trusted internal func composition_parent(
+// Whether the frame can run on the stack of its parent. The dispatcher takes over when the turn has to end, when the
+// stack gets deep, when the task observes a cancellation, or when the frame needs another thread.
+trusted func runs_at_once(
     pos selected: &Current,
-    pos request: &bray.runtime.bootstrap.activation.composition.Request,
-    origin: u64
-) -> &bray.runtime.bootstrap.task.Reference
+    pos child: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos invocation: &bray.runtime.bootstrap.activation.Invocation
+) -> bool
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
-        trusted bray.runtime.bootstrap.activation.composition.request_pending(owner = request)
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*)
     )
     ensures(
         trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.task.retained(owner = result),
-        trusted bray.runtime.bootstrap.task.request_for_task(
-            request = &request.acquisition,
-            parent = &result.acquisition,
-            origin = origin
-        )
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &child.*)
     )
-    borrows(selected)
     uses(intrinsic)
 {
-    if origin != (trusted context(selected)).thread
+    if invocation.transitions == 0
     {
-        trusted core.target.abort();
+        return false;
+    }
+
+    // The dispatcher keeps the invocation on its own stack.
+    let local: u8 = 0;
+
+    let here = trusted core.target.expose_address<u8>(core.memory.address_of<u8>(&local));
+
+    let base = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Invocation>(
+        core.memory.address_of<bray.runtime.bootstrap.activation.Invocation>(invocation)
+    );
+
+    if base.wrapping_subtract(here) > STACK_BYTES
+    {
+        return false;
     }
 
     let task = trusted current_task(selected);
 
-    if task matches none
+    if task matches none || trusted bray.runtime.bootstrap.task.cancellation_observable(trusted take_task_view(&task))
     {
-        trusted core.target.abort();
+        return false;
     }
 
-    return trusted take_task_view(&task);
+    let execution = trusted bray.runtime.bootstrap.activation.requirements.required(
+        child,
+        state = 0,
+        operation = bray.runtime.bootstrap.activation.callback.RESUME,
+        argument = 0
+    );
+
+    return execution.requirements.affinity == 0 && execution.requirements.lanes == 0 || trusted can_run(
+        selected,
+        &execution,
+        thread = trusted running_thread(selected)
+    );
 }
 
-// Admission checks proposed continuation requirements against the retained
-// execution domain. It does not replace or widen the producer's current lane.
-trusted internal func composition_status(
+// Whether the execution of this thread has a thread that can run what the other one describes.
+trusted internal func is_placeable(
+    pos selected: &Current,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution
-) -> u32
+) -> bool
+    requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
+    ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    let selected = current();
-
-    if selected.status != 0
+    if !trusted has_execution(selected)
     {
-        return selected.status;
-    }
-
-    if !trusted has_execution(&selected)
-    {
-        return 1;
+        return false;
     }
 
     let (_, status) = trusted select_lane(
-        trusted bound_execution(&selected),
-        registration = core.atomic.load<u64, 0>(&(trusted context(&selected)).registration),
+        trusted bound_execution(selected),
+        registration = core.atomic.load<u64, 0>(&(trusted context(selected)).registration),
         execution = execution,
         driver = none
     );
 
-    return status;
+    return status == 0;
 }

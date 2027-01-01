@@ -1,14 +1,10 @@
 # Core memory declarations
 
-The `core.memory` declarations are built-in declarations.
+`core.memory` is a built-in module with a reserved path. This chapter and the two after it specify its built-in
+declarations. They belong to no package and have no source.
 
-`core.memory` is a built-in declaration scope and reserved path.
-
-It is not a source package.
-
-It is not a standard-library package.
-
-It is not implemented by standard-library source.
+The package `core` adds [helpers](memory-helpers.md) to the same path. They are ordinary declarations, and the rules
+below don't apply to them.
 
 Bodyless declarations shown under `core.memory` describe built-in declaration surfaces and contracts.
 
@@ -19,9 +15,9 @@ They are not a source-level declaration form that user packages or standard-libr
 Unless a declaration explicitly states target-conditional availability, it is required on every target that a conforming
 implementation supports.
 
-A conforming implementation must provide the `core.memory` declarations exactly as specified by this chapter.
+A conforming implementation must provide these `core.memory` declarations exactly as specified by this chapter.
 
-A conforming implementation must not add additional `core.memory` declarations.
+A conforming implementation must not add built-in `core.memory` declarations.
 
 A conforming implementation must not remove, rename, shadow, overload, replace, or change the signature of a
 `core.memory` declaration.

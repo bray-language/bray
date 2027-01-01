@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.execution;
 
 using core.memory;
-using std.memory;
 using internal std.sync;
 using internal std.sync.once;
 using internal bray.runtime.bootstrap.worker;

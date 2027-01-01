@@ -27,7 +27,7 @@ wrappers.
 - [Memory field types](targets-layout-abi-and-raw-memory/memory-field-types.md)
 - [Uninitialized storage and anchored
   borrows](targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md)
-- [Standard-library memory surface](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md)
+- [Memory helpers](targets-layout-abi-and-raw-memory/memory-helpers.md)
 - [Raw allocation and buffers](targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md)
 - [Device memory](targets-layout-abi-and-raw-memory/device-memory.md)
 - [ABI-oriented memory helpers](targets-layout-abi-and-raw-memory/abi-oriented-memory-helpers.md)

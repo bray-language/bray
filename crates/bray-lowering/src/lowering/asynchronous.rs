@@ -359,25 +359,12 @@ impl Lowerer<'_> {
             _ => None,
         };
 
-        let block = match &admission {
-            // Admission and discharge refer to the same evaluated factory or selected declaration.
-            Some(owner) => self.admit_outgoing(block, &source, owner.clone())?,
+        let block = match admission {
+            Some(owner) => self.admit_frame(block, &source, owner)?,
             None => block,
         };
 
-        let (block, value) = self.push_checked_value_operation(
-            expression,
-            block,
-            Self::retained_source(&source),
-            operation,
-            result_type,
-        )?;
-
-        if let Some(owner) = admission {
-            self.discharge_outgoing(block, &source, owner)?;
-        }
-
-        Ok((block, value))
+        self.push_checked_value_operation(expression, block, Self::retained_source(&source), operation, result_type)
     }
 
     pub(super) fn runtime_reference(&self, role: RuntimeAbiRole) -> MirRuntimeReference {

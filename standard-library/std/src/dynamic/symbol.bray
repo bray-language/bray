@@ -2,7 +2,7 @@
 trusted module std.dynamic;
 
 using std.ffi;
-using std.memory;
+using core.memory;
 using internal std.platform;
 
 trusted internal func resolve_dynamic_symbol<T>(
@@ -17,20 +17,20 @@ trusted internal func resolve_dynamic_symbol<T>(
         return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.InvalidInput));
     }
 
-    let mut address: DataPointer<u8> = std.memory.null<u8>();
+    let mut address: DataPointer<u8> = core.memory.null<u8>();
 
     let handle: u64 = try open_library_handle(library);
 
     let status: std.platform.PlatformStatus = trusted platform_dynamic_library_symbol(
         handle,
-        name = internal std.memory.slice_pointer(name, count = name.length()),
+        name = internal core.memory.slice_pointer(name, count = name.length()),
         length = name.length() as u64,
-        address = std.memory.address_of_mut<DataPointer<u8>>(&mut address),
+        address = core.memory.address_of_mut<DataPointer<u8>>(&mut address),
     );
 
     try internal std.ffi.checked_foreign_symbol_status(status);
 
-    if std.memory.is_null<u8>(address)
+    if core.memory.is_null<u8>(address)
     {
         return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.IncompatibleAbi));
     }
@@ -38,7 +38,7 @@ trusted internal func resolve_dynamic_symbol<T>(
     return Ok(
         {
             owner = library,
-            address = trusted std.memory.reinterpret<T, u8>(address),
+            address = trusted core.memory.reinterpret<T, u8>(address),
         }
     );
 }

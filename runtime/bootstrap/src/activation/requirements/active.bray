@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.activation.requirements;
 using core.target;
 using internal bray.runtime.bootstrap;
 using core.memory;
-using std.memory;
 
 @parts(Copyable)
 @layout(c)
@@ -25,6 +24,7 @@ trusted internal func required(
 ) -> Execution
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    borrows()
     uses(intrinsic)
 {
     return match consume trusted active(cursor, state = state, operation = operation, argument = argument)
@@ -42,6 +42,7 @@ trusted internal func active(
 ) -> Execution?
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    borrows()
     uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);

@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_mir_construction::MirConstructionCapability;
+use bray_runtime_interface::RuntimeAbiRole;
 
 use super::reconstruction::{reconstruct_reachable, reconstruct_without_entries};
 use crate::{
     MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCapacityError, MirFrameComposition, MirFrameDescriptor,
-    MirFrameStateId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirOutgoingOwner, MirRuntimeReference,
-    MirStorageKind, MirStoreKind, MirSuspensionKind, MirTaskTerminalState, MirTerminator, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
+    MirFrameStateId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirRuntimeReference, MirStorageKind,
+    MirStoreKind, MirSuspensionKind, MirTaskTerminalState, MirTerminator, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirUnitKind, MirValue, MirValueId, MirValueOrigin,
 };
 
 /// An await of a direct call whose future exists only for the await.
@@ -20,7 +21,7 @@ pub(super) struct AwaitedCall<'unit> {
     /// The operation that creates the future.
     pub(super) creation: MirOperationId,
     call: &'unit MirCall,
-    /// The block that admits the cleanup of the future.
+    /// The block that takes the storage of the frame. A cleanup call has it already.
     admission: Option<MirBlockId>,
     /// How many of the last operations of the block belong to the await.
     length: usize,
@@ -359,14 +360,6 @@ fn awaited_call<'unit>(
         next = operations.next()?;
     };
 
-    let mut discharged = None;
-
-    if let MirOperationKind::DischargeOutgoing { owner, .. } = next.1.kind() {
-        discharged = Some(owner);
-        length += 1;
-        next = operations.next()?;
-    }
-
     let MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) = next.1.kind() else {
         return None;
     };
@@ -376,9 +369,10 @@ fn awaited_call<'unit>(
         return None;
     }
 
-    let admission = match discharged {
-        Some(owner) => Some(admitting_block(unit, owner, predecessors)?),
-        None => None,
+    let admission = if call.is_cleanup() {
+        None
+    } else {
+        Some(admitting_block(unit, predecessors)?)
     };
 
     let resumed = unit.block(resume.target()).expect("a successor belongs to its unit");
@@ -409,8 +403,8 @@ fn awaited_call<'unit>(
     })
 }
 
-/// Returns the only block that leads to a creation, when it ends with the admission of what the creation discharges.
-fn admitting_block(unit: &MirUnit, discharged: &MirOutgoingOwner, predecessors: &[MirBlockId]) -> Option<MirBlockId> {
+/// Returns the only block that leads to a creation, when it ends with the admission of the frame.
+fn admitting_block(unit: &MirUnit, predecessors: &[MirBlockId]) -> Option<MirBlockId> {
     let [predecessor] = predecessors else {
         return None;
     };
@@ -421,7 +415,11 @@ fn admitting_block(unit: &MirUnit, discharged: &MirOutgoingOwner, predecessors: 
         .operation(*block.operations().last()?)
         .expect("a block lists its operations");
 
-    matches!(last.kind(), MirOperationKind::AdmitOutgoing { owner, .. } if owner == discharged).then_some(*predecessor)
+    matches!(
+        last.kind(),
+        MirOperationKind::AdmitOutgoing { runtime, .. } if runtime.role() == RuntimeAbiRole::FrameAdmission
+    )
+    .then_some(*predecessor)
 }
 
 /// Returns where a block that only asks for delivered cancellation continues without it.

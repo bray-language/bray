@@ -1,11 +1,11 @@
 @target(target.platform.native_threads && target.identity.SYSTEM == "windows")
 trusted module bray.runtime.bootstrap.tests.event_thread;
 
-using core.target;
-using internal std.platform;
-using std.memory;
-using std.os.windows;
 using internal bray.runtime.bootstrap.tests.event;
+using core.memory;
+using core.target;
+using std.os.windows;
+using internal std.platform;
 
 @abi(system)
 trusted func run(pos context: DataPointer<u8>) -> u32
@@ -25,12 +25,12 @@ trusted internal func start() -> i64
     let entry: std.os.windows.BeginThreadRoutine = run;
 
     let thread = trusted std.os.windows.begin_thread_ex(
-        std.memory.null<u8>(),
+        core.memory.null<u8>(),
         stack_size = 0,
-        entry = trusted std.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
-        context = std.memory.null<u8>(),
+        entry = trusted core.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
+        context = core.memory.null<u8>(),
         creation_flags = 0,
-        thread_identifier = std.memory.null<u32>()
+        thread_identifier = core.memory.null<u32>()
     );
 
     if thread == 0

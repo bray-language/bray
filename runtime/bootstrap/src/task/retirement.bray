@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.domain;
@@ -196,15 +195,15 @@ trusted internal func take_retired_cell(
         {
             // These are the actual fields reached through the released reference
             // under its resident lease. No field has been taken before this boundary.
-            let execution_storage = internal std.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
+            let execution_storage = internal core.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
                 &slot.execution_owner
             );
 
             trusted initialized(&reference, lease, execution_storage, &storage);
 
-            let execution = trusted std.memory.read<bray.runtime.bootstrap.execution.Reference>(execution_storage);
+            let execution = trusted core.memory.read<bray.runtime.bootstrap.execution.Reference>(execution_storage);
 
-            let control = trusted std.memory.move_initialized<std.sync.SpinLock<Control>>(&mut storage);
+            let control = trusted core.memory.move_initialized<std.sync.SpinLock<Control>>(&mut storage);
 
             yield RetiredCell
             {

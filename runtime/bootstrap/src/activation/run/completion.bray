@@ -3,9 +3,12 @@ trusted internal module bray.runtime.bootstrap.activation.run;
 
 using core.target;
 using internal bray.runtime.bootstrap;
-using std.memory;
+using core.memory;
 
-trusted internal func transfer(pos cursor: &mut Cursor, driver: usize) -> u32
+trusted internal func transfer(
+    pos cursor: &mut Cursor,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation
+) -> u32
     requires(
         trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -55,14 +58,11 @@ trusted internal func transfer(pos cursor: &mut Cursor, driver: usize) -> u32
     trusted permit(cursor, destination);
 
     // Moving a value can't fail, and has no other outcome.
-    let mut unused = bray.runtime.bootstrap.activation.empty_progress();
-
     let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        driver = driver,
         operation = bray.runtime.bootstrap.activation.callback.MOVE,
         argument = destination,
-        outcome = &mut unused
+        invocation = invocation
     );
 
     if status == bray.runtime.bootstrap.STATUS_SUCCESS

@@ -1,7 +1,7 @@
 trusted module std.collection;
 
 using std.clone;
-using std.memory;
+using core.memory;
 
 impl ListCloneable = List<T>(std.clone.Cloneable)
     with(T: std.clone.Cloneable)
@@ -168,7 +168,7 @@ trusted internal func cloned_list<T>(pos list: &List<T>) -> List<T>
 
     for element in list.*
     {
-        internal std.memory.initialize_spare<T>(&mut copy.storage, element.clone());
+        internal core.memory.initialize_spare<T>(&mut copy.storage, element.clone());
     }
 
     return copy;
@@ -203,7 +203,7 @@ trusted internal func cloned_hash_table<Item>(pos table: &HashTable<Item>) -> Ha
 
     while let ?index = buckets.next<Item>(&table.*)
     {
-        let entry: &HashedItem<Item> = internal std.memory.borrow_slot<HashedItem<Item>>(
+        let entry: &HashedItem<Item> = internal core.memory.borrow_slot<HashedItem<Item>>(
             &table.storage.slots,
             index = index,
         );

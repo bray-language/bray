@@ -209,7 +209,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
 fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
     let source = r#"
         trusted module app;
-        using std.memory;
+        using core.memory;
         using core.atomic;
 
         static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -227,50 +227,50 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 
         struct PlainNode
         {
-            children: std.memory.RawBuffer<PlainNode>;
+            children: core.memory.RawBuffer<PlainNode>;
         }
 
         struct AsyncNode
         {
-            children: std.memory.RawBuffer<AsyncNode>;
+            children: core.memory.RawBuffer<AsyncNode>;
             shared: Branch;
             after: Owner;
         }
 
         struct Branch
         {
-            children: std.memory.RawBuffer<AsyncNode>;
+            children: core.memory.RawBuffer<AsyncNode>;
         }
 
         func node(pos value: AsyncNode) -> AsyncNode { return value; }
 
-        func plain(pos buffer: std.memory.RawBuffer<PlainNode>) -> std.memory.RawBuffer<PlainNode>
+        func plain(pos buffer: core.memory.RawBuffer<PlainNode>) -> core.memory.RawBuffer<PlainNode>
         {
             return buffer;
         }
 
-        func recursive(pos buffer: std.memory.RawBuffer<AsyncNode>) -> std.memory.RawBuffer<AsyncNode>
+        func recursive(pos buffer: core.memory.RawBuffer<AsyncNode>) -> core.memory.RawBuffer<AsyncNode>
         {
             return buffer;
         }
 
-        func shared(pos buffer: std.memory.RawBuffer<Branch>) -> std.memory.RawBuffer<Branch>
+        func shared(pos buffer: core.memory.RawBuffer<Branch>) -> core.memory.RawBuffer<Branch>
         {
             return buffer;
         }
 
-        func inspect(pos buffer: std.memory.RawBuffer<Owner>) -> std.memory.RawBuffer<Owner>
+        func inspect(pos buffer: core.memory.RawBuffer<Owner>) -> core.memory.RawBuffer<Owner>
         {
             return buffer;
         }
 
-        async func dispose(pos buffer: std.memory.RawBuffer<Owner>) {}
+        async func dispose(pos buffer: core.memory.RawBuffer<Owner>) {}
         async func dispose_boxed(pos owner: box Owner) {}
 
         trusted async func allocate_owner() uses(manual_alloc)
         {
-            let buffer: std.memory.RawBuffer<Owner> = trusted internal std.memory.allocate_buffer<Owner>(
-                capacity = 0, bytes = 0, align = std.memory.align_of<Owner>());
+            let buffer: core.memory.RawBuffer<Owner> = trusted internal core.memory.allocate_buffer<Owner>(
+                capacity = 0, bytes = 0, align = core.memory.align_of<Owner>());
         }
     "#;
 
@@ -453,13 +453,13 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 #[test]
 fn allocation_owners_need_no_admission() {
     let source = r#"
-        trusted module app;
-        using std.memory;
+        module app;
+        using core.memory;
 
-        trusted func cycle() uses(manual_alloc)
+        func cycle()
         {
-            let allocation = trusted std.memory.allocate({ bytes = 8, align = 8 });
-            trusted std.memory.deallocate(allocation);
+            let layout: core.memory.MemoryLayout = { bytes = 8, align = 8 };
+            _ = layout.allocate();
         }
     "#;
 
@@ -483,10 +483,6 @@ fn allocation_owners_need_no_admission() {
 
     let cycle = crate::test_support::lowered_mir(&cycle);
 
-    assert!(cycle.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Memory(memory)
-            if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Deallocate)));
-
     assert!(!admits_or_discharges(cycle));
 
     let destructors = compilation
@@ -509,7 +505,7 @@ fn allocation_owners_need_no_admission() {
                 .any(|operation| {
                     matches!(operation.kind(),
                     MirOperationKind::Memory(memory)
-                        if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Deallocate)
+                        if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::RawDeallocate)
                 })
                 .then_some(mir)
         })

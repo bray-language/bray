@@ -4,9 +4,16 @@ use bray_codegen::CodegenFailure;
 use bray_runtime_abi::{NativeEntryFailure, NativeFrameProgressKind, NativeRunState};
 use bray_runtime_interface::{ExecutableEntryResult, RootExecution, RuntimeAbiRole, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
-use inkwell::values::{BasicValueEnum, IntValue};
+use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
+    pub(in crate::translation::unit) fn frame_progress(&self) -> PointerValue<'context> {
+        self.function
+            .get_first_param()
+            .and_then(pointer_value)
+            .expect("the first parameter of a frame operation is its progress")
+    }
+
     /// Tells the runtime how the frame continues.
     ///
     /// The runtime empties the progress before it calls a frame, so only a panic and a cancellation write a report.
@@ -16,13 +23,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         state: IntValue<'context>,
         payload: BasicValueEnum<'context>,
     ) -> Result<(), CodegenFailure> {
-        let progress = self
-            .function
-            .get_first_param()
-            .and_then(pointer_value)
-            .expect("the first parameter of a frame operation is its progress");
-
-        let layout = crate::native::frame_progress_type(self.types.context());
         let kind_value = self.types.context().i32_type().const_int(u64::from(kind.code()), false);
 
         let payload_field = if matches!(kind, NativeFrameProgressKind::PANICKED | NativeFrameProgressKind::CANCELLED) {
@@ -31,15 +31,29 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             2
         };
 
-        for (field, value) in [
-            (0, kind_value.into()),
-            (1, state.into()),
-            (payload_field, payload),
-        ] {
-            let place = llvm(self.builder.build_struct_gep(layout, progress, field, "frame.progress.field"))?;
+        self.write_progress_field(0, kind_value.into())?;
+        self.write_frame_state(state)?;
 
-            llvm(self.builder.build_store(place, value))?;
-        }
+        self.write_progress_field(payload_field, payload)
+    }
+
+    /// Tells the runtime where the frame continues.
+    pub(in crate::translation::unit) fn write_frame_state(
+        &self,
+        state: IntValue<'context>,
+    ) -> Result<(), CodegenFailure> {
+        self.write_progress_field(1, state.into())
+    }
+
+    fn write_progress_field(&self, field: u32, value: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
+        let layout = crate::native::frame_progress_type(self.types.context());
+
+        let place = llvm(
+            self.builder
+                .build_struct_gep(layout, self.frame_progress(), field, "frame.progress.field"),
+        )?;
+
+        llvm(self.builder.build_store(place, value))?;
 
         Ok(())
     }

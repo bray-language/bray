@@ -1,6 +1,6 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 
 impl List<u8>
 {
@@ -16,15 +16,15 @@ impl List<u8>
             return;
         }
 
-        internal std.memory.reserve_raw_buffer<u8>(
+        internal core.memory.reserve_raw_buffer<u8>(
             buffer = &mut self.storage,
             additional = count,
-            growth = internal std.memory.CapacityGrowth.Amortized,
+            growth = internal core.memory.CapacityGrowth.Amortized,
         );
 
-        let initialized: usize = internal std.memory.copy_spare_bytes(&mut self.storage, bytes = bytes, count = count);
+        let initialized: usize = internal core.memory.copy_spare_bytes(&mut self.storage, bytes = bytes, count = count);
 
-        trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
     }
 
     // Appends bytes, or returns `none` and leaves the list alone when no memory is available.
@@ -33,14 +33,14 @@ impl List<u8>
     {
         let count: usize = bytes.length();
 
-        if internal std.memory.try_reserve_bytes(&mut self.storage, additional = count) matches none
+        if internal core.memory.try_reserve_bytes(&mut self.storage, additional = count) matches none
         {
             return none;
         }
 
-        let initialized: usize = internal std.memory.copy_spare_bytes(&mut self.storage, bytes = bytes, count = count);
+        let initialized: usize = internal core.memory.copy_spare_bytes(&mut self.storage, bytes = bytes, count = count);
 
-        trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
 
         return unit;
     }
