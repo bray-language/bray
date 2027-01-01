@@ -7,9 +7,10 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     AnySymbolId, ExactSymbolId, ImplementationParticipationKind, ImplementationSymbolId, ImportedInterfaceId,
-    InterfaceSymbolId, SymbolKey, TraitSymbolId,
+    InterfaceSymbolId, NamedTypeSymbolId, SymbolKey, TraitSymbolId,
 };
 
+use super::index::SubjectBucket;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{binding_query_error, implemented_source_trait, part_parameter};
 use crate::compilation::imported::{semantic_content_diagnostics, validation_diagnostics};
@@ -27,6 +28,8 @@ enum ImplementationOrigin {
 pub(super) struct TraitImplementation {
     pub(super) key: SymbolKey,
     pub(super) implementation: ImplementationSymbolId,
+    /// The form of the type that it is for, when that is known without its header.
+    pub(super) subject: Option<SubjectBucket>,
     origin: ImplementationOrigin,
 }
 
@@ -63,6 +66,16 @@ impl ImplementedTraits {
 
     pub(super) fn implementations(&self, definition: TraitSymbolId) -> &[TraitImplementation] {
         self.implementations.get(&definition).map_or(&[], Vec::as_slice)
+    }
+
+    /// Returns the implementations of a trait that this package declares.
+    pub(super) fn source_implementations(
+        &self,
+        definition: TraitSymbolId,
+    ) -> impl Iterator<Item = &TraitImplementation> {
+        self.implementations(definition)
+            .iter()
+            .filter(|implementation| implementation.origin == ImplementationOrigin::Source)
     }
 
     /// Returns the implementation with `@parts` of a trait. Several of them overlap, which is an error.
@@ -154,6 +167,7 @@ impl Compilation {
         let mut origins = Vec::with_capacity(participants.len());
         let mut imported = BTreeMap::<_, Vec<_>>::new();
         let mut conditional_overlaps = BTreeSet::new();
+        let mut subjects = BTreeMap::new();
 
         for participant in participants {
             cancellation.check()?;
@@ -203,6 +217,7 @@ impl Compilation {
                 .into_parts();
 
             result.traits.extend(outline.traits);
+            subjects.extend(outline.subjects);
             diagnostics.push(reports);
 
             if !is_alone {
@@ -221,17 +236,21 @@ impl Compilation {
                 continue;
             };
 
+            let mut subject = subjects.get(&participant.implementation()).copied();
+
             if part_parameter(&context, participant.implementation())
                 .map_err(binding_query_error)?
                 .is_some()
             {
                 result.for_parts.entry(definition).or_insert(participant.implementation());
+                subject = Some(SubjectBucket::AnyParts);
             }
 
             result.implementations.entry(definition).or_default().push(TraitImplementation {
                 // The key shares its contents with the participation.
                 key: participant.key().clone(),
                 implementation: participant.implementation(),
+                subject,
                 origin,
             });
         }
@@ -239,8 +258,8 @@ impl Compilation {
         Ok(DiagnosticResult::new(result, DiagnosticBag::merged_all(&diagnostics)))
     }
 
-    /// Returns the traits of the given implementations of a package, and which of all its implementations overlap apart
-    /// from a constraint.
+    /// Returns the traits and subjects of the given implementations of a package, and which of all its implementations
+    /// overlap apart from a constraint.
     fn imported_implementation_outline(
         &self,
         interface: ImportedInterfaceId,
@@ -289,6 +308,7 @@ impl Compilation {
 #[derive(Default)]
 struct ImportedOutline {
     traits: Vec<(ImplementationSymbolId, TraitSymbolId)>,
+    subjects: Vec<(ImplementationSymbolId, SubjectBucket)>,
     conditional_overlaps: Vec<[ImplementationSymbolId; 2]>,
 }
 
@@ -301,7 +321,9 @@ fn resolve_outline(
     let mut definitions = BTreeMap::new();
     let mut result = ImportedOutline::default();
 
-    for ((_, implementation), reference) in implementations.iter().zip(outline.traits()) {
+    for ((_, implementation), outlined) in implementations.iter().zip(outline.implementations()) {
+        let reference = outlined.definition();
+
         let definition = match definitions.get(reference) {
             Some(definition) => *definition,
             None => {
@@ -314,6 +336,12 @@ fn resolve_outline(
         };
 
         result.traits.push((*implementation, definition));
+
+        let subject = SubjectBucket::of_outlined(outlined, |reference| {
+            resolve(resolver, reference, NamedTypeSymbolId::try_from_any)
+        })?;
+
+        result.subjects.push((*implementation, subject));
     }
 
     for overlap in outline.conditional_overlaps() {
@@ -342,12 +370,19 @@ fn resolve<Id>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+    use bray_package_interface::InterfaceSemanticRecordKind;
     use bray_symbols::{
-        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, SymbolQueryRequest,
+        ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId, ProductKind,
+        SymbolQueryRequest,
     };
 
-    use crate::test_support::compilation;
+    use super::SubjectBucket;
+    use crate::fact::ImportedSemanticRecordKey;
+    use crate::test_support::{compilation, core_library_dependency, package_identity, source_input};
+    use crate::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
 
     #[test]
     fn the_catalog_gives_a_built_in_implementation_the_trait_that_its_header_has() {
@@ -394,5 +429,74 @@ mod tests {
                 participant.key()
             );
         }
+    }
+
+    #[test]
+    fn the_outline_of_a_package_gives_an_implementation_the_subject_that_its_header_has() {
+        let target = crate::SelectedTarget::baseline();
+
+        let request = CompilationRequest::with_options(
+            package_identity(),
+            vec![source_input(
+                "module app;\n\nusing core.bytes;\nusing core.format;\nusing core.string;\n",
+                0,
+            )],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target.clone()),
+        )
+        .with_dependency_interfaces([core_library_dependency(&target)]);
+
+        let compilation = Compilation::load(request);
+        let cancellation = &compilation.state.cancellation;
+        let values = compilation.semantic_value_store().expect("values must be available");
+
+        let context = compilation
+            .binding_context(cancellation)
+            .expect("a binding context must be available");
+
+        let traits = compilation
+            .implemented_traits(cancellation)
+            .expect("the traits must be available");
+
+        // The index comes from the outline, so it reads no header.
+        for definition in traits.value().implementations.keys() {
+            compilation
+                .implementation_index(*definition, cancellation)
+                .expect("an index must be available");
+        }
+
+        for implementation in traits.value().implementations.values().flatten() {
+            let address = context
+                .imported_semantic_address(implementation.implementation.into_any())
+                .expect("the address must be available");
+
+            if let Some(address) = address {
+                let record = ImportedSemanticRecordKey::new(
+                    address.interface(),
+                    address.symbol(),
+                    InterfaceSemanticRecordKind::Implementation,
+                );
+
+                assert_eq!(compilation.state.imported_semantics.is_published(&record), Ok(false));
+            }
+        }
+
+        let mut kinds = HashSet::new();
+
+        for implementation in traits.value().implementations.values().flatten() {
+            let Some(subject) = implementation.subject else {
+                continue;
+            };
+
+            let header = compilation
+                .implementation_header(&context, &implementation.key, implementation.implementation)
+                .expect("a header must be available");
+
+            assert_eq!(subject, SubjectBucket::of_header(&header, values), "{:?}", implementation.key);
+
+            kinds.insert(std::mem::discriminant(&subject));
+        }
+
+        // A parameter, a borrow of a parameter, a form and a borrow of a form.
+        assert!(kinds.len() >= 4, "{kinds:?}");
     }
 }

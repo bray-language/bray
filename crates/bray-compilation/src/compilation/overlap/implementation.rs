@@ -1,8 +1,6 @@
-use std::mem::Discriminant;
-
 use bray_symbols::{
-    GenericParameterSymbolId, GenericSubstitutionId, NamedTypeSymbolId, SemanticReference, SemanticValueStore,
-    SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
+    GenericSubstitutionId, SemanticReference, SemanticValueStore, SemanticValueStoreError, TraitApplicationId,
+    TypeData, TypeId,
 };
 
 use super::semantic::SemanticUnifier;
@@ -11,13 +9,6 @@ use crate::compilation::implementation::ImplementationHeader;
 /// The substitution of each header under which two implementation headers produce the same subject or coherence key.
 /// The headers are disjoint when a `with(...)` clause is disproven under its substitution.
 pub(in crate::compilation) type HeaderOverlap = [GenericSubstitutionId; 2];
-
-/// The outer form of an implementation's subject.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(in crate::compilation) enum SubjectForm {
-    Named(NamedTypeSymbolId),
-    Structural(Discriminant<TypeData>),
-}
 
 /// Returns how two implementation headers can produce the same exact coherence key, or nothing when they can't.
 pub(in crate::compilation) fn implementation_headers_overlap(
@@ -34,24 +25,6 @@ pub(in crate::compilation) fn implementation_headers_overlap(
     }
 
     substitutions(&unifier, left, right, values)
-}
-
-/// The outer form of an implementation's subject, or nothing when the subject is a parameter of the implementation or a
-/// type member, so that it can have any form. Two subjects of different forms never overlap.
-pub(in crate::compilation) fn subject_form(
-    header: &ImplementationHeader,
-    values: &SemanticValueStore,
-) -> Option<SubjectForm> {
-    match values.type_data(header.subject()) {
-        TypeData::TypeParameter(parameter)
-            if header.parameters().contains(&GenericParameterSymbolId::Type(*parameter)) =>
-        {
-            None
-        }
-        TypeData::TypeValuedMemberProjection { .. } => None,
-        TypeData::Named { definition, .. } => Some(SubjectForm::Named(*definition)),
-        subject => Some(SubjectForm::Structural(std::mem::discriminant(subject))),
-    }
 }
 
 /// Returns how two implementation headers can have the same subject, or nothing when they can't.

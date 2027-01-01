@@ -1,19 +1,21 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use super::family::{ImplementationFamilyKey, ImplementationFamilySubject};
 use bray_base::shared_slice;
 use bray_diagnostics::DiagnosticBag;
+use bray_package_interface::{InterfaceSymbolReference, InterfaceType, OutlinedImplementation};
 use bray_symbols::{
     BorrowKind, GenericConstraintTemplate, GenericDeclarationTemplate, GenericParameterSymbolId,
-    ImplementationSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolKey, TargetDependency, TraitApplicationId,
-    TypeData, TypeId,
+    ImplementationSymbolId, NamedTypeSymbolId, SemanticIds, SemanticValueStore, SymbolKey, TargetDependency,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 /// A header subject's prefilter: a generic subject, any type with parts, or the outermost form of the subject, one
 /// borrow layer deep.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-enum SubjectBucket {
+pub(super) enum SubjectBucket {
     Generic,
     AnyParts,
     BorrowGeneric(BorrowKind),
@@ -24,7 +26,7 @@ enum SubjectBucket {
 
 /// The outermost form of a type. Headers with the same form can match the same types.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-enum SubjectForm {
+pub(super) enum SubjectForm {
     Named(NamedTypeSymbolId),
     Tuple(usize),
     Array,
@@ -124,7 +126,7 @@ impl ImplementationHeader {
         &self.target_dependencies
     }
 
-    pub(super) const fn diagnostics(&self) -> &DiagnosticBag {
+    pub(in crate::compilation) const fn diagnostics(&self) -> &DiagnosticBag {
         &self.diagnostics
     }
 
@@ -136,139 +138,203 @@ impl ImplementationHeader {
     }
 }
 
-/// The headers of the participating implementations of one trait.
+/// The participating implementations of one trait by the form of the type that each is for. It says which headers a
+/// question needs. A position counts the implementations of the trait in key order.
 #[derive(Debug, Hash, PartialEq)]
-pub(in crate::compilation) struct ImplementationHeaderIndex {
-    headers: Vec<ImplementationHeader>,
-    /// The positions of the headers for each form of a subject.
-    buckets: BTreeMap<SubjectBucket, Vec<usize>>,
+pub(in crate::compilation) struct ImplementationIndex {
+    subjects: Vec<SubjectBucket>,
+    positions: BTreeMap<SubjectBucket, Vec<usize>>,
 }
 
-impl ImplementationHeaderIndex {
-    /// Creates the index from headers in key order.
-    pub(super) fn new(headers: Vec<ImplementationHeader>, values: &SemanticValueStore) -> Self {
-        let mut buckets: BTreeMap<SubjectBucket, Vec<usize>> = BTreeMap::new();
+impl ImplementationIndex {
+    /// Creates the index from the subjects of the implementations in key order.
+    pub(super) fn new(subjects: Vec<SubjectBucket>) -> Self {
+        let positions = positions_by(subjects.iter().copied());
 
-        for (position, header) in headers.iter().enumerate() {
-            buckets.entry(subject_bucket(header, values)).or_default().push(position);
-        }
-
-        Self { headers, buckets }
+        Self { subjects, positions }
     }
 
-    /// Returns the headers that can match a subject, in key order.
-    pub(in crate::compilation) fn compatible_headers(
-        &self,
-        subject: TypeId,
-        values: &SemanticValueStore,
-    ) -> Vec<&ImplementationHeader> {
+    /// Returns the positions of the implementations that can match a subject, in key order.
+    pub(super) fn compatible(&self, subject: TypeId, values: &SemanticValueStore) -> Vec<usize> {
         let mut positions = query_buckets(subject, values)
             .iter()
-            .filter_map(|bucket| self.buckets.get(bucket))
+            .filter_map(|bucket| self.positions.get(bucket))
             .flatten()
             .copied()
             .collect::<Vec<_>>();
 
         positions.sort_unstable();
 
-        positions.into_iter().map(|position| &self.headers[position]).collect()
+        positions
     }
 
-    /// Returns all headers in key order.
-    pub(in crate::compilation) fn headers(&self) -> &[ImplementationHeader] {
-        &self.headers
-    }
+    /// Returns the positions of each two implementations whose subjects can overlap, in key order.
+    pub(super) fn possible_overlaps(&self) -> impl Iterator<Item = [usize; 2]> {
+        let by_form = positions_by(self.subjects.iter().map(|subject| subject.outer_form()));
 
-    pub(in crate::compilation) fn header(
-        &self,
-        implementation: ImplementationSymbolId,
-    ) -> Option<&ImplementationHeader> {
-        self.headers.iter().find(|header| header.implementation() == implementation)
+        self.subjects.iter().enumerate().flat_map(move |(first, subject)| {
+            let of_form = |form| by_form.get(&form).map(Vec::as_slice).unwrap_or_default();
+
+            let mut others = match subject.outer_form() {
+                None => (first + 1..self.subjects.len()).collect::<Vec<_>>(),
+                form => [of_form(form), of_form(None)].concat(),
+            };
+
+            others.retain(|second| *second > first);
+            others.sort_unstable();
+
+            others.into_iter().map(move |second| [first, second])
+        })
     }
 }
 
-fn subject_bucket(header: &ImplementationHeader, values: &SemanticValueStore) -> SubjectBucket {
-    if header.for_parts {
-        return SubjectBucket::AnyParts;
+fn positions_by<K: Ord>(keys: impl Iterator<Item = K>) -> BTreeMap<K, Vec<usize>> {
+    let mut positions = BTreeMap::<_, Vec<_>>::new();
+
+    for (position, key) in keys.enumerate() {
+        positions.entry(key).or_default().push(position);
     }
 
-    let parameters = header.parameters().iter().copied().collect::<BTreeSet<_>>();
-
-    classify_subject(header.subject, &parameters, values)
+    positions
 }
 
-fn classify_subject(
-    subject: TypeId,
-    parameters: &BTreeSet<GenericParameterSymbolId>,
-    values: &SemanticValueStore,
-) -> SubjectBucket {
-    let is_parameter = |ty: TypeId| {
-        matches!(values.type_data(ty), TypeData::TypeParameter(parameter)
-            if parameters.contains(&GenericParameterSymbolId::Type(*parameter)))
-    };
+impl SubjectBucket {
+    /// Returns the bucket of the subject of a header.
+    pub(super) fn of_header(header: &ImplementationHeader, values: &SemanticValueStore) -> Self {
+        if header.for_parts {
+            return Self::AnyParts;
+        }
 
-    // The index is built before type members have their values, so one can be any type.
-    let is_open =
-        |ty: TypeId| is_parameter(ty) || matches!(values.type_data(ty), TypeData::TypeValuedMemberProjection { .. });
+        let layer = |ty: TypeId| match values.type_data(ty) {
+            TypeData::TypeParameter(parameter)
+                if header.parameters().contains(&GenericParameterSymbolId::Type(*parameter)) =>
+            {
+                SubjectLayer::Open
+            }
+            // The index is built before type members have their values, so one can be any type.
+            TypeData::TypeValuedMemberProjection { .. } => SubjectLayer::Open,
+            data => SubjectLayer::of_closed(data),
+        };
 
-    if is_open(subject) {
-        return SubjectBucket::Generic;
+        let borrowed = match values.type_data(header.subject) {
+            TypeData::Borrow { target, .. } => Some(layer(*target)),
+            _ => None,
+        };
+
+        Self::from_layers(layer(header.subject), borrowed).unwrap_or(Self::Exact(header.subject))
     }
 
-    if let TypeData::Borrow { kind, target } = values.type_data(subject)
-        && is_open(*target)
-    {
-        return SubjectBucket::BorrowGeneric(*kind);
+    /// Returns the bucket of the subject of an implementation in the outline of a package. `resolve` finds the types that
+    /// the package names.
+    pub(super) fn of_outlined<E>(
+        implementation: &OutlinedImplementation,
+        mut resolve: impl FnMut(&InterfaceSymbolReference) -> Result<NamedTypeSymbolId, E>,
+    ) -> Result<Self, E> {
+        let mut layer = |data: &InterfaceType| {
+            match data {
+                // Only parameters of the implementation itself appear in its subject.
+                TypeData::TypeParameter(_) | TypeData::TypeValuedMemberProjection { .. } => Ok(SubjectLayer::Open),
+                data => SubjectLayer::try_of_closed(data, &mut resolve),
+            }
+        };
+
+        let subject = layer(implementation.subject())?;
+        let borrowed = implementation.borrowed().map(&mut layer).transpose()?;
+
+        // A search can always offer a header. The match decides.
+        Ok(Self::from_layers(subject, borrowed).unwrap_or(Self::Generic))
     }
 
-    form_bucket(subject, values)
+    /// Returns the bucket that the outermost layer of a type and the one behind its borrow give, if they have a form.
+    const fn from_layers(subject: SubjectLayer, borrowed: Option<SubjectLayer>) -> Option<Self> {
+        match (subject, borrowed) {
+            (SubjectLayer::Open, _) => Some(Self::Generic),
+            (SubjectLayer::Form(SubjectForm::Borrow(kind)), Some(SubjectLayer::Open)) => {
+                Some(Self::BorrowGeneric(kind))
+            }
+            (SubjectLayer::Form(SubjectForm::Borrow(kind)), Some(SubjectLayer::Form(form))) => {
+                Some(Self::BorrowForm(kind, form))
+            }
+            (SubjectLayer::Form(form), _) => Some(Self::Form(form)),
+            (SubjectLayer::Other, _) => None,
+        }
+    }
+
+    /// Returns what all subjects that can overlap with this one have in common, or nothing when it can be any type.
+    const fn outer_form(self) -> Option<Self> {
+        match self {
+            Self::Generic | Self::AnyParts => None,
+            Self::BorrowGeneric(kind) | Self::BorrowForm(kind, _) => Some(Self::Form(SubjectForm::Borrow(kind))),
+            Self::Form(_) | Self::Exact(_) => Some(self),
+        }
+    }
+}
+
+/// The outermost layer of the subject of an implementation.
+#[derive(Clone, Copy)]
+enum SubjectLayer {
+    /// A parameter of the implementation or a type member, which can be any type.
+    Open,
+    Form(SubjectForm),
+    Other,
+}
+
+impl SubjectLayer {
+    /// Returns the layer of a type that isn't open.
+    fn of_closed(data: &TypeData) -> Self {
+        let Ok(layer) = Self::try_of_closed(data, |definition| Ok::<_, Infallible>(*definition));
+
+        layer
+    }
+
+    /// Returns the layer of a type that isn't open. `resolve` finds the definition of a named type.
+    fn try_of_closed<I: SemanticIds, E>(
+        data: &TypeData<I>,
+        resolve: impl FnOnce(&I::Symbol<NamedTypeSymbolId>) -> Result<NamedTypeSymbolId, E>,
+    ) -> Result<Self, E> {
+        Ok(Self::Form(match data {
+            TypeData::Named { definition, .. } => SubjectForm::Named(resolve(definition)?),
+            TypeData::Tuple(elements) => SubjectForm::Tuple(elements.len()),
+            TypeData::Array { .. } => SubjectForm::Array,
+            TypeData::FlexibleArray(_) => SubjectForm::FlexibleArray,
+            TypeData::Slice(_) => SubjectForm::Slice,
+            TypeData::Generator(_) => SubjectForm::Generator,
+            TypeData::Nullable(_) => SubjectForm::Nullable,
+            TypeData::Borrow { kind, .. } => SubjectForm::Borrow(*kind),
+            TypeData::TraitView(_) => SubjectForm::TraitView,
+            TypeData::OwnedIndirection { .. } => SubjectForm::OwnedIndirection,
+            TypeData::Callable(_) => SubjectForm::Callable,
+            TypeData::Error
+            | TypeData::ExactInteger { .. }
+            | TypeData::TypeParameter(_)
+            | TypeData::ContextualSelf(_)
+            | TypeData::TypeValuedMemberProjection { .. } => return Ok(Self::Other),
+        }))
+    }
 }
 
 fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBucket> {
-    let mut buckets = vec![form_bucket(subject, values), SubjectBucket::Generic];
+    let data = values.type_data(subject);
 
-    if let TypeData::Tuple(_) | TypeData::Named { .. } = values.type_data(subject) {
+    let borrowed = match data {
+        TypeData::Borrow { target, .. } => Some(SubjectLayer::of_closed(values.type_data(*target))),
+        _ => None,
+    };
+
+    let form =
+        SubjectBucket::from_layers(SubjectLayer::of_closed(data), borrowed).unwrap_or(SubjectBucket::Exact(subject));
+
+    let mut buckets = vec![form, SubjectBucket::Generic];
+
+    if let TypeData::Tuple(_) | TypeData::Named { .. } = data {
         buckets.push(SubjectBucket::AnyParts);
     }
 
-    if let TypeData::Borrow { kind, .. } = values.type_data(subject) {
+    if let TypeData::Borrow { kind, .. } = data {
         buckets.push(SubjectBucket::BorrowGeneric(*kind));
     }
 
     buckets
-}
-
-fn form_bucket(subject: TypeId, values: &SemanticValueStore) -> SubjectBucket {
-    let data = values.type_data(subject);
-
-    if let TypeData::Borrow { kind, target } = data
-        && let Some(form) = subject_form(values.type_data(*target))
-    {
-        return SubjectBucket::BorrowForm(*kind, form);
-    }
-
-    subject_form(data).map_or(SubjectBucket::Exact(subject), SubjectBucket::Form)
-}
-
-fn subject_form(data: &TypeData) -> Option<SubjectForm> {
-    Some(match data {
-        TypeData::Named { definition, .. } => SubjectForm::Named(*definition),
-        TypeData::Tuple(elements) => SubjectForm::Tuple(elements.len()),
-        TypeData::Array { .. } => SubjectForm::Array,
-        TypeData::FlexibleArray(_) => SubjectForm::FlexibleArray,
-        TypeData::Slice(_) => SubjectForm::Slice,
-        TypeData::Generator(_) => SubjectForm::Generator,
-        TypeData::Nullable(_) => SubjectForm::Nullable,
-        TypeData::Borrow { kind, .. } => SubjectForm::Borrow(*kind),
-        TypeData::TraitView(_) => SubjectForm::TraitView,
-        TypeData::OwnedIndirection { .. } => SubjectForm::OwnedIndirection,
-        TypeData::Callable(_) => SubjectForm::Callable,
-        TypeData::Error
-        | TypeData::ExactInteger { .. }
-        | TypeData::TypeParameter(_)
-        | TypeData::ContextualSelf(_)
-        | TypeData::TypeValuedMemberProjection { .. } => return None,
-    })
 }
 
 #[cfg(test)]

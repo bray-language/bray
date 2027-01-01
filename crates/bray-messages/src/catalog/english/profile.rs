@@ -639,7 +639,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::DependencyImplementation => "dependency implementation",
         ProfileQueryKind::ImportedDiagnostics => "imported diagnostics",
         ProfileQueryKind::ImplementedTraits => "implemented traits",
-        ProfileQueryKind::ImplementationHeaderIndex => "implementation header index",
+        ProfileQueryKind::ImplementationIndex => "implementation index",
         ProfileQueryKind::ImplementationCandidateSet => "implementation candidate set",
         ProfileQueryKind::TraitImplementationConformance => "trait implementation conformance",
         ProfileQueryKind::GenericConstraintSatisfaction => "generic constraint satisfaction",

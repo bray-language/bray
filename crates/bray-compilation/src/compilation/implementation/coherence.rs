@@ -1,5 +1,7 @@
 use hashbrown::HashMap;
+use hashbrown::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use bray_binder::NameAccess;
 use bray_declarations::SyntaxAnchor;
@@ -12,7 +14,7 @@ use bray_symbols::{
     AnySymbolId, GenericSubstitutionId, ImplementationOverloadSymbolId, ImplementationParticipationKind,
     ImplementationSelectionCandidate, ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult,
     NamedTraitImplementationSymbolId, ParticipatingImplementation, SemanticValueStore, SemanticValueStoreError,
-    SymbolGraph, SymbolOrigin, TraitSymbolId, TypeData, TypeId, diagnostic_symbol_kind,
+    SymbolGraph, SymbolOrigin, TypeData, TypeId, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -20,11 +22,10 @@ use super::super::Compilation;
 use super::ImplementationHeader;
 use super::family::{FamilyHeaderProblem, ImplementationFamilyKey, ImplementationFamilySubject};
 use super::participation::participant_source_anchor;
+use super::traits::TraitImplementation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
-use crate::compilation::overlap::{
-    HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap, subject_form,
-};
+use crate::compilation::overlap::{HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// Returns how two implementation headers overlap, or nothing when they don't.
@@ -72,7 +73,6 @@ impl Compilation {
         let participation = self.participating_implementations(cancellation)?;
 
         let traits = self.implemented_traits(cancellation)?;
-        let values = self.semantic_value_store()?;
         let symbols = self.symbol_graph()?;
         let binding_context = self.binding_context(cancellation)?;
 
@@ -95,77 +95,65 @@ impl Compilation {
         let mut requires_family = Vec::new();
         let mut conditional_overlaps = Vec::new();
 
-        let indexes = traits
-            .value()
-            .compared_traits()
-            .map(|definition| Ok((definition, self.implementation_header_index(definition, cancellation)?)))
-            .collect::<Result<Vec<_>, FactQueryError>>()?;
+        for definition in traits.value().compared_traits() {
+            let index = self.implementation_index(definition, cancellation)?;
+            let implementations = traits.value().implementations(definition);
+            let mut headers = HashMap::new();
 
-        for (definition, index) in &indexes {
-            let trait_headers = index.value().headers();
+            for [left, right] in index.possible_overlaps() {
+                if !traits.value().needs_comparison(definition, left, right) {
+                    continue;
+                }
 
-            let forms = trait_headers
-                .iter()
-                .map(|header| subject_form(header, values))
-                .collect::<Vec<_>>();
+                let mut header = |position| {
+                    let TraitImplementation { key, implementation, .. } = &implementations[position];
 
-            let mut by_form = HashMap::new();
-
-            for (index, form) in forms.iter().enumerate() {
-                by_form.entry(*form).or_insert_with(Vec::new).push(index);
-            }
-
-            // Subjects of different forms never overlap. One that is a type parameter can have any form.
-            let of_form = |form: &Option<_>| by_form.get(form).map(Vec::as_slice).unwrap_or_default();
-
-            for (index, left) in trait_headers.iter().enumerate() {
-                let mut candidates = match &forms[index] {
-                    None => (index + 1..trait_headers.len()).collect::<Vec<_>>(),
-                    form => [of_form(form), of_form(&None)].concat(),
+                    Ok::<_, FactQueryError>(match headers.entry(position) {
+                        // Several pairs share a header.
+                        Entry::Occupied(header) => Rc::clone(header.get()),
+                        Entry::Vacant(entry) => Rc::clone(entry.insert(Rc::new(self.implementation_header(
+                            &binding_context,
+                            key,
+                            *implementation,
+                        )?))),
+                    })
                 };
 
-                candidates.retain(|candidate| {
-                    *candidate > index && traits.value().needs_comparison(*definition, index, *candidate)
-                });
+                let [left, right] = [header(left)?, header(right)?];
 
-                candidates.sort_unstable();
+                cancellation.check()?;
 
-                for right in candidates.into_iter().map(|candidate| &trait_headers[candidate]) {
-                    cancellation.check()?;
+                let left_participant = participants.get(&left.implementation()).copied();
+                let right_participant = participants.get(&right.implementation()).copied();
 
-                    let left_participant = participants.get(&left.implementation()).copied();
-                    let right_participant = participants.get(&right.implementation()).copied();
+                let overlap = self.headers_overlap([&left, &right], implementation_headers_overlap, cancellation)?;
 
-                    let overlap = self.headers_overlap([left, right], implementation_headers_overlap, cancellation)?;
+                if overlap == Overlap::Always {
+                    diagnostics.add_range(self.overlap_diagnostics(
+                        [(&left, left_participant), (&right, right_participant)],
+                        symbols,
+                        cancellation,
+                    )?);
 
-                    if overlap == Overlap::Always {
-                        diagnostics.add_range(self.overlap_diagnostics(
-                            [(left, left_participant), (right, right_participant)],
-                            symbols,
-                            cancellation,
-                        )?);
+                    continue;
+                }
 
-                        continue;
-                    }
+                let subjects = self.headers_overlap([&left, &right], implementation_subjects_overlap, cancellation)?;
 
-                    let subjects =
-                        self.headers_overlap([left, right], implementation_subjects_overlap, cancellation)?;
+                if subjects == Overlap::Always {
+                    requires_family.push((Rc::clone(&left), Rc::clone(&right)));
+                }
 
-                    if subjects == Overlap::Always {
-                        requires_family.push((left, right));
-                    }
-
-                    if [overlap, subjects].contains(&Overlap::Conditional)
-                        && !traits.value().is_imported(left.implementation())
-                        && !traits.value().is_imported(right.implementation())
-                    {
-                        conditional_overlaps.push([left.implementation(), right.implementation()]);
-                    }
+                if [overlap, subjects].contains(&Overlap::Conditional)
+                    && !traits.value().is_imported(left.implementation())
+                    && !traits.value().is_imported(right.implementation())
+                {
+                    conditional_overlaps.push([left.implementation(), right.implementation()]);
                 }
             }
         }
 
-        for (left, right) in requires_family {
+        for (left, right) in &requires_family {
             let left_participant = participants.get(&left.implementation()).copied();
             let right_participant = participants.get(&right.implementation()).copied();
 
@@ -263,22 +251,19 @@ impl Compilation {
     /// implementations reports, so each appears once.
     pub(super) fn ambiguous_implementation_diagnostics(
         &self,
-        definition: TraitSymbolId,
         candidates: &[ImplementationSelectionCandidate],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let participation = self.participating_implementations(cancellation)?;
-        let index = self.implementation_header_index(definition, cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.symbol_graph()?;
 
         let side = |candidate: &ImplementationSelectionCandidate| {
             let implementation = values.implementation_instance_data(candidate.instance()).definition();
 
-            let header = index
-                .value()
-                .header(implementation)
-                .expect("a selected implementation has a header");
+            let header = self
+                .participating_implementation_header(implementation, cancellation)?
+                .expect("a selected implementation participates");
 
             let participant = participation
                 .value()
@@ -286,14 +271,16 @@ impl Compilation {
                 .iter()
                 .find(|participant| participant.implementation() == implementation);
 
-            (header, participant)
+            Ok::<_, FactQueryError>((header, participant))
         };
 
         let [first, second, ..] = candidates else {
             panic!("an ambiguity has at least two implementations: {candidates:?}");
         };
 
-        self.overlap_diagnostics([side(first), side(second)], symbols, cancellation)
+        let [first, second] = [side(first)?, side(second)?];
+
+        self.overlap_diagnostics([(&first.0, first.1), (&second.0, second.1)], symbols, cancellation)
     }
 
     /// Returns the errors of two implementations that overlap.
@@ -492,9 +479,7 @@ impl Compilation {
                 };
 
                 // An implementation of an unknown trait has no header, and the unknown name has an error of its own.
-                let headers = self.implementation_headers_with(implementation, cancellation)?;
-
-                let Some(header) = headers.as_ref().and_then(|headers| headers.value().header(implementation)) else {
+                let Some(header) = self.participating_implementation_header(implementation, cancellation)? else {
                     continue;
                 };
 

@@ -229,9 +229,7 @@ macro_rules! for_each_mapped_cell {
         $each!(imported_executable_templates, |key| {
             CompilationFactKey::ImportedExecutableTemplate(*key)
         });
-        $each!(implementation_indexes, |key| CompilationFactKey::ImplementationHeaderIndex(
-            *key
-        ));
+        $each!(implementation_indexes, |key| CompilationFactKey::ImplementationIndex(*key));
         $each!(implementation_participation, |key| {
             CompilationFactKey::ImplementationParticipation(key.clone())
         });

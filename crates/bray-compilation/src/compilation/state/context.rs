@@ -138,10 +138,8 @@ pub(in crate::compilation) struct CompilationState {
         FactCell<crate::compilation::type_surface::InherentImplementationAssociationIndex>,
     pub(in crate::compilation) implemented_traits:
         FactCell<DiagnosticResult<crate::compilation::implementation::ImplementedTraits>>,
-    pub(in crate::compilation) implementation_indexes: FactCellMap<
-        TraitSymbolId,
-        Arc<DiagnosticResult<crate::compilation::implementation::ImplementationHeaderIndex>>,
-    >,
+    pub(in crate::compilation) implementation_indexes:
+        FactCellMap<TraitSymbolId, Arc<crate::compilation::implementation::ImplementationIndex>>,
     pub(in crate::compilation) implementation_candidate_sets:
         FactCellMap<ImplementationRequirementKey, Arc<DiagnosticResult<ImplementationCandidateSet>>>,
     pub(in crate::compilation) trait_implementation_conformance: FactCellMap<

@@ -38,6 +38,6 @@ pub use model::{
     InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics,
     InterfaceSourceProvenance, InterfaceStaticReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceTraitRefinement, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    InterfaceTypeRequirements, OutlinedImplementation,
 };
 pub(crate) use validation::validate_constraint_templates;

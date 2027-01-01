@@ -204,10 +204,8 @@ impl Compilation {
         types: &[TypeId],
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let index = self.implementation_header_index(definition, cancellation)?;
-
-        for header in index.value().headers() {
-            for ty in types.iter().copied() {
+        for ty in types.iter().copied() {
+            for header in self.compatible_implementation_headers(definition, ty, cancellation)? {
                 let matched = self.match_implementation_subject(
                     header.implementation(),
                     header.parameters(),

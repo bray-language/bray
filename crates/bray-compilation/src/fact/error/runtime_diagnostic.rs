@@ -134,7 +134,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::DependencyImplementation(_) => "dependency_implementation",
         Value::ImportedDiagnostics => "imported_diagnostics",
         Value::ImplementedTraits => "implemented_traits",
-        Value::ImplementationHeaderIndex(_) => "implementation_header_index",
+        Value::ImplementationIndex(_) => "implementation_index",
         Value::ImplementationCandidateSet(_) => "implementation_candidate_set",
         Value::TraitImplementationConformance(_) => "trait_implementation_conformance",
         Value::GenericConstraintSatisfaction(_) => "generic_constraint_satisfaction",

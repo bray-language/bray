@@ -328,10 +328,10 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
         }
         Fact::ImportedDiagnostics => "imported_diagnostics",
         Fact::ImplementedTraits => "implemented_traits",
-        Fact::ImplementationHeaderIndex(definition) => {
+        Fact::ImplementationIndex(definition) => {
             push_symbol(fields, "symbol_kind", "trait", (*definition).into());
 
-            "implementation_header_index"
+            "implementation_index"
         }
         Fact::ImplementationCandidateSet(requirement) => {
             push_implementation_requirement(fields, *requirement);

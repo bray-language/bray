@@ -1,22 +1,19 @@
-use std::sync::Arc;
-
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, MemberArm, MemberTarget, SelectedImplementationWitness,
     SelectedOperation,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, ExactSymbolId, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
     MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, SymbolName, TraitApplicationId,
-    TraitCallableMemberSymbolId, TypeData, TypeId,
+    TraitCallableMemberSymbolId, TraitSymbolId, TypeData, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::implementation::ImplementationHeaderIndex;
 use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::FactQueryError;
@@ -32,12 +29,11 @@ use super::super::model::OperationSite;
 use super::arms::{ParticipatingMember, keep_matching_arms, would_read_the_borrow};
 use super::member::{member_is_type_qualifier_use, payload_fields};
 
-/// The callable member that a trait declares under a name, with the headers of the implementations of the trait.
-type TraitMember = (TraitCallableMemberSymbolId, Arc<DiagnosticResult<ImplementationHeaderIndex>>);
+/// The callable member that a trait declares under a name, with the trait.
+type TraitMember = (TraitCallableMemberSymbolId, TraitSymbolId);
 
 impl Compilation {
-    /// Returns the callable member with a name of each trait that a participating implementation implements, with the
-    /// headers of its implementations.
+    /// Returns the callable member with a name of each trait that a participating implementation implements.
     pub(in crate::compilation::operation) fn participating_trait_members(
         &self,
         binding_context: &CompilationBindingContext<'_>,
@@ -52,7 +48,7 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 && let Some(member) = TraitCallableMemberSymbolId::try_from_any(member)
             {
-                members.push((member, self.implementation_header_index(definition, cancellation)?));
+                members.push((member, definition));
             }
         }
 
@@ -73,15 +69,11 @@ impl Compilation {
         let expression = site.expression;
 
         let members = self.participating_trait_members(binding_context, name)?;
-        let mut headers = Vec::new();
+        let cancellation = binding_context.cancellation();
 
-        for (member, index) in &members {
-            *diagnostics = diagnostics.merged(index.diagnostics());
-
-            headers.extend(index.value().headers().iter().map(|header| (header, *member)));
+        if !members.is_empty() {
+            *diagnostics = diagnostics.merged(self.implemented_traits(cancellation)?.diagnostics());
         }
-
-        headers.sort_by(|(left, _), (right, _)| left.key().cmp(right.key()));
 
         let constraints = unit_generic_constraints(binding_context, unit.key(), diagnostics)?;
         let evidence = constraint_evidence(&constraints);
@@ -92,8 +84,18 @@ impl Compilation {
         let mut undetermined = None;
 
         for subject_type in subjects.iter().copied() {
-            for &(header, member) in &headers {
-                let definition = values.trait_application_data(header.trait_application()).definition();
+            let mut headers = Vec::new();
+
+            for &(member, definition) in &members {
+                let compatible = self.compatible_implementation_headers(definition, subject_type, cancellation)?;
+
+                headers.extend(compatible.into_iter().map(|header| (header, member, definition)));
+            }
+
+            headers.sort_by(|(left, ..), (right, ..)| left.key().cmp(right.key()));
+
+            for (header, member, definition) in headers {
+                *diagnostics = diagnostics.merged(header.diagnostics());
 
                 let Some(substitution) = self.match_implementation_subject(
                     header.implementation(),

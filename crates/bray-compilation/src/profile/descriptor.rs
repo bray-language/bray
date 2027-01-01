@@ -42,7 +42,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::DependencyImplementation(_) => ProfileQueryKind::DependencyImplementation,
         CompilationFactKey::ImportedDiagnostics => ProfileQueryKind::ImportedDiagnostics,
         CompilationFactKey::ImplementedTraits => ProfileQueryKind::ImplementedTraits,
-        CompilationFactKey::ImplementationHeaderIndex(_) => ProfileQueryKind::ImplementationHeaderIndex,
+        CompilationFactKey::ImplementationIndex(_) => ProfileQueryKind::ImplementationIndex,
         CompilationFactKey::ImplementationCandidateSet(_) => ProfileQueryKind::ImplementationCandidateSet,
         CompilationFactKey::TraitImplementationConformance(_) => ProfileQueryKind::TraitImplementationConformance,
         CompilationFactKey::GenericConstraintSatisfaction(_) => ProfileQueryKind::GenericConstraintSatisfaction,

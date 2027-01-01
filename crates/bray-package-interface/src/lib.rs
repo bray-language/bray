@@ -91,8 +91,8 @@ pub use semantic::{
     InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemanticTableKind, InterfaceSemantics,
     InterfaceSourceProvenance, InterfaceStaticReference, InterfaceSymbolResolver, InterfaceTargetPropertyDependency,
     InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceTraitRefinement, InterfaceType, InterfaceTypeId,
-    InterfaceTypeRepresentation, InterfaceTypeRequirements, commit_interface_semantic_fragments, decode_semantics,
-    encode_semantics,
+    InterfaceTypeRepresentation, InterfaceTypeRequirements, OutlinedImplementation,
+    commit_interface_semantic_fragments, decode_semantics, encode_semantics,
 };
 pub use surface::{
     CompilerKnownReferenceError, CompilerKnownSymbolReference, DependencyInterfaceId, InterfaceDependency,
