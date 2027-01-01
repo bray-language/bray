@@ -218,12 +218,6 @@ fn interface_symbol_graph_problem(
         Error::UnsupportedSymbolKind(kind) => {
             DiagnosticInterfaceSymbolGraphProblem::UnsupportedSymbolKind(diagnostic_symbol_kind(kind))
         }
-        Error::InvalidRecordRelationships(symbol) => {
-            DiagnosticInterfaceSymbolGraphProblem::InvalidRecordRelationships {
-                symbol: symbol.symbol_id().raw(),
-                kind: diagnostic_symbol_kind(symbol.kind()),
-            }
-        }
     }
 }
 

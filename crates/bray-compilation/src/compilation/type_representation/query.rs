@@ -1187,8 +1187,8 @@ struct Buffer
         let subject = skeleton
             .value()
             .as_ref()
-            .and_then(|symbols| symbols.structures().first())
-            .map(|structure| NamedTypeSymbolId::from(structure.id()))
+            .and_then(|symbols| symbols.ids::<bray_symbols::StructSymbolId>().next())
+            .map(NamedTypeSymbolId::from)
             .unwrap_or_else(|| panic!("test dependency must publish an imported structure"));
 
         let result = compilation

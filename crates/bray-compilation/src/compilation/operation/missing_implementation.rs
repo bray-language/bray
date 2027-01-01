@@ -6,10 +6,11 @@ use bray_bound_tree::{
     SelectedOperation, SemanticSelection,
 };
 use bray_checker::TypeNormalizer;
-use bray_compiler_known::CompilerKnownOperationRole;
+use bray_compiler_known::{CompilerKnownOperationRole, RepresentationRole};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSnippet,
+    SeverityKind,
 };
 use bray_symbols::{
     AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericParameterSymbolId,
@@ -19,9 +20,11 @@ use bray_symbols::{
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
 use super::model::{OperationSite, SemanticResolution};
+use super::query::member_selection_diagnostic;
 use super::trait_view::{expression_span, is_unresolved};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::foreign::compiler_known_representation;
 use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::compilation::implementation::{NeededTrait, UnimportedImplementation};
 use crate::compilation::trait_refinement::applied_refined_trait_application;
@@ -158,6 +161,61 @@ impl Compilation {
         Ok(missing_implementation(site.unit, site.expression, kind)
             .with_arg(DiagnosticArg::expected_type(described(view)?))
             .with_arg(DiagnosticArg::actual_type(described(subject)?)))
+    }
+
+    /// Says that nothing has a member of this name. `receiver` is the value that the program took the member from, with
+    /// its type and the types that the access reaches through it.
+    pub(super) fn missing_member_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        name: &SymbolName,
+        receiver: Option<(BoundExpressionId, &[TypeId])>,
+    ) -> Result<Diagnostic, FactQueryError> {
+        let missing =
+            member_selection_diagnostic(site.unit, site.expression, name, DiagnosticKind::BindingUnresolvedName);
+
+        let Some((receiver, subjects)) = receiver else {
+            return Ok(missing);
+        };
+
+        let innermost = *subjects.last().expect("an access has a subject");
+
+        let span = expression_span(site.unit, receiver);
+        let source = self.source(span.source_id()).expect("an expression belongs to a source");
+
+        let receiver = DiagnosticArg::token_text(DiagnosticSnippet::from_source(source, span.resolve(source).range()));
+
+        if let TypeData::Nullable(_) = site.binding_context.semantic_values().type_data(innermost) {
+            return Ok(missing.with_note(DiagnosticNote::new(DiagnosticNoteKind::TakePresentValue).with_arg(receiver)));
+        }
+
+        let role = match site.binding_context.semantic_values().type_data(innermost) {
+            TypeData::Named { definition, .. } => compiler_known_representation(self, *definition),
+            _ => None,
+        };
+
+        let checker = self.checker_context(site.binding_context.cancellation())?;
+        let ty = bray_checker::diagnostic_type(&checker, subjects[0]).map_err(FactQueryError::from)?;
+
+        let explained = missing.with_note(
+            DiagnosticNote::new(DiagnosticNoteKind::TypeWithoutMember)
+                .with_arg(receiver)
+                .with_arg(DiagnosticArg::actual_type(ty)),
+        );
+
+        Ok(match role {
+            Some(RepresentationRole::Result) => {
+                explained.with_note(DiagnosticNote::new(DiagnosticNoteKind::HandleResult))
+            }
+            Some(RepresentationRole::Future) => {
+                explained.with_note(DiagnosticNote::new(DiagnosticNoteKind::AwaitFuture))
+            }
+            // Only the template literal around a number has this method.
+            Some(role) if role.is_formatted_scalar() && name.as_str() == "to_string" => {
+                explained.with_note(DiagnosticNote::new(DiagnosticNoteKind::FormatValue))
+            }
+            _ => explained,
+        })
     }
 
     /// Names an implementation of a dependency that would give a value a member of this name, when there is one.

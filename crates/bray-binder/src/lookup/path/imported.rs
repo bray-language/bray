@@ -14,7 +14,6 @@ impl<'symbols> ImportedPathRoot<'symbols> {
     pub fn select(symbols: &'symbols ImportedSymbolSkeleton, components: &[&str]) -> Option<Self> {
         symbols
             .packages()
-            .iter()
             .filter_map(|package| {
                 let component_count = package.identity().as_str().split('.').count();
 

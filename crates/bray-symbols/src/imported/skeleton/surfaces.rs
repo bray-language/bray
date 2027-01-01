@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::{
     AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedSemanticAddress,
-    ImportedSymbolIdentity, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolId,
+    ImportedSymbolIdentity, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId,
+    PackageIdentity, SymbolId,
 };
 
 /// One loaded package surface. Its symbols have consecutive IDs in the order of their keys.
@@ -18,15 +19,14 @@ impl ImportedSurface {
         self.interface
     }
 
-    /// Returns the symbols in the order of their IDs.
-    pub(super) fn symbols(&self) -> impl Iterator<Item = (AnySymbolId, &ImportedSymbolIdentity)> {
-        self.symbols.symbols().iter().map(|identity| (self.id(identity), identity))
-    }
-
     /// Returns a symbol that the validated surface refers to within itself.
     pub(super) fn contained(&self, symbol: InterfaceSymbolId) -> AnySymbolId {
         self.symbol(symbol)
             .expect("a validated interface surface refers only to its own symbols")
+    }
+
+    fn root(&self) -> AnySymbolId {
+        self.contained(self.symbols.package_symbol_id())
     }
 
     fn symbol(&self, symbol: InterfaceSymbolId) -> Option<AnySymbolId> {
@@ -95,15 +95,38 @@ impl ImportedSurfaces {
         self.surfaces.iter()
     }
 
-    /// Returns the identity of a symbol, or `None` if no interface contains it.
-    pub(super) fn identity(&self, symbol: AnySymbolId) -> Option<&ImportedSymbolIdentity> {
-        let symbol = symbol.symbol_id();
+    /// Returns how many symbols all packages have.
+    pub(super) fn symbol_count(&self) -> usize {
+        self.surfaces.iter().map(|surface| surface.symbols.symbols().len()).sum()
+    }
+
+    /// Returns the IDs of all symbols by package and then by external key.
+    pub(super) fn symbols(&self) -> impl Iterator<Item = AnySymbolId> {
+        self.surfaces
+            .iter()
+            .flat_map(|surface| surface.symbols.symbols().iter().map(|identity| surface.id(identity)))
+    }
+
+    /// Returns the root symbols of the packages.
+    pub(super) fn packages(&self) -> impl Iterator<Item = AnySymbolId> {
+        self.surfaces.iter().map(ImportedSurface::root)
+    }
+
+    /// Returns the root symbol of one package.
+    pub(super) fn package(&self, package: &PackageIdentity) -> Option<AnySymbolId> {
+        self.by_package(package).map(ImportedSurface::root)
+    }
+
+    /// Returns the identity of a symbol with the surface that contains it, or `None` if no interface contains it.
+    pub(super) fn find(&self, symbol: SymbolId) -> Option<(&ImportedSurface, &ImportedSymbolIdentity)> {
         let following = self.surfaces.partition_point(|surface| surface.first <= symbol);
         let surface = &self.surfaces[following.checked_sub(1)?];
 
-        surface
+        let identity = surface
             .symbols
-            .symbol(InterfaceSymbolId::new(symbol.raw() - surface.first.raw()))
+            .symbol(InterfaceSymbolId::new(symbol.raw() - surface.first.raw()))?;
+
+        Some((surface, identity))
     }
 
     pub(super) fn symbol(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
@@ -111,13 +134,17 @@ impl ImportedSurfaces {
     }
 
     pub(super) fn symbol_by_external_key(&self, key: &ExternalSymbolKey) -> Option<AnySymbolId> {
-        let position = self
-            .surfaces
-            .binary_search_by(|surface| surface.symbols.package().cmp(key.package_identity()))
-            .ok()?;
-
-        let surface = &self.surfaces[position];
+        let surface = self.by_package(key.package_identity())?;
 
         surface.symbol(surface.symbols.symbol_by_external_key(key)?)
+    }
+
+    fn by_package(&self, package: &PackageIdentity) -> Option<&ImportedSurface> {
+        let position = self
+            .surfaces
+            .binary_search_by(|surface| surface.symbols.package().cmp(package))
+            .ok()?;
+
+        Some(&self.surfaces[position])
     }
 }

@@ -9,10 +9,10 @@ use bray_diagnostics::{
     DiagnosticResult, DiagnosticType,
 };
 use bray_symbols::{
-    AnySymbolId, GenericSubstitutionId, ImplementationParticipationKind, ImplementationSelectionCandidate,
-    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId,
-    ParticipatingImplementation, SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, TraitSymbolId,
-    TypeData, TypeId, diagnostic_symbol_kind,
+    AnySymbolId, GenericSubstitutionId, ImplementationOverloadSymbolId, ImplementationParticipationKind,
+    ImplementationSelectionCandidate, ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult,
+    NamedTraitImplementationSymbolId, ParticipatingImplementation, SemanticValueStore, SemanticValueStoreError,
+    SymbolGraph, SymbolOrigin, TraitSymbolId, TypeData, TypeId, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -372,7 +372,7 @@ impl Compilation {
         let mut seen = BTreeMap::<ImplementationSymbolId, Vec<SyntaxAnchor>>::new();
 
         if let Some(imported) = imported {
-            for family in imported.implementation_overloads() {
+            for family in imported.records::<ImplementationOverloadSymbolId>() {
                 for arm in family.arms() {
                     if let AnySymbolId::NamedTraitImplementation(implementation) = arm {
                         let implementation = ImplementationSymbolId::from(*implementation);

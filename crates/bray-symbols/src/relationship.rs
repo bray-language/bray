@@ -170,7 +170,7 @@ pub(crate) struct OverloadRelationships {
 }
 
 /// Relationships between the symbols of one provider.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RelationshipIndex {
     symbols: SymbolTable<ContainedSymbols>,
     runtime_defaults: BTreeMap<AnySymbolId, SyntaxAnchor>,
@@ -182,7 +182,7 @@ pub(crate) struct RelationshipIndex {
 }
 
 /// What one symbol contains, and what contains it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct ContainedSymbols {
     children: Option<(AnySymbolId, Vec<AnySymbolId>)>,
     /// The owner with the place of the symbol among its children.
@@ -264,12 +264,6 @@ impl RelationshipIndex {
             .get(owner.symbol_id())
             .and_then(|symbol| symbol.children.as_ref())
             .map_or(&[], |(_, children)| children.as_slice())
-    }
-
-    /// Returns only what each symbol contains.
-    pub(crate) fn into_children(self) -> SymbolTable<Vec<AnySymbolId>> {
-        self.symbols
-            .map(|symbol| symbol.children.map_or_else(Vec::new, |(_, children)| children))
     }
 
     pub(crate) fn into_completion_children(self) -> BTreeMap<AnySymbolId, Box<[AnySymbolId]>> {
@@ -596,7 +590,7 @@ pub(crate) fn callable_owner(owner: AnySymbolId) -> Option<CallableSymbolId> {
     }
 }
 
-fn predicate_owner(owner: AnySymbolId) -> Option<PredicateDefinitionSymbolId> {
+pub(crate) fn predicate_owner(owner: AnySymbolId) -> Option<PredicateDefinitionSymbolId> {
     match owner {
         AnySymbolId::Predicate(id) => Some(id.into()),
         AnySymbolId::TraitPredicateMember(id) => Some(id.into()),

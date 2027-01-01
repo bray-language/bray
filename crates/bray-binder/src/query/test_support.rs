@@ -110,7 +110,6 @@ impl BindingQueryContext for TestContext<'_> {
 
         let selected = symbols
             .packages()
-            .iter()
             .filter_map(|package| {
                 let component_count = package.identity().as_str().split('.').count();
 

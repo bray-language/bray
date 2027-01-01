@@ -10,6 +10,11 @@ using internal bray.runtime.bootstrap.readiness;
 // thread to sleep and to wake it, so a short wait saves that time and a long one at most doubles it.
 const SPINS: usize = 512;
 
+// A ready socket changes nothing until a thread looks at the sockets, so an idle thread does that between its spins.
+// The answer to a request is often there at once. Later looks are rare enough that a program whose tasks only wait for
+// each other doesn't get slower.
+const SPINS_FOR_EACH_LOOK: usize = 128;
+
 // With one processor, nothing can change until the idle thread sleeps.
 internal func idle_spins(processors: usize) -> usize
     executes(pure, total)
@@ -117,8 +122,13 @@ internal func waits_for_sockets(pos value: &Domain) -> bool
 trusted internal func park(pos threads: &Idle, seen: u32, spins: usize, serves: bool, milliseconds: u32)
     uses(intrinsic)
 {
-    for _ in 0..spins
+    for spin in 0..spins
     {
+        if serves && spin % SPINS_FOR_EACH_LOOK == 0
+        {
+            bray.runtime.bootstrap.readiness.look();
+        }
+
         if seen_changes(threads) != seen
         {
             return;

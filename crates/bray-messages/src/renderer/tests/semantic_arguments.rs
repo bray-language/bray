@@ -7,8 +7,8 @@ use bray_diagnostics::{
     DiagnosticRejectedSelectionCandidate, DiagnosticSelectionCandidate, DiagnosticSelectionCandidateIdentity,
     DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates, DiagnosticSelectionKind,
     DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, DiagnosticSourceInput,
-    DiagnosticSourceInputOrigin, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection,
-    DiagnosticStorageRoot, DiagnosticType, DiagnosticTypeArgument, DiagnosticUnionTagProblem, SeverityKind,
+    DiagnosticSourceInputOrigin, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticType,
+    DiagnosticTypeArgument, DiagnosticUnionTagProblem, SeverityKind,
 };
 use bray_source::TextSize;
 
@@ -530,24 +530,55 @@ fn renderer_localizes_memory_operation_and_callback_causes() {
 }
 
 #[test]
-fn renderer_localizes_exact_storage_access_path() {
-    let access = DiagnosticStorageAccess::new(
-        DiagnosticStorageAccessPurpose::MutableBorrow,
-        DiagnosticStorageRoot::Parameter,
-        [
-            DiagnosticStorageProjection::ProductField(crate::test_support::name("payload")),
-            DiagnosticStorageProjection::TupleElement(1),
-        ],
-        DiagnosticType::I32,
-    );
+fn renderer_names_a_storage_access_by_its_source() {
+    use DiagnosticKind::{
+        CheckingAbsentNullableValue, CheckingConflictingBorrow, CheckingInactiveUnionPayload,
+        CheckingMissingMutationAuthority, CheckingMissingStorageOwnership,
+    };
 
-    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingMissingMutationAuthority, SeverityKind::Error)
-        .with_arg(DiagnosticArg::storage_access(access));
+    use DiagnosticStorageAccessPurpose::{Change, Copy, Move, MutableBorrow, Read, SharedBorrow};
 
-    assert_eq!(
-        DiagnosticRenderer::english().render(&diagnostic).message(),
-        "no mutable access: mutable borrow of parameter storage.payload.1 with type i32"
-    );
+    for (kind, purpose, expected) in [
+        (
+            CheckingConflictingBorrow,
+            Change,
+            "'shelf.trays' can't be changed while a borrow of it is in use",
+        ),
+        (
+            CheckingConflictingBorrow,
+            SharedBorrow,
+            "'shelf.trays' can't be borrowed while a borrow of it is in use",
+        ),
+        (
+            CheckingMissingMutationAuthority,
+            MutableBorrow,
+            "'shelf.trays' can't be mutably borrowed here, because the code has no mutable access to it",
+        ),
+        (
+            CheckingMissingStorageOwnership,
+            Move,
+            "'shelf.trays' can't be moved, because the code doesn't own it",
+        ),
+        (
+            CheckingInactiveUnionPayload,
+            Copy,
+            "'shelf.trays' can't be copied, because the union may have another variant here",
+        ),
+        (
+            CheckingAbsentNullableValue,
+            Read,
+            "'shelf.trays' can't be read, because the nullable may hold nothing here",
+        ),
+    ] {
+        let diagnostic = Diagnostic::new(kind, SeverityKind::Error).with_arg(DiagnosticArg::storage_access(
+            DiagnosticStorageAccess {
+                purpose,
+                place: crate::test_support::snippet("shelf.trays"),
+            },
+        ));
+
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
 }
 
 #[test]
@@ -574,26 +605,4 @@ fn renderer_formats_typed_arguments_for_utf8_diagnostics() {
 
     assert_eq!(note.rendered_kind(), RenderedDiagnosticNoteKind::Help);
     assert_eq!(note.message(), "source inputs must be valid UTF-8");
-}
-
-#[test]
-fn renderer_identifies_indirection_and_protected_payload_in_a_storage_path() {
-    let access = DiagnosticStorageAccess::new(
-        DiagnosticStorageAccessPurpose::MutableBorrow,
-        DiagnosticStorageRoot::Parameter,
-        [
-            DiagnosticStorageProjection::ProductField(crate::test_support::name("value")),
-            DiagnosticStorageProjection::AddressTarget,
-            DiagnosticStorageProjection::UninitPayload,
-        ],
-        DiagnosticType::I32,
-    );
-
-    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingMissingMutationAuthority, SeverityKind::Error)
-        .with_arg(DiagnosticArg::storage_access(access));
-
-    assert_eq!(
-        DiagnosticRenderer::english().render(&diagnostic).message(),
-        "no mutable access: mutable borrow of parameter storage.value.pointed value.protected payload with type i32"
-    );
 }

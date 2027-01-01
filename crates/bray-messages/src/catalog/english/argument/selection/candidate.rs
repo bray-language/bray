@@ -1,4 +1,3 @@
-use super::super::callable::format_english_receiver;
 use super::super::interface::{
     format_english_interface_symbol_identity, format_english_interface_symbol_kind, interface_symbol_identity_text,
 };
@@ -97,11 +96,10 @@ fn format_english_selection_rejection_reason(reason: &bray_diagnostics::Diagnost
             provided: Capability::Shared | Capability::Mutable,
             required: Mode::Consuming | Mode::ConsumingMutable,
         } => "the receiver is borrowed but this candidate needs to own the value".to_owned(),
-        Reason::ReceiverCapability { provided, required } => format!(
-            "the receiver is {} but this candidate requires a {} receiver",
-            format_english_receiver_capability(*provided),
-            format_english_receiver(Some(*required))
-        ),
+        // A candidate that only reads its receiver accepts every receiver, so this one changes it.
+        Reason::ReceiverCapability { .. } => {
+            "the receiver can't be changed here but this candidate changes it".to_owned()
+        }
         Reason::CallableArgument(reason) => format_english_callable_argument_rejection(reason),
         Reason::OperandTypes { provided } => format!(
             "the supplied operand types are ({})",
@@ -115,19 +113,6 @@ fn format_english_selection_rejection_reason(reason: &bray_diagnostics::Diagnost
         Reason::RequiredLanguageOperation => {
             "a required language operation is unavailable for the supplied types".to_owned()
         }
-    }
-}
-
-const fn format_english_receiver_capability(
-    capability: bray_diagnostics::DiagnosticReceiverCapability,
-) -> &'static str {
-    use bray_diagnostics::DiagnosticReceiverCapability;
-
-    match capability {
-        DiagnosticReceiverCapability::Shared => "shared",
-        DiagnosticReceiverCapability::Mutable => "mutable",
-        DiagnosticReceiverCapability::Owned => "owned",
-        DiagnosticReceiverCapability::OwnedMutable => "owned and mutable",
     }
 }
 

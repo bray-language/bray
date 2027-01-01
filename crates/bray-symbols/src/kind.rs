@@ -260,8 +260,6 @@ impl SymbolKind {
                 | Self::Function
                 | Self::Predicate
                 | Self::CallableContract
-                | Self::CallableOverload
-                | Self::ImplementationOverload
                 | Self::Struct
                 | Self::Union
                 | Self::Trait
@@ -397,8 +395,7 @@ impl SymbolRelationshipKind {
                     && matches!(member, SymbolKind::GenericTypeParameter | SymbolKind::GenericConstParameter)
             }
             Self::CallableParameter => {
-                is_interface_callable(owner)
-                    && matches!(member, SymbolKind::CallableParameter | SymbolKind::ReceiverParameter)
+                owner.is_callable() && matches!(member, SymbolKind::CallableParameter | SymbolKind::ReceiverParameter)
             }
             Self::PredicateParameter => is_predicate(owner) && member == SymbolKind::PredicateParameter,
             Self::OverloadArm => matches!(owner, SymbolKind::CallableOverload | SymbolKind::ImplementationOverload),
@@ -469,26 +466,6 @@ const fn is_trait_member(kind: SymbolKind) -> bool {
     )
 }
 
-const fn is_interface_callable(kind: SymbolKind) -> bool {
-    matches!(
-        kind,
-        SymbolKind::Function
-            | SymbolKind::CallableContract
-            | SymbolKind::TypeCallableMember
-            | SymbolKind::TraitCallableMember
-            | SymbolKind::TraitCallableFulfillment
-            | SymbolKind::Constructor
-            | SymbolKind::Finalizer
-            | SymbolKind::Destructor
-            | SymbolKind::ScopeEnter
-            | SymbolKind::ScopeExit
-            | SymbolKind::TraitFinalizerRequirement
-            | SymbolKind::TraitDestructorRequirement
-            | SymbolKind::TraitScopeEnterRequirement
-            | SymbolKind::TraitScopeExitRequirement
-    )
-}
-
 const fn is_trait_fulfillment(kind: SymbolKind) -> bool {
     matches!(
         kind,
@@ -513,6 +490,8 @@ const fn is_default_provider_pair(owner: SymbolKind, member: SymbolKind) -> bool
 #[cfg(test)]
 mod tests {
     use super::{SymbolKind, SymbolRelationshipKind};
+    use crate::relationship::{callable_owner, predicate_owner};
+    use crate::{AnySymbolId, GenericOwnerId, SymbolId};
 
     #[test]
     fn local_kinds_use_a_separate_identity_space() {
@@ -554,6 +533,31 @@ mod tests {
                         "unexpected {relationship:?} support for {owner:?} -> {member:?}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn every_supported_owner_can_be_named_in_the_record_of_its_member() {
+        for kind in all_symbol_kinds() {
+            let Some(owner) = AnySymbolId::from_kind(kind, SymbolId::new(1)) else {
+                continue;
+            };
+
+            assert_eq!(
+                SymbolRelationshipKind::CallableParameter.supports(kind, SymbolKind::CallableParameter),
+                callable_owner(owner).is_some(),
+                "{kind:?}"
+            );
+
+            assert_eq!(
+                SymbolRelationshipKind::PredicateParameter.supports(kind, SymbolKind::PredicateParameter),
+                predicate_owner(owner).is_some(),
+                "{kind:?}"
+            );
+
+            if SymbolRelationshipKind::GenericParameter.supports(kind, SymbolKind::GenericTypeParameter) {
+                assert!(GenericOwnerId::try_new(owner).is_some(), "{kind:?}");
             }
         }
     }
@@ -704,14 +708,12 @@ mod tests {
         ]
     }
 
-    fn generic_owners() -> [SymbolKind; 16] {
+    fn generic_owners() -> [SymbolKind; 14] {
         [
             SymbolKind::Static,
             SymbolKind::Function,
             SymbolKind::Predicate,
             SymbolKind::CallableContract,
-            SymbolKind::CallableOverload,
-            SymbolKind::ImplementationOverload,
             SymbolKind::Struct,
             SymbolKind::Union,
             SymbolKind::Trait,
@@ -725,10 +727,9 @@ mod tests {
         ]
     }
 
-    fn callable_owners() -> [SymbolKind; 14] {
+    fn callable_owners() -> [SymbolKind; 15] {
         [
             SymbolKind::Function,
-            SymbolKind::CallableContract,
             SymbolKind::TypeCallableMember,
             SymbolKind::TraitCallableMember,
             SymbolKind::TraitCallableFulfillment,
@@ -741,6 +742,8 @@ mod tests {
             SymbolKind::TraitDestructorRequirement,
             SymbolKind::TraitScopeEnterRequirement,
             SymbolKind::TraitScopeExitRequirement,
+            SymbolKind::TraitScopeEnterFulfillment,
+            SymbolKind::TraitScopeExitFulfillment,
         ]
     }
 

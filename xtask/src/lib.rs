@@ -7,12 +7,14 @@
 
 //! Repository tasks that do not link the Bray compiler, and helpers shared with `xtask-compiler`.
 
+pub mod bep_index;
 mod bray_style;
 mod build_systems;
 mod c_format;
 pub mod command;
 mod editor;
 mod formatter_reference;
+pub mod grammar_pages;
 mod install;
 pub mod json;
 mod language_server;

@@ -1,7 +1,7 @@
 mod build;
 mod error;
 mod input;
-mod members;
+mod memos;
 mod records;
 mod snapshot;
 mod surfaces;

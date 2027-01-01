@@ -939,12 +939,7 @@ overload choose_any = {fast}
             panic!("test dependency must publish imported symbols");
         };
 
-        let Some(function) = symbols
-            .functions()
-            .iter()
-            .find(|symbol| symbol.origin() == SymbolOrigin::Imported)
-            .map(|symbol| symbol.id())
-        else {
+        let Some(function) = symbols.ids::<bray_symbols::FunctionSymbolId>().next() else {
             panic!("test dependency must publish an imported function");
         };
 

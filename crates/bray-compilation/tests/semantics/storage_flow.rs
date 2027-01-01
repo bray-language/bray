@@ -1,9 +1,10 @@
 use crate::support::fixtures::{assert_storage_flow_error_free, custom_index_storage_compilation};
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_diagnostics::{
-    DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticStorageProjection,
-    DiagnosticStorageRoot, SeverityKind,
+    DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind,
+    DiagnosticStorageAccessPurpose, SeverityKind,
 };
+use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
@@ -517,7 +518,7 @@ fn storage_flow_rejects_moving_a_value_through_a_shared_borrow() {
         })
         .unwrap_or_else(|| panic!("custom-index move must retain its exact access"));
 
-    assert_eq!(access.root(), DiagnosticStorageRoot::BorrowedStorage);
+    assert_eq!(access.purpose, DiagnosticStorageAccessPurpose::Move);
 }
 
 #[test]
@@ -575,18 +576,10 @@ fn storage_flow_diagnostics_retain_nested_projection_paths() {
         .next()
         .unwrap_or_else(|| panic!("nested use after move must be diagnosed"));
 
-    let access = diagnostic
-        .args()
-        .iter()
-        .find_map(|arg| match (arg.name(), arg.value()) {
-            (DiagnosticArgName::StorageAccess, DiagnosticArgValue::StorageAccess(access)) => Some(access),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("nested use must retain its exact storage access"));
-
-    assert!(access.projections().iter().any(|projection| {
-        matches!(projection, DiagnosticStorageProjection::ProductField(name) if name == "inner")
-    }));
+    assert_eq!(
+        DiagnosticRenderer::english().render(diagnostic).message(),
+        "'container.inner' was already moved"
+    );
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUseOfMovedStorage);
 }
@@ -961,4 +954,53 @@ fn a_loop_cannot_move_the_same_value_twice() {
 
     // The move is where the error already points.
     assert!(diagnostic.related_locations().is_empty());
+}
+
+#[test]
+fn an_access_error_names_the_value_without_the_method_that_uses_it() {
+    for (body, message) in [
+        (
+            "let first = &shelf.count; shelf.fill(); return first.*;",
+            "'shelf' can't be mutably borrowed while a borrow of it is in use",
+        ),
+        (
+            "let first = &row.shelf.count; row.shelf.fill(); return first.*;",
+            "'row.shelf' can't be mutably borrowed while a borrow of it is in use",
+        ),
+        ("take(shelf); return shelf.size();", "'shelf' was already moved"),
+    ] {
+        let compilation = compilation(&format!(
+            "
+            module app;
+
+            struct Shelf
+            {{
+                mut count: i32;
+
+                func size() -> i32 {{ return self.count; }}
+                mut func fill() {{ self.count = 1; }}
+            }}
+
+            struct Row {{ mut shelf: Shelf; }}
+
+            func take(pos shelf: Shelf) {{}}
+
+            func exercise() -> i32
+            {{
+                let mut shelf = Shelf {{ count = 0 }};
+                let mut row = Row {{ shelf = {{ count = 0 }} }};
+
+                {body}
+            }}
+            "
+        ));
+
+        let errors = compilation
+            .check_diagnostics()
+            .errors()
+            .map(|error| DiagnosticRenderer::english().render(error).message().to_owned())
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, [message], "{body}");
+    }
 }

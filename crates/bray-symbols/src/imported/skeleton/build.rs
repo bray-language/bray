@@ -7,7 +7,7 @@ use crate::{
     ImportedSymbolSkeletonInput, MemberLookupResult, SymbolId, SymbolRelationshipKind,
 };
 
-use super::members::ImportedMembers;
+use super::memos::ImportedMemos;
 use super::surfaces::ImportedSurfaces;
 
 pub(super) fn build_imported_symbol_skeleton(
@@ -18,14 +18,11 @@ pub(super) fn build_imported_symbol_skeleton(
     validate_and_sort_inputs(&mut inputs)?;
 
     let surfaces = ImportedSurfaces::new(&inputs)?;
-    let relationship_index = build_relationships(&inputs, &surfaces);
+    let relationships = build_relationships(&inputs, &surfaces);
+    let memos = ImportedMemos::new(surfaces.symbol_count());
+    let re_exports = build_re_exports(&inputs, &surfaces, &relationships, &memos)?;
 
-    let records = super::records::build_records(&surfaces, &relationship_index)?;
-
-    let members = ImportedMembers::new(relationship_index.into_children());
-    let re_exports = build_re_exports(&inputs, &surfaces, &members)?;
-
-    Ok(records.finish(surfaces, re_exports, members))
+    Ok(ImportedSymbolSkeleton { surfaces, relationships, re_exports, memos })
 }
 
 fn validate_and_sort_inputs(
@@ -82,7 +79,8 @@ fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], surfaces: &Import
 fn build_re_exports(
     inputs: &[ImportedSymbolSkeletonInput],
     surfaces: &ImportedSurfaces,
-    members: &ImportedMembers,
+    relationships: &RelationshipIndex,
+    memos: &ImportedMemos,
 ) -> Result<super::snapshot::ImportedReExports, ImportedSymbolSkeletonBuildError> {
     let mut re_exports = BTreeMap::<_, BTreeMap<_, _>>::new();
 
@@ -95,8 +93,8 @@ fn build_re_exports(
                 return Err(ImportedSymbolSkeletonBuildError::InvalidLookupOwner(owner));
             }
 
-            let is_declared = members
-                .of(owner, surfaces)
+            let is_declared = memos
+                .names(owner, surfaces, relationships)
                 .is_some_and(|members| members.lookup(edge.name().as_str()) != MemberLookupResult::NotFound);
 
             // The names are Arc-backed.
