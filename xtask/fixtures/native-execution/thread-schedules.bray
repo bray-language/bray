@@ -235,8 +235,8 @@ internal async func send_some(pos sender: &std.channel.Sender<i32>)
     }
 }
 
-// A thread that the workers don't know signals a task while that task is cancelled and ends. The next task uses the
-// same memory and the same number.
+// A thread that the workers don't know signals a task while that task is cancelled and ends. The next task can get the
+// same memory and the same number as soon as nothing refers to the old one. The late signal must not wake it.
 internal async func late_signals_reach_no_later_task()
 {
     let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
