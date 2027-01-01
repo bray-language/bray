@@ -280,10 +280,12 @@ fn the_end_of_a_value_is_part_of_the_write_set() {
     assert_exceeded(
         r#"
             func quiet(pos value: Quiet) writes() {}
+            func quiet_box(pos value: box Quiet) writes() {}
             func loud(pos value: Loud) writes() {}
+            func loud_box(pos value: box Loud) writes() {}
             func replaces(pos holder: &mut Holder) writes(holder) { holder.loud = Loud { id = 1 }; }
         "#,
-        &["{}", "holder.loud = Loud { id = 1 }"],
+        &["{}", "{}", "holder.loud = Loud { id = 1 }"],
     );
 }
 
