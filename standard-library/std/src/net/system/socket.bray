@@ -99,9 +99,18 @@ internal struct Socket
         return Ok(socket);
     }
 
-    /// Returns the address of the other end, or none while the connection is being made.
-    func try_finish_connecting() -> Result<std.net.Address, std.io.IoError>?
+    /// Returns the address of the other end, or none while the connection to `target` is being made.
+    func try_finish_connecting(pos target: &std.net.Address) -> Result<std.net.Address, std.io.IoError>?
     {
+        let state: bool? = is_connected(self.owner.handle);
+
+        // On Windows, asking a new connection for its error or for the address of the other end can wait until the next
+        // tick of the clock, which takes up to 16 ms.
+        if state == true
+        {
+            return known(&to_system(target, version = self.version));
+        }
+
         let status: std.platform.PlatformStatus = take_error(self.owner.handle);
 
         if status.category != 0
@@ -109,7 +118,8 @@ internal struct Socket
             return Error(internal std.io.platform_status_error(status));
         }
 
-        if is_connecting(self.owner.handle)
+        // Windows gives the address of the other end even while the connection is being made.
+        if state matches ?_
         {
             return none;
         }
