@@ -268,9 +268,7 @@ fn production_host_statics_require_mutation_authority() {
         let key = source_function_body_key(&compilation, "production_probe");
         let source_id = key.source().source_id();
 
-        let checked = compilation
-            .semantic_unit_diagnostics_with_cancellation(key, &compilation.state.cancellation)
-            .expect("the production caller retains its semantic diagnostics");
+        let checked = crate::test_support::unit_diagnostics(&compilation, &key);
 
         let diagnostics = checked
             .iter()

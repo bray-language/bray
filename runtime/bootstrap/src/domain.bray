@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.domain;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
@@ -104,7 +103,7 @@ trusted internal func read(pos selection: &Selection) -> View
         return trusted core.target.from_exposed_address<View>(address = selection.address);
     };
 
-    return trusted std.memory.read<View>(trusted pointer(selection));
+    return trusted core.memory.read<View>(trusted pointer(selection));
 }
 
 @abi(c)
@@ -130,7 +129,7 @@ trusted internal func bind(pos pointer: DataPointer<View>) -> u32
 
     trusted authorize(pointer);
 
-    let incoming = trusted std.memory.read<View>(pointer);
+    let incoming = trusted core.memory.read<View>(pointer);
 
     if core.memory.is_null<Uninit<bray.runtime.bootstrap.host.HostOwner>>(incoming.host) || core.memory.is_null<
         Uninit<bray.runtime.bootstrap.host.Synchronization>
@@ -205,7 +204,7 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
 
     if selection.address > 1
     {
-        trusted std.memory.write<View>(trusted export_destination(&destination), trusted read(&selection));
+        trusted core.memory.write<View>(trusted export_destination(&destination), trusted read(&selection));
 
         return 0;
     }
@@ -226,11 +225,11 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
 
     let current: View =
     {
-        host = std.memory.address_of<Uninit<bray.runtime.bootstrap.host.HostOwner>>(host_storage()),
-        synchronization = std.memory.address_of<Uninit<bray.runtime.bootstrap.host.Synchronization>>(
+        host = core.memory.address_of<Uninit<bray.runtime.bootstrap.host.HostOwner>>(host_storage()),
+        synchronization = core.memory.address_of<Uninit<bray.runtime.bootstrap.host.Synchronization>>(
             synchronization_storage()
         ),
-        pool = std.memory.address_of<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(pool_storage()),
+        pool = core.memory.address_of<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(pool_storage()),
         callbacks = callbacks,
         consumer = report_consumer_address(),
         control = bray.runtime.bootstrap.host.product.control_provider,
@@ -238,7 +237,7 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
         notify = bray.runtime.bootstrap.host.product.notify_provider
     };
 
-    trusted std.memory.write<View>(trusted export_destination(&destination), current);
+    trusted core.memory.write<View>(trusted export_destination(&destination), current);
 
     return 0;
 }
@@ -263,7 +262,7 @@ trusted internal func root_callbacks() -> DataPointer<bray.runtime.bootstrap.pro
 
     if selection.address == 1
     {
-        return std.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(
+        return core.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(
             &bray.runtime.bootstrap.host.product.ROOT_CALLBACKS
         );
     }

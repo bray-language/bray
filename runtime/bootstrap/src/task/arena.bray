@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.atomic;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 
@@ -50,7 +50,7 @@ trusted internal func create_arena() -> ArenaReference?
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Arena>();
 
-    if std.memory.is_null<Arena>(memory.address)
+    if core.memory.is_null<Arena>(memory.address)
     {
         bray.runtime.bootstrap.host.release_execution_domain();
 
@@ -71,11 +71,11 @@ trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Aren
 {
     let pointer = memory.address;
 
-    trusted std.memory.write<Arena>(
+    trusted core.memory.write<Arena>(
         pointer,
         {
             identity = identity,
-            entries = internal std.memory.open_slot<Entries>(
+            entries = internal core.memory.open_slot<Entries>(
                 {
                     slabs = none,
                     free = 0,
@@ -91,7 +91,7 @@ trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Aren
     return
     {
         marker = ArenaMarker {},
-        pointer = std.memory.counted_pointer<Arena>(pointer)
+        pointer = core.memory.counted_pointer<Arena>(pointer)
     };
 }
 
@@ -160,7 +160,7 @@ trusted internal func arena_entries(
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted arena(anchor.owner);
-    let pointer = internal std.memory.open_slot_pointer<Entries>(&value.entries);
+    let pointer = internal core.memory.open_slot_pointer<Entries>(&value.entries);
 
     let permit = trusted lambda(
         pos lease: &bray.runtime.bootstrap.host.HostLease,
@@ -206,7 +206,6 @@ trusted internal func release_arena(pos owner: ArenaReference)
 
     {
         // No cell can be in use when the owner of the arena ends.
-        // The resident lease also waits for every scoped intrusive-link access.
         let retired =
         {
             let lease = bray.runtime.bootstrap.host.host_access();
@@ -219,7 +218,7 @@ trusted internal func release_arena(pos owner: ArenaReference)
             yield trusted take_retired_arena(owner, &lease);
         };
 
-        let storage = internal std.memory.open_slot_pointer<Entries>(&retired.entries);
+        let storage = internal core.memory.open_slot_pointer<Entries>(&retired.entries);
 
         // Creating the arena stored its entries, and only this last owner moves them out.
         let permit = trusted lambda(pos storage: DataPointer<Entries>)
@@ -232,7 +231,7 @@ trusted internal func release_arena(pos owner: ArenaReference)
 
         permit(storage);
 
-        let entries = trusted std.memory.read<Entries>(storage);
+        let entries = trusted core.memory.read<Entries>(storage);
 
         if entries.active != 0
         {
@@ -269,5 +268,5 @@ trusted internal func take_retired_arena(
 
     trusted permit(&owner);
 
-    return trusted std.memory.read<Arena>(owner.pointer.address);
+    return trusted core.memory.read<Arena>(owner.pointer.address);
 }

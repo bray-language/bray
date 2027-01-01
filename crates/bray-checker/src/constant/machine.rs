@@ -136,6 +136,45 @@ pub(super) fn fold_machine_integer_saturate(
     ConstantValueKind::Integer(from_big_integer(to_big_integer(operand).clamp(minimum, maximum)))
 }
 
+/// Evaluates an arithmetic policy of typed machine integers. `None` is the absent result of a checked policy.
+pub(super) fn fold_machine_integer_policy(
+    hook: ImplementationHook,
+    left: &IntegerConstant,
+    right: &IntegerConstant,
+    representation: IntegerRepresentation,
+    target_width: NonZeroU16,
+) -> Option<ConstantValueKind> {
+    use ImplementationHook as Hook;
+
+    let machine = |operator| fold_machine_integer_binary(operator, left, right, representation, target_width);
+
+    let (exact, saturates) = match hook {
+        Hook::IntegerWrappingAdd => return machine(BoundOperator::Add),
+        Hook::IntegerWrappingSubtract => return machine(BoundOperator::Subtract),
+        Hook::IntegerWrappingMultiply => return machine(BoundOperator::Multiply),
+        Hook::IntegerCheckedDivide => return machine(BoundOperator::Divide),
+        Hook::IntegerCheckedRemainder => return machine(BoundOperator::Remainder),
+        Hook::IntegerCheckedShiftLeft => return machine(BoundOperator::ShiftLeft),
+        Hook::IntegerCheckedShiftRight => return machine(BoundOperator::ShiftRight),
+        Hook::IntegerSaturatingAdd => (to_big_integer(left) + to_big_integer(right), true),
+        Hook::IntegerSaturatingSubtract => (to_big_integer(left) - to_big_integer(right), true),
+        Hook::IntegerSaturatingMultiply => (to_big_integer(left) * to_big_integer(right), true),
+        Hook::IntegerCheckedAdd => (to_big_integer(left) + to_big_integer(right), false),
+        Hook::IntegerCheckedSubtract => (to_big_integer(left) - to_big_integer(right), false),
+        Hook::IntegerCheckedMultiply => (to_big_integer(left) * to_big_integer(right), false),
+        _ => panic!("{hook:?} isn't an integer arithmetic policy"),
+    };
+
+    let exact = from_big_integer(exact);
+
+    if saturates {
+        Some(fold_machine_integer_saturate(&exact, representation, target_width))
+    } else {
+        fits_integer_representation(&exact, representation, || target_width)
+            .then_some(ConstantValueKind::Integer(exact))
+    }
+}
+
 /// Counts, rotates or reverses the two's complement bits of typed machine integers.
 pub(super) fn fold_machine_integer_bits(
     hook: ImplementationHook,
@@ -237,8 +276,8 @@ mod tests {
     use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign};
 
     use super::{
-        fold_machine_integer_binary, fold_machine_integer_bits, fold_machine_integer_truncate,
-        fold_machine_integer_unary,
+        fold_machine_integer_binary, fold_machine_integer_bits, fold_machine_integer_policy,
+        fold_machine_integer_truncate, fold_machine_integer_unary,
     };
 
     fn integer(sign: IntegerSign, bytes: impl IntoIterator<Item = u8>) -> IntegerConstant {
@@ -351,6 +390,113 @@ mod tests {
                 fold_machine_integer_bits(hook, &operands, representation, target_width),
                 ConstantValueKind::Integer(expected),
                 "{hook:?} of {operands:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn integer_policies_give_what_they_state_where_an_operator_has_no_result() {
+        use bray_compiler_known::{ImplementationHook as Hook, IntegerRepresentation};
+
+        let target_width = NonZeroU16::new(64).expect("target width is nonzero");
+        let positive = IntegerConstant::from_u64;
+        let negative = |magnitude| IntegerConstant::from_u64(magnitude).negated();
+
+        let signed = IntegerRepresentation::Signed(8);
+        let unsigned = IntegerRepresentation::Unsigned(8);
+        let machine = IntegerRepresentation::TargetUnsigned;
+
+        for (hook, left, right, representation, expected) in [
+            (
+                Hook::IntegerWrappingAdd,
+                positive(127),
+                positive(1),
+                signed,
+                Some(negative(128)),
+            ),
+            (
+                Hook::IntegerWrappingSubtract,
+                positive(0),
+                positive(1),
+                machine,
+                Some(positive(u64::MAX)),
+            ),
+            (
+                Hook::IntegerWrappingMultiply,
+                positive(16),
+                positive(17),
+                unsigned,
+                Some(positive(16)),
+            ),
+            (
+                Hook::IntegerSaturatingAdd,
+                positive(127),
+                positive(1),
+                signed,
+                Some(positive(127)),
+            ),
+            (
+                Hook::IntegerSaturatingSubtract,
+                positive(1),
+                positive(2),
+                unsigned,
+                Some(positive(0)),
+            ),
+            (
+                Hook::IntegerSaturatingMultiply,
+                negative(128),
+                positive(2),
+                signed,
+                Some(negative(128)),
+            ),
+            (
+                Hook::IntegerCheckedAdd,
+                positive(254),
+                positive(1),
+                unsigned,
+                Some(positive(255)),
+            ),
+            (Hook::IntegerCheckedAdd, positive(255), positive(1), unsigned, None),
+            (Hook::IntegerCheckedSubtract, negative(128), positive(1), signed, None),
+            (
+                Hook::IntegerCheckedMultiply,
+                negative(16),
+                positive(8),
+                signed,
+                Some(negative(128)),
+            ),
+            (Hook::IntegerCheckedDivide, positive(7), positive(0), unsigned, None),
+            (Hook::IntegerCheckedDivide, negative(128), negative(1), signed, None),
+            (Hook::IntegerCheckedDivide, negative(7), positive(2), signed, Some(negative(3))),
+            (
+                Hook::IntegerCheckedRemainder,
+                negative(7),
+                positive(2),
+                signed,
+                Some(negative(1)),
+            ),
+            (Hook::IntegerCheckedRemainder, positive(7), positive(0), signed, None),
+            (
+                Hook::IntegerCheckedShiftLeft,
+                positive(3),
+                positive(7),
+                unsigned,
+                Some(positive(128)),
+            ),
+            (Hook::IntegerCheckedShiftLeft, positive(3), positive(8), unsigned, None),
+            (
+                Hook::IntegerCheckedShiftRight,
+                negative(128),
+                positive(7),
+                signed,
+                Some(negative(1)),
+            ),
+            (Hook::IntegerCheckedShiftRight, positive(1), negative(1), signed, None),
+        ] {
+            assert_eq!(
+                fold_machine_integer_policy(hook, &left, &right, representation, target_width),
+                expected.map(ConstantValueKind::Integer),
+                "{hook:?} of {left:?} and {right:?}"
             );
         }
     }

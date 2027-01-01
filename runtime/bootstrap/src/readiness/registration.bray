@@ -1,0 +1,153 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using internal core.memory;
+using internal bray.runtime.bootstrap.event;
+using internal bray.runtime.bootstrap.heap;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.host.product;
+
+// What the owner of a socket or a process gets to know about its registration. A process only has the first event.
+@parts(Copyable)
+internal struct Watched
+{
+    registration: usize;
+    readable: usize;
+    writable: usize;
+}
+
+// Watches a socket or the end of the process with a number until `unwatch`. The error is the one of the system.
+trusted internal func watch(pos source: usize, kind: u32) -> Result<Watched, u32>
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    let queue = try open_place();
+    let handle = try open_source(source, kind = kind);
+    let readable = bray.runtime.bootstrap.event.create(bray.runtime.bootstrap.event.EVERY_RUNTIME);
+
+    let writable = if kind == PROCESS
+    {
+        yield 0;
+    }
+    else
+    {
+        yield bray.runtime.bootstrap.event.create(bray.runtime.bootstrap.event.EVERY_RUNTIME);
+    };
+
+    let registration = if readable == 0 || writable == 0 && kind != PROCESS
+    {
+        yield 0;
+    }
+    else
+    {
+        yield add_record(handle, kind = kind, readable = readable, writable = writable);
+    };
+
+    let watched: Watched =
+    {
+        registration = registration,
+        readable = readable,
+        writable = writable
+    };
+
+    if registration == 0
+    {
+        trusted end_events(watched);
+        close_source(handle, kind = kind);
+
+        return Error(OUT_OF_MEMORY);
+    }
+
+    // The record exists before the first notice can come.
+    if let Error(code) = watch_handle(queue, handle = handle, kind = kind, registration = registration)
+    {
+        _ = take_record(registration);
+
+        trusted end_events(watched);
+        close_source(handle, kind = kind);
+
+        return Error(code);
+    }
+
+    return Ok(watched);
+}
+
+// A socket has to be open still, and nobody may have reaped a process. Returns false when nothing has this
+// registration.
+trusted internal func unwatch(pos registration: usize) -> bool
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if let ?(handle, kind, watched) = take_record(registration)
+    {
+        if let ?operations = service()
+        {
+            operations.unwatch_service(handle, kind = kind);
+        }
+
+        close_source(handle, kind = kind);
+
+        trusted end_events(watched);
+
+        return true;
+    }
+
+    return false;
+}
+
+trusted internal func end_events(pos watched: Watched)
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    for event in [watched.readable, watched.writable]
+    {
+        if event != 0
+        {
+            _ = trusted bray.runtime.bootstrap.event.end(bray.runtime.bootstrap.event.EVERY_RUNTIME, identity = event);
+        }
+    }
+}
+
+// Opens the queue of the process, unless another thread has done that. Returns it.
+trusted internal func open_place() -> Result<usize, u32>
+    uses(intrinsic)
+{
+    let value = place();
+
+    if core.atomic.load<usize, 1>(&value.service) == 0
+    {
+        let (queue, interrupt) = try open_queue();
+
+        let published =
+        {
+            let lease = bray.runtime.bootstrap.host.host_access();
+
+            if !lease.active
+            {
+                trusted core.target.abort();
+            }
+
+            let first = core.atomic.load<usize, 0>(&value.service) == 0;
+
+            if first
+            {
+                core.atomic.store<usize, 0>(&value.queue, queue);
+                core.atomic.store<usize, 0>(&value.interrupt, interrupt);
+
+                core.atomic.store<usize, 2>(
+                    &value.service,
+                    trusted core.target.expose_address<Service>(core.memory.address_of<Service>(&SERVICE))
+                );
+            }
+
+            yield first;
+        };
+
+        if !published
+        {
+            close_queue(queue, interrupt = interrupt);
+        }
+    }
+
+    return Ok(core.atomic.load<usize, 1>(&value.queue));
+}

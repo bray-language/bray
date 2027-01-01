@@ -2,7 +2,6 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.thread;
 using internal std.sync.once;
 

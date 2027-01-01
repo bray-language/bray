@@ -405,13 +405,13 @@ pub(super) mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
     use bray_package_interface::{
         ImportedSemanticRecord, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceSemanticRecordKind,
-        InterfaceSymbolReference, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
+        InterfaceSymbolReference, test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::{
         STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactKind,
-        StandardLibraryBundleManifest, StandardLibraryRoot, encode_standard_library_manifest,
-        standard_library_target_artifact_directory, target_artifacts_for_test,
+        StandardLibraryBundleManifest, StandardLibraryRoot, StandardLibraryTargetArtifacts,
+        encode_standard_library_manifest, standard_library_target_artifact_directory,
     };
     use bray_symbols::PredicateDefinitionState;
     use bray_symbols::{ImportedInterfaceId, PackageIdentity};
@@ -666,7 +666,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "package-identity-mismatch.brayi",
             Arc::<[u8]>::from(fixture.bytes.clone()),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let package_compilation = compilation([package_dependency]);
@@ -696,7 +696,7 @@ pub(super) mod tests {
             expected_product.clone(),
             "product-identity-mismatch.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let product_compilation = compilation([product_dependency]);
@@ -771,7 +771,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "example-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -812,12 +812,16 @@ pub(super) mod tests {
             panic!("exact declaration-template query must publish one template");
         };
 
-        let source_symbol_end = compilation
+        let source_symbols = compilation
             .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph query must complete: {error:?}"))
-            .next_symbol_index();
+            .unwrap_or_else(|error| panic!("symbol graph query must complete: {error:?}"));
 
-        assert!(template.owner().symbol_id().to_index() >= Some(source_symbol_end));
+        assert!(
+            source_symbols
+                .symbols()
+                .all(|symbol| symbol.symbol_id() < template.owner().symbol_id())
+        );
+
         assert_eq!(template.kind(), CheckedTemplateKind::CallableContract);
 
         assert_eq!(template.template().kind(), CheckedTemplateKind::CallableContract);
@@ -857,7 +861,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "predicate-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -992,7 +996,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "implementation-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -1040,7 +1044,7 @@ pub(super) mod tests {
             fixture.product.clone(),
             "example-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);
@@ -1153,8 +1157,12 @@ pub(super) mod tests {
         )
         .unwrap_or_else(|error| panic!("implementation metadata must be valid: {error:?}"));
 
-        let inventory = target_artifacts_for_test(target, runtime_abi, vec![interface.clone(), implementation.clone()])
-            .unwrap_or_else(|error| panic!("target inventory must be valid: {error:?}"));
+        let inventory = StandardLibraryTargetArtifacts::try_new(
+            target,
+            runtime_abi,
+            vec![interface.clone(), implementation.clone()],
+        )
+        .unwrap_or_else(|error| panic!("target inventory must be valid: {error:?}"));
 
         let manifest = StandardLibraryBundleManifest::try_new([inventory])
             .unwrap_or_else(|error| panic!("manifest must be valid: {error:?}"));
@@ -1191,7 +1199,7 @@ pub(super) mod tests {
             product(product_name),
             format!("{package_name}-{product_name}.brayi"),
             Arc::<[u8]>::from(vec![0; 112]),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         )
     }
 

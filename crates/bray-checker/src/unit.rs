@@ -3,17 +3,17 @@ use std::sync::Arc;
 
 use bray_bound_tree::{
     AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpression, BoundExpressionId, BoundUnit, BoundUnitRoot,
-    BoundUnitView, BoundUnresolvedReferenceKind,
+    BoundUnitView, BoundUnresolvedReferenceKind, BoundWalkEvent,
 };
 use bray_symbols::{
     AvailableCompilerKnownSymbols, CallableSymbolId, SemanticValueStore, SymbolGraph, SymbolQueryContract,
-    SymbolQueryRequest,
+    SymbolQueryRequest, TypeId,
 };
 use bray_target::TargetProfile;
 
 use crate::{
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
-    ImplementationHookResolution, SemanticUnitContext, VariableTypes,
+    ImplementationHookResolution, KnownTypes, SemanticUnitContext,
 };
 
 /// A read-only view of one bound unit for focused checker services.
@@ -26,7 +26,7 @@ where
     context: &'view C,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
     part: Option<BoundExpressionId>,
-    variables: Option<&'view VariableTypes>,
+    known_types: Option<&'view KnownTypes>,
 }
 
 impl<C> Clone for CheckerUnitView<'_, C>
@@ -89,19 +89,19 @@ where
             context,
             source_snapshot: None,
             part: None,
-            variables: None,
+            known_types: None,
         }
     }
 
-    /// Adds the types that the variables of the unit have so far.
-    pub fn with_variables(mut self, variables: &'view VariableTypes) -> Self {
-        self.variables = Some(variables);
+    /// Adds the types that the variables and the receivers of the unit have so far.
+    pub fn with_known_types(mut self, types: &'view KnownTypes) -> Self {
+        self.known_types = Some(types);
 
         self
     }
 
-    pub(crate) const fn variables(self) -> Option<&'view VariableTypes> {
-        self.variables
+    pub(crate) const fn known_types(self) -> Option<&'view KnownTypes> {
+        self.known_types
     }
 
     /// Whether an expression is a name that no declaration has, so that it can only be a variant of the expected union.
@@ -113,8 +113,8 @@ where
                 reference.unresolved_kind() == BoundUnresolvedReferenceKind::NotFound
                     && !self.view().is_callee(expression)
                     && self
-                        .variables
-                        .and_then(|variables| variables.pattern(reference.pattern()))
+                        .known_types
+                        .and_then(|types| types.pattern(reference.pattern()))
                         .is_some_and(|pattern| pattern.target().is_some() && !pattern.is_recovered())
             }
             _ => false,
@@ -135,7 +135,7 @@ where
     }
 
     /// Returns the node that contains everything in this view.
-    pub fn outermost_node(self) -> AnyBoundNodeId {
+    fn outermost_node(self) -> AnyBoundNodeId {
         match self.part {
             Some(expression) => expression.into(),
             None => match self.root() {
@@ -144,6 +144,58 @@ where
                 CheckerUnitRoot::ExpressionSequence(block) => block.into(),
             },
         }
+    }
+
+    /// Returns the type of a receiver that this view leaves out. A part of a unit needs only the type of a receiver that
+    /// was checked before it, and nothing below that receiver.
+    pub fn finished_receiver(self, expression: BoundExpressionId) -> Option<TypeId> {
+        self.part.and(self.known_types)?.receiver(expression)
+    }
+
+    /// Returns the nodes in this view, each before its children, in source order.
+    pub fn nodes(self) -> impl Iterator<Item = AnyBoundNodeId> + use<'view, C> {
+        let mut nodes = self.view().nodes(self.outermost_node());
+
+        std::iter::from_fn(move || {
+            let node = nodes.next()?;
+
+            if self.is_finished(node) {
+                nodes.skip_children();
+            }
+
+            Some(node)
+        })
+    }
+
+    /// Returns the expressions in this view, each before those inside it, in source order.
+    pub fn expressions(self) -> impl Iterator<Item = (BoundExpressionId, &'view BoundExpression)> + use<'view, C> {
+        self.nodes().filter_map(move |node| match node {
+            AnyBoundNodeId::Expression(id) => {
+                Some((id, self.view().expression(id).expect("a visited expression is committed")))
+            }
+            AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::Block(_) | AnyBoundNodeId::CallableBody(_) => None,
+        })
+    }
+
+    /// Walks through the nodes in this view.
+    pub(crate) fn walk(self) -> impl Iterator<Item = BoundWalkEvent> + use<'view, C> {
+        let mut walk = self.view().walk(self.outermost_node());
+
+        std::iter::from_fn(move || {
+            let event = walk.next()?;
+
+            if let BoundWalkEvent::Enter(node) = event
+                && self.is_finished(node)
+            {
+                walk.skip_children();
+            }
+
+            Some(event)
+        })
+    }
+
+    fn is_finished(self, node: AnyBoundNodeId) -> bool {
+        matches!(node, AnyBoundNodeId::Expression(expression) if self.finished_receiver(expression).is_some())
     }
 
     /// Supplies the exact preparsed source snapshot owned by this unit's declaration fragment.

@@ -1,13 +1,14 @@
 trusted module bray.standard_library_tests.filesystem;
 
 using std.bytes;
+using std.collection;
 using std.fs;
 using internal std.fs.PlatformPath;
 using internal std.fs.PreparedPath;
 using internal std.fs.prepare_native_path;
 using std.io;
-using std.memory;
-using internal std.memory.slice_pointer;
+using core.memory;
+using internal core.memory.slice_pointer;
 using internal std.platform;
 using internal std.platform.PlatformStatus;
 using std.path;
@@ -430,7 +431,7 @@ trusted func owned_platform_paths_expose_terminated_storage()
         case Error(_) { panic("the empty path must be prepared"); }
     };
 
-    assert(!std.memory.is_null<u8>(empty_prepared.pointer));
+    assert(!core.memory.is_null<u8>(empty_prepared.pointer));
 }
 
 @test(serial)
@@ -493,7 +494,7 @@ func assert_renamed_byte(
 
     std.testing.assert_equal(&absent.kind, &std.io.IoErrorKind.NotFound);
 
-    let content: std.bytes.Buffer = try std.fs.read(current);
+    let content: std.collection.List<u8> = try std.fs.read(current);
 
     assert(content.length() == 1 && content[0] == value);
 
@@ -516,11 +517,11 @@ trusted func length_delimited_native_paths_remain_supported()
         yield 1;
     };
 
-    let original: u64 = internal std.platform.pointer_handle(std.memory.address_of<u8>(&bytes[0]));
+    let original: u64 = internal std.platform.pointer_handle(core.memory.address_of<u8>(&bytes[0]));
 
     let path: std.fs.PlatformPath =
     {
-        address = internal std.memory.slice_pointer<u8>(&bytes[..], count = length),
+        address = internal core.memory.slice_pointer<u8>(&bytes[..], count = length),
         length = length as u64,
         terminated = 0,
     };
@@ -538,13 +539,13 @@ trusted func length_delimited_native_paths_remain_supported()
 
     assert(prepared_address != original);
 
-    let storage: std.memory.RawBuffer<u8> = match consume prepared.storage
+    let storage: core.memory.RawBuffer<u8> = match consume prepared.storage
     {
         case ?value { yield value; }
         case none { panic("the borrowed path must own temporary storage"); }
     };
 
-    let base: u64 = internal std.platform.pointer_handle(std.memory.pointer<u8>(&storage));
+    let base: u64 = internal std.platform.pointer_handle(core.memory.pointer<u8>(&storage));
 
     let offset: usize = if prepared_address == base
     {
@@ -557,7 +558,7 @@ trusted func length_delimited_native_paths_remain_supported()
         yield 1;
     };
 
-    let actual: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
+    let actual: &[u8] = trusted core.memory.initialized_slice<u8>(&storage);
 
     assert(std.bytes.equals(&actual[offset..offset + length], &bytes[0..length]));
     std.testing.assert_equal(&actual[offset + length], &0);
@@ -569,7 +570,7 @@ trusted func length_delimited_native_paths_remain_supported()
 
         let odd: std.fs.PlatformPath =
         {
-            address = internal std.memory.slice_pointer<u8>(&bytes[..], count = 1),
+            address = internal core.memory.slice_pointer<u8>(&bytes[..], count = 1),
             length = 1,
             terminated = 0,
         };

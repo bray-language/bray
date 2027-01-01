@@ -10,8 +10,7 @@ use bray_target::{
 use std::hash::Hasher;
 use std::num::{NonZeroU16, NonZeroU32};
 
-use crate::decode::DecodeBudget;
-use crate::{InterfaceLimit, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
+use crate::{InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
 use bray_base::{WireEncoder, WireReader};
 use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 
@@ -54,14 +53,13 @@ pub(in crate::implementation) fn configuration_identity(
 
 pub(super) fn read_configuration(
     reader: &mut WireReader<'_>,
-    budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationConfiguration, InterfaceValidationError> {
-    let target = read_target_properties(reader, budget)?;
+    let target = read_target_properties(reader)?;
 
     let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::RuntimeKind))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::RuntimeIdentity)?)
+            RuntimeIdentity::try_new(read_string(reader, InterfaceValidationField::RuntimeIdentity)?)
                 .expect("the string reader rejects an empty string"),
         ),
         actual => {
@@ -78,9 +76,8 @@ pub(super) fn read_configuration(
             .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
     );
 
-    let panic_abi =
-        PanicAbiIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::PanicAbi)?)
-            .expect("the string reader rejects an empty string");
+    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, InterfaceValidationField::PanicAbi)?)
+        .expect("the string reader rejects an empty string");
 
     Ok(PackageImplementationConfiguration::new(target, runtime, runtime_abi, panic_abi))
 }
@@ -119,11 +116,9 @@ fn write_target_properties(encoder: &mut WireEncoder, target: &PackageImplementa
 
 fn read_target_properties(
     reader: &mut WireReader<'_>,
-    budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationTargetProperties, InterfaceValidationError> {
-    let identity =
-        TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
-            .expect("the string reader rejects an empty string");
+    let identity = TargetIdentity::try_new(read_string(reader, InterfaceValidationField::TargetIdentity)?)
+        .expect("the string reader rejects an empty string");
 
     let cpu = read_cpu(reader)?;
     let machine = read_machine(reader)?;
@@ -138,7 +133,7 @@ fn read_target_properties(
         }));
     }
 
-    let mut properties = budget.allocate_items_with_minimum(
+    let mut properties = crate::decode::allocate_items_with_minimum(
         reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::TargetProperty,
@@ -164,12 +159,8 @@ fn read_target_properties(
             .map_err(wire_error(InterfaceValidationField::TargetPropertyValueKind))?
         {
             0 => PackageImplementationTargetPropertyValue::String(
-                bray_base::NonEmptySharedStr::try_new(read_string(
-                    reader,
-                    budget.limits(),
-                    InterfaceValidationField::TargetProperty,
-                )?)
-                .expect("the string reader rejects an empty string"),
+                bray_base::NonEmptySharedStr::try_new(read_string(reader, InterfaceValidationField::TargetProperty)?)
+                    .expect("the string reader rejects an empty string"),
             ),
             1 => PackageImplementationTargetPropertyValue::Usize(
                 reader
@@ -425,12 +416,11 @@ pub(in crate::implementation) fn runtime_requirements_identity<'a>(
 
 pub(super) fn read_runtime_requirements(
     reader: &mut WireReader<'_>,
-    budget: &mut DecodeBudget,
 ) -> Result<RuntimeRequirements, InterfaceValidationError> {
     let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::RuntimeKind))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::RuntimeIdentity)?)
+            RuntimeIdentity::try_new(read_string(reader, InterfaceValidationField::RuntimeIdentity)?)
                 .expect("the string reader rejects an empty string"),
         ),
         actual => {
@@ -453,18 +443,16 @@ pub(super) fn read_runtime_requirements(
         }
     };
 
-    let target =
-        TargetIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::TargetIdentity)?)
-            .expect("the string reader rejects an empty string");
+    let target = TargetIdentity::try_new(read_string(reader, InterfaceValidationField::TargetIdentity)?)
+        .expect("the string reader rejects an empty string");
 
-    let panic_abi =
-        PanicAbiIdentity::try_new(read_string(reader, budget.limits(), InterfaceValidationField::PanicAbi)?)
-            .expect("the string reader rejects an empty string");
+    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, InterfaceValidationField::PanicAbi)?)
+        .expect("the string reader rejects an empty string");
 
-    let roles = read_ordinals(reader, budget, RuntimeAbiRole::ALL)?;
-    let capabilities = read_ordinals(reader, budget, RuntimeCapability::ALL)?;
+    let roles = read_ordinals(reader, RuntimeAbiRole::ALL)?;
+    let capabilities = read_ordinals(reader, RuntimeCapability::ALL)?;
 
-    let lanes = read_ordinals(reader, budget, ExecutionLaneRequirement::ALL)?;
+    let lanes = read_ordinals(reader, ExecutionLaneRequirement::ALL)?;
 
     Ok(RuntimeRequirements::new(
         runtime,
@@ -510,14 +498,11 @@ fn write_ordinals<T: Copy + Eq, const N: usize>(encoder: &mut WireEncoder, unive
 
 pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     reader: &mut WireReader<'_>,
-    budget: &mut DecodeBudget,
     universe: [T; N],
 ) -> Result<Vec<T>, InterfaceValidationError> {
     let count = reader
         .read_number()
         .map_err(wire_error(InterfaceValidationField::RecordCount))?;
-
-    budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 
     let count = usize::try_from(count).map_err(|_| {
         malformed(crate::InterfaceMalformedCause::NumericOverflow {
@@ -527,7 +512,7 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
         })
     })?;
 
-    let mut values: Vec<T> = budget.allocate_items_with_minimum(
+    let mut values: Vec<T> = crate::decode::allocate_items_with_minimum(
         reader,
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Ordinal,

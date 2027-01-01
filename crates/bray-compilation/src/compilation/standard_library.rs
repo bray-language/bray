@@ -106,10 +106,20 @@ impl Compilation {
 }
 
 impl Compilation {
-    /// Returns whether this compilation compiles the public standard library itself.
+    /// Returns whether this compilation compiles a package that the toolchain gives to every program.
     pub(in crate::compilation) fn is_standard_library_source(&self) -> bool {
         self.package_source_authority().is_standard_library()
-            && bray_standard_library::is_public_standard_library_package(self.package_identity())
+            && bray_standard_library::is_toolchain_library_package(self.package_identity())
+    }
+
+    /// Returns whether the sources of this compilation have a recognized declaration.
+    pub(in crate::compilation) fn declares_recognized(
+        &self,
+        declaration: &RecognizedStandardLibraryDeclarationDescriptor,
+    ) -> bool {
+        self.is_standard_library_source()
+            && COMPILER_KNOWN_CATALOG.recognized_standard_library_package(declaration)
+                == self.package_identity().as_str()
     }
 
     /// Returns a declaration of the standard library that the selected target provides, or `None` without the library.
@@ -118,7 +128,9 @@ impl Compilation {
         key: &RecognizedStandardLibraryDeclarationKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<AnySymbolId>, FactQueryError> {
-        if self.is_standard_library_source() {
+        let declaration = COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(key);
+
+        if declaration.is_some_and(|declaration| self.declares_recognized(declaration)) {
             return self.source_standard_library_declaration(key);
         }
 
@@ -179,7 +191,7 @@ pub(super) fn recognized_declaration(
                 && is_recognized_scope(owner, descriptor)
         }
         bray_symbols::SymbolKeyData::External(key) => {
-            if key.package_identity().as_str() != bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY {
+            if !bray_standard_library::is_toolchain_library_package(key.package_identity()) {
                 return Ok(false);
             }
 
@@ -207,7 +219,7 @@ fn is_recognized_scope(owner: &SymbolKey, descriptor: &RecognizedStandardLibrary
     matches!(
         owner.data(),
         bray_symbols::SymbolKeyData::Module { owner: bray_symbols::SymbolRootKey::Package(package), path: module }
-            if package.as_str() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
+            if package.as_str() == COMPILER_KNOWN_CATALOG.recognized_standard_library_package(descriptor)
                 && module.segments().eq(path.segments())
     )
 }

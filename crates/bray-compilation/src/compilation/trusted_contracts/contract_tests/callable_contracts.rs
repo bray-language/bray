@@ -455,7 +455,6 @@ fn callback_reconstruction_requires_the_actual_callable_address_evidence() {
             r#"trusted internal module bray.runtime.bootstrap.host;
 
 using core.memory;
-using std.memory;
 
 callable Callback = @abi(c) func() -> u32;
 
@@ -464,7 +463,7 @@ trusted func production_probe(pos pointer: FunctionPointer<Callback>) -> Callbac
     executes(pure, total)
     uses(layout_reinterpret)
 {{
-    return trusted std.memory.callable_from_pointer<Callback>(pointer);
+    return trusted core.memory.callable_from_pointer<Callback>(pointer);
 }}
 "#
         );

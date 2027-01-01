@@ -2,16 +2,16 @@
 trusted internal module bray.runtime.bootstrap.activation.run;
 
 using internal bray.runtime.bootstrap;
-using std.memory;
+using core.memory;
 
 // A retaining producer may attach a child, but the native dispatch claim keeps
 // every pre-existing member and the root alive. Read the header again afterward
 // so composition performed by that producer is part of the committed transition.
 trusted internal func advance(
     pos cursor: &mut Cursor,
-    driver: usize,
     operation: u32,
     argument: usize,
+    invocation: &mut bray.runtime.bootstrap.activation.Invocation,
 ) -> (u32, u32, usize, u32)
     requires(
         trusted selected(cursor = &cursor.*),
@@ -27,15 +27,16 @@ trusted internal func advance(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
 {
-    let mut progress = bray.runtime.bootstrap.activation.empty_progress();
+    invocation.progress = bray.runtime.bootstrap.activation.no_progress();
 
     let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        driver = driver,
         operation = operation,
         argument = argument,
-        outcome = &mut progress
+        invocation = invocation
     );
+
+    let progress = &mut invocation.progress;
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
@@ -50,7 +51,7 @@ trusted internal func advance(
     trusted bray.runtime.bootstrap.activation.execution.accept_progress(
         header,
         operation = operation,
-        progress = &mut progress
+        progress = progress
     );
 
     // Only scheduling scalars leave this transition. The header owns its report.

@@ -3,8 +3,7 @@ trusted internal module bray.runtime.bootstrap.report.output;
 
 using core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal std.io;
 using internal std.platform.successful_status;
 using internal bray.runtime.bootstrap;
@@ -18,7 +17,7 @@ trusted internal func primary(
 {
     let observed = bray.runtime.bootstrap.entry.test_host.notify(
         bray.runtime.bootstrap.entry.test_host.Event.Report(
-            primary = std.memory.address_of<bray.runtime.bootstrap.ReportPrimary>(value),
+            primary = core.memory.address_of<bray.runtime.bootstrap.ReportPrimary>(value),
             copy = copy
         )
     );
@@ -61,7 +60,7 @@ trusted internal func primary_text(
                 length = capacity;
             }
 
-            let destination = internal std.memory.slice_pointer_mut<u8>(&mut buffer[..], count = length);
+            let destination = internal core.memory.slice_pointer_mut<u8>(&mut buffer[..], count = length);
             let copied = trusted callback(value.message, offset, destination, length);
 
             if copied != bray.runtime.bootstrap.STATUS_SUCCESS
@@ -131,7 +130,7 @@ trusted internal func unlock(pos status: u32) -> u32
 trusted internal func write(pos bytes: &[u8]) -> u32
 {
     let length = bytes.length();
-    let source = internal std.memory.slice_pointer<u8>(bytes, count = length);
+    let source = internal core.memory.slice_pointer<u8>(bytes, count = length);
 
     return trusted write_from(part(source, offset = 0, length = length as u64), length = length as u64);
 }
@@ -153,7 +152,7 @@ trusted internal func write_from(pos source: DataPointer<u8>, length: u64) -> u3
         let status = trusted internal std.io.platform_standard_error_write(
             source = part(source, offset = offset as usize, length = remaining),
             length = remaining,
-            transferred = std.memory.address_of_mut<u64>(&mut transferred)
+            transferred = core.memory.address_of_mut<u64>(&mut transferred)
         );
 
         if !std.platform.successful_status(status) || transferred == 0 || transferred > remaining
@@ -175,7 +174,7 @@ trusted internal func part(pos source: DataPointer<u8>, offset: usize, length: u
     )
     executes(pure, total)
 {
-    return std.memory.offset<u8>(source, elements = offset.truncate_to<isize>());
+    return core.memory.offset<u8>(source, elements = offset.truncate_to<isize>());
 }
 
 // Reports an entry that returned an error, one that was cancelled when `reason` is one,

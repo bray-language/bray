@@ -4,14 +4,15 @@ use std::sync::Arc;
 use bray_declarations::{DeclarationId, SyntaxAnchor};
 
 use super::{SymbolGraph, SymbolGraphRoots};
-use crate::collection::RecordPositions;
+use crate::allocator::SourceSymbolIds;
+use crate::collection::{RecordPositions, SymbolPositions};
 use crate::record::{
     CallableParameterDefaultProviderSymbol, DeclarationSymbolIdentity, ModuleSymbol, PackageSymbol,
     ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol,
     for_each_declaration_symbol,
 };
 use crate::relationship::{ModuleRelationships, RelationshipIndex};
-use crate::{AnySymbolId, CompilerKnownSymbolProvider, MemberEntry, MemberLookupIndex, SymbolId, SymbolKind};
+use crate::{AnySymbolId, CompilerKnownSymbolProvider, MemberEntry, MemberLookupIndex, SymbolKind};
 
 macro_rules! define_symbol_graph_builder {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -20,7 +21,6 @@ macro_rules! define_symbol_graph_builder {
             compiler_known: Arc<CompilerKnownSymbolProvider>,
             packages: Vec<PackageSymbol>,
             modules: Vec<ModuleSymbol>,
-            declaration_index: Vec<Option<AnySymbolId>>,
             pending_sources: Vec<(AnySymbolId, DeclarationSymbolIdentity)>,
             member_entries: BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
             relationship_index: RelationshipIndex,
@@ -37,24 +37,21 @@ macro_rules! define_symbol_graph_builder {
             pub(crate) fn new(
                 roots: SymbolGraphRoots,
                 compiler_known: Arc<CompilerKnownSymbolProvider>,
+                ids: SourceSymbolIds,
                 packages: Vec<PackageSymbol>,
                 modules: Vec<ModuleSymbol>,
             ) -> Self {
                 $(let $plural = compiler_known.$plural();)+
                 let receiver_parameters = compiler_known.receivers();
 
-                let first_symbol = SymbolId::try_from_index(compiler_known.next_symbol_index())
-                    .expect("the symbols of a package follow the compiler-known symbols");
-
                 Self {
                     roots,
                     compiler_known,
                     packages,
                     modules,
-                    declaration_index: Vec::new(),
                     pending_sources: Vec::new(),
                     member_entries: BTreeMap::new(),
-                    relationship_index: RelationshipIndex::new(first_symbol),
+                    relationship_index: RelationshipIndex::new(SymbolPositions::Source(ids)),
                     callable_parameter_default_providers: Vec::new(),
                     struct_field_default_providers: Vec::new(),
                     union_payload_default_providers: Vec::new(),
@@ -203,24 +200,12 @@ macro_rules! define_symbol_graph_builder {
                 }
             }
 
-            pub(crate) fn map_declaration(
-                &mut self,
-                declaration: DeclarationId,
-                symbol: AnySymbolId,
-            ) {
-                let position = declaration.to_index().expect("supported hosts address 32-bit declaration IDs");
-
-                if position >= self.declaration_index.len() {
-                    self.declaration_index.resize(position + 1, None);
-                }
-
-                self.declaration_index[position] = Some(symbol);
+            /// Makes room for the inferred parameters, whose IDs `ids` has now.
+            pub(crate) fn add_inferred_ids(&mut self, ids: SourceSymbolIds) {
+                self.relationship_index.extend_positions(SymbolPositions::Source(ids));
             }
 
-            pub(crate) fn finish(
-                mut self,
-                next_symbol_index: usize,
-            ) -> Result<SymbolGraph, (DeclarationId, SymbolKind)> {
+            pub(crate) fn finish(mut self) -> Result<SymbolGraph, (DeclarationId, SymbolKind)> {
                 for (erased_id, identity) in std::mem::take(&mut self.pending_sources) {
                     let Some(declaration) = identity.source_declaration() else {
                         continue;
@@ -246,7 +231,7 @@ macro_rules! define_symbol_graph_builder {
                     }
                 }
 
-                let mut positions = RecordPositions::new(SymbolId::FIRST);
+                let mut positions = RecordPositions::new(self.relationship_index.positions().clone());
 
                 let packages = positions.add(self.packages, PackageSymbol::id);
 
@@ -338,7 +323,6 @@ macro_rules! define_symbol_graph_builder {
 
                 Ok(SymbolGraph {
                     roots: self.roots,
-                    next_symbol_index,
                     compiler_known: self.compiler_known,
                     positions,
                     packages,
@@ -346,7 +330,6 @@ macro_rules! define_symbol_graph_builder {
                     module_index,
                     module_part_index,
                     member_indexes,
-                    declaration_index: self.declaration_index,
                     completion_children,
                     callable_parameter_default_providers,
                     struct_field_default_providers,

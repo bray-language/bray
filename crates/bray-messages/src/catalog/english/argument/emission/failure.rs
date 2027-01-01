@@ -16,7 +16,6 @@ pub(crate) fn format_english_emission_failure(failure: &bray_diagnostics::Diagno
         Failure::PackageInterface(failure) => format_english_package_interface_failure(failure),
         Failure::Codegen(failure) => format_english_emission_codegen_failure(failure),
         Failure::Staging(failure) => format_english_emission_staging_failure(failure),
-        Failure::NativeIndexSizeLimitExceeded => "native package index exceeds its supported size".to_owned(),
         Failure::NativeRead { path, kind } => format!(
             "could not read temporary compiler output {}: {}",
             format_english_path(path),

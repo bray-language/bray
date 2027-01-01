@@ -47,7 +47,7 @@ where
 {
     let mut sources = Vec::new();
 
-    for node in request.view().nodes(request.outermost_node()) {
+    for node in request.nodes() {
         match node {
             AnyBoundNodeId::Block(id) => {
                 let block = request.view().block(id).expect("a visited block is committed");

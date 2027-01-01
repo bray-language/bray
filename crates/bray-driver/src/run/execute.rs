@@ -213,7 +213,7 @@ fn run_request(arguments: impl IntoIterator<Item = OsString>, input: impl io::Re
 pub fn run_result(arguments: impl IntoIterator<Item = OsString>) -> DriverRunResult {
     let arguments = arguments.into_iter().collect::<Vec<_>>();
 
-    bray_compilation::with_large_stack(|| run_command(arguments))
+    bray_base::with_large_stack(|| run_command(arguments))
 }
 
 fn run_command(arguments: Vec<OsString>) -> DriverRunResult {
@@ -534,12 +534,9 @@ fn publish_package_interface(
     let artifact = bray_package_interface::encode_package_interface(bundle)
         .map_err(|error| failure(ProductEmissionErrorKind::PackageInterfaceEncoding(error)))?;
 
-    let implementation = bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-        &artifact,
-        bundle,
-        bray_package_interface::InterfaceValidationLimits::default(),
-    )
-    .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
+    let implementation =
+        bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle)
+            .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
     publish_artifact(DiagnosticArtifactKind::PackageInterface, destination, artifact.bytes())
         .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;

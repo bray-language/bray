@@ -174,10 +174,6 @@ pub(super) fn initialize_result() -> Value {
                 "openClose": true,
                 "change": 2,
             },
-            "diagnosticProvider": {
-                "interFileDependencies": true,
-                "workspaceDiagnostics": false,
-            },
             "hoverProvider": true,
             "definitionProvider": true,
             "referencesProvider": true,

@@ -241,6 +241,13 @@ impl CodegenResultMapping {
     }
 }
 
+/// The parameter that a call passes after the ones of its source.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+enum HiddenParameter {
+    PanicReportContext,
+    FrameStorage,
+}
+
 /// Complete target-classified machine signature selected for one callable address.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenCallableSignature {
@@ -248,7 +255,7 @@ pub struct CodegenCallableSignature {
     result: CodegenResultMapping,
     abi: CallableAbi,
     variadic: bool,
-    panic_report_context: bool,
+    hidden: Option<HiddenParameter>,
 }
 
 impl CodegenCallableSignature {
@@ -264,7 +271,7 @@ impl CodegenCallableSignature {
             result,
             abi,
             variadic,
-            panic_report_context: false,
+            hidden: None,
         }
     }
 
@@ -273,14 +280,21 @@ impl CodegenCallableSignature {
     /// Callers supply an initialized, completed outcome with no owned report. They move out
     /// and clear any returned report before reusing the context for another call.
     pub const fn with_panic_report_context(mut self) -> Self {
-        self.panic_report_context = true;
+        self.hidden = Some(HiddenParameter::PanicReportContext);
+
+        self
+    }
+
+    /// Adds the address of the storage and the report record that an async function gives its new frame.
+    pub const fn with_frame_storage(mut self) -> Self {
+        self.hidden = Some(HiddenParameter::FrameStorage);
 
         self
     }
 
     /// Removes the body-only outcome parameter at a generated native boundary.
     pub const fn without_panic_report_context(mut self) -> Self {
-        self.panic_report_context = false;
+        self.hidden = None;
 
         self
     }
@@ -307,7 +321,17 @@ impl CodegenCallableSignature {
 
     /// Returns whether the physical signature carries a hidden panic-report context.
     pub const fn has_panic_report_context(&self) -> bool {
-        self.panic_report_context
+        matches!(self.hidden, Some(HiddenParameter::PanicReportContext))
+    }
+
+    /// Returns whether the caller passes the storage of the frame that the function creates.
+    pub const fn takes_frame_storage(&self) -> bool {
+        matches!(self.hidden, Some(HiddenParameter::FrameStorage))
+    }
+
+    /// Returns whether the caller passes the address of a value of its own after the parameters of the source.
+    pub const fn has_hidden_parameter(&self) -> bool {
+        self.hidden.is_some()
     }
 }
 

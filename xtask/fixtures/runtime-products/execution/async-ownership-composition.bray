@@ -1,7 +1,7 @@
 trusted module async_ownership_composition;
 
 using core.atomic;
-using std.run;
+using core.run;
 using std.task;
 using std.thread;
 
@@ -48,7 +48,7 @@ struct ChildCleanup
     async finalize()
     {
         assert(std.thread.is_main());
-        assert(std.run.cancellation_requested() == self.cancelled);
+        assert(core.run.cancellation_requested() == self.cancelled);
         await std.task.yield_now();
         assert(std.thread.is_main());
 
@@ -113,7 +113,7 @@ struct ScopedOwner
     async exit(pos owner: ChildCleanup)
         requires(main_thread_execution(), trusted retained(marker = &owner.marker))
     {
-        assert(std.run.cancellation_requested());
+        assert(core.run.cancellation_requested());
         await direct();
         trusted observe(&owner);
         assert(core.atomic.fetch_add<u32, 3>(&SCOPED_EXITS, 1) == 0);

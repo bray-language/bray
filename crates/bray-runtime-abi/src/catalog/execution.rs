@@ -274,6 +274,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [SignalTaskEvent, EstablishVisibility]
             }
+            TaskEventReset {
+                "Open one task event again unless it had another signal, and count its signals.", "task_event_reset",
+                native: (TASK_EVENT_RESET_SYMBOL = "bray_runtime_task_event_reset", [Usize, Usize] -> Usize),
+                service: Execution,
+                call_hook: (TaskEventReset),
+                compiler: Bray [Usize, Usize] -> Usize,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_reset"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: []
+            }
             TaskEventDestruction {
                 "Release one runtime-owned task event.", "task_event_destruction",
                 native: (TASK_EVENT_DESTRUCTION_SYMBOL = "bray_runtime_task_event_destruction", [Usize] -> U32),
@@ -303,6 +313,26 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_deadline_withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
+            }
+            TaskReadinessRegistration {
+                "Signal task events when a socket becomes ready for reading or writing, or when a process ends.", "task_readiness_registration",
+                native: (TASK_READINESS_REGISTRATION_SYMBOL = "bray_runtime_task_readiness_registration", [Usize, U32, Pointer] -> U32),
+                service: Execution,
+                call_hook: (TaskReadinessRegistration),
+                compiler: Bray [Usize, U32, Pointer] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_readiness_registration"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [CreateTaskEvent, SignalTaskEvent, EstablishVisibility]
+            }
+            TaskReadinessWithdrawal {
+                "Stop watching a socket or a process and release its task events.", "task_readiness_withdrawal",
+                native: (TASK_READINESS_WITHDRAWAL_SYMBOL = "bray_runtime_task_readiness_withdrawal", [Usize] -> U32),
+                service: Execution,
+                call_hook: (TaskReadinessWithdrawal),
+                compiler: Bray [Usize] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_readiness_withdrawal"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [ReleaseTaskEvent]
             }
             ThreadAttachmentIdentity {
                 "Read the identity of the current exact Bray thread attachment.", "thread_attachment_identity",
@@ -669,8 +699,18 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [DestroyPanicReport]
             }
+            FrameAdmission {
+                "Take the storage and the report record of a new frame, or refuse it.", "frame_admission",
+                native: (FRAME_ADMISSION_SYMBOL = "bray_runtime_frame_admission", [Pointer, Pointer, Pointer, OutcomePointer] -> Void),
+                service: Report,
+                call_hook: (),
+                compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.frame_admission"), host_control: false,
+                capabilities: [],
+                effects: [ActivateCleanupStorage, ConstructPanicReport]
+            }
             FrameClaim {
-                "Take the admitted storage and the report record of a new frame.", "frame_claim",
+                "Take the secured storage and the report record of a cleanup frame.", "frame_claim",
                 native: (FRAME_CLAIM_SYMBOL = "bray_runtime_frame_claim", [Pointer, Pointer] -> Void),
                 service: Report,
                 call_hook: (),
@@ -849,8 +889,8 @@ macro_rules! runtime_role_catalog {
                 effects: [AcquireTerminalState, EstablishVisibility]
             }
             AwaitedFrameComposition {
-                "Compose one erased directly awaited frame into its parent.", "awaited_frame_composition",
-                native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [Pointer, U32, Usize, U8] -> Void),
+                "Run a frame that its parent awaits, or leave it to the dispatcher.", "awaited_frame_composition",
+                native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [Pointer, Pointer, U32, Usize, U8, Pointer] -> U32),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,

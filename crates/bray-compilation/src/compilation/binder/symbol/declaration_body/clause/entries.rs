@@ -19,7 +19,7 @@ use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// The normalized entries of one contract clause, over the inputs of the clause's unit.
-#[derive(Debug, Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct ContractClauseEntries {
     /// The inputs that the conditions read, receiver first. A callable-type clause reads the
     /// callable's parameters in order.
@@ -30,7 +30,7 @@ pub(in crate::compilation) struct ContractClauseEntries {
 }
 
 /// One normalized entry of a contract clause.
-#[derive(Debug, Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct ContractClauseEntry {
     /// The checked condition expression, inside any trust or assertion wrapper.
     pub(in crate::compilation) expression: BoundExpressionId,

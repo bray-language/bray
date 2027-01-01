@@ -548,7 +548,6 @@ define_profile_query_kinds! {
     StorageCleanup = 1093 => "storage_cleanup",
     EmbeddedConstantValue = 1094 => "embedded_constant_value",
     SurfaceSyntax = 1096 => "surface_syntax",
-    BodySyntax = 1097 => "body_syntax",
     SourceBodies = 1098 => "source_bodies",
     GenericNeeds = 1099 => "generic_needs",
     TypeFields = 1100 => "type_fields",
@@ -561,6 +560,7 @@ define_profile_query_kinds! {
     PartTraits = 1107 => "part_traits",
     PartsConditions = 1108 => "parts_conditions",
     PartsRequirements = 1109 => "parts_requirements",
+    SourceCheck = 1110 => "source_check",
 }
 
 impl ProfileQueryKind {
@@ -652,8 +652,8 @@ mod tests {
                 1_031, 1_032, 1_034, 1_035, 1_036, 1_037, 1_038, 1_039, 1_040, 1_041, 1_042, 1_043, 1_044, 1_045,
                 1_046, 1_047, 1_048, 1_049, 1_052, 1_053, 1_054, 1_055, 1_056, 1_057, 1_058, 1_059, 1_060, 1_061,
                 1_062, 1_063, 1_064, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072, 1_076, 1_077, 1_079, 1_080,
-                1_083, 1_086, 1_088, 1_089, 1_090, 1_091, 1_092, 1_093, 1_094, 1_096, 1_097, 1_098, 1_099, 1_100,
-                1_101, 1_102, 1_103, 1_104, 1_105, 1_106, 1_107, 1_108, 1_109,
+                1_083, 1_086, 1_088, 1_089, 1_090, 1_091, 1_092, 1_093, 1_094, 1_096, 1_098, 1_099, 1_100, 1_101,
+                1_102, 1_103, 1_104, 1_105, 1_106, 1_107, 1_108, 1_109, 1_110,
             ]
         );
     }

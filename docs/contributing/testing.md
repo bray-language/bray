@@ -26,7 +26,7 @@ inside the repository, and every linked or backticked repository path must be tr
 an implementation, such as `brayc`, HIR, MIR, LLVM, rustc or a workspace crate.
 
 The use-bray-language reference checks require specification links to use absolute
-`https://github.com/lejmer/bray/blob/develop/docs/language/` URLs, and each reference to end with a `**Remember:**`
+`https://github.com/bray-language/bray/blob/develop/docs/language/` URLs, and each reference to end with a `**Remember:**`
 line. Every `bray` code block must parse and already be formatted. A block without a source module declaration is
 checked after one.
 

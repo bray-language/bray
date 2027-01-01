@@ -233,9 +233,7 @@ using core.target;
             continue;
         }
 
-        let diagnostics = compilation
-            .semantic_unit_diagnostics_with_cancellation(key.clone(), &compilation.state.cancellation)
-            .expect("fixture `semantic_unit_diagnostics_with_cancellation` call must succeed");
+        let diagnostics = crate::test_support::unit_diagnostics(&compilation, &key);
 
         if diagnostics.has_errors() {
             failures.push(format!("{key:?}: {diagnostics:?}"));
@@ -358,9 +356,8 @@ fn production_spin_lock_rejects_detached_authority() {
             r#"
             module app;
             using internal std.sync;
-            using std.memory;
-            using core.atomic;
             using core.memory;
+            using core.atomic;
             func production_probe()
             {{
                 let lock = std.sync.SpinLock<u32>(7);

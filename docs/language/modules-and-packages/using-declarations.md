@@ -7,7 +7,7 @@ module.
 
 ```bray
 using geometry.shapes;
-using std.convert;
+using core.convert;
 ```
 
 A named cross-module reference requires a matching dependency declaration and appropriate access to its target. An

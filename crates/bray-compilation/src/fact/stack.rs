@@ -8,9 +8,9 @@
 //! a chain changes threads at the same evaluations on every platform. A deep recursion inside one evaluation does the
 //! same.
 
-use std::cell::Cell;
 use std::panic::resume_unwind;
-use std::thread::Builder;
+
+use bray_base::{has_large_stack, spawn_on_large_stack};
 
 use super::scheduler::held_slots;
 use super::task::{capture_evaluations, evaluation_depth, run_with_evaluations};
@@ -20,53 +20,11 @@ use crate::profile::ThreadMeasurements;
 /// How many nested evaluations share one thread's stack.
 const EVALUATIONS_PER_STACK: usize = 32;
 
-/// The stack of a thread that evaluates. It leaves each of its evaluations a megabyte.
-const EVALUATION_STACK_BYTES: usize = 32 * 1024 * 1024;
-
-// rust-style: allow(global-mutable-state, reason = "how large a stack is belongs to its thread, not to the work on it")
-thread_local! {
-    static HAS_LARGE_STACK: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Prepares a new thread with a large stack. It runs its work with [`on_large_stack`].
-pub(super) fn large_stack() -> Builder {
-    Builder::new().stack_size(EVALUATION_STACK_BYTES)
-}
-
-/// Runs the work of a thread that [`large_stack`] prepared, whose evaluations stay on this thread.
-pub(super) fn on_large_stack<T>(work: impl FnOnce() -> T) -> T {
-    HAS_LARGE_STACK.set(true);
-
-    work()
-}
-
-/// Runs `work` on a new thread with a large stack, where every chain that it starts can stay.
-///
-/// Without this, each evaluation that a thread with a smaller stack starts gets a new thread of its own.
-pub fn with_large_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
-    let mut work = Some(work);
-
-    let finished = std::thread::scope(|scope| {
-        // Without a new thread, the work runs on the current one. A chain that needs a new thread reports why it gets none.
-        let thread = large_stack()
-            .spawn_scoped(scope, || on_large_stack(|| work.take().map(|work| work())))
-            .ok()?;
-
-        thread.join().unwrap_or_else(|panic| resume_unwind(panic))
-    });
-
-    finished.unwrap_or_else(|| {
-        let work = work.take().expect("work that no thread took is still here");
-
-        work()
-    })
-}
-
 /// Runs one evaluation, on a new thread when it starts a chain or a new step of nested evaluations.
 pub(super) fn evaluate_on_bounded_stack<T: Send>(
     operation: impl FnOnce() -> Result<T, FactQueryError> + Send,
 ) -> Result<T, FactQueryError> {
-    if HAS_LARGE_STACK.get() && !evaluation_depth()?.is_multiple_of(EVALUATIONS_PER_STACK) {
+    if has_large_stack() && !evaluation_depth()?.is_multiple_of(EVALUATIONS_PER_STACK) {
         return operation();
     }
 
@@ -82,21 +40,18 @@ pub(crate) fn continue_on_new_stack<T: Send>(operation: impl FnOnce() -> T + Sen
     let measurements = ThreadMeasurements::take();
 
     std::thread::scope(|scope| {
-        let continuation = large_stack()
-            .spawn_scoped(scope, || {
-                on_large_stack(|| {
-                    measurements.run(|| slots.run(|| run_with_evaluations(&evaluations, || Ok(operation()))))
-                })
-            })
-            .map_err(|error| {
-                let evaluation = evaluations.last().expect("only an evaluation continues on a new stack");
+        let continuation = spawn_on_large_stack(scope, || {
+            measurements.run(|| slots.run(|| run_with_evaluations(&evaluations, || Ok(operation()))))
+        })
+        .map_err(|error| {
+            let evaluation = evaluations.last().expect("only an evaluation continues on a new stack");
 
-                FactRuntimeFailure::EvaluationStackUnavailable {
-                    fact: evaluation.key().as_ref().clone(),
-                    task: evaluation.identity(),
-                    cause: error.kind().into(),
-                }
-            })?;
+            FactRuntimeFailure::EvaluationStackUnavailable {
+                fact: evaluation.key().as_ref().clone(),
+                task: evaluation.identity(),
+                cause: error.kind().into(),
+            }
+        })?;
 
         continuation.join().unwrap_or_else(|panic| resume_unwind(panic))
     })
@@ -106,9 +61,10 @@ pub(crate) fn continue_on_new_stack<T: Send>(operation: impl FnOnce() -> T + Sen
 mod tests {
     use std::thread::ThreadId;
 
+    use bray_base::with_large_stack;
     use bray_source::SourceId;
 
-    use super::{EVALUATIONS_PER_STACK, with_large_stack};
+    use super::EVALUATIONS_PER_STACK;
     use crate::fact::{CancellationToken, CompilationFactKey, FactCell, FactQueryError, FactRuntime};
 
     /// How the last fact of a chain ends.

@@ -1,9 +1,9 @@
 trusted module std.io;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using internal std.platform;
-using std.run;
+using core.run;
 using internal std.sync;
 
 internal static INPUT_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
@@ -173,6 +173,11 @@ internal func platform_error_kind(pos category: u32) -> IoErrorKind
         case 7 { return Exhausted; }
         case 8 { return BrokenStream; }
         case 9 { return TimedOut; }
+        case 11 { return ConnectionRefused; }
+        case 12 { return ConnectionReset; }
+        case 13 { return AddressInUse; }
+        case 14 { return AddressNotAvailable; }
+        case 15 { return Unreachable; }
         case _ { return Other; }
     }
 }
@@ -322,11 +327,11 @@ trusted internal func acquire_standard_error() -> Result<StandardErrorLock, IoEr
 trusted internal func write_standard_output_unlocked(pos source: &[u8]) -> Result<usize, IoError>
 {
     let requested: usize = source.length();
-    let source_pointer: DataPointer<u8> = internal std.memory.slice_pointer(source, count = requested);
+    let source_pointer: DataPointer<u8> = internal core.memory.slice_pointer(source, count = requested);
     let mut transferred: u64 = 0;
-    let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
+    let transferred_pointer: DataPointer<u64> = core.memory.address_of_mut<u64>(&mut transferred);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_standard_output_write(
             source = source_pointer,
@@ -344,12 +349,12 @@ trusted internal func write_standard_error_unlocked(pos source: &[u8]) -> Result
     let requested: usize = source.length();
     let mut transferred: u64 = 0;
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_standard_error_write(
-            source = internal std.memory.slice_pointer(source, count = requested),
+            source = internal core.memory.slice_pointer(source, count = requested),
             length = requested as u64,
-            transferred = std.memory.address_of_mut<u64>(&mut transferred),
+            transferred = core.memory.address_of_mut<u64>(&mut transferred),
         );
     };
 
@@ -402,11 +407,11 @@ trusted internal func read_standard_input(pos destination: &mut [u8]) -> Result<
 {
     let lock: StandardInputLock = try acquire_standard_input();
     let capacity: usize = destination.length();
-    let destination_pointer: DataPointer<u8> = internal std.memory.slice_pointer_mut(destination, count = capacity);
+    let destination_pointer: DataPointer<u8> = internal core.memory.slice_pointer_mut(destination, count = capacity);
     let mut transferred: u64 = 0;
-    let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
+    let transferred_pointer: DataPointer<u64> = core.memory.address_of_mut<u64>(&mut transferred);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted platform_standard_input_read(
             destination = destination_pointer,

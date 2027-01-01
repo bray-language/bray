@@ -1,7 +1,6 @@
 trusted internal module std.order.places;
 
 using core.memory;
-using std.memory;
 using std.order;
 using internal std.order;
 
@@ -36,7 +35,7 @@ impl PlacesPartSortSteps = PlacesPartSort<T>(std.order.PartSort<Places<T>>)
 /// Returns how many elements a part may have so that `sort_short_part` can sort it.
 internal func short_part_length<T>() -> usize
 {
-    if std.memory.size_of<T>() > SMALL_ELEMENT_SIZE
+    if core.memory.size_of<T>() > SMALL_ELEMENT_SIZE
     {
         return internal std.order.SORTED_RUN_LENGTH;
     }
@@ -48,7 +47,7 @@ internal func short_part_length<T>() -> usize
 internal func sort_short_part<T>(pos places: &mut Places<T>, start: usize, end: usize)
     with(T: TotalOrder<T>)
 {
-    if std.memory.size_of<T>() > SMALL_ELEMENT_SIZE
+    if core.memory.size_of<T>() > SMALL_ELEMENT_SIZE
     {
         insert_each<T>(&mut places.*, start = start, end = end);
 
@@ -77,10 +76,10 @@ trusted internal func sort_by_merging<T>(pos places: &mut Places<T>, start: usiz
     }
 
     let part: DataPointer<T> = place<T>(places.first, start, count = count);
-    let mut storage: Uninit<[T; MERGED_PART_LENGTH]> = std.memory.uninit<[T; MERGED_PART_LENGTH]>();
+    let mut storage: Uninit<[T; MERGED_PART_LENGTH]> = core.memory.uninit<[T; MERGED_PART_LENGTH]>();
 
-    let spare: DataPointer<T> = trusted std.memory.reinterpret<T, [T; MERGED_PART_LENGTH]>(
-        std.memory.uninit_pointer_mut<[T; MERGED_PART_LENGTH]>(&mut storage)
+    let spare: DataPointer<T> = trusted core.memory.reinterpret<T, [T; MERGED_PART_LENGTH]>(
+        core.memory.uninit_pointer_mut<[T; MERGED_PART_LENGTH]>(&mut storage)
     );
 
     // There are two to the power of this many groups, so their lengths differ by at most one.
@@ -303,7 +302,7 @@ trusted internal func insert_each<T>(pos places: &mut Places<T>, start: usize, e
             continue;
         }
 
-        let mut storage: Uninit<T> = std.memory.uninit<T>();
+        let mut storage: Uninit<T> = core.memory.uninit<T>();
         let mut gap: Gap<T> = open_gap<T>(part, index = index, storage = &mut storage);
 
         move_place<T>(part, from = index - 1, to = index);

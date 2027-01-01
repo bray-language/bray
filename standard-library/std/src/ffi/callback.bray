@@ -1,18 +1,18 @@
 trusted module std.ffi;
 
-using std.memory;
+using core.memory;
 
 /// Keeps the state of a callback at an address that doesn't change, so that C can hold a pointer to it.
 struct CallbackContext<State>
 {
-    internal mut storage: std.memory.RawBuffer<State>;
+    internal mut storage: core.memory.RawBuffer<State>;
 
     /// Moves the state to its place in memory.
     trusted construct(pos state: State) -> Self
     {
-        let mut storage: std.memory.RawBuffer<State> = std.memory.RawBuffer<State>.with_capacity(1);
+        let mut storage: core.memory.RawBuffer<State> = core.memory.RawBuffer<State>.with_capacity(1);
 
-        internal std.memory.initialize_spare<State>(&mut storage, state);
+        internal core.memory.initialize_spare<State>(&mut storage, state);
 
         return
         {
@@ -27,7 +27,7 @@ struct CallbackContext<State>
         {
             owner = &self,
             entry_value = entry,
-            context_value = std.memory.pointer<State>(&self.storage),
+            context_value = core.memory.pointer<State>(&self.storage),
         };
     }
 }

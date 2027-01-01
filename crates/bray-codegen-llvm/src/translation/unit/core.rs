@@ -105,6 +105,15 @@ pub(crate) fn translate_instances<'context, 'request>(
     Ok(())
 }
 
+/// Returns the shield transitions of a body that need no runtime call.
+fn unobservable_shields(request: CodegenRequest<'_>, instance: &CodegenInstance) -> BTreeSet<bray_ir::MirOperationId> {
+    let unit = instance.mir();
+
+    bray_ir::unobservable_shields(unit, |operation| {
+        cancellation_free(request.mappings(), instance.key(), unit, operation)
+    })
+}
+
 /// Returns whether no function that an operation runs can observe the cancellation of the current run.
 fn cancellation_free(
     mappings: &bray_codegen::CodegenMappings,
@@ -260,6 +269,10 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) frame_broadcast: bool,
     pub(super) frame_layout: Option<&'types FrameLayout<'context>>,
     pub(super) frame_dispatch: Option<BasicBlock<'context>>,
+    /// Whether the frame that the current block awaits has completed already. The suspension of the block takes it.
+    pub(super) awaited_completion: Option<inkwell::values::IntValue<'context>>,
+    /// Holds the storage of a new frame between its admission and its creation, which follows at once.
+    pub(super) frame_claim: Option<PointerValue<'context>>,
 }
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -476,9 +489,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             super::forwarding::local_outcome_aliases(unit, is_report)
         };
 
-        let unobservable_shields = bray_ir::unobservable_shields(unit, |operation| {
-            cancellation_free(request.mappings(), instance.key(), unit, operation)
-        });
+        let unobservable_shields = unobservable_shields(request, instance);
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);
 
@@ -527,6 +538,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame_broadcast: false,
             frame_layout: None,
             frame_dispatch: None,
+            awaited_completion: None,
+            frame_claim: None,
         })
     }
 
@@ -600,7 +613,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             passed_arguments: Vec::new(),
             local_call_outcome: None,
             local_outcome_aliases: BTreeSet::new(),
-            unobservable_shields: BTreeSet::new(),
+            unobservable_shields: unobservable_shields(request, instance),
             current_block: None,
             phis: BTreeMap::new(),
             storages: BTreeMap::new(),
@@ -623,6 +636,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             frame_broadcast,
             frame_layout: Some(frame_layout),
             frame_dispatch: Some(dispatch),
+            awaited_completion: None,
+            frame_claim: None,
         })
     }
 

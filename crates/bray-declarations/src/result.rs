@@ -1,5 +1,6 @@
 use bray_diagnostics::DiagnosticBag;
 
+use crate::PieceReader;
 use crate::chunk::DeclarationChunk;
 use crate::table::DeclarationTable;
 
@@ -51,6 +52,14 @@ impl DeclarationTableResult {
     /// Returns diagnostics produced across declaration discovery and merge.
     pub const fn diagnostics(&self) -> &DiagnosticBag {
         &self.diagnostics
+    }
+
+    /// Returns the result with every access to a piece of its table announced to `reader`.
+    #[must_use]
+    pub fn observed(mut self, reader: PieceReader) -> Self {
+        self.table = self.table.observed(reader);
+
+        self
     }
 
     /// Consumes the result and returns its declaration table and diagnostics.

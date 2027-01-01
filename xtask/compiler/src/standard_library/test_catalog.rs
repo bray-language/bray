@@ -615,7 +615,7 @@ mod tests {
             let catalog = source.verify(&bytes).expect("source fixture catalog");
 
             for plan in [
-                "startup-byte-buffer",
+                "startup-byte-list",
                 "startup-output-lock",
                 "api-sequential",
                 "api-parallel",

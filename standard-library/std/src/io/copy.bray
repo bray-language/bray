@@ -1,6 +1,6 @@
 trusted module std.io;
 
-using std.bytes;
+using std.collection;
 
 /// The number of bytes that a copy moves at once when its source fills a smaller buffer.
 internal const COPY_CAPACITY: usize = 65536;
@@ -12,7 +12,7 @@ internal const COPY_CAPACITY: usize = 65536;
 func copy<Source, Destination>(source: &mut Source, destination: &mut Destination) -> Result<u64, IoError>
     with(Source: Reader, Destination: Writer)
 {
-    let mut buffer: std.bytes.Buffer = zeroed_buffer(BUFFER_CAPACITY);
+    let mut buffer: std.collection.List<u8> = zeroed_buffer(BUFFER_CAPACITY);
     let mut copied: usize = 0;
 
     loop
@@ -49,7 +49,7 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
         // The source probably has much more, and larger parts need fewer calls of the system.
         if count == buffer.length() && count < COPY_CAPACITY
         {
-            buffer.resize(new_length = COPY_CAPACITY);
+            buffer.resize(new_length = COPY_CAPACITY, fill = 0);
         }
     }
 }
@@ -60,7 +60,7 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
 async func copy_async<Source, Destination>(source: &mut Source, destination: &mut Destination) -> Result<u64, IoError>
     with(Source: AsyncReader, Destination: AsyncWriter)
 {
-    let mut buffer: std.bytes.Buffer = zeroed_buffer(BUFFER_CAPACITY);
+    let mut buffer: std.collection.List<u8> = zeroed_buffer(BUFFER_CAPACITY);
     let mut copied: usize = 0;
 
     loop
@@ -97,7 +97,7 @@ async func copy_async<Source, Destination>(source: &mut Source, destination: &mu
         // The source probably has much more, and larger parts need fewer calls of the system.
         if count == buffer.length() && count < COPY_CAPACITY
         {
-            buffer.resize(new_length = COPY_CAPACITY);
+            buffer.resize(new_length = COPY_CAPACITY, fill = 0);
         }
     }
 }

@@ -16,6 +16,7 @@ use bray_target::NativeTarget;
 
 /// The packages with parts that depend on the target.
 const PACKAGES: &[(&str, &str)] = &[
+    ("core", "standard-library/core/src"),
     ("std", "standard-library/std/src"),
     ("bray.runtime.bootstrap", "runtime/bootstrap/src"),
 ];
@@ -31,7 +32,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
     // The path of the C library has a different length on each target.
     ("std.dynamic", "UNIX_SYSTEM_LIBRARY_NAME"),
     // The C functions that allocate aligned memory take their arguments in opposite order.
-    ("std.platform.heap", "aligned_allocate"),
+    ("core.platform.heap", "aligned_allocate"),
     // Windows alone orders environment entries. The implementation is for an internal type.
     ("std.process", "WindowsEnvironmentOrderedSequence"),
     // The operating system decides the result type of a thread's entry.

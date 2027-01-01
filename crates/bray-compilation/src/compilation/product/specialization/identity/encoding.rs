@@ -75,7 +75,7 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
         binding_context: &'binding_context CompilationBindingContext<'compilation>,
         argument: GenericArgument,
     ) -> Result<CodegenGenericArgument, FactQueryError> {
-        let selections = &binding_context.compilation().state.codegen_selections;
+        let selections = binding_context.compilation().codegen_selections()?;
 
         selections.argument(argument, || Self::encode_argument(values, binding_context, argument))
     }

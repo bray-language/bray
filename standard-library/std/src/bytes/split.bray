@@ -1,4 +1,4 @@
-trusted module std.bytes;
+module std.bytes;
 
 /// Goes through the parts of some bytes between the separators.
 @parts(Copyable)

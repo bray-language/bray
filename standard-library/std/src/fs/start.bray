@@ -1,6 +1,6 @@
 trusted module std.fs;
 
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 

@@ -1,6 +1,6 @@
 # Async and Concurrency
 
-**Specification:** [Async and concurrency](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency.md)
+**Specification:** [Async and concurrency](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency.md)
 
 ## Contents
 
@@ -66,7 +66,7 @@ An `async func(...) -> T` and an ordinary `func(...) -> Future<T>` are different
 
 `Future<T>` is move-only protected state. Storing an inactive future transfers its captured values, borrows, capabilities, and lifecycle obligations into the new owner. Resolving that owner without driving the future destroys its captures without executing the async body.
 
-See [async functions and computations](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/async-functions-and-computations.md), [async representation and storage](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/async-representation-and-storage.md), and [captured state](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/captured-state.md).
+See [async functions and computations](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/async-functions-and-computations.md), [async representation and storage](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/async-representation-and-storage.md), and [captured state](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/captured-state.md).
 
 ## Awaiting and starting
 
@@ -96,7 +96,7 @@ Call `.start()` in an active async context to begin a task. The selected executi
 
 Write recursive async calls directly. The compiler supplies stable frame storage for suspended recursive depth, and `start()` establishes task-owned storage before the first resume.
 
-See [await expressions](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/await-expressions.md) and [starting tasks](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/starting-tasks.md).
+See [await expressions](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/await-expressions.md) and [starting tasks](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/starting-tasks.md).
 
 ## Task results and obligations
 
@@ -153,18 +153,18 @@ async func scoped_update(pos counter: &mut Counter)
 
 The second mutation is legal only after joining releases the task's dependency on `counter`.
 
-See [task handles and obligations](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/task-handles-and-obligations.md), [task transfers and escapes](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/task-transfers-and-escapes.md), and [structured task scope exit](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/structured-task-scope-exit.md).
+See [task handles and obligations](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/task-handles-and-obligations.md), [task transfers and escapes](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/task-transfers-and-escapes.md), and [structured task scope exit](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/structured-task-scope-exit.md).
 
 ## Execution requirements and entrypoints
 
-The [invocation and execution contrast](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/execution-requirements.md#invocation-and-execution-example)
+The [invocation and execution contrast](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/execution-requirements.md#invocation-and-execution-example)
 separates valid frame construction from an incompatible direct await. The
-[deferred cancellation contrast](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/task-handles-and-obligations.md#deferred-cancellation-example)
+[deferred cancellation contrast](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/task-handles-and-obligations.md#deferred-cancellation-example)
 distinguishes constructing a cancellation future from driving it.
 
 Execution requirements are ordinary callable predicates. Synchronous calls must satisfy them immediately. Async calls defer the check until `await`, while `.start()` selects a thread that satisfies them.
 
-Code can block its thread or calculate for a long time without declaring it. The blocking operations of the standard library announce themselves, so other tasks continue on another thread. Announce other blocking work, such as a foreign call, with `with _ = std.run.blocking() { ... }`.
+Code can block its thread or calculate for a long time without declaring it. The blocking operations of the standard library announce themselves, so other tasks continue on another thread. Announce other blocking work, such as a foreign call, with `with _ = core.run.blocking() { ... }`.
 
 ```bray
 async func read_file(pos path: Path) -> Data
@@ -204,7 +204,7 @@ The entrypoint run is a product execution root. Generated root cleanup resolves 
 publication. Product shutdown follows terminal observation and preserves pending ownership when dependencies block
 cleanup.
 
-See [execution requirements](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/execution-requirements.md), [execution roots and product shutdown](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/execution-roots-and-product-shutdown.md), and [entrypoints and runtime](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/entrypoints-and-runtime.md).
+See [execution requirements](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/execution-requirements.md), [execution roots and product shutdown](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/execution-roots-and-product-shutdown.md), and [entrypoints and runtime](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/entrypoints-and-runtime.md).
 
 ## Product shutdown ownership
 
@@ -218,7 +218,7 @@ The resident host retains product storage and fallback cleanup admitted at forma
 the caller owner and preserves required services and exact-thread execution through completion. Internal teardown edges
 and incidents cannot block their own domain. Drain incidents before their dependencies become unavailable.
 
-See [shutdown ownership and normal finalization](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
+See [shutdown ownership and normal finalization](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
 
 ## Trusted runtime boundaries
 
@@ -237,14 +237,14 @@ Runtime and foreign callbacks return explicit completed, cancelled, or panicked 
 one owned `PanicReport`. Forward that handle without reconstructing it, consume it exactly once, and contain every panic
 or cancellation before returning through a C or target callback ABI.
 
-See [low-level runtime](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/low-level-runtime.md).
+See [low-level runtime](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/low-level-runtime.md).
 
 ## Cooperative cancellation
 
 Cancellation is an idempotent request observed at explicit or implicit checkpoints. Cleanup runs under a shield so it can restore invariants without being interrupted by the same request.
 
 ```bray
-using std.run;
+using core.run;
 using std.task;
 
 async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
@@ -252,7 +252,7 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
     while !items.empty()
     {
         handle(items.pop());
-        std.run.checkpoint();
+        core.run.checkpoint();
         await std.task.yield_now();
     }
 
@@ -260,11 +260,13 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
 }
 ```
 
-`std.run.cancellation_requested()` observes the current logical run. `std.run.checkpoint()` ends it when a request is pending, in every run and without an `await`. `std.task.yield_now()` lets other ready tasks run and must be awaited.
+`core.run.cancellation_requested()` observes the current logical run. `core.run.checkpoint()` ends it when a request is pending, in every run and without an `await`. `std.task.yield_now()` lets other ready tasks run and must be awaited.
 
 A cancellation request proves neither completion nor memory visibility.
 
-See [cancellation](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/cancellation.md) and [cancellation and memory visibility](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/cancellation-and-memory-visibility.md).
+A cancelled `accept_async`, `read_async`, `receive_async` or `send_async` of `std.net` loses nothing, so the next call continues. After a cancelled `write_all_async` an unknown part was sent, so close the connection. [Waiting for the network](https://github.com/bray-language/bray/blob/develop/docs/language/io-and-platform-services.md#waiting-for-the-network) lists every call.
+
+See [cancellation](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/cancellation.md) and [cancellation and memory visibility](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/cancellation-and-memory-visibility.md).
 
 ## Cross-run state and synchronization
 
@@ -293,7 +295,7 @@ The `with` expression guarantees the guard exits on normal return, early return,
 
 Starting a task synchronizes parent writes before child execution. Successful completion observation synchronizes child writes before the observer continues. Raw pointers, internal visibility acknowledgements, and trusted syntax do not create exceptions to cross-run memory validity.
 
-See [cross-run memory model](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/cross-run-memory-model.md), [data-race prevention](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/data-race-prevention.md), [shared state and synchronization](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/shared-state-and-synchronization.md), and [capability transfer across run boundaries](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/capability-transfer-across-run-boundaries.md).
+See [cross-run memory model](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/cross-run-memory-model.md), [data-race prevention](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/data-race-prevention.md), [shared state and synchronization](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/shared-state-and-synchronization.md), and [capability transfer across run boundaries](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/capability-transfer-across-run-boundaries.md).
 
 ## Atomic storage and ordering
 
@@ -371,7 +373,7 @@ func publish_all(pos ready: &Atomic<u32>)
 
 Loads cannot use release ordering. Stores cannot use acquire ordering. Compare-exchange failure ordering may not contain release semantics and may not be stronger than success ordering. Weak compare-exchange may fail spuriously. `wait` and notification exist only for `Atomic<u32>`. Atomic wait may also wake spuriously, and notification is advisory rather than a memory-ordering operation.
 
-See [atomic operation contracts](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/atomic-operation-contracts.md).
+See [atomic operation contracts](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/atomic-operation-contracts.md).
 
 ## Standard-library concurrency
 
@@ -381,7 +383,7 @@ The concurrency library exposes ordinary declarations for synchronization owners
 using std.channel;
 using std.concurrent;
 using std.process;
-using std.run;
+using core.run;
 using std.sync;
 using std.task;
 using std.thread;
@@ -473,9 +475,9 @@ async func budgeted(pos budget: &Budget<TaskDomain>) -> RunResult<Report>
 
 `Mutex<T>` and `SpinLock<T>` have no specified order, while `RwLock<T>` gives waiting writers priority over new readers. Guards carry access authority and release it through `unlock()` or lifecycle resolution. On a mutex guard and a write guard, `get()` reads the value, `get_mut()` starts a change and `keep()` finishes it. Such a guard can't end on a successful exit during a change. A failing exit during a change is reported and marks the lock, and later acquisitions panic until `lock_for_repair()` or `write_for_repair()` takes over. A spin lock doesn't track changes. Condition waits return with their mutex reacquired and may wake spuriously. Events, semaphores, and barriers follow target waiter scheduling. Their blocking operations and `Once<T>` accessors announce that they block and defer pending cancellation to the next checkpoint.
 
-`Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. Both take started tasks. `within` returns the value of a task, or `none` when the time limit passes first, and ends the late task. A panic or cancellation of the task continues in the caller. `std.task.Group` holds a changing number of `Task<unit>` up to a limit. `add` waits for room when the group is full, `wait` waits for all tasks, and the end of the group cancels the rest. A panic or cancellation of a task continues in the caller of the next `add` or `wait`. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
+`Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. Both take started tasks. `within` returns the value of a task, or `none` when the time limit passes first, and ends the late task. A panic or cancellation of the task continues in the caller. `std.task.Group` holds a changing number of `Task<unit>` up to a limit. `add` waits for room when the group is full, `wait` waits for all tasks, and the end of the group cancels the rest. A panic or cancellation of a task continues in the caller of the next `add` or `wait`. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. For another program, `ChildProcess.wait` blocks the thread and `ChildProcess.wait_async` suspends the task. Cancelling that task leaves the process running with its owner. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
 
-See [standard-library concurrency](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/standard-library-concurrency.md) and [low-level runtime](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/low-level-runtime.md).
+See [standard-library concurrency](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/standard-library-concurrency.md) and [low-level runtime](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/low-level-runtime.md).
 
 ## Choose the boundary
 

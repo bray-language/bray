@@ -79,7 +79,7 @@ where
 {
     let mut initializers = Vec::new();
 
-    for node in request.view().nodes(request.outermost_node()) {
+    for node in request.nodes() {
         let AnyBoundNodeId::Block(id) = node else {
             continue;
         };

@@ -24,12 +24,15 @@ pub(in super::super) fn codegen_compilation(
     (backend, compilation)
 }
 
-/// Assigns source identities in order and imports the target's cached test runtime library.
+/// Assigns source identities in order and imports the target's cached test runtime library and the package `core`.
 pub(in super::super) fn source_request_with_runtime(
     sources: &[&str],
     options: CompilationOptions,
 ) -> CompilationRequest {
-    let runtime_dependency = crate::test_support::runtime_standard_library_dependency(options.selected_target());
+    let dependencies = [
+        crate::test_support::runtime_standard_library_dependency(options.selected_target()),
+        crate::test_support::core_library_dependency(options.selected_target()),
+    ];
 
     CompilationRequest::with_options(
         crate::test_support::package_identity(),
@@ -45,30 +48,12 @@ pub(in super::super) fn source_request_with_runtime(
             .collect(),
         options,
     )
-    .with_dependency_interfaces([runtime_dependency])
+    .with_dependency_interfaces(dependencies)
 }
 
-/// Compiles `source` as a part of the standard library, together with the sources of its raw buffers.
+/// Compiles `source` as a part of the standard library, with the package `core`.
 pub(in super::super) fn memory_library_request(source: &str) -> CompilationRequest {
-    macro_rules! standard_library_source {
-        ($path:literal) => {
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/", $path))
-        };
-    }
-
-    let sources = [
-        standard_library_source!("std.bray"),
-        standard_library_source!("memory/pointer.bray"),
-        standard_library_source!("memory/storage.bray"),
-        standard_library_source!("memory/allocation.bray"),
-        standard_library_source!("numeric/policy.bray"),
-        standard_library_source!("numeric/limits.bray"),
-        standard_library_source!("memory/buffer.bray"),
-        standard_library_source!("memory/function.bray"),
-        crate::test_support::RUNTIME_MEMORY_SOURCE,
-        crate::test_support::RUNTIME_TEXT_SOURCE,
-        source,
-    ];
+    let sources = [crate::test_support::RUNTIME_TEXT_SOURCE, source];
 
     CompilationRequest::with_options(
         memory_library_identity().package().clone(),
@@ -79,6 +64,9 @@ pub(in super::super) fn memory_library_request(source: &str) -> CompilationReque
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::test_support::core_library_dependency(
+        &SelectedTarget::baseline(),
+    )])
 }
 
 pub(in super::super) fn memory_library_identity() -> ProductIdentity {

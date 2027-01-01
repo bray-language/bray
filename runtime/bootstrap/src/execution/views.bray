@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.heap;
 
@@ -24,7 +23,7 @@ trusted internal func acquire_view(pos value: &Context)
 }
 
 trusted internal func release_view(pos owner: &Current)
-    requires(trusted view_owned(owner = &owner.acquisition), !std.memory.is_null<Context>(owner.pointer))
+    requires(trusted view_owned(owner = &owner.acquisition), !core.memory.is_null<Context>(owner.pointer))
     executes(total)
 {
     let value = trusted view_context(owner);
@@ -41,7 +40,7 @@ trusted internal func release_view(pos owner: &Current)
 trusted internal func view_context(pos owner: &Current) -> &Context
     requires(
         trusted view_owned(owner = &owner.acquisition),
-        owner.status == 0 || !std.memory.is_null<Context>(owner.pointer)
+        owner.status == 0 || !core.memory.is_null<Context>(owner.pointer)
     )
     ensures(trusted view_owned(owner = &owner.acquisition))
     executes(pure, total)
@@ -52,7 +51,7 @@ trusted internal func view_context(pos owner: &Current) -> &Context
     let permit = trusted lambda(pos owner: &Current, pos pointer: DataPointer<Context>)
         requires(
             trusted view_owned(owner = &owner.acquisition),
-            owner.status == 0 || !std.memory.is_null<Context>(owner.pointer)
+            owner.status == 0 || !core.memory.is_null<Context>(owner.pointer)
         )
         ensures(
             trusted core.memory.valid_read<Context>(pointer = pointer, count = 1),

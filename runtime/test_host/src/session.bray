@@ -3,13 +3,12 @@ trusted internal module bray.runtime.test_host.session;
 using core.atomic;
 using core.memory;
 using std.bytes;
+using std.collection;
 using std.fs;
-using std.memory;
 using std.path;
 using std.process;
 using std.sync;
-using internal std.bytes;
-using internal std.memory;
+using internal core.memory;
 using internal std.platform;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host;
@@ -67,7 +66,7 @@ const COMMAND_REJECTED: u8 = 123;
 
 const CONTROL_REJECTED: u8 = 124;
 
-static SESSION: Uninit<std.sync.SpinLock<(Session?)>> = internal std.memory.store_without_cleanup<
+static SESSION: Uninit<std.sync.SpinLock<(Session?)>> = internal core.memory.store_without_cleanup<
     std.sync.SpinLock<(Session?)>
 >(std.sync.SpinLock<(Session?)>(none));
 
@@ -299,8 +298,8 @@ trusted internal func record_report(
 
     lent(pointer);
 
-    let primary = trusted std.memory.read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(pointer);
-    let mut message = std.bytes.Buffer();
+    let primary = trusted core.memory.read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(pointer);
+    let mut message = std.collection.List<u8>();
 
     if let ?callback = copy
     {
@@ -317,7 +316,7 @@ trusted internal func record_report(
             }
 
             let offset = message.length();
-            let destination = internal std.memory.slice_pointer_mut<u8>(&mut part[..], count = length);
+            let destination = internal core.memory.slice_pointer_mut<u8>(&mut part[..], count = length);
             let copied = trusted callback(primary.message, offset, destination, length);
 
             if copied != bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_SUCCESS
@@ -400,7 +399,7 @@ internal func finish()
     {
         let mut guard = session_lock().lock();
 
-        yield std.memory.take<Session>(guard.get_mut());
+        yield core.memory.take<Session>(guard.get_mut());
     };
 
     if let ?current = taken
@@ -550,7 +549,7 @@ internal func read_command() -> bray.runtime.test_host.command.Command
         return reject(&b"test host rejected the runner's command: "[..], &TooLong, COMMAND_REJECTED);
     }
 
-    let mut payload = std.bytes.Buffer();
+    let mut payload = std.collection.List<u8>();
     let mut part: bytes<4096> = [0; 4096];
 
     while payload.length() < length

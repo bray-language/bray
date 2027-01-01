@@ -58,7 +58,6 @@ struct OpenCall {
 /// expressions around the call. So these expressions take their default types before the ones around the call do.
 pub(super) fn innermost_open_call_contents<C>(
     request: CheckerUnitView<'_, C>,
-    root: AnyBoundNodeId,
     open_calls: &BTreeSet<BoundExpressionId>,
     defaults: &BTreeSet<BoundExpressionId>,
 ) -> BTreeSet<BoundExpressionId>
@@ -68,7 +67,7 @@ where
     let mut calls: Vec<OpenCall> = Vec::new();
     let mut selected = BTreeSet::new();
 
-    for event in request.view().walk(root) {
+    for event in request.walk() {
         match event {
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
                 if let Some(call) = calls.last_mut() {
@@ -140,7 +139,6 @@ where
 /// Returns the calls that contain no open call. Nothing inside such a call gets a type from another call any more.
 pub(super) fn calls_without_open_call<C>(
     request: CheckerUnitView<'_, C>,
-    root: AnyBoundNodeId,
     open_calls: &BTreeSet<BoundExpressionId>,
 ) -> Vec<BoundExpressionId>
 where
@@ -149,7 +147,7 @@ where
     let mut calls: Vec<(BoundExpressionId, bool)> = Vec::new();
     let mut selected = Vec::new();
 
-    for event in request.view().walk(root) {
+    for event in request.walk() {
         match event {
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression))
                 if matches!(request.view().expression(expression), Some(BoundExpression::Call(_))) =>

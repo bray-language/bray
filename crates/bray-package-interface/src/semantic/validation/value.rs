@@ -1,25 +1,20 @@
 use bray_symbols::{SemanticReference, SemanticValue};
 
-use crate::{
-    InterfaceIds, InterfaceLimit, InterfaceSemantics, InterfaceTypeId, InterfaceValidationError,
-    InterfaceValidationLimits, PackageInterfaceSurface,
-};
+use crate::{InterfaceIds, InterfaceSemantics, InterfaceTypeId, InterfaceValidationError, PackageInterfaceSurface};
 
 use bray_diagnostics::DiagnosticInterfaceSemanticRule as Rule;
 
 use super::lookup::declaration_subject;
-use super::saturating_u64;
 use super::surface::{validate_index, validate_symbol};
 use crate::InterfaceValidationField as Field;
 use crate::semantic::codec::broken_rule;
-use crate::semantic::model::{InterfaceConstantTerm, InterfaceConstantValueKind, InterfaceType};
+use crate::semantic::model::InterfaceType;
 
 impl InterfaceSemantics {
     pub(super) fn validate_value_graph(
         &self,
         symbol_count: usize,
         dependency_count: usize,
-        limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
         self.validate_all_references(&self.substitutions, symbol_count, dependency_count)?;
         self.validate_all_references(&self.trait_applications, symbol_count, dependency_count)?;
@@ -29,30 +24,14 @@ impl InterfaceSemantics {
 
         for ty in &*self.types {
             if let InterfaceType::Callable(callable) = ty {
-                for parameter in callable.parameters() {
-                    limits.check(InterfaceLimit::StringLength, saturating_u64(parameter.name().as_str().len()))?;
-                }
-
                 self.validate_phase_behaviors(callable.phase_behaviors())?;
             }
         }
 
-        validate_type_depth(self, limits)?;
+        validate_type_depth(self)?;
 
         self.validate_all_references(&self.constant_values, symbol_count, dependency_count)?;
         self.validate_all_references(&self.constant_terms, symbol_count, dependency_count)?;
-
-        for value in &*self.constant_values {
-            if let InterfaceConstantValueKind::String(value) = value.kind() {
-                limits.check(InterfaceLimit::StringLength, saturating_u64(value.len()))?;
-            }
-        }
-
-        for term in &*self.constant_terms {
-            if let InterfaceConstantTerm::IntegerLiteral { value, .. } = term {
-                limits.check(InterfaceLimit::BlobLength, saturating_u64(value.magnitude().len()))?;
-            }
-        }
 
         Ok(())
     }
@@ -150,10 +129,7 @@ impl InterfaceSemantics {
     }
 }
 
-fn validate_type_depth(
-    semantics: &InterfaceSemantics,
-    limits: InterfaceValidationLimits,
-) -> Result<(), InterfaceValidationError> {
+fn validate_type_depth(semantics: &InterfaceSemantics) -> Result<(), InterfaceValidationError> {
     let field = crate::InterfaceValidationField::Type;
 
     let depth = interface_type_graph_depth(&semantics.types).map_err(|error| match error {
@@ -169,7 +145,20 @@ fn validate_type_depth(
         }
     })?;
 
-    limits.check(InterfaceLimit::SemanticTypeDepth, depth)
+    check_depth(depth)
+}
+
+/// How deep semantic values may lie in each other. The compiler visits them with recursive functions, so without a bound
+/// a value that is nested deeply enough would overflow the stack. Written types can't be nested more than half as deep.
+const MAXIMUM_DEPTH: u64 = 256;
+
+/// Rejects a value that lies in too many others.
+pub(in crate::semantic) fn check_depth(depth: u64) -> Result<(), InterfaceValidationError> {
+    if depth > MAXIMUM_DEPTH {
+        return Err(InterfaceValidationError::SemanticValueTooDeep { depth, maximum: MAXIMUM_DEPTH });
+    }
+
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -25,7 +25,7 @@ use bray_syntax::{PathSyntax, SyntaxKind, SyntaxTree};
 
 use super::super::Compilation;
 use super::CompilationSymbolSemantics;
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 #[derive(Clone, Copy)]
 pub(in crate::compilation) struct CompilationBindingContext<'compilation> {
@@ -77,6 +77,13 @@ impl<'compilation> CompilationBindingContext<'compilation> {
         &self,
         recognize: impl FnOnce(&SymbolGraph) -> BTreeMap<AnySymbolId, ImplementationHookResolution>,
     ) -> &'compilation BTreeMap<AnySymbolId, ImplementationHookResolution> {
+        // Most requests find the hooks there already, so they have not read the symbols that these come from.
+        self.compilation.depend_on_table(if self.is_discovery {
+            &CompilationFactKey::DiscoverySymbolGraph
+        } else {
+            &CompilationFactKey::SymbolGraph
+        });
+
         self.symbol_semantics
             .source_implementation_hooks
             .get_or_init(|| recognize(self.symbols))
@@ -618,9 +625,7 @@ mod tests {
     };
     use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet};
     use bray_diagnostics::DiagnosticKind;
-    use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
-    };
+    use bray_package_interface::{InterfaceLanguageRevision, test_support::encoded_semantic_test_interface};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{
         AnySymbolId, MemberLookupResult, ModulePathKey, PackageIdentity, TypeExpressionTemplate,
@@ -744,7 +749,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("test product identity must be valid")),
             "invalid.brayi",
             Arc::<[u8]>::from(vec![0; 112]),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let compilation = compilation([dependency]);

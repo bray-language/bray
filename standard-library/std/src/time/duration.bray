@@ -1,6 +1,6 @@
 trusted module std.time;
 
-using std.convert;
+using core.convert;
 using std.format;
 using std.hash;
 
@@ -141,7 +141,7 @@ impl DurationFormat = Duration(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         // The nanoseconds of a negative duration count toward zero, but its text counts away from zero.
         if self.whole_seconds < 0
@@ -191,7 +191,7 @@ internal func moved_back(pos seconds: i64, nanoseconds: u32, by: Duration) -> (i
 
 internal func fitting_time(pos seconds: i128, nanoseconds: u32) -> (i64, u32)?
 {
-    let converted: Result<i64, ConversionError> = std.convert<i64>(seconds);
+    let converted: Result<i64, ConversionError> = core.convert<i64>(seconds);
 
     match converted
     {
@@ -201,6 +201,14 @@ internal func fitting_time(pos seconds: i128, nanoseconds: u32) -> (i64, u32)?
 }
 
 /// Returns a duration of `count` parts of which a second has `PER_SECOND`.
+internal func duration_of_nanoseconds(pos count: u64) -> Duration
+{
+    return Duration(
+        (count / NANOSECONDS_PER_SECOND as u64).truncate_to<i64>(),
+        nanoseconds = (count % NANOSECONDS_PER_SECOND as u64).truncate_to<u32>(),
+    );
+}
+
 internal const func duration_of_parts<const PER_SECOND: i64>(pos count: i64) -> Duration
     with(PER_SECOND > 0)
 {

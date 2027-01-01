@@ -1,7 +1,6 @@
 @target(target.c.WCHAR == "u16")
 trusted module std.ffi.c;
 
-using std.bytes;
 using std.character;
 using std.collection;
 using std.string;
@@ -12,7 +11,7 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
     let units: &[WideChar] = value.as_units();
     let count: usize = units.length();
 
-    let mut bytes: std.bytes.Buffer = std.bytes.Buffer.with_capacity(count);
+    let mut bytes: std.collection.List<u8> = std.collection.List<u8>.with_capacity(count);
 
     let mut index: usize = 0;
 

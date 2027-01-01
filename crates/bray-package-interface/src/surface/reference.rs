@@ -7,7 +7,7 @@ use bray_symbols::{
 
 use super::decoding::{invalid_discriminant, malformed, package_identity, read_string, read_tag, symbol_name};
 use super::model::MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS;
-use crate::decode::{DecodeBudget, read_number, read_optional_number};
+use crate::decode::{read_number, read_optional_number};
 use crate::{
     InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField,
@@ -20,7 +20,6 @@ pub(super) fn decode_local_key_component(
     kind: SymbolKind,
     container: Option<InterfaceSymbolId>,
     symbols: &[ImportedSymbolIdentityInput],
-    budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     let shape = read_number(reader, context, InterfaceValidationField::SymbolKeyShape)?;
@@ -40,7 +39,7 @@ pub(super) fn decode_local_key_component(
 
             ExternalSymbolKey::module(
                 local_owner(container, symbols, context)?,
-                decode_module_path(reader, strings, budget, context)?,
+                decode_module_path(reader, strings, context)?,
             )
             .ok_or_else(|| {
                 malformed(
@@ -61,7 +60,6 @@ pub(super) fn decode_local_key_component(
 pub(super) fn decode_external_key(
     reader: &mut WireReader<'_>,
     strings: &[Arc<str>],
-    budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     let raw_count = read_number(reader, context, InterfaceValidationField::RecordCount)?;
@@ -75,9 +73,6 @@ pub(super) fn decode_external_key(
             InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity },
         ));
     }
-
-    budget.charge_external_reference(count)?;
-    budget.charge_items::<ExternalSymbolKey>(count)?;
 
     let mut key = None;
 
@@ -94,7 +89,6 @@ pub(super) fn decode_external_key(
             key,
             kind,
             shape,
-            budget,
             component_context,
         )?);
     }
@@ -110,7 +104,6 @@ pub(super) fn decode_external_key(
 pub(super) fn decode_compiler_known_key(
     reader: &mut WireReader<'_>,
     strings: &[Arc<str>],
-    budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<SymbolKey, InterfaceValidationError> {
     let raw_count = read_number(reader, context, InterfaceValidationField::RecordCount)?;
@@ -128,9 +121,6 @@ pub(super) fn decode_compiler_known_key(
             },
         ));
     }
-
-    budget.charge_external_reference(count)?;
-    budget.charge_items::<SymbolKey>(count)?;
 
     let mut key = None;
 
@@ -210,7 +200,6 @@ fn decode_external_key_component(
     owner: Option<ExternalSymbolKey>,
     kind: SymbolKind,
     shape: u32,
-    budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     match shape {
@@ -222,7 +211,7 @@ fn decode_external_key_component(
                     InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner },
                 )
             })?,
-            decode_module_path(reader, strings, budget, context)?,
+            decode_module_path(reader, strings, context)?,
         )
         .ok_or_else(|| {
             malformed(
@@ -343,7 +332,6 @@ fn decode_synthesized_key(
 fn decode_module_path(
     reader: &mut WireReader<'_>,
     strings: &[Arc<str>],
-    budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ModulePathKey, InterfaceValidationError> {
     let raw_count = read_number(reader, context, InterfaceValidationField::RecordCount)?;
@@ -351,7 +339,7 @@ fn decode_module_path(
     let count = usize::try_from(raw_count)
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::RecordCount, u64::from(raw_count)))?;
 
-    let mut segments = budget.allocate_items(reader, context, InterfaceValidationField::StringIndex, count)?;
+    let mut segments = crate::decode::allocate_items(reader, context, InterfaceValidationField::StringIndex, count)?;
 
     // Module paths share the validated string table instead of allocating duplicate text.
     for _ in 0..count {
@@ -434,11 +422,9 @@ mod tests {
     use bray_symbols::{ExternalSymbolKey, SymbolKind};
 
     use super::decode_external_key;
-    use crate::decode::DecodeBudget;
     use crate::tag::WireTag;
     use crate::{
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-        InterfaceValidationLimits,
     };
     use bray_base::{WireEncoder, WireReader};
 
@@ -471,9 +457,8 @@ mod tests {
 
         let bytes = encoder.into_bytes();
         let mut reader = WireReader::new(&bytes);
-        let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
-        decode_external_key(&mut reader, &strings, &mut budget, InterfaceValidationContext::Artifact)
+        decode_external_key(&mut reader, &strings, InterfaceValidationContext::Artifact)
     }
 
     fn malformed(

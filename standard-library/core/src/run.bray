@@ -1,0 +1,75 @@
+trusted module core.run;
+
+/// Returns whether something asked the running task, thread or program to stop.
+func cancellation_requested() -> bool
+{
+    return observe_cancellation();
+}
+
+/// Ends the running task, thread or program as cancelled when something asked it to stop. Cleanup always continues.
+///
+/// Code that computes for a long time calls this now and then. In a task, `std.task.yield_now` also lets other tasks
+/// run.
+func checkpoint()
+{
+    if cancellation_deliverable()
+    {
+        propagate_cancellation();
+    }
+}
+
+/// Announces the body of a `with` expression as blocking, so that other ready tasks can continue on another thread.
+func blocking() -> Blocking
+    executes(pure, total)
+{
+    return
+    {
+        thread = none,
+    };
+}
+
+/// While the body of `with _ = core.run.blocking()` runs, the current thread counts as blocked.
+struct Blocking
+{
+    // A raw pointer isn't transferable, so the thread that announces the body also ends the announcement.
+    internal thread: DataPointer<u8>?;
+
+    consume enter() -> Self
+        executes(total)
+    {
+        announce_thread(STARTS_BLOCKING);
+
+        return self;
+    }
+
+    exit(pos announcement: Self)
+        executes(total)
+    {
+        announce_thread(STOPS_BLOCKING);
+    }
+}
+
+extern internal func observe_cancellation() -> bool;
+
+// Cleanup shields its run, so a pending request can be observed there but not yet delivered.
+extern internal func cancellation_deliverable() -> bool;
+
+extern internal func propagate_cancellation();
+
+internal const STARTS_BLOCKING: u32 = 0;
+
+internal const STOPS_BLOCKING: u32 = 1;
+
+internal const FINDS_LOCK_TAKEN: u32 = 2;
+
+// Threads that mostly wait for each other's locks run their tasks faster if there are fewer of them.
+internal func report_taken_lock()
+    writes()
+    executes(total)
+{
+    announce_thread(FINDS_LOCK_TAKEN);
+}
+
+// Announcing never fails: when no other thread can start, the remaining threads continue the tasks.
+extern trusted internal func announce_thread(pos change: u32)
+    executes(total);

@@ -145,12 +145,13 @@ pub(super) const COLLECTION: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_collection;
 
+using std.collection;
 using std.format;
-using std.memory;
+using core.memory;
 
 func main()
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 7082);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(7082);
     let mut index: u32 = 0;
 
     while index < 1024
@@ -161,7 +162,7 @@ func main()
         index += 1;
     }
 
-    assert(sink.as_bytes().length() == 7082);
+    assert(sink.as_slice().length() == 7082);
 }
 "#,
     expected_output: ExpectedOutput::Empty,

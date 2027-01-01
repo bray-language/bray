@@ -68,10 +68,6 @@ define_catalog_enum! {
         RawAllocate => "RawAllocate",
         /// Releases raw storage described by separate pointer and layout values.
         RawDeallocate => "RawDeallocate",
-        /// Allocates an owned raw allocation.
-        Allocate => "Allocate",
-        /// Releases an owned raw allocation.
-        Deallocate => "Deallocate",
         /// Creates an empty raw-buffer owner from a validated element layout.
         RawBufferAllocate => "RawBufferAllocate",
         RawBufferPush => "RawBufferPush",
@@ -242,12 +238,18 @@ define_catalog_enum! {
         TaskEventCreation => "TaskEventCreation",
         /// Signals one runtime-owned task event.
         TaskEventSignal => "TaskEventSignal",
+        /// Opens one task event again unless it had another signal, and counts its signals.
+        TaskEventReset => "TaskEventReset",
         /// Releases one runtime-owned task event.
         TaskEventDestruction => "TaskEventDestruction",
         /// Signals one runtime-owned task event when a deadline passes.
         TaskEventDeadlineRegistration => "TaskEventDeadlineRegistration",
         /// Withdraws the pending deadline of a task event.
         TaskEventDeadlineWithdrawal => "TaskEventDeadlineWithdrawal",
+        /// Signals two task events whenever a socket becomes ready.
+        TaskReadinessRegistration => "TaskReadinessRegistration",
+        /// Stops signaling the readiness of a socket.
+        TaskReadinessWithdrawal => "TaskReadinessWithdrawal",
         /// Suspends the current task until a runtime task event is signaled.
         TaskEventWait => "TaskEventWait",
         /// Cooperatively yields the current task.

@@ -1095,7 +1095,7 @@ mod tests {
         let sources = test_source_store(["module app; func main() {}"]);
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
         let chunk = discover_source_unit_declarations(parsed.source_unit());
-        let merged = merge_declaration_chunks([&chunk]);
+        let merged = merge_declaration_chunks([&chunk], None);
 
         let package = match PackageIdentity::try_new("test.package") {
             Some(package) => package,

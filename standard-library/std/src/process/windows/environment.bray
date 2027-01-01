@@ -1,19 +1,19 @@
 @target(target.identity.SYSTEM == "windows")
 trusted module std.process;
 
-using std.memory;
+using core.memory;
 using std.os.windows;
 using internal std.platform;
 using std.order;
 
 trusted internal func windows_environment(
     pos entries: &[PlatformEnvironmentEntry],
-) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, std.platform.PlatformStatus>
     uses(raw_memory)
 {
     let count: usize = entries.length();
 
-    let mut ordered: std.memory.RawBuffer<usize> = std.memory.RawBuffer<usize>.with_capacity(count);
+    let mut ordered: core.memory.RawBuffer<usize> = core.memory.RawBuffer<usize>.with_capacity(count);
 
     let mut total: usize = if count == 0
     {
@@ -35,19 +35,19 @@ trusted internal func windows_environment(
         total += key_units + value_units + 2;
         key_total += key_units;
 
-        internal std.memory.initialize_spare<usize>(&mut ordered, index);
+        internal core.memory.initialize_spare<usize>(&mut ordered, index);
     }
 
-    let mut keys: std.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(key_total);
-    let key_units: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut keys);
+    let mut keys: core.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(key_total);
+    let key_units: &mut [u16] = trusted core.memory.initialized_slice_mut<u16>(&mut keys);
 
-    let mut offsets: std.memory.RawBuffer<usize> = std.memory.RawBuffer<usize>.with_capacity(count);
+    let mut offsets: core.memory.RawBuffer<usize> = core.memory.RawBuffer<usize>.with_capacity(count);
 
     let mut key_offset: usize = 0;
 
     for entry in entries.*
     {
-        internal std.memory.initialize_spare<usize>(&mut offsets, key_offset);
+        internal core.memory.initialize_spare<usize>(&mut offsets, key_offset);
 
         let key: &[u8] = entry.key;
 
@@ -60,17 +60,17 @@ trusted internal func windows_environment(
 
     let mut order: WindowsEnvironmentOrder =
     {
-        indices = trusted std.memory.initialized_slice_mut<usize>(&mut ordered),
+        indices = trusted core.memory.initialized_slice_mut<usize>(&mut ordered),
         entries = entries,
-        keys = trusted std.memory.initialized_slice<u16>(&keys),
-        offsets = trusted std.memory.initialized_slice<usize>(&offsets),
+        keys = trusted core.memory.initialized_slice<u16>(&keys),
+        offsets = trusted core.memory.initialized_slice<usize>(&offsets),
     };
 
     order.sort_unstable();
 
-    let mut storage: std.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(total);
-    let destination: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut storage);
-    let values: &[usize] = trusted std.memory.initialized_slice<usize>(&ordered);
+    let mut storage: core.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(total);
+    let destination: &mut [u16] = trusted core.memory.initialized_slice_mut<u16>(&mut storage);
+    let values: &[usize] = trusted core.memory.initialized_slice<usize>(&ordered);
     let mut offset: usize = 0;
 
     for index in 0..count
@@ -179,9 +179,9 @@ trusted internal func windows_environment_compare(pos left: &[u16], pos right: &
     uses(foreign_call)
 {
     return trusted std.os.windows.compare_string_ordinal(
-        internal std.memory.slice_pointer(left, count = left.length()),
+        internal core.memory.slice_pointer(left, count = left.length()),
         left_length = left.length().truncate_to<i32>(),
-        right = internal std.memory.slice_pointer(right, count = right.length()),
+        right = internal core.memory.slice_pointer(right, count = right.length()),
         right_length = right.length().truncate_to<i32>(),
         ignore_case = 1,
     );

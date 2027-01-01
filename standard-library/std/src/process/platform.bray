@@ -3,7 +3,7 @@ trusted module std.process;
 using internal std.platform;
 using std.collection;
 using std.io;
-using std.memory;
+using core.memory;
 using std.path;
 
 @parts(Copyable)

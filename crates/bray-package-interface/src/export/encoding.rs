@@ -11,8 +11,7 @@ pub fn encode_package_interface(
 mod tests {
     use crate::test_support::package_interface_export_bundle;
     use crate::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy, PackageInterfaceExportBundle, ValidatedPackageInterface,
-        encode_package_interface,
+        InterfaceLanguageRevision, PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
     };
 
     #[test]
@@ -27,11 +26,8 @@ mod tests {
     fn encoded_artifacts_publish_the_hashes_validated_from_their_bytes() {
         let encoded = encode(&package_interface_export_bundle());
 
-        let validated = ValidatedPackageInterface::try_new(
-            encoded.bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
-        .unwrap_or_else(|error| panic!("encoded interface must validate: {error:?}"));
+        let validated = ValidatedPackageInterface::try_new(encoded.bytes(), InterfaceLanguageRevision::new(0))
+            .unwrap_or_else(|error| panic!("encoded interface must validate: {error:?}"));
 
         assert_eq!(encoded.content_hash(), validated.header().content_hash());
         assert_eq!(encoded.artifact_hash(), validated.header().artifact_hash());
@@ -41,11 +37,8 @@ mod tests {
     fn complete_artifacts_decode_and_reencode_to_identical_bytes() {
         let encoded = encode(&package_interface_export_bundle());
 
-        let validated = ValidatedPackageInterface::try_new(
-            encoded.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
-        .unwrap_or_else(|error| panic!("encoded interface must validate: {error:?}"));
+        let validated = ValidatedPackageInterface::try_new(encoded.shared_bytes(), InterfaceLanguageRevision::new(0))
+            .unwrap_or_else(|error| panic!("encoded interface must validate: {error:?}"));
 
         let surface = validated
             .decode_identity_surface()

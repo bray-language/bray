@@ -3,65 +3,85 @@ trusted internal module bray.runtime.bootstrap.event;
 
 using core.atomic;
 using core.memory;
+using internal bray.runtime.bootstrap.segments;
 using internal bray.runtime.bootstrap.task;
-using internal bray.runtime.bootstrap.host;
 
-// These noncopy carriers retain actual allocations. Their pointer bits alone
-// cannot establish the retained predicates at a foreign boundary.
-@layout(c)
-internal struct ReferenceAcquisition {}
-
-@layout(c)
-internal struct Reference
+// The events of the process. An entry never moves, so an operation on an event needs no lock for the table. The memory
+// stays until the host shuts down. No execution and no attached thread is left then, so nothing uses an event.
+internal struct Table
 {
-    pointer: core.memory.SharedOwner<Domain>;
-    acquisition: ReferenceAcquisition;
+    segments: bray.runtime.bootstrap.segments.Segments;
+    // How many entries exist. Their positions start at one.
+    created: core.atomic.Atomic<usize>;
+    // The number of entries in the tables that earlier shutdowns ended. A name has the sum of this and the position of
+    // its entry, so it stays unknown when the host starts again.
+    retired: core.atomic.Atomic<usize>;
+    // The position of the first empty entry in the low half, or zero. The high half counts the changes, so a thread
+    // that takes an entry notices when others took it and gave it back in the meantime.
+    empty: core.atomic.Atomic<u64>;
 }
 
-@layout(c)
-internal struct Domain
+internal const func empty_table() -> Table
 {
-    references: core.atomic.Atomic<usize>;
-    state: core.memory.Guarded<Uninit<State>>;
+    return
+    {
+        segments = bray.runtime.bootstrap.segments.no_segments(),
+        created = core.atomic.initialize<usize>(0),
+        retired = core.atomic.initialize<usize>(0),
+        empty = core.atomic.initialize<u64>(0)
+    };
 }
 
-// A signal closes the event for good and wakes every waiter.
-@layout(c)
-internal struct State
+// A signal closes the event and wakes every waiter. Later waits end at once until a reset opens the event again.
+//
+// Different threads use different events, so their entries must not share a cache line of 64 bytes.
+@layout(stable, align = 64)
+internal struct Entry
 {
-    mut closed: bool;
+    // `LOCKED`, `CLOSED`, `WAITED` and the number of signals, in units of `ONE_SIGNAL`. The number starts at one and
+    // never goes back, not even when the entry gets a new event. A thread that changes the word from the value it read
+    // therefore still has the event that the entry had at that time.
+    word: core.atomic.Atomic<u64>;
+    // Changes when an event ends, before the word shows that end. Zero means that the entry stays empty.
+    generation: core.atomic.Atomic<u32>;
+    // The position of the next empty entry, or zero.
+    next: core.atomic.Atomic<u32>;
+    // The runtime of the event, `EVERY_RUNTIME`, or `NO_RUNTIME` while the entry is empty.
+    runtime: core.atomic.Atomic<u64>;
+    // Whoever set `LOCKED` owns the list and the links in the registrations of these tasks.
+    waiters: core.memory.Guarded<Uninit<Waiters>>;
+}
+
+internal const LOCKED: u64 = 1;
+
+internal const CLOSED: u64 = 2;
+
+// The list has waiters, so a signal needs the lock.
+internal const WAITED: u64 = 4;
+
+internal const ONE_SIGNAL: u64 = 8;
+
+// Stands for every runtime. An event of all runtimes can be used in each of them.
+internal const EVERY_RUNTIME: u64 = 0;
+
+internal const NO_RUNTIME: u64 = 0xffff_ffff_ffff_ffff;
+
+// The tasks that wait for an event, in the order in which they came.
+internal struct Waiters
+{
     mut head: bray.runtime.bootstrap.task.WaitLink;
     mut tail: bray.runtime.bootstrap.task.WaitLink;
 }
 
-trusted internal predicate retained_count(owner: &ReferenceAcquisition);
-
-internal predicate retained(owner: &Reference) = retained_count(owner = &owner.acquisition);
-
-trusted internal predicate owned_count(owner: &ReferenceAcquisition);
-
-internal predicate owned_reference(owner: &Reference) = owned_count(owner = &owner.acquisition);
-
-// Native names are owned by the resident host, separately from event state. A name holds the number of its entry
-// and the generation of the entry. Entries are numbered from one across all directories of a process.
-internal struct DirectoryEntry
+// The lock of an entry. The end of this stores `word` and unlocks the entry.
+internal struct Held
 {
-    mut generation: u32;
-    mut runtime: u64;
-    mut owner: Reference?;
-    // The position of the next empty entry in this directory, counted from one, or zero.
-    mut next: usize;
+    entry: &Entry;
+    mut word: u64;
+
+    trusted destruct()
+        executes(total)
+    {
+        core.atomic.store<u64, 2>(&self.entry.word, self.word & ~LOCKED);
+    }
 }
-
-// The mutation anchor borrows the actual owner and resident acquisition. It
-// separates interior-state mutation from the immutable retained event owner.
-internal struct Anchor
-{
-    owner: &Reference;
-}
-
-trusted internal predicate anchored(owner: &Anchor);
-
-trusted internal predicate collection_owned(owner: &State);
-
-trusted internal predicate anchor_matches(anchor: &Anchor, lease: &bray.runtime.bootstrap.host.HostLease);

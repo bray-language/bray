@@ -16,6 +16,16 @@ union IoErrorKind
     Exhausted;
     BrokenStream;
     TimedOut;
+    /// Nothing accepts connections at the address.
+    ConnectionRefused;
+    /// The other end or the system broke off the connection.
+    ConnectionReset;
+    /// Another socket uses the address.
+    AddressInUse;
+    /// This machine doesn't have the address.
+    AddressNotAvailable;
+    /// No network leads to the address.
+    Unreachable;
     Other;
     /// A buffered writer ended while it still held staged bytes.
     Unflushed;
@@ -43,8 +53,13 @@ internal func error_kind_tag(pos kind: &IoErrorKind) -> u8
         case IoErrorKind.Exhausted { yield 6; }
         case IoErrorKind.BrokenStream { yield 7; }
         case IoErrorKind.TimedOut { yield 8; }
-        case IoErrorKind.Other { yield 9; }
-        case IoErrorKind.Unflushed { yield 10; }
+        case IoErrorKind.ConnectionRefused { yield 9; }
+        case IoErrorKind.ConnectionReset { yield 10; }
+        case IoErrorKind.AddressInUse { yield 11; }
+        case IoErrorKind.AddressNotAvailable { yield 12; }
+        case IoErrorKind.Unreachable { yield 13; }
+        case IoErrorKind.Other { yield 14; }
+        case IoErrorKind.Unflushed { yield 15; }
     };
 }
 
@@ -61,6 +76,11 @@ internal func error_kind_text(pos kind: &IoErrorKind) -> string
         case IoErrorKind.Exhausted { yield "the system ran out of a resource"; }
         case IoErrorKind.BrokenStream { yield "the other end of the stream is closed"; }
         case IoErrorKind.TimedOut { yield "timed out"; }
+        case IoErrorKind.ConnectionRefused { yield "nothing accepts connections at the address"; }
+        case IoErrorKind.ConnectionReset { yield "the connection broke off"; }
+        case IoErrorKind.AddressInUse { yield "the address is already in use"; }
+        case IoErrorKind.AddressNotAvailable { yield "this machine doesn't have the address"; }
+        case IoErrorKind.Unreachable { yield "no network leads to the address"; }
         case IoErrorKind.Other { yield "the operation failed"; }
         case IoErrorKind.Unflushed { yield "a buffered writer ended before it wrote all of its bytes"; }
     };

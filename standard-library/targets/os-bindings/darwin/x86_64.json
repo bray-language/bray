@@ -15,14 +15,19 @@
           "crt_externs.h",
           "dirent.h",
           "dlfcn.h",
+          "dns_sd.h",
           "errno.h",
           "fcntl.h",
+          "netinet/in.h",
+          "netinet/tcp.h",
           "os/os_sync_wait_on_address.h",
+          "poll.h",
           "pthread.h",
           "signal.h",
           "spawn.h",
           "stdio.h",
           "stdlib.h",
+          "sys/event.h",
           "sys/socket.h",
           "sys/stat.h",
           "sys/wait.h",
@@ -200,6 +205,58 @@
       ],
       "types": [
         {
+          "kind": "structure",
+          "name": "KernelEvent",
+          "native": "struct kevent",
+          "size": 32,
+          "align": 4,
+          "classification": "aggregate",
+          "fields": [
+            {
+              "name": "identity",
+              "native": "ident",
+              "type": "usize",
+              "native_type": "uintptr_t",
+              "offset": 0
+            },
+            {
+              "name": "filter",
+              "native": "filter",
+              "type": "i16",
+              "native_type": "int16_t",
+              "offset": 8
+            },
+            {
+              "name": "flags",
+              "native": "flags",
+              "type": "u16",
+              "native_type": "uint16_t",
+              "offset": 10
+            },
+            {
+              "name": "filter_flags",
+              "native": "fflags",
+              "type": "u32",
+              "native_type": "uint32_t",
+              "offset": 12
+            },
+            {
+              "name": "data",
+              "native": "data",
+              "type": "isize",
+              "native_type": "intptr_t",
+              "offset": 16
+            },
+            {
+              "name": "context",
+              "native": "udata",
+              "type": "DataPointer<u8>",
+              "native_type": "void *",
+              "offset": 24
+            }
+          ]
+        },
+        {
           "kind": "incomplete",
           "name": "PThreadAttribute",
           "native": "pthread_attr_t"
@@ -242,6 +299,56 @@
         }
       ],
       "callbacks": [
+        {
+          "name": "AddressReply",
+          "native": "DNSServiceGetAddrInfoReply",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "DNSServiceRef"
+            },
+            {
+              "name": "flags",
+              "type": "u32",
+              "native_type": "DNSServiceFlags"
+            },
+            {
+              "name": "interface",
+              "type": "u32",
+              "native_type": "uint32_t"
+            },
+            {
+              "name": "error",
+              "type": "i32",
+              "native_type": "DNSServiceErrorType"
+            },
+            {
+              "name": "name",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u8>",
+              "native_type": "const struct sockaddr *"
+            },
+            {
+              "name": "time_to_live",
+              "type": "u32",
+              "native_type": "uint32_t"
+            },
+            {
+              "name": "context",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "trusted": true
+        },
         {
           "name": "ThreadStartRoutine",
           "native": "void *(*)(void *)",
@@ -415,6 +522,53 @@
           ]
         },
         {
+          "name": "kernel_event",
+          "native": "kevent",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "queue",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "changes",
+              "type": "DataPointer<KernelEvent>",
+              "native_type": "const struct kevent *"
+            },
+            {
+              "name": "change_count",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "events",
+              "type": "DataPointer<KernelEvent>",
+              "native_type": "struct kevent *"
+            },
+            {
+              "name": "capacity",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "timeout",
+              "type": "DataPointer<Timespec>",
+              "native_type": "const struct timespec *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains descriptor and event ownership",
+          "initialization": "success initializes the returned number of events",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
           "name": "open",
           "native": "open",
           "abi": "c",
@@ -562,8 +716,8 @@
           ]
         },
         {
-          "name": "os_sync_wake_by_address_any",
-          "native": "os_sync_wake_by_address_any",
+          "name": "os_sync_wake_by_address_all",
+          "native": "os_sync_wake_by_address_all",
           "abi": "c",
           "parameters": [
             {
@@ -595,8 +749,8 @@
           ]
         },
         {
-          "name": "os_sync_wake_by_address_all",
-          "native": "os_sync_wake_by_address_all",
+          "name": "os_sync_wake_by_address_any",
+          "native": "os_sync_wake_by_address_any",
           "abi": "c",
           "parameters": [
             {

@@ -1,0 +1,362 @@
+trusted module core.memory;
+
+using core.memory;
+
+/// Memory for elements side by side, of which the first `initialized` hold a value.
+struct RawBuffer<T>
+    requires(
+        self.initialized <= self.capacity,
+        trusted core.memory.valid_write<T>(pointer = self.pointer.address, count = self.capacity),
+        self.capacity == 0 || trusted core.memory.owned_allocation(
+            pointer = core.memory.byte_address<T>(self.pointer.address),
+            bytes = stride_of<T>() * self.capacity,
+            align = align_of<T>(),
+        ),
+        trusted core.memory.initialized_range_as<T>(pointer = self.pointer.address, count = self.initialized),
+    )
+{
+    pointer: core.memory.OwnedPointer<T>;
+    capacity: usize;
+    initialized: usize;
+
+    /// Creates a buffer without memory.
+    trusted const construct() -> Self
+        ensures(result.capacity == 0, result.initialized == 0)
+    {
+        // No operation accesses memory through a buffer without slots.
+        let permit = trusted const lambda(pos pointer: DataPointer<T>)
+            ensures(
+                trusted core.memory.sole_ownership<T>(pointer),
+                trusted core.memory.valid_write<T>(pointer = pointer, count = 0),
+                trusted core.memory.initialized_range_as<T>(pointer = pointer, count = 0),
+            )
+            executes(pure, total) {};
+
+        let address = core.memory.null<T>();
+
+        permit(address);
+
+        return
+        {
+            pointer =
+            {
+                address = address
+            },
+            capacity = 0,
+            initialized = 0,
+        };
+    }
+
+    /// Creates a buffer with memory for `capacity` elements.
+    trusted construct with_capacity(pos capacity: usize) -> Self
+        ensures(result.capacity == capacity, result.initialized == 0)
+        uses(manual_alloc)
+    {
+        if capacity == 0
+        {
+            return Self();
+        }
+
+        require_layout<T>(count = capacity);
+
+        return trusted internal allocate_buffer<T>(
+            capacity = capacity,
+            bytes = stride_of<T>() * capacity,
+            align = align_of<T>(),
+        );
+    }
+}
+
+trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
+    requires(assert(buffer.initialized < buffer.capacity))
+    ensures(buffer.initialized == old.buffer.initialized + 1, buffer.capacity == old.buffer.capacity)
+    uses(raw_memory, unchecked_init)
+{
+    trusted internal raw_buffer_push<T>(buffer, value);
+}
+
+trusted internal func take_last<T>(pos buffer: &mut RawBuffer<T>) -> T
+    ensures(buffer.initialized == old.buffer.initialized - 1, buffer.capacity == old.buffer.capacity)
+    uses(raw_memory, unchecked_init)
+{
+    if buffer.initialized == 0
+    {
+        panic("raw buffer has no initialized value");
+    }
+
+    return trusted internal raw_buffer_pop<T>(buffer);
+}
+
+extern trusted internal func raw_buffer_push<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
+    requires(assert(buffer.initialized < buffer.capacity))
+    ensures(buffer.initialized == old.buffer.initialized + 1, buffer.capacity == old.buffer.capacity)
+    executes(total)
+    uses(raw_memory, unchecked_init);
+
+extern trusted internal func raw_buffer_pop<T>(pos buffer: &mut RawBuffer<T>) -> T
+    requires(buffer.initialized > 0)
+    ensures(buffer.initialized == old.buffer.initialized - 1, buffer.capacity == old.buffer.capacity)
+    uses(raw_memory, unchecked_init);
+
+extern trusted internal func allocate_buffer<T>(capacity: usize, bytes: usize, align: usize) -> RawBuffer<T>
+    requires(bytes == stride_of<T>() * capacity, align == align_of<T>())
+    ensures(result.capacity == capacity, result.initialized == 0)
+    uses(manual_alloc);
+
+trusted internal func allocate_bytes(capacity: usize) -> RawBuffer<u8>
+    ensures(result.capacity == capacity, result.initialized == 0)
+    uses(manual_alloc)
+{
+    // Contract reasoning doesn't evaluate the layout of `u8`.
+    assert(stride_of<u8>() == 1);
+
+    return trusted internal allocate_buffer<u8>(capacity = capacity, bytes = capacity, align = align_of<u8>());
+}
+
+/// Returns the number of elements that the memory has room for.
+extern func capacity<T>(pos buffer: &RawBuffer<T>) -> usize
+    ensures(result == buffer.capacity);
+
+/// Returns how many elements hold a value.
+extern func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
+    ensures(result == buffer.initialized);
+
+/// Returns the address of the first element.
+extern func pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>;
+
+/// Views the elements that hold a value.
+extern trusted const func initialized_slice<T>(pos buffer: &RawBuffer<T>) -> &[T]
+    ensures(result.length() == buffer.initialized)
+    executes(pure, total)
+    borrows(&buffer.pointer.address[0..buffer.initialized])
+    uses(raw_memory);
+
+/// Views the elements that hold a value as a slice that can change them.
+extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &mut [T]
+    ensures(result.length() == buffer.initialized)
+    executes(pure, total)
+    borrows(&mut buffer.pointer.address[0..buffer.initialized])
+    writes()
+    uses(raw_memory);
+
+/// Returns the address after the last element that holds a value.
+extern trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>
+    ensures(
+        buffer.initialized <= buffer.capacity,
+        trusted core.memory.valid_write<T>(pointer = result, count = buffer.capacity - buffer.initialized),
+        trusted core.memory.aligned_for<T>(pointer = result),
+    )
+    borrows(buffer.pointer.address[buffer.initialized..buffer.capacity])
+    writes()
+    uses(raw_memory);
+
+/// Changes how many elements count as holding a value. Moves and destroys nothing.
+extern trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usize) -> unit
+    requires(
+        count <= buffer.capacity,
+        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = count),
+    )
+    ensures(buffer.initialized == count, buffer.capacity == old.buffer.capacity)
+    uses(unchecked_init);
+
+extern trusted internal func raw_buffer_release<T>(pos buffer: &mut RawBuffer<T>) -> unit
+    uses(manual_alloc);
+
+extern trusted internal func raw_buffer_replace<T>(pos destination: &mut RawBuffer<T>, pos source: RawBuffer<T>) -> unit
+    ensures(destination.initialized == old.source.initialized, destination.capacity == old.source.capacity)
+    uses(manual_alloc);
+
+extern trusted internal func raw_buffer_relocate<T>(source: &mut RawBuffer<T>, destination: &mut RawBuffer<T>) -> unit
+    requires(
+        destination.initialized == 0,
+        source.initialized <= destination.capacity,
+        trusted core.memory.non_overlapping<T>(
+            left = source.pointer.address,
+            left_count = source.initialized,
+            right = destination.pointer.address,
+            right_count = source.initialized,
+        ),
+    )
+    ensures(
+        source.initialized == 0,
+        source.capacity == old.source.capacity,
+        destination.initialized == old.source.initialized,
+        destination.capacity == old.destination.capacity,
+    )
+    executes(total)
+    uses(raw_memory, unchecked_init);
+
+// Without memory for `capacity` elements, the buffer stays as it is and the result is `false`.
+extern trusted internal func raw_buffer_grow<T>(pos buffer: &mut RawBuffer<T>, capacity: usize) -> bool
+    requires(buffer.initialized <= capacity)
+    ensures(buffer.initialized == old.buffer.initialized, !result || buffer.capacity == capacity)
+    uses(manual_alloc);
+
+trusted internal func reserve_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, additional: usize, growth: CapacityGrowth)
+    ensures(buffer.initialized == old.buffer.initialized, buffer.initialized + additional <= buffer.capacity)
+{
+    let current_length: usize = initialized_count<T>(&buffer.*);
+
+    if additional <= buffer.capacity - current_length
+    {
+        return;
+    }
+
+    internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
+}
+
+trusted internal func grow_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, additional: usize, growth: CapacityGrowth)
+    ensures(buffer.initialized == old.buffer.initialized, buffer.initialized + additional <= buffer.capacity)
+    uses(manual_alloc)
+{
+    require_room(buffer.initialized, additional = additional);
+
+    let replacement_capacity: usize = growth_capacity(
+        current_length = buffer.initialized,
+        current_capacity = buffer.capacity,
+        additional = additional,
+        growth = growth,
+        smallest = smallest_growth<T>(),
+    );
+
+    require_layout<T>(count = replacement_capacity);
+
+    let grown: bool = trusted raw_buffer_grow<T>(&mut buffer.*, capacity = replacement_capacity);
+
+    assert(grown, "memory allocation failed");
+}
+
+/// Moves the elements to a buffer that has no room for more.
+trusted internal func shrink_raw_buffer<T>(pos buffer: &mut RawBuffer<T>)
+    uses(manual_alloc, raw_memory, unchecked_init)
+{
+    let count: usize = initialized_count<T>(&buffer.*);
+
+    if count == buffer.capacity
+    {
+        return;
+    }
+
+    let mut replacement: RawBuffer<T> = RawBuffer<T>.with_capacity(count);
+
+    share_no_memory<T>(buffer.pointer.address, replacement.pointer.address, count = count);
+
+    trusted raw_buffer_relocate<T>(source = &mut buffer.*, destination = &mut replacement);
+    trusted raw_buffer_replace<T>(destination = &mut buffer.*, source = replacement);
+}
+
+/// Vouches that the addresses belong to different allocations.
+trusted internal func share_no_memory<T>(pos left: DataPointer<T>, pos right: DataPointer<T>, count: usize)
+    ensures(trusted core.memory.non_overlapping<T>(left = left, left_count = count, right = right, right_count = count))
+    executes(pure, total) {}
+
+trusted internal func copy_bytes(pos destination: &mut [u8], pos source: &[u8])
+{
+    let count: usize = source.length();
+    let source_pointer: DataPointer<u8> = internal slice_pointer<u8>(source, count = count);
+
+    trusted internal copy_bytes_from_pointer(destination, source = source_pointer, count = count);
+}
+
+trusted internal func copy_bytes_from_pointer(pos destination: &mut [u8], source: DataPointer<u8>, count: usize)
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = source, count = count),
+        trusted core.memory.initialized_range_as<u8>(pointer = source, count = count),
+    )
+    uses(raw_memory, unchecked_init)
+{
+    if !(count <= destination.length())
+    {
+        panic("byte copy exceeds its destination storage");
+    }
+
+    let destination_pointer: DataPointer<u8> = internal slice_pointer_mut<u8>(destination, count = count);
+
+    trusted core.memory.copy_overlapping<u8>(source = source, destination = destination_pointer, count = count);
+}
+
+trusted internal func fill_bytes(pos destination: &mut [u8], value: u8)
+    uses(raw_memory, unchecked_init)
+{
+    let count: usize = destination.length();
+    let destination_pointer: DataPointer<u8> = internal slice_pointer_mut<u8>(destination, count = count);
+
+    trusted internal byte_buffer_fill(destination = destination_pointer, value = value, count = count);
+}
+
+trusted internal func fill_spare_bytes(pos buffer: &mut RawBuffer<u8>, value: u8, count: usize) -> usize
+    ensures(
+        result <= buffer.capacity,
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
+    )
+    uses(raw_memory, unchecked_init)
+{
+    let initialized: usize = initialized_count<u8>(&buffer.*);
+
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
+
+    if count > buffer.capacity - initialized
+    {
+        panic("byte fill exceeds spare buffer storage");
+    }
+
+    trusted internal byte_buffer_fill(destination = destination, value = value, count = count);
+
+    return initialized + count;
+}
+
+trusted internal func copy_spare_bytes(pos buffer: &mut RawBuffer<u8>, bytes: &[u8], count: usize) -> usize
+    requires(
+        count <= bytes.length(),
+        buffer.initialized <= buffer.capacity,
+        count <= buffer.capacity - buffer.initialized,
+    )
+    executes(total)
+    ensures(
+        result <= buffer.capacity,
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
+    )
+{
+    let source: DataPointer<u8> = internal slice_pointer<u8>(bytes, count = count);
+
+    return trusted internal copy_spare_raw_bytes(buffer, source = source, count = count);
+}
+
+trusted internal func copy_spare_raw_bytes(
+    pos buffer: &mut RawBuffer<u8>,
+    source: DataPointer<u8>,
+    count: usize
+) -> usize
+    requires(
+        buffer.initialized <= buffer.capacity,
+        count <= buffer.capacity - buffer.initialized,
+        trusted core.memory.valid_read<u8>(pointer = source, count = count),
+        trusted core.memory.initialized_range_as<u8>(pointer = source, count = count),
+    )
+    ensures(
+        result <= buffer.capacity,
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
+    )
+    executes(total)
+    writes(buffer.pointer.address[buffer.initialized..buffer.capacity])
+    uses(raw_memory, unchecked_init)
+{
+    let initialized: usize = initialized_count<u8>(&buffer.*);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(buffer);
+
+    trusted core.memory.copy_overlapping<u8>(source = source, destination = destination, count = count);
+
+    return initialized + count;
+}
+
+extern trusted internal func byte_buffer_fill(pos destination: DataPointer<u8>, value: u8, count: usize) -> unit
+    requires(trusted core.memory.valid_write<u8>(pointer = destination, count = count))
+    ensures(trusted core.memory.initialized_range_as<u8>(pointer = destination, count = count))
+    uses(raw_memory, unchecked_init);
+
+extern trusted internal func byte_buffer_read(pos pointer: DataPointer<u8>, index: usize) -> u8
+    requires(
+        index != usize.MAX && (trusted core.memory.valid_read<u8>(pointer = pointer, count = index + 1)) &&
+            trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = index + 1),
+    )
+    uses(raw_memory);

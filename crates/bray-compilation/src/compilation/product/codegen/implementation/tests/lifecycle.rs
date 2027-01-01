@@ -1,5 +1,6 @@
 use super::support::artifacts::{
-    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind_with_options,
+    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
+    generated_artifacts_of_kind_with_options,
 };
 use super::support::compilation::{
     codegen_compilation, memory_library_identity, memory_library_request, source_request_with_runtime,
@@ -57,7 +58,7 @@ fn scoped_selected_calls_emit_native_artifacts() {
 fn buffer_destruction_emits_element_paths() {
     let source = r#"
         trusted module std.test;
-        using internal std.memory;
+        using internal core.memory;
 
         struct Resource
         {
@@ -67,8 +68,8 @@ fn buffer_destruction_emits_element_paths() {
             destruct() {}
         }
 
-        func dispose(pos buffer: std.memory.RawBuffer<Resource>) {}
-        func dispose_bytes(pos buffer: std.memory.RawBuffer<u8>) {}
+        func dispose(pos buffer: core.memory.RawBuffer<Resource>) {}
+        func dispose_bytes(pos buffer: core.memory.RawBuffer<u8>) {}
 
         using core.atomic;
         static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -84,10 +85,10 @@ fn buffer_destruction_emits_element_paths() {
             async finalize() { await record(); }
         }
 
-        async func dispose_suspending(pos buffer: std.memory.RawBuffer<Suspending>) {}
+        async func dispose_suspending(pos buffer: core.memory.RawBuffer<Suspending>) {}
         async func dispose_boxed(pos owner: box Suspending) {}
-        async func dispose_tasks(pos buffer: std.memory.RawBuffer<Task<unit>>) {}
-        async func dispose_futures(pos buffer: std.memory.RawBuffer<Future<unit>>) {}
+        async func dispose_tasks(pos buffer: core.memory.RawBuffer<Task<unit>>) {}
+        async func dispose_futures(pos buffer: core.memory.RawBuffer<Future<unit>>) {}
 
         struct Sibling
         {
@@ -102,56 +103,56 @@ fn buffer_destruction_emits_element_paths() {
             last: Suspending;
         }
 
-        async func dispose_groups(pos buffer: std.memory.RawBuffer<Group>) {}
+        async func dispose_groups(pos buffer: core.memory.RawBuffer<Group>) {}
 
         trusted async func construct_suspending()
         {
-            let buffer: std.memory.RawBuffer<Suspending> = std.memory.RawBuffer<Suspending>.with_capacity(1);
+            let buffer: core.memory.RawBuffer<Suspending> = core.memory.RawBuffer<Suspending>.with_capacity(1);
         }
 
         struct Node
         {
-            children: std.memory.RawBuffer<Node>;
+            children: core.memory.RawBuffer<Node>;
             async finalize() { await record(); }
         }
 
-        async func dispose_recursive(pos buffer: std.memory.RawBuffer<Node>) {}
+        async func dispose_recursive(pos buffer: core.memory.RawBuffer<Node>) {}
 
-        async func dispose_generic<T>(pos buffer: std.memory.RawBuffer<T>) with(disposable<T>()) {}
-        async func dispose_generic_owner(pos buffer: std.memory.RawBuffer<Resource>)
+        async func dispose_generic<T>(pos buffer: core.memory.RawBuffer<T>) with(disposable<T>()) {}
+        async func dispose_generic_owner(pos buffer: core.memory.RawBuffer<Resource>)
         {
             await dispose_generic<Resource>(buffer);
         }
 
-        trusted async func release_generic<T>(pos buffer: &mut std.memory.RawBuffer<T>)
+        trusted async func release_generic<T>(pos buffer: &mut core.memory.RawBuffer<T>)
             uses(manual_alloc)
         {
-            trusted std.memory.raw_buffer_release<T>(buffer);
+            trusted core.memory.raw_buffer_release<T>(buffer);
         }
 
-        trusted async func release_generic_owner(pos buffer: &mut std.memory.RawBuffer<Suspending>)
+        trusted async func release_generic_owner(pos buffer: &mut core.memory.RawBuffer<Suspending>)
         {
             await release_generic<Suspending>(buffer);
         }
 
-        trusted async func release_generic_bytes(pos buffer: &mut std.memory.RawBuffer<u8>)
+        trusted async func release_generic_bytes(pos buffer: &mut core.memory.RawBuffer<u8>)
         {
             await release_generic<u8>(buffer);
         }
 
-        trusted async func release_suspending(pos buffer: &mut std.memory.RawBuffer<Suspending>)
+        trusted async func release_suspending(pos buffer: &mut core.memory.RawBuffer<Suspending>)
             uses(manual_alloc)
         {
-            trusted std.memory.raw_buffer_release<Suspending>(buffer);
+            trusted core.memory.raw_buffer_release<Suspending>(buffer);
         }
 
         trusted async func replace_suspending(
-            pos destination: &mut std.memory.RawBuffer<Suspending>,
-            pos source: std.memory.RawBuffer<Suspending>,
+            pos destination: &mut core.memory.RawBuffer<Suspending>,
+            pos source: core.memory.RawBuffer<Suspending>,
         )
             uses(manual_alloc)
         {
-            trusted std.memory.raw_buffer_replace<Suspending>(destination, source);
+            trusted core.memory.raw_buffer_replace<Suspending>(destination, source);
         }
     "#;
 
@@ -308,7 +309,7 @@ fn replacement_cleanup_helpers_emit_checked_outcomes() {
 #[test]
 #[ignore = "tier:native"]
 fn library_source_bodies_are_not_skipped_by_compiler_known_names() {
-    for module in ["app", "std.memory"] {
+    for module in ["app", "core.memory"] {
         let source = format!("module {module}; func allocate() -> i32 {{ return 3; }}");
 
         let (backend, plan) = runtime_native_plan_for_product(&source, ProductKind::Library);
@@ -391,6 +392,42 @@ fn ordinary_async_finalizers_emit_admitted_frame_composition() {
     );
 
     assert!(!generated_artifacts(&backend, &plan).is_empty());
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn an_async_function_shields_only_cleanup_that_can_wait_or_observe_cancellation() {
+    let shields = |cleanup: &str| {
+        let (backend, plan) = runtime_native_plan(&format!(
+            r#"
+            module app;
+
+            async func work() {{}}
+
+            struct Owner
+            {{
+                tag: u64;
+                {cleanup}
+            }}
+
+            async func main()
+            {{
+                let owner = Owner {{ tag = 1 }};
+                await work();
+            }}
+            "#
+        ));
+
+        let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
+
+        artifacts
+            .iter()
+            .map(|bytes| std::str::from_utf8(bytes).expect("fixture text must be valid UTF-8"))
+            .any(|ir| ir.contains("call void @bray_runtime_cleanup_shield_enter"))
+    };
+
+    assert!(!shields("destruct() {}"));
+    assert!(shields("async finalize() { await work(); }"));
 }
 
 #[test]

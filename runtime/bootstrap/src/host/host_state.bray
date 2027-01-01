@@ -1,14 +1,13 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.host;
 
-using internal bray.runtime.bootstrap.event;
-using core.target;
-using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.entry.bridge;
+using internal bray.runtime.bootstrap.event;
+using core.memory;
+using internal core.memory;
+using core.target;
 using internal std.platform;
-using internal std.memory;
 
 // Product host support registers this with its first product. Only products create
 // thread domains, so a host without one leaves no domain for thread exit to clean.
@@ -107,7 +106,7 @@ internal struct Attachment
     mut closing: bool;
     mut execution: ExecutionOwner?;
     mut worker: AttachedWorker?;
-    mut domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?;
+    mut domains: core.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?;
 }
 
 // Ends the execution that threads without one share for the end of their values. Only the first
@@ -130,7 +129,7 @@ internal callable CleanupSecuring =
 internal struct HostOwner
 {
     mut storage: HostStorage?;
-    mut products: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?;
+    mut products: core.memory.RawBuffer<bray.runtime.bootstrap.host.product.Product>?;
     mut domain_cleanup: DomainCleanup?;
     mut domain_reservation: DomainReservation?;
     mut next_identity: u64;
@@ -141,11 +140,10 @@ internal struct HostOwner
     mut cleanup_securing: CleanupSecuring?;
     mut transitioning: bool;
     mut callbacks_ready: bool;
-    mut events: std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?;
-    // The position of the first empty entry of `events`, counted from one, or zero.
-    mut empty_event: usize;
-    // The number of entries in the directories before `events`.
-    mut retired_events: usize;
+    // The sockets and child processes that are watched, the position of the first empty record, and how many are live.
+    mut records: core.memory.RawBuffer<bray.runtime.bootstrap.readiness.Record>?;
+    mut empty_record: usize;
+    mut watched_sources: usize;
 }
 
 internal struct HostStorage
@@ -157,7 +155,7 @@ internal struct HostStorage
     mut released: bool;
     mut cleanup_released: bool;
     mut control_released: bool;
-    mut attachments: std.memory.RawBuffer<Attachment>;
+    mut attachments: core.memory.RawBuffer<Attachment>;
     mut active: usize;
 
     func usable() -> bool
@@ -175,7 +173,7 @@ trusted internal predicate prepared_host_storage(owner: &(HostStorage?));
 
 // Resident storage owns the key and every initialized attachment epoch. TLS contains
 // an opaque ordinal, never an address from which storage authority is reconstructed.
-internal static HOST_OWNER: Uninit<HostOwner> = internal std.memory.store_without_cleanup<HostOwner>(
+internal static HOST_OWNER: Uninit<HostOwner> = internal core.memory.store_without_cleanup<HostOwner>(
     {
         storage = none,
         products = none,
@@ -188,8 +186,8 @@ internal static HOST_OWNER: Uninit<HostOwner> = internal std.memory.store_withou
         cleanup_securing = none,
         transitioning = false,
         callbacks_ready = false,
-        events = none,
-        empty_event = 0,
-        retired_events = 0
+        records = none,
+        empty_record = 0,
+        watched_sources = 0
     }
 );

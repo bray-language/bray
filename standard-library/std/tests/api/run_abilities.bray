@@ -5,7 +5,7 @@ using std.channel;
 using std.collection;
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 using std.sync;
 using std.testing;
 
@@ -73,9 +73,9 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
 }
 
 @test
-func the_part_in_a_barrier_is_printed() -> Result<unit, std.memory.MemoryLayoutError>
+func the_part_in_a_barrier_is_printed() -> Result<unit, core.memory.MemoryLayoutError>
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink();
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>();
     let leader: std.sync.BarrierWait = .Leader;
     let follower: std.sync.BarrierWait = .Follower;
 
@@ -85,7 +85,7 @@ func the_part_in_a_barrier_is_printed() -> Result<unit, std.memory.MemoryLayoutE
 
     try sink.write_value(&follower, options = options);
 
-    assert(std.bytes.equals(sink.as_bytes(), &b"leader follower"[..]));
+    assert(std.bytes.equals(sink.as_slice(), &b"leader follower"[..]));
 
     return Ok(unit);
 }

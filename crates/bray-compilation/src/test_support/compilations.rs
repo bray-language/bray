@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::EncodedSemanticTestInterface,
-};
+use bray_package_interface::{InterfaceLanguageRevision, test_support::EncodedSemanticTestInterface};
 use bray_symbols::{PackageIdentity, PackageVersion};
 
 use super::{
@@ -47,16 +45,26 @@ pub(crate) fn compilation_with_sources_and_target_profile(
     compilation_with_sources_and_options(sources, options)
 }
 
+/// Compiles a program with the packages that it uses. A program that uses `std` gets `core` too, as in every project.
 pub(crate) fn compilation_with_dependencies(
     source: &str,
     dependencies: impl IntoIterator<Item = DependencyInterfaceInput>,
 ) -> Compilation {
-    let request = CompilationRequest::with_options(
-        package_identity(),
-        vec![source_input(source, 0)],
-        CompilationOptions::default().with_native_link_inputs([native_library()]),
-    )
-    .with_dependency_interfaces(dependencies);
+    let options = CompilationOptions::default().with_native_link_inputs([native_library()]);
+    let mut dependencies = dependencies.into_iter().collect::<Vec<_>>();
+
+    let provides = |name| {
+        dependencies
+            .iter()
+            .any(|input: &DependencyInterfaceInput| input.package().as_str() == name)
+    };
+
+    if provides("std") && !provides("core") {
+        dependencies.push(super::core_library_dependency(options.selected_target()));
+    }
+
+    let request = CompilationRequest::with_options(package_identity(), vec![source_input(source, 0)], options)
+        .with_dependency_interfaces(dependencies);
 
     Compilation::load(request)
 }
@@ -67,7 +75,7 @@ pub(crate) fn encoded_semantic_dependency(fixture: &EncodedSemanticTestInterface
         fixture.product.clone(),
         "dependency.brayi",
         Arc::<[u8]>::from(fixture.bytes.clone()),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     )
 }
 

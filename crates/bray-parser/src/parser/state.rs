@@ -12,8 +12,12 @@ use crate::lexer::LexerTokenSource;
 pub(super) const MAX_SYNTAX_NESTING_DEPTH: usize = 128;
 
 /// How many expressions lie inside each other in one syntax tree. A chain such as `a + b + c` adds one for each
-/// operator without recursion of the parser. Everything that follows a tree recursively relies on this limit.
-pub(super) const MAX_SYNTAX_TREE_DEPTH: usize = 1024;
+/// operator without recursion of the parser.
+///
+/// Without a limit, whatever follows a tree recursively could need more stack than any thread has. This is far longer
+/// than a chain that a person writes, and an unoptimized compiler follows a chain twice as long on the stack of its
+/// threads.
+pub(super) const MAX_SYNTAX_TREE_DEPTH: usize = 4_096;
 
 pub(super) struct Parser {
     snapshot: SourceSnapshot,

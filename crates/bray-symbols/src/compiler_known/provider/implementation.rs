@@ -10,8 +10,8 @@ use super::super::{CompilerKnownDeclarationSemantics, CompilerKnownSemanticKey, 
 use super::declaration::{CatalogDeclaration, CatalogSymbols};
 use super::lookup::{add_member_entry, build_member_indexes};
 use super::signature::{CompilerKnownSignatureSymbols, allocate_signature_symbols};
-use crate::allocator::SymbolIdAllocator;
-use crate::collection::RecordPositions;
+use crate::allocator::CompilerKnownSymbolIds;
+use crate::collection::{RecordPositions, SymbolPositions};
 use crate::record::{
     CompilerKnownEnvironmentSymbol, DeclarationSymbolIdentity, ModuleSymbol, ModuleSymbolInput,
     ReceiverParameterSymbol, for_each_declaration_symbol,
@@ -126,7 +126,8 @@ pub struct CompilerKnownSymbolProvider {
     completion_children: KnownSymbolTable<Box<[AnySymbolId]>>,
     receivers: Box<[ReceiverParameterSymbol]>,
     records: KnownSymbolTable<CompilerKnownRecord>,
-    next_symbol_index: usize,
+    /// The first ID behind the compiler-known symbols.
+    symbol_end: SymbolId,
 }
 
 struct BuiltDeclarations {
@@ -139,19 +140,19 @@ impl CompilerKnownSymbolProvider {
     /// Constructs a shareable provider from checked-in generated catalog tables.
     pub fn build() -> Self {
         let catalog = &COMPILER_KNOWN_CATALOG;
-        let mut allocator = SymbolIdAllocator::new();
-        let environment_id = CompilerKnownEnvironmentSymbolId::from_symbol_id(next_symbol_id(&mut allocator));
+        let mut ids = CompilerKnownSymbolIds::new();
+        let environment_id = CompilerKnownEnvironmentSymbolId::from_symbol_id(ids.next());
 
-        let CatalogScopes { scopes, modules, module_members } = build_scopes(catalog, environment_id, &mut allocator);
+        let CatalogScopes { scopes, modules, module_members } = build_scopes(catalog, environment_id, &mut ids);
 
-        let declarations = CatalogSymbols::allocate(catalog, &mut allocator);
+        let declarations = CatalogSymbols::allocate(catalog, &mut ids);
         let catalog_declarations = declarations.declarations();
 
         let CompilerKnownSignatureSymbols { declarations: parameters, receivers, children } =
-            allocate_signature_symbols(&catalog_declarations, &mut allocator);
+            allocate_signature_symbols(&catalog_declarations, &mut ids);
 
         // The children of a declaration start with the parameters of its signature.
-        let mut relationships = RelationshipIndex::new(SymbolId::FIRST);
+        let mut relationships = RelationshipIndex::new(SymbolPositions::Following(SymbolId::FIRST));
 
         for (child, owner) in children {
             relationships.add_symbol(child, owner);
@@ -182,7 +183,7 @@ impl CompilerKnownSymbolProvider {
             })
             .collect();
 
-        let mut positions = RecordPositions::new(SymbolId::FIRST);
+        let mut positions = RecordPositions::new(SymbolPositions::Following(SymbolId::FIRST));
         let modules = positions.add(modules, ModuleSymbol::id);
         let module_ids = modules.iter().map(ModuleSymbol::id).collect::<Box<[_]>>();
 
@@ -236,7 +237,7 @@ impl CompilerKnownSymbolProvider {
             completion_children,
             receivers,
             records,
-            next_symbol_index: allocator.next_index(),
+            symbol_end: ids.end(),
         }
     }
 
@@ -348,8 +349,9 @@ impl CompilerKnownSymbolProvider {
         CompilerKnownDeclarationSemantics::new(descriptor, surface)
     }
 
-    pub(crate) const fn next_symbol_index(&self) -> usize {
-        self.next_symbol_index
+    /// Returns the first ID behind the compiler-known symbols.
+    pub(crate) const fn symbol_end(&self) -> SymbolId {
+        self.symbol_end
     }
 
     /// Returns the syntax of every built-in declaration.
@@ -412,7 +414,7 @@ struct CatalogScopes {
 fn build_scopes(
     catalog: &CompilerKnownCatalog,
     environment: CompilerKnownEnvironmentSymbolId,
-    allocator: &mut SymbolIdAllocator,
+    ids: &mut CompilerKnownSymbolIds,
 ) -> CatalogScopes {
     // Every prefix of a module path is a module too.
     let module_paths = catalog
@@ -430,7 +432,7 @@ fn build_scopes(
 
     // The key, the index and the record of a module share its path.
     for path in module_paths {
-        let id = ModuleSymbolId::from_symbol_id(next_symbol_id(allocator));
+        let id = ModuleSymbolId::from_symbol_id(ids.next());
 
         module_ids.insert(path.clone(), id);
 
@@ -489,11 +491,6 @@ fn build_scopes(
 fn module_path(segments: &[&str]) -> ModulePathKey {
     ModulePathKey::try_new(segments.iter().copied())
         .unwrap_or_else(|error| panic!("a catalog path is a module path: {segments:?}: {error:?}"))
-}
-
-/// Returns the ID of the next built-in symbol. They get the first IDs, so that these never run out.
-pub(super) fn next_symbol_id(allocator: &mut SymbolIdAllocator) -> SymbolId {
-    allocator.next().expect("the catalog has fewer symbols than there are IDs")
 }
 
 fn build_declarations(

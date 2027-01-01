@@ -498,12 +498,10 @@ impl Compilation {
                     },
                     crate::profile::result_outcome,
                 )?,
-                None => bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-                    &interface,
-                    &bundle,
-                    bray_package_interface::InterfaceValidationLimits::default(),
-                )
-                .map_err(ProductEmissionErrorKind::from)?,
+                None => {
+                    bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(&interface, &bundle)
+                        .map_err(ProductEmissionErrorKind::from)?
+                }
             };
 
             contributions.push(package_implementation_contribution(plan, artifact)?);

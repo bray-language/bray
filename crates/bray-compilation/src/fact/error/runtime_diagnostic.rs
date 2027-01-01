@@ -164,13 +164,14 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::ImportedSymbolSkeleton => "imported_symbol_skeleton",
         Value::PackageInterfaceExportBundle => "package_interface_export_bundle",
         Value::SemanticDiagnostics => "semantic_diagnostics",
+        Value::SourceCheck(..) => "source_check",
         Value::SourceUnitSyntax(_) => "source_unit_syntax",
         Value::SurfaceSyntax(_) => "surface_syntax",
-        Value::BodySyntax(..) => "body_syntax",
         Value::SourceBodies(_) => "source_bodies",
         Value::SourceReferenceIndex(_) => "source_reference_index",
         Value::SymbolGraph => "symbol_graph",
         Value::Symbol(_) => "symbol",
+        Value::DiscoverySymbol(_) => "discovery_symbol",
         Value::SyntaxTree => "syntax_tree",
     }
 }

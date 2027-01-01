@@ -1,0 +1,211 @@
+module core.numeric;
+
+/// Which of two neighboring values a rounding conversion gives for a number between them.
+@parts(Copyable, Equatable)
+union RoundingRule
+{
+    /// The nearer one, or the one with an even last digit when both are equally near.
+    NearestEven;
+
+    /// The one nearer to zero.
+    TowardZero;
+
+    /// The smaller one.
+    TowardNegativeInfinity;
+
+    /// The larger one.
+    TowardPositiveInfinity;
+
+    /// The one farther from zero.
+    AwayFromZero;
+}
+
+/// Whether the scalar type pair supports the rounding policy: a real target and an integer or a real source, or an
+/// integer target and a real source.
+extern const func supports_rounding<Target, Source>() -> bool
+    executes(pure, total);
+
+/// Whether source can be rounded to the target type. A real target accepts every value. An integer target accepts the
+/// values from its minimum to its maximum.
+extern const func in_rounding_domain<Target, Source>(pos source: Source) -> bool
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    executes(pure, total);
+
+extern internal const func round_nearest_even<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_toward_zero<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_toward_negative_infinity<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_toward_positive_infinity<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_away_from_zero<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+/// Whether the target scalar type has an equal value for every value of the source scalar type. Such a pair has a
+/// built-in plain conversion.
+extern const func converts_losslessly<Target, Source>() -> bool
+    executes(pure, total);
+
+/// Whether the scalar type pair supports the truncation policy.
+extern const func supports_truncation<Target, Source>() -> bool
+    executes(pure, total);
+
+/// Whether source belongs to the selected truncation input domain.
+/// Integer truncation and supported lossless conversions accept every source value.
+extern const func in_truncation_domain<Target, Source>(pos source: Source) -> bool
+    with(Source: Copyable, supports_truncation<Target, Source>())
+    executes(pure, total);
+
+/// Whether the scalar type pair supports the saturation policy: an integer target, and an integer or a real source.
+extern const func supports_saturation<Target, Source>() -> bool
+    executes(pure, total);
+
+/// Whether source has a nearest value in the target type. Only NaN has none.
+extern const func in_saturation_domain<Target, Source>(pos source: Source) -> bool
+    with(Source: Copyable, supports_saturation<Target, Source>())
+    executes(pure, total);
+
+/// Conversions of a number to another number type, for values that the type may not hold.
+trait NumberConversion
+    with(Self: Copyable)
+{
+    /// Converts a number to the target type, or to the neighboring value that `rule` selects when the type doesn't hold
+    /// it. The neighbors of a number beyond the largest finite value of a real target are that value and infinity.
+    const func round_to<Target>(rule: RoundingRule = RoundingRule.NearestEven) -> Target
+        with(supports_rounding<Target, Self>())
+        requires(in_rounding_domain<Target, Self>(self))
+        executes(pure, total)
+    {
+        match rule
+        {
+            case RoundingRule.NearestEven { return round_nearest_even<Target, Self>(self); }
+            case RoundingRule.TowardZero { return round_toward_zero<Target, Self>(self); }
+            case RoundingRule.TowardNegativeInfinity { return round_toward_negative_infinity<Target, Self>(self); }
+            case RoundingRule.TowardPositiveInfinity { return round_toward_positive_infinity<Target, Self>(self); }
+            case RoundingRule.AwayFromZero { return round_away_from_zero<Target, Self>(self); }
+        }
+    }
+
+    /// Converts integers by retaining low bits, reals to integers toward zero, and real targets losslessly.
+    /// Real-to-integer inputs must be finite with a representable truncated result.
+    extern const func truncate_to<Target>() -> Target
+        with(supports_truncation<Target, Self>())
+        requires(in_truncation_domain<Target, Self>(self))
+        executes(pure, total);
+
+    /// Converts a number to an integer type, or returns the nearest limit of that type when the value doesn't fit.
+    /// A real source loses its fraction and must not be NaN.
+    extern const func saturate_to<Target>() -> Target
+        with(supports_saturation<Target, Self>())
+        requires(in_saturation_domain<Target, Self>(self))
+        executes(pure, total);
+}
+
+impl NumberConversions = T(NumberConversion)
+    with(T: Copyable) {}
+
+/// Calculations and bit operations of every integer type.
+trait Integer
+    with(integer<Self>())
+{
+    /// Converts an integer to another integer type, reduced modulo two to the power of the target's bit width.
+    extern const func wrap_to<Target>() -> Target
+        with(integer<Target>())
+        executes(pure, total);
+
+    /// Returns the exact result of `self + rhs` reduced to the bit width of the type.
+    extern const func wrapping_add(pos rhs: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the exact result of `self - rhs` reduced to the bit width of the type.
+    extern const func wrapping_subtract(pos rhs: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the exact result of `self * rhs` reduced to the bit width of the type.
+    extern const func wrapping_multiply(pos rhs: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the exact result of `self + rhs`, or the nearest minimum or maximum of the type when it doesn't fit.
+    extern const func saturating_add(pos rhs: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the exact result of `self - rhs`, or the nearest minimum or maximum of the type when it doesn't fit.
+    extern const func saturating_subtract(pos rhs: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the exact result of `self * rhs`, or the nearest minimum or maximum of the type when it doesn't fit.
+    extern const func saturating_multiply(pos rhs: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the result of `self + rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_add(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the result of `self - rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_subtract(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the result of `self * rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_multiply(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the result of `self / rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_divide(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the result of `self % rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_remainder(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the result of `self << rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_shift_left(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the result of `self >> rhs`, or none when the operator's requirement doesn't hold.
+    extern const func checked_shift_right(pos rhs: Self) -> Self?
+        executes(pure, total);
+
+    /// Returns the number of one bits.
+    extern const func count_ones() -> Self
+        executes(pure, total);
+
+    /// Returns the number of zero bits above the highest one bit, or the bit width of the type when the number is zero.
+    extern const func count_leading_zeros() -> Self
+        executes(pure, total);
+
+    /// Returns the number of zero bits below the lowest one bit, or the bit width of the type when the number is zero.
+    extern const func count_trailing_zeros() -> Self
+        executes(pure, total);
+
+    /// Returns the number with its bits moved left by `count` modulo the bit width of the type. Bits that leave at the
+    /// top enter at the bottom.
+    extern const func rotate_left(count: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the number with its bits moved right by `count` modulo the bit width of the type. Bits that leave at the
+    /// bottom enter at the top.
+    extern const func rotate_right(count: Self) -> Self
+        executes(pure, total);
+
+    /// Returns the number with its bytes in the opposite order.
+    extern const func reverse_bytes() -> Self
+        executes(pure, total);
+}
+
+impl Integers = T(Integer)
+    with(integer<T>()) {}

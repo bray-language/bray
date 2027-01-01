@@ -1,6 +1,6 @@
 internal module bray.runtime.test_host.record;
 
-using std.memory;
+using core.memory;
 using internal bray.runtime.test_host.outcome;
 
 /// One encoded outcome, and the bound that its message exceeds.
@@ -91,7 +91,7 @@ internal struct Record
             return;
         }
 
-        let previous = std.memory.take<Outcome>(&mut self.outcome);
+        let previous = core.memory.take<Outcome>(&mut self.outcome);
 
         self.outcome = outcome;
 

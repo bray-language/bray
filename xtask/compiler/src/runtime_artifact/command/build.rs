@@ -156,9 +156,7 @@ fn build_contents(
         }),
     )?;
 
-    let bytes = metadata_value
-        .encode_json()
-        .expect("runtime artifact metadata stays within its size limit");
+    let bytes = metadata_value.encode_json();
 
     fs::write(&metadata_path, bytes).map_err(|error| CommandError::write(&metadata_path, error))?;
 

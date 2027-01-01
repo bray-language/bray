@@ -1,11 +1,10 @@
 trusted module std.fs;
 
 using core.memory;
-using std.bytes;
+using std.collection;
 using std.io;
 using std.path;
 using internal std.platform;
-using std.memory;
 using std.time;
 
 @parts(Copyable)
@@ -125,6 +124,11 @@ internal func platform_status_from_io_error(pos error: std.io.IoError) -> std.pl
         case std.io.IoErrorKind.Exhausted { yield 7; }
         case std.io.IoErrorKind.BrokenStream { yield 8; }
         case std.io.IoErrorKind.TimedOut { yield 9; }
+        case std.io.IoErrorKind.ConnectionRefused { yield 11; }
+        case std.io.IoErrorKind.ConnectionReset { yield 12; }
+        case std.io.IoErrorKind.AddressInUse { yield 13; }
+        case std.io.IoErrorKind.AddressNotAvailable { yield 14; }
+        case std.io.IoErrorKind.Unreachable { yield 15; }
         case std.io.IoErrorKind.Other | std.io.IoErrorKind.Unflushed { yield 10; }
     };
 
@@ -153,7 +157,7 @@ trusted internal func platform_file_metadata(
     {
         case Ok(value)
         {
-            trusted std.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value));
+            trusted core.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value));
 
             return internal std.platform.success_status();
         }
@@ -179,7 +183,7 @@ trusted internal func platform_path_metadata(
     {
         case Ok(value)
         {
-            trusted std.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value));
+            trusted core.memory.write<PlatformFileMetadata>(metadata, encode_platform_metadata(value));
 
             return internal std.platform.success_status();
         }
@@ -250,7 +254,7 @@ internal func platform_path(pos path: &std.path.Path) -> PlatformPath
 
     return
     {
-        address = internal std.memory.slice_pointer(bytes, count = bytes.length()),
+        address = internal core.memory.slice_pointer(bytes, count = bytes.length()),
         length = bytes.length() as u64,
         terminated = terminated,
     };
@@ -318,17 +322,17 @@ trusted internal func directory_entry_path(
     )
     uses(unchecked_init)
 {
-    let mut storage: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = bytes);
+    let mut storage: core.memory.RawBuffer<u8> = internal core.memory.allocate_bytes(capacity = bytes);
 
-    let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+    let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
         &mut storage,
         source = source,
         count = bytes,
     );
 
-    trusted std.memory.set_initialized_count<u8>(&mut storage, count = initialized);
+    trusted core.memory.set_initialized_count<u8>(&mut storage, count = initialized);
 
-    let buffer: std.bytes.Buffer =
+    let buffer: std.collection.List<u8> =
     {
         storage = storage
     };
@@ -367,7 +371,7 @@ trusted internal func platform_file_seek(
     {
         case Ok(value)
         {
-            trusted std.memory.write<u64>(position, value);
+            trusted core.memory.write<u64>(position, value);
 
             return internal std.platform.success_status();
         }
@@ -400,7 +404,7 @@ trusted internal func platform_file_open(
     {
         case Ok(handle)
         {
-            trusted std.memory.write<u64>(opened, handle);
+            trusted core.memory.write<u64>(opened, handle);
 
             return internal std.platform.success_status();
         }
@@ -414,7 +418,7 @@ internal static EMPTY_PATH_TERMINATOR: u16 = 0;
 internal struct PreparedPath
 {
     pointer: DataPointer<u8>;
-    storage: std.memory.RawBuffer<u8>?;
+    storage: core.memory.RawBuffer<u8>?;
 }
 
 // A terminated input must carry the PlatformPath guarantee for the entire call.
@@ -435,7 +439,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
 
     let count: usize = path.length as usize;
 
-    if count as u64 != path.length || count % width != 0 || count > usize.MAX - 3 || count > 0 && std.memory.is_null<
+    if count as u64 != path.length || count % width != 0 || count > usize.MAX - 3 || count > 0 && core.memory.is_null<
         u8
     >(path.address)
     {
@@ -446,7 +450,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
     {
         return Ok(
             {
-                pointer = std.memory.byte_address<u16>(std.memory.address_of<u16>(&EMPTY_PATH_TERMINATOR)),
+                pointer = core.memory.byte_address<u16>(core.memory.address_of<u16>(&EMPTY_PATH_TERMINATOR)),
                 storage = none,
             }
         );
@@ -470,10 +474,10 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
     return Ok(copied_path(trusted internal copy_native_path(path, width = width)));
 }
 
-internal func copied_path(pos copy: (std.memory.RawBuffer<u8>, isize)) -> PreparedPath
+internal func copied_path(pos copy: (core.memory.RawBuffer<u8>, isize)) -> PreparedPath
 {
     let (buffer, start) = copy;
-    let pointer: DataPointer<u8> = std.memory.offset<u8>(buffer.pointer.address, elements = start);
+    let pointer: DataPointer<u8> = core.memory.offset<u8>(buffer.pointer.address, elements = start);
 
     return
     {
@@ -484,7 +488,7 @@ internal func copied_path(pos copy: (std.memory.RawBuffer<u8>, isize)) -> Prepar
 
 // Returns a terminated copy and the index at which its text starts. The result has no pointer, so it can outlive the
 // given path.
-trusted internal func copy_native_path(pos path: PlatformPath, width: usize) -> (std.memory.RawBuffer<u8>, isize)
+trusted internal func copy_native_path(pos path: PlatformPath, width: usize) -> (core.memory.RawBuffer<u8>, isize)
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
@@ -503,26 +507,26 @@ trusted internal func copy_native_path(pos path: PlatformPath, width: usize) -> 
         yield 1;
     };
 
-    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = count + extra);
+    let mut buffer: core.memory.RawBuffer<u8> = internal core.memory.allocate_bytes(capacity = count + extra);
 
     if count > 0
     {
-        let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+        let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
             &mut buffer,
             source = path.address,
             count = count,
         );
 
-        trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
     }
 
     let mut start: isize = 0;
 
     if width == 2 && internal std.platform.pointer_handle(buffer.pointer.address) % 2 != 0
     {
-        internal std.memory.initialize_spare<u8>(&mut buffer, 0);
+        internal core.memory.initialize_spare<u8>(&mut buffer, 0);
 
-        let bytes: &mut [u8] = trusted std.memory.initialized_slice_mut<u8>(&mut buffer);
+        let bytes: &mut [u8] = trusted core.memory.initialized_slice_mut<u8>(&mut buffer);
         let mut index: usize = count;
 
         while index > 0
@@ -534,11 +538,11 @@ trusted internal func copy_native_path(pos path: PlatformPath, width: usize) -> 
         start = 1;
     }
 
-    internal std.memory.initialize_spare<u8>(&mut buffer, 0);
+    internal core.memory.initialize_spare<u8>(&mut buffer, 0);
 
     if width == 2
     {
-        internal std.memory.initialize_spare<u8>(&mut buffer, 0);
+        internal core.memory.initialize_spare<u8>(&mut buffer, 0);
     }
 
     return (buffer, start);

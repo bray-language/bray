@@ -56,10 +56,6 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
         Err(unsupported(ExecutableTemplateField::ByteValue))
     }
 
-    fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error> {
-        Ok(self.semantic.charge_items::<u8>(bytes)?)
-    }
-
     fn invalid(&mut self, defect: bray_diagnostics::DiagnosticSemanticValueDefect) -> Self::Error {
         malformed(InterfaceMalformedCause::InvalidSemanticValue {
             field: ExecutableTemplateField::SemanticValue.into(),

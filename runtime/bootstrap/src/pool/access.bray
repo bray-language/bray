@@ -3,8 +3,7 @@ trusted internal module bray.runtime.bootstrap.pool;
 
 using core.atomic;
 using core.memory;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
@@ -25,7 +24,7 @@ internal struct ReportDomain
     consumed: core.atomic.Atomic<u64>;
 }
 
-internal static STORAGE: Uninit<ReportDomain> = internal std.memory.store_without_cleanup<ReportDomain>(
+internal static STORAGE: Uninit<ReportDomain> = internal core.memory.store_without_cleanup<ReportDomain>(
     {
         pool = std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>(
             {
@@ -48,7 +47,7 @@ trusted internal func domain() -> &ReportDomain
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let storage = bray.runtime.bootstrap.domain.pool_storage();
-    let pointer = std.memory.uninit_pointer<ReportDomain>(storage);
+    let pointer = core.memory.uninit_pointer<ReportDomain>(storage);
 
     let authorize = trusted lambda(pos pointer: DataPointer<ReportDomain>)
         ensures(
@@ -105,9 +104,9 @@ trusted internal func release() -> bool
                 return false;
             }
 
-            let slabs = std.memory.take<std.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>>(&mut pool.slabs);
+            let slabs = core.memory.take<core.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>>(&mut pool.slabs);
 
-            let regions = std.memory.take<std.memory.RawBuffer<std.memory.RawBuffer<u8>>>(&mut pool.regions);
+            let regions = core.memory.take<core.memory.RawBuffer<core.memory.RawBuffer<u8>>>(&mut pool.regions);
 
             pool.free = 0;
             pool.total = 0;

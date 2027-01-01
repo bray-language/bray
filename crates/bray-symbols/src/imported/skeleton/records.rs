@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::collection::RecordPositions;
+use crate::collection::{RecordPositions, SymbolPositions};
 use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
@@ -86,7 +86,7 @@ macro_rules! define_record_vectors {
                         .insert(module.path().clone(), module.id());
                 }
 
-                let mut positions = RecordPositions::new(SymbolId::FIRST_IMPORTED);
+                let mut positions = RecordPositions::new(SymbolPositions::Following(SymbolId::FIRST_IMPORTED));
 
                 ImportedSymbolSkeleton {
                     packages: positions.add(self.packages, PackageSymbol::id),

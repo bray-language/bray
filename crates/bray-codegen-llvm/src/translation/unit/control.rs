@@ -147,8 +147,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             }
             MirTerminatorKind::Suspend {
-                kind, payload, resume_state, registration, wake, ..
+                kind,
+                payload,
+                resume_state,
+                resume,
+                registration,
+                wake,
+                ..
             } => {
+                if let Some(completed) = self.awaited_completion.take() {
+                    self.continue_after(completed, resume)?;
+                }
+
                 self.translate_suspension(*kind, payload.as_ref(), *resume_state, *registration, *wake)?;
             }
             MirTerminatorKind::ForwardRunResult { result, edges } => {
@@ -222,6 +232,32 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
     }
 
+    /// Continues without a suspension when the awaited frame has completed. Everything that a body reads after a
+    /// suspension is in its frame, so it can also continue from here.
+    fn continue_after(
+        &mut self,
+        completed: IntValue<'context>,
+        resume: &bray_ir::MirEdge,
+    ) -> Result<(), CodegenFailure> {
+        let suspended = self.types.context().append_basic_block(self.function, "frame.suspended");
+
+        let completed = llvm(self.builder.build_int_compare(
+            IntPredicate::NE,
+            completed,
+            completed.get_type().const_zero(),
+            "frame.awaited.completed",
+        ))?;
+
+        llvm(
+            self.builder
+                .build_conditional_branch(completed, self.block(resume.target()), suspended),
+        )?;
+
+        self.builder.position_at_end(suspended);
+
+        Ok(())
+    }
+
     fn translate_suspension(
         &mut self,
         kind: bray_ir::MirSuspensionKind,
@@ -245,7 +281,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             llvm(self.builder.build_store(state_pointer, state))?;
 
             let progress_kind = match kind {
-                bray_ir::MirSuspensionKind::Awaited => bray_runtime_abi::NativeFrameProgressKind::SUSPENDED,
+                // The runtime has told already why the frame waits.
+                bray_ir::MirSuspensionKind::Awaited => {
+                    self.park_reports(resume_state)?;
+                    self.write_frame_state(state)?;
+
+                    llvm(self.builder.build_return(None))?;
+
+                    return Ok(());
+                }
                 bray_ir::MirSuspensionKind::Yield => bray_runtime_abi::NativeFrameProgressKind::YIELDED,
                 bray_ir::MirSuspensionKind::TaskEvent => bray_runtime_abi::NativeFrameProgressKind::TASK_EVENT,
                 bray_ir::MirSuspensionKind::Task => bray_runtime_abi::NativeFrameProgressKind::TASK,

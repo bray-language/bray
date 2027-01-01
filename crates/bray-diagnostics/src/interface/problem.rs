@@ -221,13 +221,13 @@ pub enum DiagnosticInterfaceSymbolIdentity {
         /// Semantic category of the declaration.
         kind: DiagnosticInterfaceSymbolKind,
     },
-    /// Source declaration with its owner, category, and stable declaration ordinal.
+    /// Source declaration with its owner, category and number.
     SourceDeclaration {
         /// Immediate semantic owner.
         owner: Box<Self>,
         /// Semantic category of the declaration.
         kind: DiagnosticInterfaceSymbolKind,
-        /// Stable declaration-discovery identity.
+        /// Tells the declarations of one compilation apart. It has no other meaning, so no message shows it.
         declaration: u32,
     },
     /// Interface-addressable declaration with an owner-relative identity.

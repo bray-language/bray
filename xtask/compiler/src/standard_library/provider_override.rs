@@ -203,9 +203,7 @@ fn runtime_with_provider(
     )
     .map_err(|error| BuildError::conformance(CHECK, format!("provider index: {error:?}")))?;
 
-    let revised_bytes = revised
-        .encode()
-        .map_err(|error| BuildError::conformance(CHECK, format!("provider index encoding: {error:?}")))?;
+    let revised_bytes = revised.encode();
 
     let revised_digest = NativeContentDigest::new(Sha256::digest(&revised_bytes).into());
     let destination = output.join("runtime");
@@ -278,9 +276,7 @@ fn runtime_with_provider(
     let revised = RuntimeArtifactMetadata::try_new(metadata.contract().clone(), components, indexes)
         .map_err(|error| BuildError::conformance(CHECK, format!("provider runtime metadata: {error:?}")))?;
 
-    let bytes = revised
-        .encode_json()
-        .map_err(|error| BuildError::conformance(CHECK, format!("runtime encoding: {error:?}")))?;
+    let bytes = revised.encode_json();
 
     let path = destination.join("bray-runtime.brayrt");
 

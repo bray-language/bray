@@ -1,11 +1,13 @@
 module bray.standard_library_tests.failure_text;
 
+using core.numeric;
 using std.bytes;
 using std.channel;
+using std.collection;
 using std.ffi;
 using std.ffi.c;
 using std.format;
-using std.memory;
+using core.memory;
 using std.numeric;
 using std.random;
 using std.string;
@@ -17,21 +19,21 @@ internal func assert_text<Value>(
     pos value: &Value,
     pos expected: string,
     width: usize = 0
-) -> Result<unit, std.memory.MemoryLayoutError>
-    with(Value: std.format.Format<std.format.ByteSink>)
+) -> Result<unit, core.memory.MemoryLayoutError>
+    with(Value: std.format.Format<std.collection.List<u8>>)
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink();
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>();
     let options: std.format.Options = std.format.Options(width = width);
 
     try sink.write_value(value, options = options);
 
-    assert(std.bytes.equals(sink.as_bytes(), expected.as_bytes()));
+    assert(std.bytes.equals(sink.as_slice(), expected.as_bytes()));
 
     return Ok(unit);
 }
 
 @test
-func every_concurrency_error_describes_itself() -> Result<unit, std.memory.MemoryLayoutError>
+func every_concurrency_error_describes_itself() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let closed: std.channel.SendError<i32> = .Closed(1);
     let refused: std.channel.SendNowError<i32> = .Closed(1);
@@ -48,23 +50,23 @@ func every_concurrency_error_describes_itself() -> Result<unit, std.memory.Memor
 }
 
 @test
-func numeric_errors_and_rules_describe_themselves() -> Result<unit, std.memory.MemoryLayoutError>
+func numeric_errors_and_rules_describe_themselves() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let text: std.numeric.ParseError = .InvalidDigit(1);
     let range: ConversionError = .OutOfRange;
-    let rule: std.numeric.RoundingRule = .TowardZero;
+    let rule: core.numeric.RoundingRule = .TowardZero;
 
-    std.testing.assert_equal(&rule, &std.numeric.RoundingRule.TowardZero);
-    assert(rule != std.numeric.RoundingRule.AwayFromZero);
+    std.testing.assert_equal(&rule, &core.numeric.RoundingRule.TowardZero);
+    assert(rule != core.numeric.RoundingRule.AwayFromZero);
 
     try assert_text<std.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
     try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
 
-    return assert_text<std.numeric.RoundingRule>(&rule, "toward zero");
+    return assert_text<core.numeric.RoundingRule>(&rule, "toward zero");
 }
 
 @test
-func foreign_errors_describe_themselves_and_compare() -> Result<unit, std.memory.MemoryLayoutError>
+func foreign_errors_describe_themselves_and_compare() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let missing: std.ffi.ForeignError = std.ffi.ForeignError(UnavailableSymbol);
     let refused: std.ffi.ForeignError = std.ffi.ForeignError(PermissionDenied, native_code = 13);
@@ -83,7 +85,7 @@ func foreign_errors_describe_themselves_and_compare() -> Result<unit, std.memory
 }
 
 @test
-func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
+func times_print_what_they_mean() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let early: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
     let long: std.time.Duration = std.time.Duration(90, nanoseconds = 1);
@@ -112,7 +114,7 @@ func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
 }
 
 @test
-func zoned_times_print_their_zone() -> Result<unit, std.memory.MemoryLayoutError>
+func zoned_times_print_their_zone() -> Result<unit, core.memory.MemoryLayoutError>
 {
     let amsterdam: std.time.TimeZone = std.testing.assert_ok<std.time.TimeZone, std.time.TimeZoneError>(
         std.time.TimeZone.load(&"Europe/Amsterdam")
@@ -128,22 +130,22 @@ func zoned_times_print_their_zone() -> Result<unit, std.memory.MemoryLayoutError
 }
 
 @test
-func small_errors_describe_themselves_and_can_be_compared() -> Result<unit, std.memory.MemoryLayoutError>
+func small_errors_describe_themselves_and_can_be_compared() -> Result<unit, core.memory.MemoryLayoutError>
 {
-    let overflow: std.memory.MemoryLayoutError = .SizeOverflow;
-    let alignment: std.memory.MemoryLayoutError = .UnsupportedAlignment;
+    let overflow: core.memory.MemoryLayoutError = .SizeOverflow;
+    let alignment: core.memory.MemoryLayoutError = .UnsupportedAlignment;
     let entropy: std.random.EntropyError = .Unavailable;
 
     let encoding: std.string.Utf8Error = std.testing.assert_error<string, std.string.Utf8Error>(
         string.from_utf8(&b"\xff"[..])
     );
 
-    try assert_text<std.memory.MemoryLayoutError>(
+    try assert_text<core.memory.MemoryLayoutError>(
         &overflow,
         "the elements need more bytes than an allocation can have"
     );
 
-    try assert_text<std.memory.MemoryLayoutError>(&alignment, "the target can't align memory for the elements");
+    try assert_text<core.memory.MemoryLayoutError>(&alignment, "the target can't align memory for the elements");
     try assert_text<std.random.EntropyError>(&entropy, "the system has no source of random bytes");
     try assert_text<std.string.Utf8Error>(&encoding, "the bytes aren't valid UTF-8 at byte 0");
 

@@ -249,21 +249,30 @@ impl Compilation {
                 return Ok(Vec::new());
             }
 
-            let mut keys = self.source_unit_keys(source_id)?;
-
-            keys.sort_by_key(|key| {
-                let source = key.source();
-
-                (source.full_range().start(), source.full_range().end(), key.kind())
-            });
-
-            let families = self.check_each(&keys, cancellation, |key| {
-                // Family traversal owns a shared identity while expanding nested units.
-                self.bound_unit_family_with_cancellation(key.clone(), cancellation)
-            })?;
-
-            Ok(families.into_iter().flatten().collect())
+            self.source_unit_families(source_id, cancellation)
         })
+    }
+
+    /// Returns the units of one source, each with the units inside it, in the order of the text.
+    pub(in crate::compilation) fn source_unit_families(
+        &self,
+        source: SourceId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<BoundUnitResult>, FactQueryError> {
+        let mut keys = self.source_unit_keys(source)?;
+
+        keys.sort_by_key(|key| {
+            let source = key.source();
+
+            (source.full_range().start(), source.full_range().end(), key.kind())
+        });
+
+        let families = self.check_each(&keys, cancellation, |key| {
+            // Family traversal owns a shared identity while expanding nested units.
+            self.bound_unit_family_with_cancellation(key.clone(), cancellation)
+        })?;
+
+        Ok(families.into_iter().flatten().collect())
     }
 
     /// Returns the checked call selected for one call-operation syntax identity.

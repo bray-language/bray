@@ -206,15 +206,15 @@ The atomic and target-control declarations follow their
 [target-control](../targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md) rules. Naming a support
 type does not make an operation available on an unsupported target.
 
-No built-in declaration is owned by the `std` package. The `std` root is reserved exclusively for ordinary
-standard-library packages and their declarations.
+No built-in declaration is owned by a package. The other paths under `core` and all paths under `std` are reserved
+exclusively for ordinary standard-library packages and their declarations.
 
 ## Recognized standard-library entries
 
-The general checked-conversion facade is `std.convert<Target, Source>(source)`. It is an ordinary
+The general checked-conversion facade is `core.convert<Target, Source>(source)`. It is an ordinary
 standard-library function, not a recognized declaration.
 
-The recognized numeric-policy declarations under `std.numeric` are:
+The recognized numeric-policy declarations under `core.numeric` are:
 
 - `RoundingRule`,
 - `RoundingRule.NearestEven`,
@@ -287,29 +287,8 @@ The recognized declarations under `std.character` are:
 The public string and character members are ordinary Bray bodies. Their internal primitive calls carry the built-in
 behavior. Source spelling alone never receives that behavior.
 
-The recognized declarations under `std.memory` are:
+The package `core` adds these recognized declarations to the built-in ones of `core.memory`:
 
-- `address_of<T>(value)`,
-- `address_of_mut<T>(value)`,
-- `null<T>()`,
-- `is_null<T>(pointer)`,
-- `offset<T>(pointer, elements)`,
-- `byte_offset<T>(pointer, bytes)`,
-- `reinterpret<Target, Source>(pointer)`,
-- `callable_from_pointer<F>(pointer)`,
-- `function_address<F>(value)`,
-- `read<T>(pointer)`,
-- `write<T>(pointer, value)`,
-- `copy<T>(source, destination, count)`,
-- `copy_overlapping<T>(source, destination, count)`,
-- `uninit<T>()`,
-- `uninit_from<T>(value)`,
-- `uninit_pointer<T>(storage)`,
-- `uninit_pointer_mut<T>(storage)`,
-- `uninit_write<T>(storage, value)`,
-- `assume_initialized<T>(storage)`,
-- `move_initialized<T>(storage)`,
-- `destroy_initialized<T>(storage)`,
 - `MemoryLayout` and its `bytes` and `align` fields,
 - `MemoryLayoutError` and its `SizeOverflow` and `UnsupportedAlignment` variants,
 - `size_of<T>()`,
@@ -317,9 +296,6 @@ The recognized declarations under `std.memory` are:
 - `stride_of<T>()`,
 - `layout_of<T>(count)`,
 - `trailing_layout_of<T>(count)`,
-- `RawAllocation` and its `pointer`, `bytes`, and `align` fields,
-- `allocate(layout)`,
-- `deallocate(allocation)`,
 - `RawBuffer<T>` and its `pointer`, `capacity`, and `initialized` fields,
 - `Output<T>` and `InPlace<T>` protected output construction,
 - `AnchoredView<T, Owner>` and `AnchoredViewMut<T, Capability>` dependency-bearing views,
@@ -334,16 +310,13 @@ The recognized declarations under `std.memory` are:
 
 `MemoryLayoutError.SizeOverflow` and `MemoryLayoutError.UnsupportedAlignment` have ordinals zero and one respectively.
 
-The exact `std.memory` signatures and contracts are defined by
-[the standard-library memory surface](../targets-layout-abi-and-raw-memory/standard-library-memory-surface.md),
-[layout helpers](../targets-layout-abi-and-raw-memory/layout-helpers.md), and
-[raw allocation and buffers](../targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md), and
+Their exact signatures and contracts are defined by
+[layout helpers](../targets-layout-abi-and-raw-memory/layout-helpers.md),
+[raw allocation and buffers](../targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md) and
 [uninitialized storage and anchored
 borrows](../targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md).
 
-The raw-pointer declarations are available only when the target provides raw memory.
-
-`RawAllocation`, `RawBuffer<T>`, and their allocation operations are available only when the target provides allocation.
+`RawBuffer<T>` and its allocation operations are available only when the target provides allocation.
 
 Layout declarations are available on every target.
 

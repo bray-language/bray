@@ -1,11 +1,8 @@
-use std::slice;
-
 use bray_source::TextSize;
 
-use crate::green::{GreenElement, GreenNode, checked_add, hidden_token};
+use crate::green::{GreenElement, GreenNode, hidden_token};
 use crate::layout::is_body;
 use crate::node::GreenSyntaxNode;
-use crate::token::GreenToken;
 use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind};
 
 impl SourceUnitSyntax {
@@ -41,36 +38,6 @@ impl SourceUnitSyntax {
         }
 
         false
-    }
-
-    /// Returns whether two source units have the same nodes and tokens.
-    ///
-    /// Trivia between declarations and hidden text do not count. Trivia inside a signature counts, because a message can
-    /// quote it.
-    pub fn has_same_content(&self, other: &Self) -> bool {
-        has_same_contents(Contents::of_unit(self), Contents::of_unit(other))
-    }
-
-    /// Returns the regions of the bodies that differ from the ones in `other`, which has the same surface.
-    ///
-    /// All text of a body counts, so whatever a reader takes from an unchanged body is the same in both.
-    pub fn changed_bodies(&self, other: &Self) -> impl Iterator<Item = u32> {
-        let (left, right) = (Bodies::of(self), Bodies::of(other));
-
-        assert_eq!(
-            left.0.len(),
-            right.0.len(),
-            "source units with the same surface have the same bodies"
-        );
-
-        left.0
-            .into_iter()
-            .zip(right.0)
-            .zip((1..).step_by(2))
-            .filter(|((left, right), _)| !has_same_contents(Contents::of_body(*left), Contents::of_body(*right)))
-            .map(|(_, region)| region)
-            .collect::<Vec<_>>()
-            .into_iter()
     }
 }
 
@@ -136,148 +103,4 @@ fn hide_bodies(root: &GreenNode) -> GreenNode {
 
 fn hidden_body(body: &GreenNode) -> GreenNode {
     GreenNode::new(body.kind(), hidden_token(body.children()))
-}
-
-#[derive(Clone, Copy)]
-struct Body<'syntax> {
-    offset: TextSize,
-    node: &'syntax GreenNode,
-}
-
-/// The bodies of a source unit in source order.
-struct Bodies<'syntax>(Vec<Body<'syntax>>);
-
-impl<'syntax> Bodies<'syntax> {
-    fn of(source_unit: &'syntax SourceUnitSyntax) -> Self {
-        let mut bodies = Vec::new();
-        let mut pending = vec![(source_unit.green_node(), TextSize::ZERO)];
-
-        while let Some((parent, mut offset)) = pending.pop() {
-            for child in parent.children() {
-                if let GreenElement::Node(node) = child {
-                    if is_body(parent.kind(), node) {
-                        bodies.push(Body { offset, node });
-                    } else if node.kind() != SyntaxKind::BlockItem {
-                        pending.push((node, offset));
-                    }
-                }
-
-                offset = checked_add(offset, child.full_width(), "offset of a body");
-            }
-        }
-
-        bodies.sort_by_key(|body| body.offset);
-
-        Self(bodies)
-    }
-}
-
-fn has_same_contents(mut left: Contents<'_>, mut right: Contents<'_>) -> bool {
-    loop {
-        match (left.next(), right.next()) {
-            (None, None) => return true,
-            (left, right) if left == right => {}
-            _ => return false,
-        }
-    }
-}
-
-/// The nodes and tokens of a tree in source order.
-struct Contents<'syntax> {
-    pending: Vec<(SyntaxKind, slice::Iter<'syntax, GreenElement>)>,
-    /// Whether trivia between declarations counts.
-    is_exact: bool,
-    /// The trivia after the last token, none before the first token and behind a hidden body.
-    last_trivia: Option<&'syntax str>,
-    /// The number of open nodes that hold both the last token and the next one.
-    shared_depth: usize,
-}
-
-#[derive(Eq, PartialEq)]
-enum Content<'syntax> {
-    Node(SyntaxKind),
-    Token {
-        kind: SyntaxKind,
-        is_missing: bool,
-        /// An end of file without trivia has no extent, so nodes do not reach up to it.
-        is_empty: bool,
-        text: &'syntax str,
-        /// The trivia after the last token and before this one.
-        trivia: Option<(&'syntax str, &'syntax str)>,
-    },
-    End,
-}
-
-impl<'syntax> Contents<'syntax> {
-    fn of_unit(source_unit: &'syntax SourceUnitSyntax) -> Self {
-        Self::new(source_unit.green_node(), false)
-    }
-
-    fn of_body(body: Body<'syntax>) -> Self {
-        Self::new(body.node, true)
-    }
-
-    fn new(root: &'syntax GreenNode, is_exact: bool) -> Self {
-        Self {
-            pending: vec![(root.kind(), root.children().iter())],
-            is_exact,
-            last_trivia: None,
-            shared_depth: 1,
-        }
-    }
-
-    fn token(&mut self, token: &'syntax GreenToken) -> Content<'syntax> {
-        let is_hidden = token.kind() == SyntaxKind::HiddenBodyToken;
-        let trivia_counts = !is_hidden && (self.is_exact || !holds_declarations(self.pending[self.shared_depth - 1].0));
-
-        let content = Content::Token {
-            kind: token.kind(),
-            is_missing: token.presence().is_missing(),
-            is_empty: token.full_width() == TextSize::ZERO,
-            text: token.text(),
-            trivia: self
-                .last_trivia
-                .filter(|_| trivia_counts)
-                .map(|last_trivia| (last_trivia, token.leading_trivia().text())),
-        };
-
-        self.last_trivia = (!is_hidden).then(|| token.trailing_trivia().text());
-        self.shared_depth = self.pending.len();
-
-        content
-    }
-}
-
-impl<'syntax> Iterator for Contents<'syntax> {
-    type Item = Content<'syntax>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self.pending.last_mut()?.1.next() {
-            Some(GreenElement::Token(token)) => Some(self.token(token)),
-            Some(GreenElement::Node(node)) => {
-                self.pending.push((node.kind(), node.children().iter()));
-
-                Some(Content::Node(node.kind()))
-            }
-            None => {
-                self.pending.pop();
-                self.shared_depth = self.shared_depth.min(self.pending.len());
-
-                Some(Content::End)
-            }
-        }
-    }
-}
-
-/// Returns whether a node holds whole declarations, with trivia between them that no message quotes.
-const fn holds_declarations(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::SourceUnit
-            | SyntaxKind::ModuleBody
-            | SyntaxKind::StructBody
-            | SyntaxKind::UnionBody
-            | SyntaxKind::TraitBody
-            | SyntaxKind::ImplementationBody
-    )
 }

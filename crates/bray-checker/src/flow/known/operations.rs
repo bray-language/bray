@@ -11,12 +11,13 @@ use bray_symbols::{
 use num_bigint::BigInt;
 
 use super::find::{BodyPremises, Decisions, Fact, KnownFacts, OperationFacts};
+use super::point_facts::PointFacts;
 use super::promises::{all_of, integer};
 use super::requirements::{OtherChanges, ValuePoints};
 use super::results::declared_call_result;
 use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{follow, part_of, part_within};
-use crate::execution_guarantees::{Facts, Range, decode_completion, decode_condition};
+use crate::execution_guarantees::{Range, decode_completion, decode_condition};
 use crate::flow::accesses::source;
 use crate::flow::completion::{Completion, completion_at};
 use crate::flow::dataflow::BodyLocation;
@@ -45,7 +46,7 @@ pub(super) struct BlockPass<'pass, 'body> {
     pub(super) decisions: Option<&'pass mut Decisions>,
     pub(super) points: ValuePoints<'pass, 'body>,
     /// What holds so far. Most blocks prove nothing, so the first proof collects it.
-    pub(super) facts: Option<Facts>,
+    pub(super) facts: Option<PointFacts<'pass>>,
     /// A call that the pass just visited. What it promises speaks of what its arguments hold after it.
     started: Option<StartedCall>,
     frames: Vec<StartedCall>,
@@ -268,7 +269,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     }
 
     /// Takes what holds so far. Whoever takes it puts it back.
-    pub(super) fn take_facts(&mut self) -> Facts {
+    pub(super) fn take_facts(&mut self) -> PointFacts<'pass> {
         self.facts.take().unwrap_or_else(|| {
             let mut facts = self.premises.at_start(self.known, self.block);
 

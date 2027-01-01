@@ -1,13 +1,11 @@
 use super::fixtures::{assert_lowers_without_errors, production_host_compilation};
-use crate::test_support::source_function_body_key;
+use crate::test_support::{source_function_body_key, source_symbol_body_key};
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::AnySymbolId;
 
 #[test]
 fn production_byte_copy_lowers_its_checked_overlapping_copy() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
-
+    let compilation = crate::test_support::core_library_with("module app;");
     let key = source_function_body_key(&compilation, "copy_spare_raw_bytes");
     let lowered = compilation.lowered_unit(key).expect("production byte copy lowers");
 
@@ -28,17 +26,17 @@ fn releasing_a_plain_buffer_keeps_total_execution() {
     let source = r#"
         trusted module probe;
 
-        using std.memory;
+        using core.memory;
 
         @link(name = "native")
         @symbol(name = "make_buffer")
-        extern trusted func make_buffer() -> std.memory.RawBuffer<u8>
+        extern trusted func make_buffer() -> core.memory.RawBuffer<u8>
             executes(total);
 
         func caller()
             executes(total)
         {
-            let buffer: std.memory.RawBuffer<u8> = make_buffer();
+            let buffer: core.memory.RawBuffer<u8> = make_buffer();
         }
     "#;
 
@@ -64,11 +62,10 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
 
             using core.memory;
 
-            using std.memory;
 
             @link(name = "native")
             @symbol(name = "absent_buffer")
-            extern trusted func absent_buffer() -> std.memory.RawBuffer<u8>?
+            extern trusted func absent_buffer() -> core.memory.RawBuffer<u8>?
                 ensures(result matches none)
                 executes(pure, total);
 
@@ -82,7 +79,7 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
                 requires(trusted core.memory.valid_read<u8>(pointer = pointer, count = 1))
             {{
                 {{
-                    let buffer: std.memory.RawBuffer<u8>? = {value};
+                    let buffer: core.memory.RawBuffer<u8>? = {value};
                 }}
 
                 trusted observe(pointer);
@@ -166,29 +163,6 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
 }
 
 #[test]
-fn production_formatted_bytes_retain_the_buffer_owner() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
-
-    let symbols = compilation.symbol_graph().expect("production symbols are available");
-    let name = |symbol| symbols.member_name(symbol).map(|name| name.as_str());
-
-    let member = symbols
-        .type_callable_members()
-        .iter()
-        .map(|member| AnySymbolId::from(member.id()))
-        .find(|member| {
-            name(*member) == Some("as_bytes") && symbols.containing_symbol(*member).and_then(name) == Some("ByteSink")
-        })
-        .expect("the byte sink lends its bytes");
-
-    let key = crate::test_support::source_symbol_body_key(symbols, member);
-    let lowered = compilation.lowered_unit(key).expect("the byte sink view lowers");
-
-    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
-}
-
-#[test]
 fn production_formatting_checks_repeated_indexed_writes() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
@@ -205,7 +179,7 @@ fn production_formatting_checks_repeated_indexed_writes() {
 }
 
 #[test]
-fn production_buffer_views_retain_external_storage() {
+fn views_of_a_production_list_retain_its_storage() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
@@ -213,15 +187,23 @@ fn production_buffer_views_retain_external_storage() {
     let mut failures = Vec::new();
 
     for name in ["as_slice", "as_slice_mut"] {
-        let key = crate::test_support::source_type_callable_member_body_key(&compilation, name);
-        let member = symbols.symbol_for_key(key.declared_owner()).expect("buffer method is declared");
-        let owner = symbols.containing_symbol(member).expect("buffer method has its owning type");
+        let member = symbols
+            .type_callable_members()
+            .iter()
+            .map(|member| AnySymbolId::from(member.id()))
+            .find(|member| {
+                let owner = symbols.containing_symbol(*member).and_then(|owner| symbols.member_name(owner));
 
-        assert_eq!(symbols.member_name(owner).map(|name| name.as_str()), Some("Buffer"));
+                symbols.member_name(*member).is_some_and(|member| member.as_str() == name)
+                    && owner.is_some_and(|owner| owner.as_str() == "List")
+            })
+            .expect("a list has the view");
+
+        let key = source_symbol_body_key(symbols, member);
 
         let lowered = compilation
             .lowered_unit(key)
-            .expect("production buffer view reports its checked source contract");
+            .expect("a view of a list reports its checked source contract");
 
         if lowered.diagnostics().has_errors() {
             failures.push((name, lowered.diagnostics().clone()));
@@ -255,7 +237,7 @@ fn production_dynamic_outputs_preserve_their_write_contracts() {
 
 #[test]
 fn production_buffer_range_contracts_survive_pointer_staging() {
-    let compilation = production_host_compilation("module app;");
+    let compilation = crate::test_support::core_library_with("module app;");
     let mut failures = Vec::new();
 
     for name in [
@@ -371,9 +353,7 @@ fn production_buffer_views_with_nested_allocations_check_without_errors() {
 
 #[test]
 fn production_spare_fill_preserves_its_descriptor_bound() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
-
+    let compilation = crate::test_support::core_library_with("module app;");
     let key = source_function_body_key(&compilation, "fill_spare_bytes");
 
     assert_checked_and_lowered_without_errors(&compilation, key);
@@ -428,7 +408,7 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
             false,
         ),
         (
-            "end(pointer, 64, align = 32); let next = trusted allocate(64, align = 32); if !std.memory.is_null<u8>(next) { end(pointer, 64, align = 32); end(next, 64, align = 32); }",
+            "end(pointer, 64, align = 32); let next = trusted allocate(64, align = 32); if !core.memory.is_null<u8>(next) { end(pointer, 64, align = 32); end(next, 64, align = 32); }",
             false,
         ),
     ] {
@@ -437,12 +417,11 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
             trusted internal module bray.runtime.bootstrap.heap;
 
             using core.memory;
-            using std.memory;
 
             trusted func end(pos pointer: DataPointer<u8>, pos bytes: usize, align: usize)
                 requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
             {{
-                let allocation: std.memory.RawAllocation =
+                let allocation: core.memory.RawAllocation =
                 {{
                     pointer = {{ address = pointer }},
                     bytes = bytes,
@@ -453,7 +432,7 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
             func probe()
             {{
                 let pointer = trusted allocate(64, align = 32);
-                if !std.memory.is_null<u8>(pointer) {{ {body} }}
+                if !core.memory.is_null<u8>(pointer) {{ {body} }}
             }}
             "#,
         );
@@ -483,7 +462,6 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
 
             @link(name = "native")
             @symbol(name = "observe")
@@ -491,25 +469,21 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
                 requires(trusted core.memory.valid_write<u8>(pointer = pointer, count = 1))
                 executes(pure, total);
 
-            trusted func caller()
-                uses(manual_alloc)
+            func caller()
             {{
-                let retained = trusted std.memory.allocate(
-                    {{
-                        bytes = 1,
-                        align = 1,
-                    }}
-                );
+                let layout: core.memory.MemoryLayout =
+                {{
+                    bytes = 1,
+                    align = 1,
+                }};
+
+                let retained = layout.allocate();
+
                 observe(retained.pointer.address);
 
                 let retired: DataPointer<u8> =
                 {{
-                    let victim = trusted std.memory.allocate(
-                        {{
-                            bytes = 1,
-                            align = 1,
-                        }}
-                    );
+                    let victim = layout.allocate();
 
                     yield victim.pointer.address;
                 }};

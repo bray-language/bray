@@ -24,14 +24,14 @@ func a_whole_file_is_written_and_read_in_one_call()
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
 
-    let error: std.io.IoError = std.testing.assert_error<std.bytes.Buffer, std.io.IoError>(std.fs.read(&path));
+    let error: std.io.IoError = std.testing.assert_error<std.collection.List<u8>, std.io.IoError>(std.fs.read(&path));
 
     std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.NotFound);
 }
 
 func assert_transfer(pos path: &std.path.Path, count: usize)
 {
-    let mut content: std.bytes.Buffer = std.bytes.Buffer();
+    let mut content: std.collection.List<u8> = std.collection.List<u8>();
 
     for index in 0..count
     {
@@ -40,7 +40,9 @@ func assert_transfer(pos path: &std.path.Path, count: usize)
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(path, content.as_slice()));
 
-    let read: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(std.fs.read(path));
+    let read: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+        std.fs.read(path)
+    );
 
     assert(std.bytes.equals(read.as_slice(), content.as_slice()));
 }
@@ -57,7 +59,7 @@ async func asynchronous_calls_transfer_whole_files_and_directories()
     std.testing.assert_ok<unit, std.io.IoError>(await std.fs.create_directory_async(&directory));
     std.testing.assert_ok<unit, std.io.IoError>(await std.fs.write_async(&path, &b"content"[..]));
 
-    let read: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(
+    let read: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
         await std.fs.read_async(&path)
     );
 
@@ -264,14 +266,14 @@ module bray.standard_library_tests.filesystem_whole
     func files_that_claim_to_be_empty_are_read_whole()
     {
         // This file returns its content only to the first read.
-        let limit: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(
+        let limit: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
             std.fs.read(&test_path("/proc/sys/kernel/pid_max"))
         );
 
         assert(limit.length() > 1 && limit.last() matches ?10);
 
         // This file is longer than the first read.
-        let symbols: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(
+        let symbols: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
             std.fs.read(&test_path("/proc/kallsyms"))
         );
 
@@ -345,7 +347,9 @@ module bray.standard_library_tests.filesystem_whole
         run_tool(test_path("C:\\Windows\\System32\\attrib.exe"), &["+h", "bray-hidden-file-conformance"][..]);
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&path, &b"new"[..]));
 
-        let content: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(std.fs.read(&path));
+        let content: std.collection.List<u8> = std.testing.assert_ok<std.collection.List<u8>, std.io.IoError>(
+            std.fs.read(&path)
+        );
 
         assert(std.bytes.equals(content.as_slice(), &b"new"[..]));
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));

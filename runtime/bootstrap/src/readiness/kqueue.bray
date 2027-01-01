@@ -1,0 +1,264 @@
+@target(target.identity.NAME == "x86_64-apple-darwin" || target.identity.NAME == "aarch64-apple-darwin")
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.memory;
+using core.target;
+using std.os.darwin;
+using internal std.platform;
+
+internal const OUT_OF_MEMORY: u32 = std.os.darwin.ENOMEM.truncate_to<u32>();
+
+// The system tells about a change only once. A closed or broken connection makes both directions ready, so a task that
+// waits learns of it from its next try.
+const WATCH: u16 = std.os.darwin.EV_ADD | std.os.darwin.EV_CLEAR;
+
+// Returns the queue and what interrupts a wait for it. The queue does that itself.
+trusted internal func open_queue() -> Result<(usize, usize), u32>
+    uses(foreign_call)
+{
+    let queue = trusted std.os.darwin.kqueue();
+
+    if queue < 0
+    {
+        return Error(error_code());
+    }
+
+    let handle = queue.truncate_to<usize>();
+
+    // A program that the process starts doesn't get the queue.
+    if trusted std.os.darwin.fcntl(queue, std.os.darwin.F_SETFD, std.os.darwin.FD_CLOEXEC) != 0
+    {
+        let code = error_code();
+
+        close_queue(handle, interrupt = handle);
+
+        return Error(code);
+    }
+
+    // No record has the registration zero.
+    if let Error(code) = change_filter(handle, identity = 0, filter = std.os.darwin.EVFILT_USER, flags = WATCH)
+    {
+        close_queue(handle, interrupt = handle);
+
+        return Error(code);
+    }
+
+    return Ok((handle, handle));
+}
+
+trusted internal func close_queue(pos queue: usize, interrupt: usize)
+    uses(foreign_call)
+{
+    // It is the queue.
+    _ = interrupt;
+
+    _ = trusted std.os.darwin.close(queue.truncate_to<i32>());
+}
+
+// Returns what the queue watches. It knows a process by its number.
+trusted internal func open_source(pos source: usize, kind: u32) -> Result<usize, u32>
+{
+    _ = kind;
+
+    return Ok(source);
+}
+
+trusted internal func close_source(pos handle: usize, kind: u32)
+{
+    _ = (handle, kind);
+}
+
+trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, registration: usize) -> Result<unit, u32>
+{
+    if kind == PROCESS
+    {
+        return change_filter(
+            queue,
+            identity = handle,
+            filter = std.os.darwin.EVFILT_PROC,
+            flags = WATCH,
+            filter_flags = std.os.darwin.NOTE_EXIT,
+            registration = registration
+        );
+    }
+
+    try change_filter(
+        queue,
+        identity = handle,
+        filter = std.os.darwin.EVFILT_READ,
+        flags = WATCH,
+        registration = registration
+    );
+
+    let second = change_filter(
+        queue,
+        identity = handle,
+        filter = std.os.darwin.EVFILT_WRITE,
+        flags = WATCH,
+        registration = registration
+    );
+
+    if second matches Error(_)
+    {
+        _ = change_filter(
+            queue,
+            identity = handle,
+            filter = std.os.darwin.EVFILT_READ,
+            flags = std.os.darwin.EV_DELETE
+        );
+    }
+
+    return second;
+}
+
+trusted internal func unwatch_handle(pos queue: usize, handle: usize, kind: u32)
+{
+    if kind == PROCESS
+    {
+        _ = change_filter(
+            queue,
+            identity = handle,
+            filter = std.os.darwin.EVFILT_PROC,
+            flags = std.os.darwin.EV_DELETE
+        );
+
+        return;
+    }
+
+    for filter in [std.os.darwin.EVFILT_READ, std.os.darwin.EVFILT_WRITE]
+    {
+        _ = change_filter(queue, identity = handle, filter = filter, flags = std.os.darwin.EV_DELETE);
+    }
+}
+
+trusted internal func interrupt_queue(pos interrupt: usize)
+{
+    _ = change_filter(
+        interrupt,
+        identity = 0,
+        filter = std.os.darwin.EVFILT_USER,
+        flags = 0,
+        filter_flags = std.os.darwin.NOTE_TRIGGER
+    );
+}
+
+trusted internal func change_filter(
+    pos queue: usize,
+    identity: usize,
+    filter: i16,
+    flags: u16,
+    filter_flags: u32 = 0,
+    registration: usize = 0
+) -> Result<unit, u32>
+    uses(foreign_call, intrinsic)
+{
+    let changes: [std.os.darwin.KernelEvent; 1] = [
+        {
+            identity = identity,
+            filter = filter,
+            flags = flags,
+            filter_flags = filter_flags,
+            data = 0,
+            context = trusted core.target.from_exposed_address<u8>(address = registration)
+        }
+    ];
+
+    let status = trusted std.os.darwin.kernel_event(
+        queue.truncate_to<i32>(),
+        changes = core.memory.address_of<std.os.darwin.KernelEvent>(&changes[0]),
+        change_count = 1,
+        events = core.memory.null<std.os.darwin.KernelEvent>(),
+        capacity = 0,
+        timeout = core.memory.null<std.os.darwin.Timespec>()
+    );
+
+    return if status == 0
+    {
+        yield Ok(unit);
+    }
+    else
+    {
+        yield Error(error_code());
+    };
+}
+
+// Waits for `milliseconds` at most and returns the number of notices. An interruption can lead to none.
+trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices: &mut [Notice]) -> usize
+    uses(foreign_call, intrinsic)
+{
+    let mut events: [std.os.darwin.KernelEvent; BATCH] = [no_event(); BATCH];
+
+    let limit: std.os.darwin.Timespec =
+    {
+        seconds = (milliseconds / 1000).truncate_to<i64>(),
+        nanoseconds = (milliseconds % 1000).truncate_to<i64>() * 1000000
+    };
+
+    let timeout = if milliseconds == u32.MAX
+    {
+        yield core.memory.null<std.os.darwin.Timespec>();
+    }
+    else
+    {
+        yield core.memory.address_of<std.os.darwin.Timespec>(&limit);
+    };
+
+    let count = trusted std.os.darwin.kernel_event(
+        queue.truncate_to<i32>(),
+        changes = core.memory.null<std.os.darwin.KernelEvent>(),
+        change_count = 0,
+        events = core.memory.address_of_mut<std.os.darwin.KernelEvent>(&mut events[0]),
+        capacity = BATCH.truncate_to<i32>(),
+        timeout = timeout
+    );
+
+    // An interruption by a signal counts as none.
+    let received: usize = if count < 0
+    {
+        yield 0;
+    }
+    else
+    {
+        yield count.truncate_to<usize>();
+    };
+
+    let mut taken: usize = 0;
+
+    for index in 0..received
+    {
+        let event = &events[index];
+        let registration = trusted core.target.expose_address<u8>(event.context);
+
+        if registration != 0
+        {
+            notices[taken] =
+            {
+                registration = registration,
+                readable = event.filter == std.os.darwin.EVFILT_READ || event.filter == std.os.darwin.EVFILT_PROC,
+                writable = event.filter == std.os.darwin.EVFILT_WRITE
+            };
+
+            taken += 1;
+        }
+    }
+
+    return taken;
+}
+
+func no_event() -> std.os.darwin.KernelEvent
+{
+    return
+    {
+        identity = 0,
+        filter = 0,
+        flags = 0,
+        filter_flags = 0,
+        data = 0,
+        context = core.memory.null<u8>()
+    };
+}
+
+func error_code() -> u32
+{
+    return (internal std.platform.darwin_error_code()).truncate_to<u32>();
+}

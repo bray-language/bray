@@ -7,21 +7,21 @@ use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, Produ
 #[test]
 fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
     let source = r#"trusted module std.test;
-        using std.memory;
-        using internal std.memory;
+        using core.memory;
+        using internal core.memory;
         callable Wake = @abi(c) trusted func(pos context: usize, pos notify: u32) -> u32 executes(total);
         struct Callback { context: usize; call: Wake; }
         struct Entry { deadline: u64; callback: Callback; }
-        struct State { mut entries: std.memory.RawBuffer<Entry>?; }
+        struct State { mut entries: core.memory.RawBuffer<Entry>?; }
         trusted func append(pos state: &mut State, pos callback: &mut Callback) -> usize
             uses(raw_memory, unchecked_init)
         {
             if let ?mut entries = state.entries
             {
-                let pointer = std.memory.address_of_mut<Callback>(callback);
-                let moved = trusted std.memory.read<Callback>(pointer);
-                trusted std.memory.write<Callback>(pointer, { context = moved.context, call = moved.call });
-                internal std.memory.initialize_spare<Entry>(
+                let pointer = core.memory.address_of_mut<Callback>(callback);
+                let moved = trusted core.memory.read<Callback>(pointer);
+                trusted core.memory.write<Callback>(pointer, { context = moved.context, call = moved.call });
+                internal core.memory.initialize_spare<Entry>(
                     &mut entries,
                     { deadline = 1, callback = moved }
                 );
@@ -36,37 +36,27 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
-/// Returns the errors of a module in the standard library package, checked with the standard memory sources.
+/// Returns the errors of a module in the standard library package, checked with the package `core`.
 pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diagnostic> {
     std_memory_compilation(source).check_diagnostics().errors().cloned().collect()
 }
 
-/// Loads a module into the standard library package with the standard memory sources.
+/// Loads a module into the standard library package with the package `core`.
 pub(crate) fn std_memory_compilation(source: &str) -> Compilation {
-    let sources = [
-        repository_text!("standard-library/std/src/std.bray"),
-        repository_text!("standard-library/std/src/memory/pointer.bray"),
-        repository_text!("standard-library/std/src/memory/storage.bray"),
-        repository_text!("standard-library/std/src/memory/allocation.bray"),
-        repository_text!("standard-library/std/src/numeric/policy.bray"),
-        repository_text!("standard-library/std/src/numeric/limits.bray"),
-        repository_text!("standard-library/std/src/memory/buffer.bray"),
-        repository_text!("standard-library/std/src/memory/function.bray"),
-        source,
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(index, text)| {
-        let identity = u32::try_from(index).expect("fixture source index fits its identity");
+    let sources = [source]
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let identity = u32::try_from(index).expect("fixture source index fits its identity");
 
-        SourceInput::virtual_text(
-            SourceIdentity::new(identity),
-            format!("memory-{index}"),
-            SourceVersion::new(0),
-            text,
-        )
-    })
-    .collect();
+            SourceInput::virtual_text(
+                SourceIdentity::new(identity),
+                format!("memory-{index}"),
+                SourceVersion::new(0),
+                text,
+            )
+        })
+        .collect();
 
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std").expect("standard library package identity is valid"),
@@ -77,7 +67,10 @@ pub(crate) fn std_memory_compilation(source: &str) -> Compilation {
                 NativeLinkKind::Dynamic,
             )]),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::core_library::core_library_dependency(
+        &SelectedTarget::baseline(),
+    )]);
 
     Compilation::load(request)
 }
@@ -85,34 +78,36 @@ pub(crate) fn std_memory_compilation(source: &str) -> Compilation {
 #[test]
 fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
     let source = r#"trusted module std.test;
-        using std.memory;
-        trusted func write<T>(pos storage: &mut std.memory.RawBuffer<(T?)>, pos value: T, index: usize)
+
+using core.memory;
+
+        trusted func write<T>(pos storage: &mut core.memory.RawBuffer<(T?)>, pos value: T, index: usize)
             uses(raw_memory)
         {
-            let slots: &mut [(T?)] = trusted std.memory.initialized_slice_mut<(T?)>(storage);
+            let slots: &mut [(T?)] = trusted core.memory.initialized_slice_mut<(T?)>(storage);
 
             assert(slots[index].is_absent(), "the slot is free");
             slots[index] = value;
         }
-        trusted func write_some(pos storage: &mut std.memory.RawBuffer<u32>, pos value: u32) uses(raw_memory)
+        trusted func write_some(pos storage: &mut core.memory.RawBuffer<u32>, pos value: u32) uses(raw_memory)
         {
-            let slots: &mut [u32] = trusted std.memory.initialized_slice_mut<u32>(storage);
+            let slots: &mut [u32] = trusted core.memory.initialized_slice_mut<u32>(storage);
 
             if slots.length() > 0 {
                 slots[0] = value;
             }
         }
-        struct Table<T> { mut buckets: std.memory.RawBuffer<usize>; mut items: std.memory.RawBuffer<(T?)>; }
-        trusted func occupied(pos buckets: &std.memory.RawBuffer<usize>, index: usize) -> bool uses(raw_memory)
+        struct Table<T> { mut buckets: core.memory.RawBuffer<usize>; mut items: core.memory.RawBuffer<(T?)>; }
+        trusted func occupied(pos buckets: &core.memory.RawBuffer<usize>, index: usize) -> bool uses(raw_memory)
         {
-            return trusted std.memory.initialized_slice<usize>(buckets)[index] != 0;
+            return trusted core.memory.initialized_slice<usize>(buckets)[index] != 0;
         }
         trusted func mark<T>(pos table: &mut Table<T>, pos item: T, pos value: usize, index: usize) uses(raw_memory)
         {
             assert(!occupied(&table.buckets, index = index), "the bucket is free");
             write<T>(&mut table.items, item, index = index);
 
-            let values: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut table.buckets);
+            let values: &mut [usize] = trusted core.memory.initialized_slice_mut<usize>(&mut table.buckets);
 
             values[index] = value;
         }
@@ -126,7 +121,9 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
 #[test]
 fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
     let source = r#"trusted module std.test;
-        using core.memory;
+
+using core.memory;
+
         struct Marker {}
         trusted predicate held(marker: &Marker);
         struct Lock<T> { value: core.memory.Guarded<T>; }
@@ -177,12 +174,14 @@ fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
 #[test]
 fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         trusted predicate ready();
         struct Provider
             requires(trusted ready())
         {
-            mut residency: std.memory.RawBuffer<Residency>;
+            mut residency: core.memory.RawBuffer<Residency>;
             mut observing: bool;
             mut observed: u64?;
 
@@ -196,11 +195,11 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
         @symbol(name = "residency")
         extern trusted func residency(pos provider: &Provider) -> &Residency;
         struct Row { mut key: usize; mut provider: Provider?; }
-        trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
+        trusted func find(pos rows: &mut core.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
             borrows(&mut rows.pointer.address[0..rows.initialized])
             uses(raw_memory)
         {
-            let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
+            let slots = trusted core.memory.initialized_slice_mut<Row>(rows);
             let count: usize = slots.length();
             let mut index: usize = 0;
 
@@ -216,7 +215,7 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
 
             return none;
         }
-        struct Host { mut rows: std.memory.RawBuffer<Row>?; }
+        struct Host { mut rows: core.memory.RawBuffer<Row>?; }
         struct Anchor { marker: u32; }
         @link(name = "native")
         @symbol(name = "host_value")
@@ -257,13 +256,15 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
 #[test]
 fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         struct Row { mut key: usize; mut count: usize; }
-        trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
+        trusted func find(pos rows: &mut core.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
             borrows(&mut rows.pointer.address[0..rows.initialized])
             uses(raw_memory)
         {
-            let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
+            let slots = trusted core.memory.initialized_slice_mut<Row>(rows);
             let count: usize = slots.length();
             let mut index: usize = 0;
 
@@ -279,14 +280,14 @@ fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
 
             return none;
         }
-        trusted func bump(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) uses(raw_memory)
+        trusted func bump(pos rows: &mut core.memory.RawBuffer<Row>, pos key: usize) uses(raw_memory)
         {
             if let ?row = find(rows, key)
             {
                 row.count += 1;
             }
 
-            let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
+            let slots = trusted core.memory.initialized_slice_mut<Row>(rows);
 
             if slots.length() > 0
             {
@@ -303,15 +304,17 @@ fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
 #[test]
 fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_another_field() {
     let source = r#"trusted module std.test;
-        using std.memory;
-        struct Tree { mut nodes: std.memory.RawBuffer<usize>; mut items: std.memory.RawBuffer<usize>; }
+
+using core.memory;
+
+        struct Tree { mut nodes: core.memory.RawBuffer<usize>; mut items: core.memory.RawBuffer<usize>; }
         trusted func node(pos tree: &Tree, index: usize) -> usize uses(raw_memory)
         {
-            return trusted std.memory.initialized_slice<usize>(&tree.nodes)[index];
+            return trusted core.memory.initialized_slice<usize>(&tree.nodes)[index];
         }
-        trusted func clear(pos items: &mut std.memory.RawBuffer<usize>, index: usize) uses(raw_memory)
+        trusted func clear(pos items: &mut core.memory.RawBuffer<usize>, index: usize) uses(raw_memory)
         {
-            let slots: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(items);
+            let slots: &mut [usize] = trusted core.memory.initialized_slice_mut<usize>(items);
 
             slots[index] = 0;
         }
@@ -333,12 +336,12 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
         trusted func grow(pos tree: &mut Tree, capacity: usize)
             uses(manual_alloc, raw_memory)
         {
-            let mut replacement: std.memory.RawBuffer<usize> = std.memory.RawBuffer<usize>.with_capacity(
+            let mut replacement: core.memory.RawBuffer<usize> = core.memory.RawBuffer<usize>.with_capacity(
                 capacity
             );
 
             {
-                let destination: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut replacement);
+                let destination: &mut [usize] = trusted core.memory.initialized_slice_mut<usize>(&mut replacement);
                 let mut index: usize = 0;
 
                 while index < destination.length()
@@ -356,7 +359,7 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
                 }
             }
 
-            trusted std.memory.raw_buffer_replace<usize>(destination = &mut tree.nodes, source = replacement);
+            trusted internal core.memory.raw_buffer_replace<usize>(destination = &mut tree.nodes, source = replacement);
         }
         "#;
 
@@ -368,7 +371,9 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
 #[test]
 fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_field() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         struct Pending<T>
         {
             mut storage: T?;
@@ -376,7 +381,7 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
             mut func take() -> T
                 ensures(self.storage matches none)
             {
-                let stored: T? = std.memory.take<T>(&mut self.storage);
+                let stored: T? = core.memory.take<T>(&mut self.storage);
 
                 return match consume stored
                 {
@@ -387,43 +392,43 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
         }
         struct Ring<T>
         {
-            mut storage: std.memory.RawBuffer<Uninit<T>>;
+            mut storage: core.memory.RawBuffer<Uninit<T>>;
             mut length: usize;
 
             trusted mut func store(pos pending: &mut Pending<T>)
                 ensures(pending.storage matches none)
                 uses(raw_memory)
             {
-                let capacity: usize = std.memory.capacity<Uninit<T>>(&self.storage);
+                let capacity: usize = core.memory.capacity<Uninit<T>>(&self.storage);
 
                 if self.length >= capacity
                 {
                     panic("the ring is full");
                 }
 
-                let slots: &mut [Uninit<T>] = trusted std.memory.initialized_slice_mut<Uninit<T>>(&mut self.storage);
+                let slots: &mut [Uninit<T>] = trusted core.memory.initialized_slice_mut<Uninit<T>>(&mut self.storage);
                 let slot: &mut Uninit<T> = &mut slots[self.length];
 
                 self.length += 1;
 
-                slot.* = internal std.memory.store_without_cleanup<T>(pending.take());
+                slot.* = internal core.memory.store_without_cleanup<T>(pending.take());
             }
         }
         trusted func store<T>(pos ring: &mut Ring<T>, pos value: T) uses(raw_memory)
         {
-            let capacity: usize = std.memory.capacity<Uninit<T>>(&ring.storage);
+            let capacity: usize = core.memory.capacity<Uninit<T>>(&ring.storage);
 
             if ring.length >= capacity
             {
                 panic("the ring is full");
             }
 
-            let slots: &mut [Uninit<T>] = trusted std.memory.initialized_slice_mut<Uninit<T>>(&mut ring.storage);
+            let slots: &mut [Uninit<T>] = trusted core.memory.initialized_slice_mut<Uninit<T>>(&mut ring.storage);
             let slot: &mut Uninit<T> = &mut slots[ring.length];
 
             ring.length += 1;
 
-            slot.* = internal std.memory.store_without_cleanup<T>(value);
+            slot.* = internal core.memory.store_without_cleanup<T>(value);
         }
         "#;
 
@@ -435,20 +440,22 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
 #[test]
 fn a_buffer_keeps_its_requirement_when_a_call_sets_how_much_is_initialized() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         trusted func filled(capacity: usize) -> usize uses(raw_memory, unchecked_init)
         {
-            let mut storage: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
+            let mut storage: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(capacity);
 
-            let initialized: usize = internal std.memory.fill_spare_bytes(
+            let initialized: usize = internal core.memory.fill_spare_bytes(
                 &mut storage,
                 value = 0,
                 count = capacity
             );
 
-            trusted std.memory.set_initialized_count<u8>(&mut storage, count = initialized);
+            trusted core.memory.set_initialized_count<u8>(&mut storage, count = initialized);
 
-            let bytes: &mut [u8] = trusted std.memory.initialized_slice_mut<u8>(&mut storage);
+            let bytes: &mut [u8] = trusted core.memory.initialized_slice_mut<u8>(&mut storage);
 
             return bytes.length();
         }
@@ -462,7 +469,9 @@ fn a_buffer_keeps_its_requirement_when_a_call_sets_how_much_is_initialized() {
 #[test]
 fn a_buffer_keeps_its_requirement_when_a_call_writes_its_elements_through_a_value_that_holds_them() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         struct Holder
         {
             mut values: &mut [u32];
@@ -475,11 +484,11 @@ fn a_buffer_keeps_its_requirement_when_a_call_writes_its_elements_through_a_valu
                 }
             }
         }
-        trusted func reset(capacity: usize) -> std.memory.RawBuffer<u32> uses(raw_memory)
+        trusted func reset(capacity: usize) -> core.memory.RawBuffer<u32> uses(raw_memory)
         {
-            let mut entries: std.memory.RawBuffer<u32> = std.memory.RawBuffer<u32>.with_capacity(capacity);
+            let mut entries: core.memory.RawBuffer<u32> = core.memory.RawBuffer<u32>.with_capacity(capacity);
 
-            let mut holder: Holder = { values = trusted std.memory.initialized_slice_mut<u32>(&mut entries) };
+            let mut holder: Holder = { values = trusted core.memory.initialized_slice_mut<u32>(&mut entries) };
 
             holder.reset();
 
@@ -495,7 +504,9 @@ fn a_buffer_keeps_its_requirement_when_a_call_writes_its_elements_through_a_valu
 #[test]
 fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_elements() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         struct Holder
         {
             mut values: &mut [u32];
@@ -508,23 +519,23 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
                 }
             }
         }
-        struct Table { entries: std.memory.RawBuffer<u32>; }
+        struct Table { entries: core.memory.RawBuffer<u32>; }
         trusted func table(count: usize, sorted: bool) -> Table uses(raw_memory)
         {
-            let mut entries: std.memory.RawBuffer<u32> = std.memory.RawBuffer<u32>.with_capacity(count);
+            let mut entries: core.memory.RawBuffer<u32> = core.memory.RawBuffer<u32>.with_capacity(count);
 
             let mut index: usize = 0;
 
             while index < count
             {
-                internal std.memory.initialize_spare(&mut entries, 1);
+                internal core.memory.initialize_spare(&mut entries, 1);
 
                 index += 1;
             }
 
             if sorted
             {
-                let mut holder: Holder = { values = trusted std.memory.initialized_slice_mut<u32>(&mut entries) };
+                let mut holder: Holder = { values = trusted core.memory.initialized_slice_mut<u32>(&mut entries) };
 
                 holder.reset();
             }
@@ -543,8 +554,9 @@ fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
     let source = |conditions: &str| {
         format!(
             r#"module std.test;
+
             using core.memory;
-            using std.memory;
+
             struct Span
                 requires({conditions})
             {{
@@ -559,7 +571,7 @@ fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
 
     let owned = "trusted core.memory.owned_allocation(
         pointer = core.memory.byte_address<u32>(self.address),
-        bytes = std.memory.stride_of<u32>() * self.count,
+        bytes = core.memory.stride_of<u32>() * self.count,
         align = 4,
     )";
 
@@ -580,14 +592,16 @@ fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
 #[test]
 fn a_buffer_inside_a_nullable_keeps_its_requirement_after_a_call_finds_one_of_its_elements() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         struct Entry { key: u32; mut tag: u32?; }
-        struct Host { mut events: std.memory.RawBuffer<Entry>?; }
+        struct Host { mut events: core.memory.RawBuffer<Entry>?; }
         struct Pending { mut tag: u32?; }
-        trusted func find(pos buffer: &mut std.memory.RawBuffer<Entry>, pos key: u32) -> (&mut Entry)?
+        trusted func find(pos buffer: &mut core.memory.RawBuffer<Entry>, pos key: u32) -> (&mut Entry)?
             uses(raw_memory)
         {
-            let rows = trusted std.memory.initialized_slice_mut<Entry>(buffer);
+            let rows = trusted core.memory.initialized_slice_mut<Entry>(buffer);
             let count: usize = rows.length();
             let mut index: usize = 0;
 
@@ -640,13 +654,15 @@ fn a_buffer_inside_a_nullable_keeps_its_requirement_after_a_call_finds_one_of_it
 #[test]
 fn a_buffer_keeps_its_requirement_through_calls_that_may_write_its_elements() {
     let source = r#"trusted module std.test;
-        using std.memory;
+
+using core.memory;
+
         struct Entry { key: u32; mut tag: u32?; }
-        struct Host { mut events: std.memory.RawBuffer<Entry>?; }
-        trusted func find(pos buffer: &mut std.memory.RawBuffer<Entry>, pos key: u32) -> (&mut Entry)?
+        struct Host { mut events: core.memory.RawBuffer<Entry>?; }
+        trusted func find(pos buffer: &mut core.memory.RawBuffer<Entry>, pos key: u32) -> (&mut Entry)?
             uses(raw_memory)
         {
-            let rows = trusted std.memory.initialized_slice_mut<Entry>(buffer);
+            let rows = trusted core.memory.initialized_slice_mut<Entry>(buffer);
 
             if rows.length() > 0 && rows[0].key == key
             {
@@ -689,14 +705,14 @@ fn memory_that_a_result_owns_stays_with_the_body_across_other_calls() {
     ] {
         let source = format!(
             r#"trusted module std.test;
-            using std.memory;
-            using core.memory;
+
+using core.memory;
 
             trusted func other() {{}}
             trusted func other_value() -> u32 {{ return 1; }}
-            trusted func change(pos allocation: &mut std.memory.RawAllocation) {{}}
+            trusted func change(pos allocation: &mut core.memory.RawAllocation) {{}}
 
-            trusted func get(pos bytes: usize) -> std.memory.RawAllocation?
+            trusted func get(pos bytes: usize) -> core.memory.RawAllocation?
                 ensures(
                     result matches none || trusted core.memory.valid_write<u8>(
                         pointer = payload(&result).pointer.address,
@@ -707,14 +723,14 @@ fn memory_that_a_result_owns_stays_with_the_body_across_other_calls() {
                 return none;
             }}
 
-            const func payload(pos owner: &(std.memory.RawAllocation?)) -> &std.memory.RawAllocation
+            const func payload(pos owner: &(core.memory.RawAllocation?)) -> &core.memory.RawAllocation
                 requires(owner matches ?_)
                 executes(pure, total)
             {{
                 return match owner {{ case ?held {{ yield &held; }} case none {{ panic("missing"); }} }};
             }}
 
-            trusted func write(pos allocation: std.memory.RawAllocation)
+            trusted func write(pos allocation: core.memory.RawAllocation)
                 requires(trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = 8))
             {{
                 _ = allocation;

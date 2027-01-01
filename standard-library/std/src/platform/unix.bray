@@ -2,7 +2,6 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
 using internal std.os.unix;
 
 internal struct TemporaryDescriptor
@@ -25,20 +24,20 @@ trusted internal func native_text_width() -> usize
 /// changed the working directory of the process.
 internal struct StartDirectory
 {
-    text: Result<std.memory.RawBuffer<u8>, PlatformStatus>;
+    text: Result<core.memory.RawBuffer<u8>, PlatformStatus>;
     owner: Result<TemporaryDescriptor, PlatformStatus>;
 }
 
 trusted internal func record_start_directory(
-    pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
+    pos observed: Result<Result<core.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
 ) -> StartDirectory
 {
-    let text: Result<std.memory.RawBuffer<u8>, PlatformStatus> = recorded_text(observed);
+    let text: Result<core.memory.RawBuffer<u8>, PlatformStatus> = recorded_text(observed);
 
     // The text and the descriptor name the same directory, also when another thread moves the process in between.
     if let Ok(path) = &text
     {
-        let named: Result<TemporaryDescriptor, PlatformStatus> = open_start_directory(std.memory.pointer<u8>(&path));
+        let named: Result<TemporaryDescriptor, PlatformStatus> = open_start_directory(core.memory.pointer<u8>(&path));
 
         if named matches Ok(_)
         {
@@ -56,7 +55,7 @@ trusted internal func record_start_directory(
     return
     {
         text = text,
-        owner = open_start_directory(std.memory.address_of<u8>(&current[0])),
+        owner = open_start_directory(core.memory.address_of<u8>(&current[0])),
     };
 }
 
@@ -109,20 +108,20 @@ trusted internal func open_start_directory(pos path: DataPointer<u8>) -> Result<
     );
 }
 
-trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+trusted internal func working_directory_storage() -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
     uses(unchecked_init)
 {
     let mut capacity: usize = 256;
 
     while capacity <= usize.MAX >> 1
     {
-        let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
+        let mut buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(capacity);
 
         let observed: (bool, usize) = internal read_working_directory(&mut buffer);
 
         if observed.0
         {
-            trusted std.memory.set_initialized_count<u8>(&mut buffer, count = observed.1);
+            trusted core.memory.set_initialized_count<u8>(&mut buffer, count = observed.1);
 
             return Ok(buffer);
         }
@@ -138,7 +137,7 @@ trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer
     return Error(exhausted_status());
 }
 
-trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+trusted internal func environment_storage() -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
 {
     return Ok(trusted internal copy_native_text_list(internal environment_cursor()));
 }
@@ -183,7 +182,7 @@ trusted internal func native_text_cursor_slot(pos cursor: &NativeTextCursor) -> 
         trusted core.memory.initialized_as<DataPointer<u8>>(pointer = result),
     )
 {
-    if cursor.remaining == 0 || std.memory.is_null<DataPointer<u8>>(cursor.current)
+    if cursor.remaining == 0 || core.memory.is_null<DataPointer<u8>>(cursor.current)
     {
         panic("native text cursor has no current entry");
     }
@@ -200,7 +199,7 @@ trusted internal func native_text_cursor_value(pos cursor: &NativeTextCursor) ->
 {
     if cursor.remaining == 0
     {
-        return std.memory.null<u8>();
+        return core.memory.null<u8>();
     }
 
     let slot: DataPointer<DataPointer<u8>> = trusted internal native_text_cursor_slot(cursor);
@@ -251,18 +250,18 @@ trusted internal func advance_native_text_cursor(pos cursor: &mut NativeTextCurs
 
     if cursor.remaining > 0
     {
-        cursor.current = std.memory.offset<DataPointer<u8>>(cursor.current, elements = 1);
+        cursor.current = core.memory.offset<DataPointer<u8>>(cursor.current, elements = 1);
     }
 }
 
 trusted internal func prepare_native_text_copy(
     pos cursor: &mut NativeTextCursor,
     capacity: usize
-) -> std.memory.RawBuffer<u8>
+) -> core.memory.RawBuffer<u8>
     requires(trusted native_text_cursor_valid(cursor = &cursor.*))
     ensures(trusted native_text_cursor_valid(cursor = &cursor.*))
 {
-    let buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
+    let buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(capacity);
 
     cursor.current = cursor.first;
     cursor.remaining = cursor.limit;
@@ -270,7 +269,7 @@ trusted internal func prepare_native_text_copy(
     return buffer;
 }
 
-trusted internal func copy_native_text_entry(pos cursor: &NativeTextCursor, pos buffer: &mut std.memory.RawBuffer<u8>)
+trusted internal func copy_native_text_entry(pos cursor: &NativeTextCursor, pos buffer: &mut core.memory.RawBuffer<u8>)
     requires(trusted native_text_cursor_valid(cursor = cursor))
     ensures(trusted native_text_cursor_valid(cursor = cursor))
     uses(unchecked_init)
@@ -284,21 +283,21 @@ trusted internal func copy_native_text_entry(pos cursor: &NativeTextCursor, pos 
 
     let count: usize = observed.1 + 1;
 
-    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer.*)
+    if count > buffer.capacity - core.memory.initialized_count<u8>(&buffer.*)
     {
         panic("the platform process context changed while being copied");
     }
 
-    let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+    let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
         buffer,
         source = observed.0,
         count = count
     );
 
-    trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
+    trusted core.memory.set_initialized_count<u8>(buffer, count = initialized);
 }
 
-trusted internal func copy_native_text_list(pos mut cursor: NativeTextCursor) -> std.memory.RawBuffer<u8>
+trusted internal func copy_native_text_list(pos mut cursor: NativeTextCursor) -> core.memory.RawBuffer<u8>
     requires(trusted native_text_cursor_valid(cursor = &cursor))
 {
     let mut total: usize = 0;
@@ -323,7 +322,10 @@ trusted internal func copy_native_text_list(pos mut cursor: NativeTextCursor) ->
         trusted internal advance_native_text_cursor(&mut cursor);
     }
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal prepare_native_text_copy(&mut cursor, capacity = total);
+    let mut buffer: core.memory.RawBuffer<u8> = trusted internal prepare_native_text_copy(
+        &mut cursor,
+        capacity = total
+    );
 
     for _ in 0..length
     {
@@ -335,7 +337,7 @@ trusted internal func copy_native_text_list(pos mut cursor: NativeTextCursor) ->
     return buffer;
 }
 
-trusted internal func read_process_file(pos path: DataPointer<u8>) -> std.memory.RawBuffer<u8>
+trusted internal func read_process_file(pos path: DataPointer<u8>) -> core.memory.RawBuffer<u8>
 {
     let descriptor: i32 = std.os.unix.open_file(path, flags = std.os.unix.O_RDONLY | std.os.unix.O_CLOEXEC, mode = 0);
 
@@ -358,10 +360,10 @@ trusted internal func child_number(pos handle: u64) -> u64
     return handle;
 }
 
-trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.RawBuffer<u8>
+trusted internal func read_descriptor_to_end(pos descriptor: i32) -> core.memory.RawBuffer<u8>
     uses(unchecked_init)
 {
-    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(4_096);
+    let mut buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(4_096);
 
     loop
     {
@@ -369,10 +371,10 @@ trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.
 
         if used == buffer.capacity
         {
-            internal std.memory.reserve_raw_buffer<u8>(
+            internal core.memory.reserve_raw_buffer<u8>(
                 &mut buffer,
                 additional = 1,
-                growth = internal std.memory.CapacityGrowth.Amortized,
+                growth = internal core.memory.CapacityGrowth.Amortized,
             );
         }
 
@@ -394,15 +396,15 @@ trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.
             break;
         }
 
-        trusted std.memory.set_initialized_count<u8>(&mut buffer, count = observed.1);
+        trusted core.memory.set_initialized_count<u8>(&mut buffer, count = observed.1);
     }
 
     if internal context_buffer_needs_terminator(&buffer)
     {
-        internal std.memory.reserve_raw_buffer<u8>(
+        internal core.memory.reserve_raw_buffer<u8>(
             &mut buffer,
             additional = 1,
-            growth = internal std.memory.CapacityGrowth.Exact,
+            growth = internal core.memory.CapacityGrowth.Exact,
         );
 
         internal append_context_terminator(&mut buffer);
@@ -411,14 +413,14 @@ trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.
     return buffer;
 }
 
-trusted internal func read_working_directory(pos buffer: &mut std.memory.RawBuffer<u8>) -> (bool, usize)
+trusted internal func read_working_directory(pos buffer: &mut core.memory.RawBuffer<u8>) -> (bool, usize)
     ensures(
         result.1 <= buffer.capacity,
         trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.1),
     )
     uses(raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
+    let initialized: usize = core.memory.initialized_count<u8>(&buffer.*);
     let capacity: usize = buffer.capacity - initialized;
 
     if capacity == 0
@@ -427,7 +429,7 @@ trusted internal func read_working_directory(pos buffer: &mut std.memory.RawBuff
     }
 
     let pointer: DataPointer<u8> = trusted std.os.unix.working_directory(
-        trusted std.memory.spare_pointer<u8>(buffer),
+        trusted core.memory.spare_pointer<u8>(buffer),
         capacity = capacity,
     );
 
@@ -443,7 +445,7 @@ trusted internal func read_working_directory(pos buffer: &mut std.memory.RawBuff
 
 trusted internal func read_context_buffer(
     pos descriptor: i32,
-    pos buffer: &mut std.memory.RawBuffer<u8>
+    pos buffer: &mut core.memory.RawBuffer<u8>
 ) -> (isize, usize)
     ensures(
         result.1 <= buffer.capacity,
@@ -451,12 +453,12 @@ trusted internal func read_context_buffer(
     )
     uses(raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
+    let initialized: usize = core.memory.initialized_count<u8>(&buffer.*);
     let available: usize = buffer.capacity - initialized;
 
     let result: isize = trusted std.os.unix.read(
         descriptor,
-        destination = trusted std.memory.spare_pointer<u8>(buffer),
+        destination = trusted core.memory.spare_pointer<u8>(buffer),
         length = available,
     );
 
@@ -472,10 +474,10 @@ trusted internal func read_context_buffer(
     return (result, initialized + count);
 }
 
-trusted internal func context_buffer_needs_terminator(pos buffer: &std.memory.RawBuffer<u8>) -> bool
+trusted internal func context_buffer_needs_terminator(pos buffer: &core.memory.RawBuffer<u8>) -> bool
     uses(raw_memory)
 {
-    let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(buffer);
+    let bytes: &[u8] = trusted core.memory.initialized_slice<u8>(buffer);
     let length: usize = bytes.length();
 
     if length == 0
@@ -486,9 +488,9 @@ trusted internal func context_buffer_needs_terminator(pos buffer: &std.memory.Ra
     return bytes[length - 1] != 0;
 }
 
-trusted internal func append_context_terminator(pos buffer: &mut std.memory.RawBuffer<u8>) -> unit
+trusted internal func append_context_terminator(pos buffer: &mut core.memory.RawBuffer<u8>) -> unit
 {
-    internal std.memory.initialize_spare<u8>(buffer, 0);
+    internal core.memory.initialize_spare<u8>(buffer, 0);
 }
 
 trusted internal func terminated_byte_length(pos pointer: DataPointer<u8>, limit: usize) -> usize
@@ -529,7 +531,7 @@ trusted internal func descriptor_read(
         transferred = transferred,
     );
 
-    trusted std.memory.write<u64>(transferred, value = observed.1);
+    trusted core.memory.write<u64>(transferred, value = observed.1);
 
     return observed.0;
 }
@@ -588,6 +590,7 @@ trusted internal func descriptor_write(
     source: DataPointer<u8>,
     length: u64,
     transferred: DataPointer<u64>,
+    is_socket: bool = false,
 ) -> PlatformStatus
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
@@ -606,9 +609,10 @@ trusted internal func descriptor_write(
         source = source,
         length = length,
         transferred = transferred,
+        is_socket = is_socket,
     );
 
-    trusted std.memory.write<u64>(transferred, value = observed.1);
+    trusted core.memory.write<u64>(transferred, value = observed.1);
 
     return observed.0;
 }
@@ -618,6 +622,7 @@ trusted internal func prepare_descriptor_write(
     source: DataPointer<u8>,
     length: u64,
     transferred: DataPointer<u64>,
+    is_socket: bool = false,
 ) -> (PlatformStatus, u64)
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
@@ -639,7 +644,15 @@ trusted internal func prepare_descriptor_write(
 
     loop
     {
-        let count: isize = trusted std.os.unix.write(descriptor, source = source, length = requested);
+        // A write to a closed socket would end the program.
+        let count: isize = if is_socket
+        {
+            yield trusted std.os.unix.send(descriptor, source = source, length = requested);
+        }
+        else
+        {
+            yield trusted std.os.unix.write(descriptor, source = source, length = requested);
+        };
 
         if count >= 0
         {

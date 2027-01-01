@@ -50,6 +50,12 @@
           "value": 12
         },
         {
+          "name": "ESRCH",
+          "native": "ESRCH",
+          "type": "i32",
+          "value": 3
+        },
+        {
           "name": "ENOSYS",
           "native": "ENOSYS",
           "type": "i32",
@@ -138,6 +144,264 @@
           "native": "O_PATH",
           "type": "i32",
           "value": 2097152
+        },
+        {
+          "name": "EFD_CLOEXEC",
+          "native": "EFD_CLOEXEC",
+          "type": "i32",
+          "value": 524288
+        },
+        {
+          "name": "EFD_NONBLOCK",
+          "native": "EFD_NONBLOCK",
+          "type": "i32",
+          "value": 2048
+        },
+        {
+          "name": "EPOLL_CLOEXEC",
+          "native": "EPOLL_CLOEXEC",
+          "type": "i32",
+          "value": 524288
+        },
+        {
+          "name": "EPOLL_CTL_ADD",
+          "native": "EPOLL_CTL_ADD",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "EPOLL_CTL_DEL",
+          "native": "EPOLL_CTL_DEL",
+          "type": "i32",
+          "value": 2
+        },
+        {
+          "name": "EPOLLIN",
+          "native": "EPOLLIN",
+          "type": "u32",
+          "value": 1
+        },
+        {
+          "name": "EPOLLOUT",
+          "native": "EPOLLOUT",
+          "type": "u32",
+          "value": 4
+        },
+        {
+          "name": "EPOLLERR",
+          "native": "EPOLLERR",
+          "type": "u32",
+          "value": 8
+        },
+        {
+          "name": "EPOLLHUP",
+          "native": "EPOLLHUP",
+          "type": "u32",
+          "value": 16
+        },
+        {
+          "name": "EPOLLRDHUP",
+          "native": "EPOLLRDHUP",
+          "type": "u32",
+          "value": 8192
+        },
+        {
+          "name": "EPOLLET",
+          "native": "EPOLLET",
+          "type": "u32",
+          "value": 2147483648
+        },
+        {
+          "name": "O_NONBLOCK",
+          "native": "O_NONBLOCK",
+          "type": "i32",
+          "value": 2048
+        },
+        {
+          "name": "AF_INET6",
+          "native": "AF_INET6",
+          "type": "i32",
+          "value": 10
+        },
+        {
+          "name": "IPV6_V6ONLY",
+          "native": "IPV6_V6ONLY",
+          "type": "i32",
+          "value": 26
+        },
+        {
+          "name": "MSG_NOSIGNAL",
+          "native": "MSG_NOSIGNAL",
+          "type": "i32",
+          "value": 16384
+        },
+        {
+          "name": "SOCK_NONBLOCK",
+          "native": "SOCK_NONBLOCK",
+          "type": "i32",
+          "value": 2048
+        },
+        {
+          "name": "SOL_SOCKET",
+          "native": "SOL_SOCKET",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "SOMAXCONN",
+          "native": "SOMAXCONN",
+          "type": "i32",
+          "value": 4096
+        },
+        {
+          "name": "SO_ERROR",
+          "native": "SO_ERROR",
+          "type": "i32",
+          "value": 4
+        },
+        {
+          "name": "SO_REUSEADDR",
+          "native": "SO_REUSEADDR",
+          "type": "i32",
+          "value": 2
+        },
+        {
+          "name": "EADDRINUSE",
+          "native": "EADDRINUSE",
+          "type": "i32",
+          "value": 98
+        },
+        {
+          "name": "EADDRNOTAVAIL",
+          "native": "EADDRNOTAVAIL",
+          "type": "i32",
+          "value": 99
+        },
+        {
+          "name": "EAFNOSUPPORT",
+          "native": "EAFNOSUPPORT",
+          "type": "i32",
+          "value": 97
+        },
+        {
+          "name": "ECONNABORTED",
+          "native": "ECONNABORTED",
+          "type": "i32",
+          "value": 103
+        },
+        {
+          "name": "ECONNREFUSED",
+          "native": "ECONNREFUSED",
+          "type": "i32",
+          "value": 111
+        },
+        {
+          "name": "ECONNRESET",
+          "native": "ECONNRESET",
+          "type": "i32",
+          "value": 104
+        },
+        {
+          "name": "EHOSTDOWN",
+          "native": "EHOSTDOWN",
+          "type": "i32",
+          "value": 112
+        },
+        {
+          "name": "EHOSTUNREACH",
+          "native": "EHOSTUNREACH",
+          "type": "i32",
+          "value": 113
+        },
+        {
+          "name": "EINPROGRESS",
+          "native": "EINPROGRESS",
+          "type": "i32",
+          "value": 115
+        },
+        {
+          "name": "ENETDOWN",
+          "native": "ENETDOWN",
+          "type": "i32",
+          "value": 100
+        },
+        {
+          "name": "ENETUNREACH",
+          "native": "ENETUNREACH",
+          "type": "i32",
+          "value": 101
+        },
+        {
+          "name": "ENOBUFS",
+          "native": "ENOBUFS",
+          "type": "i32",
+          "value": 105
+        },
+        {
+          "name": "ENOTCONN",
+          "native": "ENOTCONN",
+          "type": "i32",
+          "value": 107
+        },
+        {
+          "name": "MSG_TRUNC",
+          "native": "MSG_TRUNC",
+          "type": "i32",
+          "value": 32
+        },
+        {
+          "name": "EMSGSIZE",
+          "native": "EMSGSIZE",
+          "type": "i32",
+          "value": 90
+        },
+        {
+          "name": "EAI_NONAME",
+          "native": "EAI_NONAME",
+          "type": "i32",
+          "value": -2
+        },
+        {
+          "name": "EAI_NODATA",
+          "native": "EAI_NODATA",
+          "type": "i32",
+          "value": -5
+        },
+        {
+          "name": "EAI_SYSTEM",
+          "native": "EAI_SYSTEM",
+          "type": "i32",
+          "value": -11
+        },
+        {
+          "name": "ADDRESS_INFO_BYTES",
+          "native": "sizeof(struct addrinfo)",
+          "type": "usize",
+          "value": 48
+        },
+        {
+          "name": "ADDRESS_INFO_KIND_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_socktype)",
+          "type": "usize",
+          "value": 8
+        },
+        {
+          "name": "ADDRESS_INFO_LENGTH_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_addrlen)",
+          "type": "usize",
+          "value": 16
+        },
+        {
+          "name": "ADDRESS_INFO_ADDRESS_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_addr)",
+          "type": "usize",
+          "value": 24
+        },
+        {
+          "name": "ADDRESS_INFO_NEXT_OFFSET",
+          "native": "offsetof(struct addrinfo, ai_next)",
+          "type": "usize",
+          "value": 40
         }
       ],
       "functions": [
@@ -411,6 +675,477 @@
           "error_state": "returns minus one and sets the C runtime error state",
           "ownership": "no resource transfer",
           "initialization": "success initializes the whole mask",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "epoll_create1",
+          "native": "epoll_create1",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller owns the returned descriptor",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "epoll_ctl",
+          "native": "epoll_ctl",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "queue",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "operation",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "descriptor",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "event",
+              "type": "DataPointer<u32>",
+              "native_type": "struct epoll_event *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains descriptor and event ownership",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "epoll_wait",
+          "native": "epoll_wait",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "queue",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "events",
+              "type": "DataPointer<u32>",
+              "native_type": "struct epoll_event *"
+            },
+            {
+              "name": "capacity",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "milliseconds",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains descriptor and event ownership",
+          "initialization": "success initializes the returned number of events",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "eventfd",
+          "native": "eventfd",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "count",
+              "type": "u32",
+              "native_type": "unsigned int"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller owns the returned descriptor",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
+          "name": "bind_socket",
+          "native": "bind",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__CONST_SOCKADDR_ARG"
+            },
+            {
+              "name": "length",
+              "type": "u32",
+              "native_type": "socklen_t"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "connect_socket",
+          "native": "connect",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__CONST_SOCKADDR_ARG"
+            },
+            {
+              "name": "length",
+              "type": "u32",
+              "native_type": "socklen_t"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_socket_name",
+          "native": "getsockname",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__SOCKADDR_ARG"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<u32>",
+              "native_type": "socklen_t *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the address and its length",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "get_peer_name",
+          "native": "getpeername",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__SOCKADDR_ARG"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<u32>",
+              "native_type": "socklen_t *"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the address and its length",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "poll_sockets",
+          "native": "poll",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "entries",
+              "type": "DataPointer<u32>",
+              "native_type": "struct pollfd *"
+            },
+            {
+              "name": "count",
+              "type": "u64",
+              "native_type": "nfds_t"
+            },
+            {
+              "name": "milliseconds",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains every socket",
+          "initialization": "success updates the entries",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "accept_socket",
+          "native": "accept4",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__SOCKADDR_ARG"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<u32>",
+              "native_type": "socklen_t *"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "success returns one caller-owned socket",
+          "initialization": "success initializes the address and its length when they are present",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "send_datagram",
+          "native": "sendto",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "source",
+              "type": "DataPointer<u8>",
+              "native_type": "const void *"
+            },
+            {
+              "name": "length",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__CONST_SOCKADDR_ARG"
+            },
+            {
+              "name": "address_length",
+              "type": "u32",
+              "native_type": "socklen_t"
+            }
+          ],
+          "result": "isize",
+          "native_result": "ssize_t",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "receive_datagram",
+          "native": "recvfrom",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "socket",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "destination",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            },
+            {
+              "name": "length",
+              "type": "usize",
+              "native_type": "size_t"
+            },
+            {
+              "name": "flags",
+              "type": "i32",
+              "native_type": "int"
+            },
+            {
+              "name": "address",
+              "type": "DataPointer<u32>",
+              "native_type": "__SOCKADDR_ARG"
+            },
+            {
+              "name": "address_length",
+              "type": "DataPointer<u32>",
+              "native_type": "socklen_t *"
+            }
+          ],
+          "result": "isize",
+          "native_result": "ssize_t",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains the socket",
+          "initialization": "success initializes the destination up to its length, the address and the length of the address",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "find_addresses",
+          "native": "getaddrinfo",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "name",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "service",
+              "type": "DataPointer<u8>",
+              "native_type": "const char *"
+            },
+            {
+              "name": "hints",
+              "type": "DataPointer<u64>",
+              "native_type": "const struct addrinfo *"
+            },
+            {
+              "name": "first",
+              "type": "DataPointer<DataPointer<u8>>",
+              "native_type": "struct addrinfo **"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns a code of its own, and EAI_SYSTEM also sets the C runtime error state",
+          "ownership": "success returns one caller-owned list",
+          "initialization": "success initializes the pointer to the list",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
+        {
+          "name": "free_addresses",
+          "native": "freeaddrinfo",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "first",
+              "type": "DataPointer<u8>",
+              "native_type": "struct addrinfo *"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "link": "c",
+          "error_state": "reports no error",
+          "ownership": "takes the list from the caller",
+          "initialization": "no output storage",
           "dependencies": [
             "foreign_call",
             "raw_memory"

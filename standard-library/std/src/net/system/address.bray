@@ -1,0 +1,120 @@
+trusted internal module std.net.system;
+
+using std.net;
+
+/// An address in the form of the system. Every supported system stores the lowest byte of a number first, and an
+/// address has its highest byte first.
+@parts(Copyable)
+internal struct SystemAddress
+{
+    /// The family and the port, then the address. IPv6 has a number that isn't used before the address, and the scope
+    /// behind it.
+    mut words: [u32; 7];
+    mut length: u32;
+}
+
+/// An address for the system to fill in.
+internal func empty_address() -> SystemAddress
+{
+    return
+    {
+        words = [0; 7],
+        length = 28,
+    };
+}
+
+internal func family(pos address: &std.net.Address) -> i32
+{
+    return match address.ip()
+    {
+        case V4(_) { yield IPV4_FAMILY; }
+        case V6(_) { yield IPV6_FAMILY; }
+    };
+}
+
+/// Returns the form of an address for a socket of a version. An IPv6 socket has its own form for IPv4 addresses.
+internal func to_system(pos address: &std.net.Address, version: i32) -> SystemAddress
+{
+    let mut words: [u32; 7] = [0; 7];
+    let port: u32 = (address.port().reverse_bytes() as u32) << 16;
+
+    match address.ip()
+    {
+        case V4(ip)
+        {
+            if version == IPV6_FAMILY
+            {
+                words[0] = family_part(IPV6_FAMILY, length = 28) | port;
+                words[4] = 0xffff << 16;
+                words[5] = ip.bits.reverse_bytes();
+
+                return
+                {
+                    words = words,
+                    length = 28,
+                };
+            }
+
+            words[0] = family_part(IPV4_FAMILY, length = 16) | port;
+            words[1] = ip.bits.reverse_bytes();
+
+            return
+            {
+                words = words,
+                length = 16,
+            };
+        }
+        case V6(ip)
+        {
+            words[0] = family_part(IPV6_FAMILY, length = 28) | port;
+            words[2] = (ip.bits >> 96).wrap_to<u32>().reverse_bytes();
+            words[3] = (ip.bits >> 64).wrap_to<u32>().reverse_bytes();
+            words[4] = (ip.bits >> 32).wrap_to<u32>().reverse_bytes();
+            words[5] = ip.bits.wrap_to<u32>().reverse_bytes();
+            words[6] = address.scope();
+
+            return
+            {
+                words = words,
+                length = 28,
+            };
+        }
+    }
+}
+
+/// Returns none when the system gave no address, as it can for a connection that has already broken off.
+internal func from_system(pos address: &SystemAddress) -> std.net.Address?
+{
+    let words: &[u32; 7] = &address.words;
+    let port: u16 = (words[0] >> 16).wrap_to<u16>().reverse_bytes();
+
+    if address.length >= 16 && family_of(words[0]) == IPV4_FAMILY
+    {
+        let ip: std.net.Ipv4Address =
+        {
+            bits = words[1].reverse_bytes(),
+        };
+
+        return std.net.Address(std.net.IpAddress.V4(ip), port = port);
+    }
+
+    if address.length < 28 || family_of(words[0]) != IPV6_FAMILY
+    {
+        return none;
+    }
+
+    let ip: std.net.Ipv6Address =
+    {
+        bits = (words[2].reverse_bytes() as u128) << 96 | (words[3].reverse_bytes() as u128) << 64 | (words[
+            4
+        ].reverse_bytes() as u128) << 32 | words[5].reverse_bytes() as u128,
+    };
+
+    // A socket for both versions sees the IPv4 addresses in this form. Nobody else needs to know how it was opened.
+    if let ?mapped = ip.to_ipv4()
+    {
+        return std.net.Address(std.net.IpAddress.V4(mapped), port = port);
+    }
+
+    return std.net.Address(std.net.IpAddress.V6(ip), port = port, scope = words[6]);
+}

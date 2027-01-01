@@ -4,14 +4,13 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
 using std.sync;
-using internal std.memory;
+using internal core.memory;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.scheduler;
 
-// No task has this address.
+// Marks the address of an event in `waiting`. The address of a task is even.
 internal const WAITS_FOR_EVENT: usize = 1;
 
 // A slab never moves, so the address of a slot stands for its task as long as something retains the task.
@@ -24,14 +23,12 @@ internal struct Slot
     mut next: usize;
     mut control: Uninit<std.sync.SpinLock<Control>>?;
     cancellation: core.atomic.Atomic<usize>;
-    // The frame whose callback the dispatching thread runs, or zero. Only that thread uses it. See `enter_callback`.
-    producer: core.atomic.Atomic<usize>;
     // The pin of the execution, which exists while the cell is in use.
     mut execution_owner: core.memory.Guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>;
-    // The wait for an event. The lock of the host guards it.
+    // The wait for an event. The lock of the event guards it.
     mut registration: WaitRegistration?;
-    // The address of the task that this one waits for, `WAITS_FOR_EVENT` with a registration, or zero. A dispatch reads
-    // it without a lock, because only the dispatches of a task start a wait.
+    // The address of the task that this one waits for, the address of the entry of an event with `WAITS_FOR_EVENT`, or
+    // zero. A dispatch reads it without a lock, because only the dispatches of a task start a wait.
     waiting: core.atomic.Atomic<usize>;
 }
 
@@ -44,9 +41,8 @@ internal func empty_slot(pos identity: u64, next: usize) -> Slot
         next = next,
         control = none,
         cancellation = core.atomic.initialize<usize>(0),
-        producer = core.atomic.initialize<usize>(0),
         execution_owner = core.memory.guarded<Uninit<bray.runtime.bootstrap.execution.Reference>>(
-            std.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
+            core.memory.uninit<bray.runtime.bootstrap.execution.Reference>()
         ),
         registration = none,
         waiting = core.atomic.initialize<usize>(0)
@@ -56,12 +52,12 @@ internal func empty_slot(pos identity: u64, next: usize) -> Slot
 internal struct Slab
 {
     first: usize;
-    mut slots: std.memory.RawBuffer<Slot>;
+    mut slots: core.memory.RawBuffer<Slot>;
 }
 
 internal struct Entries
 {
-    mut slabs: std.memory.RawBuffer<Slab>?;
+    mut slabs: core.memory.RawBuffer<Slab>?;
     mut free: usize;
     mut total: usize;
     mut active: usize;
@@ -79,7 +75,7 @@ trusted internal func slot_at(pos entries: &mut Entries, pos index: usize) -> &m
 {
     if let ?mut backing = entries.slabs
     {
-        let rows = trusted std.memory.initialized_slice_mut<Slab>(&mut backing);
+        let rows = trusted core.memory.initialized_slice_mut<Slab>(&mut backing);
         let mut low: usize = 0;
         let mut high = rows.length();
 
@@ -100,7 +96,7 @@ trusted internal func slot_at(pos entries: &mut Entries, pos index: usize) -> &m
         if low < rows.length() && rows[low].first <= index
         {
             let offset = index - rows[low].first;
-            let slots = trusted std.memory.initialized_slice_mut<Slot>(&mut rows[low].slots);
+            let slots = trusted core.memory.initialized_slice_mut<Slot>(&mut rows[low].slots);
 
             if offset < slots.length()
             {
@@ -114,8 +110,8 @@ trusted internal func slot_at(pos entries: &mut Entries, pos index: usize) -> &m
 
 internal struct Prepared
 {
-    mut slabs: std.memory.RawBuffer<Slab>?;
-    mut slots: std.memory.RawBuffer<Slot>?;
+    mut slabs: core.memory.RawBuffer<Slab>?;
+    mut slots: core.memory.RawBuffer<Slot>?;
     // The rows that the scheduler has for the tasks of the cells.
     mut rows: usize;
 }
@@ -240,7 +236,7 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
         return Error(Growth.Slots(count, entries.total + count));
     }
 
-    let backing = std.memory.take<std.memory.RawBuffer<Slot>>(&mut prepared.slots);
+    let backing = core.memory.take<core.memory.RawBuffer<Slot>>(&mut prepared.slots);
 
     match consume backing
     {
@@ -253,7 +249,7 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
             {
                 let index = first + slots.initialized;
 
-                internal std.memory.initialize_spare<Slot>(
+                internal core.memory.initialize_spare<Slot>(
                     &mut slots,
                     empty_slot(
                         index as u64,
@@ -271,7 +267,7 @@ trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepare
 
             if let ?mut slabs = entries.slabs
             {
-                internal std.memory.initialize_spare<Slab>(
+                internal core.memory.initialize_spare<Slab>(
                     &mut slabs,
                     {
                         first = first,

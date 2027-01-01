@@ -10,8 +10,8 @@ use bray_symbols::{
 };
 
 use crate::{
-    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceUtf8Failure, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceUtf8Failure, InterfaceValidationContext,
+    InterfaceValidationError, InterfaceValidationField,
 };
 use bray_base::{WireEncoder, WireReader};
 
@@ -50,15 +50,14 @@ pub(super) fn encode_native_binding(binding: &InterfaceNativeBinding) -> Vec<u8>
 pub(super) fn decode_native_binding(
     owner: InterfaceSymbolId,
     payload: &[u8],
-    limits: InterfaceValidationLimits,
 ) -> Result<InterfaceNativeBinding, InterfaceValidationError> {
     let mut reader = WireReader::new(payload);
-    let key = decode_specialization_key(&mut reader, limits)?;
+    let key = decode_specialization_key(&mut reader)?;
     let producer_options = decode_producer_options(&mut reader)?;
 
     let unit = reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Hash))?;
 
-    let symbol = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolName)?;
+    let symbol = read_nonempty_string(&mut reader, InterfaceValidationField::NativeSymbolName)?;
 
     let lanes = reader
         .read_u8()
@@ -246,7 +245,6 @@ pub(super) fn encode_native_boundary(boundary: &InterfaceNativeBoundary) -> Vec<
 pub(super) fn decode_native_boundary(
     owner: InterfaceSymbolId,
     payload: &[u8],
-    limits: InterfaceValidationLimits,
 ) -> Result<InterfaceNativeBoundary, InterfaceValidationError> {
     let mut reader = WireReader::new(payload);
 
@@ -289,7 +287,7 @@ pub(super) fn decode_native_boundary(
         }
     };
 
-    let name = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolName)?;
+    let name = read_nonempty_string(&mut reader, InterfaceValidationField::NativeSymbolName)?;
 
     let raw_version = reader
         .read_u8()
@@ -299,7 +297,6 @@ pub(super) fn decode_native_boundary(
         0 => None,
         1 => Some(read_nonempty_string(
             &mut reader,
-            limits,
             InterfaceValidationField::NativeSymbolVersion,
         )?),
         _ => {
@@ -336,17 +333,10 @@ pub(super) fn decode_native_boundary(
 
     let count = reader.read_u64().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    limits.check(InterfaceLimit::RecordCount, count)?;
-
-    limits.check(
-        InterfaceLimit::DecodedAllocation,
-        count.saturating_mul(std::mem::size_of::<NativeLinkRequirement>() as u64),
-    )?;
-
     let mut links = Vec::new();
 
     for _ in 0..count {
-        let name = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeLinkName)?;
+        let name = read_nonempty_string(&mut reader, InterfaceValidationField::NativeLinkName)?;
 
         let raw_kind = reader.read_u8().map_err(wire_error(InterfaceValidationField::NativeLinkKind))?;
 
@@ -375,12 +365,9 @@ fn write_string(encoder: &mut WireEncoder, value: &str) {
 
 fn read_nonempty_string(
     reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
     field: InterfaceValidationField,
 ) -> Result<NonEmptySharedStr, InterfaceValidationError> {
     let length = reader.read_u64().map_err(wire_error(field))?;
-
-    limits.check(InterfaceLimit::StringLength, length)?;
 
     let length = usize::try_from(length).map_err(|_| numeric_overflow(field, length))?;
 

@@ -3,7 +3,7 @@ trusted module async_refused_allocation;
 
 using core.atomic;
 using std.collection;
-using std.memory;
+using core.memory;
 using std.task;
 using std.time;
 

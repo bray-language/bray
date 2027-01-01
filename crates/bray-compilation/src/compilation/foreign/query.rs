@@ -27,7 +27,7 @@ use crate::compilation::directive::first_directive;
 use crate::compilation::{ForeignDataKind, ForeignQueryContext, ForeignQueryFailure};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
-#[derive(Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct ForeignBoundaryValidation {
     diagnostics: DiagnosticBag,
     pub(super) functions: BTreeMap<FunctionSymbolId, Arc<DiagnosticResult<Option<ForeignCallableContract>>>>,
@@ -1474,6 +1474,38 @@ extern trusted func native_read() -> i32
         assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingUnavailableNativeLinkInput);
 
         assert!(result.value().is_none());
+    }
+
+    #[test]
+    fn system_libraries_need_no_native_link_input() {
+        let compilation = compilation(
+            r#"trusted module app;
+
+@link(name = "c", kind = system)
+@symbol(name = "native_read")
+@abi(c)
+extern trusted func native_read() -> i32
+    uses(foreign_call);
+"#,
+        );
+
+        let function = source_function(&compilation, "native_read");
+
+        let result = compilation
+            .foreign_callable_contract(function)
+            .unwrap_or_else(|error| panic!("foreign contract query must complete: {error:?}"));
+
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
+
+        let contract = result.value().as_ref().expect("the contract must exist");
+
+        assert_eq!(
+            contract.links(),
+            [NativeLinkRequirement::new(
+                NonEmptySharedStr::try_new("c").expect("the library name must not be empty"),
+                NativeLinkKind::System
+            )]
+        );
     }
 
     #[test]

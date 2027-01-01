@@ -15,6 +15,8 @@ use bray_symbols::{
     SymbolQueryKind, TraitSymbolId, TypeId,
 };
 
+use crate::compilation::SourceCheckPart;
+
 use super::codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
 use super::generic_use::GenericUse;
 
@@ -528,6 +530,8 @@ pub(crate) enum CompilationFactKey {
     PackageInterfaceExportBundle,
     /// Binding and semantic-analysis diagnostics for the source package.
     SemanticDiagnostics,
+    /// What one part of the check of a source unit finds.
+    SourceCheck(SourceId, SourceCheckPart),
     /// Whole-package execution-guarantee diagnostics for this immutable compilation.
     ExecutionGuaranteeDiagnostics,
     /// Parsed syntax for one source unit.
@@ -538,22 +542,23 @@ pub(crate) enum CompilationFactKey {
     DeclaredUnits(SourceId),
     /// The units and the trusted lambdas in the bodies of one source unit.
     SourceBodies(SourceId),
-    /// Syntax of the body in one region of a source unit.
-    BodySyntax(SourceId, u32),
     /// Semantic source references grouped by target for one source unit.
     SourceReferenceIndex(SourceId),
     /// The deterministic compilation-wide symbol identity graph.
     SymbolGraph,
     /// One symbol-owned semantic query.
     Symbol(SymbolQueryKey),
+    /// The same query on the symbols of all module parts, enabled or not. A symbol there can have another ID.
+    DiscoverySymbol(SymbolQueryKey),
     /// The syntax tree composed from every loaded source unit.
     SyntaxTree,
 }
 
 impl CompilationFactKey {
     /// Snapshot-frozen roots that use compact ready-path dependency tracking.
-    pub(super) const FROZEN: [Self; 4] = [
+    pub(super) const FROZEN: [Self; 5] = [
         Self::SyntaxTree,
+        Self::DeclarationTable,
         Self::ProductSourceGraph,
         Self::DiscoverySymbolGraph,
         Self::SymbolGraph,
@@ -562,13 +567,28 @@ impl CompilationFactKey {
     pub(super) const fn frozen_bit(&self) -> Option<u8> {
         let index = match self {
             Self::SyntaxTree => 0,
-            Self::ProductSourceGraph => 1,
-            Self::DiscoverySymbolGraph => 2,
-            Self::SymbolGraph => 3,
+            Self::DeclarationTable => 1,
+            Self::ProductSourceGraph => 2,
+            Self::DiscoverySymbolGraph => 3,
+            Self::SymbolGraph => 4,
             _ => return None,
         };
 
         Some(1 << index)
+    }
+
+    /// The bits of the tables whose pieces are [`Read::Product`](super::Read::Product).
+    pub(super) const PRODUCT_TABLES: u8 = 1 << 2 | 1 << 4;
+
+    /// The bits of the tables whose pieces are [`Read::Discovery`](super::Read::Discovery).
+    pub(super) const DISCOVERY_TABLES: u8 = 1 << 1 | 1 << 3;
+
+    /// Whether the fact is a table whose readers depend on the pieces that they read, not on the fact.
+    pub(super) const fn is_table(&self) -> bool {
+        match self.frozen_bit() {
+            Some(bit) => bit & (Self::PRODUCT_TABLES | Self::DISCOVERY_TABLES) != 0,
+            None => false,
+        }
     }
 
     pub(crate) fn has_stable_snapshot_identity(&self) -> bool {
@@ -599,6 +619,7 @@ impl CompilationFactKey {
                 | Self::DeclaredTypeRequirements(_)
                 | Self::BorrowedInputs(_)
                 | Self::Symbol(_)
+                | Self::DiscoverySymbol(_)
         );
 
         !names_symbols && !self.bound_unit_key().is_some_and(BoundUnitKey::holds_type)
@@ -675,15 +696,16 @@ impl CompilationFactKey {
             | Self::ImportedStandardLibraryRecognition
             | Self::PackageInterfaceExportBundle
             | Self::SemanticDiagnostics
+            | Self::SourceCheck(..)
             | Self::ExecutionGuaranteeDiagnostics
             | Self::SourceUnitSyntax(_)
             | Self::SurfaceSyntax(_)
-            | Self::BodySyntax(..)
             | Self::DeclaredUnits(_)
             | Self::SourceBodies(_)
             | Self::SourceReferenceIndex(_)
             | Self::SymbolGraph
             | Self::Symbol(_)
+            | Self::DiscoverySymbol(_)
             | Self::SyntaxTree => None,
         }
     }

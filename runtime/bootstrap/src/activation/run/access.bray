@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.activation.run;
 
 using core.target;
 using internal bray.runtime.bootstrap.activation;
-using std.memory;
+using core.memory;
 
 // A native entry retains one exclusive dispatch claim. It issues its Cursor
 // locally and never returns it through the ABI.
@@ -65,6 +65,23 @@ trusted internal func descend(pos cursor: &mut Cursor)
 
     retained(cursor);
     trusted select(cursor);
+}
+
+// Selects the last frame that the selected one waits for. False means that it waits for none.
+trusted internal func descend_to_last(pos cursor: &mut Cursor) -> bool
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
+{
+    let mut descended = false;
+
+    while (trusted bray.runtime.bootstrap.activation.execution.read(cursor)).child != 0
+    {
+        trusted descend(cursor);
+
+        descended = true;
+    }
+
+    return descended;
 }
 
 trusted internal func begin_broadcast(pos cursor: &mut Cursor)

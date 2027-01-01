@@ -3,9 +3,10 @@ trusted module std.path;
 using std.bytes;
 using std.character;
 using std.clone;
+using std.collection;
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 using internal std.platform;
 
 internal const REPLACEMENT: char = '\u{FFFD}';
@@ -14,7 +15,7 @@ internal const REPLACEMENT: char = '\u{FFFD}';
 /// have parts that are not valid Unicode.
 struct NativeText
 {
-    internal mut bytes: std.bytes.Buffer;
+    internal mut bytes: std.collection.List<u8>;
     internal mut start: usize;
     internal length: usize;
 
@@ -25,10 +26,10 @@ struct NativeText
 
         if native_unit_bytes() == 1
         {
-            return native_text_from_buffer(std.bytes.Buffer.from(encoded));
+            return native_text_from_buffer(std.collection.List<u8>.from(encoded));
         }
 
-        let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(utf16_byte_length(encoded));
+        let mut buffer: std.collection.List<u8> = std.collection.List<u8>.with_capacity(utf16_byte_length(encoded));
 
         append_utf16_encoded(&mut buffer, encoded = encoded);
 
@@ -53,7 +54,7 @@ impl NativeTextCloneable = NativeText(std.clone.Cloneable)
 {
     func clone() -> NativeText
     {
-        return native_text_from_buffer(std.bytes.Buffer.from(native_bytes(&self)));
+        return native_text_from_buffer(std.collection.List<u8>.from(native_bytes(&self)));
     }
 }
 
@@ -128,7 +129,7 @@ internal func native_bytes(pos value: &NativeText) -> &[u8]
 
 trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> NativeText?
 {
-    let native: NativeText = native_text_from_buffer(std.bytes.Buffer.from(bytes));
+    let native: NativeText = native_text_from_buffer(std.collection.List<u8>.from(bytes));
 
     if !valid_native_text(&native)
     {
@@ -138,7 +139,7 @@ trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> NativeText?
     return native;
 }
 
-internal func native_text_from_buffer(pos buffer: std.bytes.Buffer) -> NativeText
+internal func native_text_from_buffer(pos buffer: std.collection.List<u8>) -> NativeText
 {
     let length: usize = buffer.length();
 
@@ -181,7 +182,7 @@ trusted internal func terminate_native_text(pos value: &mut NativeText)
 
     value.bytes.reserve_exact(additional = extra);
 
-    if width == 2 && internal std.platform.pointer_handle(std.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
+    if width == 2 && internal std.platform.pointer_handle(core.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
     {
         value.bytes.push(0);
 
@@ -228,7 +229,7 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
 {
     if path_replaces_base(child)
     {
-        return path_from_valid_text(native_text_from_buffer(std.bytes.Buffer.from(child)));
+        return path_from_valid_text(native_text_from_buffer(std.collection.List<u8>.from(child)));
     }
 
     let child_has_root: bool = path_has_root(child);
@@ -245,22 +246,24 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
     // A separator, a terminator, and one byte that can align the text.
     let extra: usize = 2 * native_unit_bytes() + 1;
 
-    let mut joined: std.bytes.Buffer = std.bytes.Buffer.with_capacity(kept.length() + child.length() + extra);
+    let mut joined: std.collection.List<u8> = std.collection.List<u8>.with_capacity(
+        kept.length() + child.length() + extra
+    );
 
-    joined.append(kept);
+    joined.append_bytes(kept);
 
     if !child_has_root && join_requires_separator(kept)
     {
         append_native_unit(&mut joined, separator_value());
     }
 
-    joined.append(child);
+    joined.append_bytes(child);
 
     return path_from_valid_text(native_text_from_buffer(joined));
 }
 
 /// Hands over the storage of a path and the index at which its terminated text starts.
-internal func path_storage(pos path: Path) -> (std.memory.RawBuffer<u8>, isize)
+internal func path_storage(pos path: Path) -> (core.memory.RawBuffer<u8>, isize)
 {
     let start: isize = path.native.start.truncate_to<isize>();
 
@@ -291,7 +294,7 @@ internal func utf16_byte_length(pos encoded: &[u8]) -> usize
     return bytes;
 }
 
-trusted internal func append_utf16_encoded(pos buffer: &mut std.bytes.Buffer, encoded: &[u8])
+trusted internal func append_utf16_encoded(pos buffer: &mut std.collection.List<u8>, encoded: &[u8])
 {
     let mut index: usize = 0;
 
@@ -362,7 +365,7 @@ trusted internal func utf8_scalar(pos encoded: &[u8], index: usize, length: usiz
     return scalar;
 }
 
-internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, scalar: u32)
+internal func append_utf16_scalar(pos buffer: &mut std.collection.List<u8>, scalar: u32)
 {
     let (first, second) = internal std.character.utf16_units(scalar);
 
@@ -375,7 +378,7 @@ internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, scalar: u32
     }
 }
 
-internal func append_native_unit(pos buffer: &mut std.bytes.Buffer, pos value: u32)
+internal func append_native_unit(pos buffer: &mut std.collection.List<u8>, pos value: u32)
 {
     buffer.push(value.truncate_to<u8>());
 
@@ -406,18 +409,18 @@ internal func decoded_text(pos native: &NativeText) -> (string, bool)
 /// Copies UTF-8 text with a replacement character for every byte that belongs to no character.
 internal func replaced_utf8(pos bytes: &[u8]) -> string
 {
-    let mut utf8: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+    let mut utf8: std.collection.List<u8> = std.collection.List<u8>.with_capacity(bytes.length());
     let mut rest: &[u8] = bytes;
 
     while let Error(failure) = string.from_utf8(rest)
     {
-        utf8.append(&rest[..failure.offset()]);
-        utf8.append(REPLACEMENT.to_utf8().as_slice());
+        utf8.append_bytes(&rest[..failure.offset()]);
+        utf8.append_bytes(REPLACEMENT.to_utf8().as_slice());
 
         rest = &rest[failure.offset() + 1..];
     }
 
-    utf8.append(rest);
+    utf8.append_bytes(rest);
 
     return text_from_valid_utf8(&utf8);
 }
@@ -426,7 +429,7 @@ internal func replaced_utf8(pos bytes: &[u8]) -> string
 /// there is none.
 internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
 {
-    let mut utf8: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+    let mut utf8: std.collection.List<u8> = std.collection.List<u8>.with_capacity(bytes.length());
     let mut valid: bool = true;
     let mut index: usize = 0;
 
@@ -466,7 +469,7 @@ internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
             }
         };
 
-        utf8.append(character.to_utf8().as_slice());
+        utf8.append_bytes(character.to_utf8().as_slice());
 
         index += 2;
     }
@@ -474,7 +477,7 @@ internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
     return (text_from_valid_utf8(&utf8), valid);
 }
 
-internal func text_from_valid_utf8(pos utf8: &std.bytes.Buffer) -> string
+internal func text_from_valid_utf8(pos utf8: &std.collection.List<u8>) -> string
 {
     match string.from_utf8(utf8.as_slice())
     {

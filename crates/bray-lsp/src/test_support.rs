@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -106,6 +105,54 @@ impl ProjectFixture {
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"))
     }
 
+    /// Adds a source file to the product and returns its URI.
+    pub(crate) fn add_source(&self, name: &str, text: &str) -> String {
+        let path = self.source.with_file_name(name);
+
+        std::fs::write(&path, text).unwrap_or_else(|error| panic!("test source should write: {error}"));
+
+        SourceOrigin::file_uri_from_path(&path).unwrap_or_else(|error| panic!("test source URI should form: {error:?}"))
+    }
+
+    /// Adds a library product with the same source and one of its own. Returns the URI of its own source.
+    pub(crate) fn add_library(&self) -> String {
+        let package = self.path().join("app");
+        let manifest = package.join("bray-package.json");
+
+        let text = std::fs::read_to_string(&manifest)
+            .unwrap_or_else(|error| panic!("test package manifest should read: {error}"));
+
+        let text = text
+            .replace(
+                r#""source_roots": [
+                    {"#,
+                r#""source_roots": [
+                    {"name": "library", "path": "library"},
+                    {"#,
+            )
+            .replace(
+                r#""outputs": ["executable"]
+                    }"#,
+                r#""outputs": ["executable"]
+                    },
+                    {"name": "library", "kind": "library", "source_roots": ["main", "library"],
+                     "targets": ["native"], "dependencies": [], "outputs": ["package_interface"]}"#,
+            );
+
+        std::fs::write(&manifest, text).unwrap_or_else(|error| panic!("test package manifest should write: {error}"));
+
+        let source = package.join("library").join("library.bray");
+
+        std::fs::create_dir_all(package.join("library"))
+            .unwrap_or_else(|error| panic!("test source directory should form: {error}"));
+
+        std::fs::write(&source, "module app.library;\n")
+            .unwrap_or_else(|error| panic!("test source should write: {error}"));
+
+        SourceOrigin::file_uri_from_path(&source)
+            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"))
+    }
+
     /// Loads the project graph and its only target.
     pub(crate) fn graph(&self) -> (Arc<ProjectGraph>, BuildTarget) {
         let graph =
@@ -156,13 +203,11 @@ pub(crate) fn edit_change(uri: &str, version: u64, text: &str) -> WorkspaceChang
     }
 }
 
-/// Applies changes that must all succeed. Returns the documents that have a new compilation.
-pub(crate) fn apply(workspace: &mut Workspace, changes: Vec<WorkspaceChange>) -> BTreeSet<String> {
-    let applied = workspace.apply(changes);
+/// Applies changes that must all succeed.
+pub(crate) fn apply(workspace: &mut Workspace, changes: Vec<WorkspaceChange>) {
+    let errors = workspace.apply(changes);
 
-    assert!(applied.errors.is_empty(), "the changes should apply: {:?}", applied.errors);
-
-    applied.documents
+    assert!(errors.is_empty(), "the changes should apply: {errors:?}");
 }
 
 /// Returns the new texts of an edit that names the versions of its documents.

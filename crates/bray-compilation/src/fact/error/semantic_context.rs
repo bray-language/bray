@@ -468,16 +468,15 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
         Fact::ImportedSymbolSkeleton => "imported_symbol_skeleton",
         Fact::PackageInterfaceExportBundle => "package_interface_export_bundle",
         Fact::SemanticDiagnostics => "semantic_diagnostics",
+        Fact::SourceCheck(source, _) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "source_check"
+        }
         Fact::SourceUnitSyntax(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 
             "source_unit_syntax"
-        }
-        Fact::BodySyntax(source, region) => {
-            fields.push(count_field("source", u64::from(source.raw())));
-            fields.push(count_field("region", u64::from(*region)));
-
-            "body_syntax"
         }
         Fact::DeclaredUnits(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
@@ -505,6 +504,12 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             fields.push(key_field("query_kind", query.kind().as_str()));
 
             "symbol"
+        }
+        Fact::DiscoverySymbol(query) => {
+            push_symbol(fields, "symbol_kind", "symbol", query.symbol());
+            fields.push(key_field("query_kind", query.kind().as_str()));
+
+            "discovery_symbol"
         }
         Fact::SyntaxTree => "syntax_tree",
     };

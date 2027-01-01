@@ -658,9 +658,7 @@ fn syntax_contract(source: SyntaxAnchor) -> BindingQueryError<crate::fact::FactQ
 mod tests {
     use std::sync::Arc;
 
-    use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
-    };
+    use bray_package_interface::{InterfaceLanguageRevision, test_support::encoded_semantic_test_interface};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{
         CallableContractTemplate, CallableContractTemplateQuery, CallableOverloadTemplateQuery,
@@ -914,7 +912,7 @@ overload choose_any = {fast}
             fixture.product,
             "template-dependency.brayi",
             Arc::<[u8]>::from(fixture.bytes),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let request = CompilationRequest::new(

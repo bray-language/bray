@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceCheckedTemplateOperation, InterfaceValidationLimits, PackageImplementationArtifact,
-    encode_package_interface,
+    InterfaceCheckedTemplateOperation, PackageImplementationArtifact, encode_package_interface,
 };
 use bray_symbols::{ConstantValueKind, IntegerConstant};
 
@@ -45,12 +44,8 @@ fn indexed_constant_templates_evaluate_after_import() {
 
         let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-        let implementation = PackageImplementationArtifact::try_from_export_bundle(
-            &interface,
-            bundle,
-            InterfaceValidationLimits::default(),
-        )
-        .expect("fixture from export bundle must succeed");
+        let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, bundle)
+            .expect("fixture from export bundle must succeed");
 
         let dependency =
             execution_dependency(&provider).with_implementation_artifact("provider.brayimpl", Arc::new(implementation));

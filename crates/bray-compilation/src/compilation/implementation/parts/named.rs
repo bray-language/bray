@@ -14,7 +14,7 @@ use crate::compilation::implementation::index::ImplementationHeader;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// The traits that a declaration asks for with `@parts(...)`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::compilation) struct PartTraits {
     /// The place that asks for copies.
     pub(in crate::compilation) copyable: Option<SourceSpan>,

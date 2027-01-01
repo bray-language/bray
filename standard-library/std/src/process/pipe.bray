@@ -2,8 +2,8 @@ trusted module std.process;
 
 using internal std.platform;
 using std.io;
-using std.memory;
-using std.run;
+using core.memory;
+using core.run;
 
 /// Evidence that the handle belongs to an open pipe that outlives the operation.
 trusted internal predicate pipe_handle_live(handle: u64);
@@ -172,7 +172,7 @@ trusted internal func take_open_input(pos input: &mut ChildInput) -> ChildInput?
         return none;
     }
 
-    return std.memory.replace<ChildInput>(input, empty_input());
+    return core.memory.replace<ChildInput>(input, empty_input());
 }
 
 trusted internal func open_input_handle(pos input: &ChildInput) -> Result<u64, std.io.IoError>
@@ -238,7 +238,7 @@ trusted internal func take_open_output(pos output: &mut ChildOutput) -> ChildOut
         return none;
     }
 
-    return std.memory.replace<ChildOutput>(output, empty_output());
+    return core.memory.replace<ChildOutput>(output, empty_output());
 }
 
 trusted internal func open_output_handle(pos output: &ChildOutput) -> Result<u64, std.io.IoError>
@@ -285,13 +285,13 @@ trusted internal func child_input_write(pos input: &mut ChildInput, pos source: 
 
     let mut transferred: u64 = 0;
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal platform_process_pipe_write(
             handle = handle,
-            source = internal std.memory.slice_pointer(source, count = source.length()),
+            source = internal core.memory.slice_pointer(source, count = source.length()),
             length = source.length() as u64,
-            transferred = std.memory.address_of_mut(&mut transferred),
+            transferred = core.memory.address_of_mut(&mut transferred),
         );
     };
 
@@ -307,7 +307,7 @@ trusted internal func child_input_flush(pos input: &mut ChildInput) -> Result<un
 {
     let handle: u64 = try open_input_handle(&input.*);
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal platform_process_pipe_flush(handle = handle);
     };
@@ -325,13 +325,13 @@ trusted internal func child_output_read(
     let mut transferred: u64 = 0;
     let maximum: usize = destination.length();
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield trusted internal platform_process_pipe_read(
             handle = handle,
-            destination = internal std.memory.slice_pointer_mut(destination, count = maximum),
+            destination = internal core.memory.slice_pointer_mut(destination, count = maximum),
             length = maximum as u64,
-            transferred = std.memory.address_of_mut(&mut transferred),
+            transferred = core.memory.address_of_mut(&mut transferred),
         );
     };
 

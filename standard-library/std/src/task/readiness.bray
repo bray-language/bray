@@ -1,0 +1,74 @@
+trusted module std.task;
+
+using core.memory;
+
+/// What `start_task_readiness` watches: a socket or the process with a number.
+internal const SOCKET_READINESS: u32 = 0;
+
+internal const PROCESS_END: u32 = 1;
+
+/// Tells the tasks of a socket when it is ready for reading or writing. The socket doesn't block and stays open until
+/// this ends.
+internal struct SocketReadiness
+{
+    registration: usize;
+    readable: usize;
+    writable: usize;
+
+    trusted destruct()
+    {
+        let status: u32 = withdraw_task_readiness(self.registration);
+
+        assert(status == 0, "a socket could not be withdrawn");
+    }
+}
+
+/// Starts to watch a socket. The error is the code of the operating system.
+trusted internal func watch_socket(pos handle: usize) -> Result<SocketReadiness, u32>
+{
+    let mut names: [usize; 3] = [0; 3];
+
+    let code: u32 = start_task_readiness(
+        handle,
+        kind = SOCKET_READINESS,
+        names = core.memory.address_of_mut<usize>(&mut names[0]),
+    );
+
+    if code != 0
+    {
+        return Error(code);
+    }
+
+    return Ok(
+        {
+            registration = names[0],
+            readable = names[1],
+            writable = names[2],
+        }
+    );
+}
+
+/// Counts the signals of a direction before a try. The number only means something to `wait_for_socket`.
+trusted internal func count_signals(pos event: usize) -> usize
+{
+    // No event has had zero signals, so this resets nothing.
+    return reset_task_event(event, seen = 0);
+}
+
+/// Suspends after a try that the system refused for now, until the next one can succeed. `event` is the one for the
+/// direction of the try, and `seen` is its number of signals before the try. The wait also ends when the monotonic time
+/// `until` passes.
+trusted internal async func wait_for_socket(pos event: usize, seen: usize, until: u64? = none)
+{
+    let limit: TaskDeadline? = match until
+    {
+        case ?time { yield start_deadline(event, at = time); }
+        case none { yield none; }
+    };
+
+    assert(until matches none || limit matches ?_, "a time limit needs a clock");
+
+    _ = reset_task_event(event, seen = seen);
+
+    wait_for_task_event(event);
+}

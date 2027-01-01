@@ -100,11 +100,9 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String, Diagnostic)> {
 
     // Nothing in these parts of the library needs a trusted module.
     let library = [
-        repository_text!("standard-library/std/src/std.bray"),
         repository_text!("standard-library/std/src/format/options.bray"),
         repository_text!("standard-library/std/src/format/argument.bray"),
         repository_text!("standard-library/std/src/format/template.bray"),
-        "module std.memory;",
         FORMAT,
         STRING,
     ]
@@ -117,7 +115,10 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String, Diagnostic)> {
         PackageIdentity::try_new("std").expect("the name of the package is valid"),
         source_inputs(&sources),
     )
-    .with_standard_library_source_authority();
+    .with_standard_library_source_authority()
+    .with_dependency_interfaces([crate::core_library::core_library_dependency(
+        &bray_compilation::SelectedTarget::baseline(),
+    )]);
 
     let compilation = Compilation::load(request);
 

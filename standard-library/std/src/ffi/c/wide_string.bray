@@ -1,11 +1,10 @@
 @target(target.c.WCHAR == "u16" || target.c.WCHAR == "i32")
 trusted module std.ffi.c;
 
-using std.bytes;
 using std.character;
 using std.clone;
 using std.collection;
-using std.memory;
+using core.memory;
 
 /// A C string of wide characters that something else owns. It ends with a NUL and has none before.
 @parts(Copyable)
@@ -30,7 +29,7 @@ struct BorrowedWideString
     /// Returns the address to pass to C.
     func pointer() -> DataPointer<WideChar>
     {
-        return std.memory.address_of<WideChar>(&self.units_value[0]);
+        return core.memory.address_of<WideChar>(&self.units_value[0]);
     }
 
     /// Interprets the target-width wide units and copies them into owned Bray text.
@@ -143,7 +142,7 @@ internal func wide_unit_is_nul(pos value: &WideChar) -> bool
 }
 
 trusted internal func append_wide_decoded_scalar(
-    pos bytes: &mut std.bytes.Buffer,
+    pos bytes: &mut std.collection.List<u8>,
     scalar: u32,
 ) -> Result<unit, StringError>
 {
@@ -155,12 +154,12 @@ trusted internal func append_wide_decoded_scalar(
 
     let encoding: std.character.Utf8Encoding = character.to_utf8();
 
-    bytes.append(encoding.as_slice());
+    bytes.append_bytes(encoding.as_slice());
 
     return Ok(unit);
 }
 
-internal func decoded_wide_string(pos bytes: &std.bytes.Buffer) -> Result<string, StringError>
+internal func decoded_wide_string(pos bytes: &std.collection.List<u8>) -> Result<string, StringError>
 {
     match string.from_utf8(bytes.as_slice())
     {

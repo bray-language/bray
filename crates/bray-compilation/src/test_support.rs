@@ -2,6 +2,9 @@
 #[path = "../tests/support/fixtures.rs"]
 mod fixtures;
 
+#[path = "../tests/support/core_library.rs"]
+mod core_library;
+
 mod compilations;
 mod facts;
 mod production;
@@ -13,6 +16,10 @@ pub(crate) use compilations::{
     compilation_with_dependencies, compilation_with_product, compilation_with_sources_and_target_profile,
     compilation_with_target_profile, encoded_semantic_dependency, evaluations_of_check, package_version,
     profile_context,
+};
+pub(crate) use core_library::{
+    core_library_compilation, core_library_dependency, core_library_request, exported_dependency,
+    production_source_inputs,
 };
 pub(crate) use facts::{FactEvaluationLog, FactTestGate};
 pub(crate) use fixtures::{
@@ -27,17 +34,15 @@ pub(crate) use fixtures::{
     source_type_callable_member_body_key, valid_key,
 };
 pub(crate) use production::{
-    FixtureCases, ProductionFixtureCache, production_fixture, production_native_link_inputs, production_source_inputs,
+    FixtureCases, ProductionFixtureCache, core_library_with, production_fixture, production_native_link_inputs,
     production_standard_library_compilation, with_fixture_caller, with_fixture_callers,
 };
 pub(crate) use queries::{
     assert_boolean_constants, callable_body_key, declaration_diagnostics, diagnostic_source_fragments,
     executing_operations, reported_error_ends, source_function_parameter_type, source_module_function_body_key,
-    source_named_trait_callable_fulfillment_body_key, symbol_graph,
+    source_named_trait_callable_fulfillment_body_key, symbol_graph, unit_diagnostics,
 };
-pub(crate) use runtime::{
-    RUNTIME_CHARACTER_SOURCE, RUNTIME_MEMORY_SOURCE, RUNTIME_TEXT_SOURCE, runtime_standard_library_dependency,
-};
+pub(crate) use runtime::{RUNTIME_CHARACTER_SOURCE, RUNTIME_TEXT_SOURCE, runtime_standard_library_dependency};
 pub(crate) use sources::{
     FIELD_ORIGIN_ADDRESS_DECLARATIONS, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, MUTATED_ADDRESS_SOURCE_DECLARATIONS,
     PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, SAME_THREAD_ASYNC_REQUIREMENT_SOURCE, finite_iterator_source,

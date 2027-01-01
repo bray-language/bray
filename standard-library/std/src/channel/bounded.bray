@@ -2,9 +2,11 @@ trusted module std.channel;
 
 using core.atomic;
 using std.channel.owner;
+using std.collection;
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.sync;
 
 /// The reason why a message was not sent. It returns the message.
@@ -125,7 +127,7 @@ func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
         yield capacity;
     };
 
-    let storage: std.memory.SlotBuffer<T, std.collection.ring.Ring> = internal std.collection.ring.allocate<T>(
+    let storage: core.memory.SlotBuffer<T, std.collection.ring.Ring> = internal std.collection.ring.allocate<T>(
         capacity = storage_capacity
     );
 
@@ -147,7 +149,7 @@ func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
         state = std.sync.SpinLock<ChannelState<T>>(state),
     };
 
-    let pointer: DataPointer<ChannelCore<T>> = std.memory.allocate_value<ChannelCore<T>>(shared);
+    let pointer: DataPointer<ChannelCore<T>> = core.memory.allocate_value<ChannelCore<T>>(shared);
 
     let make_sender = trusted lambda(pos pointer: DataPointer<ChannelCore<T>>) -> Sender<T>
         ensures(
@@ -170,7 +172,7 @@ func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
         return
         {
             owner = internal std.channel.owner.from_core<T>(pointer),
-            messages = internal std.memory.shared_owner<ChannelCore<T>>(pointer),
+            messages = internal core.memory.shared_owner<ChannelCore<T>>(pointer),
         };
     };
 

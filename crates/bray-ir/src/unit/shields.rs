@@ -5,7 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_runtime_interface::RuntimeAbiRole;
 
 use super::reconstruction::Edits;
-use crate::{MirBlockId, MirCallTarget, MirOperation, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
+use crate::{
+    MirBlockId, MirCallTarget, MirFrameDescriptor, MirOperation, MirOperationId, MirOperationKind, MirTerminatorKind,
+    MirUnit,
+};
 
 /// Returns shield entries and exits that can be omitted because every operation they shield
 /// runs only cancellation-free functions and local data movement.
@@ -13,7 +16,8 @@ use crate::{MirBlockId, MirCallTarget, MirOperation, MirOperationId, MirOperatio
 /// A shield only delays observation of current-run cancellation. When nothing between an entry
 /// and its exits can observe cancellation, the shield has no observable effect. Entries and exits
 /// form groups through shared exits, and a group is omitted only when every entry qualifies, so
-/// the shield depth stays balanced on every path.
+/// the shield depth stays balanced on every path. A frame can also wait inside a shield, so a group
+/// remains if a continuation of the frame reaches one of its exits.
 pub fn unobservable_shields(
     unit: &MirUnit,
     cancellation_free: impl Fn(MirOperationId) -> bool,
@@ -47,6 +51,7 @@ pub(super) fn unobservable_shields_in(
         }
     }
 
+    let continued = continued_exits(edits);
     let mut omitted = BTreeSet::new();
     let mut visited = BTreeSet::new();
 
@@ -73,13 +78,54 @@ pub(super) fn unobservable_shields_in(
             }
         }
 
-        if group.iter().all(|entry| entries[entry].1) {
+        if group.iter().all(|entry| entries[entry].1) && exits.is_disjoint(&continued) {
             omitted.extend(group);
             omitted.extend(exits);
         }
     }
 
     omitted
+}
+
+/// Returns the exits of the shields that a frame can be inside of while it waits, because one of its continuations
+/// reaches them without an entry.
+fn continued_exits(edits: Edits<'_>) -> BTreeSet<MirOperationId> {
+    let mut exits = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    let mut pending = Vec::new();
+
+    for state in edits.unit.frame_descriptor().into_iter().flat_map(MirFrameDescriptor::states) {
+        pending.extend([
+            (state.entry(), false),
+            (state.retention().broadcast(), false),
+        ]);
+    }
+
+    while let Some((block, mut entered)) = pending.pop() {
+        if !visited.insert((block, entered)) {
+            continue;
+        }
+
+        for (id, operation) in edits.operations(block) {
+            match shield_role(operation) {
+                Some(RuntimeAbiRole::CleanupShieldEnter) => entered = true,
+                Some(RuntimeAbiRole::CleanupShieldLeave) => {
+                    if !entered {
+                        exits.insert(id);
+                    }
+
+                    entered = false;
+                }
+                _ => {}
+            }
+        }
+
+        edits
+            .terminator(block)
+            .for_each_successor(|successor| pending.push((successor, entered)));
+    }
+
+    exits
 }
 
 /// Follows every path from an entry to the exits that end it. Paths continue past observable
@@ -174,14 +220,14 @@ mod tests {
     use std::collections::BTreeSet;
 
     use bray_bound_tree::BoundCallResult;
-    use bray_runtime_interface::RuntimeAbiRole;
+    use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 
     use super::unobservable_shields;
     use crate::test_support::{test_target, test_type};
     use crate::{
-        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirOperationId, MirOperationKind,
-        MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-        MirUnitKind,
+        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirFrameDescriptor,
+        MirFrameRetention, MirFrameState, MirFrameStateId, MirOperationId, MirOperationKind, MirPlace,
+        MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
     };
 
     struct Fixture {
@@ -190,7 +236,13 @@ mod tests {
         place: MirPlace,
     }
 
+    const FRAME: ProtectedAsyncFrameId = ProtectedAsyncFrameId::new([7; 32]);
+
     fn fixture() -> Fixture {
+        fixture_of(MirUnitKind::Synchronous)
+    }
+
+    fn fixture_of(kind: MirUnitKind) -> Fixture {
         let bound = bray_testing::test_bound_unit(613);
         let source = MirSourceAnchor::from(bound.key().source());
         let target = test_target();
@@ -198,7 +250,7 @@ mod tests {
         let mut builder = MirUnitBuilder::for_bound(
             bray_mir_construction::MirConstructionCapability::obtain(),
             bound.identity(),
-            MirUnitKind::Synchronous,
+            kind,
             target,
         );
 
@@ -354,5 +406,47 @@ mod tests {
         let unit = fixture.finish(entry);
 
         assert!(unobservable_shields(&unit, |_| true).is_empty());
+    }
+    #[test]
+    fn a_shield_remains_when_a_frame_waits_inside_it() {
+        // The frame shields one cleanup and leaves the shield in a joined block, where its cancellation can also go on.
+        let shields = |joins: bool| {
+            let mut fixture = fixture_of(MirUnitKind::ProtectedAsyncFrame(FRAME));
+
+            let [entry, join, elsewhere] = std::array::from_fn(|_| fixture.block());
+
+            fixture.shield(entry, RuntimeAbiRole::CleanupShieldEnter);
+            fixture.cleanup(entry);
+            fixture.end(entry, MirTerminatorKind::Goto(MirEdge::new(join, [])));
+            fixture.shield(join, RuntimeAbiRole::CleanupShieldLeave);
+            fixture.end(join, returned());
+            fixture.end(elsewhere, returned());
+
+            let broadcast = if joins {
+                join
+            } else {
+                elsewhere
+            };
+
+            let state = MirFrameState::new(MirFrameStateId::new(0), entry, MirFrameRetention::new(broadcast, []));
+            let abi = RuntimeAbiVersion::new(1, 0);
+
+            let descriptor = MirFrameDescriptor::new(
+                FRAME,
+                abi,
+                ProtectedFrameAbiVersions::uniform(abi),
+                test_type(),
+                None,
+                [state],
+            )
+            .expect("a test frame has few states");
+
+            fixture.builder.set_frame_descriptor(descriptor);
+
+            unobservable_shields(&fixture.finish(entry), |_| true).len()
+        };
+
+        assert_eq!(shields(false), 2);
+        assert_eq!(shields(true), 0);
     }
 }

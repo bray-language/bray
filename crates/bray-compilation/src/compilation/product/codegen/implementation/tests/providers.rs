@@ -6,13 +6,13 @@ use bray_native_artifact::{
     NativeUnitSummary,
 };
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
-    PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
+    PackageInterfaceIdentity, encode_package_interface,
 };
 use bray_runtime_interface::PlatformServiceRole;
 use bray_standard_library::{
     StandardLibraryArtifact, StandardLibraryArtifactKind, StandardLibraryBundleManifest, StandardLibraryRoot,
-    encode_standard_library_manifest, target_artifacts_for_test,
+    StandardLibraryTargetArtifacts, encode_standard_library_manifest,
 };
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, PackageIdentity, ProductKind};
 use bray_target::{NativeTarget, ObjectFormat};
@@ -118,7 +118,7 @@ fn source_authority_selects_native_provider_units_and_flags() {
     let index = NativeArtifactIndex::try_new(native_target, NativeContentDigest::new([7; 32]), units, [])
         .expect("fixture native artifact index must be valid");
 
-    let native_index = index.encode().expect("fixture artifact must encode");
+    let native_index = index.encode();
 
     let package = PackageIdentity::try_new("example.nativefixture").expect("fixture package identity must be valid");
 
@@ -166,7 +166,6 @@ fn source_authority_selects_native_provider_units_and_flags() {
         &native_index,
         &units,
         &[],
-        InterfaceValidationLimits::default(),
     )
     .expect("fixture implementation must take its native units");
 
@@ -183,12 +182,12 @@ fn source_authority_selects_native_provider_units_and_flags() {
     )
     .expect("fixture contents must be written");
 
-    let manifest = StandardLibraryBundleManifest::try_new([target_artifacts_for_test(
+    let manifest = StandardLibraryBundleManifest::try_new([StandardLibraryTargetArtifacts::try_new(
         target.clone(),
         runtime_abi,
-        artifacts.into_iter().chain([implementation_artifact]).collect(),
+        artifacts.into_iter().chain([implementation_artifact]),
     )
-    .expect("fixture `target_artifacts_for_test` call must succeed")])
+    .expect("the fixture has a valid target inventory")])
     .expect("fixture standard library bundle manifest must be valid");
 
     fs::write(

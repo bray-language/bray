@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.atomic;
 using core.memory;
 using core.target;
-using internal std.memory;
-using std.memory.function;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
@@ -19,9 +18,9 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
 
     return
     {
-        binding = internal std.memory.open_slot<(Binding?)>(none),
-        attachment = internal std.memory.open_slot<(bray.runtime.bootstrap.host.attachment.Owner?)>(acquired),
-        previous = internal std.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
+        binding = internal core.memory.open_slot<(Binding?)>(none),
+        attachment = internal core.memory.open_slot<(bray.runtime.bootstrap.host.attachment.Owner?)>(acquired),
+        previous = internal core.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
         phase = core.atomic.initialize<u32>(1),
         views = core.atomic.initialize<usize>(0),
         thread = thread,
@@ -32,6 +31,7 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
         },
         lanes = 6,
         worker_attached = false,
+        slot = core.atomic.initialize<usize>(0),
         blocking = core.atomic.initialize<u32>(0),
         nested = false,
         waiter = 0,
@@ -81,14 +81,14 @@ trusted internal func initialize_context(
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    trusted std.memory.write<Context>(pointer, owner);
+    trusted core.memory.write<Context>(pointer, owner);
 
     let bind: bray.runtime.bootstrap.host.ExecutionEnter = enter_driver;
 
     return
     {
         acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition {},
-        resource = std.memory.shared_owner<u8>(std.memory.byte_address<Context>(pointer)),
+        resource = core.memory.shared_owner<u8>(core.memory.byte_address<Context>(pointer)),
         bind = bind,
         retire = retire
     };
@@ -100,7 +100,7 @@ trusted internal func owned_context(pos owner: &bray.runtime.bootstrap.host.Exec
     executes(pure, total)
     uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
-    let pointer = trusted std.memory.reinterpret<Context, u8>(owner.resource.address);
+    let pointer = trusted core.memory.reinterpret<Context, u8>(owner.resource.address);
 
     let permit = trusted lambda(
         pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,

@@ -2,7 +2,6 @@ trusted module std.channel;
 
 using core.memory;
 using std.collection;
-using std.memory;
 using std.task;
 
 @parts(Copyable)
@@ -39,7 +38,7 @@ internal struct WaiterEntry<M>
     trusted mut func take_content() -> M?
         ensures(self.content matches none)
     {
-        return std.memory.take<M>(&mut self.content);
+        return core.memory.take<M>(&mut self.content);
     }
 }
 

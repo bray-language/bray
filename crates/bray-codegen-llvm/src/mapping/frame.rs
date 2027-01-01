@@ -9,6 +9,17 @@ pub(crate) fn factory_type(context: &Context) -> StructType<'_> {
     context.struct_type(&[pointer.into(), pointer.into()], false)
 }
 
+/// The address of the storage of a new frame, the record that keeps a report of its failure, and whether a reservation
+/// gets both back.
+pub(crate) fn claim_type<'context>(
+    context: &'context Context,
+    target: &bray_codegen::CodegenTarget,
+) -> StructType<'context> {
+    let word = crate::native::pointer_integer_type(context, target);
+
+    context.struct_type(&[word.into(), word.into(), context.i32_type().into()], false)
+}
+
 pub(crate) fn initialize_factory(
     context: &Context,
     module: &Module<'_>,

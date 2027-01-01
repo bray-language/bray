@@ -2,8 +2,7 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using std.os.windows;
 
 internal struct LocalAllocation
@@ -32,7 +31,7 @@ internal struct EnvironmentBlock
         executes(total)
         uses(foreign_call)
     {
-        if !std.memory.is_null<u16>(self.pointer)
+        if !core.memory.is_null<u16>(self.pointer)
         {
             _ = trusted std.os.windows.free_environment_strings_w(self.pointer);
         }
@@ -62,11 +61,11 @@ trusted internal func native_text_width() -> usize
 /// The directory in which the product instance started.
 internal struct StartDirectory
 {
-    text: Result<std.memory.RawBuffer<u8>, PlatformStatus>;
+    text: Result<core.memory.RawBuffer<u8>, PlatformStatus>;
 }
 
 trusted internal func record_start_directory(
-    pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
+    pos observed: Result<Result<core.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
 ) -> StartDirectory
 {
     return
@@ -75,14 +74,14 @@ trusted internal func record_start_directory(
     };
 }
 
-trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+trusted internal func working_directory_storage() -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
     uses(foreign_call)
 {
-    let mut required: u32 = trusted std.os.windows.get_current_directory_w(0, destination = std.memory.null<u16>());
+    let mut required: u32 = trusted std.os.windows.get_current_directory_w(0, destination = core.memory.null<u16>());
 
     while required > 0 && required <= u32.MAX >> 1
     {
-        let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(required as usize * 2);
+        let mut buffer: core.memory.RawBuffer<u8> = core.memory.RawBuffer<u8>.with_capacity(required as usize * 2);
         let written: u32 = try internal fill_working_directory(&mut buffer, required = required);
 
         if written > 0 && written < required
@@ -97,7 +96,7 @@ trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer
     return Error(windows_error_status());
 }
 
-trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
+trusted internal func argument_storage() -> core.memory.RawBuffer<u8>
 {
     let owner: LocalAllocation = internal native_arguments();
     let mut total: usize = 0;
@@ -121,7 +120,7 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
         total += bytes;
     }
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal prepare_native_arguments_buffer(
+    let mut buffer: core.memory.RawBuffer<u8> = trusted internal prepare_native_arguments_buffer(
         &owner,
         capacity = total
     );
@@ -141,12 +140,12 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
     return buffer;
 }
 
-trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+trusted internal func environment_storage() -> Result<core.memory.RawBuffer<u8>, PlatformStatus>
     uses(raw_memory)
 {
     let mut owner: EnvironmentBlock = internal native_environment();
 
-    if std.memory.is_null<u16>(owner.pointer)
+    if core.memory.is_null<u16>(owner.pointer)
     {
         {
             let null_owner: EnvironmentBlock = owner;
@@ -171,8 +170,8 @@ trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, 
             break;
         }
 
-        if trusted internal std.memory.byte_buffer_read(observed.1.address, index = 0) != 61 ||
-            trusted internal std.memory.byte_buffer_read(observed.1.address, index = 1) != 0
+        if trusted internal core.memory.byte_buffer_read(observed.1.address, index = 0) != 61 ||
+            trusted internal core.memory.byte_buffer_read(observed.1.address, index = 1) != 0
         {
             let bytes: usize = observed.1.length as usize + 2;
 
@@ -190,7 +189,7 @@ trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, 
         }
     }
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal prepare_native_environment_buffer(
+    let mut buffer: core.memory.RawBuffer<u8> = trusted internal prepare_native_environment_buffer(
         &owner,
         capacity = total
     );
@@ -240,7 +239,7 @@ trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, 
 trusted internal func copy_native_argument(
     pos owner: &LocalAllocation,
     index: usize,
-    buffer: &mut std.memory.RawBuffer<u8>,
+    buffer: &mut core.memory.RawBuffer<u8>,
 ) -> bool
     requires(trusted native_arguments_live(owner = &owner.identity), index < owner.count)
     ensures(trusted native_arguments_live(owner = &owner.identity))
@@ -256,25 +255,25 @@ trusted internal func copy_native_argument(
 
     let count: usize = observed.1.length as usize + 2;
 
-    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer.*)
+    if count > buffer.capacity - core.memory.initialized_count<u8>(&buffer.*)
     {
         return false;
     }
 
-    let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+    let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
         buffer,
         source = observed.1.address,
         count = count
     );
 
-    trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
+    trusted core.memory.set_initialized_count<u8>(buffer, count = initialized);
 
     return true;
 }
 
 trusted internal func copy_native_environment_entry(
     pos owner: &EnvironmentBlock,
-    buffer: &mut std.memory.RawBuffer<u8>
+    buffer: &mut core.memory.RawBuffer<u8>
 ) -> bool
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
@@ -288,23 +287,23 @@ trusted internal func copy_native_environment_entry(
         return false;
     }
 
-    if trusted internal std.memory.byte_buffer_read(observed.1.address, index = 0) != 61 ||
-        trusted internal std.memory.byte_buffer_read(observed.1.address, index = 1) != 0
+    if trusted internal core.memory.byte_buffer_read(observed.1.address, index = 0) != 61 ||
+        trusted internal core.memory.byte_buffer_read(observed.1.address, index = 1) != 0
     {
         let count: usize = observed.1.length as usize + 2;
 
-        if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer.*)
+        if count > buffer.capacity - core.memory.initialized_count<u8>(&buffer.*)
         {
             return false;
         }
 
-        let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
+        let initialized: usize = trusted internal core.memory.copy_spare_raw_bytes(
             buffer,
             source = observed.1.address,
             count = count
         );
 
-        trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
+        trusted core.memory.set_initialized_count<u8>(buffer, count = initialized);
     }
 
     return true;
@@ -373,10 +372,10 @@ trusted internal func native_arguments() -> LocalAllocation
 
     let arguments: DataPointer<DataPointer<u16>> = trusted std.os.windows.command_line_to_argv_w(
         command_line,
-        count = std.memory.address_of_mut<i32>(&mut count),
+        count = core.memory.address_of_mut<i32>(&mut count),
     );
 
-    if std.memory.is_null<DataPointer<u16>>(arguments) || count < 0
+    if core.memory.is_null<DataPointer<u16>>(arguments) || count < 0
     {
         panic("the platform process arguments are unavailable");
     }
@@ -384,7 +383,7 @@ trusted internal func native_arguments() -> LocalAllocation
     return
     {
         identity = NativeTextOwner {},
-        pointer = trusted std.memory.reinterpret<u8, DataPointer<u16>>(arguments),
+        pointer = trusted core.memory.reinterpret<u8, DataPointer<u16>>(arguments),
         count = count.truncate_to<usize>()
     };
 }
@@ -400,8 +399,8 @@ trusted internal func native_argument_slot(pos owner: &LocalAllocation, index: u
     executes(pure, total)
     uses(layout_reinterpret)
 {
-    return std.memory.offset<DataPointer<u16>>(
-        trusted std.memory.reinterpret<DataPointer<u16>, u8>(owner.pointer),
+    return core.memory.offset<DataPointer<u16>>(
+        trusted core.memory.reinterpret<DataPointer<u16>, u8>(owner.pointer),
         elements = index.truncate_to<isize>(),
     );
 }
@@ -440,7 +439,7 @@ trusted internal func native_argument(pos owner: &LocalAllocation, index: usize)
         return (
             false,
             {
-                address = std.memory.null<u8>(),
+                address = core.memory.null<u8>(),
                 length = 0
             }
         );
@@ -449,7 +448,7 @@ trusted internal func native_argument(pos owner: &LocalAllocation, index: usize)
     return (
         true,
         {
-            address = trusted std.memory.reinterpret<u8, u16>(pointer),
+            address = trusted core.memory.reinterpret<u8, u16>(pointer),
             length = length.truncate_to<u64>() * 2
         }
     );
@@ -458,11 +457,11 @@ trusted internal func native_argument(pos owner: &LocalAllocation, index: usize)
 trusted internal func prepare_native_arguments_buffer(
     pos owner: &LocalAllocation,
     capacity: usize
-) -> std.memory.RawBuffer<u8>
+) -> core.memory.RawBuffer<u8>
     requires(trusted native_arguments_live(owner = &owner.identity))
     ensures(trusted native_arguments_live(owner = &owner.identity))
 {
-    return internal std.memory.allocate_bytes(capacity = capacity);
+    return internal core.memory.allocate_bytes(capacity = capacity);
 }
 
 trusted internal func native_environment() -> EnvironmentBlock
@@ -483,7 +482,7 @@ trusted internal func native_environment_pointer(pos owner: &EnvironmentBlock) -
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(
         trusted native_environment_live(owner = &owner.identity),
-        std.memory.is_null<u16>(result) || trusted core.memory.wide_nul_terminated_read(pointer = result),
+        core.memory.is_null<u16>(result) || trusted core.memory.wide_nul_terminated_read(pointer = result),
     )
     executes(pure, total)
 {
@@ -509,12 +508,12 @@ trusted internal func native_environment_entry(pos owner: &EnvironmentBlock) -> 
 {
     let pointer: DataPointer<u16> = trusted internal native_environment_pointer(owner);
 
-    if std.memory.is_null<u16>(pointer)
+    if core.memory.is_null<u16>(pointer)
     {
         return (
             false,
             {
-                address = std.memory.null<u8>(),
+                address = core.memory.null<u8>(),
                 length = 0
             }
         );
@@ -527,7 +526,7 @@ trusted internal func native_environment_entry(pos owner: &EnvironmentBlock) -> 
         return (
             false,
             {
-                address = std.memory.null<u8>(),
+                address = core.memory.null<u8>(),
                 length = 0
             }
         );
@@ -536,7 +535,7 @@ trusted internal func native_environment_entry(pos owner: &EnvironmentBlock) -> 
     return (
         true,
         {
-            address = trusted std.memory.reinterpret<u8, u16>(pointer),
+            address = trusted core.memory.reinterpret<u8, u16>(pointer),
             length = length.truncate_to<u64>() * 2
         }
     );
@@ -551,7 +550,7 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
     {
         let pointer: DataPointer<u16> = trusted internal native_environment_pointer(&owner.*);
 
-        if std.memory.is_null<u16>(pointer)
+        if core.memory.is_null<u16>(pointer)
         {
             return false;
         }
@@ -571,7 +570,7 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
         yield length.truncate_to<isize>() + 1;
     };
 
-    owner.current = std.memory.offset<u16>(owner.current, elements = advance);
+    owner.current = core.memory.offset<u16>(owner.current, elements = advance);
 
     return true;
 }
@@ -587,25 +586,25 @@ trusted internal func reset_native_environment(pos owner: &mut EnvironmentBlock)
 trusted internal func prepare_native_environment_buffer(
     pos owner: &EnvironmentBlock,
     capacity: usize
-) -> std.memory.RawBuffer<u8>
+) -> core.memory.RawBuffer<u8>
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
 {
-    return internal std.memory.allocate_bytes(capacity = capacity);
+    return internal core.memory.allocate_bytes(capacity = capacity);
 }
 
 // Returns what the system returned, and fills the buffer only when the path fits.
 trusted internal func fill_working_directory(
-    pos buffer: &mut std.memory.RawBuffer<u8>,
+    pos buffer: &mut core.memory.RawBuffer<u8>,
     required: u32,
 ) -> Result<u32, PlatformStatus>
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    let wide: std.memory.RawBuffer<u16> = internal zeroed_windows_text(required as usize);
+    let wide: core.memory.RawBuffer<u16> = internal zeroed_windows_text(required as usize);
 
     let written: u32 = trusted std.os.windows.get_current_directory_w(
         required,
-        destination = std.memory.pointer<u16>(&wide),
+        destination = core.memory.pointer<u16>(&wide),
     );
 
     if written == 0 || written >= required
@@ -614,12 +613,12 @@ trusted internal func fill_working_directory(
     }
 
     let count: usize = written as usize * 2;
-    let initialized: usize = internal std.memory.fill_spare_bytes(buffer, value = 0, count = count);
+    let initialized: usize = internal core.memory.fill_spare_bytes(buffer, value = 0, count = count);
 
-    trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
+    trusted core.memory.set_initialized_count<u8>(buffer, count = initialized);
 
-    let bytes: &mut [u8] = trusted std.memory.initialized_slice_mut<u8>(buffer);
-    let units: &[u16] = trusted std.memory.initialized_slice<u16>(&wide);
+    let bytes: &mut [u8] = trusted core.memory.initialized_slice_mut<u8>(buffer);
+    let units: &[u16] = trusted core.memory.initialized_slice<u16>(&wide);
 
     for index in 0..written as usize
     {

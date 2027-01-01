@@ -1,17 +1,12 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
-use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
-
-const NUMERIC_SOURCES: [&str; 3] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-];
+use super::fixtures::{execution_consumer, source_constant_value};
+use crate::test_support::core_library_with;
 
 #[test]
 fn numeric_truncation_values_agree_in_source_and_imported_constants() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (source_type, target_type, value, expected) in [
         ("u16", "u8", "257", "1"),
@@ -35,7 +30,7 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
 
         let imported = execution_consumer(&provider, &source);
 
@@ -56,7 +51,7 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
 
 #[test]
 fn numeric_truncation_rejects_invalid_constant_domains_with_requirement_context() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (target_type, value) in [
         ("i8", "-129.0"),
@@ -73,7 +68,7 @@ fn numeric_truncation_rejects_invalid_constant_domains_with_requirement_context(
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
 
         let imported = execution_consumer(&provider, &source);
 
@@ -96,7 +91,7 @@ fn numeric_truncation_rejects_invalid_constant_domains_with_requirement_context(
 
 #[test]
 fn numeric_truncation_rejects_unsupported_types_before_lowering() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (source_type, target_type) in [
         ("bool", "u8"),
@@ -119,7 +114,7 @@ fn numeric_truncation_rejects_unsupported_types_before_lowering() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
 
         let imported = execution_consumer(&provider, &source);
 
@@ -137,19 +132,19 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
     let source = r#"
         module app;
 
-        using std.numeric;
+        using core.numeric;
 
         callable Narrow = const func(pos source: r64) -> i8
             requires(source > -129.0 && source < 128.0);
 
         callable QueriedNarrow = const func(pos source: r64) -> i8
-            requires(std.numeric.in_truncation_domain<i8>(source));
+            requires(core.numeric.in_truncation_domain<i8>(source));
 
         callable IntegerNarrow = const func(pos source: u16) -> u8
-            requires(std.numeric.in_truncation_domain<u8>(source));
+            requires(core.numeric.in_truncation_domain<u8>(source));
 
         const func narrow(pos source: r64) -> i8
-            requires(std.numeric.in_truncation_domain<i8>(source))
+            requires(core.numeric.in_truncation_domain<i8>(source))
         {
             return source.truncate_to<i8>();
         }
@@ -203,8 +198,8 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -230,7 +225,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
 
 #[test]
 fn numeric_truncation_keeps_unproved_real_domains_out_of_predicates() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     let source = r#"
         module app;
@@ -238,7 +233,7 @@ fn numeric_truncation_keeps_unproved_real_domains_out_of_predicates() {
         predicate invalid(value: r64) = value.truncate_to<i8>() >= 0;
     "#;
 
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -260,8 +255,8 @@ fn integer_truncation_has_no_runtime_requirement_helper_before_llvm() {
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -285,28 +280,28 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
     let source = r#"
         module app;
 
-        using std.numeric;
+        using core.numeric;
 
         const func convert<Target, Source>(pos source: Source) -> Target
-            with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
-            requires(std.numeric.in_truncation_domain<Target, Source>(source))
+            with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
+            requires(core.numeric.in_truncation_domain<Target, Source>(source))
         {
             return source.truncate_to<Target>();
         }
 
         func checked_convert<Target, Source>(pos source: Source) -> Target
-            with(Target: Copyable, Source: Copyable, std.numeric.supports_truncation<Target, Source>())
-            requires(std.numeric.in_truncation_domain<Target, Source>(source))
+            with(Target: Copyable, Source: Copyable, core.numeric.supports_truncation<Target, Source>())
+            requires(core.numeric.in_truncation_domain<Target, Source>(source))
         {
             return source.truncate_to<Target>();
         }
 
         func indirect<Target, Source>(pos source: Source) -> Target
-            with(Source: Copyable, std.numeric.supports_truncation<Target, Source>())
-            requires(std.numeric.in_truncation_domain<Target, Source>(source))
+            with(Source: Copyable, core.numeric.supports_truncation<Target, Source>())
+            requires(core.numeric.in_truncation_domain<Target, Source>(source))
         {
             let selected: const func(pos source: Source) -> Target
-                requires(std.numeric.in_truncation_domain<Target, Source>(source)) =
+                requires(core.numeric.in_truncation_domain<Target, Source>(source)) =
                 convert<Target, Source>;
 
             return selected(source);
@@ -336,8 +331,8 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -361,17 +356,17 @@ fn numeric_truncation_does_not_invent_a_different_generic_type_domain() {
     let source = r#"
         module app;
 
-        using std.numeric;
+        using core.numeric;
 
         func invalid<Target, Source, Other>(pos source: Source) -> Other
-            with(Target: Copyable, Source: Copyable, std.numeric.supports_truncation<Target, Source>())
+            with(Target: Copyable, Source: Copyable, core.numeric.supports_truncation<Target, Source>())
         {
             return source.truncate_to<Other>();
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -410,7 +405,7 @@ fn numeric_truncation_static_queries_use_type_premises_without_assuming_their_ow
 
 #[test]
 fn numeric_truncation_respects_optional_target_formats() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for source_type in ["r16", "r128"] {
         let source = format!(
@@ -424,7 +419,7 @@ fn numeric_truncation_respects_optional_target_formats() {
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
 
         let imported = execution_consumer(&provider, &source);
 
@@ -442,12 +437,12 @@ fn numeric_truncation_callable_values_cannot_erase_the_input_domain() {
     let source = r#"
         module app;
 
-        using std.numeric;
+        using core.numeric;
 
         callable Erased = const func(pos source: r64) -> i8;
 
         const func narrow(pos source: r64) -> i8
-            requires(std.numeric.in_truncation_domain<i8>(source))
+            requires(core.numeric.in_truncation_domain<i8>(source))
         {
             return source.truncate_to<i8>();
         }
@@ -458,8 +453,8 @@ fn numeric_truncation_callable_values_cannot_erase_the_input_domain() {
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -472,33 +467,33 @@ fn numeric_truncation_callable_values_cannot_erase_the_input_domain() {
 
 #[test]
 fn numeric_truncation_query_values_keep_their_static_domains() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     for (source_type, valid) in [("r64", true), ("bool", false)] {
         let source = format!(
             r#"
             module app;
 
-            using std.numeric;
+            using core.numeric;
 
             func query(pos value: {source_type}) -> bool
             {{
                 let selected: const func(pos source: {source_type}) -> bool =
-                    std.numeric.in_truncation_domain<i8, {source_type}>;
+                    core.numeric.in_truncation_domain<i8, {source_type}>;
 
                 return selected(value);
             }}
 
             func supported() -> bool
             {{
-                let selected: const func() -> bool = std.numeric.supports_truncation<i8, {source_type}>;
+                let selected: const func() -> bool = core.numeric.supports_truncation<i8, {source_type}>;
 
                 return selected();
             }}
         "#
         );
 
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
 
         let imported = execution_consumer(&provider, &source);
 
@@ -534,18 +529,18 @@ fn numeric_truncation_unsupported_support_queries_are_false_without_runtime_help
     let source = r#"
         module app;
 
-        using std.numeric;
+        using core.numeric;
 
-        const SUPPORTED: bool = std.numeric.supports_truncation<i8, bool>();
+        const SUPPORTED: bool = core.numeric.supports_truncation<i8, bool>();
 
         func supported() -> bool
         {
-            return std.numeric.supports_truncation<i8, bool>();
+            return core.numeric.supports_truncation<i8, bool>();
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -577,7 +572,7 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
     let source = r#"
         module app;
 
-        using std.numeric;
+        using core.numeric;
 
         struct Holder<T, U>
         {
@@ -585,11 +580,11 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
         }
 
         impl Holder<T, U>
-            with (U: Copyable, std.numeric.supports_truncation<usize, T>())
+            with (U: Copyable, core.numeric.supports_truncation<usize, T>())
         {
             consume func convert() -> usize
                 with (T == U)
-                requires(std.numeric.in_truncation_domain<usize, U>(self.value))
+                requires(core.numeric.in_truncation_domain<usize, U>(self.value))
             {
                 return self.value.truncate_to<usize>();
             }
@@ -602,8 +597,8 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
         }
     "#;
 
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-    let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let provider = core_library_with("module app;");
+    let local = core_library_with(source);
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
@@ -660,7 +655,7 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
         }
     "#;
 
-    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+    let compilation = core_library_with(source);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -687,7 +682,7 @@ fn only_an_integer_has_the_integer_policies() {
         "#
         );
 
-        let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let compilation = core_library_with(&source);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -778,7 +773,7 @@ fn integer_policies_are_one_operation_or_have_a_body_for_each_integer_type() {
     "#
     );
 
-    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+    let compilation = core_library_with(&source);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -821,16 +816,16 @@ fn checked_integer_conversion_is_built_in() {
                 "
             func {source}_to_{target}(pos value: {source}) -> Result<{target}, ConversionError>
             {{
-                return std.convert<{target}>(value);
+                return core.convert<{target}>(value);
             }}
         "
             )
         })
         .collect::<String>();
 
-    let source = format!("module app;\nusing std.convert;\n{functions}");
+    let source = format!("module app;\nusing core.convert;\n{functions}");
 
-    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+    let compilation = core_library_with(&source);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -905,7 +900,7 @@ fn compilation_integer(compilation: &crate::Compilation, value: bray_symbols::Co
 
 #[test]
 fn a_constant_of_another_package_converts_a_calculated_number() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
+    let provider = core_library_with("module app;");
 
     let consumer = execution_consumer(
         &provider,

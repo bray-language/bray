@@ -3,10 +3,11 @@
 ABI and layout helpers expose target-dependent layout conditions used by allocation, raw buffers, FFI support, and
 low-level storage code.
 
-The standard-library layout helper family is under `std.memory`.
+The layout helpers are under `core.memory`. `size_of`, `align_of`, `stride_of`, `layout_of`, `trailing_layout_of`,
+`MemoryLayout` and `MemoryLayoutError` belong to the package `core`.
 
 ```bray
-trusted module std.memory;
+trusted module core.memory;
 
 struct MemoryLayout
 {

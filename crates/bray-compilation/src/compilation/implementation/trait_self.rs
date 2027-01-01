@@ -57,7 +57,7 @@ impl Compilation {
     ) -> Result<GenericSubstitutionId, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        let trait_self = self.state.codegen_selections.trait_self(implementation, || {
+        let trait_self = self.codegen_selections()?.trait_self(implementation, || {
             let data = values.implementation_instance_data(implementation);
 
             let open = self

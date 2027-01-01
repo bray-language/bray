@@ -1,4 +1,4 @@
-trusted module std.bytes;
+module std.bytes;
 
 using std.simd;
 

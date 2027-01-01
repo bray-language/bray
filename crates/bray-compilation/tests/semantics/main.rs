@@ -10,6 +10,9 @@ macro_rules! repository_text {
 #[path = "../support/fixtures.rs"]
 mod test_support;
 
+#[path = "../support/core_library.rs"]
+mod core_library;
+
 mod separate_elements;
 mod support;
 
@@ -33,6 +36,7 @@ mod callable_type_contracts;
 mod callable_value_clauses;
 mod callbacks;
 mod caught_panics;
+mod chained_calls;
 mod changed_elements;
 mod circular_borrows;
 mod cleanup;

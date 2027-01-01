@@ -17,16 +17,15 @@ pub(super) struct ContractRecordTables<'bytes> {
 
 pub(super) fn decode_contract_tables<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
-    context: &mut SemanticDecodeContext,
 ) -> Result<ContractRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
 
-    let constraints = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let callables = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let call_facts = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let type_requirements = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let trait_refinements = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let generic_needs = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let constraints = RecordTable::read_from(&mut reader, section.tag())?;
+    let callables = RecordTable::read_from(&mut reader, section.tag())?;
+    let call_facts = RecordTable::read_from(&mut reader, section.tag())?;
+    let type_requirements = RecordTable::read_from(&mut reader, section.tag())?;
+    let trait_refinements = RecordTable::read_from(&mut reader, section.tag())?;
+    let generic_needs = RecordTable::read_from(&mut reader, section.tag())?;
 
     validate_record_count(
         section,
@@ -57,7 +56,7 @@ pub(super) fn decode_contracts(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let tables = decode_contract_tables(section, context)?;
+    let tables = decode_contract_tables(section)?;
 
     let constraints = tables.constraints.decode_all(context, decode_value)?;
 
@@ -85,7 +84,6 @@ pub(super) fn decode_contracts(
 mod tests {
     use super::{SemanticDecodeContext, WireReader};
     use crate::InterfaceValidationField;
-    use crate::InterfaceValidationLimits;
     use crate::semantic::codec::invalid_discriminant;
     use bray_base::WireEncoder;
     use bray_symbols::PredicateSemanticSummary;
@@ -108,11 +106,9 @@ mod tests {
                     encoder.write_number(word);
                 }
 
-                let limits = InterfaceValidationLimits::default();
-
                 crate::semantic::codec::traversal::decode_value::<PredicateSemanticSummary<crate::InterfaceIds>>(
                     &mut WireReader::new(encoder.bytes()),
-                    &mut SemanticDecodeContext::new(limits),
+                    &mut SemanticDecodeContext::new(),
                 )
             };
 

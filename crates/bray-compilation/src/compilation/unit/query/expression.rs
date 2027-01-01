@@ -6,8 +6,8 @@ use bray_bound_tree::{
     ExpressionTypeStatus, SelectedIterationSource, SelectedOperation, SemanticSelection,
 };
 use bray_checker::{
-    CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker,
-    PatternSubjectType, VariableOrder, VariableSource, VariableTypes,
+    CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker, KnownTypes,
+    PatternSubjectType, TypeOrder, TypeSource,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_symbols::{ConstantTermId, TypeId};
@@ -20,8 +20,8 @@ use crate::compilation::operation::{SemanticResolution, is_operation, selection_
 use crate::fact::{CancellationToken, FactQueryError, IterationSourceQueryKey};
 
 /// Checks the types and the operations of one unit. Types and operations depend on each other, so a check is repeated
-/// until it selects the same operations again. Each expression that gives variables their types gets its own checks
-/// first, so that a chain of variables needs no repeated checks of the whole unit.
+/// until it selects the same operations again. Each expression that gives variables their types and each receiver of a
+/// member gets its own checks first, so that a chain of variables or of calls needs no repeated checks of the whole unit.
 pub(in crate::compilation) struct ExpressionCheck<'check, 'context> {
     pub(in crate::compilation) compilation: &'check Compilation,
     pub(in crate::compilation) binding_context: &'check CompilationBindingContext<'context>,
@@ -65,42 +65,51 @@ struct ExpressionSites {
 impl ExpressionCheck<'_, '_> {
     /// Checks the whole unit.
     pub(in crate::compilation) fn run(&self) -> Result<DiagnosticResult<CheckedExpressionSemantics>, FactQueryError> {
-        let mut variables = VariableOrder::new(self.request);
+        let mut order = TypeOrder::new(self.request);
         let mut known = SelectedOperations::default();
 
-        while let Some(source) = variables.next_source() {
+        while let Some(source) = order.next_source() {
             let part = self.request.with_part(source.expression());
 
-            let (result, mut selected) = self.settle(part, variables.types(), &known, false)?;
+            let (result, mut selected) = self.settle(part, order.types(), &known, false)?;
 
             let semantics = result.into_parts().0;
 
-            selected.extend(self.source_operations(&source, &semantics)?);
+            if let Some(result) = semantics.types().expression(source.expression())
+                && !result.is_recovered()
+                && !self.request.semantic_values().type_has_error(result.ty())
+            {
+                order.add_type(&source, result.ty());
+            }
 
-            let patterns = DefaultExpressionSemanticChecker
-                .check_variables(
-                    self.request,
-                    self.input,
-                    semantics.types(),
-                    &source,
-                    selected.pattern_subjects(self.request.unit()),
-                )
-                .map_err(FactQueryError::from)?;
+            if !source.patterns().is_empty() {
+                selected.extend(self.source_operations(&source, &semantics)?);
 
-            variables.add_types(&patterns);
+                let patterns = DefaultExpressionSemanticChecker
+                    .check_variables(
+                        self.request,
+                        self.input,
+                        semantics.types(),
+                        &source,
+                        selected.pattern_subjects(self.request.unit()),
+                    )
+                    .map_err(FactQueryError::from)?;
+
+                order.add_variables(&patterns);
+            }
 
             if source.is_self_contained() {
                 known.extend(selected);
             }
         }
 
-        Ok(self.settle(self.request, variables.types(), &known, true)?.0)
+        Ok(self.settle(self.request, order.types(), &known, true)?.0)
     }
 
     /// Selects the operations that turn the value of a source into what its patterns get.
     fn source_operations(
         &self,
-        source: &VariableSource,
+        source: &TypeSource,
         semantics: &CheckedExpressionSemantics,
     ) -> Result<SelectedOperations, FactQueryError> {
         let (iterations, operations) = source
@@ -126,15 +135,16 @@ impl ExpressionCheck<'_, '_> {
     fn settle(
         &self,
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
-        variables: &VariableTypes,
+        types: &KnownTypes,
         known: &SelectedOperations,
         is_reported: bool,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
-        let request = request.with_variables(variables);
+        let request = request.with_known_types(types);
         let sites = self.sites(request)?;
         let mut selected = sites.select(known);
+        let mut members = sites.members(self.request);
 
-        self.select_members_of_known_values(variables, &sites, &mut selected)?;
+        self.select_members_of_known_values(types, &mut members, &mut selected)?;
 
         // Resolve contextual element types before concrete extents make provisional literal defaults look like fixed
         // argument types.
@@ -177,7 +187,7 @@ impl ExpressionCheck<'_, '_> {
                     .repeated_array_lengths(request, &sites.repetitions, &semantics, self.cancellation)?
             };
 
-            let next = SelectedOperations { resolutions, iteration_sources, repeated_lengths };
+            let mut next = SelectedOperations { resolutions, iteration_sources, repeated_lengths };
 
             let is_context_complete =
                 next.resolutions == selected.resolutions && next.iteration_sources == selected.iteration_sources;
@@ -227,42 +237,42 @@ impl ExpressionCheck<'_, '_> {
                 return Ok((DiagnosticResult::new(semantics, diagnostics), selected));
             }
 
+            // The value of a new member can have members too.
+            if !is_context_complete {
+                self.select_members_of_known_values(types, &mut members, &mut next)?;
+            }
+
             applies_lengths |= is_context_complete;
             selected = next;
         }
     }
 
-    /// Selects the members of values that have a type before any check, such as the fields of a parameter. The first
-    /// check then knows what these members give, and confirms the selection as every other one.
+    /// Selects the members of values whose type is known, such as the fields of a parameter or of a receiver that was
+    /// checked before. The next check then knows what these members give, and confirms the selection as every other one.
+    ///
+    /// `members` holds the members that this has not selected before, with their receivers. Each one is selected here at
+    /// most once, so a check that takes a selection back has the last word.
     fn select_members_of_known_values(
         &self,
-        variables: &VariableTypes,
-        sites: &ExpressionSites,
+        known: &KnownTypes,
+        members: &mut Vec<(BoundExpressionId, BoundExpressionId)>,
         selected: &mut SelectedOperations,
     ) -> Result<(), FactQueryError> {
         let unit = self.request.unit();
         let view = self.request.view();
 
-        let mut members = sites
-            .operations
-            .iter()
-            .filter(|member| !selected.resolutions.contains_key(member))
-            .filter_map(|member| match view.expression(*member)? {
-                BoundExpression::MemberAccess(access) => Some((*member, access.receiver())),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+        members.retain(|(member, _)| !selected.resolutions.contains_key(member));
 
         // A member can be the receiver of another one.
         while !members.is_empty() {
             let mut types = Vec::new();
-            let mut known = Vec::new();
+            let mut selectable = Vec::new();
 
             members.retain(|&(member, receiver)| {
                 if !view.is_compile_time_qualifier(receiver, None) {
                     let ty = match selected.resolutions.get(&receiver) {
                         Some(resolution) => resolution.result_type(),
-                        None => self.input.type_before_check(self.request, variables, receiver),
+                        None => self.input.type_before_check(self.request, known, receiver),
                     };
 
                     let Some(ty) = ty else {
@@ -275,12 +285,12 @@ impl ExpressionCheck<'_, '_> {
                     ));
                 }
 
-                known.push(member);
+                selectable.push(member);
 
                 false
             });
 
-            if known.is_empty() {
+            if selectable.is_empty() {
                 break;
             }
 
@@ -301,7 +311,7 @@ impl ExpressionCheck<'_, '_> {
             let semantics = CheckedExpressionSemantics::new(types, selections, literals);
 
             // The first check reports the errors, and has to see each expression with an error by itself.
-            let (mut resolutions, _) = self.resolutions(known, &semantics, &BTreeMap::new())?;
+            let (mut resolutions, _) = self.resolutions(selectable, &semantics, &BTreeMap::new())?;
 
             resolutions.retain(|_, member| {
                 member
@@ -442,10 +452,13 @@ impl ExpressionCheck<'_, '_> {
         &self,
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
     ) -> Result<ExpressionSites, FactQueryError> {
-        let unit = request.unit();
         let mut sites = ExpressionSites::default();
 
-        for (id, expression) in unit.view().expressions_in(request.outermost_node()) {
+        for (id, expression) in request.expressions() {
+            if request.finished_receiver(id).is_some() {
+                continue;
+            }
+
             sites.all.push(id);
 
             if is_operation(self.binding_context, request, id, expression)? {
@@ -480,6 +493,20 @@ impl ExpressionSites {
             iteration_sources: entries_of(&self.all, &known.iteration_sources),
             repeated_lengths: entries_of(&self.all, &known.repeated_lengths),
         }
+    }
+
+    /// Returns the member accesses with their receivers.
+    fn members(
+        &self,
+        request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+    ) -> Vec<(BoundExpressionId, BoundExpressionId)> {
+        self.operations
+            .iter()
+            .filter_map(|member| match request.view().expression(*member)? {
+                BoundExpression::MemberAccess(access) => Some((*member, access.receiver())),
+                _ => None,
+            })
+            .collect()
     }
 }
 

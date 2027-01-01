@@ -19,11 +19,12 @@ The portable public service modules specified by this chapter are:
 | `std.fs`      | Files, directories, metadata, traversal, and filesystem mutation               |
 | `std.process` | Process context, child-process control, and typed Bray child-process protocols |
 | `std.time`    | Durations, monotonic instants, wall-clock values, deadlines, and timers        |
+| `std.net`     | Network addresses, name lookup, TCP connections and UDP datagrams              |
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
-Other public `std` modules remain outside this chapter. `std.atomic`, `std.run`, and `std.task` belong to
-[standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `std.memory`
-belongs to [the standard-library memory surface](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md).
+Other public `std` modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
+[standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `core.memory`
+belongs to [memory helpers](targets-layout-abi-and-raw-memory/memory-helpers.md).
 `std.ffi`, `std.ffi.c`, `std.dynamic`, and the target-specific `std.os.*` modules belong to
 [targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md). Core data and testing modules are ordinary
 standard-library surfaces rather than platform services specified here.
@@ -357,6 +358,7 @@ impl ChildProcess
     mut func request_termination() -> Result<unit, ChildError>;
 
     mut func wait() -> Result<ExitStatus, ChildError>;
+    mut async func wait_async() -> Result<ExitStatus, ChildError>;
 
     mut func force_termination() -> Result<ExitStatus, ChildError>;
 }
@@ -371,18 +373,23 @@ taken at most once. Inherited and null policies produce no pipe owner.
 pipe and return the error of the platform. When a pipe ends without `close`, its finalizer releases it and reports an
 error from the platform.
 
-`request_termination` requests termination while retaining the process owner. Successful `wait` or `force_termination`
-reaps the child, closes retained pipes, and establishes `ChildProcess.complete`. An error retains unresolved resources
-in the borrowed owner, so the caller can retry or transfer that owner. `is_complete()` has checked postconditions that
-establish whether the completion predicate holds. A process owner without a completion proof can't end on a successful
-exit.
+`request_termination` requests termination while retaining the process owner. Successful `wait`, `wait_async` or
+`force_termination` reaps the child, closes retained pipes, and establishes `ChildProcess.complete`. An error retains
+unresolved resources in the borrowed owner, so the caller can retry or transfer that owner. `is_complete()` has checked
+postconditions that establish whether the completion predicate holds. A process owner without a completion proof can't
+end on a successful exit.
 `ChildProcess.id()` is observational and grants no termination, waiting, raw-handle, or shared-memory authority
 independently of the owner. It returns the same `Id` after the child has ended and has been reaped.
 
+`wait` blocks its thread and `wait_async` suspends its task until the child has ended. Both first close the pipes that
+nobody has taken, so a child that reads its input finds the end. No thread is held for each child that a task waits for.
+
+Cancelling a wait doesn't end the child. A task that is suspended in `wait_async` observes the request at once, and the
+child keeps running. The `ChildProcess` still owns it, so the program can wait again or end the child. When that owner
+ends while the child still runs, it ends the child by force and reaps it.
+
 `spawn` does not return an error while retaining an unowned live child. If failure occurs after operating-system
-creation, it forces termination where necessary and reaps before returning. If cancellation of the calling run is
-observed during `wait` or `force_termination`, the operation forces termination, reaps, and resolves retained pipes
-under shielding before continuing caller cancellation. A cleanup failure is reported and does not abandon the child.
+creation, it forces termination where necessary and reaps before returning.
 
 ## Time
 
@@ -469,6 +476,193 @@ Clock resolution is explicit target information. Reading either clock is an I/O 
 provide a valid reading.
 
 A blocking wait blocks its thread. An async wait suspends its task. A wait for a negative duration ends at once.
+
+## Network addresses
+
+`std.net` has a type for each kind of address. All of them are plain values that can be copied, compared, ordered,
+printed and used as keys.
+
+| Type          | Value                                               | Example                             |
+|---------------|-----------------------------------------------------|-------------------------------------|
+| `Ipv4Address` | An address of version 4 of the Internet Protocol    | `192.0.2.1`                         |
+| `Ipv6Address` | An address of version 6 of the Internet Protocol    | `2001:db8::1`                       |
+| `IpAddress`   | An address of either version                        | `192.0.2.1`, `2001:db8::1`          |
+| `Address`     | An IP address with a port and, if needed, its scope | `192.0.2.1:80`, `[2001:db8::1]:80`  |
+
+```bray
+using std.net;
+
+let server = std.net.Address(
+    std.net.IpAddress.V4(std.net.Ipv4Address(192, 0, 2, 1)),
+    port = 80,
+);
+
+let parsed = try std.net.Address.parse(&"192.0.2.1:80");
+```
+
+A link-local IPv6 address can belong to several networks of one machine. The scope of an `Address` is the number of the
+network that is meant, as in `[fe80::1%3]:80`. All other addresses have the scope 0, which is not printed. Another scope
+for an IPv4 address is a violated precondition.
+
+`parse` reads the whole text and accepts no spaces, no names of machines or networks and no leading zeros in decimal
+numbers. `ParseError` has the byte offset where the text stops being valid. For a number that is too large or has a
+leading zero, that is the start of the number.
+
+An IPv6 address prints in the form of RFC 5952, so equal addresses have equal texts. It has lowercase letters, and `::`
+stands for the first of its longest runs of zero groups if that run has at least two of them. An address that holds an
+IPv4 address prints as `::ffff:192.0.2.1`, and `to_ipv4` returns the IPv4 address in it.
+
+Addresses are ordered by version, then by number, port and scope. `from_bytes` and `to_bytes` use the order in which a
+network sends the bytes.
+
+## Name lookup
+
+`std.net.lookup` returns the IP addresses of a machine with a name. The address that is probably the best to reach comes
+first.
+
+```bray
+using std.collection;
+using std.io;
+using std.net;
+
+func find_server() -> Result<std.collection.List<std.net.IpAddress>, std.io.IoError>
+{
+    return std.net.lookup(&"example.com");
+}
+
+func connect_to_server() -> Result<std.net.TcpStream, std.io.IoError>
+{
+    return std.net.TcpStream.connect(&"example.com", port = 80);
+}
+```
+
+`connect` with a name and a port looks up the name and tries its addresses one after the other. Its error is that of the
+last address. A time limit covers the lookup and all attempts together. Each attempt gets an equal share of the time
+that is left, so an address that never answers leaves time for the others.
+
+A lookup uses the settings of the operating system. These cover its file of known names, its name servers and the
+endings that it adds to short names. The results aren't kept, so each call can return other addresses.
+
+On Linux, some settings need a function of the system that can't be interrupted. A time limit or a cancellation of such
+a lookup takes effect only when that function returns. In async code it blocks a thread for as long.
+
+A name without an address is the error `NotFound`, and so is a text that can't be a name. A name has parts of 1 to 63
+letters, digits, hyphens and underscores with dots between them, and at most 253 characters. A name with other letters
+has to be in its ASCII form, which starts with `xn--`. The text can also be an IP address, which needs no lookup.
+
+## TCP connections
+
+A `TcpListener` accepts the connections of clients at an address. A `TcpStream` is one connection, and it implements the
+reader and writer traits of `std.io`. What one end writes, the other end reads in the same order.
+
+```bray
+using std.io;
+using std.net;
+using std.time;
+
+func answer(pos listener: &std.net.TcpListener) -> Result<unit, std.io.IoError>
+{
+    let (accepted, _) = try listener.accept();
+
+    return with mut stream = accepted
+    {
+        stream.set_time_limit(std.time.Duration(30));
+
+        let mut message: [u8; 4] = [0; 4];
+
+        try stream.read_exact(&mut message[..]);
+        try stream.write_all(&message[..]);
+    };
+}
+
+func ask(pos server: std.net.Address) -> Result<[u8; 4], std.io.IoError>
+{
+    return with mut stream = try std.net.TcpStream.connect(server)
+    {
+        let mut reply: [u8; 4] = [0; 4];
+
+        try stream.write_all(&b"ping"[..]);
+        try stream.read_exact(&mut reply[..]);
+
+        yield reply;
+    };
+}
+```
+
+A listener that is bound to the port 0 gets a free port, which `address()` returns. A listener at
+`std.net.Address.any(port = 80)` serves all networks of the machine and takes clients of both versions of the Internet
+Protocol, as far as the machine supports them. The address of a client that uses IPv4 is always an `Ipv4Address`.
+
+A write returns when the system has taken the bytes, which can be before the other end has them. Small messages are sent
+at once. `set_send_at_once(false)` lets the system collect them for a moment, which needs fewer packets.
+
+`close_writing` tells the other end that no more bytes come, and reading goes on. A read returns zero after the other
+end has done that. `split` lends one half for reading and one for writing, so two tasks can use both directions at the
+same time.
+
+A stream or listener closes at the end of its value. `close` and `with` do the same and also return an error. A write to
+a connection that the other end has ended returns an error and has no other effect on the process.
+
+## UDP datagrams
+
+A `UdpSocket` exchanges separate messages, called datagrams, with any address. A datagram arrives whole or not at all. It
+can also arrive twice, or after a later one.
+
+```bray
+using std.io;
+using std.net;
+
+func answer(pos socket: &std.net.UdpSocket) -> Result<unit, std.io.IoError>
+{
+    let mut buffer: [u8; 1500] = [0; 1500];
+    let question = try socket.receive(&mut buffer[..]);
+
+    if !question.is_truncated
+    {
+        try socket.send(&buffer[0..question.length], to = question.sender);
+    }
+
+    return Ok(unit);
+}
+```
+
+`UdpSocket.bind` starts to receive at an address, with the same meaning of the port 0 and of `Address.any` as for a TCP
+listener. `receive` returns a `Datagram` with the sender, the number of bytes in the buffer, and `is_truncated`. That is
+true when the datagram was longer than the buffer, and the rest of it is then lost. A datagram can have no bytes.
+
+`send` sends all bytes as one datagram. More bytes than one datagram can carry are the error `InvalidInput`, and nothing
+is sent.
+
+`connect` turns the socket into a `UdpConnection` with one partner. Its `send` needs no address, and its `receive` returns
+only datagrams of the partner. Connecting sends nothing. When nobody receives at the address of the partner, a later
+call can return the error `ConnectionRefused`. A `UdpSocket` never reports this.
+
+Several tasks can send and receive on the same socket. It closes in the same ways as a TCP stream.
+
+## Waiting for the network
+
+Every call that can wait has a blocking form and an async one, such as `read` and `read_async`. The blocking form
+[announces](async-and-concurrency/standard-library-concurrency.md) that it blocks. The async form suspends only its own
+task. Both can be used on the same stream, listener or socket.
+
+`set_time_limit` limits how long one call waits. The call then returns the error `TimedOut`, and the connection or
+socket stays usable. A call without a limit waits as long as it takes. `TcpStream.connect` has a parameter `limit`
+instead, because no stream exists yet. Without it, the operating system decides when an attempt fails. An async call can
+also be cancelled, for example by `std.concurrent.within`:
+
+| Cancelled call              | Effect                                                                       |
+|-----------------------------|------------------------------------------------------------------------------|
+| `accept_async`              | The next call accepts the client.                                            |
+| `lookup_async`              | The lookup is given up.                                                      |
+| `connect_async`             | The attempt is given up.                                                     |
+| `read_async`                | No byte is lost. The next read returns it.                                   |
+| `read_exact_async`          | The bytes that it has already read are lost to later reads.                  |
+| `write_async`               | The system has taken no byte.                                                |
+| `write_all_async`           | An unknown part was sent, so the program should close the connection.         |
+| `receive_async`             | No datagram is lost. The next receive returns it.                            |
+| `send_async`                | Nothing was sent.                                                            |
+
+A time limit has the same effects as a cancellation.
 
 ## Entropy and random generation
 

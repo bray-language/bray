@@ -17,7 +17,7 @@ impl Compilation {
             return Ok(CodegenSpecialization::NonGeneric);
         }
 
-        self.state.codegen_selections.specialization(substitution, || {
+        self.codegen_selections()?.specialization(substitution, || {
             let binding_context = self.binding_context(&self.state.cancellation)?;
             let choices = StructuralValueEncoder::choices_key(values, &binding_context, substitution)?;
 

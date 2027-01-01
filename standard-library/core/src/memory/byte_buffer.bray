@@ -1,0 +1,46 @@
+trusted module core.memory;
+
+using core.memory;
+
+// Makes room for more bytes, or returns `none` and leaves the buffer alone when no memory is available.
+trusted internal func try_reserve_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> unit?
+    ensures(
+        buffer.initialized == old.buffer.initialized,
+        result matches none || buffer.initialized + additional <= buffer.capacity,
+    )
+{
+    if additional <= buffer.capacity - buffer.initialized
+    {
+        return unit;
+    }
+
+    return try_grow_bytes(&mut buffer.*, additional = additional);
+}
+
+trusted internal func try_grow_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> unit?
+    ensures(
+        buffer.initialized == old.buffer.initialized,
+        result matches none || buffer.initialized + additional <= buffer.capacity,
+    )
+    uses(manual_alloc)
+{
+    if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
+    {
+        return none;
+    }
+
+    let grown: usize = growth_capacity(
+        current_length = buffer.initialized,
+        current_capacity = buffer.capacity,
+        additional = additional,
+        growth = CapacityGrowth.Amortized,
+        smallest = smallest_growth<u8>(),
+    );
+
+    if !(trusted internal raw_buffer_grow<u8>(&mut buffer.*, capacity = grown))
+    {
+        return none;
+    }
+
+    return unit;
+}

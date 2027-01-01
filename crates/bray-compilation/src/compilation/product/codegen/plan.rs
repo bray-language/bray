@@ -7,7 +7,7 @@ use bray_linker::LinkSearchPath;
 use bray_runtime_interface::ExecutableHostContract;
 
 /// Compilation-owned native product inputs consumed by emission.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, PartialEq)]
 pub struct NativeProductPlan {
     #[cfg(test)]
     pub(super) kind: bray_symbols::ProductKind,

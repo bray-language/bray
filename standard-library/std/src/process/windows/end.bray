@@ -1,0 +1,27 @@
+@target(target.identity.SYSTEM == "windows")
+trusted module std.process;
+
+using internal std.platform;
+using internal std.task;
+
+/// Signals an event when a child has ended.
+internal struct ChildEnd
+{
+    watch: std.task.HandleWatch;
+}
+
+/// Never returns `none`, because the system also signals a child that has ended already.
+trusted internal func watch_child_end(pos child: u64) -> Result<ChildEnd?, std.platform.PlatformStatus>
+    requires(trusted child_handle_live(handle = child))
+{
+    return Ok(
+        {
+            watch = try internal std.task.watch_handle(internal std.platform.handle_pointer(child)),
+        }
+    );
+}
+
+internal func child_end_event(pos end: &ChildEnd) -> usize
+{
+    return end.watch.event.value;
+}

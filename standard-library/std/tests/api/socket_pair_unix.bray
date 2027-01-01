@@ -1,0 +1,73 @@
+@target(target.platform.native_threads && (target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin"))
+trusted module bray.standard_library_tests.socket_pair;
+
+using core.memory;
+using internal core.memory;
+using internal std.os.unix;
+
+/// One end of a connection. It doesn't block.
+struct Socket
+{
+    handle: usize;
+
+    trusted destruct()
+    {
+        assert(std.os.unix.close(self.handle.truncate_to<i32>()) == 0);
+    }
+
+    /// Sends one byte. Returns false when there is no room at the moment.
+    trusted func send(pos value: u8) -> bool
+    {
+        let content: [u8; 1] = [value];
+
+        let count = trusted std.os.unix.write(
+            self.handle.truncate_to<i32>(),
+            source = internal core.memory.slice_pointer<u8>(&content[..], count = 1),
+            length = 1
+        );
+
+        return count == 1;
+    }
+
+    /// Takes the next byte. Zero stands for the end of the connection.
+    trusted func receive() -> u8?
+    {
+        let mut content: [u8; 1] = [0];
+
+        let count = trusted std.os.unix.read(
+            self.handle.truncate_to<i32>(),
+            destination = internal core.memory.slice_pointer_mut<u8>(&mut content[..], count = 1),
+            length = 1
+        );
+
+        return if count < 0
+        {
+            yield none;
+        }
+        else
+        {
+            yield content[0];
+        };
+    }
+}
+
+trusted func pair() -> (Socket, Socket)
+{
+    let (status, descriptors) = std.os.unix.socket_pair();
+
+    assert(status == 0);
+
+    for descriptor in descriptors
+    {
+        assert(std.os.unix.set_non_blocking(descriptor.*) == 0);
+    }
+
+    return (
+        {
+            handle = descriptors[0].truncate_to<usize>()
+        },
+        {
+            handle = descriptors[1].truncate_to<usize>()
+        }
+    );
+}

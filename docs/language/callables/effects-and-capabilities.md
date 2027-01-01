@@ -245,7 +245,7 @@ obligations.
 
 A synchronous callable can request another task's cancellation only through an owner operation whose execution contract
 permits it. It cannot drive an async cancellation computation or end an unresolved task obligation without an async
-execution context. It can still end its own current run through `std.run.checkpoint()`, a cancellation-aware synchronous
+execution context. It can still end its own current run through `core.run.checkpoint()`, a cancellation-aware synchronous
 operation, or `try RunResult`.
 
 That authority is represented by the parameter, receiver, or field type that carries the task obligation.

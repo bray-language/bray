@@ -1,6 +1,6 @@
 # Targets, Layout, ABI, and Raw Memory
 
-**Specification:** [Targets, layout, ABI, and raw memory](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory.md)
+**Specification:** [Targets, layout, ABI, and raw memory](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory.md)
 
 ## Contents
 
@@ -72,9 +72,9 @@ The two `counter_backend` blocks contribute to the same module identity for disj
 
 Target properties cover identity, pointer width, scalar support, endianness, alignment, callable ABI, exact C scalar mappings, atomics, address spaces, allocation, platform services, and linkage. Public signatures, constants, layouts, implementations, and availability that depend on them retain the relevant target dependencies in compiled interfaces.
 
-Every `target.c` property is independent. Gate each `std.ffi.c` wrapper against its own exact scalar spelling, omit only a wrapper whose property is `"unavailable"`, and never infer one C mapping from a neighboring mapping or from the compiler host. The selected scalar must be available, accepted by the C callable ABI, and valid through a transparent wrapper. Use the constructor for the exact scalar, `from_integer` for a checked conversion, and `wrap_integer` for a wrapping one. C string text conversion must also name UTF-8, UTF-16, or UTF-32 explicitly. See [target profiles and properties](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md) and [foreign and platform interoperability](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#c-values-and-strings).
+Every `target.c` property is independent. Gate each `std.ffi.c` wrapper against its own exact scalar spelling, omit only a wrapper whose property is `"unavailable"`, and never infer one C mapping from a neighboring mapping or from the compiler host. The selected scalar must be available, accepted by the C callable ABI, and valid through a transparent wrapper. Use the constructor for the exact scalar, `from_integer` for a checked conversion, and `wrap_integer` for a wrapping one. C string text conversion must also name UTF-8, UTF-16, or UTF-32 explicitly. See [target profiles and properties](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md) and [foreign and platform interoperability](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#c-values-and-strings).
 
-See [target profiles and properties](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md), [target constraints and gates](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-constraints-and-gates.md), and [static storage declarations](https://github.com/lejmer/bray/blob/develop/docs/language/declarations/static-storage-declarations.md).
+See [target profiles and properties](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md), [target constraints and gates](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-constraints-and-gates.md), and [static storage declarations](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/static-storage-declarations.md).
 
 ## Physical layout and layout queries
 
@@ -82,7 +82,7 @@ Default product and union layout preserves Bray semantics but makes no public ph
 
 ```bray
 using std.ffi.c;
-using std.memory;
+using core.memory;
 
 @parts(Copyable)
 @layout(stable, align = 16)
@@ -159,23 +159,23 @@ union NativeValue
     Pointer(value: DataPointer<u8>);
 }
 
-const VECTOR_BYTES: usize = std.memory.size_of<Vector>();
+const VECTOR_BYTES: usize = core.memory.size_of<Vector>();
 
-const VECTOR_ALIGNMENT: usize = std.memory.align_of<Vector>();
+const VECTOR_ALIGNMENT: usize = core.memory.align_of<Vector>();
 
-const VECTOR_STRIDE: usize = std.memory.stride_of<Vector>();
+const VECTOR_STRIDE: usize = core.memory.stride_of<Vector>();
 
-func allocation_layout(count: usize) -> Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError>
+func allocation_layout(count: usize) -> Result<core.memory.MemoryLayout, core.memory.MemoryLayoutError>
 {
-    return std.memory.layout_of<Vector>(count = count);
+    return core.memory.layout_of<Vector>(count = count);
 }
 ```
 
-`align` raises aggregate alignment. `pack` caps alignment only for stable plain storage, and packed components cannot be borrowed unless the access is naturally aligned. A bodyless struct is incomplete by default, while explicit `size` and `align` provide opaque storage. A final `[T; ..]` field supplies flexible trailing storage for a C-layout product when `T` has complete plain C storage, with `std.memory.trailing_layout_of<T>(count)` computing its complete allocation layout. A laid-out union may select an integer tag or `tag = none`. The latter keeps one semantic active variant while relying on trusted facts instead of a represented discriminant. Explicit variant tags are unique and complete. Padding has no semantic value or implicit initialization.
+`align` raises aggregate alignment. `pack` caps alignment only for stable plain storage, and packed components cannot be borrowed unless the access is naturally aligned. A bodyless struct is incomplete by default, while explicit `size` and `align` provide opaque storage. A final `[T; ..]` field supplies flexible trailing storage for a C-layout product when `T` has complete plain C storage, with `core.memory.trailing_layout_of<T>(count)` computing its complete allocation layout. A laid-out union may select an integer tag or `tag = none`. The latter keeps one semantic active variant while relying on trusted facts instead of a represented discriminant. Explicit variant tags are unique and complete. Padding has no semantic value or implicit initialization.
 
 The layout helpers describe size, alignment, array stride, and checked allocation layout for the selected target. They do not read, initialize, allocate, or grant access to memory. An explicit layout stabilizes representation only according to that contract. It does not change ownership, lifecycle, field semantics, or callable ABI.
 
-See [layout contracts](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/layout-contracts.md), [product layout](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/product-layout.md), [union layout](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/union-layout.md), and [layout helpers](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/layout-helpers.md).
+See [layout contracts](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/layout-contracts.md), [product layout](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/product-layout.md), [union layout](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/union-layout.md), and [layout helpers](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/layout-helpers.md).
 
 ## Callable ABI, linking, and foreign entry
 
@@ -234,20 +234,20 @@ By-value foreign parameters and results are restricted to representations accept
 
 Panic and cancellation do not unwind through foreign frames. Pointer validity, ownership, thread affinity, callback lifetime, reentrancy, and resource state required by the foreign API belong in the declaration's types and contract.
 
-See [callable ABI](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/callable-abi.md), [extern declarations and FFI](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/extern-declarations-and-ffi.md), and [foreign data and symbols](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-data-and-symbols.md).
+See [callable ABI](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/callable-abi.md), [extern declarations and FFI](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/extern-declarations-and-ffi.md), and [foreign data and symbols](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-data-and-symbols.md).
 
 ## Raw pointers and trusted memory access
 
-The [repeated raw-read contrast](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md#repeated-raw-read-example)
+The [repeated raw-read contrast](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md#repeated-raw-read-example)
 compares copying a byte with moving a non-copyable value. The
-[incomplete-value contrast](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/product-layout.md#incomplete-value-example)
+[incomplete-value contrast](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/product-layout.md#incomplete-value-example)
 separates passing a raw address from passing an incomplete pointee by value.
 
 `DataPointer<T>` is a copyable address value without ownership, lifetime, validity, alignment, initialization, aliasing, or provenance guarantees. `T` may be complete data, an incomplete bodyless struct, a flexible-layout product, or an ABI-qualified callable. Raw access succeeds only when the declaration contract proves the relevant predicates and the implementation acknowledges the required capabilities.
 
 `DataPointer<T>` addresses storage, including storage of a callable value. `FunctionPointer<F>` represents a raw function entry and grants no callable authority. Both can contain native null or unusable addresses. Ordinary absence uses `T?`/`none`, with absent and present-null raw pointers distinct.
 
-For an ABI-qualified capture-free callable `F`, `core.memory.function_address<F>` returns `FunctionPointer<F>` and `core.memory.callable_from_pointer<F>` reconstructs a callable only after proving `callable_address_valid<F>`. Both preserve provider dependencies. The three target-supported conversions under `core.memory.function` and `std.memory.function` are `from_data<F>`, `to_data<F>` and `reinterpret<Target, Source>`. They require `layout_reinterpret` and grant no access or callable validity. `byte_address<T>` accepts any `DataPointer<T>`, including stored callable data, preserves its exact address and dependencies, and rejects function pointers by ordinary typing.
+For an ABI-qualified capture-free callable `F`, `core.memory.function_address<F>` returns `FunctionPointer<F>` and `core.memory.callable_from_pointer<F>` reconstructs a callable only after proving `callable_address_valid<F>`. Both preserve provider dependencies. The three target-supported conversions under `core.memory.function` and `core.memory` are `from_data<F>`, `to_data<F>` and `reinterpret<Target, Source>`. They require `layout_reinterpret` and grant no access or callable validity. `byte_address<T>` accepts any `DataPointer<T>`, including stored callable data, preserves its exact address and dependencies, and rejects function pointers by ordinary typing.
 
 ```bray
 trusted module raw_example;
@@ -334,21 +334,18 @@ func observe_references(pos value: &u32, pos mutable: &mut u32) -> (DataPointer<
 
 `read` moves a non-copyable value out and invalidates its initialization state, while reading a copyable value preserves it. `write` establishes initialization only after completion. `copy` requires non-overlap, `copy_overlapping` permits overlap, and both copy representations without running constructors, destructors, finalizers, or copy behavior.
 
-Pointer `offset` and `byte_offset` are explicit operations. Reinterpretation changes the typed pointer view but establishes no validity or initialization. For `p: DataPointer<T>`, the [raw places](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#raw-places) `p.*`, `p[i]` and `p[a..b]` are trusted accesses that need `raw_memory`. Reading one needs the requirements of `read`, assigning to one needs `valid_write`, `aligned_for` and `initialized_as`, and a field such as `p.*.f` needs the same as the whole target. A shared borrow needs `valid_read`, `aligned_for`, `initialized_as` and the borrow state predicates `shared_alias_valid`, `epoch_current`, `synchronized_access`, `movement_stable` and `finalization_pending`, each with count 1. A mutable borrow needs `valid_write` and `exclusive_alias_valid` in their place, and borrowing also needs `unchecked_alias`. `&p[a..b]` needs `a <= b` and the same conditions with count `b - a` and `initialized_range_as`. A borrow of a raw place depends on the root of `p`, and a trusted declaration that returns one gives it the dependency its result contract states. `bump_first` reads and assigns through raw places. Naming a raw place in a `borrows(...)` or `writes(...)` entry or a predicate argument accesses nothing and needs no trust. A raw pointer has no implicit field access and no arithmetic syntax, and integer conversion uses the explicit target-address operations described below.
+Pointer `offset` and `byte_offset` are explicit operations. Reinterpretation changes the typed pointer view but establishes no validity or initialization. For `p: DataPointer<T>`, the [raw places](https://github.com/bray-language/bray/blob/develop/docs/language/expressions/path-expressions.md#raw-places) `p.*`, `p[i]` and `p[a..b]` are trusted accesses that need `raw_memory`. Reading one needs the requirements of `read`, assigning to one needs `valid_write`, `aligned_for` and `initialized_as`, and a field such as `p.*.f` needs the same as the whole target. A shared borrow needs `valid_read`, `aligned_for`, `initialized_as` and the borrow state predicates `shared_alias_valid`, `epoch_current`, `synchronized_access`, `movement_stable` and `finalization_pending`, each with count 1. A mutable borrow needs `valid_write` and `exclusive_alias_valid` in their place, and borrowing also needs `unchecked_alias`. `&p[a..b]` needs `a <= b` and the same conditions with count `b - a` and `initialized_range_as`. A borrow of a raw place depends on the root of `p`, and a trusted declaration that returns one gives it the dependency its result contract states. `bump_first` reads and assigns through raw places. Naming a raw place in a `borrows(...)` or `writes(...)` entry or a predicate argument accesses nothing and needs no trust. A raw pointer has no implicit field access and no arithmetic syntax, and integer conversion uses the explicit target-address operations described below.
 
-See the [raw pointer type](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-pointer-type.md), [core memory declarations](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/core-memory-declarations.md), [raw memory access and copying](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md), and [raw memory predicates and capabilities](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-predicates-and-capabilities.md).
+See the [raw pointer type](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-pointer-type.md), [core memory declarations](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/core-memory-declarations.md), [raw memory access and copying](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md), and [raw memory predicates and capabilities](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-predicates-and-capabilities.md).
 
 ## Protected storage, allocation, and anchored borrows
 
-`Uninit<T>` owns protected storage with `T`'s size and alignment without creating a `T`. `std.memory.Output<T>` and `InPlace<T>` provide safe one-step initialization, while trusted extraction and raw-to-borrow conversion require exact state and authority proofs.
+`Uninit<T>` owns protected storage with `T`'s size and alignment without creating a `T`. `core.memory.Output<T>` and `InPlace<T>` provide safe one-step initialization, while trusted extraction and raw-to-borrow conversion require exact state and authority proofs.
 
 ```bray
-using core.memory;
-using std.memory;
-
 func construct_output<T>(pos value: T) -> T
 {
-    let mut output: std.memory.Output<T> = std.memory.Output<T>();
+    let mut output: core.memory.Output<T> = core.memory.Output<T>();
 
     return output.write(value);
 }
@@ -356,20 +353,20 @@ func construct_output<T>(pos value: T) -> T
 trusted func construct_in_place<T>(pos value: T) -> T
     uses(unchecked_init)
 {
-    let mut storage: Uninit<T> = std.memory.uninit<T>();
+    let mut storage: Uninit<T> = core.memory.uninit<T>();
 
     {
-        let mut placement: std.memory.InPlace<T> = std.memory.InPlace<T>(&mut storage);
+        let mut placement: core.memory.InPlace<T> = core.memory.InPlace<T>(&mut storage);
         _ = placement.write(value);
     };
 
-    return trusted std.memory.assume_initialized<T>(storage);
+    return trusted core.memory.assume_initialized<T>(storage);
 }
 
 trusted func anchored_read<T, Owner>(
     pos owner: &Owner,
     pos pointer: DataPointer<T>,
-) -> std.memory.AnchoredView<T, Owner>
+) -> core.memory.AnchoredView<T, Owner>
     requires(
         trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
@@ -381,13 +378,13 @@ trusted func anchored_read<T, Owner>(
         trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
-    return trusted std.memory.AnchoredView<T, Owner>(owner, pointer);
+    return trusted core.memory.AnchoredView<T, Owner>(owner, pointer);
 }
 
 trusted func anchored_write<T, Capability>(
     pos capability: &mut Capability,
     pos pointer: DataPointer<T>,
-) -> std.memory.AnchoredViewMut<T, Capability>
+) -> core.memory.AnchoredViewMut<T, Capability>
     requires(
         trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
@@ -399,13 +396,13 @@ trusted func anchored_write<T, Capability>(
         trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
-    return trusted std.memory.AnchoredViewMut<T, Capability>(capability, pointer);
+    return trusted core.memory.AnchoredViewMut<T, Capability>(capability, pointer);
 }
 
-trusted func allocate_words(count: usize) -> std.memory.RawBuffer<u32>
+trusted func allocate_words(count: usize) -> core.memory.RawBuffer<u32>
     uses(layout_reinterpret, manual_alloc)
 {
-    return trusted std.memory.RawBuffer<u32>.with_capacity(count);
+    return trusted core.memory.RawBuffer<u32>.with_capacity(count);
 }
 ```
 
@@ -413,9 +410,9 @@ Trusted code turns raw memory into a borrow by borrowing a raw place. A trusted 
 
 `core.memory.allocate` returns owned writable storage or panics, and deallocation requires the exact pointer, byte count, alignment, and ownership condition. `RawAllocation` is the untyped linear owner. `RawBuffer<T>` is a linear typed-storage owner with a checked initialized prefix. Moving either owner transfers its obligations, while copying an exposed pointer does not.
 
-Allocation lowers through the selected Bray standard-library implementation. Portable code uses `std.memory` owners and layout helpers, while trusted standard-library code reaches target allocators through target-selected `std.platform.heap` declarations.
+Allocation lowers through the selected Bray standard-library implementation. Portable code uses `core.memory` owners and layout helpers, while trusted standard-library code reaches target allocators through target-selected `core.platform.heap` declarations.
 
-See [manual allocation](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/manual-allocation.md), [uninitialized storage and anchored borrows](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md), [the standard-library memory surface](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/standard-library-memory-surface.md), and [raw allocation and buffers](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md).
+See [manual allocation](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/manual-allocation.md), [uninitialized storage and anchored borrows](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md), [memory helpers](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/memory-helpers.md), and [raw allocation and buffers](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-allocation-and-buffers.md).
 
 ## Device memory and operating-system surfaces
 
@@ -468,7 +465,7 @@ Device owners, buffers, transfers, synchronization, and mappings use `device_mem
 
 Target-specific operating-system modules are `std.os.windows`, `std.os.linux`, and `std.os.darwin`. Their generated raw declarations are exact-target bindings, while their handle, descriptor, owner, and resource types remain distinct even when underlying widths match. Portable code should prefer the corresponding portable standard-library service.
 
-See [device memory](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/device-memory.md) and [foreign and platform interoperability](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#target-specific-modules).
+See [device memory](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/device-memory.md) and [foreign and platform interoperability](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#target-specific-modules).
 
 ## Target control
 
@@ -599,7 +596,7 @@ Clobbers name target registers, portable machine state such as `memory`, `cc`, o
 
 Every feature, register class, physical register, clobber ABI, dialect, operand type, tuple position, and control-flow shape is validated against the selected target before MIR lowering. WebAssembly targets reject inline assembly.
 
-See [target control and inline assembly](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md).
+See [target control and inline assembly](https://github.com/bray-language/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md).
 
 ## Choose the boundary by intent
 
@@ -615,7 +612,7 @@ See [target control and inline assembly](https://github.com/lejmer/bray/blob/dev
 | Import linked native storage              | `extern static` with `@link`, `@symbol`, and trust               |
 | Export a Bray callable as a native symbol | A Bray body with `@symbol` and `@abi`                            |
 | Export Bray-owned native storage          | An ordinary static with `@symbol`                                |
-| Observe size or allocate typed storage    | `std.memory` layout helpers and owners                           |
+| Observe size or allocate typed storage    | `core.memory` layout helpers and owners                           |
 | Address storage without borrow semantics  | `DataPointer<T>` plus explicit operations                         |
 | Build a value in protected storage        | `Uninit<T>`, `Output<T>`, or `InPlace<T>`                        |
 | Borrow foreign or mapped storage          | Anchored borrow conversion with exact authority                  |

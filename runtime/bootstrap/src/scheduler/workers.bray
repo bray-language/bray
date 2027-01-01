@@ -1,14 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-using core.atomic;
-using core.target;
 using internal bray.runtime.bootstrap.host.product;
-
-// The watcher looks once per millisecond how the active workers get on, and lets more workers take movable tasks while
-// one is ready and that helps. It doesn't try that when a worker starts this many turns between two looks. Scheduling
-// then takes most of the time, and the workers share its lock.
-const MANY_TURNS: u64 = 1000;
+using internal bray.runtime.bootstrap.readiness;
+using core.atomic;
+using core.memory;
+using core.target;
+using std.order;
 
 // The watcher sleeps until a worker gets a task again after it has found no active worker this often.
 internal const QUIET_LOOKS: u32 = 16;
@@ -60,11 +58,11 @@ trusted internal func park_worker(pos owner: &Reference, front: bool, seen: Seen
 
     if front
     {
-        park(&value.workers, seen = seen.front, spins = SPINS, milliseconds = milliseconds);
+        park(&value.workers, seen = seen.front, spins = value.spins, serves = true, milliseconds = milliseconds);
     }
     else
     {
-        park(&value.spares, seen = seen.spare, spins = 0, milliseconds = u32.MAX);
+        park(&value.spares, seen = seen.spare, spins = 0, serves = false, milliseconds = u32.MAX);
     }
 }
 
@@ -72,7 +70,7 @@ trusted internal func park_watcher(pos owner: &Reference, seen: u32, millisecond
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    park(&(trusted domain(owner)).watcher, seen = seen, spins = 0, milliseconds = milliseconds);
+    park(&(trusted domain(owner)).watcher, seen = seen, spins = 0, serves = false, milliseconds = milliseconds);
 }
 
 // Takes the next task of a worker. Without one, the worker isn't active anymore, and the second result says whether it
@@ -84,7 +82,7 @@ trusted internal func take_work(pos owner: &Reference, thread: u64, lanes: u32, 
 {
     let value = trusted domain(owner);
 
-    let (next, front, wakes_watcher): (Observation?, bool, bool) =
+    let (row, front, wakes_watcher): (usize, bool, bool) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get_mut();
@@ -105,20 +103,34 @@ trusted internal func take_work(pos owner: &Reference, thread: u64, lanes: u32, 
         }
         else
         {
-            yield first_ready(state, thread = thread, lanes = lanes & ~1);
+            yield take_ready(value, state, thread = thread, lanes = lanes & ~1, slot = 0);
         };
 
-        let index = if bound == 0 && movable
+        // A worker that isn't active gets its slot first, because it takes several tasks from another one.
+        let slot = if active || bound != 0 || movable && has_movable(value, &state.*)
         {
-            yield first_ready(state, thread = thread, lanes = lanes);
+            yield claim_slot(value, state, thread = thread);
+        }
+        else
+        {
+            yield 0;
+        };
+
+        let row = if bound == 0 && movable
+        {
+            yield take_ready(value, state, thread = thread, lanes = lanes, slot = slot);
         }
         else
         {
             yield bound;
         };
 
-        yield if index == 0
+        let wakes_watcher = row != 0 && !active && activate(state, thread = thread, granted = bound == 0);
+
+        if row == 0
         {
+            leave_slot(value, state, thread = thread);
+
             if active
             {
                 state.active -= 1;
@@ -128,23 +140,26 @@ trusted internal func take_work(pos owner: &Reference, thread: u64, lanes: u32, 
             {
                 state.front = thread;
             }
-
-            yield (none, state.front == thread, false);
         }
         else
         {
-            let wakes_watcher = !active && activate(state, thread = thread, granted = bound == 0);
+            state.turns += 1;
+        }
 
-            yield (take_row(state, index), false, wakes_watcher);
-        };
+        attend(value, &state.*);
+
+        yield (row, row == 0 && state.front == thread, wakes_watcher);
     };
 
     if wakes_watcher
     {
-        wake(&value.watcher);
+        _ = wake(&value.watcher);
     }
 
-    return (next, front);
+    // The worker can have moved tasks to its slot while a nested wait looked for them.
+    announce(value, front_if(row != 0 && is_selective(value)));
+
+    return (begin_turn(row), front);
 }
 
 // Counts a worker as active. True means that the watcher sleeps and has to look again.
@@ -188,18 +203,27 @@ trusted internal func resume_work(pos owner: &Reference, thread: u64)
     let slept =
     {
         let mut guard = trusted lock(value);
+        let state = guard.get_mut();
 
-        yield activate(guard.get_mut(), thread = thread, granted = false);
+        _ = claim_slot(value, state, thread = thread);
+
+        let slept = activate(state, thread = thread, granted = false);
+
+        attend(value, &state.*);
+
+        yield slept;
     };
 
     if slept
     {
-        wake(&value.watcher);
+        _ = wake(&value.watcher);
     }
 }
 
-// An active worker blocks. If it was the only one, another one has to look for its tasks.
-trusted internal func suspend_work(pos owner: &Reference)
+// An active worker blocks. If it was the only one, another one has to look for its tasks. A worker that already looks
+// for changes stays asleep if there is nothing to do. A later task or deadline wakes it. A socket doesn't, so it wakes
+// up to watch the sockets once the program has any.
+trusted internal func suspend_work(pos owner: &Reference, thread: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -218,13 +242,19 @@ trusted internal func suspend_work(pos owner: &Reference)
 
         state.active -= 1;
 
-        yield if state.active == 0
+        leave_slot(value, state, thread = thread);
+        attend(value, &state.*);
+
+        let covered = state.active != 0 || state.front != 0 && !bray.runtime.bootstrap.readiness.is_open() &&
+            !has_movable(value, &state.*);
+
+        yield if covered
         {
-            yield movable_audience(&state.*);
+            yield Audience.Nobody;
         }
         else
         {
-            yield Audience.Nobody;
+            yield movable_audience(value, &state.*);
         };
     };
 
@@ -233,13 +263,13 @@ trusted internal func suspend_work(pos owner: &Reference)
 
 // The threads that have to look for a movable task. An active worker finds it by itself. A wait inside a task sleeps
 // where the front does and looks only for certain tasks, so it has to look too once there was one.
-internal func movable_audience(pos state: &State) -> Audience
+internal func movable_audience(pos value: &Domain, pos state: &State) -> Audience
 {
     return if state.active == 0 && state.front == 0
     {
         yield Audience.Workers;
     }
-    else if state.active == 0 || state.selective
+    else if state.active == 0 || is_selective(value)
     {
         yield Audience.Front;
     }
@@ -263,6 +293,35 @@ internal func claim_watcher(pos state: &mut State) -> bool
     return claimed;
 }
 
+// Claims a watcher whatever the tasks are, because a thread that serves the sockets can start to run a task.
+trusted internal func claim_socket_watcher(pos owner: &Reference) -> bool
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+
+    return !core.memory.replace<bool>(&mut guard.get_mut().has_watcher, true);
+}
+
+// The watcher that the caller claimed could not start.
+trusted internal func abandon_watcher(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+    let mut guard = trusted lock(value);
+
+    guard.get_mut().has_watcher = false;
+}
+
+trusted internal func wake_watcher(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    _ = wake(&(trusted domain(owner)).watcher);
+}
+
 trusted internal func needs_watcher(pos owner: &Reference) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -278,7 +337,7 @@ trusted internal func report_wait(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    _ = core.atomic.fetch_add<u64, 0>(&(trusted domain(owner)).waits, 1);
+    _ = core.atomic.fetch_add<u64, 0>(&(trusted domain(owner)).shared.waits, 1);
 }
 
 // Decides how many workers take movable tasks. The watcher calls this, and says whether its last sleep took its whole
@@ -293,12 +352,15 @@ trusted internal func watch(pos owner: &Reference, rested: bool) -> Watch
     {
         let mut guard = trusted lock(value);
         let state = guard.get_mut();
-        let turns = state.turns - state.watched_turns;
-        let waits = core.atomic.load<u64, 0>(&value.waits);
+        let (slot_turns, stalled) = look_at_slots(value, after = state.stalled);
+        let all_turns = state.turns + slot_turns;
+        let turns = all_turns - state.watched_turns;
+        let waits = core.atomic.load<u64, 0>(&value.shared.waits);
         let new_waits = waits - state.watched_waits;
         let active = state.active;
 
-        state.watched_turns = state.turns;
+        state.stalled = stalled;
+        state.watched_turns = all_turns;
         state.watched_waits = waits;
         state.grants = 0;
 
@@ -321,15 +383,17 @@ trusted internal func watch(pos owner: &Reference, rested: bool) -> Watch
             turns = turns,
             waits = new_waits,
             processors = processors
-        ) && active < processors && turns / (active as u64) < MANY_TURNS
+        ) && active < processors
         {
-            state.grants = ready_movable(state, at_most = processors - active);
+            state.grants = count_movable(value, &state.*, at_most = processors - active);
 
             if state.grants != 0
             {
                 begin(&mut state.trial);
             }
         }
+
+        attend(value, &state.*);
 
         yield (
             {
@@ -359,16 +423,52 @@ trusted internal func watch(pos owner: &Reference, rested: bool) -> Watch
     return next;
 }
 
-trusted internal func ready_movable(pos state: &mut State, at_most: usize) -> usize
+// Returns how many turns the slots had, and a slot with tasks whose worker started no turn since the last look. After
+// the slot `after`, another one comes first.
+internal func look_at_slots(pos value: &Domain, after: usize) -> (u64, usize)
 {
-    let mut index = first_ready(state, thread = 0, lanes = 1);
-    let mut count: usize = 0;
+    let count = slot_count(value);
+    let mut turns: u64 = 0;
+    let mut stalled: usize = 0;
 
-    while index != 0 && count < at_most
+    for offset in 0..count
     {
-        count += 1;
-        index = entry(state, index).next;
+        let number = (after + offset) % count + 1;
+        let slot = slot_at(value, number);
+        let started = core.atomic.load<u64, 0>(&slot.turns);
+
+        let rests = core.atomic.load<u64, 0>(&slot.user) == 0 || started == core.atomic.load<u64, 0>(
+            &slot.watched_turns
+        );
+
+        turns += started;
+        core.atomic.store<u64, 0>(&slot.watched_turns, started);
+
+        if stalled == 0 && rests && length_of(slot) != 0
+        {
+            stalled = number;
+        }
     }
 
-    return count;
+    return (turns, stalled);
+}
+
+internal func has_movable(pos value: &Domain, pos state: &State) -> bool
+{
+    return count_movable(value, state, at_most = 1) != 0;
+}
+
+// Counts the ready tasks that any worker can run.
+internal func count_movable(pos value: &Domain, pos state: &State, at_most: usize) -> usize
+{
+    let mut row = first_ready(state, thread = 0, lanes = 1);
+    let mut count = count_queued(value);
+
+    while row != 0 && count < at_most
+    {
+        count += 1;
+        row = links(row).next;
+    }
+
+    return std.order.minimum<usize>(count, at_most);
 }

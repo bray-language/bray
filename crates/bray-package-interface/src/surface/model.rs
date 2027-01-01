@@ -9,6 +9,8 @@ pub use bray_symbols::{SymbolRelationship, SymbolRelationshipKind};
 
 use crate::InterfaceContentHash;
 
+/// Bounds the walk from a compiler-known member to its declaration. The depth comes from the compiler's own catalog, never
+/// from a program, and stays in single digits.
 pub(super) const MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS: usize = 256;
 
 /// Opaque package-layer identity of one selected product.

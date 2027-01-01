@@ -1,0 +1,27 @@
+module async_socket_entry;
+
+using std.io;
+using std.net;
+
+// Waits for sockets in the entry function itself. No task is ever started.
+async func main() -> Result<unit, std.io.IoError>
+{
+    let loopback = std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.loopback()), port = 0);
+    let listener = try std.net.TcpListener.bind(loopback);
+    let mut near = try await std.net.TcpStream.connect_async(listener.address());
+    let (stream, _) = try await listener.accept_async();
+    let mut far = stream;
+
+    try await near.write_all_async(&b"hello"[..]);
+
+    let mut received: [u8; 5] = [0; 5];
+
+    try await far.read_exact_async(&mut received[..]);
+
+    assert(received == b"hello");
+
+    try await near.close_async();
+    try await far.close_async();
+
+    return listener.close();
+}

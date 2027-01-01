@@ -1,6 +1,7 @@
 module bray.standard_library_tests.scoped_use;
 
 using std.bytes;
+using std.collection;
 using std.fs;
 using std.io;
 using std.path;
@@ -77,11 +78,11 @@ func leaving_a_scope_writes_and_closes_a_file() -> Result<unit, std.io.IoError>
     let path: std.path.Path = test_path(&"bray-scoped-file");
 
     std.testing.assert_equal(&(try write_lines(&path, count = 2)), &2);
-    std.testing.assert_equal(&try std.fs.read(&path), &std.bytes.Buffer.from("first\nsecond\n".as_bytes()));
+    std.testing.assert_equal(&try std.fs.read(&path), &std.collection.List<u8>.from("first\nsecond\n".as_bytes()));
 
     std.testing.assert_equal(&(try write_lines(&path, count = 1)), &1);
 
-    std.testing.assert_equal(&try std.fs.read(&path), &std.bytes.Buffer.from("first\n".as_bytes()));
+    std.testing.assert_equal(&try std.fs.read(&path), &std.collection.List<u8>.from("first\n".as_bytes()));
 
     return std.fs.remove_file(&path);
 }
@@ -147,9 +148,9 @@ async func a_scope_in_async_code_closes_a_file() -> Result<unit, std.io.IoError>
         try await file.write_all_async("later".as_bytes());
     };
 
-    let content: std.bytes.Buffer = try await std.fs.read_async(&path);
+    let content: std.collection.List<u8> = try await std.fs.read_async(&path);
 
-    std.testing.assert_equal(&content, &std.bytes.Buffer.from("later".as_bytes()));
+    std.testing.assert_equal(&content, &std.collection.List<u8>.from("later".as_bytes()));
 
     return std.fs.remove_file(&path);
 }
@@ -188,11 +189,11 @@ func a_borrowed_file_can_be_read_through_a_buffer() -> Result<unit, std.io.IoErr
     try with mut file = try std.fs.File.open(&path)
     {
         let mut reader: std.io.BufferedReader<&mut std.fs.File> = std.io.BufferedReader<&mut std.fs.File>(&mut file);
-        let first: std.bytes.Buffer? = try reader.read_line();
+        let first: std.collection.List<u8>? = try reader.read_line();
 
         std.testing.assert_equal(
-            &std.testing.assert_present<std.bytes.Buffer>(first),
-            &std.bytes.Buffer.from("first".as_bytes()),
+            &std.testing.assert_present<std.collection.List<u8>>(first),
+            &std.collection.List<u8>.from("first".as_bytes()),
         );
     };
 

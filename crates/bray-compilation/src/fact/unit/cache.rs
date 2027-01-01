@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticResult;
 
-use super::super::{CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, QueryPriority};
+use super::super::{
+    CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, QueryPriority, Survivors,
+};
 
 #[cfg(test)]
 use super::super::FactCellTestObserver;
@@ -22,12 +23,20 @@ where
         Self { cells: FactCellMap::new() }
     }
 
-    pub(crate) fn updated(
+    pub(crate) fn updated(&self, survivors: &Survivors) -> Self {
+        Self { cells: self.cells.updated(survivors) }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn compare(
         &self,
-        reusable: &BTreeSet<CompilationFactKey>,
+        other: &Self,
         semantic_key: impl Fn(&BoundUnitKey) -> CompilationFactKey,
-    ) -> Self {
-        Self { cells: self.cells.updated(reusable, semantic_key) }
+        different: &mut Vec<String>,
+    ) where
+        T: std::fmt::Debug + PartialEq,
+    {
+        self.cells.compare(&other.cells, semantic_key, different);
     }
 
     #[cfg(test)]

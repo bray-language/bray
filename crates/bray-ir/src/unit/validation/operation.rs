@@ -47,6 +47,7 @@ pub(super) fn validate_operation(
 
             let role = match runtime.role() {
                 RuntimeAbiRole::WaitingAdmission => RuntimeAbiRole::WaitingAdmission,
+                RuntimeAbiRole::FrameAdmission => RuntimeAbiRole::FrameAdmission,
                 _ => RuntimeAbiRole::OutgoingAdmission,
             };
 
@@ -712,8 +713,6 @@ mod tests {
             ),
             (CheckedMemoryOperationKind::RawAllocate, 2, true),
             (CheckedMemoryOperationKind::RawDeallocate, 3, false),
-            (CheckedMemoryOperationKind::Allocate, 1, true),
-            (CheckedMemoryOperationKind::Deallocate, 1, false),
             (CheckedMemoryOperationKind::RawBufferCapacity, 1, true),
             (CheckedMemoryOperationKind::RawBufferInitializedCount, 1, true),
             (CheckedMemoryOperationKind::RawBufferPointer, 1, true),

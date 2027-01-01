@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.scheduler;
 using std.sync;
 using internal std.sync.spin_lock;
@@ -60,7 +59,7 @@ trusted internal func awaited_registration(pos parent: &Reference) -> u64
 {
     let awaited = core.atomic.load<usize, 0>(&(trusted cell(parent)).waiting);
 
-    if awaited <= WAITS_FOR_EVENT
+    if awaited == 0 || awaited & WAITS_FOR_EVENT != 0
     {
         return 0;
     }
@@ -91,7 +90,7 @@ trusted internal func comparable_registration(pos owner: &Reference, pos other: 
 // A task that waits and the one that it waits for keep each other's cell until one of them ends the wait. That needs
 // the lock of the awaited cell.
 trusted internal func waiting_partner(pos address: usize) -> Reference
-    requires(address > WAITS_FOR_EVENT)
+    requires(address != 0)
     ensures(trusted retained(owner = &result))
     borrows()
 {
@@ -119,9 +118,9 @@ trusted internal func finish_registration(
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
-    let address = std.memory.replace<usize>(&mut control.waiter, 0);
+    let address = core.memory.replace<usize>(&mut control.waiter, 0);
 
-    let registration = if address <= WAITS_FOR_EVENT
+    let registration = if address == 0
     {
         yield 0;
     }
@@ -146,7 +145,7 @@ trusted internal func finish_registration(
         takes = takes
     );
 
-    if address > WAITS_FOR_EVENT
+    if address != 0
     {
         let waiter = waiting_partner(address);
 
@@ -165,16 +164,4 @@ trusted internal func finish_registration(
     }
 
     return handover;
-}
-
-trusted internal func take_optional_registration(pos owner: WaitRegistration?) -> WaitRegistration
-    requires(owner matches ?_, trusted optional_registration(owner = &owner))
-    ensures(trusted registration_owned(owner = &result.resources))
-    uses(intrinsic)
-{
-    return match consume owner
-    {
-        case ?registration { yield registration; }
-        case none { yield trusted core.target.abort(); }
-    };
 }

@@ -3,8 +3,8 @@ use super::sources::{WorkspaceSource, absolute_path, workspace_source};
 use super::state::{EncodedProduct, ProductState, Workspace};
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageImplementationArtifact, PackageImplementationArtifactBuildError, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, PackageImplementationArtifact,
+    PackageImplementationArtifactBuildError, encode_package_interface,
 };
 use bray_project::ProjectProduct;
 use bray_source::{SourceInput, SourceOrigin};
@@ -68,7 +68,11 @@ impl Workspace {
         }
 
         let files = product.sources().iter().map(|source| source.beneath(&self.root));
-        let sources = source_inputs_from_file_arguments(files).map_err(WorkspaceError::SourceInput)?;
+
+        let mut sources = source_inputs_from_file_arguments(files).map_err(WorkspaceError::SourceInput)?;
+
+        self.use_open_texts(&mut sources)?;
+
         let request = self.compilation_request(&product, sources)?;
 
         let compilation = Compilation::load(request);
@@ -87,12 +91,37 @@ impl Workspace {
         })
     }
 
+    /// Replaces the files that the client has open, as documents of other products, with the texts of the client.
+    fn use_open_texts(&self, inputs: &mut [SourceInput]) -> Result<(), WorkspaceError> {
+        let mut open = BTreeMap::new();
+
+        for source in self
+            .documents
+            .values()
+            .filter_map(|owner| self.products.get(&owner.product)?.source(owner))
+        {
+            if let Some(path) = &source.path {
+                open.insert(absolute_path(path)?, source);
+            }
+        }
+
+        if open.is_empty() {
+            return Ok(());
+        }
+
+        for input in inputs {
+            if let Some(path) = input.file_path()
+                && let Some(source) = open.get(&absolute_path(path)?)
+            {
+                *input = source.open_input(input.identity());
+            }
+        }
+
+        Ok(())
+    }
+
     /// Rebuilds the compilations of `changed` and of every loaded product that depends on them, dependencies first.
-    /// Returns the rebuilt products.
-    pub(super) fn rebuild_products_from(
-        &mut self,
-        changed: &BTreeSet<ProductIdentity>,
-    ) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
+    pub(super) fn rebuild_products_from(&mut self, changed: &BTreeSet<ProductIdentity>) -> Result<(), WorkspaceError> {
         let loaded = self.products.keys().cloned().collect::<BTreeSet<_>>();
 
         let products = self
@@ -153,7 +182,7 @@ impl Workspace {
             rebuilt.insert(identity);
         }
 
-        Ok(affected)
+        Ok(())
     }
 
     fn rebuild_product(&mut self, product: &ProjectProduct) -> Result<(), WorkspaceError> {
@@ -237,7 +266,7 @@ impl Workspace {
                     interface_product,
                     path,
                     Arc::clone(&encoded.interface),
-                    InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+                    InterfaceLanguageRevision::new(0),
                 )
                 .with_implementation_artifact(implementation_path, Arc::clone(&encoded.implementation)))
             })
@@ -279,12 +308,8 @@ impl ProductState {
             .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
             .map_err(encoding_error)?;
 
-        let implementation = PackageImplementationArtifact::try_from_export_bundle(
-            &interface,
-            bundle,
-            InterfaceValidationLimits::default(),
-        )
-        .map_err(encoding_error)?;
+        let implementation =
+            PackageImplementationArtifact::try_from_export_bundle(&interface, bundle).map_err(encoding_error)?;
 
         Ok(self.encoded.get_or_init(|| EncodedProduct {
             interface: interface.shared_bytes(),

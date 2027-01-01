@@ -31,46 +31,56 @@ trusted internal func signal(pos event: usize)
     assert(status == 0, "a task event could not be signaled");
 }
 
-/// An event that a deadline signals, unless it ends first.
-internal struct TaskTimer
+/// Signals an event at a time, unless this ends first.
+internal struct TaskDeadline
 {
-    event: TaskEvent;
-    mut deadline: u64;
+    mut identity: u64;
 
     trusted destruct()
     {
-        if self.deadline != 0
+        if self.identity != 0
         {
-            let status: u32 = withdraw_task_event_deadline(self.deadline);
+            let status: u32 = withdraw_task_event_deadline(self.identity);
 
             assert(status == 0, "a deadline could not be withdrawn");
         }
     }
 }
 
+/// Signals an event when a monotonic time in nanoseconds passes. Returns none when the runtime can't wait for it.
+trusted internal func start_deadline(pos event: usize, at: u64) -> TaskDeadline?
+{
+    let identity: u64 = start_task_event_deadline(event, deadline = at);
+
+    if identity == 0
+    {
+        return none;
+    }
+
+    return TaskDeadline
+    {
+        identity = identity,
+    };
+}
+
 // Suspends until a monotonic deadline in nanoseconds passes. Returns false when the runtime can't wait for it.
 trusted internal async func wait_until(pos deadline: u64) -> bool
 {
     let signaled: TaskEvent = event();
-    let identity: u64 = start_task_event_deadline(signaled.value, deadline = deadline);
 
-    if identity == 0
+    if let ?started = start_deadline(signaled.value, at = deadline)
     {
-        return false;
+        let mut timer: TaskDeadline = started;
+
+        await wait(&signaled);
+
+        // Only the deadline signals the event, so nothing is left to withdraw.
+        timer.identity = 0;
+
+        return true;
     }
 
-    let mut timer: TaskTimer =
-    {
-        event = signaled,
-        deadline = identity,
-    };
-
-    await wait(&timer.event);
-
-    // Only the deadline signals the event, so nothing is left to withdraw.
-    timer.deadline = 0;
-
-    return true;
+    return false;
 }
 
 trusted internal async func wait(pos event: &TaskEvent)
@@ -84,10 +94,16 @@ extern internal func create_task_event() -> usize;
 
 extern internal func signal_task_event(pos event: usize) -> u32;
 
+extern internal func reset_task_event(pos event: usize, seen: usize) -> usize;
+
 extern internal func destroy_task_event(pos event: usize) -> u32;
 
 extern internal func start_task_event_deadline(pos event: usize, deadline: u64) -> u64;
 
 extern internal func withdraw_task_event_deadline(pos deadline: u64) -> u32;
+
+extern internal func start_task_readiness(pos source: usize, kind: u32, names: DataPointer<usize>) -> u32;
+
+extern internal func withdraw_task_readiness(pos registration: usize) -> u32;
 
 extern internal func wait_for_task_event(pos event: usize);

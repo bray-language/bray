@@ -9,7 +9,7 @@ use crate::semantic::SemanticDecodeContext;
 use crate::{
     ExecutableTemplateField, ImportedSemantics, InterfaceExecutableTemplate, InterfaceMalformedCause,
     InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError,
-    InterfaceValidationField, InterfaceValidationLimits,
+    InterfaceValidationField,
 };
 use bray_base::WireReader;
 
@@ -32,18 +32,16 @@ pub enum ExecutableTemplateDecodeError {
 /// Reads the interface slots that one executable template references.
 pub fn executable_template_references(
     template: &InterfaceExecutableTemplate,
-    limits: InterfaceValidationLimits,
 ) -> Result<ExecutableTemplateReferences, ExecutableTemplateDecodeError> {
     let mut reader = WireReader::new(template.payload());
 
     require_format_version(&mut reader)?;
 
-    Ok(ExecutableTemplateReferences::read(&mut reader, limits)?)
+    Ok(ExecutableTemplateReferences::read(&mut reader)?)
 }
 
 /// Reconstructs one source-independent executable template for a consumer target.
 /// `slots` maps the template's interface slots when `semantics` is a graph selected for it.
-#[expect(clippy::too_many_arguments, reason = "decoding binds one payload to its exact semantic graph and consumer")]
 pub fn decode_executable_template(
     template: &InterfaceExecutableTemplate,
     owner: AnySymbolId,
@@ -52,11 +50,10 @@ pub fn decode_executable_template(
     semantics: &ImportedSemantics,
     slots: Option<&ExecutableTemplateSlots>,
     symbols: &impl InterfaceSymbolResolver,
-    limits: InterfaceValidationLimits,
 ) -> Result<MirUnit, ExecutableTemplateDecodeError> {
     let mut decoder = Decoder {
         reader: WireReader::new(template.payload()),
-        semantic: SemanticDecodeContext::in_context(limits, InterfaceValidationContext::ExecutableTemplate),
+        semantic: SemanticDecodeContext::in_context(InterfaceValidationContext::ExecutableTemplate),
         semantics,
         slots,
         symbols,
@@ -68,7 +65,7 @@ pub fn decode_executable_template(
 
     require_format_version(&mut decoder.reader)?;
 
-    ExecutableTemplateReferences::read(&mut decoder.reader, limits)?;
+    ExecutableTemplateReferences::read(&mut decoder.reader)?;
 
     decoder.require_target(&target)?;
 
@@ -92,8 +89,6 @@ pub fn decode_executable_template(
     let block_count = decoder.count(ExecutableTemplateField::BlockCount)?;
     let mut block_records = decoder.items(block_count)?;
     let mut blocks = decoder.derived_items(block_count)?;
-
-    decoder.charge_items::<bray_ir::MirBlock>(block_count)?;
 
     for slot in (0_u32..).take(block_count) {
         let kind = block_kind(read_number(&mut decoder.reader, ExecutableTemplateField::BlockKind)?)?;
@@ -126,8 +121,6 @@ pub fn decode_executable_template(
     let storage_count = decoder.count(ExecutableTemplateField::StorageCount)?;
     let mut storages = decoder.items(storage_count)?;
 
-    decoder.charge_items::<bray_ir::MirStorage>(storage_count)?;
-
     for _ in 0..storage_count {
         let kind = decoder.storage_kind()?;
         let ty = decoder.ty()?;
@@ -141,8 +134,6 @@ pub fn decode_executable_template(
 
     let value_count = decoder.count(ExecutableTemplateField::ValueCount)?;
     let mut values = decoder.items(value_count)?;
-
-    decoder.charge_items::<bray_ir::MirValue>(value_count)?;
 
     for _ in 0..value_count {
         let ty = decoder.ty()?;
@@ -160,8 +151,6 @@ pub fn decode_executable_template(
 
     let operation_count = decoder.count(ExecutableTemplateField::OperationCount)?;
     let mut operations = decoder.items(operation_count)?;
-
-    decoder.charge_items::<bray_ir::MirOperation>(operation_count)?;
 
     for _ in 0..operation_count {
         let result = read_optional(&mut decoder.reader, ExecutableTemplateField::OperationResult, |reader| {
@@ -691,7 +680,7 @@ impl From<InterfaceSemanticInternError> for ExecutableTemplateDecodeError {
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn count(&mut self, field: ExecutableTemplateField) -> Result<usize, InterfaceValidationError> {
-        read_count(&mut self.reader, self.semantic.limits(), field)
+        read_count(&mut self.reader, field)
     }
 
     pub(super) fn items<T>(&mut self, count: usize) -> Result<Vec<T>, ExecutableTemplateDecodeError> {
@@ -700,10 +689,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
     fn derived_items<T>(&mut self, count: usize) -> Result<Vec<T>, ExecutableTemplateDecodeError> {
         self.semantic.allocate_derived_items(count).map_err(Into::into)
-    }
-
-    pub(super) fn charge_items<T>(&mut self, count: usize) -> Result<(), ExecutableTemplateDecodeError> {
-        self.semantic.charge_items::<T>(count).map_err(Into::into)
     }
 
     fn require_target(&mut self, target: &MirTargetContract) -> Result<(), ExecutableTemplateDecodeError> {
@@ -885,7 +870,6 @@ mod tests {
         decode(&mut super::Decoder {
             reader: bray_base::WireReader::new(bytes),
             semantic: crate::semantic::SemanticDecodeContext::in_context(
-                crate::InterfaceValidationLimits::default(),
                 InterfaceValidationContext::ExecutableTemplate,
             ),
             semantics: &semantics,
@@ -1433,7 +1417,6 @@ mod tests {
                 &semantics,
                 None,
                 &symbols,
-                crate::InterfaceValidationLimits::default(),
             )
         }
 

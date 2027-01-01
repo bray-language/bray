@@ -1,5 +1,6 @@
 module std.hash;
 
+using core.memory;
 using std.bytes;
 
 internal const STABLE_INITIAL_STATE: u128 = 14695981039346656037;
@@ -22,9 +23,23 @@ trait HashSink
 
 /// Gives the parts of a value to a hash. Equal values give the same parts.
 trait Hashable<Sink>
+    with(Sink: HashSink)
 {
     /// Writes every part that makes values different to `sink`.
     func contribute(pos sink: &mut Sink) -> unit;
+
+    /// Writes every part that makes slices of values different to `sink`. A type can write several values as one part,
+    /// which is faster.
+    static func contribute_all(pos values: &[Self], pos sink: &mut Sink) -> unit
+    {
+        // The number of elements keeps nested sequences apart, such as [[1], [2]] and [[1, 2], []].
+        values.length()(Hashable<Sink>).contribute(&mut sink.*);
+
+        for value in values.*
+        {
+            value.contribute(&mut sink.*);
+        }
+    }
 }
 
 /// Computes a hash that is the same in every run and on every system. It gives no protection against values that
@@ -128,6 +143,11 @@ impl U8Hashable = u8(Hashable<Sink>)
     func contribute(pos sink: &mut Sink) -> unit
     {
         contribute_unsigned<u8, Sink>(self, sink);
+    }
+
+    static func contribute_all(pos values: &[u8], pos sink: &mut Sink) -> unit
+    {
+        contribute_bytes<Sink>(values, sink);
     }
 }
 
@@ -333,13 +353,7 @@ impl SliceHashable = [T](Hashable<Sink>)
 {
     func contribute(pos sink: &mut Sink) -> unit
     {
-        // The number of elements keeps nested sequences apart, such as [[1], [2]] and [[1, 2], []].
-        self.length()(Hashable<Sink>).contribute(&mut sink.*);
-
-        for element in self
-        {
-            element.contribute(&mut sink.*);
-        }
+        T(Hashable<Sink>).contribute_all(&self, sink);
     }
 }
 
@@ -387,5 +401,24 @@ impl TripleHashable = (First, Second, Third)(Hashable<Sink>)
         self.0.contribute(&mut sink.*);
         self.1.contribute(&mut sink.*);
         self.2.contribute(sink);
+    }
+}
+
+impl MemoryLayoutHashable = core.memory.MemoryLayout(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.bytes(Hashable<Sink>).contribute(&mut sink.*);
+        self.align(Hashable<Sink>).contribute(&mut sink.*);
+    }
+}
+
+impl MemoryLayoutErrorHashable = core.memory.MemoryLayoutError(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self matches core.memory.MemoryLayoutError.SizeOverflow)(Hashable<Sink>).contribute(sink);
     }
 }

@@ -1,11 +1,11 @@
 trusted module std.time;
 
-using std.convert;
+using core.convert;
 using std.format;
 using std.hash;
 using std.io;
-using std.memory;
-using std.run;
+using core.memory;
+using core.run;
 using internal std.platform;
 using internal std.task;
 
@@ -97,15 +97,12 @@ struct Instant
     // The clock starts at an unknown time, so only the difference of two of these durations has a meaning.
     internal func time_since_start() -> Duration
     {
-        return Duration(
-            (self.ticks / NANOSECONDS_PER_SECOND as u64).truncate_to<i64>(),
-            nanoseconds = (self.ticks % NANOSECONDS_PER_SECOND as u64).truncate_to<u32>(),
-        );
+        return duration_of_nanoseconds(self.ticks);
     }
 
     internal func moved(by: i128) -> Instant?
     {
-        match std.convert<u64>(self.ticks as i128 + by)
+        match core.convert<u64>(self.ticks as i128 + by)
         {
             case Ok(ticks)
             {
@@ -181,7 +178,7 @@ trusted internal func monotonic_nanoseconds() -> Result<u64, ClockError>
     let mut ticks: u64 = 0;
 
     let status: std.platform.PlatformStatus = trusted internal std.platform.clock_monotonic_now(
-        std.memory.address_of_mut<u64>(&mut ticks)
+        core.memory.address_of_mut<u64>(&mut ticks)
     );
 
     try checked_clock_status(status);
@@ -202,7 +199,7 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
         return Ok(unit);
     }
 
-    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    let status: std.platform.PlatformStatus = with _ = core.run.blocking()
     {
         yield internal std.platform.clock_sleep(
             seconds = duration.seconds().truncate_to<u64>(),
@@ -213,6 +210,19 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
     return checked_clock_status(status);
 }
 
+/// Returns how long a wait for a duration takes. One for a negative duration ends at once.
+internal func waiting_nanoseconds(pos duration: Duration) -> u64
+{
+    if duration.seconds() < 0
+    {
+        return 0;
+    }
+
+    return duration.seconds().truncate_to<u64>().saturating_multiply(NANOSECONDS_PER_SECOND as u64).saturating_add(
+        duration.nanoseconds() as u64
+    );
+}
+
 /// Suspends the task for a duration. A negative duration ends at once, because its end has passed.
 trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockError>
 {
@@ -221,11 +231,7 @@ trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockErro
         return Ok(unit);
     }
 
-    let interval: u64 = duration.seconds().truncate_to<u64>().saturating_multiply(
-        NANOSECONDS_PER_SECOND as u64
-    ).saturating_add(duration.nanoseconds() as u64);
-
-    let deadline: u64 = (try monotonic_nanoseconds()).saturating_add(interval);
+    let deadline: u64 = (try monotonic_nanoseconds()).saturating_add(waiting_nanoseconds(duration));
 
     if !(await internal std.task.wait_until(deadline))
     {

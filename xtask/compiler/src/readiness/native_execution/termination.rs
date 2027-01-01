@@ -9,7 +9,7 @@ pub(super) fn audit_catastrophic_termination(native: NativeAuditTarget<'_>) -> R
         ("target abort", TARGET_ABORT_FIXTURE),
         ("debugger trap without a debugger", DEBUGGER_TRAP_FIXTURE),
     ] {
-        let product = build_host_fixture(native, "bray-native-termination-", fixture, false)?;
+        let product = build_host_fixture(native, "bray-native-termination-", fixture)?;
         let output = product_output(product.executable(), name)?;
 
         if !stopped_by_trap(output.status) || !output.stdout.is_empty() || !output.stderr.is_empty() {

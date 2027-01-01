@@ -70,7 +70,7 @@ destroys no `T`.
 
 ## Run and task utilities
 
-`std.run` provides the universal logical-run surface:
+`core.run` provides the universal logical-run surface:
 
 ```bray
 func cancellation_requested() -> bool;
@@ -83,7 +83,7 @@ func blocking() -> Blocking;
 Otherwise it returns normally. Executable roots, tasks, native threads, and conforming child-process roots all use this
 state.
 
-`Blocking` is a nonforgeable value for scoped use. While the body of `with _ = std.run.blocking()` runs, the current
+`Blocking` is a nonforgeable value for scoped use. While the body of `with _ = core.run.blocking()` runs, the current
 thread counts as blocked and other ready tasks can continue on another thread. Outside a thread that runs tasks, it has
 no effect. [Blocking](execution-requirements.md#blocking) defines when to use it.
 
@@ -621,8 +621,8 @@ The end of a `Thread<T>` waits for the thread and then ends its result. A `Threa
 [disposable](../contracts-and-trust/static-constraints.md#type-conditions) when `T` is. Otherwise, source must consume
 the owner with `join()` or `cancel()` on a successful exit and handle the completed payload.
 
-Thread cancellation is observed through `std.run.cancellation_requested()`. Outside shielded cleanup,
-`std.run.checkpoint()` terminates the thread run with `RunResult.Cancelled` when a request is pending. Otherwise it
+Thread cancellation is observed through `core.run.cancellation_requested()`. Outside shielded cleanup,
+`core.run.checkpoint()` terminates the thread run with `RunResult.Cancelled` when a request is pending. Otherwise it
 returns normally. Native or noncooperative work can delay cancellation indefinitely. The safe contracts of `Entry`,
 `Thread`, and `start` carry every ownership, dependency, and cross-run visibility rule required by the transferred
 state.
@@ -657,7 +657,7 @@ The public `std.process` owner and descriptor types are `Executable`, `Codec<T>`
 are:
 
 ```bray
-using std.bytes;
+using std.collection;
 using std.path;
 using std.time;
 
@@ -704,8 +704,8 @@ impl Process<T>
 }
 
 callable Worker<Input, T> = async func(pos input: Input) -> T;
-callable Encoder<T> = func(pos value: &T) -> Result<std.bytes.Buffer, CodecFailure>;
-callable Decoder<T> = func(pos bytes: std.bytes.Buffer) -> Result<T, CodecFailure>;
+callable Encoder<T> = func(pos value: &T) -> Result<std.collection.List<u8>, CodecFailure>;
+callable Decoder<T> = func(pos bytes: std.collection.List<u8>) -> Result<T, CodecFailure>;
 
 impl Program<Input, T>
 {
@@ -782,7 +782,7 @@ compatibility.
 and never mutates the current process. Configuration allocation or target validation failure is
 `ProcessError.Creation(ProcessFailure)`.
 
-The codec byte owner is `std.bytes.Buffer`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
+The codec byte owner is `std.collection.List<u8>`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
 waits indefinitely after cancellation. `force_after(grace)` constructs a policy only when the target supports the
 required termination and reaping behavior. A codec is explicit. No serialization implementation is synthesized, and `T`
 is not inspected to invent one.

@@ -2,7 +2,6 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
 using std.time;
 using std.os.windows;
 
@@ -27,7 +26,7 @@ trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -
 {
     let mut native_ticks: u64 = 0;
 
-    trusted std.os.windows.query_interrupt_time_precise(std.memory.address_of_mut<u64>(&mut native_ticks));
+    trusted std.os.windows.query_interrupt_time_precise(core.memory.address_of_mut<u64>(&mut native_ticks));
 
     if native_ticks > u64.MAX / FILE_TIME_NANOSECONDS_PER_TICK
     {
@@ -62,7 +61,7 @@ trusted internal func prepare_clock_wall_now(
     };
 
     trusted std.os.windows.get_system_time_precise_as_file_time(
-        std.memory.address_of_mut<std.os.windows.FileTime>(&mut observed)
+        core.memory.address_of_mut<std.os.windows.FileTime>(&mut observed)
     );
 
     return internal windows_file_time(low = observed.low, high = observed.high);

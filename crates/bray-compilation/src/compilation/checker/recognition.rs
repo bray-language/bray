@@ -6,10 +6,9 @@ use bray_compiler_known::{
     COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationDescriptor,
     RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationOwner,
 };
-use bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY;
+use bray_standard_library::is_toolchain_library_package;
 use bray_symbols::{
-    AnySymbolId, MemberLookupResult, PackageIdentity, SymbolGraph, SymbolRelationshipKind,
-    catalog_declaration_symbol_kind,
+    AnySymbolId, MemberLookupResult, SymbolGraph, SymbolRelationshipKind, catalog_declaration_symbol_kind,
 };
 
 use super::context::CompilationCheckerContext;
@@ -19,7 +18,7 @@ use crate::compilation::standard_library::{ImportedStandardLibraryRecognition, s
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl<'compilation> CompilationCheckerContext<'compilation> {
-    /// Returns the implementation hooks of the public standard library that this compilation checks from source.
+    /// Returns the implementation hooks of the library package that this compilation checks from source.
     pub(super) fn source_standard_library_hooks(
         &self,
     ) -> Option<&'compilation BTreeMap<AnySymbolId, ImplementationHookResolution>> {
@@ -43,12 +42,10 @@ fn recognize_source_implementation_hooks(
     symbols: &SymbolGraph,
     target: &SelectedTarget,
 ) -> BTreeMap<AnySymbolId, ImplementationHookResolution> {
-    let standard_library = standard_library_package_identity();
-
     let Some(package) = symbols
         .packages()
         .iter()
-        .find(|package| package.identity() == &standard_library)
+        .find(|package| is_toolchain_library_package(package.identity()))
     else {
         return BTreeMap::new();
     };
@@ -124,11 +121,6 @@ fn source_standard_library_declaration(
     }
 }
 
-fn standard_library_package_identity() -> PackageIdentity {
-    PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-        .expect("the public standard library has a valid package identity")
-}
-
 impl Compilation {
     pub(in crate::compilation) fn imported_standard_library_recognition(
         &self,
@@ -145,14 +137,11 @@ impl Compilation {
                     return Ok(None);
                 };
 
-                let standard_library = standard_library_package_identity();
-
                 let target = self.selected_target();
 
                 Ok(Some(ImportedStandardLibraryRecognition {
-                    all: Arc::clone(imported).recognize_standard_library(&standard_library, |_| true),
-                    available: Arc::clone(imported)
-                        .recognize_standard_library(&standard_library, |rule| target.supports(rule)),
+                    all: Arc::clone(imported).recognize_standard_library(|_| true),
+                    available: Arc::clone(imported).recognize_standard_library(|rule| target.supports(rule)),
                 }))
             },
         )
@@ -176,24 +165,23 @@ mod tests {
 
     #[test]
     fn source_standard_library_recognition_requires_exact_public_package_identity() {
-        let public = standard_library_compilation("std");
-        let support = standard_library_compilation("std.runtime");
+        for package in ["core", "std"] {
+            assert!(standard_library_compilation(package).is_standard_library_source());
+        }
 
-        assert!(public.is_standard_library_source());
-        assert!(!support.is_standard_library_source());
+        assert!(!standard_library_compilation("std.runtime").is_standard_library_source());
     }
 
     #[test]
     fn standard_library_source_facade_selects_checked_conversion() {
-        let package =
-            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
+        let package = PackageIdentity::try_new("core").expect("the identity of a library package is valid");
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/std/src/std.bray"), 0),
+                source_input(include_str!("../../../../../standard-library/core/src/core.bray"), 0),
                 source_input(
-                    r#"module std;
+                    r#"module core;
 struct Number
 {
     value: u8;
@@ -211,7 +199,7 @@ impl NumberConversion = Number(CheckedConvertTo<u8>)
 
 func exercise(pos value: Number) -> Result<u8, ConversionError>
 {
-    return std.convert<u8>(value);
+    return core.convert<u8>(value);
 }
 "#,
                     1,
@@ -233,20 +221,19 @@ func exercise(pos value: Number) -> Result<u8, ConversionError>
 
     #[test]
     fn standard_library_source_facade_reports_unavailable_conversion() {
-        let package =
-            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
+        let package = PackageIdentity::try_new("core").expect("the identity of a library package is valid");
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/std/src/std.bray"), 0),
+                source_input(include_str!("../../../../../standard-library/core/src/core.bray"), 0),
                 source_input(
-                    r#"module std;
+                    r#"module core;
 struct Missing {}
 
 func exercise(pos value: Missing) -> Result<u8, ConversionError>
 {
-    return std.convert<u8>(value);
+    return core.convert<u8>(value);
 }
 "#,
                     1,
@@ -273,18 +260,18 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
     #[test]
     fn source_standard_library_recognizes_numeric_truncation() {
         let package =
-            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
+            PackageIdentity::try_new("core").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/std/src/numeric/policy.bray"), 0),
+                source_input(include_str!("../../../../../standard-library/core/src/numeric/policy.bray"), 0),
                 source_input(
                     concat!(
-                        "module std.numeric;\n",
+                        "module core.numeric;\n",
                         "func exercise() -> bool\n",
                         "{\n",
-                        "    return std.numeric.supports_truncation<u8, u128>();\n",
+                        "    return core.numeric.supports_truncation<u8, u128>();\n",
                         "}\n",
                     ),
                     1,
@@ -485,7 +472,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
     }
 
     fn standard_library_hook_dependency() -> crate::DependencyInterfaceInput {
-        let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        let package = PackageIdentity::try_new(bray_standard_library::CORE_PACKAGE_IDENTITY)
             .expect("standard-library package must be valid");
 
         let product = bray_package_interface::InterfaceProductIdentity::try_new(
@@ -507,7 +494,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(
             package.clone(),
             vec![source_input(
-                "module std.numeric; extern const func supports_truncation<Target, Source>() -> bool;",
+                "module core.numeric; extern const func supports_truncation<Target, Source>() -> bool;",
                 0,
             )],
         )
@@ -527,13 +514,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let interface =
             bray_package_interface::encode_package_interface(bundle).expect("standard-library interface must encode");
 
-        crate::DependencyInterfaceInput::new(
-            package,
-            product,
-            "std.brayi",
-            interface.shared_bytes(),
-            bray_package_interface::InterfaceValidationPolicy::new(revision),
-        )
+        crate::DependencyInterfaceInput::new(package, product, "core.brayi", interface.shared_bytes(), revision)
     }
 
     #[test]
@@ -545,14 +526,14 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
 
     #[test]
     fn updated_sources_recognize_their_own_hooks() {
-        let previous = standard_library_compilation("std");
+        let previous = standard_library_compilation("core");
 
         assert!(source_hooks(&previous).is_empty());
 
         let request = CompilationRequest::new(
-            PackageIdentity::try_new("std").expect("standard library identity must be valid"),
+            PackageIdentity::try_new("core").expect("standard library identity must be valid"),
             vec![source_input(
-                include_str!("../../../../../standard-library/std/src/numeric/policy.bray"),
+                include_str!("../../../../../standard-library/core/src/numeric/policy.bray"),
                 0,
             )],
         )
@@ -575,8 +556,10 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let package =
             PackageIdentity::try_new(package).unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        let request = CompilationRequest::new(package, vec![source_input("module std;", 0)])
-            .with_standard_library_source_authority();
+        let root = format!("module {};", package.as_str());
+
+        let request =
+            CompilationRequest::new(package, vec![source_input(&root, 0)]).with_standard_library_source_authority();
 
         Compilation::load(request)
     }

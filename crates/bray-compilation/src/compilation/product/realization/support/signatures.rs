@@ -88,7 +88,9 @@ pub(in crate::compilation::product::realization) fn invocation_signature(
     invocation: bray_symbols::CallableInvocation,
     execution: CallableExecution,
 ) -> CodegenCallableSignature {
-    if invocation == bray_symbols::CallableInvocation::Bray && execution == CallableExecution::Synchronous {
+    if execution == CallableExecution::Asynchronous {
+        signature.with_frame_storage()
+    } else if invocation == bray_symbols::CallableInvocation::Bray {
         signature.with_panic_report_context()
     } else {
         signature

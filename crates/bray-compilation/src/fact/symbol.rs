@@ -3,7 +3,12 @@ use std::sync::Arc;
 
 use bray_symbols::{SymbolQueryContract, SymbolQueryRequest};
 
-use super::{CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, SymbolQueryKey};
+use super::{
+    CancellationToken, CompilationFactKey, FactCellMap, FactQueryError, FactRuntime, Survivors, SymbolQueryKey,
+};
+
+/// Makes the key of a fact from the query that it answers. The product and discovery have facts of their own.
+pub(crate) type SymbolFact = fn(SymbolQueryKey) -> CompilationFactKey;
 
 pub(crate) struct SymbolQueryCache<C>
 where
@@ -11,6 +16,7 @@ where
 {
     cells:
         FactCellMap<C::Owner, Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>>,
+    fact: SymbolFact,
     marker: PhantomData<fn() -> C>,
 }
 
@@ -18,17 +24,30 @@ impl<C> SymbolQueryCache<C>
 where
     C: SymbolQueryContract,
 {
-    pub(crate) fn new() -> Self {
-        Self { cells: FactCellMap::new(), marker: PhantomData }
-    }
-
-    pub(crate) fn updated(&self, reusable: &std::collections::BTreeSet<CompilationFactKey>) -> Self {
+    pub(crate) fn new(fact: SymbolFact) -> Self {
         Self {
-            cells: self.cells.updated(reusable, |owner| {
-                CompilationFactKey::from(SymbolQueryKey::new(C::erase_owner(*owner), C::KIND))
-            }),
+            cells: FactCellMap::new(),
+            fact,
             marker: PhantomData,
         }
+    }
+
+    pub(crate) fn updated(&self, survivors: &Survivors) -> Self {
+        Self {
+            cells: self.cells.updated(survivors),
+            fact: self.fact,
+            marker: PhantomData,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn compare(&self, other: &Self, different: &mut Vec<String>)
+    where
+        C::Value: std::fmt::Debug + PartialEq,
+    {
+        let key = |owner: &C::Owner| (self.fact)(SymbolQueryKey::new(C::erase_owner(*owner), C::KIND));
+
+        self.cells.compare(&other.cells, key, different);
     }
 
     pub(crate) fn get_or_compute(
@@ -42,7 +61,7 @@ where
         > + Send,
     ) -> Result<Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>, FactQueryError>
     {
-        let key = CompilationFactKey::from(SymbolQueryKey::new(request.symbol(), request.kind()));
+        let key = (self.fact)(SymbolQueryKey::new(request.symbol(), request.kind()));
 
         let profile = runtime
             .profile()
@@ -76,13 +95,13 @@ mod tests {
     };
 
     use super::SymbolQueryCache;
-    use crate::fact::{CancellationToken, FactRuntime};
+    use crate::fact::{CancellationToken, CompilationFactKey, FactRuntime};
 
     #[test]
     fn repeated_resolve_symbol_query_requests_publish_once() {
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
-        let cache = SymbolQueryCache::<CallableSignatureQuery>::new();
+        let cache = SymbolQueryCache::<CallableSignatureQuery>::new(CompilationFactKey::Symbol);
         let computations = AtomicUsize::new(0);
 
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(4));

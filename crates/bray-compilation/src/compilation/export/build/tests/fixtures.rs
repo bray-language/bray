@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use bray_package_interface::{
     InterfaceCallableContract, InterfaceIds, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-    InterfaceValidationPolicy, PackageInterfaceExportBundle, PackageInterfaceIdentity, encode_package_interface,
+    PackageInterfaceExportBundle, PackageInterfaceIdentity, encode_package_interface,
 };
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_symbols::{CallableExecutionContract, PackageIdentity, ProductKind};
 use bray_testing::test_source_inputs;
 
-use crate::test_support::package_version;
+use crate::test_support::{core_library_dependency, package_version};
 use crate::{
     Compilation, CompilationOptions, CompilationProfileConfiguration, CompilationRequest, DependencyInterfaceInput,
     PackageInterfaceExportRequest, SelectedTarget, WorkerBudget,
@@ -99,12 +99,9 @@ pub(super) fn execution_bundle_dependency(bundle: &PackageInterfaceExportBundle)
 pub(super) fn implementation_dependency(bundle: &PackageInterfaceExportBundle) -> DependencyInterfaceInput {
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation = bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-        &artifact,
-        bundle,
-        bray_package_interface::InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let implementation =
+        bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle)
+            .expect("fixture from export bundle must succeed");
 
     bundle_dependency(bundle, artifact.shared_bytes())
         .with_implementation_artifact("provider.brayimpl", Arc::new(implementation))
@@ -116,7 +113,7 @@ fn bundle_dependency(bundle: &PackageInterfaceExportBundle, bytes: Arc<[u8]>) ->
         bundle.surface().identity().product().clone(),
         "provider.brayi",
         bytes,
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     )
 }
 
@@ -213,26 +210,26 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
 
 pub(super) use crate::test_support::{native_library, source_constant_value};
 
-/// The standard-library memory sources in dependency order.
-pub(super) const MEMORY_SOURCES: [&str; 8] = [
-    include_str!("../../../../../../../standard-library/std/src/std.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-    include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
+/// The list of the standard library with everything that its source needs.
+pub(super) const LIST_SOURCES: [&str; 9] = [
+    include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
+    include_str!("../../../../../../../standard-library/std/src/collection/slice.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/slice.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/places/short_parts.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/places/sorting.bray"),
+    include_str!("../../../../../../../standard-library/std/src/order/places/splitting.bray"),
+    include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
 ];
 
 /// The spin lock of the standard library, with a processor that no other thread wants.
-pub(super) const SPIN_LOCK_SOURCES: [&str; 7] = [
+pub(super) const SPIN_LOCK_SOURCES: [&str; 6] = [
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/active_waiting.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
     include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
-    include_str!("../../../../../../../standard-library/std/src/run.bray"),
     r#"
         module std.atomic;
 
@@ -242,11 +239,6 @@ pub(super) const SPIN_LOCK_SOURCES: [&str; 7] = [
         }
     "#,
 ];
-
-/// Compiles the standard-library memory sources followed by `sources` as the `std` package.
-pub(super) fn memory_library_compilation<'source>(sources: impl IntoIterator<Item = &'source str>) -> Compilation {
-    standard_library_compilation(MEMORY_SOURCES.into_iter().chain(sources))
-}
 
 pub(super) fn standard_library_compilation(sources: impl IntoIterator<Item = impl AsRef<str>>) -> Compilation {
     standard_library_compilation_with_options(
@@ -278,8 +270,11 @@ pub(super) fn standard_library_compilation_with_options(
 
     let sources = test_source_inputs("standard", sources);
 
+    let core = core_library_dependency(options.selected_target());
+
     let request = CompilationRequest::with_options(package, sources, options)
         .with_standard_library_source_authority()
+        .with_dependency_interfaces([core])
         .with_package_interface_export(export);
 
     Compilation::load(request)

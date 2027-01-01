@@ -21,7 +21,7 @@ pub(crate) fn declarations_and_syntax(source_texts: &[&str]) -> (DeclarationTabl
         .map(|result| discover_source_unit_declarations(result.source_unit()))
         .collect::<Vec<_>>();
 
-    let result = merge_declaration_chunks(chunks.iter());
+    let result = merge_declaration_chunks(chunks.iter(), None);
 
     let (table, _diagnostics) = result.into_parts();
 

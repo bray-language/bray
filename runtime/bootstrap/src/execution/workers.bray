@@ -143,7 +143,11 @@ trusted internal func enter_blocking(pos value: &Context, pos execution: &Refere
         _ = trusted bray.runtime.bootstrap.worker.request(service, operation = bray.runtime.bootstrap.worker.BLOCK);
 
         trusted bray.runtime.bootstrap.scheduler.report_wait(trusted scheduler_reference(execution));
-        trusted bray.runtime.bootstrap.scheduler.suspend_work(trusted scheduler_reference(execution));
+
+        trusted bray.runtime.bootstrap.scheduler.suspend_work(
+            trusted scheduler_reference(execution),
+            thread = value.thread
+        );
 
         // The task that this thread runs, or that waits on it, can't continue elsewhere.
         let running = core.atomic.load<u64, 0>(&value.registration);

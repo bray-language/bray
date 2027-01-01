@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.domain;
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal std.sync;
 using internal std.thread;
@@ -54,7 +53,7 @@ trusted internal func host_value(pos lease: &HostLease, pos anchor: &mut HostAnc
     borrows(anchor, lease.owner)
     uses(raw_memory, unchecked_alias)
 {
-    let pointer = std.memory.uninit_pointer<HostOwner>(lease.owner);
+    let pointer = core.memory.uninit_pointer<HostOwner>(lease.owner);
 
     let authorize = trusted lambda(pos lease: &HostLease, pos pointer: DataPointer<HostOwner>)
         requires(lease.active, trusted host_access_live(owner = &lease.acquisition))
@@ -103,9 +102,9 @@ trusted internal func resident_pointer<T>(pos lease: &HostLease, pos slot: &mut 
         return pointer;
     };
 
-    let pointer = resident(std.memory.address_of_mut<T>(slot));
+    let pointer = resident(core.memory.address_of_mut<T>(slot));
 
-    return std.memory.address_of_mut<T>(trusted &mut pointer.*);
+    return core.memory.address_of_mut<T>(trusted &mut pointer.*);
 }
 
 // The acquisition lease names the actual host storage and lock. Payload mutation

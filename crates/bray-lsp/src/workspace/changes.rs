@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_project::ProjectGraph;
@@ -7,7 +7,7 @@ use bray_symbols::ProductIdentity;
 
 use super::WorkspaceError;
 use super::sources::{WorkspaceSource, append_open_source, source_index_for_uri};
-use super::state::{DocumentOwner, ProductState, Workspace};
+use super::state::{DocumentOwner, Workspace};
 use crate::model::FileEvent;
 use crate::panic::contain;
 
@@ -32,22 +32,13 @@ pub(crate) enum WorkspaceChange {
     Files(Vec<FileEvent>),
 }
 
-/// What a batch of changes did to the workspace.
-#[derive(Debug, Default)]
-pub(crate) struct AppliedChanges {
-    /// The open documents that have a new compilation.
-    pub(crate) documents: BTreeSet<String>,
-    /// The changes that did not take effect.
-    pub(crate) errors: Vec<WorkspaceError>,
-}
-
 impl Workspace {
     /// Applies `changes` in their order and then rebuilds every affected compilation once.
     ///
     /// A change that fails leaves the others in effect. When a compilation fails to build, its documents keep their new
     /// text with the previous compilation, and the next change builds it from the current text. A compiler panic is
-    /// contained in the same way.
-    pub(crate) fn apply(&mut self, changes: Vec<WorkspaceChange>) -> AppliedChanges {
+    /// contained in the same way. Returns what went wrong.
+    pub(crate) fn apply(&mut self, changes: Vec<WorkspaceChange>) -> Vec<WorkspaceError> {
         let mut changed = BTreeSet::new();
         let mut errors = Vec::new();
 
@@ -61,35 +52,21 @@ impl Workspace {
         // A reload can remove a product that an earlier change touched.
         changed.retain(|product| self.products.contains_key(product));
 
-        let rebuilt = match contained(|| self.rebuild_products_from(&changed)) {
-            Ok(rebuilt) => rebuilt,
-            Err(error) => {
-                errors.push(error);
+        if let Err(error) = contained(|| self.rebuild_products_from(&changed)) {
+            errors.push(error);
+        }
 
-                BTreeSet::new()
-            }
-        };
-
-        let documents = self
-            .documents
-            .iter()
-            .filter(|(_, owner)| rebuilt.contains(&owner.product))
-            .map(|(uri, _)| uri.to_owned())
-            .collect();
-
-        AppliedChanges { documents, errors }
+        errors
     }
 
     /// Applies one change to the source texts and returns the products whose compilations it makes stale.
     fn apply_change(&mut self, change: WorkspaceChange) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
-        let product = match change {
-            WorkspaceChange::Opened { uri, version, text } => self.open_source(uri, version, text)?,
-            WorkspaceChange::Edited { uri, version, text } => self.edit_document(&uri, version, text)?,
-            WorkspaceChange::Closed { uri } => self.close_document(&uri)?,
-            WorkspaceChange::Files(changes) => return self.follow_file_changes(&changes),
-        };
-
-        Ok(BTreeSet::from([product]))
+        match change {
+            WorkspaceChange::Opened { uri, version, text } => self.open_source(uri, version, text),
+            WorkspaceChange::Edited { uri, version, text } => self.edit_document(&uri, version, &text),
+            WorkspaceChange::Closed { uri } => self.close_document(&uri),
+            WorkspaceChange::Files(changes) => self.follow_file_changes(&changes),
+        }
     }
 
     pub(super) fn open_source(
@@ -97,7 +74,7 @@ impl Workspace {
         uri: String,
         version: SourceVersion,
         text: Arc<str>,
-    ) -> Result<ProductIdentity, WorkspaceError> {
+    ) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
         let product = self.product_for_uri(&uri)?.identity().clone();
 
         self.ensure_product_loaded(&product)?;
@@ -109,57 +86,99 @@ impl Workspace {
             None => append_open_source(&mut state.sources, &uri)?,
         };
 
-        let source = state.sources.get_mut(source_index).ok_or(WorkspaceError::DocumentNotFound)?;
+        let source = state.sources.get(source_index).ok_or(WorkspaceError::DocumentNotFound)?;
+        let owner = DocumentOwner::new(product, source.identity);
+        let mut changed = BTreeSet::new();
 
-        source.uri.clone_from(&uri);
-        source.version = version;
-        source.text = text;
-        source.is_open = true;
+        for (product, state) in &mut self.products {
+            if let Some(index) = source_index_for_uri(&state.sources, &uri)
+                && let Some(source) = state.sources.get_mut(index)
+            {
+                source.uri.clone_from(&uri);
+                source.version = version;
 
-        let owner = DocumentOwner::new(product.clone(), source.identity);
+                // The products share the text.
+                source.text = Arc::clone(&text);
+                source.is_open = true;
+
+                // The caller rebuilds the products after this borrow ends.
+                changed.insert(product.clone());
+            }
+        }
 
         self.documents.insert(uri, owner);
 
-        Ok(product)
+        Ok(changed)
     }
 
     fn edit_document(
         &mut self,
         uri: &str,
         version: SourceVersion,
-        text: Arc<str>,
-    ) -> Result<ProductIdentity, WorkspaceError> {
-        let owner = self.documents.get(uri).ok_or(WorkspaceError::DocumentNotFound)?;
-        let source = source_of(&mut self.products, owner)?;
-
-        source.version = version;
-        source.text = text;
-
-        // The caller owns the Arc-backed product identity after the document borrow ends.
-        Ok(owner.product.clone())
-    }
-
-    fn close_document(&mut self, uri: &str) -> Result<ProductIdentity, WorkspaceError> {
-        let owner = self.documents.remove(uri).ok_or(WorkspaceError::DocumentNotFound)?;
-        let source = source_of(&mut self.products, &owner)?;
-
-        // A document without a file keeps its last text.
-        if let Some(path) = source.path.as_ref() {
-            // The error owns the path, because it outlives this borrow of the source.
-            let text = std::fs::read_to_string(path)
-                .map_err(|cause| WorkspaceError::SourceRead { path: path.clone(), cause })?;
-
-            source.version = source
-                .version
-                .checked_next()
-                .ok_or(WorkspaceError::VersionExhausted { current: source.version.raw() })?;
-
-            source.text = text.into();
+        text: &Arc<str>,
+    ) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
+        if !self.documents.contains_key(uri) {
+            return Err(WorkspaceError::DocumentNotFound);
         }
 
-        source.is_open = false;
+        Ok(self.change_open_sources(uri, |source| {
+            source.version = version;
 
-        Ok(owner.product)
+            // The products share the text.
+            source.text = Arc::clone(text);
+        }))
+    }
+
+    fn close_document(&mut self, uri: &str) -> Result<BTreeSet<ProductIdentity>, WorkspaceError> {
+        let owner = self.documents.remove(uri).ok_or(WorkspaceError::DocumentNotFound)?;
+
+        let state = self.products.get_mut(&owner.product).ok_or(WorkspaceError::ProductNotFound)?;
+
+        let source = state.source(&owner).ok_or(WorkspaceError::DocumentNotFound)?;
+
+        // The product only had the file because the client opened it.
+        if !source.is_listed {
+            state.sources.retain(|source| source.identity != owner.identity);
+
+            return Ok(BTreeSet::from([owner.product]));
+        }
+
+        let path = source.path.as_ref().ok_or(WorkspaceError::MissingDocumentUri)?;
+
+        // The error owns the path, because it outlives this borrow of the source.
+        let text =
+            std::fs::read_to_string(path).map_err(|cause| WorkspaceError::SourceRead { path: path.clone(), cause })?;
+
+        let text = Arc::<str>::from(text);
+
+        let version = source
+            .version
+            .checked_next()
+            .ok_or(WorkspaceError::VersionExhausted { current: source.version.raw() })?;
+
+        Ok(self.change_open_sources(uri, |source| {
+            source.version = version;
+
+            // The products share the text.
+            source.text = Arc::clone(&text);
+            source.is_open = false;
+        }))
+    }
+
+    /// Changes an open document in every product that contains it, and returns these products.
+    fn change_open_sources(&mut self, uri: &str, change: impl Fn(&mut WorkspaceSource)) -> BTreeSet<ProductIdentity> {
+        let mut changed = BTreeSet::new();
+
+        for (product, state) in &mut self.products {
+            if let Some(source) = state.sources.iter_mut().find(|source| source.is_open && source.uri == uri) {
+                change(source);
+
+                // The caller rebuilds the products after this borrow ends.
+                changed.insert(product.clone());
+            }
+        }
+
+        changed
     }
 
     /// Opens every document of this workspace in a new workspace for `graph`. Returns the new workspace and the
@@ -189,24 +208,11 @@ impl Workspace {
                 .ok_or(WorkspaceError::DocumentNotFound)?;
 
             // The previous workspace stays complete until the new one replaces it.
-            products.insert(reopened.open_source(uri.clone(), source.version, source.text.clone())?);
+            products.extend(reopened.open_source(uri.clone(), source.version, source.text.clone())?);
         }
 
         Ok((reopened, products))
     }
-}
-
-fn source_of<'products>(
-    products: &'products mut BTreeMap<ProductIdentity, ProductState>,
-    owner: &DocumentOwner,
-) -> Result<&'products mut WorkspaceSource, WorkspaceError> {
-    products
-        .get_mut(&owner.product)
-        .ok_or(WorkspaceError::ProductNotFound)?
-        .sources
-        .iter_mut()
-        .find(|source| source.identity == owner.identity)
-        .ok_or(WorkspaceError::DocumentNotFound)
 }
 
 /// Runs one step of an update and turns a compiler panic in it into an error.
@@ -224,7 +230,7 @@ mod tests {
 
     use super::contained;
     use crate::test_support::{ProjectFixture, apply, edit_change, open_change};
-    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceError};
+    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceChange, WorkspaceError};
 
     #[test]
     fn document_edits_create_revisioned_immutable_compilation_snapshots() {
@@ -288,16 +294,12 @@ mod tests {
 
         let (mut workspace, uri) = fixture.open_workspace(fixture.source_text);
 
-        let applied = workspace.apply(vec![
+        let errors = workspace.apply(vec![
             edit_change("file:///unknown.bray", 2, "module unknown;\n"),
             edit_change(&uri, 2, "module app;\n"),
         ]);
 
-        assert!(
-            matches!(applied.errors.as_slice(), [WorkspaceError::DocumentNotFound]),
-            "{:?}",
-            applied.errors
-        );
+        assert!(matches!(errors.as_slice(), [WorkspaceError::DocumentNotFound]), "{errors:?}");
 
         assert_eq!(text(&document(&workspace, &uri)), Some("module app;\n"));
     }
@@ -328,7 +330,7 @@ mod tests {
 
         let before = document(&workspace, &other_uri);
 
-        let affected = apply(
+        apply(
             &mut workspace,
             vec![edit_change(
                 &uri,
@@ -339,12 +341,43 @@ mod tests {
 
         let after = document(&workspace, &other_uri);
 
-        assert!(affected.contains(&other_uri));
-
         assert!(!workspace.is_current(&before.compilation_revision));
         assert!(workspace.is_current(&after.compilation_revision));
 
         assert_eq!(before.revision, after.revision);
+    }
+
+    #[test]
+    fn every_product_with_an_open_file_sees_the_text_of_the_client() {
+        let fixture = ProjectFixture::new();
+
+        let library_uri = fixture.add_library();
+
+        let (mut workspace, uri) = fixture.open_workspace("module app;\n// opened\n");
+
+        // This loads the second product after the file that both share was opened.
+        apply(&mut workspace, vec![open_change(&library_uri, "module app.library;\n")]);
+
+        assert_eq!(texts(&workspace, &uri), ["module app;\n// opened\n"; 2]);
+
+        apply(&mut workspace, vec![edit_change(&uri, 2, "module app;\n// edited\n")]);
+
+        assert_eq!(texts(&workspace, &uri), ["module app;\n// edited\n"; 2]);
+
+        apply(&mut workspace, vec![WorkspaceChange::Closed { uri: uri.clone() }]);
+
+        assert_eq!(texts(&workspace, &uri), [fixture.source_text; 2]);
+    }
+
+    /// Returns the text of a file in the compilation of each product.
+    fn texts<'workspace>(workspace: &'workspace Workspace, uri: &str) -> Vec<&'workspace str> {
+        workspace
+            .products
+            .values()
+            .flat_map(|state| state.compilation.sources().iter())
+            .filter(|source| source.origin().document_uri().ok().flatten().as_deref() == Some(uri))
+            .map(SourceSnapshot::text)
+            .collect()
     }
 
     #[test]
@@ -379,10 +412,9 @@ mod tests {
         let dependency_uri = SourceOrigin::file_uri_from_path(&vendor.join("src").join("math.bray"))
             .unwrap_or_else(|error| panic!("dependency source URI should form: {error:?}"));
 
-        let affected = apply(&mut workspace, vec![open_change(&dependency_uri, DEPENDENCY)]);
-        let dependent = document(&workspace, &uri);
+        apply(&mut workspace, vec![open_change(&dependency_uri, DEPENDENCY)]);
 
-        assert!(affected.contains(&uri));
+        let dependent = document(&workspace, &uri);
 
         assert!(!workspace.is_current(&opened.compilation_revision));
         assert!(workspace.is_current(&dependent.compilation_revision));

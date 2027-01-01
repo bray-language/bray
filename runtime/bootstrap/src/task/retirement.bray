@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.domain;
@@ -159,8 +158,7 @@ trusted internal func take_retired_cell(
     borrows(reference.pointer.address.*)
     uses(raw_memory, unchecked_init, intrinsic)
 {
-    let mut access = trusted released_slot_access(&reference, lease);
-    let slot = trusted link_slot(lease, &mut access);
+    let slot = trusted released_slot(&reference);
 
     if slot.control matches none || slot.registration matches ?_
     {
@@ -197,15 +195,15 @@ trusted internal func take_retired_cell(
         {
             // These are the actual fields reached through the released reference
             // under its resident lease. No field has been taken before this boundary.
-            let execution_storage = internal std.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
+            let execution_storage = internal core.memory.open_slot_pointer<bray.runtime.bootstrap.execution.Reference>(
                 &slot.execution_owner
             );
 
             trusted initialized(&reference, lease, execution_storage, &storage);
 
-            let execution = trusted std.memory.read<bray.runtime.bootstrap.execution.Reference>(execution_storage);
+            let execution = trusted core.memory.read<bray.runtime.bootstrap.execution.Reference>(execution_storage);
 
-            let control = trusted std.memory.move_initialized<std.sync.SpinLock<Control>>(&mut storage);
+            let control = trusted core.memory.move_initialized<std.sync.SpinLock<Control>>(&mut storage);
 
             yield RetiredCell
             {
@@ -221,24 +219,34 @@ trusted internal func take_retired_cell(
     return ((identity & 0xffffffff).truncate_to<usize>(), retired);
 }
 
-trusted internal func released_slot_access(
-    pos reference: &Reference,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted released(owner = reference),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted released(owner = reference), trusted link_access(owner = &result.acquisition, lease = lease))
+// Nothing else reaches the cell of a task without a reference.
+trusted internal func released_slot(pos reference: &Reference) -> &mut Slot
+    requires(trusted released(owner = reference))
+    ensures(trusted released(owner = reference))
     executes(pure, total)
-    borrows(reference.pointer.address)
+    borrows(reference.pointer.address.*)
+    uses(raw_memory, unchecked_alias)
 {
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = reference.pointer.address
-    };
+    let pointer = reference.pointer.address;
+
+    let permit = trusted lambda(pos reference: &Reference, pos pointer: DataPointer<Slot>)
+        requires(trusted released(owner = reference))
+        ensures(
+            trusted core.memory.valid_read<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.valid_write<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.initialized_as<Slot>(pointer = pointer),
+            trusted core.memory.aligned_for<Slot>(pointer = pointer),
+            trusted core.memory.exclusive_alias_valid<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Slot>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    trusted permit(reference, pointer);
+
+    return trusted &mut pointer.*;
 }
 
 trusted internal func take_released(

@@ -38,6 +38,7 @@ mod product;
 mod representation;
 mod semantic_error;
 mod snapshot;
+mod source_edit;
 mod source_graph;
 mod source_module;
 mod standard_library;
@@ -46,6 +47,7 @@ mod stated_conditions;
 mod static_conditions;
 mod substitution;
 mod symbol_surface;
+mod tables;
 mod template;
 mod testing;
 mod tooling;
@@ -62,6 +64,7 @@ mod unit;
 
 pub use codegen::CodegenPreparationError;
 pub use configuration::BuildConfiguration;
+pub(crate) use diagnostics::SourceCheckPart;
 pub use emission::{EmissionCodegenError, EmissionCodegenErrorKind};
 pub use export::{
     PackageInterfaceExportError, PackageInterfaceInvalidCompilationCause, PackageInterfaceRequestMismatch,

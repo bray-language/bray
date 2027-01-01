@@ -1,11 +1,9 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using internal bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.target;
-using core.memory;
-using std.memory;
-using internal bray.runtime.bootstrap.host.product;
 
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
@@ -15,92 +13,85 @@ internal func acquire(pos owner: &Reference, thread: u64, lanes: u32, within: u6
 {
     let value = trusted domain(owner);
 
-    let mut guard = trusted lock(value);
-    let state = guard.get_mut();
-
-    let index = if let ?registration = within
+    let row =
     {
-        state.selective = true;
+        let mut guard = trusted lock(value);
+        let state = guard.get_mut();
 
-        let root = index_of(state, registration = registration);
-
-        if root == 0
+        let row = if let ?registration = within
         {
-            return none;
+            become_selective(value);
+
+            yield take_dependency(value, state, root = registration, thread = thread, lanes = lanes);
+        }
+        else
+        {
+            yield take_ready(value, state, thread = thread, lanes = lanes, slot = 0);
+        };
+
+        if row != 0
+        {
+            state.turns += 1;
+            attend(value, &state.*);
         }
 
-        yield first_dependency(state, root = root, thread = thread, lanes = lanes);
-    }
-    else
-    {
-        yield first_ready(state, thread = thread, lanes = lanes);
+        yield row;
     };
 
-    return take_row(state, index);
+    return begin_turn(row);
 }
 
-// Takes the next task for the thread whose turn just ended, if it asks for one.
-trusted internal func take_next(pos state: &mut State, follower: Follower, takes: bool) -> usize
+// Takes a row that the thread can run out of its queue, or returns zero. The queues of the state come first. For an
+// active worker, `slot` is its own slot, which comes next.
+internal func take_ready(pos value: &Domain, pos state: &mut State, thread: u64, lanes: u32, slot: usize) -> usize
 {
-    return if takes && !leaves(&state.*)
+    let shared = first_ready(&state.*, thread = thread, lanes = lanes);
+
+    if shared != 0
     {
-        yield first_ready(state, thread = follower.thread, lanes = follower.lanes);
+        dequeue(state, shared);
+
+        return shared;
     }
-    else
+
+    if lanes & 1 == 0
+    {
+        return 0;
+    }
+
+    let own = if slot == 0
     {
         yield 0;
+    }
+    else
+    {
+        yield exchange(value, slot, ready = 0, skips = false);
+    };
+
+    return if own == 0
+    {
+        yield steal(value, own = slot);
+    }
+    else
+    {
+        yield own;
     };
 }
 
-// Starts the turn of a ready task. Zero stands for no task.
-trusted internal func take_row(pos state: &mut State, pos index: usize) -> Observation?
+internal func first_ready(pos state: &State, thread: u64, lanes: u32) -> usize
 {
-    if index == 0
+    let mut queue = state.head;
+
+    while queue != 0
     {
-        return none;
-    }
+        let selected = queue_at(queue);
 
-    let queue_index = entry(state, index).queue;
-
-    unlink(state, index);
-
-    if queue(state, queue_index).head != 0 && state.tail != queue_index
-    {
-        unlink_queue(state, queue_index);
-        append_queue(state, queue_index);
-    }
-
-    let row = entry(state, index);
-
-    row.phase = Phase.Runs;
-    row.pending = false;
-
-    let observation: Observation =
-    {
-        task = row.task,
-        registration = row.registration,
-        lane = row.lane
-    };
-
-    state.turns += 1;
-
-    return observation;
-}
-
-trusted internal func first_ready(pos state: &mut State, thread: u64, lanes: u32) -> usize
-{
-    let mut index = state.head;
-
-    while index != 0
-    {
-        let selected = queue(state, index);
-
-        if selected.head != 0 && serves(selected.lane, thread = thread, lanes = lanes)
+        if serves(selected.lane, thread = thread, lanes = lanes)
         {
-            return selected.head;
+            return selected.rows.head;
         }
 
-        index = selected.next;
+        queue = selected.next;
     }
 
     return 0;
@@ -109,6 +100,210 @@ trusted internal func first_ready(pos state: &mut State, thread: u64, lanes: u32
 internal func serves(pos lane: Lane, thread: u64, lanes: u32) -> bool
 {
     return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
+}
+
+// Puts a row that became ready into a queue, or none for zero. With `takes`, the follower then takes its next task.
+internal func hand_over(pos value: &Domain, pos ready: usize, follower: Follower, takes: bool) -> Handover
+{
+    if follower.slot == 0
+    {
+        return hand_over_shared(value, ready, follower = follower, takes = takes);
+    }
+
+    let stays = ready == 0 || assignment(ready).lane.placement == 0;
+
+    if !takes || !stays
+    {
+        let audience = if ready == 0
+        {
+            yield Audience.Nobody;
+        }
+        else
+        {
+            yield place_ready(value, ready, follower = follower);
+        };
+
+        let (next, moved) = if takes
+        {
+            yield take_next(value, ready = 0, follower = follower);
+        }
+        else
+        {
+            yield (0, false);
+        };
+
+        return
+        {
+            audience = if moved
+            {
+                yield with_front(audience);
+            }
+            else
+            {
+                yield audience;
+            },
+            next = begin_turn(next)
+        };
+    }
+
+    let (next, moved) = take_next(value, ready = ready, follower = follower);
+
+    return
+    {
+        audience = front_if(moved),
+        next = begin_turn(next)
+    };
+}
+
+// Takes the next row of an active worker and puts its ready row at the end of its slot. Usually this needs only the
+// lock of that slot. The second result says that rows are in another slot now, so that a nested wait has to look at
+// them again.
+internal func take_next(pos value: &Domain, ready: usize, follower: Follower) -> (usize, bool)
+{
+    let slot = slot_at(value, follower.slot);
+    let attention = core.atomic.load<u32, 0>(&value.signals.attention);
+    let turn = core.atomic.load<u64, 0>(&slot.turns) + 1;
+
+    let visits = attention & LEAVES != 0 || attention & WAITING != 0 && turn % TURNS_PER_VISIT == 0;
+
+    // No other thread puts rows into this slot, so the task of a worker that has no other one just continues.
+    let first = if ready != 0 && !visits && length_of(slot) == 0
+    {
+        yield ready;
+    }
+    else
+    {
+        yield exchange(value, follower.slot, ready = ready, skips = visits);
+    };
+
+    let next = if first != 0
+    {
+        yield first;
+    }
+    else if attention != 0
+    {
+        yield visit(value, follower);
+    }
+    else
+    {
+        yield steal(value, own = follower.slot);
+    };
+
+    if next != 0
+    {
+        core.atomic.store<u64, 0>(&slot.turns, turn);
+    }
+
+    return (next, (first == 0 && next != 0 || ready != 0 && next != ready) && is_selective(value));
+}
+
+// Takes a row for an active worker from a queue of the state or from the stalled slot, or from its own slot if they
+// have none. They take turns, so that neither keeps the other one waiting.
+internal func visit(pos value: &Domain, pos follower: Follower) -> usize
+{
+    let mut guard = trusted lock(value);
+    let state = guard.get_mut();
+
+    if leaves(&state.*)
+    {
+        return 0;
+    }
+
+    state.visits += 1;
+
+    let stalled = if state.stalled != 0 && state.stalled != follower.slot && state.visits % 2 == 0
+    {
+        yield steal_from(value, state.stalled, own = follower.slot);
+    }
+    else
+    {
+        yield 0;
+    };
+
+    let row = if stalled == 0
+    {
+        yield take_ready(value, state, thread = follower.thread, lanes = follower.lanes, slot = follower.slot);
+    }
+    else
+    {
+        yield stalled;
+    };
+
+    if state.stalled != 0 && length_of(slot_at(value, state.stalled)) == 0
+    {
+        state.stalled = abandoned_slot(value);
+    }
+
+    attend(value, &state.*);
+
+    return row;
+}
+
+internal func hand_over_shared(pos value: &Domain, pos ready: usize, follower: Follower, takes: bool) -> Handover
+{
+    if ready == 0 && !takes
+    {
+        return
+        {
+            audience = Audience.Nobody,
+            next = none
+        };
+    }
+
+    let (audience, next): (Audience, usize) =
+    {
+        let mut guard = trusted lock(value);
+        let state = guard.get_mut();
+
+        if ready != 0
+        {
+            enqueue(value, state, ready);
+        }
+
+        let next = if takes && !leaves(&state.*)
+        {
+            // Only an active worker takes movable tasks here, and a slot can be free now.
+            let slot = if follower.lanes & 1 == 0
+            {
+                yield 0;
+            }
+            else
+            {
+                yield claim_slot(value, state, thread = follower.thread);
+            };
+
+            yield take_ready(value, state, thread = follower.thread, lanes = follower.lanes, slot = slot);
+        }
+        else
+        {
+            yield 0;
+        };
+
+        if next != 0
+        {
+            state.turns += 1;
+        }
+
+        attend(value, &state.*);
+
+        yield (
+            if ready == 0 || next == ready
+            {
+                yield Audience.Nobody;
+            }
+            else
+            {
+                yield ready_audience(assignment(ready).lane, follower, movable = movable_audience(value, &state.*));
+            },
+            next
+        );
+    };
+
+    return
+    {
+        audience = audience,
+        next = begin_turn(next)
+    };
 }
 
 // Ends the turn of a task that its requirements put on a lane, and returns that lane. The task is ready again if it
@@ -137,72 +332,63 @@ trusted internal func release_registration(
         requirements = requirements
     );
 
-    let (handover, lane): (Handover, Lane) =
+    let row = row_of(value, registration);
+
+    if status != 0 || !is_busy(row, registration = registration)
+    {
+        trusted core.target.abort();
+    }
+
+    let assigned = assignment(row);
+    let (lane, refused) = bound_lane(chosen, assigned.driver);
+
+    if refused != 0
+    {
+        trusted core.target.abort();
+    }
+
+    if !staffed && lane.placement == 0
+    {
+        return none;
+    }
+
+    if !same_lane(assigned.lane, lane)
     {
         let mut guard = trusted lock(value);
-        let state = guard.get_mut();
-        let index = index_of(state, registration = registration);
-        let row = entry(state, index);
 
-        if status != 0 || !(row.phase matches Phase.Runs)
-        {
-            trusted core.target.abort();
-        }
+        move_to(guard.get_mut(), assigned, lane = lane);
+    }
 
-        let (lane, refused) = bound_lane(chosen, row.driver);
+    // A nested wait sets `selective` before it reads this, so one of the two sees what the other did.
+    if core.atomic.load<u64, 0>(&row_at(row).awaited) != awaited
+    {
+        core.atomic.store<u64, 4>(&row_at(row).awaited, awaited);
+    }
 
-        if refused != 0
-        {
-            trusted core.target.abort();
-        }
+    let depends = awaited != 0 && is_selective(value);
 
-        if !staffed && lane.placement == 0
-        {
-            return none;
-        }
-
-        let ready = row.pending || continues;
-
-        row.phase = Phase.Waits;
-        row.awaited = awaited;
-
-        place(state, index, lane = lane);
-
-        if ready
-        {
-            enqueue(state, index);
-        }
-
-        let following = take_next(state, follower = follower, takes = takes);
-
-        let woken = if ready && following != index
-        {
-            yield ready_audience(lane, follower, movable = movable_audience(&state.*));
-        }
-        else
-        {
-            yield Audience.Nobody;
-        };
-
-        let audience = if awaited != 0 && state.selective
-        {
-            yield with_waits(woken);
-        }
-        else
-        {
-            yield woken;
-        };
-
-        let handover: Handover =
-        {
-            audience = audience,
-            next = take_row(state, following)
-        };
-
-        yield (handover, lane);
+    let ready = if end_turn(row, registration = registration, continues = continues)
+    {
+        yield row;
+    }
+    else
+    {
+        yield 0;
     };
 
-    announce(value, handover.audience);
+    let handover = hand_over(value, ready, follower = follower, takes = takes);
+
+    announce(
+        value,
+        if depends
+        {
+            yield with_waits(handover.audience);
+        }
+        else
+        {
+            yield handover.audience;
+        }
+    );
 
     return (lane, handover.next);
 }

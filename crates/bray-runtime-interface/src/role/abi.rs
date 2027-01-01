@@ -472,9 +472,9 @@ mod tests {
             assert!(role.native_signature().is_some(), "{role:?}");
         }
 
-        assert_eq!(report, 19);
+        assert_eq!(report, 20);
         assert_eq!(host, 17);
-        assert_eq!(execution, 23);
+        assert_eq!(execution, 26);
     }
 
     #[test]

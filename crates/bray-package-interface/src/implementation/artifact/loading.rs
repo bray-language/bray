@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
-use crate::decode::{DecodeBudget, wire_error};
+use crate::decode::wire_error;
 use crate::implementation::codec::decode_identity;
 use crate::implementation::hash::{compute_content_hash, compute_metadata_hash};
 use crate::{
-    InterfaceContentHash, InterfaceLanguageRevision, InterfaceLimit, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageImplementationIdentity,
+    InterfaceContentHash, InterfaceLanguageRevision, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField, PackageImplementationIdentity,
 };
 use bray_base::WireReader;
 
@@ -18,27 +18,16 @@ use super::{
 
 impl PackageImplementationArtifact {
     /// Validates canonical framing and identity without decoding unrelated body payloads.
-    pub fn try_from_bytes(
-        bytes: impl Into<Arc<[u8]>>,
-        limits: InterfaceValidationLimits,
-    ) -> Result<Self, InterfaceValidationError> {
-        Self::from_storage(super::storage::ImplementationStorage::memory(bytes.into()), limits)
+    pub fn try_from_bytes(bytes: impl Into<Arc<[u8]>>) -> Result<Self, InterfaceValidationError> {
+        Self::from_storage(super::storage::ImplementationStorage::memory(bytes.into()))
     }
 
-    /// Opens bounded metadata and keeps the same file handle for authenticated payload reads.
-    pub fn try_open(
-        path: &std::path::Path,
-        limits: InterfaceValidationLimits,
-    ) -> Result<Self, InterfaceValidationError> {
-        Self::from_storage(super::storage::ImplementationStorage::open(path, limits)?, limits)
+    /// Opens the metadata and keeps the same file handle for authenticated payload reads.
+    pub fn try_open(path: &std::path::Path) -> Result<Self, InterfaceValidationError> {
+        Self::from_storage(super::storage::ImplementationStorage::open(path)?)
     }
 
-    fn from_storage(
-        storage: super::storage::ImplementationStorage,
-        limits: InterfaceValidationLimits,
-    ) -> Result<Self, InterfaceValidationError> {
-        limits.check(InterfaceLimit::ImplementationFileSize, storage.len() as u64)?;
-
+    fn from_storage(storage: super::storage::ImplementationStorage) -> Result<Self, InterfaceValidationError> {
         let header = storage.read(0..HEADER_LENGTH.min(storage.len()))?;
 
         let mut reader = WireReader::new(&header);
@@ -184,13 +173,6 @@ impl PackageImplementationArtifact {
 
         let count = directory_length / DIRECTORY_ENTRY_LENGTH;
 
-        limits.check(
-            InterfaceLimit::ImplementationEntryCount,
-            u64::try_from(count).unwrap_or(u64::MAX),
-        )?;
-
-        limits.check(InterfaceLimit::DecodedAllocation, directory_length as u64)?;
-
         let directory_bytes = storage.read(directory_offset..storage.len())?;
 
         let actual_artifact_hash =
@@ -207,9 +189,8 @@ impl PackageImplementationArtifact {
         }
 
         let mut directory_reader = WireReader::new(&directory_bytes);
-        let mut budget = DecodeBudget::new(limits);
 
-        let mut directory = budget.allocate_items(
+        let mut directory = crate::decode::allocate_items(
             &directory_reader,
             InterfaceValidationContext::Directory,
             InterfaceValidationField::EntryKind,
@@ -219,8 +200,7 @@ impl PackageImplementationArtifact {
         let mut expected_offset = HEADER_LENGTH;
 
         for index in 0..count {
-            let entry =
-                decode_directory_entry(&mut directory_reader, directory_offset, expected_offset, index as u64, limits)?;
+            let entry = decode_directory_entry(&mut directory_reader, directory_offset, expected_offset, index as u64)?;
 
             if let Some(previous) = directory.last() {
                 check_directory_order(previous, &entry)?;
@@ -257,9 +237,9 @@ impl PackageImplementationArtifact {
 
         validate_encoded_executable_template_families(&directory)?;
 
-        let identity = decode_implementation_identity(&storage, &directory, language_revision, &mut budget)?;
+        let identity = decode_implementation_identity(&storage, &directory, language_revision)?;
 
-        let mut decoded = budget.allocate_derived_items(
+        let mut decoded = crate::framing::allocate_items(
             InterfaceValidationContext::Directory,
             InterfaceValidationField::RecordPayload,
             directory.len(),
@@ -275,8 +255,6 @@ impl PackageImplementationArtifact {
             directory: directory.into(),
             decoded: decoded.into(),
             native_index: Arc::new(OnceLock::new()),
-            allocation: Arc::new(std::sync::Mutex::new(budget)),
-            limits,
         })
     }
 }
@@ -285,7 +263,6 @@ fn decode_implementation_identity(
     storage: &super::storage::ImplementationStorage,
     directory: &[ImplementationDirectoryEntry],
     language_revision: InterfaceLanguageRevision,
-    budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationIdentity, InterfaceValidationError> {
     let identity_entries = directory
         .iter()
@@ -311,11 +288,7 @@ fn decode_implementation_identity(
         }
     };
 
-    budget.charge(usize::try_from(identity_entry.decoded_length).unwrap_or(usize::MAX))?;
-
-    let limits = budget.limits();
-
-    let identity_payload = decode_entry_payload(storage.read(identity_entry.payload.clone())?, identity_entry, limits)?;
+    let identity_payload = decode_entry_payload(storage.read(identity_entry.payload.clone())?, identity_entry)?;
 
     storage.authenticated(
         identity_entry.payload.len(),
@@ -323,7 +296,7 @@ fn decode_implementation_identity(
         identity_entry.encoding == crate::encoding::ImplementationPayloadEncoding::ZstdFrame,
     );
 
-    let identity = decode_identity(&identity_payload, limits)?;
+    let identity = decode_identity(&identity_payload)?;
 
     // The header and the identity payload of one file must agree on the revision.
     if identity.language_revision() != language_revision {

@@ -60,7 +60,6 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
         ))))
         .chain(
             [
-                RuntimeAbiRole::FrameClaim,
                 RuntimeAbiRole::FrameReportParking,
                 RuntimeAbiRole::FrameReportReturn,
             ]
@@ -95,8 +94,7 @@ fn root_runtime_roles(operation: &MirOperationKind) -> &'static [RuntimeAbiRole]
 
     match (execution, runtime.role()) {
         (bray_runtime_interface::RootExecution::Asynchronous { .. }, _) => &[
-            RuntimeAbiRole::OutgoingAdmission,
-            RuntimeAbiRole::OutgoingDischarge,
+            RuntimeAbiRole::FrameAdmission,
             // A rejected root frame still broadcasts and resolves its inactive cleanup.
             RuntimeAbiRole::InactiveFrameBroadcast,
             RuntimeAbiRole::InactiveFrameResolution,
@@ -233,6 +231,11 @@ fn operation_runtime_references(
         MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { runtime, .. }) => {
             [Some(*runtime), None, None]
         }
+        MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) if call.is_cleanup() => [
+            Some(MirRuntimeReference::new(RuntimeAbiRole::FrameClaim, abi)),
+            None,
+            None,
+        ],
         MirOperationKind::Async(MirAsyncOperation::StartTask { allocation, start, .. }) => [
             Some(*allocation),
             Some(*start),

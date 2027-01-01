@@ -20,12 +20,18 @@
           "fcntl.h",
           "linux/futex.h",
           "linux/version.h",
+          "netdb.h",
+          "netinet/in.h",
+          "netinet/tcp.h",
+          "poll.h",
           "pthread.h",
           "sched.h",
           "signal.h",
           "spawn.h",
           "stdio.h",
           "stdlib.h",
+          "sys/epoll.h",
+          "sys/eventfd.h",
           "sys/random.h",
           "sys/socket.h",
           "sys/stat.h",
@@ -162,6 +168,12 @@
           "value": 98
         },
         {
+          "name": "SYS_PIDFD_OPEN",
+          "native": "SYS_pidfd_open",
+          "type": "isize",
+          "value": 434
+        },
+        {
           "name": "DIRECTORY_NAME_CAPACITY",
           "native": "sizeof(((struct dirent *)0)->d_name)",
           "type": "usize",
@@ -202,6 +214,18 @@
           "native": "offsetof(struct stat, st_size)",
           "type": "usize",
           "value": 48
+        },
+        {
+          "name": "EPOLL_EVENT_WORDS",
+          "native": "(sizeof(struct epoll_event) / 4)",
+          "type": "usize",
+          "value": 4
+        },
+        {
+          "name": "EPOLL_EVENT_DATA_WORD",
+          "native": "(offsetof(struct epoll_event, data) / 4)",
+          "type": "usize",
+          "value": 2
         }
       ],
       "types": [

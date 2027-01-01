@@ -1,8 +1,8 @@
 trusted module std.atomic;
 
 using core.atomic;
-using std.memory;
-using std.run;
+using core.memory;
+using core.run;
 
 /// How a load orders the other memory accesses of its thread.
 @parts(Copyable)
@@ -360,7 +360,7 @@ impl Atomic<u32>
     /// Returns after observing a different value or waking spuriously, so callers must recheck the condition.
     func wait(pos expected: u32, order: LoadOrder)
     {
-        with _ = std.run.blocking()
+        with _ = core.run.blocking()
         {
             match order
             {
@@ -385,7 +385,7 @@ impl Atomic<u32>
 
     internal func wait_for(expected: u32, timeout_milliseconds: u32)
     {
-        with _ = std.run.blocking()
+        with _ = core.run.blocking()
         {
             internal platform_wait_word_for(
                 &self.storage,
@@ -399,7 +399,7 @@ impl Atomic<u32>
 trusted internal func word_pointer(pos storage: &core.atomic.Atomic<u32>) -> DataPointer<u32>
     uses(layout_reinterpret)
 {
-    let pointer: DataPointer<core.atomic.Atomic<u32>> = std.memory.address_of<core.atomic.Atomic<u32>>(storage);
+    let pointer: DataPointer<core.atomic.Atomic<u32>> = core.memory.address_of<core.atomic.Atomic<u32>>(storage);
 
-    return trusted std.memory.reinterpret<u32, core.atomic.Atomic<u32>>(pointer);
+    return trusted core.memory.reinterpret<u32, core.atomic.Atomic<u32>>(pointer);
 }

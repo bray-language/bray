@@ -2,7 +2,7 @@ module std.numeric;
 
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 using std.order;
 using std.string;
 
@@ -131,7 +131,7 @@ internal func parse_integer<T>(pos bytes: &[u8], radix: u8) -> Result<T, ParseEr
 internal func always_fitting_digits<T>(pos radix: u8) -> usize
     with(T: Copyable, integer<T>())
 {
-    let bits: usize = std.memory.size_of<T>() * 8;
+    let bits: usize = core.memory.size_of<T>() * 8;
 
     let digits: usize = if radix <= 16
     {

@@ -1,0 +1,185 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.memory;
+using core.target;
+using internal core.memory;
+using internal bray.runtime.bootstrap.event;
+using internal bray.runtime.bootstrap.heap;
+using internal bray.runtime.bootstrap.host;
+
+// Returns the registration of the new record. Zero means that there is no memory.
+trusted internal func add_record(pos handle: usize, kind: u32, readable: usize, writable: usize) -> usize
+{
+    let mut prepared: core.memory.RawBuffer<Record>? = none;
+
+    loop
+    {
+        let capacity = match consume add_prepared(
+            &mut prepared,
+            handle = handle,
+            kind = kind,
+            readable = readable,
+            writable = writable
+        )
+        {
+            case Ok(registration) { return registration; }
+            case Error(capacity) { yield capacity; }
+        };
+
+        // The lock is free here, so other threads can continue during the allocation.
+        prepared = bray.runtime.bootstrap.heap.try_buffer<Record>(capacity);
+
+        if prepared matches none
+        {
+            return 0;
+        }
+    }
+}
+
+// Returns the number of records to prepare memory for when the current memory is full.
+trusted internal func add_prepared(
+    pos prepared: &mut(core.memory.RawBuffer<Record>?),
+    handle: usize,
+    kind: u32,
+    readable: usize,
+    writable: usize
+) -> Result<usize, usize>
+    uses(raw_memory, intrinsic)
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if let ?mut buffer = host.records && host.empty_record != 0
+    {
+        let position = host.empty_record;
+        let row = &mut trusted core.memory.initialized_slice_mut<Record>(&mut buffer)[position - 1];
+
+        host.empty_record = row.next;
+        host.watched_sources += 1;
+
+        row.generation += 1;
+        row.live = true;
+        row.handle = handle;
+        row.kind = kind;
+        row.readable = readable;
+        row.writable = writable;
+
+        return Ok(bray.runtime.bootstrap.event.event_name(position, row.generation));
+    }
+
+    match consume bray.runtime.bootstrap.heap.reserve<Record>(&mut host.records, prepared = prepared)
+    {
+        case Error(capacity) { return Error(capacity); }
+        case Ok(ready)
+        {
+            if !ready
+            {
+                return Ok(0);
+            }
+        }
+    }
+
+    if let ?mut buffer = host.records
+    {
+        if buffer.initialized >= u32.MAX.truncate_to<usize>()
+        {
+            return Ok(0);
+        }
+
+        internal core.memory.initialize_spare<Record>(
+            &mut buffer,
+            {
+                generation = 1,
+                live = true,
+                handle = handle,
+                kind = kind,
+                readable = readable,
+                writable = writable,
+                next = 0
+            }
+        );
+
+        host.watched_sources += 1;
+
+        return Ok(bray.runtime.bootstrap.event.event_name(buffer.initialized, 1));
+    }
+
+    return trusted core.target.abort();
+}
+
+// Ends a record and returns its handle, its kind and its events. Its registration stays unknown from then on.
+trusted internal func take_record(pos registration: usize) -> (usize, u32, Watched)?
+    uses(raw_memory)
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        return none;
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if let ?mut buffer = host.records
+    {
+        let rows = trusted core.memory.initialized_slice_mut<Record>(&mut buffer);
+
+        if let ?position = record_position(&rows.*, registration = registration)
+        {
+            let row = &mut rows[position - 1];
+
+            row.live = false;
+            host.watched_sources -= 1;
+
+            // Once its generations are used up the record stays empty, so a registration never returns.
+            if row.generation != u32.MAX
+            {
+                row.next = host.empty_record;
+                host.empty_record = position;
+            }
+
+            return (
+                row.handle,
+                row.kind,
+                {
+                    registration = registration,
+                    readable = row.readable,
+                    writable = row.writable
+                }
+            );
+        }
+    }
+
+    return none;
+}
+
+// The position of a live record, counted from one.
+internal func record_position(pos rows: &[Record], registration: usize) -> usize?
+{
+    let position = registration.truncate_to<u32>().truncate_to<usize>();
+
+    if position == 0 || position > rows.length()
+    {
+        return none;
+    }
+
+    let row = &rows[position - 1];
+
+    return if row.live && row.generation == (registration >> 32).truncate_to<u32>()
+    {
+        yield position;
+    }
+    else
+    {
+        yield none;
+    };
+}

@@ -1,9 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.outgoing;
 
-using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.activation;
+using internal bray.runtime.bootstrap.activation.callback;
+using internal bray.runtime.bootstrap.pool.growth;
+using internal bray.runtime.bootstrap.storage;
+using core.memory;
 
 // Keeps the record that a cleanup action secured with the report of its failure.
 @abi(c)
@@ -26,6 +29,139 @@ trusted internal func retention(pos outcome: DataPointer<bray.runtime.bootstrap.
     trusted bray.runtime.bootstrap.recycle_reservation(trusted keep_reservation(reserved, outcome = outcome));
 }
 
+// Takes the storage and the record of a frame that its caller creates next, or refuses them. The body of a frame passes
+// its progress, any other caller null.
+@abi(c)
+trusted internal func frame_admission(
+    pos descriptor: DataPointer<bray.runtime.bootstrap.storage.Descriptor>,
+    pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>,
+    destination: DataPointer<bray.runtime.bootstrap.storage.Claim>,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+)
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor, count = 1),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor),
+        trusted core.memory.valid_write<bray.runtime.bootstrap.storage.Claim>(pointer = destination, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Claim>(pointer = destination),
+        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
+    )
+    ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
+    uses(raw_memory, unchecked_init, unchecked_alias)
+{
+    let layout = trusted core.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
+
+    if !core.memory.is_null<bray.runtime.bootstrap.activation.Progress>(progress)
+    {
+        let permit = trusted lambda(pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>)
+            ensures(trusted bray.runtime.bootstrap.activation.callback.running(progress = progress))
+            executes(pure, total) {};
+
+        permit(progress);
+
+        let invocation = trusted bray.runtime.bootstrap.activation.callback.invocation(progress);
+        let kept = &mut(trusted &mut invocation.*).kept;
+
+        if let ?claim = bray.runtime.bootstrap.storage.take_kept(kept, &layout)
+        {
+            trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
+
+            return;
+        }
+    }
+
+    match trusted admit_frame(&layout)
+    {
+        case ?claim { trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim); }
+        case none { trusted refuse(outcome); }
+    }
+}
+
+// Takes a block and a record from the pool, and enlarges it if necessary.
+trusted internal func admit_frame(
+    pos descriptor: &bray.runtime.bootstrap.storage.Descriptor
+) -> bray.runtime.bootstrap.storage.Claim?
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let index = bray.runtime.bootstrap.storage.class_index(descriptor);
+
+    if index >= bray.runtime.bootstrap.storage.CLASS_COUNT || !trusted bray.runtime.bootstrap.reserve_records(1)
+    {
+        return none;
+    }
+
+    let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
+
+    while true
+    {
+        let request =
+        {
+            let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+            let pool = guard.get_mut();
+
+            // The blocks that cleanup has secured stay free for it.
+            let required = pool.classes[index].credits + 1;
+
+            yield match consume bray.runtime.bootstrap.storage.reserve_blocks(
+                pool,
+                index,
+                count = required,
+                prepared = &mut prepared
+            )
+            {
+                case Ok(accepted)
+                {
+                    if !accepted
+                    {
+                        break;
+                    }
+
+                    return
+                    {
+                        address = bray.runtime.bootstrap.storage.take_free_block(pool, index),
+                        record = bray.runtime.bootstrap.activate_records(pool, count = 1).head,
+                        secured = 0
+                    };
+                }
+                case Error(request) { yield request; }
+            };
+        };
+
+        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
+        {
+            break;
+        }
+    }
+
+    trusted release(records = 1, descriptors = none);
+
+    return none;
+}
+
+// Gives the storage of a frame back to the pool. A record of zero belongs to a report now.
+trusted internal func release_frame(
+    pos descriptor: &bray.runtime.bootstrap.storage.Descriptor,
+    pos claim: bray.runtime.bootstrap.storage.Claim
+)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+    let pool = guard.get_mut();
+
+    bray.runtime.bootstrap.storage.release_block(
+        pool,
+        bray.runtime.bootstrap.storage.class_index(descriptor),
+        block = claim.address
+    );
+
+    if claim.record != 0
+    {
+        trusted bray.runtime.bootstrap.recycle_record(pool, handle = claim.record);
+    }
+}
+
 // Takes the storage and the record that a frame secured before.
 @abi(c)
 trusted internal func frame_claim(
@@ -43,10 +179,10 @@ trusted internal func frame_claim(
     ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
     uses(raw_memory, unchecked_init)
 {
-    let layout = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
+    let layout = trusted core.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
     let claim = trusted take_claim(&layout);
 
-    trusted std.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
+    trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
 }
 
 trusted internal func take_claim(
@@ -60,7 +196,8 @@ trusted internal func take_claim(
     return
     {
         address = bray.runtime.bootstrap.storage.take_block(pool, descriptor),
-        record = (trusted bray.runtime.bootstrap.activate_secured(pool)).head
+        record = (trusted bray.runtime.bootstrap.activate_secured(pool)).head,
+        secured = 1
     };
 }
 
@@ -78,7 +215,7 @@ trusted internal func keep_reservation(
     executes(total)
     uses(raw_memory, unchecked_init)
 {
-    let mut result: bray.runtime.bootstrap.ReportOutcome = trusted std.memory.read<
+    let mut result: bray.runtime.bootstrap.ReportOutcome = trusted core.memory.read<
         bray.runtime.bootstrap.ReportOutcome
     >(outcome);
 
@@ -90,7 +227,7 @@ trusted internal func keep_reservation(
         result.report.reserved = handle;
     }
 
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 
     return if kept
     {

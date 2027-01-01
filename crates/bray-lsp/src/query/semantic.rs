@@ -1,31 +1,17 @@
 use std::collections::BTreeMap;
 
-use bray_compilation::{CancellationToken, QueryPriority};
+use bray_compilation::{CancellationToken, Compilation, QueryPriority};
 use bray_diagnostics::{DiagnosticBag, DiagnosticLabelStyle, DiagnosticSuggestionApplicability, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 use bray_source::{SourceId, SourceSnapshot, SourceSpan, SourceStore};
 
 use crate::model::{
-    CodeAction, CodeActionContext, Diagnostic, DiagnosticData, DiagnosticRelatedInformation, DocumentDiagnosticReport,
-    EditedTextDocument, Location, Range, TextDocumentEdit, TextEdit, WorkspaceEdit,
+    CodeAction, CodeActionContext, Diagnostic, DiagnosticData, DiagnosticRelatedInformation, EditedTextDocument,
+    Location, Range, TextDocumentEdit, TextEdit, WorkspaceEdit,
 };
 use crate::workspace::DocumentSnapshot;
 
 use super::requests::{QueryError, editor_range, source};
-
-pub(super) fn diagnostics(
-    document: &DocumentSnapshot,
-    renderer: DiagnosticRenderer,
-    cancellation: &CancellationToken,
-) -> Result<DocumentDiagnosticReport, QueryError> {
-    // The check of a file takes every free worker, and the requests that someone waits for go first.
-    let diagnostics = document_diagnostics(document, cancellation, QueryPriority::Normal)?;
-
-    Ok(DocumentDiagnosticReport {
-        kind: "full",
-        items: lsp_diagnostics(source(document)?, document.compilation.sources(), &diagnostics, renderer),
-    })
-}
 
 pub(super) fn code_actions(
     document: &DocumentSnapshot,
@@ -37,7 +23,15 @@ pub(super) fn code_actions(
 ) -> Result<Vec<CodeAction>, QueryError> {
     let source = source(document)?;
     let sources = document.compilation.sources();
-    let diagnostics = document_diagnostics(document, cancellation, QueryPriority::Interactive)?;
+
+    // What only the check of the product finds has no quick fix. It comes after these in the list of the client, so the
+    // numbers of these agree.
+    let diagnostics = document_diagnostics(
+        &document.compilation,
+        document.source_id,
+        cancellation,
+        QueryPriority::Interactive,
+    )?;
 
     Ok(suggestion_actions(
         source,
@@ -121,20 +115,20 @@ fn suggestion_actions(
     actions
 }
 
-fn document_diagnostics(
-    document: &DocumentSnapshot,
+/// Returns what a source has wrong by itself. The check of its product can find more in it.
+pub(super) fn document_diagnostics(
+    compilation: &Compilation,
+    source: SourceId,
     cancellation: &CancellationToken,
     priority: QueryPriority,
 ) -> Result<DiagnosticBag, QueryError> {
-    let compilation = document.compilation.as_ref();
+    let syntax = compilation.diagnostics_for_source(source, cancellation, priority)?;
+    let semantic = compilation.semantic_diagnostics_for_source(source, cancellation, priority)?;
 
-    let source = compilation.diagnostics_for_source(document.source_id, cancellation, priority)?;
-    let semantic = compilation.semantic_diagnostics_for_source(document.source_id, cancellation, priority)?;
-
-    Ok(source.merged(&semantic))
+    Ok(syntax.merged(&semantic))
 }
 
-fn lsp_diagnostics(
+pub(super) fn lsp_diagnostics(
     source: &SourceSnapshot,
     sources: &SourceStore,
     diagnostics: &DiagnosticBag,
@@ -432,7 +426,7 @@ mod tests {
 
         let parsed = bray_parser::parse_source_unit(source);
         let discovered = bray_declarations::discover_source_unit_declarations(parsed.source_unit());
-        let declarations = bray_declarations::merge_declaration_chunks([&discovered]);
+        let declarations = bray_declarations::merge_declaration_chunks([&discovered], None);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             declarations.diagnostics(),

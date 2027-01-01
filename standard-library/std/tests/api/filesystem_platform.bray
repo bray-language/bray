@@ -2,12 +2,12 @@ trusted module bray.standard_library_tests.filesystem_platform;
 
 using std.fs;
 using std.io;
-using std.memory;
+using core.memory;
 using std.path;
 using std.testing;
 using std.time;
 using internal std.fs.PlatformFileMetadata;
-using internal std.memory.slice_pointer_mut;
+using internal core.memory.slice_pointer_mut;
 using internal std.platform;
 using internal std.path.native_bytes;
 
@@ -128,11 +128,11 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     let short: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_next(
         try internal std.fs.open_directory_handle(&directory),
-        std.memory.address_of_mut<u8>(&mut tiny[0]),
+        core.memory.address_of_mut<u8>(&mut tiny[0]),
         capacity = 1,
-        length = std.memory.address_of_mut<u64>(&mut length),
-        present = std.memory.address_of_mut<u32>(&mut present),
-        metadata = std.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
+        length = core.memory.address_of_mut<u64>(&mut length),
+        present = core.memory.address_of_mut<u32>(&mut present),
+        metadata = core.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
     );
 
     assert(short.category == 0 && present == 2 && length > 1);
@@ -141,11 +141,11 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     let next: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_next(
         try internal std.fs.open_directory_handle(&directory),
-        internal std.memory.slice_pointer_mut<u8>(&mut name[..], count = 1024),
+        internal core.memory.slice_pointer_mut<u8>(&mut name[..], count = 1024),
         capacity = 1024,
-        length = std.memory.address_of_mut<u64>(&mut length),
-        present = std.memory.address_of_mut<u32>(&mut present),
-        metadata = std.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
+        length = core.memory.address_of_mut<u64>(&mut length),
+        present = core.memory.address_of_mut<u32>(&mut present),
+        metadata = core.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
     );
 
     assert(next.category == 0 && present == 1 && length <= 1024);

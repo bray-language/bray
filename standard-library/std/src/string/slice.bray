@@ -1,6 +1,7 @@
 module std.string;
 
 using std.bytes;
+using std.collection;
 using internal std.bytes;
 using internal std.runtime.text;
 
@@ -243,17 +244,17 @@ struct TextSlice
 
         assert(wanted.as_slice().length() > 0, "a text to replace has at least one character");
 
-        let mut result: std.bytes.Buffer = std.bytes.Buffer.with_capacity(self.bytes.length());
+        let mut result: std.collection.List<u8> = std.collection.List<u8>.with_capacity(self.bytes.length());
         let mut rest: &[u8] = self.bytes;
 
         while let ?(before, after) = internal std.bytes.split_at_first(rest, wanted.as_slice())
         {
-            result.append(before);
-            result.append(replacement.as_slice());
+            result.append_bytes(before);
+            result.append_bytes(replacement.as_slice());
             rest = after;
         }
 
-        result.append(rest);
+        result.append_bytes(rest);
 
         return internal text_of(result.as_slice());
     }

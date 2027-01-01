@@ -1,12 +1,11 @@
-use std::ops::RangeInclusive;
-
+use crate::regions::{RegionKey, SourceRegions};
 use crate::text::{TextRange, TextSize};
 
 /// Position in the significant tokens of a source.
 ///
-/// A source divides into regions that alternate between its surface and its bodies. The offset counts the tokens and the
-/// token text of the region before the position and skips trivia, so an edit in one body moves no position outside that
-/// body. Positions have the same order as the text offsets they stand for.
+/// Each declaration of a source divides into regions of its own, which are bodies or parts of its surface. The offset
+/// counts the tokens and the token text of the region before the position and skips trivia, so an edit in one region
+/// moves no position outside of it. Positions have the same order as the text offsets they stand for.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StablePosition {
     region: u32,
@@ -21,7 +20,7 @@ impl StablePosition {
         Self { region, offset }
     }
 
-    /// Returns the region of the source. Even regions belong to the surface and odd regions are bodies.
+    /// Returns the number of the region. Even regions belong to the surface and odd regions are bodies.
     pub const fn region(self) -> u32 {
         self.region
     }
@@ -33,8 +32,12 @@ impl StablePosition {
 
     /// Returns whether the position lies in a body.
     pub const fn is_in_body(self) -> bool {
-        self.region % 2 == 1
+        is_body(self.region)
     }
+}
+
+pub(crate) const fn is_body(region: u32) -> bool {
+    region % 2 == 1
 }
 
 /// Half-open range between two stable positions of one source.
@@ -75,12 +78,11 @@ impl StableRange {
 
 /// Table that maps between the text offsets and the stable positions of one source.
 ///
-/// It is a pure function of the source text, so two snapshots with the same text agree on every position.
+/// The numbers of the regions depend on the snapshots before this one, but their order does not.
 #[derive(Debug)]
 pub struct SourceLayout {
     tokens: Box<[LayoutToken]>,
-    /// The number of tokens up to the end of each region.
-    region_ends: Box<[usize]>,
+    regions: SourceRegions,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -130,21 +132,19 @@ impl LayoutToken {
 }
 
 impl SourceLayout {
-    /// Returns the number of bodies, which have the odd regions of the source.
-    pub fn body_count(&self) -> usize {
-        self.tokens.last().map_or(0, |last| last.region.div_ceil(2) as usize)
+    /// Returns the regions of the source.
+    pub const fn regions(&self) -> &SourceRegions {
+        &self.regions
     }
 
-    /// Returns the regions of the tokens that a range covers or touches.
-    pub fn touched_regions(&self, range: TextRange) -> RangeInclusive<u32> {
-        let region = |index: usize| self.tokens.get(index).map(|token| token.region);
-
+    /// Returns the numbers of the regions with a token that a range covers or touches.
+    pub fn touched_regions(&self, range: TextRange) -> impl Iterator<Item = u32> + '_ {
         let first = self.tokens.partition_point(|token| token.full_end < range.start());
         let end = self.tokens.partition_point(|token| token.full_start <= range.end());
 
-        let last = end.checked_sub(1).and_then(region).unwrap_or(0);
-
-        region(first).unwrap_or(last)..=last
+        self.tokens[first.min(end)..end]
+            .chunk_by(|left, right| left.region == right.region)
+            .map(|tokens| tokens[0].region)
     }
 
     /// Returns the stable form of a range that starts and ends between tokens, with the trivia around it.
@@ -185,9 +185,9 @@ impl SourceLayout {
         let next = self.token_at(offset, |token| token.full_start);
 
         match next {
-            Some(next) if next.region.is_multiple_of(2) => self
+            Some(next) if !is_body(next.region) => self
                 .token_at(offset, |token| token.full_end)
-                .filter(|last| last.region + 1 == next.region)
+                .filter(|last| is_body(last.region))
                 .map_or_else(|| next.gap(), LayoutToken::gap_after),
             Some(next) => next.gap(),
             None => self.full_end(offset),
@@ -270,11 +270,7 @@ impl SourceLayout {
     }
 
     fn region_tokens(&self, region: u32) -> Option<&[LayoutToken]> {
-        let region = region as usize;
-        let end = *self.region_ends.get(region)?;
-        let start = region.checked_sub(1).map_or(0, |previous| self.region_ends[previous]);
-
-        Some(&self.tokens[start..end])
+        self.regions.tokens(region).map(|tokens| &self.tokens[tokens])
     }
 
     fn text_offset(&self, position: StablePosition) -> TextSize {
@@ -348,20 +344,38 @@ fn text_end(tokens: &[LayoutToken], offset: TextSize) -> StablePosition {
 #[derive(Debug, Default)]
 pub struct SourceLayoutBuilder {
     tokens: Vec<LayoutToken>,
-    /// The number of tokens up to the end of each region before the current one.
-    region_ends: Vec<usize>,
+    /// The key of each region and the number of tokens up to its end.
+    regions: Vec<(RegionKey, usize)>,
 }
 
 impl SourceLayoutBuilder {
-    /// Adds a token with its text and the end of its trailing trivia.
-    pub fn push_token(&mut self, text: TextRange, full_end: TextSize) {
-        let region = self.region();
+    /// Starts a region with the next token, which must follow.
+    pub fn start_region(&mut self, key: RegionKey) {
+        if let Some(last) = self.tokens.last_mut() {
+            last.ends_region = true;
+        }
 
-        let (full_start, offset) = match self.tokens.last() {
-            Some(last) if last.region == region => (last.full_end, last.next_offset()),
-            Some(last) => (last.full_end, 0),
-            None => (TextSize::ZERO, 0),
-        };
+        self.regions.push((key, self.tokens.len()));
+    }
+
+    /// Adds a token of the current region with its text and the end of its trailing trivia.
+    pub fn push_token(&mut self, text: TextRange, full_end: TextSize) {
+        let (_, token_end) = self.regions.last_mut().expect("a region holds each token");
+
+        let starts_region = self.tokens.last().is_none_or(|last| last.ends_region);
+
+        *token_end = self.tokens.len() + 1;
+
+        let (full_start, offset) = self.tokens.last().map_or((TextSize::ZERO, 0), |last| {
+            (
+                last.full_end,
+                if starts_region {
+                    0
+                } else {
+                    last.next_offset()
+                },
+            )
+        });
 
         assert!(
             full_start <= text.start() && text.end() <= full_end,
@@ -372,43 +386,33 @@ impl SourceLayoutBuilder {
             full_start,
             text,
             full_end,
-            region,
+            // The regions get their numbers when all of them are known.
+            region: 0,
             offset,
             ends_region: false,
         });
     }
 
-    /// Ends the current region. The next token starts a body after the surface and the surface after a body.
-    pub fn end_region(&mut self) {
-        // Broken syntax can leave a region without tokens. It still counts, so bodies keep their odd numbers.
-        let region = self.region();
+    /// Finishes the table. A region that `previous` has too keeps its number.
+    pub fn build(mut self, previous: Option<&SourceRegions>) -> SourceLayout {
+        let regions = SourceRegions::new(&self.regions, previous);
 
-        if let Some(last) = self.tokens.last_mut().filter(|token| token.region == region) {
-            last.ends_region = true;
+        for region in regions.numbers() {
+            let tokens = regions.tokens(region).expect("a region knows its tokens");
+
+            for token in &mut self.tokens[tokens] {
+                token.region = region;
+            }
         }
 
-        self.region_ends.push(self.tokens.len());
-    }
-
-    fn region(&self) -> u32 {
-        u32::try_from(self.region_ends.len()).expect("a source has fewer regions than bytes")
-    }
-
-    /// Finishes the table.
-    pub fn build(mut self) -> SourceLayout {
-        self.region_ends.push(self.tokens.len());
-
-        SourceLayout {
-            tokens: self.tokens.into_boxed_slice(),
-            region_ends: self.region_ends.into_boxed_slice(),
-        }
+        SourceLayout { tokens: self.tokens.into_boxed_slice(), regions }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{SourceLayout, SourceLayoutBuilder};
-    use crate::{TextRange, TextSize};
+    use crate::{RegionKey, TextRange, TextSize};
 
     /// Splits `text` at spaces. `|` stands for the border of a region and takes no part in the text.
     fn layout(text: &str) -> SourceLayout {
@@ -416,9 +420,7 @@ mod tests {
         let mut offset = 0;
 
         for (index, region) in text.split('|').enumerate() {
-            if index > 0 {
-                builder.end_region();
-            }
+            builder.start_region(RegionKey::new(index as u64, index % 2 == 1));
 
             let mut rest = region;
 
@@ -433,7 +435,7 @@ mod tests {
             }
         }
 
-        builder.build()
+        builder.build(None)
     }
 
     fn size(offset: usize) -> TextSize {
@@ -500,9 +502,13 @@ mod tests {
     fn a_range_touches_the_regions_of_the_tokens_beside_it() {
         let layout = layout("func name |{ x + yy |} z");
 
-        assert_eq!(layout.touched_regions(range(0, 4)), 0..=0);
-        assert_eq!(layout.touched_regions(range(12, 13)), 1..=1);
-        assert_eq!(layout.touched_regions(range(19, 19)), 1..=2);
+        let regions = layout.regions().numbers().collect::<Vec<_>>();
+        let touched = |start, end| layout.touched_regions(range(start, end)).collect::<Vec<_>>();
+
+        assert_eq!(touched(0, 4), regions[..1]);
+        assert_eq!(touched(12, 13), regions[1..2]);
+        assert_eq!(touched(19, 19), regions[1..]);
+        assert_eq!(touched(5, 21), regions);
     }
 
     #[test]

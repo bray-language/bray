@@ -49,17 +49,12 @@ impl CompilationInputs {
 
     /// Returns whether the numbers of symbols and declarations mean the same with both inputs.
     ///
-    /// They follow from the surfaces of the sources, so a source that keeps its surface keeps them.
-    pub(super) fn has_same_identity_namespace(&self, other: &Self, keeps_surface: impl Fn(SourceId) -> bool) -> bool {
-        let affects = |key: &CompilationInputKey| match key {
-            CompilationInputKey::Source(source) => !keeps_surface(*source),
-            key => key.affects_identity_namespace(),
-        };
-
+    /// The text of a source is no part of this, because a revised snapshot continues the numbers of the one before.
+    pub(super) fn has_same_identity_namespace(&self, other: &Self) -> bool {
         self.0
             .iter()
-            .filter(|(key, _)| affects(key))
-            .eq(other.0.iter().filter(|(key, _)| affects(key)))
+            .filter(|(key, _)| key.affects_identity_namespace())
+            .eq(other.0.iter().filter(|(key, _)| key.affects_identity_namespace()))
     }
 }
 
@@ -149,16 +144,16 @@ mod tests {
 
         second.insert(CompilationInputKey::NativeDependencies, &"providers-b");
 
-        assert!(first.has_same_identity_namespace(&second, |_| false));
+        assert!(first.has_same_identity_namespace(&second));
 
         first.insert(CompilationInputKey::StandardLibrary, &"semantics-a");
         second.insert(CompilationInputKey::StandardLibrary, &"semantics-b");
 
-        assert!(!first.has_same_identity_namespace(&second, |_| false));
+        assert!(!first.has_same_identity_namespace(&second));
     }
 
     #[test]
-    fn only_a_kept_surface_keeps_the_identity_namespace_of_an_edited_source() {
+    fn an_edited_source_keeps_the_identity_namespace() {
         let source = SourceId::new(0);
 
         let [first, second] = ["before", "after"].map(|text| {
@@ -169,8 +164,7 @@ mod tests {
             inputs
         });
 
-        assert!(first.has_same_identity_namespace(&second, |edited| edited == source));
-        assert!(!first.has_same_identity_namespace(&second, |_| false));
+        assert!(first.has_same_identity_namespace(&second));
     }
 
     #[test]

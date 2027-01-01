@@ -2,14 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::SyntaxAnchor;
 
-use crate::collection::SymbolTable;
+use crate::collection::{SymbolPositions, SymbolTable};
 use crate::{
     AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId, CallableSymbolId,
     ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId, FunctionSymbolId,
     GenericConstParameterSymbolId, GenericOwnerId, GenericTypeParameterSymbolId, ImplementationOverloadSymbolId,
     InherentImplementationSymbolId, InherentTypeMemberSymbolId, NamedTraitImplementationSymbolId,
     PredicateDefinitionSymbolId, PredicateParameterSymbolId, PredicateSymbolId, ReceiverParameterSymbolId,
-    ScopeEnterSymbolId, ScopeExitSymbolId, StaticSymbolId, StructFieldSymbolId, StructSymbolId, SymbolId,
+    ScopeEnterSymbolId, ScopeExitSymbolId, StaticSymbolId, StructFieldSymbolId, StructSymbolId,
     TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId,
     TraitConstantMemberSymbolId, TraitDestructorRequirementSymbolId, TraitFinalizerRequirementSymbolId,
     TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId, TraitScopeEnterFulfillmentSymbolId,
@@ -169,11 +169,10 @@ pub(crate) struct OverloadRelationships {
     pub(crate) arms: Box<[AnySymbolId]>,
 }
 
-/// Relationships between symbols whose IDs follow a first ID without large gaps.
+/// Relationships between the symbols of one provider.
 #[derive(Clone, Debug)]
 pub(crate) struct RelationshipIndex {
-    children: SymbolTable<Option<(AnySymbolId, Vec<AnySymbolId>)>>,
-    owners: SymbolTable<Option<(AnySymbolId, u32)>>,
+    symbols: SymbolTable<ContainedSymbols>,
     runtime_defaults: BTreeMap<AnySymbolId, SyntaxAnchor>,
     overload_arms: BTreeMap<AnySymbolId, Box<[SyntaxAnchor]>>,
     imported_overload_arms: BTreeMap<AnySymbolId, Vec<AnySymbolId>>,
@@ -182,16 +181,22 @@ pub(crate) struct RelationshipIndex {
     positional_members: BTreeSet<AnySymbolId>,
 }
 
+/// What one symbol contains, and what contains it.
+#[derive(Clone, Debug, Default)]
+struct ContainedSymbols {
+    children: Option<(AnySymbolId, Vec<AnySymbolId>)>,
+    /// The owner with the place of the symbol among its children.
+    owner: Option<(AnySymbolId, u32)>,
+}
+
 pub(crate) trait BuildRelationships<I>: Sized {
     fn build(id: I, index: &RelationshipIndex) -> Option<Self>;
 }
 
 impl RelationshipIndex {
-    /// Creates an index for symbols that are numbered from the given ID.
-    pub(crate) fn new(first_symbol: SymbolId) -> Self {
+    pub(crate) fn new(positions: SymbolPositions) -> Self {
         Self {
-            children: SymbolTable::new(first_symbol),
-            owners: SymbolTable::new(first_symbol),
+            symbols: SymbolTable::new(positions),
             runtime_defaults: BTreeMap::new(),
             overload_arms: BTreeMap::new(),
             imported_overload_arms: BTreeMap::new(),
@@ -203,19 +208,31 @@ impl RelationshipIndex {
 
     pub(crate) fn add_symbol(&mut self, id: AnySymbolId, owner: AnySymbolId) {
         let (_, children) = self
-            .children
+            .symbols
             .entry(owner.symbol_id())
+            .children
             .get_or_insert_with(|| (owner, Vec::new()));
 
-        if let Ok(ordinal) = u32::try_from(children.len()) {
-            let current = self.owners.entry(id.symbol_id()).get_or_insert((owner, ordinal));
+        let ordinal = u32::try_from(children.len());
+
+        children.push(id);
+
+        if let Ok(ordinal) = ordinal {
+            let current = self.symbols.entry(id.symbol_id()).owner.get_or_insert((owner, ordinal));
 
             if owner < current.0 {
                 *current = (owner, ordinal);
             }
         }
+    }
 
-        children.push(id);
+    /// Adds symbols behind the ones that the index has room for so far.
+    pub(crate) fn extend_positions(&mut self, positions: SymbolPositions) {
+        self.symbols.extend_positions(positions);
+    }
+
+    pub(crate) const fn positions(&self) -> &SymbolPositions {
+        self.symbols.positions()
     }
 
     pub(crate) fn add_runtime_default(&mut self, owner: AnySymbolId, syntax: SyntaxAnchor) {
@@ -243,14 +260,14 @@ impl RelationshipIndex {
     }
 
     pub(crate) fn children(&self, owner: AnySymbolId) -> &[AnySymbolId] {
-        self.children
+        self.symbols
             .get(owner.symbol_id())
-            .and_then(Option::as_ref)
+            .and_then(|symbol| symbol.children.as_ref())
             .map_or(&[], |(_, children)| children.as_slice())
     }
 
     pub(crate) fn into_completion_children(self) -> BTreeMap<AnySymbolId, Box<[AnySymbolId]>> {
-        let mut children: BTreeMap<_, _> = self.children.into_values().flatten().collect();
+        let mut children: BTreeMap<_, _> = self.symbols.into_values().filter_map(|symbol| symbol.children).collect();
 
         for (owner, provider) in self.providers {
             children.entry(owner).or_default().push(provider);
@@ -517,7 +534,7 @@ impl OverloadRelationships {
 }
 
 fn owner_and_ordinal(child: AnySymbolId, index: &RelationshipIndex) -> Option<(AnySymbolId, u32)> {
-    index.owners.get(child.symbol_id()).copied().flatten()
+    index.symbols.get(child.symbol_id())?.owner
 }
 
 fn ordinal_within_kind(child: AnySymbolId, index: &RelationshipIndex) -> u32 {
@@ -739,6 +756,7 @@ mod tests {
         CallableParameterRelationships, GenericParameterRelationships, RelationshipIndex,
         ordinal_within_generic_parameters, ordinal_within_kind, owner_and_ordinal,
     };
+    use crate::collection::SymbolPositions;
     use crate::{
         AnySymbolId, CallableParameterSymbolId, FunctionSymbolId, GenericConstParameterSymbolId,
         GenericTypeParameterSymbolId, SymbolId,
@@ -753,7 +771,7 @@ mod tests {
         let missing = CallableParameterSymbolId::from_symbol_id(SymbolId::new(12));
         let ty = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(13));
         let constant = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(14));
-        let mut index = RelationshipIndex::new(SymbolId::new(1));
+        let mut index = RelationshipIndex::new(SymbolPositions::Following(SymbolId::new(1)));
 
         for (child, owner) in [
             (AnySymbolId::from(first), AnySymbolId::from(later)),

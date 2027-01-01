@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use bray_codegen::CodegenOptions;
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageImplementationArtifact,
+    PackageInterfaceIdentity, encode_package_interface,
 };
 use bray_symbols::PackageIdentity;
 
@@ -109,11 +109,10 @@ pub(in crate::compilation::product) fn library_dependency(
         .expect("valid export");
 
     let interface = encode_package_interface(bundle).expect("encoded interface");
-    let policy = InterfaceValidationPolicy::new(revision);
+    let policy = revision;
 
     let implementation =
-        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
-            .expect("implementation artifact");
+        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle).expect("implementation artifact");
 
     crate::DependencyInterfaceInput::new(package, product, "dependency.brayi", interface.shared_bytes(), policy)
         .with_implementation_artifact("dependency.brayimpl", Arc::new(implementation))
@@ -138,6 +137,7 @@ pub(in crate::compilation::product) fn consumer_of(
         )
         .with_dependency_interfaces(dependencies.into_iter().chain([
             crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
+            crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline()),
         ])),
     )
 }

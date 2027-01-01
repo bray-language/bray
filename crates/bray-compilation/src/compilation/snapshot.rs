@@ -1,15 +1,16 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bray_parser::SourceUnitSyntaxResult;
-use bray_source::{SourceId, SourceInput, SourceSnapshot, SourceStore};
+use bray_declarations::SyntaxAnchor;
+use bray_source::{SourceId, SourceInput, SourceStore};
+#[cfg(test)]
 use bray_symbols::ImportedInterfaceId;
-use bray_syntax::SyntaxTree;
 
 use super::Compilation;
-use super::state::ParsedSource;
-use crate::fact::{CompilationFactKey, FactCell, SourceEdit};
-use crate::profile::ProfileSession;
+use super::source_edit::{edited_sources, replace_edited_syntax};
+use super::state::CompilationState;
+#[cfg(test)]
+use crate::fact::CompilationFactKey;
+use crate::fact::{FactCell, SourceEdit, Survivors};
 use crate::request::CompilationRequest;
 
 impl Compilation {
@@ -26,12 +27,21 @@ impl Compilation {
             return updated;
         }
 
-        let updated_state =
-            Arc::get_mut(&mut updated.state).unwrap_or_else(|| panic!("new compilation state must be uniquely owned"));
+        reuse_syntax_and_tables(&self.state, updated.unique_state());
 
-        reuse_resolved_queries(&self.state, updated_state);
+        updated.continue_tables(&self.state);
+        updated.state.fact_runtime.profile_reuse(&self.state.fact_runtime);
+
+        let survivors = updated.survivors();
+
+        reuse_results(&self.state, updated.unique_state(), &survivors);
 
         updated
+    }
+
+    /// Returns the state of a snapshot that an update still makes.
+    pub(in crate::compilation) fn unique_state(&mut self) -> &mut CompilationState {
+        Arc::get_mut(&mut self.state).expect("nothing else uses a snapshot that an update still makes")
     }
 
     /// Creates a revised snapshot with replacement source inputs.
@@ -39,13 +49,21 @@ impl Compilation {
     /// Package, target, dependency-interface, and export inputs remain unchanged.
     /// The current snapshot remains independently usable.
     pub fn updated_sources(&self, sources: Vec<SourceInput>) -> Self {
+        self.updated(self.revised_request(sources))
+    }
+
+    fn revised_request(&self, sources: Vec<SourceInput>) -> CompilationRequest {
+        // The resolver of a standard library root adds the packages of the toolchain again. A package below that root
+        // names them as ordinary dependencies.
+        let has_resolver = self.state.standard_library.is_some();
+
         let mut request =
             CompilationRequest::with_options(self.state.package_identity.clone(), sources, self.state.options.clone())
                 .with_dependency_interfaces(
                     self.state
                         .dependency_interfaces
                         .iter()
-                        .filter(|input| !input.is_standard_library())
+                        .filter(|input| !has_resolver || !input.is_standard_library())
                         .cloned(),
                 );
 
@@ -71,261 +89,78 @@ impl Compilation {
             request = request.with_profile_product(product.clone());
         }
 
-        self.updated(request)
+        request
     }
 }
 
-fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &mut super::state::CompilationState) {
-    fork_semantic_values(previous, updated);
-
+/// Takes over what the tables of the updated snapshot are made from, and the tables that no edit changes.
+fn reuse_syntax_and_tables(previous: &CompilationState, updated: &mut CompilationState) {
     let worker_budget = updated.options.worker_budget();
     let profile = updated.fact_runtime.profile_session();
     let inputs = updated.fact_runtime.input_snapshot();
 
-    let edited = edited_sources(previous, updated, profile.as_deref());
+    let (edits, edited) = edited_sources(previous, updated, profile.as_deref())
+        .into_iter()
+        .unzip::<_, _, Vec<_>, Vec<_>>();
 
-    let edits = edited
-        .iter()
-        .map(|edited| SourceEdit { source: edited.source, kept: edited.kept.clone() })
-        .collect::<Vec<_>>();
+    updated.fact_runtime = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
 
-    let (runtime, reusable) = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
+    // The snapshot before can still compute results. Copied only now, the values include all that the reused results hold.
+    fork_semantic_values(previous, updated);
 
-    updated.fact_runtime = runtime;
+    // The runtime changes while the tables are made.
+    let survivors = updated.fact_runtime.survivors().clone();
 
-    reuse_indexed_cells(
-        &previous.source_unit_syntax,
-        &mut updated.source_unit_syntax,
-        &reusable,
-        |index| CompilationFactKey::SourceUnitSyntax(bray_source::SourceId::new(index)),
-    );
-
-    reuse_indexed_cells(&previous.surface_syntax, &mut updated.surface_syntax, &reusable, |index| {
-        CompilationFactKey::SurfaceSyntax(bray_source::SourceId::new(index))
-    });
-
+    reuse_indexed_cells(&previous.source_unit_syntax, &mut updated.source_unit_syntax, &survivors);
+    reuse_indexed_cells(&previous.surface_syntax, &mut updated.surface_syntax, &survivors);
     replace_edited_syntax(updated, edited);
+    reuse_indexed_cells(&previous.declaration_chunks, &mut updated.declaration_chunks, &survivors);
 
-    reuse_bodies(previous, updated, &reusable);
+    updated.declaration_table_result = previous.declaration_table_result.updated(&survivors);
+    updated.product_source_graph = previous.product_source_graph.updated(&survivors);
+    updated.discovery_symbol_graph = previous.discovery_symbol_graph.updated(&survivors);
+    updated.symbol_graph = previous.symbol_graph.updated(&survivors);
 
-    updated.bound_unit_identities = previous
-        .bound_unit_identities
-        .updated(|anchor| keeps_unit(&edits, &updated.sources, anchor));
+    let is_unedited =
+        |source: SourceId| edits.iter().all(|edit| edit.source != source) && holds_source(&updated.sources, source);
 
-    reuse_indexed_cells(
-        &previous.declaration_chunks,
-        &mut updated.declaration_chunks,
-        &reusable,
-        |index| CompilationFactKey::DeclarationChunk(bray_source::SourceId::new(index)),
-    );
+    let keeps_unit = |anchor| keeps_unit(&edits, &updated.sources, anchor);
 
-    reuse_indexed_cells(&previous.declared_units, &mut updated.declared_units, &reusable, |index| {
-        CompilationFactKey::DeclaredUnits(SourceId::new(index))
-    });
+    updated.bound_unit_identities = previous.bound_unit_identities.updated(is_unedited, keeps_unit);
 
-    reuse_indexed_cells(&previous.source_bodies, &mut updated.source_bodies, &reusable, |index| {
-        CompilationFactKey::SourceBodies(SourceId::new(index))
-    });
+    // A reused constant can have code in it. A template that is built again records its own.
+    let code = previous
+        .constant_code_units
+        .lock()
+        .expect("no thread panics while it holds the source of the constant code")
+        .iter()
+        .filter(|(_, units)| units.values().all(|unit| keeps_unit(unit.source())))
+        // The snapshots share the Arc-backed keys.
+        .map(|(code, units)| (*code, units.clone()))
+        .collect();
 
-    reuse_indexed_cells(
-        &previous.source_reference_indexes,
-        &mut updated.source_reference_indexes,
-        &reusable,
-        |index| CompilationFactKey::SourceReferenceIndex(bray_source::SourceId::new(index)),
-    );
-
-    reuse_indexed_cells(
-        &previous.loaded_dependency_interfaces,
-        &mut updated.loaded_dependency_interfaces,
-        &reusable,
-        dependency_interface_key,
-    );
-
-    reuse_indexed_cells(
-        &previous.loaded_dependency_implementations,
-        &mut updated.loaded_dependency_implementations,
-        &reusable,
-        dependency_implementation_key,
-    );
-
-    // A reused constant can have code in it. A template that is built again records its own. The owners of the code have
-    // other numbers in another symbol graph, but then no such constant is reused.
-    if reusable.contains(&CompilationFactKey::SymbolGraph) {
-        let code = previous
-            .constant_code_units
-            .lock()
-            .expect("no thread panics while it holds the source of the constant code")
-            .iter()
-            .filter(|(_, units)| units.values().all(|unit| keeps_unit(&edits, &updated.sources, unit.source())))
-            // The snapshots share the Arc-backed keys.
-            .map(|(code, units)| (*code, units.clone()))
-            .collect();
-
-        updated.constant_code_units = std::sync::Mutex::new(code);
-    }
-
-    reuse_fixed_cells(previous, updated, &reusable);
-    reuse_mapped_cells(previous, updated, &reusable);
+    updated.constant_code_units = std::sync::Mutex::new(code);
 }
 
-/// Returns whether a unit keeps its number. A unit inside a changed body does not, because the edit may have moved it.
-fn keeps_unit(edits: &[SourceEdit], sources: &SourceStore, anchor: bray_declarations::SyntaxAnchor) -> bool {
+/// Returns whether a unit keeps its number. A unit in changed text does not, because the edit may have moved it.
+fn keeps_unit(edits: &[SourceEdit], sources: &SourceStore, anchor: SyntaxAnchor) -> bool {
     let source = anchor.source_id();
 
     match edits.iter().find(|edit| edit.source == source) {
         Some(edit) => {
-            edit.keeps_surface()
-                && anchor
-                    .body_region()
-                    .is_none_or(|region| edit.kept.contains(&CompilationFactKey::BodySyntax(source, region)))
+            let range = anchor.full_range();
+
+            edit.changed.keeps(range.start().region(), range.end().region())
         }
-        None => source.is_generated() || sources.get(source).is_some(),
+        None => holds_source(sources, source),
     }
 }
 
-/// The syntax of a source whose text an update replaces.
-struct EditedSource {
-    source: SourceId,
-    syntax: ParsedSource,
-    /// The new surface, if its content is the same as before.
-    kept_surface: Option<SyntaxTree>,
-    /// The recorded surface and bodies whose content is the same as before.
-    kept: Vec<CompilationFactKey>,
+fn holds_source(sources: &SourceStore, source: SourceId) -> bool {
+    source.is_generated() || sources.get(source).is_some()
 }
 
-/// Parses the changed sources whose previous version was parsed too, so that both can be compared.
-fn edited_sources(
-    previous: &super::state::CompilationState,
-    updated: &super::state::CompilationState,
-    profile: Option<&ProfileSession>,
-) -> Vec<EditedSource> {
-    updated
-        .sources
-        .iter()
-        .filter_map(|source| {
-            let index = source.source_id().to_index()?;
-
-            if previous.sources.get(source.source_id())? == source {
-                return None;
-            }
-
-            let previous_syntax = previous.source_unit_syntax.get(index)?.get()?;
-            let syntax = ParsedSource::new(source, profile);
-
-            // A syntax error has a place in the text, so nothing with one is kept.
-            let mut broken = BTreeSet::new();
-
-            broken_regions(source, syntax.result(), &mut broken);
-            broken_regions(previous.sources.get(source.source_id())?, previous_syntax.result(), &mut broken);
-
-            let kept_surface =
-                previous.surface_syntax[index]
-                    .get()
-                    .filter(|_| !broken.contains(&0))
-                    .and_then(|previous| {
-                        let surface = super::state::surface_tree(syntax.result().source_unit());
-
-                        previous.source_units()[0]
-                            .has_same_content(&surface.source_units()[0])
-                            .then_some(surface)
-                    });
-
-            let kept = if kept_surface.is_some() {
-                broken.extend(
-                    syntax
-                        .result()
-                        .source_unit()
-                        .changed_bodies(previous_syntax.result().source_unit()),
-                );
-
-                let bodies = previous.body_syntax[index].get().into_iter().flatten();
-
-                (1..)
-                    .step_by(2)
-                    .zip(bodies)
-                    .filter(|(region, body)| body.get().is_some() && !broken.contains(region))
-                    .map(|(region, _)| CompilationFactKey::BodySyntax(source.source_id(), region))
-                    .chain([CompilationFactKey::SurfaceSyntax(source.source_id())])
-                    .collect()
-            } else {
-                Vec::new()
-            };
-
-            Some(EditedSource {
-                source: source.source_id(),
-                syntax,
-                kept_surface,
-                kept,
-            })
-        })
-        .collect()
-}
-
-/// Adds the bodies with a syntax error to `broken`, and region 0 for an error in the surface.
-fn broken_regions(source: &SourceSnapshot, syntax: &SourceUnitSyntaxResult, broken: &mut BTreeSet<u32>) {
-    for diagnostic in syntax.diagnostics().iter() {
-        let Some(span) = diagnostic.primary_span() else {
-            broken.insert(0);
-
-            continue;
-        };
-
-        let regions = source.layout().touched_regions(span.resolve(source).range());
-
-        // An error that starts at the end of a body also touches the closing brace, which belongs to the surface.
-        if regions.start().is_multiple_of(2) {
-            broken.insert(0);
-        }
-
-        broken.extend(regions.filter(|region| !region.is_multiple_of(2)));
-    }
-}
-
-/// Replaces the syntax of edited sources. A kept surface moves to the new text, so no result holds on to the old one.
-fn replace_edited_syntax(updated: &mut super::state::CompilationState, edited: Vec<EditedSource>) {
-    for EditedSource { source, syntax, kept_surface, .. } in edited {
-        let index = source.to_index().expect("an edited source has a cache");
-
-        updated.source_unit_syntax[index] = updated
-            .fact_runtime
-            .recorded_cell(CompilationFactKey::SourceUnitSyntax(source), syntax);
-
-        if let Some(surface) = kept_surface {
-            updated.surface_syntax[index] = updated
-                .fact_runtime
-                .recorded_cell(CompilationFactKey::SurfaceSyntax(source), surface);
-        }
-    }
-}
-
-/// Keeps the bodies that the update recorded. A source with the same surface has the same number of bodies.
-fn reuse_bodies(
-    previous: &super::state::CompilationState,
-    updated: &mut super::state::CompilationState,
-    reusable: &BTreeSet<CompilationFactKey>,
-) {
-    for (index, (previous, updated)) in previous.body_syntax.iter().zip(&mut updated.body_syntax).enumerate() {
-        let source = SourceId::new(u32::try_from(index).expect("a loaded source has a compact identity"));
-
-        let Some(bodies) = previous.get() else {
-            continue;
-        };
-
-        let is_kept = |region| reusable.contains(&CompilationFactKey::BodySyntax(source, region));
-
-        if (1..).step_by(2).zip(bodies).any(|(region, _)| is_kept(region)) {
-            *updated = std::sync::OnceLock::from(
-                (1..)
-                    .step_by(2)
-                    .zip(bodies)
-                    .map(|(region, body)| body.updated(&CompilationFactKey::BodySyntax(source, region), reusable))
-                    .collect::<Box<[_]>>(),
-            );
-        }
-    }
-}
-
-fn fork_semantic_values(previous: &super::state::CompilationState, updated: &mut super::state::CompilationState) {
+fn fork_semantic_values(previous: &CompilationState, updated: &mut CompilationState) {
     let Some(Ok(previous_store)) = previous.semantic_values.get() else {
         return;
     };
@@ -333,254 +168,175 @@ fn fork_semantic_values(previous: &super::state::CompilationState, updated: &mut
     updated.semantic_values = std::sync::OnceLock::from(previous_store.fork());
 }
 
-fn reuse_fixed_cells(
-    previous: &super::state::CompilationState,
-    updated: &mut super::state::CompilationState,
-    reusable: &BTreeSet<CompilationFactKey>,
-) {
+/// Calls a macro with each cell that a snapshot takes over last, by its field and the key of its fact.
+macro_rules! for_each_fixed_cell {
+    ($each:ident) => {
+        $each!(syntax_tree_result, CompilationFactKey::SyntaxTree);
+        $each!(product_semantics, CompilationFactKey::ProductSemantics);
+        $each!(imported_symbol_skeleton, CompilationFactKey::ImportedSymbolSkeleton);
+        $each!(imported_diagnostics, CompilationFactKey::ImportedDiagnostics);
+        $each!(implemented_traits, CompilationFactKey::ImplementedTraits);
+        $each!(implementation_coherence, CompilationFactKey::ImplementationCoherence);
+        $each!(callable_overload_validation, CompilationFactKey::CallableOverloadValidation);
+        $each!(foreign_callable_validation, CompilationFactKey::ForeignCallableValidation);
+        $each!(
+            type_associated_implementation_index,
+            CompilationFactKey::TypeAssociatedImplementationIndex
+        );
+        $each!(semantic_diagnostics, CompilationFactKey::SemanticDiagnostics);
+        $each!(
+            imported_standard_library_recognition,
+            CompilationFactKey::ImportedStandardLibraryRecognition
+        );
+        $each!(
+            execution_guarantee_diagnostics,
+            CompilationFactKey::ExecutionGuaranteeDiagnostics
+        );
+        $each!(check_diagnostics, CompilationFactKey::CheckDiagnostics);
+        $each!(
+            package_interface_export_bundle,
+            CompilationFactKey::PackageInterfaceExportBundle
+        );
+    };
+}
+
+/// Calls a macro with each list of cells by index that a snapshot takes over last.
+macro_rules! for_each_indexed_cell {
+    ($each:ident) => {
+        $each!(declared_units, |index| CompilationFactKey::DeclaredUnits(SourceId::new(index)));
+        $each!(source_bodies, |index| CompilationFactKey::SourceBodies(SourceId::new(index)));
+        $each!(source_reference_indexes, |index| CompilationFactKey::SourceReferenceIndex(
+            SourceId::new(index)
+        ));
+        $each!(loaded_dependency_interfaces, dependency_interface_key);
+        $each!(loaded_dependency_implementations, dependency_implementation_key);
+    };
+}
+
+/// Calls a macro with each map of cells that a snapshot takes over last, except the ones of the symbols.
+macro_rules! for_each_mapped_cell {
+    ($each:ident) => {
+        $each!(callable_type_directives, |key| CompilationFactKey::CallableTypeDirectives(*key));
+        $each!(test_discoveries, |key| CompilationFactKey::TestDiscovery(key.clone()));
+        $each!(foreign_callable_contracts, |key| CompilationFactKey::ForeignCallableContract(
+            *key
+        ));
+        $each!(foreign_static_contracts, |key| CompilationFactKey::ForeignStaticContract(*key));
+        $each!(imported_semantics, |key| CompilationFactKey::ImportedSemanticRecord(*key));
+        $each!(imported_constant_callable_bodies, |key| {
+            CompilationFactKey::ImportedConstantCallableBody(*key)
+        });
+        $each!(imported_executable_templates, |key| {
+            CompilationFactKey::ImportedExecutableTemplate(*key)
+        });
+        $each!(implementation_indexes, |key| CompilationFactKey::ImplementationHeaderIndex(
+            *key
+        ));
+        $each!(implementation_participation, |key| {
+            CompilationFactKey::ImplementationParticipation(key.clone())
+        });
+        $each!(type_associated_surfaces, |key| CompilationFactKey::TypeAssociatedSurface(*key));
+        $each!(declared_type_representations, |key| {
+            CompilationFactKey::DeclaredTypeRepresentation(*key)
+        });
+        $each!(type_fields, |key| CompilationFactKey::TypeFields(key.0, key.1));
+        $each!(contract_entry_templates, |key| CompilationFactKey::ContractEntryTemplate(
+            key.0, key.1
+        ));
+        $each!(declared_type_requirements, |key| CompilationFactKey::DeclaredTypeRequirements(
+            *key
+        ));
+        $each!(source_checks, |key| CompilationFactKey::SourceCheck(key.0, key.1));
+        $each!(borrowed_inputs, |key| CompilationFactKey::BorrowedInputs(*key));
+        $each!(implementation_candidate_sets, |key| {
+            CompilationFactKey::ImplementationCandidateSet(*key)
+        });
+        $each!(trait_implementation_conformance, |key| {
+            CompilationFactKey::TraitImplementationConformance(*key)
+        });
+        $each!(generic_constraint_satisfaction, |key| {
+            CompilationFactKey::GenericConstraintSatisfaction(*key)
+        });
+        $each!(use_needs, |key| CompilationFactKey::UseNeeds(*key));
+        $each!(part_traits, |key| CompilationFactKey::PartTraits(*key));
+        $each!(parts_conditions, |key| CompilationFactKey::PartsConditions(key.0, key.1));
+        $each!(parts_requirements, |key| CompilationFactKey::PartsRequirements(key.0, key.1));
+        $each!(implementation_selections, |key| CompilationFactKey::ImplementationSelection(
+            *key
+        ));
+        $each!(refinement_conformance, |key| CompilationFactKey::RefinementConformance(
+            key.0, key.1
+        ));
+        $each!(iteration_sources, |key| CompilationFactKey::IterationSource(key.clone()));
+        $each!(native_products, |key| CompilationFactKey::NativeProduct(Arc::new(key.clone())));
+        $each!(constant_instances, |key| CompilationFactKey::ConstantInstance(Arc::new(
+            key.clone()
+        )));
+        $each!(constant_calls, |key| CompilationFactKey::ConstantCall(Arc::new(key.clone())));
+        $each!(codegen_artifacts, |key| CompilationFactKey::CodegenArtifact(Arc::new(
+            key.clone()
+        )));
+        $each!(optimized_mir, |key| CompilationFactKey::OptimizedMir(Arc::new(key.clone())));
+        $each!(bound_units, |key| CompilationFactKey::BoundUnit(key.clone()));
+        $each!(declared_value_type_templates, |key| {
+            CompilationFactKey::DeclaredValueTypeTemplates(key.clone())
+        });
+        $each!(expression_semantics, |key| CompilationFactKey::ExpressionSemantics(key.clone()));
+        $each!(checked_patterns, |key| CompilationFactKey::CheckedPatterns(key.clone()));
+        $each!(storage_plans, |key| CompilationFactKey::StoragePlan(key.clone()));
+        $each!(storage_cleanup, |key| CompilationFactKey::StorageCleanup(key.clone()));
+        $each!(memory_operations, |key| CompilationFactKey::MemoryOperations(key.clone()));
+        $each!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));
+        $each!(generic_needs, |key| CompilationFactKey::GenericNeeds(key.clone()));
+        $each!(constant_body_templates, |key| CompilationFactKey::ConstantBodyTemplate(
+            key.clone()
+        ));
+        $each!(contract_clause_entries, |key| CompilationFactKey::ContractClauseEntries(
+            key.clone()
+        ));
+        $each!(checked_body_behaviors, |key| CompilationFactKey::CheckedBodyBehavior(
+            key.clone()
+        ));
+        $each!(unit_checks, |key| CompilationFactKey::UnitCheck(key.clone()));
+        $each!(lowered_units, |key| CompilationFactKey::LoweredUnit(key.clone()));
+        $each!(symbolic_constant_terms, |key| CompilationFactKey::SymbolicConstantTerm(
+            key.clone()
+        ));
+        $each!(embedded_constant_values, |key| CompilationFactKey::EmbeddedConstantValue(
+            key.clone()
+        ));
+    };
+}
+
+/// Takes over the survivors that are made from the tables.
+fn reuse_results(previous: &CompilationState, updated: &mut CompilationState, survivors: &Survivors) {
     macro_rules! reuse {
         ($field:ident, $key:expr) => {
-            updated.$field = previous.$field.updated(&$key, reusable);
+            updated.$field = previous.$field.updated(survivors);
         };
     }
 
-    reuse!(syntax_tree_result, CompilationFactKey::SyntaxTree);
-
-    reuse!(declaration_table_result, CompilationFactKey::DeclarationTable);
-
-    reuse!(product_source_graph, CompilationFactKey::ProductSourceGraph);
-
-    reuse!(product_semantics, CompilationFactKey::ProductSemantics);
-
-    reuse!(discovery_symbol_graph, CompilationFactKey::DiscoverySymbolGraph);
-
-    reuse!(symbol_graph, CompilationFactKey::SymbolGraph);
-
-    reuse!(imported_symbol_skeleton, CompilationFactKey::ImportedSymbolSkeleton);
-
-    reuse!(imported_diagnostics, CompilationFactKey::ImportedDiagnostics);
-
-    reuse!(implemented_traits, CompilationFactKey::ImplementedTraits);
-
-    reuse!(implementation_coherence, CompilationFactKey::ImplementationCoherence);
-
-    reuse!(callable_overload_validation, CompilationFactKey::CallableOverloadValidation);
-
-    reuse!(foreign_callable_validation, CompilationFactKey::ForeignCallableValidation);
-
-    reuse!(
-        type_associated_implementation_index,
-        CompilationFactKey::TypeAssociatedImplementationIndex
-    );
-
-    reuse!(semantic_diagnostics, CompilationFactKey::SemanticDiagnostics);
-
-    reuse!(
-        imported_standard_library_recognition,
-        CompilationFactKey::ImportedStandardLibraryRecognition
-    );
-
-    reuse!(
-        execution_guarantee_diagnostics,
-        CompilationFactKey::ExecutionGuaranteeDiagnostics
-    );
-
-    reuse!(check_diagnostics, CompilationFactKey::CheckDiagnostics);
-
-    reuse!(
-        package_interface_export_bundle,
-        CompilationFactKey::PackageInterfaceExportBundle
-    );
-}
-
-fn reuse_mapped_cells(
-    previous: &super::state::CompilationState,
-    updated: &mut super::state::CompilationState,
-    reusable: &BTreeSet<CompilationFactKey>,
-) {
-    macro_rules! reuse {
+    macro_rules! reuse_indexed {
         ($field:ident, $key:expr) => {
-            updated.$field = previous.$field.updated(reusable, $key);
+            reuse_indexed_cells(&previous.$field, &mut updated.$field, survivors);
         };
     }
 
-    // Cache maps and runtime keys own stable identities across snapshot lifetimes.
-    reuse!(module_contribution_gates, |key| {
-        CompilationFactKey::ModuleContributionGate(*key)
-    });
+    for_each_fixed_cell!(reuse);
+    for_each_indexed_cell!(reuse_indexed);
+    for_each_mapped_cell!(reuse);
 
-    reuse!(callable_type_directives, |key| {
-        CompilationFactKey::CallableTypeDirectives(*key)
-    });
-
-    reuse!(test_discoveries, |key| { CompilationFactKey::TestDiscovery(key.clone()) });
-
-    reuse!(foreign_callable_contracts, |key| {
-        CompilationFactKey::ForeignCallableContract(*key)
-    });
-
-    reuse!(foreign_static_contracts, |key| {
-        CompilationFactKey::ForeignStaticContract(*key)
-    });
-
-    reuse!(imported_semantics, |key| { CompilationFactKey::ImportedSemanticRecord(*key) });
-
-    reuse!(imported_constant_callable_bodies, |key| {
-        CompilationFactKey::ImportedConstantCallableBody(*key)
-    });
-
-    reuse!(imported_executable_templates, |key| {
-        CompilationFactKey::ImportedExecutableTemplate(*key)
-    });
-
-    reuse!(implementation_indexes, |key| {
-        CompilationFactKey::ImplementationHeaderIndex(*key)
-    });
-
-    reuse!(implementation_participation, |key| {
-        CompilationFactKey::ImplementationParticipation(key.clone())
-    });
-
-    reuse!(type_associated_surfaces, |key| {
-        CompilationFactKey::TypeAssociatedSurface(*key)
-    });
-
-    reuse!(declared_type_representations, |key| {
-        CompilationFactKey::DeclaredTypeRepresentation(*key)
-    });
-
-    reuse!(type_fields, |key| { CompilationFactKey::TypeFields(key.0, key.1) });
-
-    reuse!(contract_entry_templates, |key| {
-        CompilationFactKey::ContractEntryTemplate(key.0, key.1)
-    });
-
-    reuse!(declared_type_requirements, |key| {
-        CompilationFactKey::DeclaredTypeRequirements(*key)
-    });
-
-    reuse!(borrowed_inputs, |key| { CompilationFactKey::BorrowedInputs(*key) });
-
-    reuse!(implementation_candidate_sets, |key| {
-        CompilationFactKey::ImplementationCandidateSet(*key)
-    });
-
-    reuse!(trait_implementation_conformance, |key| {
-        CompilationFactKey::TraitImplementationConformance(*key)
-    });
-
-    reuse!(generic_constraint_satisfaction, |key| {
-        CompilationFactKey::GenericConstraintSatisfaction(*key)
-    });
-
-    reuse!(use_needs, |key| { CompilationFactKey::UseNeeds(*key) });
-    reuse!(part_traits, |key| { CompilationFactKey::PartTraits(*key) });
-
-    reuse!(parts_conditions, |key| { CompilationFactKey::PartsConditions(key.0, key.1) });
-
-    reuse!(parts_requirements, |key| {
-        CompilationFactKey::PartsRequirements(key.0, key.1)
-    });
-
-    reuse!(implementation_selections, |key| {
-        CompilationFactKey::ImplementationSelection(*key)
-    });
-
-    reuse!(refinement_conformance, |key| {
-        CompilationFactKey::RefinementConformance(key.0, key.1)
-    });
-
-    reuse!(iteration_sources, |key| { CompilationFactKey::IterationSource(key.clone()) });
-
-    reuse!(native_products, |key| {
-        CompilationFactKey::NativeProduct(Arc::new(key.clone()))
-    });
-
-    reuse!(constant_instances, |key| {
-        CompilationFactKey::ConstantInstance(Arc::new(key.clone()))
-    });
-
-    reuse!(constant_calls, |key| {
-        CompilationFactKey::ConstantCall(Arc::new(key.clone()))
-    });
-
-    reuse!(codegen_artifacts, |key| {
-        CompilationFactKey::CodegenArtifact(Arc::new(key.clone()))
-    });
-
-    reuse!(optimized_mir, |key| { CompilationFactKey::OptimizedMir(Arc::new(key.clone())) });
-
-    updated.symbol_semantics = previous.symbol_semantics.updated(reusable);
-    updated.discovery_symbol_semantics = previous.discovery_symbol_semantics.updated(reusable);
-
-    reuse!(bound_units, |key| CompilationFactKey::BoundUnit(key.clone()));
-
-    reuse!(declared_value_type_templates, |key| {
-        CompilationFactKey::DeclaredValueTypeTemplates(key.clone())
-    });
-
-    reuse!(expression_semantics, |key| {
-        CompilationFactKey::ExpressionSemantics(key.clone())
-    });
-
-    reuse!(checked_patterns, |key| { CompilationFactKey::CheckedPatterns(key.clone()) });
-
-    reuse!(storage_plans, |key| { CompilationFactKey::StoragePlan(key.clone()) });
-
-    reuse!(storage_cleanup, |key| { CompilationFactKey::StorageCleanup(key.clone()) });
-
-    reuse!(memory_operations, |key| { CompilationFactKey::MemoryOperations(key.clone()) });
-
-    reuse!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));
-
-    reuse!(generic_needs, |key| CompilationFactKey::GenericNeeds(key.clone()));
-
-    reuse!(constant_body_templates, |key| {
-        CompilationFactKey::ConstantBodyTemplate(key.clone())
-    });
-
-    reuse!(contract_clause_entries, |key| {
-        CompilationFactKey::ContractClauseEntries(key.clone())
-    });
-
-    reuse!(checked_body_behaviors, |key| {
-        CompilationFactKey::CheckedBodyBehavior(key.clone())
-    });
-
-    reuse!(unit_checks, |key| CompilationFactKey::UnitCheck(key.clone()));
-
-    reuse!(lowered_units, |key| { CompilationFactKey::LoweredUnit(key.clone()) });
-
-    reuse!(symbolic_constant_terms, |key| {
-        CompilationFactKey::SymbolicConstantTerm(key.clone())
-    });
-
-    reuse!(embedded_constant_values, |key| {
-        CompilationFactKey::EmbeddedConstantValue(key.clone())
-    });
+    updated.symbol_semantics = previous.symbol_semantics.updated(survivors);
+    updated.discovery_symbol_semantics = previous.discovery_symbol_semantics.updated(survivors);
 }
 
-fn reuse_indexed_cells<T>(
-    previous: &[FactCell<T>],
-    updated: &mut [FactCell<T>],
-    reusable: &BTreeSet<CompilationFactKey>,
-    key: impl Fn(u32) -> CompilationFactKey,
-) {
-    for (index, updated_cell) in updated.iter_mut().enumerate() {
-        let Some(previous_cell) = previous.get(index) else {
-            continue;
-        };
-
-        let Ok(index) = u32::try_from(index) else {
-            continue;
-        };
-
-        let key = key(index);
-
-        *updated_cell = previous_cell.updated(&key, reusable);
+fn reuse_indexed_cells<T>(previous: &[FactCell<T>], updated: &mut [FactCell<T>], survivors: &Survivors) {
+    for (updated, previous) in updated.iter_mut().zip(previous) {
+        *updated = previous.updated(survivors);
     }
 }
 
+#[cfg(test)]
 fn dependency_interface_key(index: u32) -> CompilationFactKey {
     let Some(interface) = ImportedInterfaceId::try_from_index(index as usize) else {
         unreachable!("loaded dependency interface index must fit its compact identity");
@@ -589,6 +345,7 @@ fn dependency_interface_key(index: u32) -> CompilationFactKey {
     CompilationFactKey::DependencyInterface(interface)
 }
 
+#[cfg(test)]
 fn dependency_implementation_key(index: u32) -> CompilationFactKey {
     let Some(interface) = ImportedInterfaceId::try_from_index(index as usize) else {
         unreachable!("loaded dependency implementation index must fit its compact identity");
@@ -598,21 +355,75 @@ fn dependency_implementation_key(index: u32) -> CompilationFactKey {
 }
 
 #[cfg(test)]
+impl Compilation {
+    /// Returns a snapshot of the same sources with the same numbers and semantic values, but without any other result.
+    fn without_results(&self, sources: Vec<SourceInput>) -> Self {
+        let mut snapshot = Self::load_inner(self.revised_request(sources), None, Some(&self.state.sources));
+
+        reuse_syntax_and_tables(&self.state, snapshot.unique_state());
+
+        snapshot
+    }
+
+    /// Returns the facts that both snapshots have computed with different results.
+    fn different_results(&self, other: &Self) -> Vec<String> {
+        let (left, right) = (&self.state, &other.state);
+
+        let mut different = Vec::new();
+
+        macro_rules! compare_fixed {
+            ($field:ident, $key:expr) => {
+                left.$field.compare(&right.$field, &$key, &mut different);
+            };
+        }
+
+        macro_rules! compare_indexed {
+            ($field:ident, $key:expr) => {
+                for (index, (left, right)) in (0_u32..).zip(left.$field.iter().zip(&right.$field)) {
+                    let key: fn(u32) -> CompilationFactKey = $key;
+
+                    left.compare(right, &key(index), &mut different);
+                }
+            };
+        }
+
+        macro_rules! compare_mapped {
+            ($field:ident, $key:expr) => {
+                left.$field.compare(&right.$field, $key, &mut different);
+            };
+        }
+
+        for_each_fixed_cell!(compare_fixed);
+        for_each_indexed_cell!(compare_indexed);
+        for_each_mapped_cell!(compare_mapped);
+
+        left.symbol_semantics.compare(&right.symbol_semantics, &mut different);
+
+        left.discovery_symbol_semantics
+            .compare(&right.discovery_symbol_semantics, &mut different);
+
+        different
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use bray_package_interface::PackageArtifactInput;
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
-    use bray_symbols::{ProductKind, TypeData};
-    use bray_syntax::{SourceSyntaxNode, SyntaxText};
+    use bray_symbols::{PackageIdentity, ProductKind, TypeData};
+    use bray_syntax::SourceSyntaxNode;
     use bray_target::NativeTarget;
+    use bray_testing::EditedProject;
 
     use super::Compilation;
+    use crate::fact::{CancellationToken, QueryPriority};
     use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput};
     use crate::test_support::{
-        assert_boolean_constants, encoded_semantic_dependency, package_identity, source_callable_body_key,
-        source_function_body_key,
+        assert_boolean_constants, core_library_dependency, encoded_semantic_dependency, package_identity,
+        source_callable_body_key, source_function_body_key,
     };
     use crate::{SelectedTarget, WorkerBudget};
 
@@ -767,15 +578,74 @@ func after(pos value: i32) -> i32
     }
 
     #[test]
+    fn every_kept_result_is_the_one_that_the_new_text_gives() {
+        for seed in 1..=4 {
+            let mut project = EditedProject::new(seed);
+            let mut snapshot = Compilation::load_sources(package_identity(), project.sources());
+            let mut edits = Vec::new();
+
+            snapshot.check_diagnostics();
+
+            for _ in 0..40 {
+                edits.push(project.edit());
+
+                snapshot = snapshot.updated_sources(project.sources());
+                snapshot.check_diagnostics();
+
+                let recomputed = snapshot.without_results(project.sources());
+
+                recomputed.check_diagnostics();
+
+                let different = snapshot.different_results(&recomputed);
+
+                assert!(different.is_empty(), "after {edits:#?}\n{}", different.join("\n"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_module_condition_follows_the_constant_that_it_reads() {
+        let sources = |version, constant: &str| {
+            vec![
+                source(0, version, &format!("module app;\n\n{constant}\n")),
+                source(1, 0, "@target(IS_OPEN)\nmodule app;\n\nfunc run() { missing(); }\n"),
+            ]
+        };
+
+        let mut snapshot = Compilation::load_sources(package_identity(), sources(0, ""));
+
+        for (version, constant) in (1..).zip([
+            "const IS_OPEN: bool = true;",
+            "const IS_OPEN: bool = false;",
+            "",
+        ]) {
+            snapshot.check_diagnostics();
+            snapshot = snapshot.updated_sources(sources(version, constant));
+
+            let fresh = Compilation::load_sources(package_identity(), sources(version, constant));
+
+            let kinds = |compilation: &Compilation| {
+                compilation
+                    .check_diagnostics()
+                    .iter()
+                    .map(|diagnostic| diagnostic.kind())
+                    .collect::<Vec<_>>()
+            };
+
+            assert_eq!(kinds(&snapshot), kinds(&fresh), "{constant}");
+        }
+    }
+
+    #[test]
     fn a_syntax_error_in_a_body_keeps_the_results_of_other_bodies() {
         assert_eq!(kept_functions("return before(value);", "return before(;"), ["before", "after"]);
     }
 
     #[test]
-    fn a_changed_signature_keeps_no_results() {
+    fn a_changed_signature_keeps_the_names_in_other_bodies() {
         assert_eq!(
             kept_functions("func edited(pos value: i32)", "func edited(value: i32)"),
-            [""; 0]
+            ["before", "after"]
         );
     }
 
@@ -810,7 +680,7 @@ func after(pos value: i32) -> i32
     }
 
     #[test]
-    fn updated_snapshots_do_not_eagerly_demand_semantics() {
+    fn an_update_continues_the_symbols_but_demands_no_other_results() {
         let previous = compilation([
             source(10, 0, CHANGED_CONSTANT),
             source(11, 0, STABLE_FUNCTION),
@@ -828,8 +698,9 @@ func after(pos value: i32) -> i32
             options(ProductKind::Library, SelectedTarget::baseline()),
         ));
 
-        assert!(updated.state.symbol_graph.get().is_none());
+        assert!(updated.state.symbol_graph.get().is_some());
         assert!(updated.state.declaration_table_result.get().is_none());
+        assert!(updated.state.check_diagnostics.get().is_none());
     }
 
     #[test]
@@ -865,6 +736,25 @@ func after(pos value: i32) -> i32
         );
 
         assert_eq!(updated.source_diagnostics(), previous.source_diagnostics());
+    }
+
+    #[test]
+    fn a_revision_of_a_toolchain_package_keeps_the_toolchain_packages_below_it() {
+        let previous = Compilation::load(
+            CompilationRequest::with_options(
+                PackageIdentity::try_new("std").expect("the package identity is valid"),
+                vec![source(10, 0, "module std;\n")],
+                options(ProductKind::Library, SelectedTarget::baseline()),
+            )
+            .with_standard_library_source_authority()
+            .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]),
+        );
+
+        let updated = previous.updated_sources(vec![source(10, 1, "module std;\n")]);
+
+        let dependencies = updated.state.dependency_interfaces.iter().map(|input| input.package().as_str());
+
+        assert!(dependencies.eq(["core"]));
     }
 
     #[test]
@@ -1018,38 +908,60 @@ const LINUX: bool = system() == "linux";
     }
 
     #[test]
-    fn old_and_updated_snapshots_answer_requests_concurrently() {
-        let previous = compilation([source(10, 0, "module old;\n")]);
+    fn an_update_during_a_check_holds_every_value_that_its_results_use() {
+        // Each function has types of its own, so the check finds new values until it ends.
+        let functions = (1..25)
+            .map(|size| {
+                format!(
+                    "func read{size}(pos values: &[i32; {size}]) -> (i32, [u8; {size}]?)\n{{\n    return (values[0], none);\n}}\n"
+                )
+            })
+            .collect::<String>();
 
-        let updated = previous.updated(request(
-            [source(10, 1, "module new;\n")],
-            options(ProductKind::Library, SelectedTarget::baseline()),
-        ));
+        let checked = format!("module app.checked;\n\n{functions}");
 
-        let texts = std::thread::scope(|scope| {
-            let previous = scope.spawn(|| {
-                previous
-                    .source_unit_syntax(SourceId::new(0))
-                    .map(|result| result.source_unit().full_text())
-            });
+        // An update parses the edited source while the check goes on, and a long one gives it more time to find values.
+        let edited = |version: u64| {
+            let constants = (0..1000)
+                .map(|index| format!("const value{index}: i32 = {version};\n"))
+                .collect::<String>();
 
-            let updated = scope.spawn(|| {
-                updated
-                    .source_unit_syntax(SourceId::new(0))
-                    .map(|result| result.source_unit().full_text())
-            });
+            source(10, version, &format!("module app.changed;\n\n{constants}"))
+        };
 
-            [previous, updated]
-                .map(|request| request.join().unwrap_or_else(|_| panic!("snapshot request must not panic")))
+        let previous = compilation([edited(0), source(11, 0, &checked)]);
+
+        let is_correct = |compilation: &Compilation| {
+            compilation
+                .semantic_diagnostics_for_source(
+                    SourceId::new(1),
+                    &CancellationToken::new(),
+                    QueryPriority::Interactive,
+                )
+                .expect("the check of a source must complete")
+                .is_empty()
+        };
+
+        previous.declaration_table_result();
+
+        let updates = std::thread::scope(|scope| {
+            let check = scope.spawn(|| assert!(is_correct(&previous)));
+            let mut updates = Vec::new();
+
+            for version in 1.. {
+                updates.push(previous.updated_sources(vec![edited(version), source(11, 0, &checked)]));
+
+                if check.is_finished() {
+                    break;
+                }
+            }
+
+            updates
         });
 
-        assert_eq!(
-            texts,
-            [
-                Some(String::from("module old;\n")),
-                Some(String::from("module new;\n"))
-            ]
-        );
+        for updated in updates {
+            assert!(is_correct(&updated));
+        }
     }
 
     #[test]

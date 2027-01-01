@@ -1,23 +1,19 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
-using core.atomic;
-using core.memory;
-using internal std.memory;
-using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.event;
+using core.memory;
 
-// Links identify stable membership slots. Copying a link grants no access, so a link depends on nothing but what its
-// slot holds. Every access needs a lease that keeps the linked slot alive.
+// The cell of a task that waits for an event. Copying a link grants no access to the cell. Only the lock of the event
+// does that, and it also keeps the cell, because a task ends its wait before it ends itself.
 @parts(Copyable)
-@layout(c)
 internal struct WaitLink
 {
     pointer: core.memory.SharedPointer<Slot>;
 
     const func empty() -> bool
     {
-        return std.memory.is_null<Slot>(self.pointer.address);
+        return core.memory.is_null<Slot>(self.pointer.address);
     }
 }
 
@@ -26,7 +22,7 @@ internal func no_wait_link() -> WaitLink
 {
     return
     {
-        pointer = std.memory.shared_pointer<Slot>(std.memory.null<Slot>())
+        pointer = core.memory.shared_pointer<Slot>(core.memory.null<Slot>())
     };
 }
 
@@ -58,160 +54,23 @@ trusted internal func wait_link(pos owner: &Reference) -> WaitLink
 
     return
     {
-        pointer = trusted std.memory.shared_pointer<Slot>(std.memory.address_of<Slot>(trusted &pointer.*))
+        pointer = trusted core.memory.shared_pointer<Slot>(core.memory.address_of<Slot>(trusted &pointer.*))
     };
 }
 
-// The resident lease prevents recycling and final arena extraction. A producer
-// first establishes actual list membership from its complete retained owner.
-internal struct LinkAcquisition {}
-
-internal struct LinkAccess
-{
-    acquisition: LinkAcquisition;
-    pointer: DataPointer<Slot>;
-}
-
-trusted internal predicate link_access(owner: &LinkAcquisition, lease: &bray.runtime.bootstrap.host.HostLease);
-
-// Neighbor storage is retained only while this membership remains linked
-// under this actual resident lease. Owning resources alone does not prove it.
-trusted internal predicate live_wait_links(owner: &WaitRegistration, lease: &bray.runtime.bootstrap.host.HostLease);
-
-trusted internal func task_slot_access(
-    pos owner: &Reference,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted retained(owner = owner),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted retained(owner = owner), trusted link_access(owner = &result.acquisition, lease = lease))
+// Returns the cell of a task that is in the list of the event, or that is about to enter or leave it. The caller holds
+// the lock for as long as it uses the cell.
+trusted internal func linked_slot(pos held: &bray.runtime.bootstrap.event.Held, pos link: WaitLink) -> &mut Slot
+    borrows()
     executes(pure, total)
-    borrows(owner.pointer.address)
-{
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = owner.pointer.address
-    };
-}
-
-trusted internal func previous_link_access(
-    pos owner: &WaitRegistration,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted registration_owned(owner = &owner.resources),
-        trusted live_wait_links(owner = owner, lease = lease),
-        !owner.previous.empty(),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(
-        trusted registration_owned(owner = &owner.resources),
-        trusted link_access(owner = &result.acquisition, lease = lease)
-    )
-    executes(pure, total)
-    borrows(owner.previous.pointer.address)
-{
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = owner.previous.pointer.address
-    };
-}
-
-trusted internal func next_link_access(
-    pos owner: &WaitRegistration,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted registration_owned(owner = &owner.resources),
-        trusted live_wait_links(owner = owner, lease = lease),
-        !owner.next.empty(),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(
-        trusted registration_owned(owner = &owner.resources),
-        trusted link_access(owner = &result.acquisition, lease = lease)
-    )
-    executes(pure, total)
-    borrows(owner.next.pointer.address)
-{
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = owner.next.pointer.address
-    };
-}
-
-trusted internal func delivery_link_access(
-    pos owner: &Delivery,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted delivery_owned(owner = owner),
-        !owner.next.empty(),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted delivery_owned(owner = owner), trusted link_access(owner = &result.acquisition, lease = lease))
-    executes(pure, total)
-    borrows(owner.next.pointer.address)
-{
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = owner.next.pointer.address
-    };
-}
-
-trusted internal func event_tail_access(
-    pos owner: &bray.runtime.bootstrap.event.State,
-    pos lease: &bray.runtime.bootstrap.host.HostLease
-) -> LinkAccess
-    requires(
-        trusted bray.runtime.bootstrap.event.collection_owned(owner = owner),
-        !owner.tail.empty(),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.event.collection_owned(owner = owner),
-        trusted link_access(owner = &result.acquisition, lease = lease)
-    )
-    executes(pure, total)
-    borrows(owner.tail.pointer.address)
-{
-    return
-    {
-        acquisition = LinkAcquisition {},
-        pointer = owner.tail.pointer.address
-    };
-}
-
-// The caller passes the lease again, because it is what keeps the slot in place.
-trusted internal func link_slot(
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos anchor: &mut LinkAccess
-) -> &mut Slot
-    requires(trusted link_access(owner = &anchor.acquisition, lease = lease))
-    ensures(trusted link_access(owner = &anchor.acquisition, lease = lease))
-    executes(pure, total)
-    borrows(&mut anchor.pointer.*)
     uses(raw_memory, unchecked_alias)
 {
-    let pointer = anchor.pointer;
+    // Only the holder of the lock can call this.
+    _ = held;
 
-    let permit = trusted lambda(
-        pos lease: &bray.runtime.bootstrap.host.HostLease,
-        pos owner: &LinkAccess,
-        pos pointer: DataPointer<Slot>
-    )
-        requires(trusted link_access(owner = &owner.acquisition, lease = lease))
+    let pointer = link.pointer.address;
+
+    let permit = trusted lambda(pos pointer: DataPointer<Slot>)
         ensures(
             trusted core.memory.valid_read<Slot>(pointer = pointer, count = 1),
             trusted core.memory.valid_write<Slot>(pointer = pointer, count = 1),
@@ -225,53 +84,21 @@ trusted internal func link_slot(
         )
         executes(pure, total) {};
 
-    trusted permit(lease, &anchor.*, pointer);
+    permit(pointer);
 
     return trusted &mut pointer.*;
 }
 
-// End the borrow into the incoming owner before moving that owner into its
-// retained membership slot. The lease excludes both recycling and delivery.
-trusted internal func store_registration(pos owner: WaitRegistration, pos lease: &bray.runtime.bootstrap.host.HostLease)
-    requires(
-        trusted registration_owned(owner = &owner.resources),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-    )
-    ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
-    uses(raw_memory, intrinsic, unchecked_init)
+trusted internal func linked_registration(
+    pos held: &bray.runtime.bootstrap.event.Held,
+    pos link: WaitLink
+) -> &mut WaitRegistration
+    borrows()
+    uses(intrinsic)
 {
-    let pointer =
+    return match &mut linked_slot(held, link).registration
     {
-        let mut access = trusted task_slot_access(trusted registration_waiter(&owner), lease);
-        let slot = trusted link_slot(lease, &mut access);
-
-        if slot.registration matches ?_
-        {
-            trusted core.target.abort();
-        }
-
-        core.atomic.store<usize, 0>(&slot.waiting, WAITS_FOR_EVENT);
-
-        yield std.memory.address_of_mut<(WaitRegistration?)>(&mut slot.registration);
+        case ?mut registration { yield &mut registration; }
+        case none { yield trusted core.target.abort(); }
     };
-
-    let permit = trusted lambda(
-        pos owner: &WaitRegistration,
-        pos lease: &bray.runtime.bootstrap.host.HostLease,
-        pos pointer: DataPointer<(WaitRegistration?)>
-    )
-        requires(
-            trusted registration_owned(owner = &owner.resources),
-            lease.active,
-            trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
-        )
-        ensures(
-            trusted core.memory.valid_write<(WaitRegistration?)>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<(WaitRegistration?)>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(&owner, lease, pointer);
-    trusted std.memory.write<(WaitRegistration?)>(pointer, owner);
 }

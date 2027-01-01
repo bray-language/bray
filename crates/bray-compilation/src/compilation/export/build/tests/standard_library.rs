@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_ir::{MirOperationKind, MirProjectionKind};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
-    PackageImplementationArtifact, ValidatedPackageInterface, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, PackageImplementationArtifact, ValidatedPackageInterface,
+    encode_package_interface,
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -15,16 +15,17 @@ use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::{
-    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, declaration_diagnostics, native_library, source_function_body_key,
-    source_module_function_body_key, source_named_trait_callable_fulfillment_body_key,
+    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, core_library_compilation, core_library_dependency, core_library_with,
+    declaration_diagnostics, native_library, source_function_body_key, source_module_function_body_key,
+    source_named_trait_callable_fulfillment_body_key,
 };
 use crate::{
     Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, SelectedTarget, WorkerBudget,
 };
 
 use super::fixtures::{
-    MEMORY_SOURCES, SPIN_LOCK_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
-    memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
+    LIST_SOURCES, SPIN_LOCK_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
+    standard_library_compilation, standard_library_compilation_with_options,
 };
 
 #[test]
@@ -33,7 +34,6 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
         trusted module std.cleanup_fixture;
 
         using core.memory;
-        using std.memory;
 
         struct Marker
         {
@@ -46,12 +46,12 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
 
         struct Row
         {
-            buffer: std.memory.RawBuffer<u8>;
+            buffer: core.memory.RawBuffer<u8>;
         }
 
         struct Layer
         {
-            buffers: std.memory.RawBuffer<Row>?;
+            buffers: core.memory.RawBuffer<Row>?;
         }
 
         struct Packet
@@ -79,7 +79,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
         {
             let pointer = core.memory.address_of<Packet>(&packet);
             let recovered = trusted core.memory.read<Packet>(pointer);
-            let contents = trusted std.memory.assume_initialized<Layer>(recovered.payload);
+            let contents = trusted core.memory.assume_initialized<Layer>(recovered.payload);
         }
 
         trusted func take(pos pointer: DataPointer<Packet>) -> Packet
@@ -113,11 +113,11 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             uses(unchecked_init)
         {
             let acquired = trusted take(pointer);
-            let contents = trusted std.memory.assume_initialized<Layer>(acquired.payload);
+            let contents = trusted core.memory.assume_initialized<Layer>(acquired.payload);
         }
     "#;
 
-    let provider = memory_library_compilation([api]);
+    let provider = standard_library_compilation([api]);
 
     assert!(
         !provider.check_diagnostics().has_errors(),
@@ -131,17 +131,17 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             "_ = trusted core.memory.read<Packet>(pointer)",
         ),
         (
-            "recovered.payload = std.memory.uninit<Layer>();\n            let contents = trusted std.memory.assume_initialized<Layer>(recovered.payload);",
+            "recovered.payload = core.memory.uninit<Layer>();\n            let contents = trusted core.memory.assume_initialized<Layer>(recovered.payload);",
             "assume_initialized<Layer>(recovered.payload)",
         ),
     ] {
         let invalid = api.replacen("let recovered =", "let mut recovered =", 1).replacen(
-            "let contents = trusted std.memory.assume_initialized<Layer>(recovered.payload);",
+            "let contents = trusted core.memory.assume_initialized<Layer>(recovered.payload);",
             replacement,
             1,
         );
 
-        let application = memory_library_compilation([invalid.as_str()]);
+        let application = standard_library_compilation([invalid.as_str()]);
         let diagnostics = application.check_diagnostics();
 
         bray_testing::assert_goal_state_diagnostic_kind(
@@ -180,7 +180,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                             }
                         )"#
             } else {
-                "std.memory.uninit<std.cleanup_fixture.Layer>()"
+                "core.memory.uninit<std.cleanup_fixture.Layer>()"
             };
 
             let caller = format!(
@@ -188,12 +188,11 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                 trusted module app;
 
                 using core.memory;
-                using std.memory;
                 using std.cleanup_fixture;
 {CLEANUP_TAKEOVER_SOURCE}
 
                 trusted func caller(
-                    pos storage: std.memory.RawBuffer<std.cleanup_fixture.Row>,
+                    pos storage: core.memory.RawBuffer<std.cleanup_fixture.Row>,
                     pos owner: &std.cleanup_fixture.Frame,
                 )
                     requires(
@@ -216,7 +215,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             let application = if imported {
                 super::fixtures::execution_consumer(&provider, &caller)
             } else {
-                memory_library_compilation([api, caller.as_str()])
+                standard_library_compilation([api, caller.as_str()])
             };
 
             let diagnostics = application.check_diagnostics();
@@ -252,7 +251,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
 #[test]
 fn platform_allocation_origins_survive_nullable_forwarding_without_access_authority() {
     let declarations = r#"
-        trusted module std.platform.heap;
+        trusted module core.platform.heap;
 
         @link(name = "native")
         @symbol(name = "aligned_allocate")
@@ -264,7 +263,7 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
         trusted module std.allocation_fixture;
 
         using core.memory;
-        using std.platform.heap;
+        using core.platform.heap;
 
         trusted func forward(pos overflow: bool) -> DataPointer<u8>
             uses(foreign_call)
@@ -274,7 +273,7 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
                 return core.memory.null<u8>();
             }
 
-            return trusted std.platform.heap.aligned_allocate(8, 8);
+            return trusted core.platform.heap.aligned_allocate(8, 8);
         }
     "#;
 
@@ -396,24 +395,24 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
 
 #[test]
 fn raw_buffer_views_share_the_owners_declared_backing_type() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
 
             trusted func inspect(
-                pos buffer: std.memory.RawBuffer<u8>,
+                pos buffer: core.memory.RawBuffer<u8>,
                 pos use_slice: bool,
-            ) -> std.memory.RawBuffer<u8>
+            ) -> core.memory.RawBuffer<u8>
                 uses(raw_memory)
             {
                 if use_slice
                 {
-                    _ = trusted std.memory.initialized_slice<u8>(&buffer);
+                    _ = trusted core.memory.initialized_slice<u8>(&buffer);
                 }
                 else
                 {
-                    _ = std.memory.pointer<u8>(&buffer);
+                    _ = core.memory.pointer<u8>(&buffer);
                 }
 
                 return buffer;
@@ -429,22 +428,22 @@ fn raw_buffer_views_share_the_owners_declared_backing_type() {
 fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
     for (call, capabilities, expected) in [
         (
-            "trusted std.memory.raw_buffer_release<u8>(&mut buffer);",
+            "trusted internal core.memory.raw_buffer_release<u8>(&mut buffer);",
             "uses(manual_alloc)",
             None,
         ),
         (
-            "trusted std.memory.raw_buffer_release<u8>(&mut buffer);",
+            "trusted internal core.memory.raw_buffer_release<u8>(&mut buffer);",
             "",
             Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredTrustedCapability),
         ),
         (
-            "trusted std.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
+            "trusted internal core.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
             "uses(manual_alloc)",
             None,
         ),
         (
-            "trusted std.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
+            "trusted internal core.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
             "",
             Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredTrustedCapability),
         ),
@@ -453,12 +452,12 @@ fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
             r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
 
             trusted func renew(
-                pos source: std.memory.RawBuffer<u8>,
-                pos replacement: std.memory.RawBuffer<u8>,
-            ) -> std.memory.RawBuffer<u8>
+                pos source: core.memory.RawBuffer<u8>,
+                pos replacement: core.memory.RawBuffer<u8>,
+            ) -> core.memory.RawBuffer<u8>
                 {capabilities}
             {{
                 let mut buffer = source;
@@ -470,7 +469,7 @@ fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
         "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, &source);
     }
@@ -479,14 +478,14 @@ fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
 #[test]
 fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
     // The promise makes the body prove what the types of the values that it changes require.
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
 
             struct Holder
             {
-                mut buffer: std.memory.RawBuffer<usize>;
+                mut buffer: core.memory.RawBuffer<usize>;
             }
 
             trusted func fill(pos holder: &mut Holder, pos again: bool) -> usize
@@ -494,14 +493,14 @@ fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
                 uses(raw_memory)
             {
                 {
-                    let first: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut holder.buffer);
+                    let first: &mut [usize] = trusted core.memory.initialized_slice_mut<usize>(&mut holder.buffer);
 
                     first[0] = 1;
                 }
 
                 if again
                 {
-                    let second: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut holder.buffer);
+                    let second: &mut [usize] = trusted core.memory.initialized_slice_mut<usize>(&mut holder.buffer);
 
                     second[0] = 2;
                 }
@@ -517,14 +516,9 @@ fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
 
 #[test]
 fn readdressed_borrowed_views_preserve_the_original_storage_type() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        r#"
+    let compilation = standard_library_compilation([r#"
             trusted module app;
             using core.memory;
-            using std.memory;
 
             struct Acquisition {}
             struct Owner { acquisition: Acquisition; resource: DataPointer<u8>; }
@@ -535,7 +529,7 @@ fn readdressed_borrowed_views_preserve_the_original_storage_type() {
                 requires(trusted held(owner = &owner.acquisition))
                 uses(raw_memory, unchecked_alias, layout_reinterpret)
             {
-                let pointer = std.memory.reinterpret<Header, u8>(owner.resource);
+                let pointer = core.memory.reinterpret<Header, u8>(owner.resource);
                 let permit = trusted lambda(pos owner: &Owner, pos pointer: DataPointer<Header>)
                     requires(trusted held(owner = &owner.acquisition))
                     ensures(
@@ -559,11 +553,10 @@ fn readdressed_borrowed_views_preserve_the_original_storage_type() {
             {
                 let selected = trusted header(&owner);
 
-                _ = std.memory.address_of<Header>(selected);
+                _ = core.memory.address_of<Header>(selected);
                 return owner;
             }
-        "#,
-    ]);
+        "#]);
 
     let checked = crate::test_support::source_function_lowering(&compilation, "readdress");
 
@@ -573,10 +566,10 @@ fn readdressed_borrowed_views_preserve_the_original_storage_type() {
 #[test]
 fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
     for (initialized, access) in [
-        (1, "_ = trusted std.memory.initialized_slice<u8>(&buffer);"),
+        (1, "_ = trusted core.memory.initialized_slice<u8>(&buffer);"),
         (
             0,
-            "let pointer = trusted std.memory.spare_pointer<u8>(&mut buffer); trusted std.memory.write<u8>(pointer, 1);",
+            "let pointer = trusted core.memory.spare_pointer<u8>(&mut buffer); trusted core.memory.write<u8>(pointer, 1);",
         ),
     ] {
         let source = format!(
@@ -584,10 +577,9 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
         trusted module app;
 
         using core.memory;
-        using std.memory;
 
         trusted func forged_buffer() uses(raw_memory) {{
-            let mut buffer: std.memory.RawBuffer<u8> = {{
+            let mut buffer: core.memory.RawBuffer<u8> = {{
                 pointer = {{ address = core.memory.null<u8>() }}, capacity = 1, initialized = {initialized},
             }};
             {access}
@@ -595,7 +587,7 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
     "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -606,31 +598,31 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
 
 #[test]
 fn raw_addresses_keep_the_borrows_and_local_storage_they_were_made_from() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             module app;
 
-            using std.memory;
+            using core.memory;
 
             func shared_address() -> DataPointer<i32> {
                 let local: i32 = 1;
-                return std.memory.address_of(&local);
+                return core.memory.address_of(&local);
             }
 
             func mutable_address() -> DataPointer<i32> {
                 let mut local: i32 = 1;
-                let pointer = std.memory.address_of_mut(&mut local);
+                let pointer = core.memory.address_of_mut(&mut local);
                 local = 2;
                 return pointer;
             }
 
             func protected_address() -> DataPointer<i32> {
-                let local: Uninit<i32> = std.memory.uninit<i32>();
-                return std.memory.uninit_pointer(&local);
+                let local: Uninit<i32> = core.memory.uninit<i32>();
+                return core.memory.uninit_pointer(&local);
             }
 
             func protected_mutable_address() -> DataPointer<i32> {
-                let mut local: Uninit<i32> = std.memory.uninit<i32>();
-                return std.memory.uninit_pointer_mut(&mut local);
+                let mut local: Uninit<i32> = core.memory.uninit<i32>();
+                return core.memory.uninit_pointer_mut(&mut local);
             }
         "#]);
 
@@ -697,7 +689,7 @@ fn box_targets_reach_payloads_of_default_and_custom_storage() {
             "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -738,7 +730,7 @@ fn box_targets_keep_ordinary_borrow_restrictions() {
     ] {
         let source = format!("{BOX_BORROW_PRELUDE}\n{body}");
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         let kinds = compilation
             .check_diagnostics()
@@ -763,14 +755,14 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
             r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
 
-            struct Holder<T> {{ mut storage: std.memory.RawBuffer<(T?)>; }}
+            struct Holder<T> {{ mut storage: core.memory.RawBuffer<(T?)>; }}
 
             trusted func element<T>(pos holder: &{borrow}Holder<T>) -> &{borrow}T
                 uses(raw_memory)
             {{
-                let slots: &{borrow}[(T?)] = trusted std.memory.{helper}<(T?)>(&{borrow}holder.storage);
+                let slots: &{borrow}[(T?)] = trusted core.memory.{helper}<(T?)>(&{borrow}holder.storage);
 
                 return match slots[0]
                 {{
@@ -786,7 +778,7 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
             "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -798,11 +790,10 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
 
 #[test]
 fn checked_slice_prefix_addresses_establish_the_exact_extent() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             module app;
 
             using core.memory;
-            using std.memory;
 
             func consume_pair(pos pointer: DataPointer<i32>)
                 requires(
@@ -814,7 +805,7 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
                 let mut pair: [i32; 2] = [-1, -1];
                 let values: &mut [i32] = &mut pair[0..2];
                 if !(2 <= values.length()) { panic("storage too small"); }
-                let pointer = internal std.memory.slice_pointer_mut<i32>(values, count = 2);
+                let pointer = internal core.memory.slice_pointer_mut<i32>(values, count = 2);
                 let copied = pointer;
 
                 trusted consume_pair(copied);
@@ -823,11 +814,11 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
 
             func from_slice(pos values: &mut [i32]) {
                 if !(2 <= values.length()) { panic("storage too small"); }
-                trusted consume_pair(internal std.memory.slice_pointer_mut<i32>(values, count = 2));
+                trusted consume_pair(internal core.memory.slice_pointer_mut<i32>(values, count = 2));
             }
 
             func empty_address(pos values: &[i32]) -> DataPointer<i32> {
-                return internal std.memory.slice_pointer<i32>(&values[0..0], count = 0);
+                return internal core.memory.slice_pointer<i32>(&values[0..0], count = 0);
             }
         "#]);
 
@@ -840,11 +831,10 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
 
 #[test]
 fn checked_slice_prefix_authority_expires_with_its_storage() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             module app;
 
             using core.memory;
-            using std.memory;
 
             func observe(pos pointer: DataPointer<i32>)
                 requires(trusted core.memory.valid_read<i32>(pointer = pointer, count = 2))
@@ -854,7 +844,7 @@ fn checked_slice_prefix_authority_expires_with_its_storage() {
             func active()
             {
                 let values: [i32; 2] = [1, 2];
-                let pointer = internal std.memory.slice_pointer<i32>(&values[0..2], count = 2);
+                let pointer = internal core.memory.slice_pointer<i32>(&values[0..2], count = 2);
 
                 trusted observe(pointer);
             }
@@ -865,7 +855,7 @@ fn checked_slice_prefix_authority_expires_with_its_storage() {
                 {
                     let values: [i32; 2] = [1, 2];
 
-                    yield internal std.memory.slice_pointer<i32>(&values[0..2], count = 2);
+                    yield internal core.memory.slice_pointer<i32>(&values[0..2], count = 2);
                 };
 
                 trusted observe(pointer);
@@ -887,16 +877,16 @@ fn raw_buffer_subslices_preserve_disjoint_field_authority() {
     let source = r#"
 module std.slice_field_probe;
 
-using std.memory;
+using core.memory;
 
 trait Writer { mut func write(pos values: &[u8]); }
 struct Buffer
 {
-    mut storage: std.memory.RawBuffer<u8>;
+    mut storage: core.memory.RawBuffer<u8>;
 
     func as_slice() -> &[u8]
     {
-        return trusted std.memory.initialized_slice<u8>(&self.storage);
+        return trusted core.memory.initialized_slice<u8>(&self.storage);
     }
 }
 
@@ -921,7 +911,7 @@ func conflict<S>(pos pair: &mut Pair<S>)
 {
     let values: &[u8] = pair.storage.as_slice();
     let pending: &[u8] = &values[pair.start..values.length()];
-    let replacement: &mut [u8] = trusted std.memory.initialized_slice_mut<u8>(&mut pair.storage.storage);
+    let replacement: &mut [u8] = trusted core.memory.initialized_slice_mut<u8>(&mut pair.storage.storage);
 
     pair.sink.write(pending);
 
@@ -929,7 +919,7 @@ func conflict<S>(pos pair: &mut Pair<S>)
 }
     "#;
 
-    let compilation = memory_library_compilation([source]);
+    let compilation = standard_library_compilation([source]);
 
     for (name, expected) in [
         ("run", None),
@@ -943,7 +933,7 @@ func conflict<S>(pos pair: &mut Pair<S>)
 
 #[test]
 fn values_from_guard_helpers_keep_what_the_guard_requires() {
-    let compilation = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([r#"
+    let compilation = standard_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([r#"
         module app;
 
         using std.sync;
@@ -980,7 +970,7 @@ fn values_from_guard_helpers_keep_what_the_guard_requires() {
 
 #[test]
 fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
-    let compilation = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([r#"
+    let compilation = standard_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([r#"
         module app;
 
         using core.target;
@@ -1044,7 +1034,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
             bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
         ),
     ] {
-        let compilation = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([source]));
+        let compilation = standard_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([source]));
 
         bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
     }
@@ -1052,12 +1042,11 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
 
 #[test]
 fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed() {
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/collection/hash_table.bray"),
-    ];
+    let sources = [include_str!(
+        "../../../../../../../standard-library/std/src/collection/hash_table.bray"
+    )];
 
-    let compilation = memory_library_compilation(sources.into_iter().chain([r#"
+    let compilation = standard_library_compilation(sources.into_iter().chain([r#"
         trusted module std.collection;
 
         internal func read(pos table: &HashTable<i32>, index: usize) -> &i32 {
@@ -1080,14 +1069,14 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         compilation.check_diagnostics(),
     );
 
-    let provider = memory_library_compilation(sources);
+    let provider = standard_library_compilation(sources);
 
     for (source, kind) in [
         (
             r#"
             module app;
 
-            using std.memory;
+            using core.memory;
             using internal std.collection;
 
             internal func escape() -> &i32 {
@@ -1127,7 +1116,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         ),
     ] {
         for compilation in [
-            memory_library_compilation(sources.into_iter().chain([source])),
+            standard_library_compilation(sources.into_iter().chain([source])),
             super::fixtures::execution_consumer(&provider, source),
         ] {
             bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
@@ -1156,7 +1145,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
     "#;
 
     for compilation in [
-        memory_library_compilation(sources.into_iter().chain([source])),
+        standard_library_compilation(sources.into_iter().chain([source])),
         super::fixtures::execution_consumer(&provider, source),
     ] {
         assert!(
@@ -1168,10 +1157,8 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 }
 
 #[test]
-fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
-    let compilation = memory_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+fn bulk_writes_to_a_list_publish_the_initialized_prefix() {
+    let compilation = standard_library_compilation(LIST_SOURCES.into_iter().chain([
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -1179,12 +1166,12 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
         r#"
             module app;
 
-            using std.bytes;
-            using std.memory;
+            using std.collection;
+            using core.memory;
 
             func exercise() -> usize {
                 let bytes: [u8; 2] = [1, 2];
-                let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&bytes[..]);
+                let mut buffer: std.collection.List<u8> = std.collection.List<u8>.from(&bytes[..]);
 
                 buffer.append(&bytes[..]);
                 buffer.append(7, count = 2);
@@ -1194,7 +1181,7 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
                 return buffer.as_slice().length();
             }
         "#,
-    ]);
+    ]));
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -1205,10 +1192,7 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
 
 #[test]
 fn integer_truncation_certifies_execution_without_certifying_other_calls_or_numeric_domains() {
-    let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        r#"
+    let compilation = standard_library_compilation([r#"
         module app;
 
         func narrow(pos value: u128) -> u8 executes(pure, total) {
@@ -1222,8 +1206,7 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         func flags(pos value: u32) -> u32 executes(pure, total) {
             return (value | 1) & ~2 ^ 3;
         }
-        "#,
-    ]);
+        "#]);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -1255,11 +1238,7 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
             bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
         ),
     ] {
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            source,
-        ]);
+        let compilation = standard_library_compilation([source]);
 
         assert!(
             compilation
@@ -1311,12 +1290,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
         .replace("u8", element)
         .replace("nul_terminated_read", predicate);
 
-        let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            &declarations,
-            &copying,
-        ]);
+        let compilation = standard_library_compilation([&declarations, &copying]);
 
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -1337,7 +1311,6 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
         trusted module app;
 
         using core.memory;
-        using std.memory;
 
         trusted func changed_termination(pos pointer: DataPointer<u8>) -> DataPointer<u8>
             requires(
@@ -1346,7 +1319,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
                 trusted core.memory.aligned_for<u8>(pointer = pointer),
             )
         {
-            trusted std.memory.write<u8>(pointer, value = 1);
+            trusted core.memory.write<u8>(pointer, value = 1);
 
             return trusted preserve_text(pointer);
         }
@@ -1354,18 +1327,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
         ] {
             let source = source.replace("u8", element).replace("nul_terminated_read", predicate);
 
-            let compilation = standard_library_compilation([
-                include_str!("../../../../../../../standard-library/std/src/std.bray"),
-                include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-                include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-                &declarations,
-                &source,
-            ]);
+            let compilation = standard_library_compilation([&declarations, &source]);
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
@@ -1422,14 +1384,7 @@ fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
         let compilation = Compilation::load(
             CompilationRequest::with_options(
                 PackageIdentity::try_new("std").expect("standard-library identity is valid"),
-                test_source_inputs(
-                    "native-directory",
-                    [
-                        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-                        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                        &source,
-                    ],
-                ),
+                test_source_inputs("native-directory", [&source]),
                 options,
             )
             .with_standard_library_source_authority(),
@@ -1484,7 +1439,6 @@ using std.os.linux;
     let linux_platform = format!(
         r#"trusted internal module std.platform;
 using core.memory;
-using std.memory;
 using std.os.linux;
 using std.os.unix;
 {}
@@ -1546,7 +1500,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
     windows_native.push('}');
 
     let mut windows_platform = format!(
-        "trusted internal module std.platform; using core.memory; using std.memory; using std.numeric; using std.os.windows; {} {} {} {} {} {} {} {} trusted internal func observe_cursor() {{ BODY _ = trusted internal native_environment_entry(&owner); }}",
+        "trusted internal module std.platform; using core.memory; using std.os.windows; {} {} {} {} {} {} {} {} trusted internal func observe_cursor() {{ BODY _ = trusted internal native_environment_entry(&owner); }}",
         section(
             representation,
             "@parts(Copyable)\n@layout(c)\ninternal struct PlatformStatus",
@@ -1619,8 +1573,8 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
             &linux_platform,
             [
                 "let cursor: NativeTextCursor = internal environment_cursor();",
-                "let mut cursor: NativeTextCursor = internal environment_cursor(); cursor.current = std.memory.null<DataPointer<u8>>();",
-                "let cursor: NativeTextCursor = { first = std.memory.null<DataPointer<u8>>(), limit = 1, current = std.memory.null<DataPointer<u8>>(), remaining = 1 };",
+                "let mut cursor: NativeTextCursor = internal environment_cursor(); cursor.current = core.memory.null<DataPointer<u8>>();",
+                "let cursor: NativeTextCursor = { first = core.memory.null<DataPointer<u8>>(), limit = 1, current = core.memory.null<DataPointer<u8>>(), remaining = 1 };",
             ],
         ),
         (
@@ -1630,8 +1584,8 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
             &windows_platform,
             [
                 "{ let arguments: LocalAllocation = internal native_arguments(); if arguments.count > 0 { _ = trusted internal native_argument(&arguments, index = 0); } }; let owner: EnvironmentBlock = internal native_environment();",
-                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = std.memory.null<u16>() };",
-                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = std.memory.null<u16>() };",
+                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = core.memory.null<u16>() };",
+                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = core.memory.null<u16>(), current = core.memory.null<u16>() };",
             ],
         ),
     ] {
@@ -1646,21 +1600,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
                     )
                 }));
 
-            let compilation = standard_library_compilation_with_options(
-                [
-                    include_str!("../../../../../../../standard-library/std/src/std.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-                    include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-                    native,
-                    &platform,
-                ],
-                options,
-            );
+            let compilation = standard_library_compilation_with_options([native, &platform], options);
 
             if index == 0 {
                 assert!(
@@ -1696,32 +1636,31 @@ fn native_thread_payloads_move_into_memory_and_back() {
 
     let thread = format!(
         r#"trusted internal module std.thread;
+
 using core.memory;
-using std.memory;
+using internal core.memory;
+
 trusted internal func take_transferred_value{operations}"#
     );
 
-    for (ty, value, capabilities) in [
-        ("u32", "42", ""),
-        ("unit", "unit", ""),
+    for (ty, value) in [
+        ("u32", "42"),
+        ("unit", "unit"),
         (
-            "std.memory.RawAllocation",
-            "trusted std.memory.allocate({ bytes = 1, align = 1 })",
-            "uses(manual_alloc)",
+            "core.memory.RawAllocation",
+            "(core.memory.MemoryLayout { bytes = 1, align = 1 }).allocate()",
         ),
     ] {
         let source = format!(
             r#"trusted module app;
 
 using core.memory;
-using std.memory;
-
 using internal std.thread;
 
- trusted func round_trip() -> {ty} {capabilities} {{ return internal std.thread.take_transferred_value<{ty}>(internal std.memory.allocate_value<{ty}>({value})); }}"#
+trusted func round_trip() -> {ty} {{ return internal std.thread.take_transferred_value<{ty}>(internal core.memory.allocate_value<{ty}>({value})); }}"#
         );
 
-        let compilation = memory_library_compilation([thread.as_str(), source.as_str()]);
+        let compilation = standard_library_compilation([thread.as_str(), source.as_str()]);
 
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -1742,30 +1681,29 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             trusted module std.platform;
 
             using core.memory;
-            using std.memory;
 
             trusted func fill_prefix(
-                pos buffer: &mut std.memory.RawBuffer<u8>, count: usize,
+                pos buffer: &mut core.memory.RawBuffer<u8>, count: usize,
             ) -> {result_type}
                 ensures(
                     result{projection} <= buffer.capacity,
                     trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result{projection}),
                 )
             {{
-                let initialized: usize = internal std.memory.fill_spare_bytes(buffer, value = 11, count = count);
+                let initialized: usize = internal core.memory.fill_spare_bytes(buffer, value = 11, count = count);
 
                 return {result_value};
             }}
 
-            trusted internal func consume_prefix(pos buffer: &mut std.memory.RawBuffer<u8>, count: usize) uses(unchecked_init) {{
+            trusted internal func consume_prefix(pos buffer: &mut core.memory.RawBuffer<u8>, count: usize) uses(unchecked_init) {{
                 let prefix: {result_type} = internal fill_prefix(buffer, count = count);
 
-                trusted std.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
+                trusted core.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
             }}
         "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -1781,22 +1719,22 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             InterfaceProductIdentity::try_new("library").expect("library identity is valid"),
             "std.brayi",
             artifact.shared_bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         );
 
         let consumer_source = format!(
             r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
             using internal std.platform;
 
-            trusted func consume_prefix(pos buffer: &mut std.memory.RawBuffer<u8>, count: usize)
+            trusted func consume_prefix(pos buffer: &mut core.memory.RawBuffer<u8>, count: usize)
                 uses(unchecked_init)
             {{
                 let prefix: {result_type} = std.platform.fill_prefix(buffer, count = count);
 
-                trusted std.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
+                trusted core.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
             }}
         "#
         );
@@ -1806,7 +1744,10 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
                 crate::test_support::package_identity(),
                 test_source_inputs("consumer", [&consumer_source]),
             )
-            .with_dependency_interfaces([dependency]),
+            .with_dependency_interfaces([
+                core_library_dependency(&SelectedTarget::default()),
+                dependency,
+            ]),
         );
 
         assert!(
@@ -1818,17 +1759,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
         if projection == "[0]" {
             let source = source.replace("count = prefix[0]", "count = prefix[1]");
 
-            let compilation = standard_library_compilation([
-                include_str!("../../../../../../../standard-library/std/src/std.bray"),
-                include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-                include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/buffer.bray"),
-                include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-                &source,
-            ]);
+            let compilation = standard_library_compilation([&source]);
 
             let caller = source_function_body_key(&compilation, "consume_prefix");
             let source_id = caller.source().source_id();
@@ -1842,7 +1773,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
                             diagnostic,
                             source_id,
                             &source,
-                            "trusted std.memory.set_initialized_count<u8>(buffer, count = prefix[1])",
+                            "trusted core.memory.set_initialized_count<u8>(buffer, count = prefix[1])",
                         )
                 }),
                 "{diagnostics:#?}"
@@ -1853,10 +1784,8 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
-    let compilation = memory_library_compilation([
+    let compilation = standard_library_compilation(LIST_SOURCES.into_iter().chain([
         include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
-        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
@@ -1865,7 +1794,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/vector.bray"),
-    ]);
+    ]));
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -1878,6 +1807,8 @@ fn standard_runtime_text_storage_has_complete_contracts() {
 fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
     use bray_diagnostics::{DiagnosticArgValue, DiagnosticKind};
 
+    let target = SelectedTarget::baseline();
+
     let guards = [
         ("4 <= count", true),
         ("count >= 4", true),
@@ -1889,7 +1820,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ("count > 2", false),
     ];
 
-    let mut source = "trusted module std.memory;\n\nusing core.memory;\n".to_owned();
+    let mut source = "trusted module core.memory;\n\nusing core.memory;\n".to_owned();
 
     for (case, (guard, _)) in guards.into_iter().enumerate() {
         source.push_str(&format!(
@@ -1908,12 +1839,12 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ));
     }
 
-    let compilation = memory_library_compilation([source.as_str()]);
+    let compilation = core_library_compilation(&target, &source);
     let mut reported = 0;
 
     for (case, (guard, valid)) in guards.into_iter().enumerate() {
         let function =
-            source_module_function_body_key(&compilation, &["std", "memory"], &format!("read_prefix_{case}"));
+            source_module_function_body_key(&compilation, &["core", "memory"], &format!("read_prefix_{case}"));
 
         let diagnostics = declaration_diagnostics(&compilation, &function);
 
@@ -1932,8 +1863,10 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         "only the functions report errors"
     );
 
-    let compilation = memory_library_compilation([r#"
-        trusted module std.memory;
+    let compilation = core_library_compilation(
+        &target,
+        r#"
+        trusted module core.memory;
 
         using core.memory;
 
@@ -1996,9 +1929,9 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         trusted internal func read_after_pointer_and_scalar_calculations(pos bytes: &[u8]) -> u8 uses(raw_memory) {
             if !(1 <= bytes.length()) { panic("source empty"); }
             let byte_pointer: DataPointer<u8> = internal slice_pointer(bytes, count = 1);
-            _ = offset(byte_pointer, elements = 1);
-            _ = byte_offset(byte_pointer, bytes = 1);
-            _ = is_null(null<u8>());
+            _ = core.memory.offset(byte_pointer, elements = 1);
+            _ = core.memory.byte_offset(byte_pointer, bytes = 1);
+            _ = core.memory.is_null(core.memory.null<u8>());
             _ = size_of<u32>();
             _ = align_of<u32>();
             _ = bytes.length().truncate_to<u32>();
@@ -2033,7 +1966,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             let count: usize = source.length();
             let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = count);
             let destination: DataPointer<u8> = trusted core.memory.allocate(bytes = count, align = 1);
-            trusted std.memory.copy_overlapping<u8>(source = source_pointer, destination = destination, count = count);
+            trusted core.memory.copy_overlapping<u8>(source = source_pointer, destination = destination, count = count);
             return destination;
         }
 
@@ -2067,9 +2000,10 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             if !(2 <= source.length()) || !(2 <= destination.length()) { panic("storage too small"); }
             let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = 2);
             let destination_pointer: DataPointer<u8> = internal slice_pointer_mut(destination, count = 2);
-            trusted std.memory.copy_overlapping<u8>(source = source_pointer, destination = destination_pointer, count = 2);
+            trusted core.memory.copy_overlapping<u8>(source = source_pointer, destination = destination_pointer, count = 2);
         }
-        "#]);
+        "#,
+    );
 
     assert!(
         !compilation.check_diagnostics().has_errors(),
@@ -2080,7 +2014,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
     for (source, expected, impossible_requirement) in [
         (
             r#"
-        trusted module std.memory;
+        trusted module core.memory;
 
         trusted internal func read_after_changing_guarded_index(pos bytes: &[u8]) uses(raw_memory) {
             let count: usize = bytes.length();
@@ -2098,7 +2032,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ),
         (
             r#"
-        trusted module std.memory;
+        trusted module core.memory;
 
         using core.memory;
         trusted internal func read_without_initialization(pos pointer: DataPointer<u8>) -> u8
@@ -2112,7 +2046,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ),
         (
             r#"
-        trusted module std.memory;
+        trusted module core.memory;
 
         using core.memory;
         trusted internal func copy_without_initialization(pos source: DataPointer<u8>, pos destination: DataPointer<u8>)
@@ -2120,7 +2054,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
                 trusted core.memory.valid_read<u8>(pointer = source, count = 1),
                 trusted core.memory.valid_write<u8>(pointer = destination, count = 1),
             ) uses(raw_memory, unchecked_init) {
-            trusted std.memory.copy_overlapping<u8>(source = source, destination = destination, count = 1);
+            trusted core.memory.copy_overlapping<u8>(source = source, destination = destination, count = 1);
         }
         "#,
             DiagnosticKind::CheckingTrustedObligationNotProven,
@@ -2128,7 +2062,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ),
         (
             r#"
-        trusted module std.memory;
+        trusted module core.memory;
 
         using core.memory;
         trusted internal func overflowing_index(pos pointer: DataPointer<u8>) -> u8
@@ -2143,7 +2077,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             true,
         ),
     ] {
-        let compilation = memory_library_compilation([source]);
+        let compilation = core_library_compilation(&target, source);
 
         let diagnostics = compilation.check_diagnostics();
 
@@ -2180,7 +2114,7 @@ fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition
 
 #[test]
 fn standard_unstable_sort_specializes_for_fixed_arrays() {
-    let compilation = memory_library_compilation([
+    let compilation = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
         include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
         r#"
@@ -2230,19 +2164,19 @@ fn standard_unstable_sort_specializes_for_fixed_arrays() {
 
 #[test]
 fn copying_raw_reads_preserve_initialization() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             trusted module app;
 
             using core.atomic;
-            using std.memory;
+            using core.memory;
 
             trusted func read_twice() -> i32 uses(raw_memory) {
                 let state: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
                 let value: i32 = 7;
-                let pointer: DataPointer<i32> = std.memory.address_of<i32>(&value);
-                let first: i32 = trusted std.memory.read<i32>(pointer);
+                let pointer: DataPointer<i32> = core.memory.address_of<i32>(&value);
+                let first: i32 = trusted core.memory.read<i32>(pointer);
                 _ = core.atomic.load<u32, 0>(&state);
-                let second: i32 = trusted std.memory.read<i32>(pointer);
+                let second: i32 = trusted core.memory.read<i32>(pointer);
 
                 return first + second;
             }
@@ -2258,7 +2192,7 @@ fn copying_raw_reads_preserve_initialization() {
 #[test]
 fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
     for (value_type, interruption) in [
-        ("Token", "let first: Token = trusted std.memory.read<Token>(pointer);"),
+        ("Token", "let first: Token = trusted core.memory.read<Token>(pointer);"),
         ("i32", "interfere(pointer);"),
     ] {
         let source = format!(
@@ -2266,7 +2200,6 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
 
             struct Token {{ value: i32; }}
 
@@ -2283,12 +2216,12 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
                 uses(raw_memory)
             {{
                 {interruption}
-                let second: {value_type} = trusted std.memory.read<{value_type}>(pointer);
+                let second: {value_type} = trusted core.memory.read<{value_type}>(pointer);
             }}
         "#,
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -2301,7 +2234,7 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
 fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
     for (operation, expected_site) in [
         (
-            "let second: std.memory.RawAllocation = { pointer = { address = first.pointer.address }, bytes = first.bytes, align = first.align };",
+            "let second: core.memory.RawAllocation = { pointer = { address = first.pointer.address }, bytes = first.bytes, align = first.align };",
             "let second:",
         ),
         (
@@ -2326,9 +2259,8 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
 
-            func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
+            func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> core.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
                     trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
@@ -2338,12 +2270,12 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
                 return {{ pointer = {{ address = pointer }}, bytes = bytes, align = align }};
             }}
 
-            trusted func duplicate() uses(manual_alloc) {{
-                let first = trusted std.memory.allocate(std.memory.MemoryLayout {{ bytes = 8, align = 8 }});
+            func duplicate() {{
+                let first = (core.memory.MemoryLayout {{ bytes = 8, align = 8 }}).allocate();
                 {operation}
             }}
 
-            func pack_with_owner(owner: std.memory.RawAllocation, pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
+            func pack_with_owner(owner: core.memory.RawAllocation, pointer: DataPointer<u8>, bytes: usize, align: usize) -> core.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
                     trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
@@ -2355,7 +2287,7 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
         "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
         let kind = bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven;
         let diagnostics = compilation.check_diagnostics();
 
@@ -2389,7 +2321,6 @@ fn scoped_raw_allocation_requirements_reject_copied_owner_fields() {
             r#"module app;
 
 using core.memory;
-using std.memory;
 
 struct Resource
 {{
@@ -2409,7 +2340,7 @@ impl Resource
 
 func duplicate()
 {{
-    let first = trusted std.memory.allocate(std.memory.MemoryLayout {{ bytes = 8, align = 8 }});
+    let first = (core.memory.MemoryLayout {{ bytes = 8, align = 8 }}).allocate();
     let resource: Resource = {{ pointer = first.pointer.address, bytes = first.bytes, align = first.align }};
 
     with lease = resource {{ _ = lease; }};
@@ -2417,7 +2348,7 @@ func duplicate()
 "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -2428,19 +2359,18 @@ func duplicate()
 
 #[test]
 fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
-    let compilation = memory_library_compilation([r#"
-            trusted module app;
+    let compilation = standard_library_compilation([r#"
+            module app;
 
-            using std.memory;
+            using core.memory;
 
-            trusted func dispose(pos owner: std.memory.RawAllocation)
-                uses(manual_alloc)
+            func dispose(pos owner: core.memory.RawAllocation)
             {
-                trusted std.memory.deallocate(owner);
+                _ = owner;
             }
 
-            trusted func transfer() uses(manual_alloc) {
-                let first = trusted std.memory.allocate(std.memory.MemoryLayout { bytes = 8, align = 8 });
+            func transfer() {
+                let first = (core.memory.MemoryLayout { bytes = 8, align = 8 }).allocate();
                 let pointer = first.pointer.address;
                 let copied = pointer;
                 let bytes = first.bytes;
@@ -2465,16 +2395,15 @@ fn raw_allocation_entry_field_proofs_remain_attached_to_the_owner() {
             module app;
 
             using core.memory;
-            using std.memory;
 
-            func duplicate(pos first: {ownership}std.memory.RawAllocation) -> std.memory.RawAllocation
+            func duplicate(pos first: {ownership}core.memory.RawAllocation) -> core.memory.RawAllocation
             {{
                 return {{ pointer = {{ address = first.pointer.address }}, bytes = first.bytes, align = first.align }};
             }}
         "#
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -2485,13 +2414,12 @@ fn raw_allocation_entry_field_proofs_remain_attached_to_the_owner() {
 
 #[test]
 fn raw_allocation_field_construction_requires_ownership() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             module app;
 
             using core.memory;
-            using std.memory;
 
-            func forge() -> std.memory.RawAllocation {
+            func forge() -> core.memory.RawAllocation {
                 return { pointer = { address = core.memory.null<u8>() }, bytes = 8, align = 8 };
             }
         "#]);
@@ -2504,13 +2432,12 @@ fn raw_allocation_field_construction_requires_ownership() {
 
 #[test]
 fn raw_allocation_field_construction_accepts_actual_ownership() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             module app;
 
             using core.memory;
-            using std.memory;
 
-            func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
+            func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> core.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
                     trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
@@ -2530,11 +2457,10 @@ fn raw_allocation_field_construction_accepts_actual_ownership() {
 
 #[test]
 fn raw_allocation_field_construction_transfers_ownership_once() {
-    let compilation = memory_library_compilation([r#"
+    let compilation = standard_library_compilation([r#"
             module app;
 
             using core.memory;
-            using std.memory;
 
             func duplicate(pointer: DataPointer<u8>, bytes: usize, align: usize)
                 requires(
@@ -2543,8 +2469,8 @@ fn raw_allocation_field_construction_transfers_ownership_once() {
                     trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {
-                let first: std.memory.RawAllocation = { pointer = { address = pointer }, bytes = bytes, align = align };
-                let second: std.memory.RawAllocation = { pointer = { address = pointer }, bytes = bytes, align = align };
+                let first: core.memory.RawAllocation = { pointer = { address = pointer }, bytes = bytes, align = align };
+                let second: core.memory.RawAllocation = { pointer = { address = pointer }, bytes = bytes, align = align };
             }
         "#]);
 
@@ -2556,7 +2482,7 @@ fn raw_allocation_field_construction_transfers_ownership_once() {
 
 #[test]
 fn standard_memory_surface_exports_uninitialized_storage() {
-    let compilation = memory_library_compilation([]);
+    let compilation = core_library_with("module app;");
 
     let source_graph = compilation
         .product_source_graph()
@@ -2617,7 +2543,7 @@ fn standard_memory_surface_exports_uninitialized_storage() {
 
 #[test]
 fn standard_memory_api_fixture_checks() {
-    let compilation = memory_library_compilation([
+    let compilation = standard_library_compilation([
         // The real functions show the values, so they need the formatting library.
         r#"
             module std.testing;
@@ -2662,8 +2588,6 @@ fn standard_memory_api_fixture_checks() {
 #[test]
 fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_constraints() {
     let provider = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/character/scalar.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         crate::test_support::RUNTIME_TEXT_SOURCE,
@@ -2713,7 +2637,7 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         product,
         "std.brayi",
         artifact.shared_bytes(),
-        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+        InterfaceLanguageRevision::new(0),
     );
 
     let consumer_package =
@@ -2750,7 +2674,10 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
 
     let consumer = Compilation::load(
         CompilationRequest::new(consumer_package, vec![source])
-            .with_dependency_interfaces([dependency])
+            .with_dependency_interfaces([
+                core_library_dependency(&SelectedTarget::default()),
+                dependency,
+            ])
             .with_standard_library_source_authority(),
     );
 
@@ -2766,35 +2693,14 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     // This interface fixture never executes its buffer adapters. Give them explicit diverging
     // bodies so imported reachability cannot silently treat Bray declarations as foreign imports.
     let provider = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         r#"
-            trusted module std.memory;
+            module std.collection;
 
-            trusted func copy_bytes(pos destination: &mut [u8], pos source: &[u8])
-            {
-                loop
-                {
-                }
-            }
-
-            trusted func fill_bytes(pos destination: &mut [u8], value: u8)
-            {
-                loop
-                {
-                }
-            }
-        "#,
-        r#"
-            module std.bytes;
-
-            using std.memory;
-
-            struct Buffer
+            struct List<T>
             {
                 internal value: bool;
 
-                internal construct with_capacity(pos capacity: usize) -> Self
+                construct with_capacity(pos capacity: usize) -> Self
                 {
                     return
                     {
@@ -2802,7 +2708,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     };
                 }
 
-                func as_slice() -> &[u8]
+                func as_slice() -> &[T]
                 {
                     loop
                     {
@@ -2816,21 +2722,21 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     }
                 }
 
-                mut func push(pos value: u8)
+                mut func push(pos value: T)
                 {
                     loop
                     {
                     }
                 }
 
-                internal mut func append_slice(pos bytes: &[u8])
+                mut func append_slice(pos bytes: &[T])
                 {
                     loop
                     {
                     }
                 }
 
-                internal mut func append_repeated(pos value: u8, count: usize)
+                mut func append_repeated(pos value: T, count: usize)
                 {
                     loop
                     {
@@ -2850,7 +2756,17 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     }
                 }
 
-                mut func resize(new_length: usize, fill: u8 = 0)
+                mut func resize(new_length: usize, fill: T)
+                {
+                    loop
+                    {
+                    }
+                }
+            }
+
+            impl List<u8>
+            {
+                internal mut func append_bytes(pos bytes: &[u8])
                 {
                     loop
                     {
@@ -2894,7 +2810,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             }
         "#,
         include_str!("../../../../../../../standard-library/std/src/character/scalar.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/options.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/argument.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/sink.bray"),
@@ -2981,7 +2896,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             }
         "#,
         include_str!("../../../../../../../standard-library/std/src/io/formatting.bray"),
-        crate::test_support::RUNTIME_MEMORY_SOURCE,
         crate::test_support::RUNTIME_TEXT_SOURCE,
         crate::test_support::RUNTIME_CHARACTER_SOURCE,
     ]);
@@ -3053,7 +2967,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let artifact = encode_package_interface(interface)
         .unwrap_or_else(|error| panic!("formatting interface must encode: {error:?}"));
 
-    let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
+    let policy = InterfaceLanguageRevision::new(0);
 
     let validated = ValidatedPackageInterface::try_new(artifact.bytes(), policy)
         .unwrap_or_else(|error| panic!("formatting interface must validate: {error:?}"));
@@ -3066,7 +2980,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         [],
         interface.executable_templates().iter().cloned(),
         [],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("formatting implementation must encode: {error:?}"));
 
@@ -3095,6 +3008,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         r#"
             trusted module app;
 
+            using std.collection;
             using std.format;
             using std.io;
 
@@ -3119,13 +3033,13 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, never>
+            func render(pos destination: &mut std.collection.List<u8>, pos value: string) -> Result<unit, never>
             {
                 return destination.write_value(&value);
             }
 
             func render_integer(
-                pos destination: &mut std.format.ByteSink,
+                pos destination: &mut std.collection.List<u8>,
                 pos value: i32
             ) -> Result<unit, never>
             {
@@ -3148,8 +3062,11 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     let options = CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::default());
 
-    let request = CompilationRequest::with_options(consumer_package, vec![source], options)
-        .with_dependency_interfaces([dependency]);
+    let request =
+        CompilationRequest::with_options(consumer_package, vec![source], options).with_dependency_interfaces([
+            core_library_dependency(&SelectedTarget::default()),
+            dependency,
+        ]);
 
     let consumer = Compilation::load(request);
 
@@ -3174,7 +3091,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             .as_ref()
             .unwrap_or_else(|| panic!("formatting interface must contribute a skeleton")),
     )
-    .recognize_standard_library(&provider_package, |_| true);
+    .recognize_standard_library(|_| true);
 
     let recognized_key = |value| {
         RecognizedStandardLibraryDeclarationKey::try_new(value)
@@ -3216,36 +3133,12 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         .module_by_path(package.id(), &format_path)
         .unwrap_or_else(|| panic!("format module must be imported"));
 
-    for name in ["Argument", "ByteSink", "ByteSinkFormatting", "Options"] {
+    for name in ["Argument", "TextSink", "TextSinkFormatting", "Options"] {
         assert!(
             matches!(skeleton.lookup(format.id().into(), name), MemberLookupResult::Found(_)),
             "{name} must be supplied by the imported package interface"
         );
     }
-
-    let bytes_path =
-        ModulePathKey::try_new(["std", "bytes"]).unwrap_or_else(|_| panic!("bytes module path must be valid"));
-
-    let bytes = skeleton
-        .module_by_path(package.id(), &bytes_path)
-        .unwrap_or_else(|| panic!("bytes module must be imported"));
-
-    assert!(matches!(
-        skeleton.lookup(bytes.id().into(), "slice_length"),
-        MemberLookupResult::NotFound
-    ));
-
-    let memory_path =
-        ModulePathKey::try_new(["std", "memory"]).unwrap_or_else(|_| panic!("memory module path must be valid"));
-
-    let memory = skeleton
-        .module_by_path(package.id(), &memory_path)
-        .unwrap_or_else(|| panic!("memory module must be imported"));
-
-    assert!(matches!(
-        skeleton.lookup(memory.id().into(), "slice_length"),
-        MemberLookupResult::NotFound
-    ));
 
     let io_path = ModulePathKey::try_new(["std", "io"]).unwrap_or_else(|_| panic!("io module path must be valid"));
 
@@ -3305,9 +3198,8 @@ fn empty_raw_copies_preserve_deallocation_authority() {
             r#"
             trusted module app;
 
-            using std.memory;
-
             using core.memory;
+
             trusted func copy_nothing(pos source: DataPointer<u8>, pos destination: DataPointer<u8>, pos count: usize)
                 requires(
                     count == 0,
@@ -3326,13 +3218,13 @@ fn empty_raw_copies_preserve_deallocation_authority() {
                     !trusted core.memory.cleanup_resolved(pointer = destination, count = 1),
                 )
                 uses(manual_alloc, raw_memory, unchecked_init) {{
-                trusted std.memory.{operation}<u8>(source = source, destination = destination, count = {extent});
+                trusted core.memory.{operation}<u8>(source = source, destination = destination, count = {extent});
                 trusted core.memory.deallocate(destination, bytes = 1, align = 1);
             }}
             "#,
         );
 
-        let compilation = memory_library_compilation([source.as_str()]);
+        let compilation = standard_library_compilation([source.as_str()]);
 
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -3384,7 +3276,7 @@ fn thread_storage_load_only_initializes_successful_outputs() {
                 return Error({ category = 5, reserved = 0, native_code = 0 });
             }
 
-            return Ok(std.memory.null<u8>());
+            return Ok(core.memory.null<u8>());
         }
     "#;
 
@@ -3394,7 +3286,6 @@ fn thread_storage_load_only_initializes_successful_outputs() {
             trusted internal module std.thread;
 
             using core.memory;
-            using std.memory;
             trusted internal func load_uninitialized_slot(pos key: u64, pos pointer: DataPointer<DataPointer<u8>>) -> DataPointer<u8>
                 requires(
                     trusted core.memory.valid_read<DataPointer<u8>>(pointer = pointer, count = 1),
@@ -3404,17 +3295,17 @@ fn thread_storage_load_only_initializes_successful_outputs() {
                 let status = trusted platform_thread_storage_load(key, pointer);
                 {}
                 trusted need_initialized(pointer);
-                return std.memory.null<u8>();
+                return core.memory.null<u8>();
             }}
             "#,
             if guarded {
-                "if status.category != 0 { return std.memory.null<u8>(); }"
+                "if status.category != 0 { return core.memory.null<u8>(); }"
             } else {
                 ""
             },
         );
 
-        let compilation = memory_library_compilation([
+        let compilation = standard_library_compilation([
             include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
             platform,
             preparation,
@@ -3549,13 +3440,13 @@ fn unix_native_outputs_remain_in_typed_storage() {
         };
 
         let wrapper = format!(
-            "trusted internal module std.os.unix; using std.memory; using std.os.{system}; {platform_dependencies} {} {}",
+            "trusted internal module std.os.unix; using core.memory; using std.os.{system}; {platform_dependencies} {} {}",
             section(wrappers, "trusted func socket_pair(", "trusted func duplicate_close_on_exec("),
             section(wrappers, "trusted func pthread_create(", "trusted func pthread_detach(")
         );
 
         let helper = format!(
-            "trusted internal module std.platform; using core.memory; using std.memory; {}",
+            "trusted internal module std.platform; using core.memory; {}",
             section(
                 include_str!("../../../../../../../standard-library/std/src/platform/representation.bray"),
                 "trusted internal func read_native_i32(",
@@ -3583,8 +3474,7 @@ fn unix_native_outputs_remain_in_typed_storage() {
             &helper,
         ];
 
-        let compilation =
-            standard_library_compilation_with_options(MEMORY_SOURCES.into_iter().chain(sources), options.clone());
+        let compilation = standard_library_compilation_with_options(sources, options.clone());
 
         assert!(
             !compilation.check_diagnostics().has_errors(),
@@ -3599,23 +3489,21 @@ fn unix_native_outputs_remain_in_typed_storage() {
 
 using std.os;
 
-using std.memory;
-using std.memory.function;
 
  trusted func forged_output(pos output: DataPointer<{}>, pos entry: ThreadStartRoutine)
                     uses(foreign_call)
                 {{
-                    let native_entry = trusted std.memory.callable_from_pointer(
-                        std.memory.function.reinterpret<std.os.{system}.ThreadStartRoutine, ThreadStartRoutine>(
-                            std.memory.function_address(entry)
+                    let native_entry = trusted core.memory.callable_from_pointer(
+                        core.memory.function.reinterpret<std.os.{system}.ThreadStartRoutine, ThreadStartRoutine>(
+                            core.memory.function_address(entry)
                         )
                     );
 
                     _ = trusted std.os.{system}.pthread_create(
                         output,
-                        attributes = std.memory.null<std.os.{system}.PThreadAttribute>(),
+                        attributes = core.memory.null<std.os.{system}.PThreadAttribute>(),
                         entry = native_entry,
-                        context = std.memory.null<u8>(),
+                        context = core.memory.null<u8>(),
                     );
                 }}
             "#,
@@ -3626,10 +3514,8 @@ using std.memory.function;
             }
         );
 
-        let compilation = standard_library_compilation_with_options(
-            MEMORY_SOURCES.into_iter().chain(sources).chain([forged.as_str()]),
-            options,
-        );
+        let compilation =
+            standard_library_compilation_with_options(sources.into_iter().chain([forged.as_str()]), options);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -3674,9 +3560,12 @@ fn local_callable_execution_proofs_export_their_named_dependencies() {
 
 #[test]
 fn production_path_view_preserves_its_borrowed_storage() {
-    let compilation = memory_library_compilation([
+    let compilation = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
-        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/collection/byte_list.bray"),
+        include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
+        include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
         include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/native_text.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/path.bray"),
@@ -3686,7 +3575,6 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../standard-library/std/src/io.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
-        "module std.collection;",
         "trusted module std.io; trusted predicate witnessed();",
         "trusted module std.platform; trusted predicate witnessed();",
     ]);
@@ -3768,7 +3656,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         }
     "#;
 
-    let source = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([caller]));
+    let source = standard_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([caller]));
 
     for name in ["caller", "static_caller", "moved_caller"] {
         let checked = crate::test_support::source_function_lowering(&source, name);
@@ -3776,7 +3664,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
     }
 
-    let provider = memory_library_compilation(SPIN_LOCK_SOURCES);
+    let provider = standard_library_compilation(SPIN_LOCK_SOURCES);
     let consumer = super::fixtures::execution_consumer(&provider, caller);
 
     for name in ["caller", "static_caller", "moved_caller"] {
@@ -3815,21 +3703,15 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
 
 #[test]
 fn imported_nested_integer_truncation_retains_compiler_operation_proofs() {
-    let provider = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        r"
+    let provider = standard_library_compilation([r"
         module api;
-
-        using std.numeric;
 
         func narrow(pos value: u64) -> u32
             executes(pure, total)
         {
             return value.truncate_to<u32>();
         }
-        ",
-    ]);
+        "]);
 
     assert!(
         !provider.check_diagnostics().has_errors(),
@@ -3863,25 +3745,7 @@ fn imported_nested_integer_truncation_retains_compiler_operation_proofs() {
 fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
     use bray_bound_tree::{CheckedMemoryOperationKind, MemoryLayoutQueryKind};
 
-    let declarations = format!(
-        r#"
-        module std.memory;
-
-        {}
-    "#,
-        standard_library_source_section(
-            include_str!("../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            "extern const func size_of<T>()",
-            "extern const func layout_of<T>",
-        )
-    );
-
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        declarations.as_str(),
-    ];
-
-    let provider = standard_library_compilation(sources);
+    let provider = core_library_with("module app;");
 
     for (query, expected, expected_kind) in [
         ("size_of", 16, MemoryLayoutQueryKind::Size),
@@ -3892,7 +3756,7 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
             r#"
             module app;
 
-            using std.memory;
+            using core.memory;
 
             struct Record
             {{
@@ -3901,7 +3765,7 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
             }}
 
             func selected(pos value: usize)
-                requires(assert(value == std.memory.{query}<Record>()))
+                requires(assert(value == core.memory.{query}<Record>()))
             {{
             }}
 
@@ -3917,7 +3781,7 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
         "#
         );
 
-        let local = standard_library_compilation(sources.into_iter().chain([source.as_str()]));
+        let local = core_library_with(&source);
         let imported = super::fixtures::execution_consumer(&provider, &source);
 
         for compilation in [&local, &imported] {
@@ -3955,7 +3819,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             r#"
             trusted module std.buffer_fixture;
             using core.memory;
-            using internal std.memory;
+            using internal core.memory;
 
             struct Owner
             {{
@@ -3973,10 +3837,10 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
                 }};
             }}
 
-            trusted func create_buffer(pos anchor: &mut Owner) -> std.memory.RawBuffer<{element}>
+            trusted func create_buffer(pos anchor: &mut Owner) -> core.memory.RawBuffer<{element}>
             {{
-                let mut storage: std.memory.RawBuffer<{element}> = std.memory.RawBuffer<{element}>.with_capacity(1);
-                internal std.memory.initialize_spare<{element}>(&mut storage, {value});
+                let mut storage: core.memory.RawBuffer<{element}> = core.memory.RawBuffer<{element}>.with_capacity(1);
+                internal core.memory.initialize_spare<{element}>(&mut storage, {value});
                 return storage;
             }}
         "#
@@ -3987,11 +3851,11 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             trusted module app;
 
             using std.buffer_fixture;
-            using std.memory;
+            using core.memory;
 
             @link(name = "native")
             @symbol(name = "accept")
-            extern trusted func accept(pos buffer: std.memory.RawBuffer<{element}>);
+            extern trusted func accept(pos buffer: core.memory.RawBuffer<{element}>);
             @link(name = "native")
             @symbol(name = "opaque")
             extern trusted func opaque();
@@ -4012,7 +3876,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         "#
         );
 
-        let provider = memory_library_compilation([declarations.as_str()]);
+        let provider = standard_library_compilation([declarations.as_str()]);
 
         assert!(
             !provider.check_diagnostics().has_errors(),
@@ -4020,7 +3884,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             provider.check_diagnostics()
         );
 
-        let local = memory_library_compilation([declarations.as_str(), caller.as_str()]);
+        let local = standard_library_compilation([declarations.as_str(), caller.as_str()]);
         let imported = super::fixtures::execution_consumer(&provider, &caller);
 
         for (mode, compilation) in [("source", &local), ("import", &imported)] {
@@ -4066,7 +3930,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
     let declarations = r#"
         trusted module std.buffer_fixture;
 
-        using internal std.memory;
+        using internal core.memory;
 
         struct Marker {}
         struct Owner { marker: Marker; }
@@ -4079,21 +3943,21 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             return { marker = Marker {} };
         }
 
-        trusted func store<T>(pos value: T) -> std.memory.RawBuffer<T>
+        trusted func store<T>(pos value: T) -> core.memory.RawBuffer<T>
             with(disposable<T>())
         {
             let moved = value;
-            let mut buffer: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(1);
+            let mut buffer: core.memory.RawBuffer<T> = core.memory.RawBuffer<T>.with_capacity(1);
 
-            internal std.memory.initialize_spare<T>(&mut buffer, moved);
+            internal core.memory.initialize_spare<T>(&mut buffer, moved);
             return buffer;
         }
 
-        trusted func restore<T>(pos buffer: std.memory.RawBuffer<T>) -> T
+        trusted func restore<T>(pos buffer: core.memory.RawBuffer<T>) -> T
             with(disposable<T>())
         {
             let mut moved = buffer;
-            return internal std.memory.take_last<T>(&mut moved);
+            return internal core.memory.take_last<T>(&mut moved);
         }
 
         trusted func round_trip(pos owner: Owner) -> Owner
@@ -4106,7 +3970,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         {}
     "#;
 
-    let provider = memory_library_compilation([declarations]);
+    let provider = standard_library_compilation([declarations]);
 
     assert!(
         !provider.check_diagnostics().has_errors(),
@@ -4126,7 +3990,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         }
     "#;
 
-    let source = memory_library_compilation([declarations, caller]);
+    let source = standard_library_compilation([declarations, caller]);
     let imported = super::fixtures::execution_consumer(&provider, caller);
 
     for compilation in [&source, &imported] {
@@ -4142,9 +4006,9 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
     for (ty, empty, projected, is_empty, uses, valid) in [
         (
             "DataPointer<u8>",
-            "std.memory.null<u8>()",
+            "core.memory.null<u8>()",
             "owner.pointer",
-            "std.memory.is_null<u8>(self.value)",
+            "core.memory.is_null<u8>(self.value)",
             "borrows(owner.pointer)",
             true,
         ),
@@ -4162,7 +4026,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
             trusted module app;
 
             using core.target;
-            using std.memory;
+            using core.memory;
 
             struct Owner
             {{
@@ -4214,11 +4078,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
         "#
         );
 
-        let application = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            &source,
-        ]);
+        let application = standard_library_compilation([&source]);
 
         let certificate = crate::test_support::declaration_diagnostics(
             &application,
@@ -4252,7 +4112,6 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         trusted module std.loan_fixture;
 
         using core.memory;
-        using std.memory;
 
         @parts(Copyable)
         struct Link
@@ -4326,7 +4185,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
 
             owner.link =
             {
-                pointer = std.memory.null<u32>()
+                pointer = core.memory.null<u32>()
             };
 
             return value;
@@ -4356,12 +4215,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         }
     "#;
 
-    let declarations = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        owner,
-    ];
+    let declarations = [owner];
 
     let provider = standard_library_compilation(declarations);
 
@@ -4490,7 +4344,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
             r#"
             trusted module app;
 
-            using std.memory;
+            using core.memory;
             using std.loan_fixture;
 
             trusted func caller(pos mut guard: std.loan_fixture.Guard, pos number: u32) -> {result}
@@ -4527,7 +4381,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
 #[test]
 fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
     let declarations = r#"
-        trusted module std.memory;
+        trusted module std.carrier_test;
 
         using core.memory;
 
@@ -4585,13 +4439,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
         native_library(),
     ]);
 
-    let provider = standard_library_compilation_with_options(
-        [
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            declarations,
-        ],
-        options.clone(),
-    );
+    let provider = standard_library_compilation_with_options([declarations], options.clone());
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
@@ -4601,7 +4449,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
     "#;
 
     let conditional = r#"
-                let status = std.memory.produce(pointer);
+                let status = std.carrier_test.produce(pointer);
 
                 if status != 0
                 {
@@ -4610,11 +4458,11 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
     "#;
 
     let staged = r#"
-                let mut carrier: std.memory.Carrier =
+                let mut carrier: std.carrier_test.Carrier =
                 {
                     pointer = pointer
                 };
-                std.memory.after_input(carrier.pointer, std.memory.overwrite(&mut carrier));
+                std.carrier_test.after_input(carrier.pointer, std.carrier_test.overwrite(&mut carrier));
     "#;
 
     for (name, parameters, setup, call, observed, valid, capabilities) in [
@@ -4632,7 +4480,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             "unconditional address",
             "",
             address,
-            "std.memory.make_ready(pointer);",
+            "std.carrier_test.make_ready(pointer);",
             "pointer",
             true,
             "",
@@ -4641,7 +4489,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             "pure control",
             "",
             address,
-            "trusted std.memory.make_ready_pure(pointer);",
+            "trusted std.carrier_test.make_ready_pure(pointer);",
             "pointer",
             true,
             "uses(foreign_call)",
@@ -4650,7 +4498,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             "overwritten pointer",
             "",
             address,
-            "std.memory.make_ready(pointer);\n                pointer = core.memory.null<u32>();",
+            "std.carrier_test.make_ready(pointer);\n                pointer = core.memory.null<u32>();",
             "pointer",
             false,
             "",
@@ -4659,7 +4507,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             "changed pointee",
             "",
             address,
-            "std.memory.make_ready(pointer);\n                std.memory.mutate(pointer);",
+            "std.carrier_test.make_ready(pointer);\n                std.carrier_test.mutate(pointer);",
             "pointer",
             false,
             "",
@@ -4672,14 +4520,14 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
+            using std.carrier_test;
 
             trusted func caller({parameters})
                 {capabilities}
             {{
                 {setup}
                 {call}
-                trusted std.memory.inspect({observed});
+                trusted std.carrier_test.inspect({observed});
             }}
         "#
         );
@@ -4688,14 +4536,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             let application = if imported {
                 super::fixtures::execution_consumer(&provider, &source)
             } else {
-                standard_library_compilation_with_options(
-                    [
-                        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-                        declarations,
-                        &source,
-                    ],
-                    options.clone(),
-                )
+                standard_library_compilation_with_options([declarations, &source], options.clone())
             };
 
             let diagnostics = application.check_diagnostics();
@@ -4796,13 +4637,7 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
         "#
         );
 
-        let sources = [
-            include_str!("../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-            declarations.as_str(),
-        ];
+        let sources = [declarations.as_str()];
 
         let provider = standard_library_compilation(sources);
 
@@ -4819,7 +4654,6 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
             using std.range_test;
 
             trusted func caller(pos owner: std.range_test.RangeOwner)
@@ -4828,7 +4662,7 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
             {{
                 let {binding} = trusted std.range_test.ranges(&owner{argument});
 
-                trusted std.memory.copy<Uninit<u8>>(source = {source}, destination = {destination}, count = {count});
+                trusted core.memory.copy<Uninit<u8>>(source = {source}, destination = {destination}, count = {count});
             }}
         "#
         );
@@ -4885,7 +4719,6 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
         trusted module std.function_evidence;
 
         using core.memory;
-        using std.memory;
 
         callable Callback = @abi(c) trusted func() -> unit;
 
@@ -4924,7 +4757,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             ensures(trusted core.memory.callable_address_valid<Callback>(pointer = result))
             uses(layout_reinterpret)
         {
-            return trusted std.memory.function_address<Callback>(callback);
+            return trusted core.memory.function_address<Callback>(callback);
         }
 
         func construct_owner(pos pointer: FunctionPointer<Callback>, pos replacement: FunctionPointer<Callback>) -> Owner
@@ -4949,14 +4782,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
         }
     "#;
 
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/pointer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/storage.bray"),
-        include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
-        declarations,
-    ];
+    let sources = [declarations];
 
     let provider = standard_library_compilation(sources);
 
@@ -5130,7 +4956,6 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             trusted module app;
 
             using core.memory;
-            using std.memory;
             using std.function_evidence;
 
             trusted func caller(
@@ -5144,7 +4969,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             {{
                 {setup}
 
-                return trusted std.memory.callable_from_pointer<std.function_evidence.Callback>({observed});
+                return trusted core.memory.callable_from_pointer<std.function_evidence.Callback>({observed});
             }}
         "#
         );
@@ -5203,10 +5028,7 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
         }
     "#;
 
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/std.bray"),
-        declarations,
-    ];
+    let sources = [declarations];
 
     let provider = standard_library_compilation(sources);
 

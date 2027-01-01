@@ -1,22 +1,23 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bray_compilation::CompilationProfileReport;
-use bray_project::{ProjectGraph, ProjectProduct, load_standard_library_project_graph};
+use bray_package_interface::PackageImplementationArtifact;
+use bray_project::load_standard_library_project_graph;
 use bray_standard_library::{
-    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
     STANDARD_LIBRARY_MANIFEST_FILE_NAME, StandardLibraryArtifact, StandardLibraryArtifactKind,
     StandardLibraryBundleManifest, StandardLibraryTargetArtifacts, decode_standard_library_manifest,
     encode_standard_library_manifest, standard_library_target_artifact_directory,
 };
-use bray_symbols::{NativeLinkRequirement, PackageIdentity, PackageVersion};
+use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetIdentity, TargetOutputKind, TargetOutputName};
 
 use super::compile::{BuiltTarget, build_target};
 use super::error::BuildError;
 use super::options::{BuildOptions, BuildProfileOptions, path_argument, required_argument};
-use super::profile::write_compiler_profiles;
+use super::profile::{CompilerProfiles, write_compiler_profiles};
+use super::source::{LibraryPackage, library_packages};
 use crate::bundle::DirectoryPublication;
 use xtask::workspace;
 
@@ -211,19 +212,24 @@ pub(super) fn build_selected_targets(
     let graph =
         load_standard_library_project_graph(source).map_err(|error| BuildError::Project(format!("{error:?}")))?;
 
-    let product = standard_library_product(&graph)?;
-    let version = standard_library_version(&graph)?;
+    let packages = library_packages(&graph, source)?;
 
     match target {
         Some(target) => {
             let target = TargetIdentity::try_new(target.as_str()).ok_or(BuildError::InvalidIdentity)?;
 
-            build_product_bundle(product, version, source, output, std::slice::from_ref(&target), profile)
+            build_library_bundle(&packages, source, output, std::slice::from_ref(&target), profile)
         }
         None => {
-            let targets = product.targets().iter().map(|target| target.identity()).collect::<Vec<_>>();
+            let targets = packages
+                .iter()
+                .flat_map(|package| package.product.targets())
+                .map(|target| target.identity())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>();
 
-            build_product_bundle(product, version, source, output, &targets, profile)
+            build_library_bundle(&packages, source, output, &targets, profile)
         }
     }
 }
@@ -232,9 +238,8 @@ pub(crate) fn build_target_bundle(source: &Path, output: &Path, target: NativeTa
     build_selected_targets(source, output, Some(target), None).map_err(|error| error.to_string())
 }
 
-fn build_product_bundle(
-    product: &ProjectProduct,
-    version: &PackageVersion,
+fn build_library_bundle(
+    packages: &[LibraryPackage<'_>],
     source: &Path,
     output: &Path,
     targets: &[TargetIdentity],
@@ -252,15 +257,7 @@ fn build_product_bundle(
 
     let publication = DirectoryPublication::begin(output, "bray-standard-library-").map_err(BuildError::Publication)?;
 
-    let (manifest, profiles) = build_bundle(
-        product,
-        version,
-        source,
-        targets,
-        publication.work(),
-        publication.contents(),
-        profile,
-    )?;
+    let (manifest, profiles) = build_bundle(packages, targets, publication.work(), publication.contents(), profile)?;
 
     let bundle = publication.contents();
     let manifest_path = bundle.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
@@ -281,16 +278,12 @@ fn build_product_bundle(
 }
 
 fn build_bundle(
-    product: &ProjectProduct,
-    version: &PackageVersion,
-    workspace_root: &Path,
+    packages: &[LibraryPackage<'_>],
     targets: &[TargetIdentity],
     work: &Path,
     bundle: &Path,
     profile: Option<&BuildProfileOptions>,
-) -> Result<(StandardLibraryBundleManifest, Vec<(TargetIdentity, CompilationProfileReport)>), BuildError> {
-    let source_paths: Vec<_> = product.sources().iter().map(|source| source.beneath(workspace_root)).collect();
-
+) -> Result<(StandardLibraryBundleManifest, CompilerProfiles), BuildError> {
     let mut built_targets = Vec::new();
     let mut profiles = Vec::new();
 
@@ -313,51 +306,64 @@ fn build_bundle(
         );
 
         let built = xtask::progress::run(&format!("Compiling the {} standard library", target.as_str()), || {
-            build_target(product, version, &source_paths, target, work, profile)
+            build_target(packages, target, work, profile)
         })?;
 
         let BuiltTarget {
             selected,
             native,
-            interface_bytes,
-            implementation_bytes,
-            archive_bytes,
+            packages: built_packages,
             native_links,
             platform_archives,
-            compiler_profile,
         } = built;
-
-        if let Some(compiler_profile) = compiler_profile {
-            profiles.push((target.clone(), compiler_profile));
-        }
 
         let abi = selected.runtime_abi();
 
         let target_path = standard_library_target_artifact_directory(target, abi);
 
-        let interface_path = format!("{target_path}/std.brayi");
+        let configuration = built_packages
+            .first()
+            .map(|package| {
+                PackageImplementationArtifact::try_from_bytes(package.implementation_bytes.as_slice())
+                    .expect("the compiler produces a valid package implementation")
+                    .identity()
+                    .configuration()
+                    .clone()
+            })
+            .expect("the standard library has a package");
 
-        let interface = publish_bundle_artifact(
-            bundle,
-            StandardLibraryArtifactKind::PackageInterface,
-            interface_path,
-            &interface_bytes,
-        )?;
+        let mut artifacts = Vec::new();
 
-        let implementation_path = format!("{target_path}/std.brayimpl");
+        for package in built_packages {
+            let name = package.identity.as_str();
 
-        let file_name = standard_library_archive_name(native)?;
-        let portable_path = format!("{target_path}/{file_name}");
+            artifacts.push(publish_bundle_artifact(
+                bundle,
+                StandardLibraryArtifactKind::PackageInterface,
+                format!("{target_path}/{name}.brayi"),
+                &package.interface_bytes,
+            )?);
 
-        write_bundle_artifact(bundle, &portable_path, &archive_bytes)?;
+            artifacts.push(publish_bundle_artifact(
+                bundle,
+                StandardLibraryArtifactKind::PackageImplementation,
+                format!("{target_path}/{name}.brayimpl"),
+                &package.implementation_bytes,
+            )?);
 
-        let archive = StandardLibraryArtifact::try_for_bytes(
-            StandardLibraryArtifactKind::StaticLibrary,
-            portable_path,
-            &archive_bytes,
-        )
-        .map(|artifact| artifact.with_native_links(native_links))
-        .map_err(|error| BuildError::Manifest(format!("{error:?}")))?;
+            let archive = publish_bundle_artifact(
+                bundle,
+                StandardLibraryArtifactKind::StaticLibrary,
+                format!("{target_path}/{}", static_library_name(native, name)?),
+                &package.archive_bytes,
+            )?;
+
+            artifacts.push(archive.with_native_links(native_links.clone()));
+
+            if let Some(compiler_profile) = package.compiler_profile {
+                profiles.push((package.identity, target.clone(), compiler_profile));
+            }
+        }
 
         let compiler_support_bytes = crate::native_archive::target_compiler_support(native)
             .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
@@ -367,8 +373,7 @@ fn build_bundle(
             .strip_prefix("native.")
             .expect("compiler support is a foreign native package");
 
-        let compiler_support_path =
-            format!("{target_path}/{}", platform_abi_archive_name(native, compiler_support_name)?);
+        let compiler_support_path = format!("{target_path}/{}", static_library_name(native, compiler_support_name)?);
 
         let compiler_support = publish_bundle_artifact(
             bundle,
@@ -395,15 +400,6 @@ fn build_bundle(
             &unicode_metadata,
         )?;
 
-        let configuration = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
-            implementation_bytes.as_slice(),
-            bray_package_interface::InterfaceValidationLimits::default(),
-        )
-        .expect("the compiler produces a valid package implementation")
-        .identity()
-        .configuration()
-        .clone();
-
         let foreign_package = |name: &str, archive: &[u8], links: &[NativeLinkRequirement]| {
             let bytes = crate::native_package::publish(name, configuration.clone(), archive, links)
                 .map_err(BuildError::NativeArchive)?;
@@ -418,25 +414,13 @@ fn build_bundle(
 
         let support_package = foreign_package(compiler_support_name, &compiler_support_bytes, &[])?;
 
-        let implementation = publish_bundle_artifact(
-            bundle,
-            StandardLibraryArtifactKind::PackageImplementation,
-            implementation_path,
-            &implementation_bytes,
-        )?;
-
-        let mut artifacts = vec![
-            interface,
-            implementation,
-            archive,
-            compiler_support,
-            support_package,
-        ];
+        artifacts.push(compiler_support);
+        artifacts.push(support_package);
 
         for platform in platform_archives {
             artifacts.push(foreign_package(platform.name, &platform.bytes, &platform.native_links)?);
 
-            let platform_file_name = platform_abi_archive_name(native, platform.name)?;
+            let platform_file_name = static_library_name(native, platform.name)?;
             let platform_path = format!("{target_path}/{platform_file_name}");
 
             write_bundle_artifact(bundle, &platform_path, &platform.bytes)?;
@@ -468,45 +452,10 @@ fn build_bundle(
     Ok((manifest, profiles))
 }
 
-fn standard_library_archive_name(target: NativeTarget) -> Result<String, BuildError> {
+fn static_library_name(target: NativeTarget, name: &str) -> Result<String, BuildError> {
     TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-        .file_name(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        .file_name(name)
         .ok_or(BuildError::InvalidIdentity)
-}
-
-fn platform_abi_archive_name(target: NativeTarget, partition: &str) -> Result<String, BuildError> {
-    TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-        .file_name(partition)
-        .ok_or(BuildError::InvalidIdentity)
-}
-
-pub(in crate::standard_library) fn standard_library_version(
-    graph: &ProjectGraph,
-) -> Result<&PackageVersion, BuildError> {
-    let package =
-        PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).ok_or(BuildError::InvalidIdentity)?;
-
-    graph
-        .package(&package)
-        .map(bray_project::ProjectPackage::version)
-        .ok_or(BuildError::MissingProduct)
-}
-
-pub(in crate::standard_library) fn standard_library_product(
-    graph: &ProjectGraph,
-) -> Result<&ProjectProduct, BuildError> {
-    let package =
-        PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).ok_or(BuildError::InvalidIdentity)?;
-
-    graph
-        .package(&package)
-        .and_then(|package| {
-            package
-                .products()
-                .iter()
-                .find(|product| product.identity().name() == PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
-        })
-        .ok_or(BuildError::MissingProduct)
 }
 
 fn publish_bundle_artifact(
@@ -546,9 +495,7 @@ mod tests {
     use bray_standard_library::STANDARD_LIBRARY_MANIFEST_FILE_NAME;
     use bray_target::NativeTarget;
 
-    use super::{
-        BuildError, compare_bundles, native_test_options, platform_abi_archive_name, standard_library_archive_name,
-    };
+    use super::{BuildError, compare_bundles, native_test_options, static_library_name};
 
     #[test]
     fn native_test_parts_target_and_profile_output_are_explicit() {
@@ -600,31 +547,31 @@ mod tests {
     #[test]
     fn standard_library_archives_follow_native_library_naming() {
         assert_eq!(
-            standard_library_archive_name(NativeTarget::X86_64WindowsMsvc)
+            static_library_name(NativeTarget::X86_64WindowsMsvc, "std")
                 .unwrap_or_else(|error| panic!("Windows archive name must be valid: {error}")),
             "std.lib"
         );
 
         assert_eq!(
-            standard_library_archive_name(NativeTarget::X86_64LinuxGnu)
+            static_library_name(NativeTarget::X86_64LinuxGnu, "std")
                 .unwrap_or_else(|error| panic!("Linux archive name must be valid: {error}")),
             "libstd.a"
         );
 
         assert_eq!(
-            standard_library_archive_name(NativeTarget::Aarch64MacOs)
+            static_library_name(NativeTarget::Aarch64MacOs, "std")
                 .unwrap_or_else(|error| panic!("macOS archive name must be valid: {error}")),
             "libstd.a"
         );
 
         assert_eq!(
-            platform_abi_archive_name(NativeTarget::X86_64WindowsMsvc, "bray_platform_standard_streams",)
+            static_library_name(NativeTarget::X86_64WindowsMsvc, "bray_platform_standard_streams",)
                 .unwrap_or_else(|error| panic!("Windows platform archive must be valid: {error}")),
             "bray_platform_standard_streams.lib"
         );
 
         assert_eq!(
-            platform_abi_archive_name(NativeTarget::X86_64LinuxGnu, "bray_platform_filesystem")
+            static_library_name(NativeTarget::X86_64LinuxGnu, "bray_platform_filesystem")
                 .unwrap_or_else(|error| panic!("Linux platform archive must be valid: {error}")),
             "libbray_platform_filesystem.a"
         );

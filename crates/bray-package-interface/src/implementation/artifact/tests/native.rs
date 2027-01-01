@@ -15,8 +15,8 @@ use bray_target::NativeTarget;
 
 use crate::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, InterfaceNativeBinding,
-    InterfaceValidationError, InterfaceValidationLimits, PackageImplementationArtifactBuildError,
-    PackageImplementationSpecializationKey, encode_package_interface,
+    InterfaceValidationError, PackageImplementationArtifactBuildError, PackageImplementationSpecializationKey,
+    encode_package_interface,
 };
 
 use super::super::PackageImplementationArtifact;
@@ -30,12 +30,8 @@ fn native_only_packages_validate_the_complete_native_payload_set() {
 
     let encoded = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
 
-    let artifact = PackageImplementationArtifact::try_from_export_bundle(
-        &encoded,
-        &fixture.bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let artifact = PackageImplementationArtifact::try_from_export_bundle(&encoded, &fixture.bundle)
+        .expect("fixture from export bundle must succeed");
 
     let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
         .expect("fixture `NativeTarget::for_identity` call must succeed");
@@ -56,7 +52,7 @@ fn native_only_packages_validate_the_complete_native_payload_set() {
     )
     .expect("fixture native artifact index must be valid");
 
-    let encoded_index = index.encode().expect("fixture artifact must encode");
+    let encoded_index = index.encode();
     let payloads = [(digest.bytes(), bytes)];
 
     let native = artifact
@@ -74,8 +70,7 @@ fn native_only_packages_validate_the_complete_native_payload_set() {
 
     let empty_index = NativeArtifactIndex::try_new(target, native_digest(b"producer"), [], [])
         .expect("fixture native artifact index must be valid")
-        .encode()
-        .expect("fixture artifact must encode");
+        .encode();
 
     let orphan = artifact
         .try_native_only_artifact(&empty_index, &payloads)
@@ -169,9 +164,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     let index = NativeArtifactIndex::try_new(target, native_digest(b"producer"), [second_unit, first_unit], [])
         .unwrap_or_else(|error| panic!("test native index must validate: {error:?}"));
 
-    let index_bytes = index
-        .encode()
-        .unwrap_or_else(|error| panic!("test native index must encode: {error:?}"));
+    let index_bytes = index.encode();
 
     let payloads = [
         (second_digest.bytes(), Arc::<[u8]>::from(second.as_slice())),
@@ -184,7 +177,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         &index_bytes,
         &payloads,
         std::slice::from_ref(&binding),
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("native package must encode: {error:?}"));
 
@@ -193,7 +185,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
             .shared_bytes()
             .expect("fixture `shared_bytes` call must succeed")
             .to_vec(),
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("native package must import: {error:?}"));
 
@@ -251,7 +242,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         &index_bytes,
         &payloads,
         &[other_policy],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("other producer policy must encode: {error:?}"));
 
@@ -266,7 +256,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
             (second_digest.bytes(), Arc::from(second.as_slice())),
         ],
         &[],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("outer artifact may encode an inconsistent unit: {error:?}"));
 
@@ -293,7 +282,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         &index_bytes,
         &payloads,
         std::slice::from_ref(&opaque_binding),
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("outer artifact may encode a binding to an opaque unit: {error:?}"));
 
@@ -316,7 +304,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     )
     .expect("opaque archive index must validate");
 
-    let archive_index = archive_index.encode().expect("opaque archive index must encode");
+    let archive_index = archive_index.encode();
 
     let archive = PackageImplementationArtifact::try_from_export_bundle_with_native(
         &encoded,
@@ -324,7 +312,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         &archive_index,
         &payloads,
         &[opaque_binding],
-        InterfaceValidationLimits::default(),
     )
     .expect("opaque archive binding must publish");
 
@@ -342,9 +329,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     let stale_index = NativeArtifactIndex::try_new(other_target, index.producer(), index.units().iter().cloned(), [])
         .unwrap_or_else(|error| panic!("stale target index must encode: {error:?}"));
 
-    let stale_bytes = stale_index
-        .encode()
-        .unwrap_or_else(|error| panic!("stale target bytes must encode: {error:?}"));
+    let stale_bytes = stale_index.encode();
 
     let stale = PackageImplementationArtifact::try_from_export_bundle_with_native(
         &encoded,
@@ -352,7 +337,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         &stale_bytes,
         &payloads,
         &[],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("outer artifact may encode a stale target: {error:?}"));
 
@@ -391,7 +375,6 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     assert!(matches!(
         PackageImplementationArtifact::try_from_export_bundle_with_native(
             &encoded, &fixture.bundle, &index_bytes, &payloads, &[wrong_binding],
-            InterfaceValidationLimits::default(),
         ),
         Err(PackageImplementationArtifactBuildError::InvalidNativeBinding(owner))
             if owner == fixture.body.owner()
@@ -471,9 +454,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
     )
     .unwrap_or_else(|error| panic!("native graph must validate: {error:?}"));
 
-    let index_bytes = index
-        .encode()
-        .unwrap_or_else(|error| panic!("native graph must encode: {error:?}"));
+    let index_bytes = index.encode();
 
     let payloads = [
         (function_id.bytes(), Arc::<[u8]>::from(function.as_slice())),
@@ -487,7 +468,6 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
         &index_bytes,
         &payloads,
         &[],
-        InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("native graph must publish: {error:?}"));
 

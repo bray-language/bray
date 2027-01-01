@@ -1,0 +1,603 @@
+trusted internal module std.net.system;
+
+using core.run;
+using std.io;
+using internal std.io;
+using std.net;
+using internal std.platform;
+using std.sync;
+using internal std.sync;
+using std.task;
+using internal std.task;
+using std.time;
+using internal std.time;
+
+/// A direction in which a socket transfers bytes. A listener receives connections, and a connection that is being made
+/// is ready to send when it exists.
+@parts(Copyable, Equatable)
+internal union Direction
+{
+    Receiving;
+    Sending;
+}
+
+/// No socket has this number.
+internal const NO_SOCKET: usize = usize.MAX;
+
+// The categories of `std.platform.PlatformStatus` that mean something special here.
+internal const INTERRUPTED: u32 = 6;
+
+internal const CONNECTION_REFUSED: u32 = 11;
+
+internal const CONNECTION_RESET: u32 = 12;
+
+internal const UNREACHABLE: u32 = 15;
+
+/// An open socket. No call on it blocks, except the ones that wait.
+internal struct Socket
+{
+    owner: SocketOwner;
+
+    /// How the tasks learn that the socket is ready. It starts with the first task that has to wait, so blocking code
+    /// doesn't need it. It ends before the socket closes, because the fields end in reverse order.
+    readiness: std.sync.Once<std.task.SocketReadiness>;
+
+    /// The version of the Internet Protocol, as the system numbers it.
+    version: i32;
+
+    construct(pos handle: usize, version: i32) -> Self
+    {
+        return
+        {
+            version = version,
+            owner =
+            {
+                handle = handle,
+            },
+            readiness = std.sync.Once<std.task.SocketReadiness>(),
+        };
+    }
+
+    /// Accepts connections, or datagrams, at an address.
+    static func bind(pos address: &std.net.Address, datagrams: bool) -> Result<Socket, std.io.IoError>
+    {
+        let result: Result<Socket, std.io.IoError> = open_bound(address, datagrams = datagrams);
+
+        if let Error(error) = &result
+        {
+            // A machine without IPv6 has only the IPv4 addresses to offer.
+            let without_ipv6: bool = error.kind == std.io.IoErrorKind.Unsupported || error.kind ==
+                std.io.IoErrorKind.AddressNotAvailable;
+
+            if without_ipv6 && address.ip() == std.net.IpAddress.V6(std.net.Ipv6Address.any())
+            {
+                return open_bound(
+                    &std.net.Address(std.net.IpAddress.V4(std.net.Ipv4Address.any()), port = address.port()),
+                    datagrams = datagrams
+                );
+            }
+        }
+
+        return result;
+    }
+
+    /// Starts to connect. `try_finish_connecting` tells when it is done.
+    static func connect(pos address: &std.net.Address) -> Result<Socket, std.io.IoError>
+    {
+        let socket: Socket = try open(address, datagrams = false);
+
+        if !connect_socket(socket.owner.handle, &to_system(address, version = socket.version))
+        {
+            let status: std.platform.PlatformStatus = last_error();
+
+            if status.native_code != IN_PROGRESS && status.category != INTERRUPTED
+            {
+                return Error(internal std.io.platform_status_error(status));
+            }
+        }
+
+        return Ok(socket);
+    }
+
+    /// Returns the address of the other end, or none while the connection to `target` is being made.
+    func try_finish_connecting(pos target: &std.net.Address) -> Result<std.net.Address, std.io.IoError>?
+    {
+        let state: bool? = is_connected(self.owner.handle);
+
+        // On Windows, asking a new connection for its error or for the address of the other end can wait until the next
+        // tick of the clock, which takes up to 16 ms.
+        if state == true
+        {
+            return known(&to_system(target, version = self.version));
+        }
+
+        let status: std.platform.PlatformStatus = take_error(self.owner.handle);
+
+        if status.category != 0
+        {
+            return Error(internal std.io.platform_status_error(status));
+        }
+
+        // Windows gives the address of the other end even while the connection is being made.
+        if state matches ?_
+        {
+            return none;
+        }
+
+        let mut address: SystemAddress = empty_address();
+
+        if peer_name(self.owner.handle, &mut address)
+        {
+            return known(&address);
+        }
+
+        let missing: std.platform.PlatformStatus = last_error();
+
+        return if missing.native_code == NOT_CONNECTED
+        {
+            yield none;
+        }
+        else
+        {
+            yield Error(internal std.io.platform_status_error(missing));
+        };
+    }
+
+    /// Takes the next connection of a listener. Returns none when there is none now.
+    func try_accept() -> Result<(Socket, std.net.Address), std.io.IoError>?
+    {
+        loop
+        {
+            let mut address: SystemAddress = empty_address();
+
+            if let ?accepted = accept_socket(self.owner.handle, &mut address)
+            {
+                let socket: Socket = Socket(accepted, version = self.version);
+
+                if let ?peer = from_system(&address)
+                {
+                    return Ok((socket, peer));
+                }
+
+                continue;
+            }
+
+            let status: std.platform.PlatformStatus = last_error();
+
+            // The connection broke off before anyone took it. The error isn't one of the listener.
+            if status.category == INTERRUPTED || status.category == CONNECTION_RESET || status.category == UNREACHABLE
+            {
+                continue;
+            }
+
+            return refusal<(Socket, std.net.Address)>(status);
+        }
+    }
+
+    /// Takes bytes that have arrived. Returns none when there are none now. No bytes mean that the other end has
+    /// finished sending.
+    func try_receive(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>?
+    {
+        loop
+        {
+            if let ?count = receive_bytes(self.owner.handle, &mut destination.*)
+            {
+                return Ok(count);
+            }
+
+            let status: std.platform.PlatformStatus = last_error();
+
+            if status.category != INTERRUPTED
+            {
+                return refusal<usize>(status);
+            }
+        }
+    }
+
+    /// Hands bytes to the system. Returns none when it takes none now.
+    func try_send(pos source: &[u8]) -> Result<usize, std.io.IoError>?
+    {
+        loop
+        {
+            if let ?count = send_bytes(self.owner.handle, source)
+            {
+                return Ok(count);
+            }
+
+            let status: std.platform.PlatformStatus = last_error();
+
+            if status.category != INTERRUPTED
+            {
+                return refusal<usize>(status);
+            }
+        }
+    }
+
+    /// Exchanges datagrams with one address only and returns that address.
+    func connect_datagrams(pos address: &std.net.Address) -> Result<std.net.Address, std.io.IoError>
+    {
+        try checked(connect_socket(self.owner.handle, &to_system(address, version = self.version)));
+
+        let mut peer: SystemAddress = empty_address();
+
+        try checked(peer_name(self.owner.handle, &mut peer));
+
+        return known(&peer);
+    }
+
+    /// Takes the next datagram, only from `partner` if there is one. Returns none when there is none now.
+    func try_receive_datagram(
+        pos destination: &mut [u8],
+        partner: std.net.Address?
+    ) -> Result<std.net.Datagram, std.io.IoError>?
+    {
+        loop
+        {
+            let mut address: SystemAddress = empty_address();
+
+            if let ?(length, is_truncated) = receive_datagram(
+                self.owner.handle,
+                &mut destination.*,
+                from = &mut address
+            )
+            {
+                if let ?sender = from_system(&address)
+                {
+                    // Others could send something before the socket had a partner.
+                    if partner matches none || partner == sender
+                    {
+                        return Ok(
+                            {
+                                sender = sender,
+                                length = length,
+                                is_truncated = is_truncated,
+                            }
+                        );
+                    }
+                }
+
+                continue;
+            }
+
+            if let ?status = datagram_failure(has_partner = partner matches ?_)
+            {
+                return refusal<std.net.Datagram>(status);
+            }
+        }
+    }
+
+    /// Hands a datagram to the system, for `to` or for the only partner. Returns none when it takes none now.
+    func try_send_datagram(pos source: &[u8], to: std.net.Address?) -> Result<unit, std.io.IoError>?
+    {
+        loop
+        {
+            let was_sent: bool = match to
+            {
+                case ?address
+                {
+                    yield send_datagram(self.owner.handle, source, to = &to_system(&address, version = self.version));
+                }
+                case none { yield send_bytes(self.owner.handle, source) matches ?_; }
+            };
+
+            if was_sent
+            {
+                return Ok(unit);
+            }
+
+            if let ?status = datagram_failure(has_partner = to matches none)
+            {
+                return refusal<unit>(status);
+            }
+        }
+    }
+
+    /// Tells the other end that no more bytes come.
+    func close_sending() -> Result<unit, std.io.IoError>
+    {
+        return checked(end_sending(self.owner.handle));
+    }
+
+    /// Returns the address of this end.
+    func address() -> Result<std.net.Address, std.io.IoError>
+    {
+        let mut address: SystemAddress = empty_address();
+
+        try checked(own_name(self.owner.handle, &mut address));
+
+        return known(&address);
+    }
+
+    /// Sends small messages at once, or collects them for a moment to send fewer packets.
+    func set_send_at_once(pos enabled: bool) -> Result<unit, std.io.IoError>
+    {
+        return checked(
+            set_option(
+                self.owner.handle,
+                level = TCP,
+                option = SEND_AT_ONCE,
+                value = if enabled
+                {
+                    yield 1;
+                }
+                else
+                {
+                    yield 0;
+                },
+            )
+        );
+    }
+
+    /// Blocks until a try can succeed or the time is up. The caller tries again in both cases.
+    func wait(pos direction: Direction, wait: &mut Wait) -> Result<unit, std.io.IoError>
+    {
+        let milliseconds: i32 = try wait.milliseconds();
+
+        let waited: Result<unit, std.io.IoError> = with _ = core.run.blocking()
+        {
+            yield checked(
+                wait_for_readiness(
+                    self.owner.handle,
+                    writing = direction == Direction.Sending,
+                    milliseconds = milliseconds
+                )
+            );
+        };
+
+        if let Error(error) = &waited
+        {
+            if error.kind == std.io.IoErrorKind.Interrupted
+            {
+                return Ok(unit);
+            }
+        }
+
+        return waited;
+    }
+
+    /// Returns the event of a direction. A task counts its signals before it tries.
+    func event(pos direction: Direction) -> Result<usize, std.io.IoError>
+    {
+        let readiness: &std.task.SocketReadiness = try self.watched();
+
+        return Ok(
+            match direction
+            {
+                case Receiving { yield readiness.readable; }
+                case Sending { yield readiness.writable; }
+            }
+        );
+    }
+
+    func watched() -> Result<&std.task.SocketReadiness, std.io.IoError>
+    {
+        match consume self.readiness.claim()
+        {
+            case ?attempt
+            {
+                match consume internal std.task.watch_socket(self.owner.handle)
+                {
+                    case Ok(started) { return Ok(attempt.publish(started)); }
+                    case Error(code) { return Error(internal std.io.platform_status_error(error_from(code))); }
+                }
+            }
+            case none { return Ok(trusted self.readiness.value()); }
+        }
+    }
+
+    /// Closes the socket and returns an error when that fails.
+    consume func close() -> Result<unit, std.io.IoError>
+    {
+        end_watching(self.readiness);
+
+        let mut owner: SocketOwner = self.owner;
+        let handle: usize = owner.handle;
+
+        owner.handle = NO_SOCKET;
+
+        return checked(close_socket(handle));
+    }
+}
+
+// Ends with its argument.
+internal func end_watching(pos readiness: std.sync.Once<std.task.SocketReadiness>) {}
+
+/// Closes a socket at the end.
+internal struct SocketOwner
+{
+    mut handle: usize;
+
+    trusted destruct()
+    {
+        if self.handle != NO_SOCKET
+        {
+            _ = close_socket(self.handle);
+        }
+    }
+}
+
+/// How long one call can wait. The time begins with the first wait, so a call that doesn't wait needs no clock.
+internal struct Wait
+{
+    limit: std.time.Duration?;
+    mut end: u64?;
+
+    construct(pos limit: std.time.Duration?) -> Self
+    {
+        return
+        {
+            limit = limit,
+            end = none,
+        };
+    }
+
+    /// Returns the monotonic time in nanoseconds at which the call gives up, or an error when that has passed.
+    mut func until() -> Result<u64?, std.io.IoError>
+    {
+        let limit: std.time.Duration = match self.limit
+        {
+            case ?limit { yield limit; }
+            case none { return Ok(none); }
+        };
+
+        let now: u64 = try clock();
+
+        let end: u64 = match self.end
+        {
+            case ?end { yield end; }
+            case none { yield now.saturating_add(internal std.time.waiting_nanoseconds(limit)); }
+        };
+
+        self.end = end;
+
+        // The first wait always happens, so a call with the shortest limit still finds what is there.
+        if now > end
+        {
+            return Error(std.io.IoError(TimedOut));
+        }
+
+        return Ok(end);
+    }
+
+    /// Returns how many milliseconds the next wait can take, or a negative number without a limit.
+    mut func milliseconds() -> Result<i32, std.io.IoError>
+    {
+        let end: u64 = match try self.until()
+        {
+            case ?end { yield end; }
+            case none { return Ok(-1); }
+        };
+
+        let rest: u64 = end.saturating_subtract(try clock());
+
+        // A wait that ends too early would only be repeated.
+        let milliseconds: u64 = rest / 1_000_000 + 1;
+
+        let longest: u64 = i32.MAX.truncate_to<u64>();
+
+        if milliseconds > longest
+        {
+            return Ok(i32.MAX);
+        }
+
+        return Ok(milliseconds.truncate_to<i32>());
+    }
+}
+
+internal func clock() -> Result<u64, std.io.IoError>
+{
+    match internal std.time.monotonic_nanoseconds()
+    {
+        case Ok(now) { return Ok(now); }
+        case Error(Platform(error)) { return Error(error); }
+        case Error(Unavailable) { return Error(std.io.IoError(Unsupported)); }
+    }
+}
+
+/// Returns the monotonic time at which a limit that starts now ends.
+internal func end_of(pos limit: std.time.Duration?) -> Result<u64?, std.io.IoError>
+{
+    return match limit
+    {
+        case ?duration { yield Ok((try clock()).saturating_add(internal std.time.waiting_nanoseconds(duration))); }
+        case none { yield Ok(none); }
+    };
+}
+
+/// Creates a socket for the version of an address.
+internal func open(pos address: &std.net.Address, datagrams: bool) -> Result<Socket, std.io.IoError>
+{
+    let version: i32 = family(address);
+
+    let socket: Socket = match create_socket(family = version, datagrams = datagrams)
+    {
+        case ?created { yield Socket(created, version = version); }
+        case none { return Error(internal std.io.platform_status_error(last_error())); }
+    };
+
+    if version == IPV6_FAMILY
+    {
+        // `[::]` stands for all networks, also those of IPv4. Some machines leave them out without this.
+        _ = set_option(socket.owner.handle, level = IPV6, option = IPV6_ONLY, value = 0);
+    }
+
+    return Ok(socket);
+}
+
+internal func open_bound(pos address: &std.net.Address, datagrams: bool) -> Result<Socket, std.io.IoError>
+{
+    let socket: Socket = try open(address, datagrams = datagrams);
+
+    if datagrams
+    {
+        prepare_datagrams(socket.owner.handle);
+    }
+    else
+    {
+        prepare_listener(socket.owner.handle);
+    }
+
+    try checked(bind_socket(socket.owner.handle, &to_system(address, version = socket.version)));
+
+    if !datagrams
+    {
+        try checked(listen_socket(socket.owner.handle));
+    }
+
+    return Ok(socket);
+}
+
+internal func checked(pos worked: bool) -> Result<unit, std.io.IoError>
+{
+    if worked
+    {
+        return Ok(unit);
+    }
+
+    return Error(internal std.io.platform_status_error(last_error()));
+}
+
+internal func known(pos address: &SystemAddress) -> Result<std.net.Address, std.io.IoError>
+{
+    match from_system(address)
+    {
+        case ?value { return Ok(value); }
+        case none { return Error(std.io.IoError(Other)); }
+    }
+}
+
+/// Returns why a datagram was not sent or received, or none when the call has to be repeated.
+internal func datagram_failure(has_partner: bool) -> std.platform.PlatformStatus?
+{
+    let status: std.platform.PlatformStatus = last_error();
+
+    if status.category == INTERRUPTED
+    {
+        return none;
+    }
+
+    if status.category != CONNECTION_RESET
+    {
+        return status;
+    }
+
+    // Windows tells with this error that nobody took an earlier datagram. Other systems tell it only when the socket
+    // has one partner, as a refused connection.
+    if has_partner
+    {
+        return internal std.platform.native_status(CONNECTION_REFUSED, code = status.native_code);
+    }
+
+    return none;
+}
+
+/// Returns none when the call only has to wait.
+internal func refusal<T>(pos status: std.platform.PlatformStatus) -> Result<T, std.io.IoError>?
+{
+    if status.native_code == NOT_NOW
+    {
+        return none;
+    }
+
+    return Error(internal std.io.platform_status_error(status));
+}

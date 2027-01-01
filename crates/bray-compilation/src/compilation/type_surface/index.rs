@@ -12,7 +12,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
-#[derive(Hash)]
+#[derive(Debug, Hash, PartialEq)]
 pub(in crate::compilation) struct InherentImplementationAssociationIndex {
     by_subject: BTreeMap<NamedTypeSymbolId, Arc<[InherentImplementationSymbolId]>>,
 }

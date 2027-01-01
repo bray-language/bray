@@ -1,7 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.report.chain;
 
-using std.memory;
+using core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.entry;
@@ -128,12 +128,12 @@ trusted internal func run(
     trusted permit(&owner);
 
     let mut remaining = trusted take(&mut owner);
-    let pointer = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut remaining);
+    let pointer = core.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut remaining);
 
     let output = trusted bray.runtime.bootstrap.entry.output(outcome);
 
     trusted callback(context, output, pointer);
-    remaining = trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(pointer);
+    remaining = trusted core.memory.read<bray.runtime.bootstrap.ReportRecords>(pointer);
 
     return trusted bray.runtime.bootstrap.consume_record_values(remaining, reporting = 0);
 }

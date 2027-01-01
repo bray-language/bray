@@ -2,11 +2,11 @@
 
 The detailed rules are defined in the following sections:
 
-- [Lifecycle requirement fulfillment](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md#lifecycle-requirements-in-traits).
-- [Lifecycle selection](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-selection.md).
-- [With lifecycle behavior](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/with-expressions.md).
+- [Lifecycle requirement fulfillment](https://github.com/bray-language/bray/blob/develop/docs/language/types/traits.md#lifecycle-requirements-in-traits).
+- [Lifecycle selection](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/lifecycle-selection.md).
+- [With lifecycle behavior](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/with-expressions.md).
 
-**Specification:** [Lifecycle](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle.md)
+**Specification:** [Lifecycle](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle.md)
 
 ## Contents
 
@@ -78,7 +78,7 @@ func create_connections(pos endpoint: &Endpoint, pos handle: Handle) -> Result<C
 }
 ```
 
-`construct(...)` is the primary [constructor](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md) and is selected through `Connection(...)`. `construct detached(...)` is a named constructor and is selected through `Connection.detached(...)`. A constructor is synchronous, has no receiver or `self` binding, and returns `Self`, `Self?` or `Result<Self, E>`.
+`construct(...)` is the primary [constructor](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/construction.md) and is selected through `Connection(...)`. `construct detached(...)` is a named constructor and is selected through `Connection.detached(...)`. A constructor is synchronous, has no receiver or `self` binding, and returns `Self`, `Self?` or `Result<Self, E>`.
 
 A constructor declared with `const construct` can also run at compile time, under the same rules as a `const func`. A static or a constant can then use it directly, as in `static TOTAL: std.sync.Mutex<i32> = std.sync.Mutex<i32>(0);`. `const` is always written, never inferred.
 
@@ -86,7 +86,7 @@ Defaults and represented parts are initialized before the value becomes observab
 
 ## Finalization and destruction
 
-The [completion and ownership-end contrast](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/finalization.md#completion-and-ownership-end-example)
+The [completion and ownership-end contrast](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/finalization.md#completion-and-ownership-end-example)
 shows an unresolved fallible finalizer rejected at normal scope exit and an ordinary operation that establishes
 completion before that exit.
 
@@ -131,7 +131,7 @@ impl Connection
 
 A `BufferedLog` flush can fail but does not suspend, so its finalizer is synchronous. A `Connection` close can suspend, so its finalizer is asynchronous.
 
-A [finalizer](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/finalization.md) receives an implicit mutable `self`, can be synchronous or asynchronous, and returns `unit` or `Result<unit, E>`. It leaves the value fully initialized. Checked postconditions determine completion even after `Result.Error`. A retryable error retains or returns the unresolved owner. A terminal error can remain observable after cleanup completes.
+A [finalizer](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/finalization.md) receives an implicit mutable `self`, can be synchronous or asynchronous, and returns `unit` or `Result<unit, E>`. It leaves the value fully initialized. Checked postconditions determine completion even after `Result.Error`. A retryable error retains or returns the unresolved owner. A terminal error can remain observable after cleanup completes.
 
 Available facts proving `executes(pure, total)` and a known `unit` or `Ok(unit)` outcome discharge the completed whole-value
 finalizer step before optimization. Destruction, represented parts and backing release keep their obligations. `total`
@@ -139,7 +139,7 @@ alone permits errors and proves neither cleanup completion nor safe ordinary des
 implicit finalization is rejected at normal ownership end. Complete the obligation, transfer it or explicitly adopt a
 valid fallback ownership form. Result and nullable wrappers preserve the contained obligation.
 
-A [destructor](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/destruction.md) receives an implicit consuming mutable `self`, is synchronous and infallible, and returns `unit`. It can consume or destroy represented parts. Any represented parts still initialized when it returns are then destroyed in their type-defined order.
+A [destructor](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/destruction.md) receives an implicit consuming mutable `self`, is synchronous and infallible, and returns `unit`. It can consume or destroy represented parts. Any represented parts still initialized when it returns are then destroyed in their type-defined order.
 
 Finalization and destruction are selected from the concrete value. A trait view does not replace the type-wide lifecycle behavior.
 
@@ -151,7 +151,7 @@ through ownership even when current-value completion evidence skips a finalizer.
 allowances, while aggregates admit only additional local needs. Transferred activation, result or incident backing stays
 owned through its last user. Application finalizer allocations and explicit retries remain ordinarily fallible.
 
-See [cleanup capacity](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/async-representation-and-storage.md#cleanup-capacity).
+See [cleanup capacity](https://github.com/bray-language/bray/blob/develop/docs/language/async-and-concurrency/async-representation-and-storage.md#cleanup-capacity).
 
 ## Scoped use
 
@@ -184,7 +184,7 @@ async func update_record(pos database: &mut Database, pos record: Record) -> Res
 }
 ```
 
-The initializer is evaluated once. The selected [`enter`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/scoped-use.md) declaration receives access according to its receiver mode and produces the scoped capability matched by the binding pattern. A default receiver is shared. `mut`, `consume`, and `consume mut` select mutable, consuming, and consuming-mutable entry.
+The initializer is evaluated once. The selected [`enter`](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/scoped-use.md) declaration receives access according to its receiver mode and produces the scoped capability matched by the binding pattern. A default receiver is shared. `mut`, `consume`, and `consume mut` select mutable, consuming, and consuming-mutable entry.
 
 `exit` has no receiver. Its single parameter receives the capability produced by the matching `enter`, and it can reach the original value only through access carried by that capability. Both declarations can be synchronous or asynchronous. `enter` requires a result clause, while `exit` can omit `-> unit`.
 
@@ -237,7 +237,7 @@ impl File(DurableResource<FileLease>)
 }
 ```
 
-[Trait lifecycle requirements](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md) end with a semicolon. Traits can require `finalize`, `destruct`, and paired `enter` plus `exit`. Constructor requirements use static callable members returning `Self`, `Self?` or `Result<Self, E>`.
+[Trait lifecycle requirements](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md) end with a semicolon. Traits can require `finalize`, `destruct`, and paired `enter` plus `exit`. Constructor requirements use static callable members returning `Self`, `Self?` or `Result<Self, E>`.
 
 The concrete subject supplies compatible type-wide finalization and destruction. A trait implementation can define only the `enter` and `exit` bodies required by that exact trait, as shown above.
 
@@ -266,7 +266,7 @@ func replace_payload(pos mut packet: Packet, pos replacement: Payload) -> Packet
 }
 ```
 
-Under the [partial-value rules](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md), moving `packet.payload` makes `packet` partial. Because `Packet` declares a whole-value destructor, every reachable path must reinitialize that field before ownership ends or the packet is used as a complete value. Reinitializing the field restores a complete value before returning it. A type without whole-value lifecycle behavior may remain partial at scope exit, where only its initialized represented parts are resolved.
+Under the [partial-value rules](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md), moving `packet.payload` makes `packet` partial. Because `Packet` declares a whole-value destructor, every reachable path must reinitialize that field before ownership ends or the packet is used as a complete value. Reinitializing the field restores a complete value before returning it. A type without whole-value lifecycle behavior may remain partial at scope exit, where only its initialized represented parts are resolved.
 
 Whole-value replacement first resolves the old complete value through finalization, destruction, and represented-part destruction, then initializes the new value at that access path. Union replacement does the same for the old active payload. Assigning `none` resolves the old present value before making a nullable access path absent.
 
@@ -278,18 +278,18 @@ Async block exit first broadcasts cancellation to unresolved tasks owned by that
 
 Panic and cancellation preserve ordinary lifecycle order. Cleanup that can suspend runs in a cancellation-shielded context. If fallible finalization fails during abnormal cleanup, Bray records a suppressed cleanup incident and continues through the synchronous destructor and represented-part destruction fallback. Normal ownership end follows checked completion state and cannot silently abandon an unresolved obligation.
 
-[Product and thread-local statics](https://github.com/lejmer/bray/blob/develop/docs/language/declarations/static-storage-declarations.md#static-lifecycle-state) use the same value-level order. Their product host or exact native-thread attachment resolves each materialized instance once in dependency order with deterministic structural ties. Registration order is not semantic. A static needed by cleanup stays live until that work and its internal incidents finish. Exact-thread cleanup stays on its attachment thread.
+[Product and thread-local statics](https://github.com/bray-language/bray/blob/develop/docs/language/declarations/static-storage-declarations.md#static-lifecycle-state) use the same value-level order. Their product host or exact native-thread attachment resolves each materialized instance once in dependency order with deterministic structural ties. Registration order is not semantic. A static needed by cleanup stays live until that work and its internal incidents finish. Exact-thread cleanup stays on its attachment thread.
 
 ## Choose the lifecycle mechanism by intent
 
 | Intent                                    | Bray surface                                                                                                                                  |
 |-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-| Establish a complete value                | [`construct(...) -> Self`, `Self?` or `Result<Self, E>`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md) |
-| Complete fallible or asynchronous cleanup | [`finalize`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/finalization.md)                                             |
-| Perform universal synchronous teardown    | [`destruct`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/destruction.md)                                              |
-| Grant temporary scoped authority          | [`enter` plus `exit`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/scoped-use.md)                                      |
-| Use a scoped capability                   | [`with pattern = initializer { ... }`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/with-expressions.md)               |
-| Require lifecycle behavior generically    | [Trait lifecycle requirements](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md)       |
-| Move one represented part                 | [Partial values](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md)                       |
+| Establish a complete value                | [`construct(...) -> Self`, `Self?` or `Result<Self, E>`](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/construction.md) |
+| Complete fallible or asynchronous cleanup | [`finalize`](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/finalization.md)                                             |
+| Perform universal synchronous teardown    | [`destruct`](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/destruction.md)                                              |
+| Grant temporary scoped authority          | [`enter` plus `exit`](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/scoped-use.md)                                      |
+| Use a scoped capability                   | [`with pattern = initializer { ... }`](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/with-expressions.md)               |
+| Require lifecycle behavior generically    | [Trait lifecycle requirements](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md)       |
+| Move one represented part                 | [Partial values](https://github.com/bray-language/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md)                       |
 
 **Remember:** Construct complete values, finalize obligations that can fail or suspend, destruct synchronously and infallibly, pair scoped entry with exit, and run whole-value lifecycle behavior only while the value is fully initialized.

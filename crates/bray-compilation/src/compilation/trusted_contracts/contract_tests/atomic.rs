@@ -65,9 +65,7 @@ fn native_atomic_word_declarations_check_for_every_target() {
                 continue;
             }
 
-            let diagnostics = compilation
-                .semantic_unit_diagnostics_with_cancellation(key.clone(), &compilation.state.cancellation)
-                .expect("fixture `semantic_unit_diagnostics_with_cancellation` call must succeed");
+            let diagnostics = crate::test_support::unit_diagnostics(&compilation, &key);
 
             assert!(!diagnostics.has_errors(), "{target:?} {key:?}: {diagnostics:?}");
 
@@ -112,7 +110,6 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
 
             using core.atomic;
             using core.memory;
-            using std.memory;
             struct Marker
             {{
             }}
@@ -195,12 +192,10 @@ fn production_raw_synchronization_pointer_does_not_grant_safe_atomic_access() {
 
     let compilation = production_host_compilation(source);
 
-    let diagnostics = compilation
-        .semantic_unit_diagnostics_with_cancellation(
-            crate::test_support::source_function_body_key(&compilation, "production_probe"),
-            &crate::fact::CancellationToken::new(),
-        )
-        .expect("the probe must be checked");
+    let diagnostics = crate::test_support::unit_diagnostics(
+        &compilation,
+        &crate::test_support::source_function_body_key(&compilation, "production_probe"),
+    );
 
     assert!(
         diagnostics

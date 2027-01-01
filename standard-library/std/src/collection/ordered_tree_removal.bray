@@ -1,15 +1,15 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
 
 trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<Item>, place: OrderedTreePlace) -> Item
     uses(raw_memory)
 {
     let index: usize = ordered_tree_slot(place.node, position = place.position);
-    let item: Item = internal std.memory.take_slot<Item>(&mut tree.storage.slots, index = index);
+    let item: Item = internal core.memory.take_slot<Item>(&mut tree.storage.slots, index = index);
     let mut gap: OrderedTreePlace = place;
 
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(
+    let nodes: &[OrderedTreeNode] = trusted core.memory.initialized_slice<OrderedTreeNode>(
         &tree.storage.occupancy.nodes
     );
 
@@ -18,7 +18,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
         // Only a leaf can give up a place, so the item before the removed one takes over the place in the inner node.
         gap = ordered_tree_last_below(nodes, start = nodes[place.node].children[place.position] as usize);
 
-        internal std.memory.shift_slots<Item>(
+        internal core.memory.shift_slots<Item>(
             &mut tree.storage.slots,
             from = ordered_tree_slot(gap.node, position = gap.position),
             to = index,
@@ -54,14 +54,19 @@ internal func ordered_tree_pop<Item>(pos tree: &mut OrderedTree<Item>) -> Item?
 trusted internal func ordered_tree_close_gap<Item>(pos tree: &mut OrderedTree<Item>, node: usize, position: usize)
     uses(raw_memory)
 {
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
     let length: usize = nodes[node].length as usize - 1;
     let gap: usize = ordered_tree_slot(node, position = position);
 
-    internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = gap + 1, to = gap, count = length - position);
+    internal core.memory.shift_slots<Item>(
+        &mut tree.storage.slots,
+        from = gap + 1,
+        to = gap,
+        count = length - position
+    );
 
     nodes[node].length = length.truncate_to<u8>();
 }
@@ -74,7 +79,7 @@ trusted internal func ordered_tree_refill<Item>(pos tree: &mut OrderedTree<Item>
 
     while true
     {
-        let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(
+        let nodes: &[OrderedTreeNode] = trusted core.memory.initialized_slice<OrderedTreeNode>(
             &tree.storage.occupancy.nodes
         );
 
@@ -153,7 +158,7 @@ trusted internal func ordered_tree_shrink_root<Item>(pos tree: &mut OrderedTree<
     }
     else
     {
-        let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+        let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
             &mut tree.storage.occupancy.nodes
         );
 
@@ -180,15 +185,15 @@ trusted internal func ordered_tree_borrow_from_right<Item>(
     let between: usize = ordered_tree_slot(parent, position = separator);
     let first: usize = ordered_tree_slot(right, position = 0);
 
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
     let length: usize = nodes[left].length as usize;
     let end: usize = ordered_tree_slot(left, position = length);
 
-    internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = between, to = end, count = 1);
-    internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = first, to = between, count = 1);
+    internal core.memory.shift_slots<Item>(&mut tree.storage.slots, from = between, to = end, count = 1);
+    internal core.memory.shift_slots<Item>(&mut tree.storage.slots, from = first, to = between, count = 1);
 
     nodes[left].length = (length + 1).truncate_to<u8>();
 
@@ -222,17 +227,17 @@ trusted internal func ordered_tree_borrow_from_left<Item>(
     let between: usize = ordered_tree_slot(parent, position = separator);
     let first: usize = ordered_tree_slot(right, position = 0);
 
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
     let last: usize = nodes[left].length as usize - 1;
     let length: usize = nodes[right].length as usize;
 
-    internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = first, to = first + 1, count = length);
-    internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = between, to = first, count = 1);
+    internal core.memory.shift_slots<Item>(&mut tree.storage.slots, from = first, to = first + 1, count = length);
+    internal core.memory.shift_slots<Item>(&mut tree.storage.slots, from = between, to = first, count = 1);
 
-    internal std.memory.shift_slots<Item>(
+    internal core.memory.shift_slots<Item>(
         &mut tree.storage.slots,
         from = ordered_tree_slot(left, position = last),
         to = between,
@@ -269,7 +274,7 @@ trusted internal func ordered_tree_merge<Item>(
 )
     uses(raw_memory)
 {
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
@@ -277,14 +282,14 @@ trusted internal func ordered_tree_merge<Item>(
     let added: usize = nodes[right].length as usize;
     let end: usize = ordered_tree_slot(left, position = kept);
 
-    internal std.memory.shift_slots<Item>(
+    internal core.memory.shift_slots<Item>(
         &mut tree.storage.slots,
         from = ordered_tree_slot(parent, position = separator),
         to = end,
         count = 1,
     );
 
-    internal std.memory.shift_slots<Item>(
+    internal core.memory.shift_slots<Item>(
         &mut tree.storage.slots,
         from = ordered_tree_slot(right, position = 0),
         to = end + 1,

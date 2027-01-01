@@ -6,6 +6,7 @@
 mod bound_unit;
 mod command_help;
 mod diagnostic;
+mod edited_project;
 #[cfg(feature = "mir-unit")]
 mod mir_unit;
 mod panic;
@@ -28,6 +29,7 @@ pub use diagnostic::{
     assert_goal_state_diagnostic_outcome, assert_goal_state_diagnostics, diagnostic_at, diagnostic_name,
     diagnostic_snippet, diagnostics_of_kind, single_diagnostic,
 };
+pub use edited_project::EditedProject;
 #[cfg(feature = "mir-unit")]
 pub use mir_unit::{
     nullable_presence_branch, test_async_executable_host_contract, test_async_executable_host_contract_for,

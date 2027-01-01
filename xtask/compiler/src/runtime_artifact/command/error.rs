@@ -42,7 +42,6 @@ pub(in crate::runtime_artifact) enum CommandError {
         forbidden: Vec<String>,
     },
     RuntimeArchiver(std::io::Error),
-    RuntimeNativeIndex(bray_native_artifact::NativeIndexError),
     SynchronousLinkMapBoundary(String),
     BootstrapLinkMapBoundary(String),
     HostTarget,
@@ -128,9 +127,6 @@ impl fmt::Display for CommandError {
             }
             Self::RuntimeArchiver(error) => {
                 write!(formatter, "could not run the archiver for runtime objects: {error}")
-            }
-            Self::RuntimeNativeIndex(error) => {
-                write!(formatter, "runtime member index is invalid: {error:?}")
             }
             Self::SynchronousLinkMapBoundary(detail) => {
                 write!(formatter, "synchronous runtime link map is invalid: {detail}")

@@ -1,7 +1,7 @@
 module std.simd;
 
-using std.memory;
-using std.numeric;
+using core.memory;
+using core.numeric;
 
 /// Holds `N` integers or reals of one type and works on all of them at once.
 @parts(Copyable)
@@ -159,7 +159,7 @@ impl Simd<T, N>
             U: Copyable,
             vector_element<U>(),
             is_vector_length(M),
-            std.memory.size_of<T>() * N == std.memory.size_of<U>() * M
+            core.memory.size_of<T>() * N == core.memory.size_of<U>() * M
         )
     {
         return Simd<U, M>(elements_reinterpret<U, M, T, N>(self.elements));
@@ -218,7 +218,7 @@ impl Simd<T, N>
         executes(pure, total)
     {
         let counts: [u64; N] = elements_convert<u64, T, N>(elements_splat<T, N>(count));
-        let width: u64 = std.memory.size_of<T>() as u64 * 8;
+        let width: u64 = core.memory.size_of<T>() as u64 * 8;
 
         return mask_all<N>(elements_less<u64, N>(counts, [width; N]));
     }
@@ -305,12 +305,12 @@ impl Simd<T, N>
 {
     /// Tests whether every element can be converted with `truncate_to`.
     const func in_truncation_domain<Target>() -> bool
-        with(std.numeric.supports_truncation<Target, T>())
+        with(core.numeric.supports_truncation<Target, T>())
         executes(pure, total)
     {
         for index in 0..N
         {
-            if !std.numeric.in_truncation_domain<Target, T>(self.elements[index])
+            if !core.numeric.in_truncation_domain<Target, T>(self.elements[index])
             {
                 return false;
             }
@@ -321,7 +321,7 @@ impl Simd<T, N>
 
     /// Converts each element as `truncate_to` of a number does.
     const func truncate_to<Target>() -> Simd<Target, N>
-        with(Target: Copyable, vector_element<Target>(), std.numeric.supports_truncation<Target, T>())
+        with(Target: Copyable, vector_element<Target>(), core.numeric.supports_truncation<Target, T>())
         requires(assert(self.in_truncation_domain<Target>(), "each element can be converted to the target"))
     {
         return Simd<Target, N>(elements_convert<Target, T, N>(self.elements));

@@ -1,4 +1,4 @@
-use super::super::semantic::{code_actions, diagnostics};
+use super::super::semantic::code_actions;
 use super::super::tokens::{semantic_token_changes, semantic_tokens, semantic_tokens_in_range};
 use super::QueryError;
 use super::completion::{completion, resolve_completion};
@@ -18,7 +18,6 @@ pub(crate) enum Query {
     Completion(Position),
     CompletionResolve(Box<CompletionItem>),
     Definition(Position),
-    Diagnostics,
     DocumentSymbols,
     Hover(Position),
     References {
@@ -57,7 +56,6 @@ pub(crate) fn execute(
         Query::Completion(position) => serde_json::to_value(completion(document, position, cancellation)?),
         Query::CompletionResolve(item) => serde_json::to_value(resolve_completion(document, *item)),
         Query::Definition(position) => serde_json::to_value(definition(document, position, cancellation)?),
-        Query::Diagnostics => serde_json::to_value(diagnostics(document, renderer, cancellation)?),
         Query::DocumentSymbols => serde_json::to_value(document_symbols(document, cancellation)?),
         Query::Hover(position) => serde_json::to_value(hover(document, position, cancellation)?),
         Query::References { position, include_declaration } => {
@@ -85,8 +83,8 @@ mod tests {
         let document = document("module app; func main() { 1; }");
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let report = diagnostics(&document, DiagnosticRenderer::english(), &cancellation)
-            .expect("fixture `diagnostics` call must succeed");
+        let report = document_report(&document, DiagnosticRenderer::english(), &cancellation)
+            .expect("fixture `document_report` call must succeed");
 
         let warning = report
             .items
@@ -120,8 +118,8 @@ mod tests {
         let fixed = self::document("module app; func main() { _ = 1; }");
 
         assert!(
-            diagnostics(&fixed, DiagnosticRenderer::english(), &cancellation)
-                .expect("fixture `diagnostics` call must succeed")
+            document_report(&fixed, DiagnosticRenderer::english(), &cancellation)
+                .expect("fixture `document_report` call must succeed")
                 .items
                 .is_empty()
         );
@@ -138,7 +136,7 @@ mod tests {
 
     use super::{completion, definition, document_symbols, hover, references, resolve_completion, signature_help};
     use crate::model::Position;
-    use crate::query::semantic::diagnostics;
+    use crate::query::document_report;
     use crate::test_support::{apply, document, document_after, feature_document, new_texts, open_change};
     use crate::workspace::{DocumentSnapshot, Workspace};
 
@@ -559,7 +557,7 @@ mod tests {
         let document = document("module app\n");
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let diagnostics = diagnostics(&document, DiagnosticRenderer::english(), &cancellation)
+        let diagnostics = document_report(&document, DiagnosticRenderer::english(), &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         assert!(
@@ -625,7 +623,7 @@ mod tests {
     fn assert_served_diagnostics_match_check(document: &DocumentSnapshot) -> usize {
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let published = diagnostics(document, DiagnosticRenderer::english(), &cancellation)
+        let published = document_report(document, DiagnosticRenderer::english(), &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         let source = document
@@ -676,7 +674,7 @@ mod tests {
 
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let report = diagnostics(&document, DiagnosticRenderer::english(), &cancellation)
+        let report = document_report(&document, DiagnosticRenderer::english(), &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         assert!(

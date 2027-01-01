@@ -2,24 +2,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
-use bray_tooling::{InspectionTarget, OutputFormat, render_lowered_inspection};
 
-use super::buffer::{
-    audit_standard_buffer, audit_standard_format, build_standard_library_fixtures, standard_library_compilation,
-};
 use super::built_fixture::BuiltFixture;
 use super::determinism::audit_deterministic_test_product;
 use super::fixtures::{
     ASYNC_ERROR_FIXTURE, ASYNC_I32_FIXTURE, ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE, ASYNC_TASKS_FIXTURE, ASYNC_UNIT_FIXTURE,
     ATOMIC_FIXTURE, BORROW_RECEIVERS_FIXTURE, CALL_REBORROWS_FIXTURE, CONDITIONAL_ADDITIONS_FIXTURE,
-    CONSTANT_TABLES_FIXTURE, ENTRY_RESULT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE, GUARDED_ROOT_CLEANUP_FIXTURE,
-    HEAP_STORAGE_FIXTURE, IMPLEMENTATION_REQUIREMENTS_FIXTURE, MEMORY_FIXTURE, MEMORY_LAYOUT_FIXTURE,
-    METHOD_ARGUMENTS_FIXTURE, PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, REFINED_OPERATIONS_FIXTURE,
-    REFINED_VIEWS_FIXTURE, RETURNED_PANIC_REPORT_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STANDARD_CHARACTER_SOURCE,
-    STANDARD_MEMORY_SOURCE, STANDARD_POINTER_SOURCE, STANDARD_RUN_SOURCE, STANDARD_STRING_SOURCE,
-    STANDARD_TASK_EVENT_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STARTUP_FIXTURE, SUMS_IN_LOOPS_FIXTURE,
-    SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE,
-    TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
+    CONSTANT_TABLES_FIXTURE, ENTRY_RESULT_FIXTURE, FORMAT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE,
+    GUARDED_ROOT_CLEANUP_FIXTURE, HEAP_STORAGE_FIXTURE, IMPLEMENTATION_REQUIREMENTS_FIXTURE, MEMORY_FIXTURE,
+    MEMORY_LAYOUT_FIXTURE, METHOD_ARGUMENTS_FIXTURE, PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE,
+    RAW_BUFFER_FIXTURE, REFINED_OPERATIONS_FIXTURE, REFINED_VIEWS_FIXTURE, RETURNED_PANIC_REPORT_FIXTURE,
+    SEQUENCE_ITERATION_FIXTURE, STARTUP_FIXTURE, SUMS_IN_LOOPS_FIXTURE, SYNC_CATCH_PROPAGATION_FIXTURE,
+    SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE, TRAIT_REQUIREMENTS_FIXTURE,
+    VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
 use super::index_checks::audit_index_checks;
@@ -69,11 +64,17 @@ pub(crate) fn audit(root: &Path, target: NativeTarget) -> Result<(), String> {
         audit_standard_hello_world(native)
     })?;
 
-    xtask::progress::run("Checking standard formatting execution", || audit_standard_format(native))?;
+    xtask::progress::run("Checking standard formatting execution", || {
+        audit_repeatable_fixture(native, "bray-native-format-", FORMAT_FIXTURE, 0, "standard formatting", &[])
+    })?;
 
-    xtask::progress::run("Checking standard buffer execution", || audit_standard_buffer(native))?;
+    xtask::progress::run("Checking standard buffer execution", || {
+        audit_repeatable_fixture(native, "bray-native-buffer-", RAW_BUFFER_FIXTURE, 0, "raw buffers", &[])
+    })?;
 
-    xtask::progress::run("Checking text cursor execution", || audit_text_cursor(native))?;
+    xtask::progress::run("Checking text cursor execution", || {
+        audit_repeatable_fixture(native, "bray-native-text-cursor-", TEXT_CURSOR_FIXTURE, 42, "text cursors", &[])
+    })?;
 
     xtask::progress::run("Checking native startup", || audit_startup(native))?;
 
@@ -269,56 +270,40 @@ fn audit_atomic_operations(native: NativeAuditTarget<'_>) -> Result<(), String> 
 }
 
 fn audit_memory_layout(native: NativeAuditTarget<'_>) -> Result<(), String> {
-    let fixtures = [STANDARD_MEMORY_SOURCE, MEMORY_LAYOUT_FIXTURE];
-
-    let first = BuiltFixture::build_standard_library("bray-native-memory-layout-first-", native.target, |output| {
-        build_standard_library_fixtures(native, output, &fixtures)
-    })?;
-
-    let second = BuiltFixture::build_standard_library("bray-native-memory-layout-second-", native.target, |output| {
-        build_standard_library_fixtures(native, output, &fixtures)
-    })?;
+    let build = |output: &Path| build_fixture(native, MEMORY_LAYOUT_FIXTURE, output);
+    let first = BuiltFixture::build("bray-native-memory-layout-first-", native.target, build)?;
+    let second = BuiltFixture::build("bray-native-memory-layout-second-", native.target, build)?;
 
     require_equal_files(first.executable(), second.executable(), "memory layout executable")?;
 
     require_equal_artifacts(first.objects(), second.objects())?;
-    require_lowered_layout_operations(native.root, native.target)?;
+    require_lowered_layout_operations(native)?;
 
     execute_product(first.executable(), 42, "executing memory layout operations")
 }
 
-fn audit_text_cursor(native: NativeAuditTarget<'_>) -> Result<(), String> {
-    let output = BuiltFixture::build_standard_library("bray-native-text-cursor-", native.target, |output| {
-        build_standard_library_fixtures(
-            native,
-            output,
-            &[
-                STANDARD_CHARACTER_SOURCE,
-                STANDARD_STRING_SOURCE,
-                TEXT_CURSOR_FIXTURE,
-            ],
-        )
-    })?;
+fn require_lowered_layout_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {
+    let mut command = Command::new(crate::native_toolchain::compiler_executable("brayc"));
 
-    execute_product(output.executable(), 42, "executing standard text scalar iteration")
-}
+    command
+        .current_dir(native.root)
+        .args([
+            "inspect",
+            "lowered",
+            "--format",
+            "json",
+            "--target",
+            native.target.as_str(),
+        ])
+        .arg("--standard-library-root")
+        .arg(crate::runtime_artifact::standard_library_directory(native.root, native.target))
+        .arg(native.root.join(MEMORY_LAYOUT_FIXTURE));
 
-fn require_lowered_layout_operations(root: &Path, target: NativeTarget) -> Result<(), String> {
-    let compilation = standard_library_compilation(root, target, &[STANDARD_MEMORY_SOURCE, MEMORY_LAYOUT_FIXTURE])?;
-
-    let inspection = render_lowered_inspection(&compilation, InspectionTarget::source(1), OutputFormat::Json)
-        .map_err(|error| format!("could not inspect lowered memory layout operations: {error:?}"))?;
-
-    let (report, diagnostics) = inspection.into_parts();
-
-    if diagnostics.has_errors() {
-        return Err(format!(
-            "lowered memory layout inspection reported diagnostics: {diagnostics:?}"
-        ));
-    }
+    let output = xtask::command::require_success(command, "inspecting lowered memory layout operations")?;
+    let report = String::from_utf8_lossy(&output.stdout);
 
     require_evidence(
-        report.as_str(),
+        &report,
         &[
             r#""value": "size_of""#,
             r#""value": "align_of""#,
@@ -377,36 +362,23 @@ fn audit_entry_result(native: NativeAuditTarget<'_>) -> Result<(), String> {
 }
 
 fn audit_host_behavior(native: NativeAuditTarget<'_>) -> Result<(), String> {
-    for (name, fixture, expected, stderr, uses_standard_library) in [
-        ("async unit", ASYNC_UNIT_FIXTURE, 0, None, false),
-        ("async i32", ASYNC_I32_FIXTURE, 42, None, false),
-        ("synchronous catch propagation", SYNC_CATCH_PROPAGATION_FIXTURE, 0, None, false),
-        ("independently started tasks", ASYNC_TASKS_FIXTURE, 0, None, true),
-        (
-            "async Result.Error",
-            ASYNC_ERROR_FIXTURE,
-            1,
-            Some("entry returned an error"),
-            false,
-        ),
+    for (name, fixture, expected, stderr) in [
+        ("async unit", ASYNC_UNIT_FIXTURE, 0, None),
+        ("async i32", ASYNC_I32_FIXTURE, 42, None),
+        ("synchronous catch propagation", SYNC_CATCH_PROPAGATION_FIXTURE, 0, None),
+        ("independently started tasks", ASYNC_TASKS_FIXTURE, 0, None),
+        ("async Result.Error", ASYNC_ERROR_FIXTURE, 1, Some("entry returned an error")),
         (
             "synchronous Result.Error cleanup",
             "xtask/fixtures/runtime-products/synchronous/sync-result-cleanup.bray",
             1,
             Some("entry returned an error\nentry error finalizer\nentry error destructor"),
-            false,
         ),
-        (
-            "synchronous panic",
-            SYNC_PANIC_FIXTURE,
-            1,
-            Some("native readiness panic"),
-            false,
-        ),
+        ("synchronous panic", SYNC_PANIC_FIXTURE, 1, Some("native readiness panic")),
     ] {
-        let first = build_host_fixture(native, "bray-native-host-first-", fixture, uses_standard_library)?;
+        let first = build_host_fixture(native, "bray-native-host-first-", fixture)?;
 
-        let second = build_host_fixture(native, "bray-native-host-second-", fixture, uses_standard_library)?;
+        let second = build_host_fixture(native, "bray-native-host-second-", fixture)?;
 
         require_equal_files(first.executable(), second.executable(), name)?;
 
@@ -441,26 +413,8 @@ pub(super) fn build_host_fixture(
     native: NativeAuditTarget<'_>,
     prefix: &str,
     fixture: &str,
-    uses_standard_library: bool,
 ) -> Result<BuiltFixture, String> {
-    if uses_standard_library {
-        BuiltFixture::build_standard_library(prefix, native.target, |output| {
-            build_standard_library_fixtures(
-                native,
-                output,
-                &[
-                    STANDARD_RUN_SOURCE,
-                    STANDARD_POINTER_SOURCE,
-                    STANDARD_TASK_SOURCE,
-                    STANDARD_TASK_EVENT_SOURCE,
-                    STANDARD_TESTING_SOURCE,
-                    fixture,
-                ],
-            )
-        })
-    } else {
-        BuiltFixture::build_command_line(prefix, native.target, |output| build_fixture(native, fixture, output))
-    }
+    BuiltFixture::build(prefix, native.target, |output| build_fixture(native, fixture, output))
 }
 
 pub(super) fn native_output(prefix: &str) -> Result<tempfile::TempDir, String> {

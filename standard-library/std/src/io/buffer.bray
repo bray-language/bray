@@ -1,7 +1,7 @@
 trusted module std.io;
 
-using std.bytes;
-using std.memory;
+using std.collection;
+using core.memory;
 
 /// The capacity of a buffer when the program names none.
 internal const BUFFER_CAPACITY: usize = 8192;
@@ -10,7 +10,7 @@ internal const BUFFER_CAPACITY: usize = 8192;
 struct BufferedReader<Source>
 {
     internal mut source: Source;
-    internal mut storage: std.bytes.Buffer;
+    internal mut storage: std.collection.List<u8>;
     internal capacity: usize;
     internal mut start: usize;
     internal mut length: usize;
@@ -75,7 +75,7 @@ struct BufferedWriter<Sink>
 /// The bytes that a buffered writer holds until it drains them. They are lost when it ends while it still holds some.
 struct StagedBytes
 {
-    internal mut storage: std.bytes.Buffer;
+    internal mut storage: std.collection.List<u8>;
     internal capacity: usize;
     internal mut start: usize;
     internal mut length: usize;
@@ -99,11 +99,11 @@ struct StagedBytes
     }
 }
 
-internal func zeroed_buffer(pos length: usize) -> std.bytes.Buffer
+internal func zeroed_buffer(pos length: usize) -> std.collection.List<u8>
 {
-    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(length);
+    let mut buffer: std.collection.List<u8> = std.collection.List<u8>.with_capacity(length);
 
-    buffer.resize(new_length = length);
+    buffer.resize(new_length = length, fill = 0);
 
     return buffer;
 }

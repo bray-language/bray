@@ -13,6 +13,7 @@ mod layout;
 mod list;
 mod multiline;
 mod node;
+mod region;
 mod surface;
 mod syntax;
 #[cfg(test)]
@@ -30,6 +31,7 @@ pub use multiline::{
     MULTILINE_STRING_QUOTES, MultilineStringError, MultilineStringErrorKind, MultilineStringLayout, template_text_lines,
 };
 pub use node::{SeparatedSyntaxNode, SourceSyntaxNode, SyntaxNode};
+pub use region::ChangedRegions;
 pub use syntax::{
     AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, AbsenceExpressionSyntax, AbsenceExpressionSyntaxBuilder,
     AccessExpressionSyntax, AccessExpressionSyntaxBuilder, ArgumentListSyntax, ArgumentListSyntaxBuilder,

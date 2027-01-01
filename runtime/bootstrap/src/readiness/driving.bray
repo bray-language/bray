@@ -1,0 +1,246 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.readiness;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using internal core.memory;
+using internal bray.runtime.bootstrap.event;
+using internal bray.runtime.bootstrap.execution;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.host.product;
+using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap.scheduler;
+
+static SERVICE: Service =
+{
+    drive_service = drive_place,
+    interrupt_service = interrupt_place,
+    prepare_service = bray.runtime.bootstrap.execution.prepare_socket_wait,
+    unwatch_service = unwatch_in_place,
+    retire_service = retire_place
+};
+
+trusted internal func unwatch_in_place(pos handle: usize, kind: u32)
+{
+    unwatch_handle(core.atomic.load<usize, 1>(&(place()).queue), handle = handle, kind = kind);
+}
+
+trusted internal func drive_place(pos changes: (&core.atomic.Atomic<u32>)?, seen: u32, milliseconds: u32) -> bool
+{
+    let value = place();
+    let waits = changes matches ?_;
+
+    let use = if waits
+    {
+        yield WAITING;
+    }
+    else
+    {
+        yield LOOKING;
+    };
+
+    if !claim(&value.use, use = use)
+    {
+        return false;
+    }
+
+    let queue = core.atomic.load<usize, 1>(&value.queue);
+    let mut notices: [Notice; BATCH] = [no_notice(); BATCH];
+
+    let count = if let ?number = changes
+    {
+        yield wait_announced(
+            queue,
+            changes = number,
+            seen = seen,
+            milliseconds = milliseconds,
+            notices = &mut notices[..]
+        );
+    }
+    else
+    {
+        yield take_notices(queue, milliseconds = 0, notices = &mut notices[..]);
+    };
+
+    core.atomic.store<usize, 0>(&value.looks, core.atomic.load<usize, 0>(&value.looks) + 1);
+    core.atomic.store<u32, 4>(&value.use, FREE);
+
+    deliver(&notices[..count]);
+
+    if waits && core.atomic.exchange<u32, 4>(&value.rests, 0) != 0
+    {
+        bray.runtime.bootstrap.execution.wake_watchers();
+    }
+
+    return true;
+}
+
+// A look is over in less than a microsecond, so a thread that wants to wait tries again after one. Without that it
+// would sleep elsewhere, and a watcher would have to look every millisecond in the meantime.
+trusted internal func claim(pos current: &core.atomic.Atomic<u32>, use: u32) -> bool
+    uses(intrinsic)
+{
+    for _ in 0..CLAIM_TRIES
+    {
+        let (observed, claimed) = core.atomic.compare_exchange<u32, 4, 0>(current, expected = FREE, desired = use);
+
+        if claimed
+        {
+            return true;
+        }
+
+        if use == LOOKING || observed == WAITING
+        {
+            return false;
+        }
+
+        trusted core.target.spin_loop_hint();
+    }
+
+    return false;
+}
+
+// Announces that this thread waits in the place, so the next change interrupts it. The announcement ends before
+// anything else happens, because the thread itself reports changes afterwards.
+internal func wait_announced(
+    pos queue: usize,
+    changes: &core.atomic.Atomic<u32>,
+    seen: u32,
+    milliseconds: u32,
+    notices: &mut [Notice]
+) -> usize
+{
+    if !bray.runtime.bootstrap.scheduler.announce_place(changes, seen = seen)
+    {
+        return 0;
+    }
+
+    let count = take_notices(queue, milliseconds = milliseconds, notices = notices);
+
+    bray.runtime.bootstrap.scheduler.withdraw_place(changes);
+
+    return count;
+}
+
+trusted internal func interrupt_place()
+{
+    interrupt_queue(core.atomic.load<usize, 1>(&(place()).interrupt));
+}
+
+trusted internal func retire_place()
+{
+    let value = place();
+
+    let records: core.memory.RawBuffer<Record>? =
+    {
+        let lease = bray.runtime.bootstrap.host.host_access();
+
+        if !lease.active
+        {
+            return;
+        }
+
+        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+        let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+        if host.watched_sources != 0
+        {
+            return;
+        }
+
+        host.empty_record = 0;
+
+        yield core.memory.take<core.memory.RawBuffer<Record>>(&mut host.records);
+    };
+
+    _ = records;
+
+    core.atomic.store<usize, 2>(&value.service, 0);
+
+    close_queue(
+        core.atomic.exchange<usize, 0>(&value.queue, 0),
+        interrupt = core.atomic.exchange<usize, 0>(&value.interrupt, 0)
+    );
+}
+
+// The names of the events are looked up first, because a signal takes the same lock again.
+trusted internal func deliver(pos notices: &[Notice])
+    uses(raw_memory)
+{
+    if notices.length() == 0
+    {
+        return;
+    }
+
+    let mut events: [(usize, usize); BATCH] = [(0, 0); BATCH];
+
+    {
+        let lease = bray.runtime.bootstrap.host.host_access();
+
+        if !lease.active
+        {
+            return;
+        }
+
+        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+        let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+        if let ?mut buffer = host.records
+        {
+            let rows = trusted core.memory.initialized_slice_mut<Record>(&mut buffer);
+
+            for index in 0..notices.length()
+            {
+                let notice = notices[index];
+
+                if let ?position = record_position(&rows.*, registration = notice.registration)
+                {
+                    let record = &rows[position - 1];
+
+                    events[index] = (
+                        if notice.readable
+                        {
+                            yield record.readable;
+                        }
+                        else
+                        {
+                            yield 0;
+                        },
+                        if notice.writable
+                        {
+                            yield record.writable;
+                        }
+                        else
+                        {
+                            yield 0;
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    // Only threads of the native host drive the place.
+    let entered = trusted lambda()
+        ensures(trusted bray.runtime.bootstrap.host.product.native_host())
+        executes(pure, total) {};
+
+    entered();
+
+    for index in 0..notices.length()
+    {
+        let (readable, writable) = events[index];
+
+        // The socket can have ended in the meantime. Its names are then unknown, and the signal has no effect.
+        if readable != 0
+        {
+            _ = trusted bray.runtime.bootstrap.event.signal(readable);
+        }
+
+        if writable != 0
+        {
+            _ = trusted bray.runtime.bootstrap.event.signal(writable);
+        }
+    }
+}

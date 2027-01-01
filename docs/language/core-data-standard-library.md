@@ -54,24 +54,22 @@ and are independent of host locale. Normalization has a separate policy contract
 
 ## Bytes and sequences
 
-The constructor without a name of `std.bytes.Buffer` and of each type in `std.collection` that owns its elements creates
-an empty value. It allocates nothing, can't fail and can run at compile time, so a static can hold an empty collection.
-`with_capacity` also reserves memory for the given number of elements.
+The constructor without a name of each type in `std.collection` that owns its elements creates an empty value. It
+allocates nothing, can't fail and can run at compile time, so a static can hold an empty collection. `with_capacity`
+also reserves memory for the given number of elements.
 
-`std.bytes.Buffer` owns a byte sequence. Its shared and mutable views depend on that owner. Equality and order compare
-byte contents, not capacity. A buffer has the access by index, the slices, `first`, `last`, `get`, their forms for
-changes, and the three kinds of iteration that `std.collection.List<u8>` has. `append` also takes one byte and a
-`count`, and appends the byte that many times.
+`std.collection.List<u8>` owns a sequence of bytes. It implements `std.format.Sink`, so formatted values can be written
+to its end.
 
-An operation that reserves memory for a buffer or a collection panics when the allocation fails, and also when it asks
-for more elements than any allocation can hold.
+An operation that reserves memory for a collection panics when the allocation fails, and also when it asks for more
+elements than any allocation can hold.
 
 `reserve` provides capacity for the current length plus the requested additional amount without changing contents.
-`reserve_exact` requests only the required capacity. `resize` preserves the existing prefix, truncates when shrinking,
-and appends the supplied fill byte when growing. Truncating to a length no smaller than the current length changes
-nothing. `pop` returns `none` for an empty buffer. Mutation and reallocation require the ordinary exclusive access, so
-a live view that overlaps the buffer storage cannot be used as its append source under
-[borrow rules](ownership-and-borrowing/borrow-rules.md).
+`reserve_exact` requests only the required capacity. `resize` keeps the elements at the start of a list. It truncates a
+list that is longer than the new length, and appends copies of the given value to a shorter one. `append` also takes one
+value and a `count`, and appends that many copies of it. Truncating to a length no smaller than the current length
+changes nothing. Mutation and reallocation require the ordinary exclusive access, so a live view that overlaps the
+storage of a list cannot be used as its append source under [borrow rules](ownership-and-borrowing/borrow-rules.md).
 
 Every slice of bytes has `find`, `contains`, `starts_with`, `ends_with`, `split`, `split_first` and `lines` too. The
 part is a `u8` or a slice of bytes, and positions count bytes. The other rules are the ones for
@@ -190,8 +188,8 @@ type with a [copy contract](types/copy-contracts.md) has an implementation, and 
 implementation for these types needs no `using`.
 
 The collections in `std.collection` have an implementation when their elements do. The copy holds a clone of each
-element. A cloned hash collection gives its elements in the same order as the original. `std.bytes.Buffer`,
-`std.path.Path`, `std.path.NativeText` and the owned C strings can be cloned too.
+element. A cloned hash collection gives its elements in the same order as the original. `std.path.Path`,
+`std.path.NativeText` and the owned C strings can be cloned too.
 
 ```bray
 using std.collection;
@@ -453,5 +451,5 @@ Moving bytes to positions that are known only at run time takes many steps on th
 
 - [Language index](index.md)
 - [Built-in declarations](built-ins-and-standard-library.md)
-- [Memory and allocation](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md)
+- [Memory and allocation](targets-layout-abi-and-raw-memory/memory-helpers.md)
 - [I/O and platform services](io-and-platform-services.md)

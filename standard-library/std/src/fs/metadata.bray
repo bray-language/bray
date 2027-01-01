@@ -2,7 +2,7 @@ trusted module std.fs;
 
 using std.io;
 using std.path;
-using std.memory;
+using core.memory;
 using internal std.platform;
 using std.time;
 
@@ -81,7 +81,7 @@ trusted internal func path_metadata(pos path: &std.path.Path) -> Result<FileMeta
 
     let status: std.platform.PlatformStatus = trusted platform_path_metadata(
         platform_path(path),
-        metadata = std.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata),
+        metadata = core.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata),
     );
 
     try checked_platform_status(status);

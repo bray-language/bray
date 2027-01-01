@@ -63,6 +63,8 @@ impl Compilation {
 
         if signature.has_panic_report_context() {
             Ok(classified.with_panic_report_context())
+        } else if signature.takes_frame_storage() {
+            Ok(classified.with_frame_storage())
         } else {
             Ok(classified)
         }

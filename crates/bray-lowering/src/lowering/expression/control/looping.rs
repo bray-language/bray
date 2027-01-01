@@ -45,9 +45,9 @@ impl Lowerer<'_> {
 
         let depth = self.active_scopes.len();
 
-        let (scope, decided) = self.lower_scoped_condition(*condition_id, header, body_entry, exhausted, &source)?;
+        let (scope, outcome) = self.lower_scoped_condition(*condition_id, header, body_entry, exhausted, &source)?;
 
-        if !decided {
+        if !outcome.is_decided() {
             self.finish_unreachable_blocks(&[body_entry, exhausted], &source)?;
 
             if scope.is_some() {

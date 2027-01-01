@@ -1,7 +1,7 @@
 @target(target.identity.SYSTEM == "windows")
 trusted internal module std.platform;
 
-using std.memory;
+using core.memory;
 
 internal static EMPTY_WINDOWS_TEXT: u16 = 0;
 
@@ -9,16 +9,16 @@ internal static EMPTY_WINDOWS_TEXT: u16 = 0;
 internal struct AlignedWindowsText
 {
     pointer: DataPointer<u16>;
-    storage: std.memory.RawBuffer<u16>?;
+    storage: core.memory.RawBuffer<u16>?;
 }
 
-trusted internal func zeroed_windows_text(pos units: usize) -> std.memory.RawBuffer<u16>
+trusted internal func zeroed_windows_text(pos units: usize) -> core.memory.RawBuffer<u16>
 {
-    let mut buffer: std.memory.RawBuffer<u16> = std.memory.RawBuffer<u16>.with_capacity(units);
+    let mut buffer: core.memory.RawBuffer<u16> = core.memory.RawBuffer<u16>.with_capacity(units);
 
     for _ in 0..units
     {
-        internal std.memory.initialize_spare<u16>(&mut buffer, 0);
+        internal core.memory.initialize_spare<u16>(&mut buffer, 0);
     }
 
     return buffer;
@@ -27,7 +27,7 @@ trusted internal func zeroed_windows_text(pos units: usize) -> std.memory.RawBuf
 trusted internal func owned_windows_text(
     pos bytes: &[u8],
     terminate: bool,
-) -> Result<std.memory.RawBuffer<u16>, PlatformStatus>
+) -> Result<core.memory.RawBuffer<u16>, PlatformStatus>
 {
     if bytes.length() % 2 != 0
     {
@@ -45,7 +45,7 @@ trusted internal func owned_windows_text(
         yield 0;
     };
 
-    let mut storage: std.memory.RawBuffer<u16> = std.memory.RawBuffer<u16>.with_capacity(units + extra);
+    let mut storage: core.memory.RawBuffer<u16> = core.memory.RawBuffer<u16>.with_capacity(units + extra);
 
     let mut index: usize = 0;
 
@@ -53,13 +53,13 @@ trusted internal func owned_windows_text(
     {
         let code_unit: u16 = bytes[index] as u16 | bytes[index + 1] as u16 << 8;
 
-        internal std.memory.initialize_spare<u16>(&mut storage, code_unit);
+        internal core.memory.initialize_spare<u16>(&mut storage, code_unit);
         index += 2;
     }
 
     if terminate
     {
-        internal std.memory.initialize_spare<u16>(&mut storage, 0);
+        internal core.memory.initialize_spare<u16>(&mut storage, 0);
     }
 
     return Ok(storage);
@@ -77,25 +77,25 @@ trusted internal func aligned_windows_text(pos bytes: &[u8]) -> Result<AlignedWi
     {
         return Ok(
             {
-                pointer = std.memory.address_of<u16>(&EMPTY_WINDOWS_TEXT),
+                pointer = core.memory.address_of<u16>(&EMPTY_WINDOWS_TEXT),
                 storage = none
             }
         );
     }
 
-    let address: DataPointer<u8> = internal std.memory.slice_pointer(bytes, count = bytes.length());
+    let address: DataPointer<u8> = internal core.memory.slice_pointer(bytes, count = bytes.length());
 
     if internal pointer_handle(address) % 2 == 0
     {
         return Ok(
             {
-                pointer = trusted std.memory.reinterpret<u16, u8>(address),
+                pointer = trusted core.memory.reinterpret<u16, u8>(address),
                 storage = none
             }
         );
     }
 
-    let buffer: std.memory.RawBuffer<u16> = try internal owned_windows_text(bytes, terminate = false);
+    let buffer: core.memory.RawBuffer<u16> = try internal owned_windows_text(bytes, terminate = false);
     let pointer: DataPointer<u16> = buffer.pointer.address;
 
     return Ok(

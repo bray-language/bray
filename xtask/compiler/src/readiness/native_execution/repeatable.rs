@@ -59,11 +59,11 @@ pub(super) fn audit_repeatable_fixtures(
     prefix: &str,
     audit: RepeatableFixtureAudit<'_>,
 ) -> Result<(), String> {
-    let first = BuiltFixture::build_command_line(&format!("{prefix}first-"), native.target, |output| {
+    let first = BuiltFixture::build(&format!("{prefix}first-"), native.target, |output| {
         build_fixtures(native, output, BuildMode::Debug, None, audit.fixtures)
     })?;
 
-    let second = BuiltFixture::build_command_line(&format!("{prefix}second-"), native.target, |output| {
+    let second = BuiltFixture::build(&format!("{prefix}second-"), native.target, |output| {
         build_fixtures(native, output, BuildMode::Debug, None, audit.fixtures)
     })?;
 
@@ -77,7 +77,7 @@ pub(super) fn audit_repeatable_fixtures(
         require_evidence(&report, audit.required_object_evidence)?;
     }
 
-    let optimized = BuiltFixture::build_command_line(&format!("{prefix}release-"), native.target, |output| {
+    let optimized = BuiltFixture::build(&format!("{prefix}release-"), native.target, |output| {
         build_fixtures(native, output, BuildMode::Release, None, audit.fixtures)
     })?;
 

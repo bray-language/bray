@@ -83,7 +83,7 @@ struct TimeOfDay
     /// Writes the time in ISO 8601, such as `14:45:00`. A part of a second has as many digits as it needs.
     func to_iso8601() -> string
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_time(self);
 
@@ -111,7 +111,7 @@ impl TimeOfDayFormat = TimeOfDay(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_time(self);
 
@@ -208,7 +208,7 @@ struct LocalDateTime
     /// Writes the date and time in ISO 8601, such as `2026-08-30T14:45:00`.
     func to_iso8601() -> string
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_local(self);
 
@@ -244,7 +244,7 @@ impl LocalDateTimeFormat = LocalDateTime(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
+        let mut text: std.format.AsciiText = std.format.AsciiText();
 
         text.append_local(self);
 

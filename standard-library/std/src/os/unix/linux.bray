@@ -2,13 +2,13 @@
 trusted internal module std.os.unix;
 
 using core.memory;
-using std.memory;
-using std.memory.function;
 using std.os.linux;
 
 const AT_SYMLINK_NOFOLLOW: i32 = std.os.linux.AT_SYMLINK_NOFOLLOW;
 
 const ENOENT: i32 = std.os.linux.ENOENT;
+
+const ESRCH: i32 = std.os.linux.ESRCH;
 
 const O_APPEND: i32 = std.os.linux.O_APPEND;
 
@@ -242,6 +242,37 @@ trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usi
     return trusted std.os.linux.write(descriptor, source = source, length = length);
 }
 
+/// Sends bytes on a socket. A closed connection gives an error and doesn't end the program.
+trusted func send(pos descriptor: i32, pos source: DataPointer<u8>, length: usize) -> isize
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length),
+    )
+    ensures(result < 0 || result.truncate_to<usize>() <= length)
+    uses(foreign_call)
+{
+    return trusted std.os.linux.send_socket(
+        descriptor,
+        source = source,
+        length = length,
+        flags = std.os.linux.MSG_NOSIGNAL
+    );
+}
+
+/// `send` needs this on other systems.
+trusted func prevent_pipe_signal(pos descriptor: i32) -> i32
+{
+    _ = descriptor;
+
+    return 0;
+}
+
+trusted func set_non_blocking(pos descriptor: i32) -> i32
+    uses(foreign_call)
+{
+    return trusted std.os.linux.fcntl(descriptor, std.os.linux.F_SETFL, std.os.linux.O_NONBLOCK);
+}
+
 trusted func socket_pair() -> (i32, [i32; 2])
     uses(foreign_call)
 {
@@ -253,7 +284,7 @@ trusted func socket_pair() -> (i32, [i32; 2])
         return (-1, pair);
     }
 
-    let descriptors: DataPointer<i32> = internal std.memory.slice_pointer_mut<i32>(output, count = 2);
+    let descriptors: DataPointer<i32> = internal core.memory.slice_pointer_mut<i32>(output, count = 2);
 
     let status: i32 = trusted std.os.linux.socket_pair(
         std.os.linux.AF_UNIX,
@@ -275,7 +306,7 @@ trusted func initialize_spawn_actions(pos actions: DataPointer<u8>) -> i32
     uses(foreign_call, layout_reinterpret)
 {
     return trusted std.os.linux.spawn_actions_initialize(
-        trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions)
+        trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions)
     );
 }
 
@@ -283,7 +314,7 @@ trusted func add_spawn_close(pos actions: DataPointer<u8>, descriptor: i32) -> i
     uses(foreign_call, layout_reinterpret)
 {
     return trusted std.os.linux.spawn_actions_add_close(
-        trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
+        trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
         descriptor = descriptor,
     );
 }
@@ -292,7 +323,7 @@ trusted func add_spawn_duplicate(pos actions: DataPointer<u8>, source: i32, dest
     uses(foreign_call, layout_reinterpret)
 {
     return trusted std.os.linux.spawn_actions_add_duplicate(
-        trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
+        trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
         source = source,
         destination = destination,
     );
@@ -302,7 +333,7 @@ trusted func add_spawn_working_directory(pos actions: DataPointer<u8>, path: Dat
     uses(foreign_call, layout_reinterpret)
 {
     return trusted std.os.linux.spawn_actions_add_chdir(
-        trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
+        trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
         path = path,
     );
 }
@@ -311,7 +342,7 @@ trusted func add_spawn_directory_descriptor(pos actions: DataPointer<u8>, descri
     uses(foreign_call, layout_reinterpret)
 {
     return trusted std.os.linux.spawn_actions_add_fchdir(
-        trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
+        trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
         descriptor = descriptor,
     );
 }
@@ -320,7 +351,7 @@ trusted func destroy_spawn_actions(pos actions: DataPointer<u8>) -> i32
     uses(foreign_call, layout_reinterpret)
 {
     return trusted std.os.linux.spawn_actions_destroy(
-        trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions)
+        trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions)
     );
 }
 
@@ -336,8 +367,8 @@ trusted func spawn(
     return trusted std.os.linux.posix_spawn(
         process,
         path = executable,
-        actions = trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
-        attributes = std.memory.null<u8>(),
+        actions = trusted core.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
+        attributes = core.memory.null<u8>(),
         arguments = arguments,
         environment = environment,
     );
@@ -368,20 +399,20 @@ trusted func pthread_create(
 ) -> (i32, u64)
     uses(foreign_call, layout_reinterpret)
 {
-    let entry_pointer: FunctionPointer<ThreadStartRoutine> = trusted std.memory.function_address(entry);
+    let entry_pointer: FunctionPointer<ThreadStartRoutine> = trusted core.memory.function_address(entry);
 
-    let native_pointer: FunctionPointer<std.os.linux.ThreadStartRoutine> = trusted std.memory.function.reinterpret<
+    let native_pointer: FunctionPointer<std.os.linux.ThreadStartRoutine> = trusted core.memory.function.reinterpret<
         std.os.linux.ThreadStartRoutine,
         ThreadStartRoutine
     >(entry_pointer);
 
-    let native_entry: std.os.linux.ThreadStartRoutine = trusted std.memory.callable_from_pointer(native_pointer);
+    let native_entry: std.os.linux.ThreadStartRoutine = trusted core.memory.callable_from_pointer(native_pointer);
 
     let mut thread: u64 = 0;
 
     let status: i32 = trusted std.os.linux.pthread_create(
-        std.memory.address_of_mut<u64>(&mut thread),
-        attributes = trusted std.memory.reinterpret<std.os.linux.PThreadAttribute, PThreadAttribute>(attributes),
+        core.memory.address_of_mut<u64>(&mut thread),
+        attributes = trusted core.memory.reinterpret<std.os.linux.PThreadAttribute, PThreadAttribute>(attributes),
         entry = native_entry,
         context = context,
     );
@@ -424,7 +455,7 @@ trusted func pthread_key_create(pos key: DataPointer<u64>, pos destructor: Threa
 
     if observed.0 == 0
     {
-        trusted std.memory.write<u64>(key, observed.1);
+        trusted core.memory.write<u64>(key, observed.1);
     }
 
     return observed.0;
@@ -445,21 +476,21 @@ trusted internal func prepare_pthread_key_create(
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let destructor_pointer: FunctionPointer<ThreadStorageDestructor> = trusted std.memory.function_address(destructor);
+    let destructor_pointer: FunctionPointer<ThreadStorageDestructor> = trusted core.memory.function_address(destructor);
 
-    let native_pointer: FunctionPointer<std.os.linux.ThreadStorageDestructor> = trusted std.memory.function.reinterpret<
-        std.os.linux.ThreadStorageDestructor,
-        ThreadStorageDestructor
-    >(destructor_pointer);
+    let native_pointer: FunctionPointer<std.os.linux.ThreadStorageDestructor> =
+        trusted core.memory.function.reinterpret<std.os.linux.ThreadStorageDestructor, ThreadStorageDestructor>(
+            destructor_pointer
+        );
 
-    let native_destructor: std.os.linux.ThreadStorageDestructor = trusted std.memory.callable_from_pointer(
+    let native_destructor: std.os.linux.ThreadStorageDestructor = trusted core.memory.callable_from_pointer(
         native_pointer,
     );
 
     let mut native_key: u32 = 0;
 
     let status: i32 = trusted std.os.linux.pthread_key_create(
-        std.memory.address_of_mut<u32>(&mut native_key),
+        core.memory.address_of_mut<u32>(&mut native_key),
         destructor = native_destructor,
     );
 
@@ -484,7 +515,7 @@ trusted func pthread_getspecific(pos key: u64) -> DataPointer<u8>
 {
     if key > u32.MAX as u64
     {
-        return std.memory.null<u8>();
+        return core.memory.null<u8>();
     }
 
     return trusted std.os.linux.pthread_getspecific(key.truncate_to<u32>());

@@ -1,7 +1,7 @@
 module awaits_in_one_frame;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using std.task;
 using std.testing;
 
@@ -240,7 +240,7 @@ async func keep_twice<T>(pos first: T, pos second: T) -> (T?, T)
     record(2);
     kept = second;
 
-    let last = await pass_on<T>(std.testing.assert_present<T>(std.memory.take<T>(&mut kept)));
+    let last = await pass_on<T>(std.testing.assert_present<T>(core.memory.take<T>(&mut kept)));
 
     return (kept, last);
 }

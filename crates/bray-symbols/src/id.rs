@@ -54,7 +54,7 @@ impl SymbolId {
     /// declaration leaves the IDs of the imported symbols as they are.
     pub(crate) const FIRST_IMPORTED: Self = Self(1 << 31);
 
-    /// The number of IDs for imported symbols.
+    /// The number of IDs for imported symbols: half of the values of 32 bits.
     pub const IMPORTED_CAPACITY: u64 = 1 << 31;
 
     /// Creates a compilation-local ID from its numeric representation.

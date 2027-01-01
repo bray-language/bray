@@ -1,5 +1,6 @@
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::{DeclarationName, ModulePath};
+use crate::piece::{ObservedPart, PieceReader, TablePiece, TablePieceKind};
 use crate::surface::{DeclarationSurface, SyntaxAnchor};
 
 /// Syntax declaration category recorded before symbols exist.
@@ -84,6 +85,11 @@ pub enum DeclarationKind {
 }
 
 impl DeclarationKind {
+    /// Returns whether the declaration only names other declarations, as `using` and `export` do.
+    pub const fn is_link(self) -> bool {
+        matches!(self, Self::Using | Self::Export)
+    }
+
     /// Returns this declaration kind's stable machine-readable name.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -316,7 +322,7 @@ pub struct ContainerRecord {
     kind: ContainerKind,
     parent: Option<ContainerId>,
     module_path: Option<ModulePath>,
-    declarations: Box<[DeclarationId]>,
+    declarations: ObservedPart<Box<[DeclarationId]>>,
     module_parts: Box<[ModulePartId]>,
 }
 
@@ -327,9 +333,23 @@ impl ContainerRecord {
             kind: input.kind,
             parent: input.parent,
             module_path: input.module_path,
-            declarations: input.declarations,
+            declarations: ObservedPart::new(
+                input.declarations,
+                TablePiece::new(TablePieceKind::ContainerMembers, input.id.raw()),
+            ),
             module_parts: input.module_parts,
         }
+    }
+
+    pub(crate) const fn observe(&mut self, reader: PieceReader) {
+        self.declarations.observe(reader);
+    }
+
+    /// Returns whether two records are the same apart from the declarations in the container.
+    pub(crate) fn has_same_head(&self, other: &Self) -> bool {
+        let head = |container: &Self| (container.id, container.kind, container.parent);
+
+        head(self) == head(other) && self.module_path == other.module_path && self.module_parts == other.module_parts
     }
 
     /// Returns this container's stable ID.
@@ -354,7 +374,7 @@ impl ContainerRecord {
 
     /// Returns declarations directly owned by this container in stable order.
     pub fn declarations(&self) -> &[DeclarationId] {
-        &self.declarations
+        self.declarations.read()
     }
 
     /// Returns module parts that contribute to this module container.
@@ -380,7 +400,7 @@ pub struct ModulePartRecord {
     declaration: DeclarationId,
     syntax: SyntaxAnchor,
     surface: DeclarationSurface,
-    declarations: Box<[DeclarationId]>,
+    declarations: ObservedPart<Box<[DeclarationId]>>,
 }
 
 impl ModulePartRecord {
@@ -391,8 +411,22 @@ impl ModulePartRecord {
             declaration: input.declaration,
             syntax: input.syntax,
             surface: input.surface,
-            declarations: input.declarations,
+            declarations: ObservedPart::new(
+                input.declarations,
+                TablePiece::new(TablePieceKind::ModulePartMembers, input.id.raw()),
+            ),
         }
+    }
+
+    pub(crate) const fn observe(&mut self, reader: PieceReader) {
+        self.declarations.observe(reader);
+    }
+
+    /// Returns whether two records are the same apart from the declarations in the part.
+    pub(crate) fn has_same_head(&self, other: &Self) -> bool {
+        let head = |part: &Self| (part.id, part.module_container, part.declaration, part.syntax);
+
+        head(self) == head(other) && self.surface == other.surface
     }
 
     /// Returns this module part's stable ID.
@@ -442,7 +476,7 @@ impl ModulePartRecord {
 
     /// Returns declarations contributed by this module part in source order.
     pub fn declarations(&self) -> &[DeclarationId] {
-        &self.declarations
+        self.declarations.read()
     }
 }
 

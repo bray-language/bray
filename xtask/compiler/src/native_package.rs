@@ -10,8 +10,8 @@ use bray_native_artifact::{
 };
 use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
-    InterfaceValidationLimits, PackageImplementationArtifact, PackageImplementationConfiguration,
-    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, encode_package_interface,
+    PackageImplementationArtifact, PackageImplementationConfiguration, PackageInterfaceExportBundle,
+    PackageInterfaceIdentity, PackageInterfaceSurface, encode_package_interface,
 };
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, PackageVersion};
 use bray_target::NativeTarget;
@@ -69,12 +69,8 @@ pub(crate) fn publish(
     let interface =
         encode_package_interface(&bundle).map_err(|error| format!("foreign interface encoding failed: {error:?}"))?;
 
-    let implementation = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        &bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .map_err(|error| format!("foreign implementation encoding failed: {error:?}"))?;
+    let implementation = PackageImplementationArtifact::try_from_export_bundle(&interface, &bundle)
+        .map_err(|error| format!("foreign implementation encoding failed: {error:?}"))?;
 
     let archive_digest = NativeContentDigest::new(bray_base::sha256(archive));
 
@@ -86,8 +82,8 @@ pub(crate) fn publish(
     );
 
     let index = NativeArtifactIndex::try_new(target, producer, [unit], [])
-        .and_then(|index| index.encode())
-        .map_err(|error| format!("foreign native index is invalid: {error:?}"))?;
+        .map_err(|error| format!("foreign native index is invalid: {error:?}"))?
+        .encode();
 
     implementation
         .try_native_only_artifact(&index, &[(archive_digest.bytes(), Arc::from(archive))])
@@ -135,20 +131,16 @@ pub(crate) fn standard_library_inputs(
         .target_inventory(selected.profile().identity(), selected.runtime_abi())
         .map_err(|error| format!("foreign host dependency inventory could not load: {error:?}"))?;
 
-    let mut dependencies = vec![
-        inventory
-            .package_implementation()
-            .input(resolver.root().path())
-            .load_implementation()
-            .map_err(|error| format!("foreign host dependency could not load: {error:?}"))?,
-    ];
+    let mut dependencies = Vec::new();
 
-    for record in inventory.native_dependencies() {
+    let implementations = inventory.packages().map(|package| package.implementation());
+
+    for record in implementations.chain(inventory.native_dependencies()) {
         dependencies.push(
             record
                 .input(resolver.root().path())
                 .load_implementation()
-                .map_err(|error| format!("foreign host native dependency could not load: {error:?}"))?,
+                .map_err(|error| format!("foreign host dependency could not load: {error:?}"))?,
         );
     }
 
@@ -305,7 +297,7 @@ fn with_unowned_providers(
 mod tests {
     use super::publish;
     use bray_native_artifact::NativeUnitKind;
-    use bray_package_interface::{InterfaceValidationLimits, PackageImplementationArtifact};
+    use bray_package_interface::PackageImplementationArtifact;
 
     #[test]
     fn foreign_archive_publishes_with_its_own_identity_and_packed_payload() {
@@ -317,8 +309,7 @@ mod tests {
         )
         .expect("fixture `publish` call must succeed");
 
-        let artifact = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default())
-            .expect("fixture from bytes must succeed");
+        let artifact = PackageImplementationArtifact::try_from_bytes(bytes).expect("fixture from bytes must succeed");
 
         assert_eq!(artifact.identity().interface().package().as_str(), "native.provider");
 

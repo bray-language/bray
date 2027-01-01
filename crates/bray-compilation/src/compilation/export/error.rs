@@ -219,7 +219,7 @@ pub(in crate::compilation::export) fn bundle_error(
 ) -> PackageInterfaceExportError {
     match cause {
         PackageInterfaceExportBuildError::Validation(
-            cause @ (bray_package_interface::InterfaceValidationError::ResourceLimitExceeded { .. }
+            cause @ (bray_package_interface::InterfaceValidationError::SemanticValueTooDeep { .. }
             | bray_package_interface::InterfaceValidationError::AllocationUnavailable { .. }),
         ) => fact_query_export_error(cause.into()),
         _ => panic!("compiler-assembled interface bundle failed: {cause:?}"),

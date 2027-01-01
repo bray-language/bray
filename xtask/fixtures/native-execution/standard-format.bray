@@ -1,9 +1,7 @@
-trusted module std.format;
+module standard_format;
 
-using std.memory;
-
-// The audit compiles only the parts of this module that contain no trusted declaration.
-trusted internal predicate witnessed();
+using std.collection;
+using std.format;
 
 func matches_text_at(pos bytes: &[u8], pos expected: &string, offset: usize) -> bool
 {
@@ -35,7 +33,7 @@ func matches_text_at(pos bytes: &[u8], pos expected: &string, offset: usize) -> 
 
 func main()
 {
-    let mut sink: ByteSink = ByteSink(capacity = 81);
+    let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(81);
     let separator: string = "|";
     let greeting: string = "Hello, world!";
     let truth: bool = true;
@@ -54,7 +52,7 @@ func main()
     try sink.write_value(&greeting);
     try sink.write_value(&separator);
 
-    let centered: Options = Options(
+    let centered: std.format.Options = std.format.Options(
         radix = Decimal,
         precision = 0,
         width = 7,
@@ -68,7 +66,7 @@ func main()
     try sink.write_value(&decimal);
     try sink.write_value(&separator);
 
-    let binary_options: Options = Options(
+    let binary_options: std.format.Options = std.format.Options(
         radix = Binary,
         precision = 0,
         width = 0,
@@ -80,7 +78,7 @@ func main()
     try sink.write_value(&binary, options = binary_options);
     try sink.write_value(&separator);
 
-    let octal_options: Options = Options(
+    let octal_options: std.format.Options = std.format.Options(
         radix = Octal,
         precision = 0,
         width = 0,
@@ -92,7 +90,7 @@ func main()
     try sink.write_value(&octal, options = octal_options);
     try sink.write_value(&separator);
 
-    let lowercase_options: Options = Options(
+    let lowercase_options: std.format.Options = std.format.Options(
         radix = HexadecimalLowercase,
         precision = 0,
         width = 0,
@@ -105,7 +103,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let uppercase_options: Options = Options(
+    let uppercase_options: std.format.Options = std.format.Options(
         radix = HexadecimalUppercase,
         precision = 4,
         width = 7,
@@ -118,7 +116,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let negative_options: Options = Options(
+    let negative_options: std.format.Options = std.format.Options(
         radix = Binary,
         precision = 8,
         width = 12,
@@ -131,7 +129,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let spaced_options: Options = Options(
+    let spaced_options: std.format.Options = std.format.Options(
         radix = Decimal,
         precision = 0,
         width = 0,
@@ -143,7 +141,7 @@ func main()
     try sink.write_value(&spaced, options = spaced_options);
     try sink.write_value(&separator);
 
-    let aligned_options: Options = Options(
+    let aligned_options: std.format.Options = std.format.Options(
         radix = Decimal,
         precision = 0,
         width = 5,
@@ -156,7 +154,7 @@ func main()
 
     try sink.write_value(&separator);
 
-    let escaped_text_options: Options = Options(
+    let escaped_text_options: std.format.Options = std.format.Options(
         radix = Decimal,
         precision = 0,
         width = 0,
@@ -171,7 +169,7 @@ func main()
     try sink.write_value(&character);
     try sink.write_value(&separator);
 
-    let escaped_character_options: Options = Options(
+    let escaped_character_options: std.format.Options = std.format.Options(
         radix = Decimal,
         precision = 0,
         width = 0,
@@ -182,7 +180,7 @@ func main()
 
     try sink.write_value(&escaped_character, options = escaped_character_options);
 
-    let formatted: &[u8] = sink.as_bytes();
+    let formatted: &[u8] = sink.as_slice();
 
     assert(formatted.length() == 81, "formatted length differs");
     assert(matches_text_at(formatted, offset = 0, expected = &"Hello, world!|"), "string formatting differs");

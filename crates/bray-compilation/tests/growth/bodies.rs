@@ -1,4 +1,5 @@
-use crate::{assert_grows_with_the_program, repeated};
+use crate::test_support::{lowered_mir, source_function_lowering};
+use crate::{assert_grows, assert_grows_with_the_program, repeated};
 
 const STEP: &str = "func step(pos n: u32) -> u32 { return n ^ 1; }";
 const LOOK: &str = "func look(pos n: &u32) -> u32 { return n.*; }";
@@ -59,6 +60,24 @@ fn loops() {
     assert_grows_with_the_program(250, |size| {
         body("", &repeated(size, |_| "    for i in 0..given { n = n ^ i; }".to_owned()))
     });
+}
+
+#[test]
+fn additions_that_can_overflow() {
+    let additions = |size| {
+        repeated(size, |index| {
+            format!("    let a{index} = step(given);\n    n = n ^ (a{index} + {index});")
+        })
+    };
+
+    // A check only reports what is wrong. Which additions can't overflow matters to the code.
+    assert_grows(
+        250,
+        |size| body(STEP, &additions(size)),
+        |compilation| {
+            lowered_mir(&source_function_lowering(compilation, "run"));
+        },
+    );
 }
 
 #[test]

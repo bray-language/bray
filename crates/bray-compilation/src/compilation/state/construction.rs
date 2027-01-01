@@ -5,21 +5,18 @@ use std::sync::{Arc, Mutex, OnceLock};
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::RepresentationTypes;
 use bray_codegen::CodegenConfiguration;
-use bray_declarations::{
-    DeclarationChunkResult, DeclarationTable, DeclarationTableResult, SyntaxAnchor, discover_source_unit_declarations,
-    merge_declaration_chunks,
-};
+use bray_declarations::{DeclarationChunkResult, SyntaxAnchor, discover_source_unit_declarations};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceId, SourceInput, SourceLoadError, SourceSnapshot, SourceStore};
-use bray_symbols::{PackageIdentity, SemanticValueStore, SymbolGraph};
+use bray_symbols::{PackageIdentity, SemanticValueStore};
 use bray_syntax::SyntaxTree;
 
 use crate::fact::{
-    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, FactCell, FactCellMap, FactQueryError, FactRuntime,
-    UnitQueryCache,
+    BoundUnitIdentityMap, CancellationToken, CompilationFactKey, CompilationInputKey, FactCell, FactCellMap,
+    FactQueryError, FactRuntime, UnitQueryCache,
 };
-use crate::request::{CompilationRequest, DependencyInterfaceInput};
+use crate::request::{CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest};
 
 use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::load::{
@@ -64,33 +61,12 @@ impl Compilation {
         let worker_budget = options.worker_budget();
 
         let profile = profile.map(|configuration| {
-            let product = profile_product
-                .as_ref()
-                .map(|product| bray_profile::ProfileText::of(&product.local_name()))
-                .or_else(|| {
-                    package_interface_export
-                        .as_ref()
-                        .map(|export| bray_profile::ProfileText::of(export.identity().product()))
-                })
-                .unwrap_or_else(|| {
-                    bray_profile::ProfileText::key(match options.product_kind() {
-                        bray_symbols::ProductKind::Library => "library",
-                        bray_symbols::ProductKind::Executable => "executable",
-                        bray_symbols::ProductKind::Test => "test",
-                    })
-                });
-
-            let context = crate::CompilationProfileContext {
-                package: bray_profile::ProfileText::of(&package_identity),
-                product,
-                target: bray_profile::ProfileText::of(options.selected_target().profile().identity()),
-                cpu: bray_profile::ProfileText::key(
-                    options
-                        .selected_target()
-                        .build_target()
-                        .map_or("custom", |target| target.cpu().as_str()),
-                ),
-            };
+            let context = profile_context(
+                &package_identity,
+                profile_product.as_ref(),
+                package_interface_export.as_ref(),
+                &options,
+            );
 
             (configuration, context)
         });
@@ -113,15 +89,17 @@ impl Compilation {
 
         let discovery_failure = if let Some(resolver) = standard_library.as_ref() {
             match DependencyInterfaceInput::for_standard_library(resolver.clone(), options.selected_target().clone()) {
-                Ok((input, native_inputs)) => {
+                Ok((packages, native_inputs)) => {
                     native_dependencies = native_inputs;
 
-                    if input.package() == &package_identity {
-                        native_dependencies.extend(input.implementation_input().cloned());
-                    } else if !dependency_interfaces.iter().any(|dependency| {
-                        dependency.package() == input.package() && dependency.product() == input.product()
-                    }) {
-                        dependency_interfaces.push(input);
+                    for input in packages {
+                        if input.package() == &package_identity {
+                            native_dependencies.extend(input.implementation_input().cloned());
+                        } else if !dependency_interfaces.iter().any(|dependency| {
+                            dependency.package() == input.package() && dependency.product() == input.product()
+                        }) {
+                            dependency_interfaces.push(input);
+                        }
                     }
 
                     None
@@ -199,7 +177,6 @@ impl Compilation {
                 cancellation: CancellationToken::new(),
                 source_unit_syntax: empty_query_caches(source_count),
                 surface_syntax: empty_query_caches(source_count),
-                body_syntax: (0..source_count).map(|_| OnceLock::new()).collect(),
                 syntax_tree_result: FactCell::new(),
                 declaration_chunks: empty_query_caches(source_count),
                 source_reference_indexes: empty_query_caches(source_count),
@@ -253,9 +230,10 @@ impl Compilation {
                 refinement_conformance: FactCellMap::new(),
                 iteration_sources: FactCellMap::new(),
                 semantic_diagnostics: FactCell::new(),
+                source_checks: FactCellMap::new(),
                 execution_guarantee_diagnostics: FactCell::new(),
-                symbol_semantics: CompilationSymbolSemantics::new(),
-                discovery_symbol_semantics: CompilationSymbolSemantics::new(),
+                symbol_semantics: CompilationSymbolSemantics::new(CompilationFactKey::Symbol),
+                discovery_symbol_semantics: CompilationSymbolSemantics::new(CompilationFactKey::DiscoverySymbol),
                 bound_units: UnitQueryCache::new(),
                 declared_value_type_templates: UnitQueryCache::new(),
                 expression_semantics: UnitQueryCache::new(),
@@ -321,6 +299,9 @@ impl Compilation {
         let cache = self.state.surface_syntax.get(source_id.to_index()?)?;
 
         Some(self.evaluate_query(CompilationFactKey::SurfaceSyntax(source_id), cache, || {
+            // An update that keeps the surface replaces the syntax of the source, so the surface reads the text itself.
+            self.record_input(CompilationInputKey::Source(source_id));
+
             let syntax = self
                 .source_unit_syntax(source_id)
                 .unwrap_or_else(|| panic!("surface cache should match source syntax cache"));
@@ -331,8 +312,7 @@ impl Compilation {
 
     /// Returns the syntax that holds the node of `anchor`.
     ///
-    /// A result that reads it depends on the body around the node or on the surface of the source, not on the rest of the
-    /// text.
+    /// A result that reads it depends on the text of the node, not on the rest of the source.
     pub(in crate::compilation) fn syntax(&self, anchor: SyntaxAnchor) -> &SyntaxTree {
         let source_id = anchor.source_id();
 
@@ -340,42 +320,30 @@ impl Compilation {
             return super::inputs::shared_catalog_tree();
         }
 
-        match anchor.body_region() {
-            Some(region) => self.body_syntax(source_id, region),
-            None => self.expect_surface_syntax(source_id),
+        let index = source_id.to_index().expect("a loaded source has an index");
+
+        let (first, last) = (anchor.full_range().start().region(), anchor.full_range().end().region());
+
+        self.state.fact_runtime.record_syntax(source_id, first, last);
+
+        // An anchor comes from syntax that is there already. If it is not, the result depends on the whole source.
+        if anchor.body_region().is_some() {
+            let source = self.state.source_unit_syntax[index].get();
+
+            source
+                .or_else(|| self.parsed_source(source_id))
+                .map(ParsedSource::tree)
+                .unwrap_or_else(|| panic!("bodies belong to loaded sources, not {source_id:?}"))
+        } else {
+            self.state.surface_syntax[index]
+                .get()
+                .unwrap_or_else(|| self.expect_surface_syntax(source_id))
         }
     }
 
-    fn expect_surface_syntax(&self, source_id: SourceId) -> &SyntaxTree {
+    pub(in crate::compilation) fn expect_surface_syntax(&self, source_id: SourceId) -> &SyntaxTree {
         self.surface_syntax(source_id)
             .unwrap_or_else(|| panic!("declarations come from loaded sources, not {source_id:?}"))
-    }
-
-    fn body_syntax(&self, source_id: SourceId, region: u32) -> &SyntaxTree {
-        let (Some(source), Some(cells)) = (
-            source_id.to_index().and_then(|index| self.state.source_unit_syntax.get(index)),
-            source_id.to_index().and_then(|index| self.state.body_syntax.get(index)),
-        ) else {
-            panic!("bodies belong to loaded sources, not {source_id:?}");
-        };
-
-        let cells = cells.get_or_init(|| {
-            // Reading the layout is no dependency. A body fact that is missing here panics below.
-            let source = self.state.sources.get(source_id).expect("the caches match the sources");
-
-            empty_query_caches(source.layout().body_count()).into_boxed_slice()
-        });
-
-        let cell = cells
-            .get((region / 2) as usize)
-            .unwrap_or_else(|| panic!("{source_id:?} has no body in region {region}"));
-
-        self.evaluate_query(CompilationFactKey::BodySyntax(source_id, region), cell, || {
-            self.parsed_source(source_id);
-        });
-
-        // The tree also holds the other bodies. The fact above records the only one that `region` allows to read.
-        source.get().expect("a body is recorded after its source is parsed").tree()
     }
 
     /// Returns the syntax tree result for all loaded source units.
@@ -415,15 +383,6 @@ impl Compilation {
         }))
     }
 
-    /// Returns the merged declaration-discovery result for this compilation.
-    pub fn declaration_table_result(&self) -> &DeclarationTableResult {
-        self.evaluate_query(
-            CompilationFactKey::DeclarationTable,
-            &self.state.declaration_table_result,
-            || merge_declaration_chunks(self.declaration_chunks()),
-        )
-    }
-
     pub(in crate::compilation) fn map_queries<T>(
         &self,
         len: usize,
@@ -436,54 +395,6 @@ impl Compilation {
             "map_queries",
             self.state.fact_runtime.map_indexed(len, operation),
         )
-    }
-
-    /// Returns the merged declaration table for this compilation.
-    pub fn declaration_table(&self) -> &DeclarationTable {
-        self.declaration_table_result().table()
-    }
-
-    /// Returns diagnostics produced by declaration discovery and merge.
-    pub fn declaration_diagnostics(&self) -> &DiagnosticBag {
-        self.declaration_table_result().diagnostics()
-    }
-
-    /// Returns the compilation-wide symbol graph.
-    pub fn symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
-        self.evaluate_frozen_query(CompilationFactKey::SymbolGraph, &self.state.symbol_graph, || {
-            let provider = Arc::clone(self.compiler_known_provider());
-
-            // The graph owns the Arc-backed package identity after compilation retains its input.
-            SymbolGraph::build_source_with_provider(
-                self.package_identity().clone(),
-                self.product_source_graph()?.declarations(),
-                |source| self.expect_surface_syntax(source),
-                provider,
-            )
-            .map_err(FactQueryError::from)
-        })
-        .as_ref()
-        .map_err(Clone::clone)
-    }
-
-    pub(in crate::compilation) fn discovery_symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
-        self.evaluate_frozen_query(
-            CompilationFactKey::DiscoverySymbolGraph,
-            &self.state.discovery_symbol_graph,
-            || {
-                let provider = Arc::clone(self.compiler_known_provider());
-
-                SymbolGraph::build_source_with_provider(
-                    self.package_identity().clone(),
-                    self.declaration_table(),
-                    |source| self.expect_surface_syntax(source),
-                    provider,
-                )
-                .map_err(FactQueryError::from)
-            },
-        )
-        .as_ref()
-        .map_err(Clone::clone)
     }
 
     /// Returns the canonical semantic value store for this compilation snapshot.
@@ -598,6 +509,34 @@ impl Compilation {
         T: Send + Sync + 'static,
     {
         cache.get_or_compute_with_priority(&self.state.fact_runtime, cancellation, priority, semantic_key, key, compute)
+    }
+}
+
+/// Names what a profile measures.
+fn profile_context(
+    package: &PackageIdentity,
+    product: Option<&bray_symbols::ProductIdentity>,
+    export: Option<&PackageInterfaceExportRequest>,
+    options: &CompilationOptions,
+) -> crate::CompilationProfileContext {
+    let product = product
+        .map(|product| bray_profile::ProfileText::of(&product.local_name()))
+        .or_else(|| export.map(|export| bray_profile::ProfileText::of(export.identity().product())))
+        .unwrap_or_else(|| {
+            bray_profile::ProfileText::key(match options.product_kind() {
+                bray_symbols::ProductKind::Library => "library",
+                bray_symbols::ProductKind::Executable => "executable",
+                bray_symbols::ProductKind::Test => "test",
+            })
+        });
+
+    let target = options.selected_target();
+
+    crate::CompilationProfileContext {
+        package: bray_profile::ProfileText::of(package),
+        product,
+        target: bray_profile::ProfileText::of(target.profile().identity()),
+        cpu: bray_profile::ProfileText::key(target.build_target().map_or("custom", |target| target.cpu().as_str())),
     }
 }
 

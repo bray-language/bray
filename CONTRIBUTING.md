@@ -5,7 +5,7 @@ documentation improvements are useful ways to get started.
 
 ## Find work and ask for help
 
-Search the [issue tracker](https://github.com/lejmer/bray/issues) and existing pull requests before starting work. Read the discussion and linked changes to avoid
+Search the [issue tracker](https://github.com/bray-language/bray/issues) and existing pull requests before starting work. Read the discussion and linked changes to avoid
 duplicating an implementation already under review. Comment on an existing issue to share your intended approach and
 coordinate with other contributors.
 
@@ -15,10 +15,10 @@ If you are unsure where a change belongs or which tests to run, ask on the relev
 
 Use a Bray Enhancement Proposal (BEP) to propose changes to language syntax or semantics, substantial changes to
 official library or tooling interfaces and behavior, and changes to project governance, policies, or procedures. Read the
-[BEP index](https://github.com/lejmer/bray/blob/develop/beps/README.md) and existing proposals before drafting. [BEP 1](https://github.com/lejmer/bray/blob/develop/beps/bep-0001.md) defines the scope, review process, and decision rules.
+[BEP index](https://github.com/bray-language/bray/blob/develop/beps/README.md) and existing proposals before drafting. [BEP 1](https://github.com/bray-language/bray/blob/develop/beps/bep-0001.md) defines the scope, review process, and decision rules.
 
-Follow the [submission guide](https://github.com/lejmer/bray/blob/develop/beps/submit-a-bep.md) and use the [BEP template](https://github.com/lejmer/bray/blob/develop/beps/template.md). You may seek early feedback in the repository's
-[GitHub Discussions](https://github.com/lejmer/bray/discussions) before writing a draft. Each admitted BEP has one canonical discussion in the **BEPs** category. Submit
+Follow the [submission guide](https://github.com/bray-language/bray/blob/develop/beps/submit-a-bep.md) and use the [BEP template](https://github.com/bray-language/bray/blob/develop/beps/template.md). You may seek early feedback in the repository's
+[GitHub Discussions](https://github.com/bray-language/bray/discussions) before writing a draft. Each admitted BEP has one canonical discussion in the **BEPs** category. Submit
 and revise the proposal document through pull requests, and keep design discussion and decisions in that thread. Merging
 a proposal document does not itself approve the design. Follow the BEP decision process before implementing the proposed
 feature.
@@ -34,7 +34,7 @@ code, disclose the AI model used in your pull request description.
 
 ## Report a bug
 
-Open a [bug report](https://github.com/lejmer/bray/issues/new?template=bug_report.yml). The form asks for a
+Open a [bug report](https://github.com/bray-language/bray/issues/new?template=bug_report.yml). The form asks for a
 reproduction, the command, the expected and actual behavior, the version and the platform. Reduce the example where
 possible while keeping the failure reproducible.
 
@@ -46,7 +46,7 @@ Install Rust and Cargo through `rustup`. The checkout pins its Rust release in
 Clone the repository and create a branch from `develop`:
 
 ```sh
-git clone https://github.com/lejmer/bray.git
+git clone https://github.com/bray-language/bray.git
 cd bray
 git switch develop
 git switch -c feature/my-change
@@ -154,7 +154,7 @@ Short description of why this PR exists.
 
 ## Related Issues
 
-- [#123](https://github.com/lejmer/bray/issues/123)
+- [#123](https://github.com/bray-language/bray/issues/123)
 
 ## LLM Contributions
 

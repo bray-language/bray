@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted module bray.runtime.bootstrap.tests.scheduler;
 
+using core.atomic;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
 
@@ -37,7 +38,8 @@ const BOUND: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Requirement
 const FOLLOWER: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower =
 {
     thread = THREAD,
-    lanes = LANES
+    lanes = LANES,
+    slot = 0
 };
 
 @test
@@ -425,13 +427,15 @@ func a_task_wakes_only_the_threads_that_can_take_it()
     let own: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower =
     {
         thread = THREAD,
-        lanes = LANES
+        lanes = LANES,
+        slot = 0
     };
 
     let other: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower =
     {
         thread = OTHER_THREAD,
-        lanes = LANES
+        lanes = LANES,
+        slot = 0
     };
 
     let nobody = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Audience.Nobody;
@@ -463,6 +467,250 @@ func a_task_wakes_only_the_threads_that_can_take_it()
     assert(
         bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.ready_audience(main, other, movable = nobody) matches
             bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Audience.Waits
+    );
+}
+
+// Nothing else may take the tasks of a worker here, so they come back in order.
+@test
+trusted func a_worker_runs_the_tasks_that_it_wakes()
+{
+    let owner = scheduler_on(processors = 2);
+    let first = trusted admit(&owner, 1);
+    let second = trusted admit(&owner, 2);
+
+    trusted start(&owner, 3, 0);
+    assert(trusted worked_task(&owner, 11, false) == 3);
+
+    let worker = trusted follower_of(&owner, 11);
+
+    assert(worker.slot != 0);
+    assert(trusted wake_from(&owner, second, worker) == 1);
+    assert(trusted wake_from(&owner, first, worker) == 1);
+
+    // Its own task goes behind the two others.
+    assert(trusted turn_over(&owner, 3, worker, continues = true) == 2);
+
+    assert(trusted turn_over(&owner, 2, worker, continues = false) == 1);
+    assert(trusted turn_over(&owner, 1, worker, continues = false) == 3);
+    assert(trusted turn_over(&owner, 3, worker, continues = false) == 0);
+}
+
+@test
+trusted func a_worker_without_a_ready_task_takes_half_of_the_tasks_of_another_one()
+{
+    let owner = scheduler_on(processors = 2);
+
+    trusted start(&owner, 1, 0);
+    trusted start(&owner, 2, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted wanted_workers(&owner, true) == 2);
+    assert(trusted worked_task(&owner, 12, false) == 2);
+
+    let full = trusted follower_of(&owner, 11);
+    let empty = trusted follower_of(&owner, 12);
+
+    for task in 3 as u64..9
+    {
+        trusted start_from(&owner, task, full);
+    }
+
+    assert(trusted turn_over(&owner, 2, empty, continues = false) == 3);
+    assert(trusted turn_over(&owner, 3, empty, continues = false) == 4);
+    assert(trusted turn_over(&owner, 1, full, continues = false) == 6);
+    assert(trusted turn_over(&owner, 4, empty, continues = false) == 5);
+}
+
+@test
+trusted func a_task_from_another_thread_gets_its_turn_beside_tasks_that_are_always_ready()
+{
+    let owner = scheduler_on(processors = 1);
+    let waiting = trusted admit(&owner, 1);
+
+    trusted start(&owner, 2, 0);
+    assert(trusted worked_task(&owner, 11, false) == 2);
+
+    let worker = trusted follower_of(&owner, 11);
+
+    trusted start_from(&owner, 3, worker);
+    assert(trusted wake(&owner, waiting) == 1);
+    assert(trusted gets_its_turn(&owner, waiting, 2, worker));
+}
+
+@test
+trusted func the_tasks_of_a_blocked_worker_get_their_turns_beside_tasks_that_are_always_ready()
+{
+    let owner = scheduler_on(processors = 2);
+
+    trusted start(&owner, 1, 0);
+    trusted start(&owner, 2, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted wanted_workers(&owner, true) == 2);
+    assert(trusted worked_task(&owner, 12, false) == 2);
+
+    trusted start_from(&owner, 3, trusted follower_of(&owner, 11));
+
+    let worker = trusted follower_of(&owner, 12);
+
+    trusted start_from(&owner, 4, worker);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert((trusted follower_of(&owner, 11)).slot == 0);
+    assert(trusted gets_its_turn(&owner, 3, 2, worker));
+}
+
+@test
+trusted func the_tasks_behind_a_long_turn_get_their_turns_beside_tasks_that_are_always_ready()
+{
+    let owner = scheduler_on(processors = 2);
+
+    trusted start(&owner, 1, 0);
+    trusted start(&owner, 2, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted wanted_workers(&owner, true) == 2);
+    assert(trusted worked_task(&owner, 12, false) == 2);
+
+    trusted start_from(&owner, 3, trusted follower_of(&owner, 11));
+
+    let worker = trusted follower_of(&owner, 12);
+
+    trusted start_from(&owner, 4, worker);
+
+    // The first worker starts no turn between two looks of the watcher, but the second one does.
+    _ = trusted wanted_workers(&owner, true);
+
+    assert(trusted turn_over(&owner, 2, worker, continues = true) == 4);
+
+    _ = trusted wanted_workers(&owner, true);
+
+    assert(trusted gets_its_turn(&owner, 3, 4, worker));
+}
+
+@test
+trusted func a_task_that_blocks_ends_without_the_slot_that_its_turn_started_with()
+{
+    let owner = scheduler_on(processors = 1);
+    let waiting = trusted admit(&owner, 1);
+
+    trusted start(&owner, 2, 0);
+    trusted start(&owner, 3, 0);
+    assert(trusted worked_task(&owner, 11, false) == 2);
+
+    let before = trusted follower_of(&owner, 11);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert(trusted worked_task(&owner, 12, false) == 3);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.resume_work(&owner, thread = 11);
+
+    // The other worker has the only slot, so this one stops. The task that it woke is for any worker.
+    let (handover, _) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.finish_registration(
+        &owner,
+        registration = 2,
+        waiter = waiting,
+        follower = before,
+        takes = true
+    );
+
+    let value = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.domain(&owner);
+
+    assert(handover.next matches none);
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.count_queued(value) == 0);
+    assert(trusted worked_task(&owner, 11, true) == 0);
+    assert(trusted turn_over(&owner, 3, trusted follower_of(&owner, 12), continues = false) == waiting);
+}
+
+@test
+trusted func a_worker_without_a_slot_gets_the_one_that_another_worker_leaves()
+{
+    let owner = scheduler_on(processors = 1);
+
+    trusted start(&owner, 1, 0);
+    trusted start(&owner, 2, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert(trusted worked_task(&owner, 12, false) == 2);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.resume_work(&owner, thread = 11);
+
+    let without = trusted follower_of(&owner, 11);
+
+    assert(without.slot == 0);
+
+    // Two workers are too many for one processor, so this one stops.
+    assert(trusted worked_task(&owner, 12, true) == 0);
+
+    assert(trusted turn_over(&owner, 1, without, continues = true) == 1);
+    assert((trusted follower_of(&owner, 11)).slot != 0);
+}
+
+@test
+trusted func a_nested_wait_finds_its_tasks_in_the_slot_of_another_worker()
+{
+    let owner = scheduler_on(processors = 2);
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+
+    let worker = trusted follower_of(&owner, 11);
+
+    trusted start_from(&owner, 2, worker);
+
+    for task in 3 as u64..5
+    {
+        _ = trusted register_from(&owner, task, 1, MIGRATABLE, worker);
+    }
+
+    assert(trusted dependency(&owner, 1) == 3);
+    assert(trusted dependency(&owner, 1) == 4);
+    assert(trusted dependency(&owner, 1) == 0);
+
+    // The task that it doesn't depend on is still there.
+    assert(trusted turn_over(&owner, 1, worker, continues = false) == 2);
+}
+
+// Every task here is ready again at once.
+@test
+trusted func a_nested_wait_runs_all_of_its_ready_tasks()
+{
+    let owner = scheduler();
+    let waiting = trusted admit(&owner, 1);
+
+    trusted start(&owner, 2, waiting);
+    trusted start(&owner, 3, waiting);
+
+    let mut second: u32 = 0;
+
+    for _ in 0..20
+    {
+        let task = trusted dependency(&owner, waiting);
+
+        if task == 2
+        {
+            second += 1;
+        }
+
+        assert(trusted suspend(&owner, task));
+        assert(trusted wake(&owner, task) == 1);
+    }
+
+    assert(second == 10);
+}
+
+// A wait that has seen no ready task sleeps, so a task that reaches a slot later has to wake it.
+@test
+trusted func a_task_that_reaches_a_slot_wakes_a_nested_wait()
+{
+    let owner = scheduler_on(processors = 2);
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+
+    let worker = trusted follower_of(&owner, 11);
+    let waiting = trusted admit(&owner, 2);
+
+    let before = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    assert(trusted wake_from(&owner, waiting, worker) == 1);
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).front != before.front
     );
 }
 
@@ -671,8 +919,80 @@ trusted func a_blocked_worker_leaves_its_tasks_to_another_one()
 
     assert(trusted worked_task(&owner, 11, false) == 1);
     assert(trusted worked_task(&owner, 12, false) == 0);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
     assert(trusted worked_task(&owner, 12, false) == 2);
+}
+
+@test
+trusted func a_worker_that_blocks_wakes_the_idle_one_only_for_a_ready_task()
+{
+    let owner = scheduler();
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(trusted worked_task(&owner, 12, false) == 0);
+
+    let idle = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).front == idle.front);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.resume_work(&owner, thread = 11);
+    trusted start(&owner, 2, 0);
+
+    let busy = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).front != busy.front);
+}
+
+// Without an idle worker, one that sleeps until the pool needs it has to take over.
+@test
+trusted func a_worker_that_blocks_wakes_another_one_when_none_looks_for_changes()
+{
+    let owner = scheduler();
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+
+    let seen = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.worker_changes(&owner).spare != seen.spare);
+}
+
+@test
+func an_idle_thread_looks_for_changes_only_beside_another_processor()
+{
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.idle_spins(processors = 1) == 0);
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.idle_spins(processors = 2) != 0);
+}
+
+@test
+trusted func a_wait_leaves_the_sockets_to_the_worker_that_shares_its_processor()
+{
+    let owner = scheduler_on(processors = 1);
+    let value = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.domain(&owner);
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.waits_for_sockets(value));
+
+    trusted start(&owner, 1, 0);
+    assert(trusted worked_task(&owner, 11, false) == 1);
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.waits_for_sockets(value));
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.waits_for_sockets(value));
+
+    let parallel = scheduler_on(processors = 2);
+
+    trusted start(&parallel, 1, 0);
+    assert(trusted worked_task(&parallel, 11, false) == 1);
+
+    assert(
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.waits_for_sockets(
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.domain(&parallel)
+        )
+    );
 }
 
 @test
@@ -688,7 +1008,7 @@ trusted func the_watcher_of_an_idle_program_sleeps_until_a_worker_gets_a_task()
     // Without a worker in a turn, the watcher soon stops to look.
     assert(trusted worked_task(&owner, 11, false) == 1);
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.suspend_work(&owner, thread = 11);
 
     for _ in 1..bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.QUIET_LOOKS
     {
@@ -989,6 +1309,37 @@ trusted func start_in(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
+    return trusted register_from(
+        owner,
+        task,
+        parent,
+        lane,
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
+    );
+}
+
+// The thread of the follower starts a task that any worker can run.
+trusted func start_from(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos task: u64,
+    pos follower: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower
+)
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    _ = trusted register_from(owner, task, 0, MIGRATABLE, follower);
+}
+
+trusted func register_from(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos task: u64,
+    pos parent: u64,
+    pos lane: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Lane,
+    pos follower: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower
+) -> bool
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
     let row = (task & 0xffffffff).truncate_to<usize>();
 
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.cover(owner, rows = row));
@@ -1000,7 +1351,7 @@ trusted func start_in(
         parent = parent,
         lane = lane,
         driver = none,
-        follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
+        follower = follower
     );
 }
 
@@ -1144,16 +1495,76 @@ trusted func depends(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
-    match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(
+    let task = trusted dependency(owner, registration);
+
+    return task != 0 && trusted suspend(owner, task);
+}
+
+// Takes a ready task that the given one depends on. Zero means that none is ready.
+trusted func dependency(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos registration: u64
+) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    return match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(
         owner,
         thread = THREAD,
         lanes = LANES,
         within = registration
     )
     {
-        case ?ready { return trusted suspend(owner, ready.registration); }
-        case none { return false; }
+        case ?ready { yield ready.registration; }
+        case none { yield 0; }
+    };
+}
+
+// An active worker as the thread that takes a task next.
+trusted func follower_of(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos thread: u64
+) -> bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    let cached = core.atomic.initialize<usize>(0);
+
+    return
+    {
+        thread = thread,
+        lanes = 7,
+        slot = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.slot_of(
+            owner,
+            thread = thread,
+            cached = &cached
+        )
+    };
+}
+
+// Whether the worker soon takes a task while every task that it runs is ready again at once.
+trusted func gets_its_turn(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos expected: u64,
+    pos running: u64,
+    pos worker: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower
+) -> bool
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    let mut task = running;
+
+    for _ in 0..40
+    {
+        task = trusted turn_over(owner, task, worker, continues = true);
+
+        if task == expected
+        {
+            return true;
+        }
     }
+
+    return false;
 }
 
 trusted func has_other(
@@ -1176,10 +1587,21 @@ trusted func wake(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
+    return trusted wake_from(owner, registration, bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER);
+}
+
+trusted func wake_from(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos registration: u64,
+    pos follower: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower
+) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.wake_registration(
         owner,
         registration = registration,
-        follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
+        follower = follower
     );
 }
 
@@ -1237,6 +1659,18 @@ trusted func next_task(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
+    return trusted turn_over(owner, registration, FOLLOWER, continues = continues);
+}
+
+trusted func turn_over(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos registration: u64,
+    pos follower: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower,
+    continues: bool
+) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
     let released = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
         owner,
         registration = registration,
@@ -1244,7 +1678,7 @@ trusted func next_task(
         staffed = true,
         continues = continues,
         awaited = 0,
-        follower = FOLLOWER,
+        follower = follower,
         takes = true
     );
 

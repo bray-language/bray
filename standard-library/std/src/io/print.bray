@@ -1,8 +1,8 @@
 trusted module std.io;
 
-using std.bytes;
+using std.collection;
 using std.format;
-using std.memory;
+using core.memory;
 
 internal const COLLECTED_BYTES: usize = 256;
 
@@ -15,7 +15,7 @@ struct PrintSink
     internal mut short_text: bytes<COLLECTED_BYTES>;
     internal mut short_length: usize;
     // Holds all of the text once it no longer fits into `short_text`.
-    internal mut long_text: std.bytes.Buffer;
+    internal mut long_text: std.collection.List<u8>;
 
     internal construct() -> Self
     {
@@ -23,7 +23,7 @@ struct PrintSink
         {
             short_text = [0; COLLECTED_BYTES],
             short_length = 0,
-            long_text = std.bytes.Buffer(),
+            long_text = std.collection.List<u8>(),
         };
     }
 
@@ -42,10 +42,10 @@ struct PrintSink
     {
         if self.long_text.length() == 0
         {
-            self.long_text.append(&self.short_text[..self.short_length]);
+            self.long_text.append_bytes(&self.short_text[..self.short_length]);
         }
 
-        self.long_text.append(source);
+        self.long_text.append_bytes(source);
     }
 }
 
@@ -60,7 +60,7 @@ impl PrintSinkFormatting = PrintSink(std.format.Sink)
 
         if self.long_text.length() == 0 && count <= COLLECTED_BYTES - start
         {
-            internal std.memory.copy_bytes(&mut self.short_text[start..start + count], source);
+            internal core.memory.copy_bytes(&mut self.short_text[start..start + count], source);
 
             self.short_length = start + count;
         }

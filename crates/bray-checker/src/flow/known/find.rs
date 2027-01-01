@@ -9,6 +9,7 @@ use super::cleanup::CleanupCalls;
 use super::inputs::BodyInput;
 use super::merges::KeptFacts;
 use super::operations::{BlockPass, StartedCall};
+use super::point_facts::{EarlierPoints, Pass, PointFacts};
 use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
 use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
@@ -40,6 +41,7 @@ pub(in crate::flow) struct KnownFacts {
     pub(super) frames: HashMap<MirOperationId, StartedCall>,
     /// The blocks whose operations say the same whatever holds where the block starts.
     settled: HashSet<MirBlockId>,
+    pub(super) pass: Pass,
 }
 
 /// What the facts of a body decide about what its calls, its declaration and the types of its values ask for.
@@ -122,6 +124,7 @@ pub(in crate::flow) struct BodyPremises<'body> {
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::flow) callees: CalleeBodies<'body>,
     pub(in crate::flow) implied: ImpliedFacts,
+    pub(in crate::flow) earlier: EarlierPoints,
     pub(in crate::flow) cleanups: CleanupCalls,
     /// The operation that makes the frame which the body awaits, by the block where the body goes on after it.
     pub(in crate::flow) awaited: HashMap<MirBlockId, MirOperationId>,
@@ -187,6 +190,7 @@ impl BodyPremises<'_> {
             first_paths: HashMap::new(),
             frames: HashMap::new(),
             settled: HashSet::new(),
+            pass: Pass::default(),
         };
 
         // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
@@ -248,10 +252,11 @@ impl BodyPremises<'_> {
     }
 
     /// Returns what holds before a location.
-    pub(in crate::flow) fn at(&self, known: &KnownFacts, location: BodyLocation) -> Facts {
-        let mut facts = Facts::new([]);
+    pub(in crate::flow) fn at(&self, known: &KnownFacts, location: BodyLocation) -> PointFacts<'_> {
+        let block = self.facts.block(location);
+        let mut facts = self.at_start(known, block);
 
-        self.visit_facts_at(&known.blocks, location, &mut |fact| self.add(&mut facts, fact));
+        self.visit_block_facts_at(&known.blocks, block, location, &mut |fact| self.add(&mut facts, fact));
 
         facts
     }
@@ -266,7 +271,17 @@ impl BodyPremises<'_> {
         let block = self.facts.block(location);
 
         self.visit_start_facts(blocks, block, visit);
+        self.visit_block_facts_at(blocks, block, location, visit);
+    }
 
+    /// Visits what the operations of a block say before a location in it.
+    fn visit_block_facts_at<F>(
+        &self,
+        blocks: &[BlockFacts<F>],
+        block: MirBlockId,
+        location: BodyLocation,
+        visit: &mut impl FnMut(&F),
+    ) {
         let passed = self
             .block(block)
             .operations()
@@ -313,20 +328,12 @@ impl BodyPremises<'_> {
         facts.prove(goal, &self.groups)
     }
 
-    /// Returns what holds when a block starts.
-    pub(super) fn at_start(&self, known: &KnownFacts, block: MirBlockId) -> Facts {
-        let mut facts = Facts::new([]);
-
-        self.visit_start_facts(&known.blocks, block, &mut |fact| self.add(&mut facts, fact));
-
-        facts
-    }
-
     /// Returns what holds once an edge from `from` to `to` is taken.
-    pub(super) fn after_edge(&self, known: &KnownFacts, from: MirBlockId, to: MirBlockId) -> Facts {
-        let mut facts = Facts::new([]);
+    pub(super) fn after_edge(&self, known: &KnownFacts, from: MirBlockId, to: MirBlockId) -> PointFacts<'_> {
+        let mut facts = self.at_start(known, from);
 
-        self.add_after_edge(known, from, to, &mut facts);
+        self.visit_leaving_facts(&known.blocks, from, to, &mut |fact| self.add(&mut facts, fact));
+        self.edge_facts(from, to).iter().for_each(|fact| self.add(&mut facts, fact));
 
         facts
     }
@@ -346,7 +353,17 @@ impl BodyPremises<'_> {
         visit: &mut impl FnMut(&F),
     ) {
         self.visit_start_facts(blocks, from, visit);
+        self.visit_leaving_facts(blocks, from, to, visit);
+    }
 
+    /// Visits what the operations of `from` say on the way to `to`.
+    fn visit_leaving_facts<F>(
+        &self,
+        blocks: &[BlockFacts<F>],
+        from: MirBlockId,
+        to: MirBlockId,
+        visit: &mut impl FnMut(&F),
+    ) {
         for operation in &blocks[block_index(from)].operations {
             let completes = self
                 .checked_outcome(from, operation.operation)
@@ -374,19 +391,26 @@ impl BodyPremises<'_> {
         }
 
         for (position, block) in path.iter().enumerate().rev() {
-            let added = &blocks[block_index(*block)];
+            blocks[block_index(*block)].start.iter().for_each(&mut *visit);
 
-            added.start.iter().for_each(&mut *visit);
-
-            let Some(next) = position.checked_sub(1).map(|next| path[next]) else {
-                break;
-            };
-
-            for operation in &added.operations {
-                let completes = self.completes(*block, operation.operation, Some(next));
-
-                operation.holding(completes).for_each(&mut *visit);
+            if let Some(next) = position.checked_sub(1) {
+                self.visit_passed_facts(blocks, *block, path[next], visit);
             }
+        }
+    }
+
+    /// Visits what the operations of a block say on every path that goes on to `next`.
+    pub(super) fn visit_passed_facts<F>(
+        &self,
+        blocks: &[BlockFacts<F>],
+        block: MirBlockId,
+        next: MirBlockId,
+        visit: &mut impl FnMut(&F),
+    ) {
+        for operation in &blocks[block_index(block)].operations {
+            let completes = self.completes(block, operation.operation, Some(next));
+
+            operation.holding(completes).for_each(&mut *visit);
         }
     }
 

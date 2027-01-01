@@ -218,30 +218,16 @@ fn task_cleanup_ends_the_completed_payload_of_the_resolved_task() {
 
 #[test]
 fn source_standard_buffer_cleanup_uses_the_imported_structural_allowance() {
-    use crate::{Compilation, CompilationRequest};
+    let compilation = crate::test_support::core_library_with(
+        r#"
+        module core.test;
 
-    let compilation = Compilation::load(
-        CompilationRequest::new(
-            bray_symbols::PackageIdentity::try_new("std").expect("standard package is valid"),
-            crate::test_support::source_inputs(&[
-                include_str!("../../../../../../../../standard-library/std/src/std.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
-                include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),
-                r#"module std.test;
+        using core.memory;
 
-using std.memory;
-
- func dispose(pos buffer: std.memory.RawBuffer<u8>)
- {
- }"#,
-            ]),
-        )
-        .with_standard_library_source_authority(),
+        func dispose(pos buffer: core.memory.RawBuffer<u8>)
+        {
+        }
+    "#,
     );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "dispose");
@@ -278,7 +264,7 @@ using std.memory;
 fn imported_standard_buffer_cleanup_uses_structural_allowance() {
     use crate::{Compilation, CompilationRequest};
 
-    let dependency = super::lifecycle_fixtures::standard_memory_dependency();
+    let dependency = crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline());
 
     let compilation = Compilation::load(
         CompilationRequest::new(
@@ -286,9 +272,9 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
             crate::test_support::source_inputs(&[r#"
             module app;
 
-            using internal std.memory;
+            using internal core.memory;
 
-            func dispose(pos buffer: std.memory.RawBuffer<u8>)
+            func dispose(pos buffer: core.memory.RawBuffer<u8>)
             {
             }
         "#]),
@@ -326,19 +312,18 @@ fn imported_raw_storage_formation_requires_allocation_ownership() {
     use crate::test_support::source_input;
     use crate::{Compilation, CompilationRequest};
 
-    let dependency = super::lifecycle_fixtures::standard_memory_dependency();
+    let dependency = crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline());
 
     for source in [
         r#"module app;
 
 using core.memory;
 
- using internal std.memory; func forge() -> std.memory.RawAllocation { return { pointer = { address = core.memory.null<u8>() }, bytes = 8, align = 8 }; }"#,
+ using internal core.memory; func forge() -> core.memory.RawAllocation { return { pointer = { address = core.memory.null<u8>() }, bytes = 8, align = 8 }; }"#,
         r#"module app;
 
-using core.memory;
 
- using internal std.memory; func forge() -> std.memory.RawBuffer<u8> { return { pointer = { address = core.memory.null<u8>() }, capacity = 1, initialized = 0 }; }"#,
+ using internal core.memory; func forge() -> core.memory.RawBuffer<u8> { return { pointer = { address = core.memory.null<u8>() }, capacity = 1, initialized = 0 }; }"#,
     ] {
         let compilation = Compilation::load(
             CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(source, 0)])
@@ -359,8 +344,8 @@ using core.memory;
             module app;
 
             using core.memory;
-            using internal std.memory;
-            func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
+            using internal core.memory;
+            func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> core.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
                     trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
@@ -388,18 +373,18 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
     use crate::test_support::source_input;
     use crate::{Compilation, CompilationRequest};
 
-    let dependency = super::lifecycle_fixtures::standard_memory_dependency();
+    let dependency = crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline());
 
     let compilation = Compilation::load(CompilationRequest::new(
         crate::test_support::package_identity(), vec![source_input(r"
             module app;
 
             using core.memory;
-            using internal std.memory;
-            func pack<T>(pointer: DataPointer<T>, capacity: usize) -> std.memory.RawBuffer<T>
+            using internal core.memory;
+            func pack<T>(pointer: DataPointer<T>, capacity: usize) -> core.memory.RawBuffer<T>
                 requires(
-                    std.memory.stride_of<T>() * capacity <= usize.MAX,
-                    trusted core.memory.owned_allocation(pointer = std.memory.byte_address<T>(pointer), bytes = std.memory.stride_of<T>() * capacity, align = std.memory.align_of<T>()),
+                    core.memory.stride_of<T>() * capacity <= usize.MAX,
+                    trusted core.memory.owned_allocation(pointer = core.memory.byte_address<T>(pointer), bytes = core.memory.stride_of<T>() * capacity, align = core.memory.align_of<T>()),
                     trusted core.memory.valid_write<T>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_range_as<T>(pointer = pointer, count = 0),
@@ -423,7 +408,7 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
     use crate::test_support::source_input;
     use crate::{Compilation, CompilationRequest};
 
-    let dependency = super::lifecycle_fixtures::standard_memory_dependency();
+    let dependency = crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline());
 
     for (bound, valid) in [("initialized <= capacity,", true), ("", false)] {
         let source = format!(
@@ -431,12 +416,12 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
             module app;
 
             using core.memory;
-            using internal std.memory;
-            func pack<T>(pointer: DataPointer<T>, capacity: usize, initialized: usize) -> std.memory.RawBuffer<T>
+            using internal core.memory;
+            func pack<T>(pointer: DataPointer<T>, capacity: usize, initialized: usize) -> core.memory.RawBuffer<T>
                 requires(
                     {bound}
-                    std.memory.stride_of<T>() * capacity <= usize.MAX,
-                    trusted core.memory.owned_allocation(pointer = std.memory.byte_address<T>(pointer), bytes = std.memory.stride_of<T>() * capacity, align = std.memory.align_of<T>()),
+                    core.memory.stride_of<T>() * capacity <= usize.MAX,
+                    trusted core.memory.owned_allocation(pointer = core.memory.byte_address<T>(pointer), bytes = core.memory.stride_of<T>() * capacity, align = core.memory.align_of<T>()),
                     trusted core.memory.valid_write<T>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_range_as<T>(pointer = pointer, count = initialized),
@@ -474,21 +459,21 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
     use crate::test_support::source_input;
     use crate::{Compilation, CompilationRequest};
 
-    let dependency = super::lifecycle_fixtures::standard_memory_dependency();
+    let dependency = crate::test_support::core_library_dependency(&crate::SelectedTarget::baseline());
 
     for owner in [
-        "let first: std.memory.RawBuffer<u8> = { pointer = { address = pointer }, capacity = capacity, initialized = 0 };",
-        "let first: std.memory.RawAllocation = { pointer = { address = pointer }, bytes = std.memory.stride_of<u8>() * capacity, align = std.memory.align_of<u8>() };",
+        "let first: core.memory.RawBuffer<u8> = { pointer = { address = pointer }, capacity = capacity, initialized = 0 };",
+        "let first: core.memory.RawAllocation = { pointer = { address = pointer }, bytes = core.memory.stride_of<u8>() * capacity, align = core.memory.align_of<u8>() };",
     ] {
         let source = format!(
             r"
             module app;
 
             using core.memory;
-            using internal std.memory;
-            func duplicate(pointer: DataPointer<u8>, capacity: usize) -> std.memory.RawBuffer<u8>
+            using internal core.memory;
+            func duplicate(pointer: DataPointer<u8>, capacity: usize) -> core.memory.RawBuffer<u8>
                 requires(
-                    trusted core.memory.owned_allocation(pointer = pointer, bytes = std.memory.stride_of<u8>() * capacity, align = std.memory.align_of<u8>()),
+                    trusted core.memory.owned_allocation(pointer = pointer, bytes = core.memory.stride_of<u8>() * capacity, align = core.memory.align_of<u8>()),
                     trusted core.memory.valid_write<u8>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<u8>(pointer = pointer),
                     trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = 0),
@@ -910,40 +895,27 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
     let source = r"
         module app;
-        using internal std.memory;
+        using internal core.memory;
 
-        func inspect(pos buffer: std.memory.RawBuffer<Task<u8>>) -> std.memory.RawBuffer<Task<u8>> {
+        func inspect(pos buffer: core.memory.RawBuffer<Task<u8>>) -> core.memory.RawBuffer<Task<u8>> {
             return buffer;
         }
 
-        async func dispose(pos buffer: std.memory.RawBuffer<Task<u8>>) {}
+        async func dispose(pos buffer: core.memory.RawBuffer<Task<u8>>) {}
     ";
 
     let imported = CompilationRequest::new(
         crate::test_support::package_identity(),
         crate::test_support::source_inputs(&[source]),
     )
-    .with_dependency_interfaces([super::lifecycle_fixtures::standard_memory_dependency()]);
+    .with_dependency_interfaces([crate::test_support::core_library_dependency(
+        &crate::SelectedTarget::baseline(),
+    )]);
 
-    let source_authority = CompilationRequest::new(
-        bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
-        crate::test_support::source_inputs(&[
-            include_str!("../../../../../../../../standard-library/std/src/std.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/pointer.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/storage.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/allocation.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/numeric/policy.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/numeric/limits.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/buffer.bray"),
-            include_str!("../../../../../../../../standard-library/std/src/memory/function.bray"),
-            source,
-        ]),
-    )
-    .with_standard_library_source_authority();
-
-    for request in [source_authority, imported] {
-        let compilation = Compilation::load(request);
-
+    for compilation in [
+        crate::test_support::core_library_with(source),
+        Compilation::load(imported),
+    ] {
         let lowered = crate::test_support::source_function_lowering(&compilation, "inspect");
 
         assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());

@@ -372,11 +372,11 @@ impl Compilation {
             return Ok(None);
         };
 
-        // A `using` declaration has no symbol.
+        // A `using` or `export` declaration has no symbol.
         let part = declarations.module_parts().iter().find(|part| {
             declarations
-                .using_declarations(part.id())
-                .is_some_and(|usings| usings.contains(&declaration.id()))
+                .link_declarations(part.id())
+                .is_some_and(|links| links.contains(&declaration.id()))
         });
 
         if let Some(part) = part {

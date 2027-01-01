@@ -229,8 +229,9 @@ pub(crate) fn interface_symbol_identity_text(identity: &DiagnosticInterfaceSymbo
         Identity::CompilerKnownDeclaration { key, kind } => {
             format!("compiler {} {}", format_english_interface_symbol_kind(*kind), key)
         }
-        Identity::SourceDeclaration { owner, kind, declaration } => format!(
-            "{}::{} declaration {declaration}",
+        // The number of the declaration means nothing to a reader, and it depends on earlier edits.
+        Identity::SourceDeclaration { owner, kind, .. } => format!(
+            "{}::{} declaration",
             interface_symbol_identity_text(owner),
             format_english_interface_symbol_kind(*kind)
         ),

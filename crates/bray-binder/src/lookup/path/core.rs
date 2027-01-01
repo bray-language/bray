@@ -13,9 +13,10 @@ use super::super::binding::{
 use super::super::category::{ResolvedName, ResolvedValueName, classify_value};
 use super::super::diagnostic::{NameReference, lookup_diagnostic, malformed_lookup, report_lookup_result};
 use super::prefix::{
-    PathLookup, combine_path_prefixes, compiler_known_module_for_owner, imported_path_prefix,
-    lookup_surface_name_with_imports, module_prefix_as_path_prefix, next_imported_module_prefix, next_module_prefix,
-    path_lookup, path_references, source_module_prefix, token_reference,
+    PathLookup, combine_path_prefixes, combine_with_module, compiler_known_continuation, compiler_known_module,
+    imported_path_prefix, is_compiler_known_module, lookup_surface_name_with_imports, module_prefix_as_path_prefix,
+    next_compiler_known_prefix, next_imported_module_prefix, next_module_prefix, path_lookup, path_references,
+    source_module_prefix, token_reference,
 };
 use crate::{BindingQueryContext, BindingQueryResult, ImportedPathRoot, binder::Binder};
 
@@ -129,6 +130,13 @@ pub(crate) fn visible_imported_path_root<'binding_context, C>(
 where
     C: BindingQueryContext + ?Sized,
 {
+    let origin = binding_context.symbols().module(module).map(|module| module.origin());
+
+    // What the compiler provides speaks of its own modules, also where a package has a module of the same name.
+    if origin == Some(bray_symbols::SymbolOrigin::CompilerKnown) {
+        return Ok(None);
+    }
+
     let acknowledged = super::dependency::module_using_access(
         binding_context.symbols(),
         binding_context.declarations(),
@@ -520,7 +528,7 @@ where
             context.access,
         );
 
-        Ok(combine_name_lookups(ordinary, module_prefix))
+        Ok(combine_with_module(self.binding_context().symbols(), ordinary, module_prefix))
     }
 
     #[cfg(test)]
@@ -623,14 +631,16 @@ fn bind_path_with_ordinary<Upstream>(
 ) -> BindingQueryResult<PathLookup, Upstream> {
     let access = imported_root.map_or(access, |root| root.name_access(access));
     let source_prefix = next_module_prefix(symbols, module_owner, None, &references, access);
-    let compiler_known_owner = ModuleOwnerId::from(symbols.compiler_known_environment().id());
-
     let imported_prefix = imported_root.map(|root| imported_path_prefix(root, &references, access));
+    let starts_with_package = source_prefix.is_some() || imported_prefix.is_some();
 
-    let compiler_known_prefix = if source_prefix.is_none() && imported_prefix.is_none() {
-        next_module_prefix(symbols, compiler_known_owner, None, &references, access)
+    // The modules that the compiler provides continue those of the package with the same name.
+    let (ordinary, compiler_known_prefix) = if !starts_with_package {
+        (ordinary, next_compiler_known_prefix(symbols, None, &references, access))
+    } else if is_compiler_known_module(symbols, &ordinary) {
+        (MemberLookupResult::NotFound, None)
     } else {
-        None
+        (ordinary, None)
     };
 
     let prefixes = std::iter::once((ordinary, 1))
@@ -681,9 +691,9 @@ pub(super) fn bind_remaining_path<Upstream>(
         let mut ordinary =
             lookup_surface_name_with_imports(symbols, imported_symbols, owner, references[consumed].text(), access);
 
-        let compiler_known = compiler_known_module_for_owner(symbols, imported_symbols, owner);
+        let continuation = compiler_known_continuation(symbols, imported_symbols, owner);
 
-        if let Some(compiler_known) = compiler_known {
+        if let Some(compiler_known) = continuation.as_ref().and_then(|path| compiler_known_module(symbols, path)) {
             ordinary = combine_name_lookups(
                 ordinary,
                 lookup_surface_name(symbols, compiler_known.into(), references[consumed].text(), access),
@@ -695,15 +705,6 @@ pub(super) fn bind_remaining_path<Upstream>(
                 .module(module)
                 .and_then(|module| {
                     next_module_prefix(symbols, module.owner(), Some(module.path()), &references[consumed..], access)
-                        .or_else(|| {
-                            next_module_prefix(
-                                symbols,
-                                ModuleOwnerId::from(symbols.compiler_known_environment().id()),
-                                Some(module.path()),
-                                &references[consumed..],
-                                access,
-                            )
-                        })
                 })
                 .or_else(|| {
                     imported_symbols.and_then(|symbols| symbols.module(module)).and_then(|module| {
@@ -725,6 +726,10 @@ pub(super) fn bind_remaining_path<Upstream>(
             _ => None,
         };
 
+        let module_prefix = module_prefix.or_else(|| {
+            next_compiler_known_prefix(symbols, Some(continuation.as_ref()?), &references[consumed..], access)
+        });
+
         // A declared module path is independent of that module's using declarations.
         // Only missing names need the recursively resolved export surface.
         if matches!(ordinary, MemberLookupResult::NotFound)
@@ -734,6 +739,10 @@ pub(super) fn bind_remaining_path<Upstream>(
         {
             ordinary =
                 members(owner, references[consumed].text(), access)?.map(ResolvedName::Surface, ResolvedName::Surface);
+        }
+
+        if module_prefix.is_some() && is_compiler_known_module(symbols, &ordinary) {
+            ordinary = MemberLookupResult::NotFound;
         }
 
         let prefixes = std::iter::once((ordinary, 1)).chain(module_prefix.map(module_prefix_as_path_prefix));
@@ -921,6 +930,87 @@ mod tests {
 
         assert_eq!(result, MemberLookupResult::Found(imported.declaration));
         assert!(output.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn a_package_and_the_modules_that_the_compiler_provides_share_their_names() {
+        let source = "module app; using core.run; using core.memory; const ready: bool = true;";
+
+        // The package has a module of its own, or it continues one that the compiler provides.
+        for (module, name) in [
+            (["core", "run"], "checkpoint"),
+            (["core", "memory"], "Storage"),
+        ] {
+            let imported = bray_symbols::testing::imported_lookup_fixture_with_declared_prefixes(
+                "core",
+                module,
+                SymbolKind::Function,
+                name,
+            );
+
+            let declared = format!("{}.{name}", module.join("."));
+
+            let (result, output) = bind_imported_surface_path(&imported, source, &declared);
+
+            assert_eq!(result, MemberLookupResult::Found(imported.declaration), "{declared}");
+            assert!(output.diagnostics().is_empty(), "{declared}: {:?}", output.diagnostics());
+
+            let (result, output) = bind_imported_surface_path(&imported, source, "core.memory.copy");
+
+            assert!(
+                matches!(result, MemberLookupResult::Found(declaration) if declaration != imported.declaration),
+                "{result:?}"
+            );
+
+            assert!(output.diagnostics().is_empty(), "{:?}", output.diagnostics());
+
+            let (result, output) = bind_imported_surface_path(&imported, source, "core.memory.missing");
+
+            assert_eq!(result, MemberLookupResult::NotFound);
+
+            assert_eq!(
+                bray_testing::diagnostic_at(output.diagnostics(), 0).kind(),
+                DiagnosticKind::BindingUnresolvedName
+            );
+        }
+    }
+
+    #[test]
+    fn source_modules_of_the_core_package_see_the_modules_that_the_compiler_provides() {
+        // The module that holds the path comes from the package, and it can have the name of one that the compiler provides.
+        for (source, own) in [
+            (
+                "module core.run; using core.memory; func checkpoint() { } const ready: bool = true;",
+                "core.run.checkpoint",
+            ),
+            (
+                "module core.memory; func checkpoint() { } const ready: bool = true;",
+                "core.memory.checkpoint",
+            ),
+        ] {
+            let query_fixture = QueryFixture::from_source(source);
+            let binding_context = query_fixture.context();
+            let unit_fixture = fixture();
+            let unit = builder(&unit_fixture, LocalSymbolRegionId::new(45));
+            let root = unit.root_scope();
+
+            let (module, owner) = source_module(&binding_context);
+
+            let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
+            let mut binder = Binder::new(&binding_context, unit);
+
+            for name in [own, "core.memory.copy"] {
+                assert!(
+                    matches!(
+                        binder.bind_value_path(context, &path(name)),
+                        Ok(MemberLookupResult::Found(ResolvedValueName::Function(_)))
+                    ),
+                    "{name}"
+                );
+            }
+
+            assert!(finish(binder).diagnostics().is_empty());
+        }
     }
 
     #[test]

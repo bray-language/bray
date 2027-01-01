@@ -3,15 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bray_base::{StableDigestHasher, shared_slice};
-use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, PackageInterfaceIdentity,
-};
+use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, PackageInterfaceIdentity};
 use bray_runtime_interface::{PlatformServiceBinding, RuntimeRoleSourceBinding};
 use bray_source::{SourceInput, SourceSpan};
 pub use bray_standard_library::PackageSourceAuthority;
 use bray_standard_library::{
-    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryLoadError,
-    StandardLibraryResolver,
+    PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY, StandardLibraryLoadError, StandardLibraryResolver,
 };
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, ProductKind};
 
@@ -145,7 +142,7 @@ pub struct DependencyInterfaceInput {
     product: InterfaceProductIdentity,
     source: bray_package_interface::PackageArtifactInput,
     dependency_span: Option<SourceSpan>,
-    validation_policy: InterfaceValidationPolicy,
+    language_revision: InterfaceLanguageRevision,
     implementation: Option<bray_package_interface::PackageArtifactInput>,
 }
 
@@ -156,14 +153,14 @@ impl DependencyInterfaceInput {
         product: InterfaceProductIdentity,
         artifact_path: impl Into<PathBuf>,
         bytes: impl Into<Arc<[u8]>>,
-        validation_policy: InterfaceValidationPolicy,
+        language_revision: InterfaceLanguageRevision,
     ) -> Self {
         Self {
             package,
             product,
             source: bray_package_interface::PackageArtifactInput::memory(artifact_path, bytes),
             dependency_span: None,
-            validation_policy,
+            language_revision,
             implementation: None,
         }
     }
@@ -231,14 +228,14 @@ impl DependencyInterfaceInput {
         package: PackageIdentity,
         product: InterfaceProductIdentity,
         input: bray_package_interface::PackageArtifactInput,
-        validation_policy: InterfaceValidationPolicy,
+        language_revision: InterfaceLanguageRevision,
     ) -> Self {
         Self {
             package,
             product,
             source: input,
             dependency_span: None,
-            validation_policy,
+            language_revision,
             implementation: None,
         }
     }
@@ -251,7 +248,7 @@ impl DependencyInterfaceInput {
         &self,
     ) -> Result<bray_package_interface::ValidatedPackageInterface, bray_package_interface::PackageArtifactLoadError>
     {
-        self.source.load_interface(self.validation_policy)
+        self.source.load_interface(self.language_revision)
     }
 
     pub(crate) fn shared_implementation_artifact(
@@ -269,31 +266,36 @@ impl DependencyInterfaceInput {
     pub(crate) fn for_standard_library(
         resolver: StandardLibraryResolver,
         target: SelectedTarget,
-    ) -> Result<(Self, Vec<bray_package_interface::PackageArtifactInput>), StandardLibraryLoadError> {
+    ) -> Result<(Vec<Self>, Vec<bray_package_interface::PackageArtifactInput>), StandardLibraryLoadError> {
         let inventory = resolver.target_inventory(target.profile().identity(), target.runtime_abi())?;
 
         let artifact = |record: &bray_standard_library::StandardLibraryArtifact| record.input(resolver.root().path());
 
-        let interface = Self::from_artifact(
-            PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-                .expect("standard library package identity must be valid"),
-            InterfaceProductIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
-                .expect("standard library product identity must be valid"),
-            artifact(inventory.package_interface()),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
-        .with_implementation_input(artifact(inventory.package_implementation()));
+        let packages = inventory
+            .packages()
+            .map(|package| {
+                Self::from_artifact(
+                    PackageIdentity::try_new(package.identity())
+                        .expect("the identity of a library package must be valid"),
+                    InterfaceProductIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY)
+                        .expect("standard library product identity must be valid"),
+                    artifact(package.interface()),
+                    InterfaceLanguageRevision::new(0),
+                )
+                .with_implementation_input(artifact(package.implementation()))
+            })
+            .collect();
 
-        Ok((interface, inventory.native_dependencies().map(artifact).collect()))
+        Ok((packages, inventory.native_dependencies().map(artifact).collect()))
     }
 
     pub(crate) fn is_standard_library(&self) -> bool {
-        self.package.as_str() == PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
+        bray_standard_library::is_toolchain_library_package(&self.package)
     }
 
-    /// Returns the compatibility and resource policy for this artifact.
-    pub const fn validation_policy(&self) -> InterfaceValidationPolicy {
-        self.validation_policy
+    /// Returns the language revision that this artifact must have.
+    pub const fn language_revision(&self) -> InterfaceLanguageRevision {
+        self.language_revision
     }
 }
 
@@ -498,7 +500,7 @@ impl CompilationRequest {
 mod tests {
     use std::sync::Arc;
 
-    use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy};
+    use bray_package_interface::{InterfaceLanguageRevision, InterfaceProductIdentity};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductKind};
 
@@ -592,7 +594,7 @@ mod tests {
             product("main"),
             "test.dependency.brayi",
             Arc::<[u8]>::from([1, 2, 3]),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            InterfaceLanguageRevision::new(0),
         )
     }
 

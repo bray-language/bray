@@ -14,11 +14,11 @@ use bray_symbols::{
 use super::built_in_operator;
 use super::candidate::{PreparedExpressions, SelectedExpressions, converge, final_selections, prepare_calls};
 use super::declared::{PreparedDeclaredTypes, defer_return_operands, prepare_declared_types};
+use super::order::{KnownTypes, TypeSource};
 use super::pattern_reference::{
     PreparedPatternReferences, expression_uses_pattern_binding, pattern_binding_reference,
     prepare_pattern_binding_references,
 };
-use super::variable::{VariableSource, VariableTypes};
 use crate::typing::expression::check_literal_values;
 use crate::typing::inference::{ExpressionTypeSession, SessionProgress, finish_expression_types_with_deferred};
 use crate::typing::pattern::check_source_patterns;
@@ -70,21 +70,26 @@ impl ExpressionCheckInput {
         })
     }
 
-    /// Returns the type that an expression has without a check, from its declaration and from the variable that it names.
-    /// There is none when one of them has an error or when they disagree.
+    /// Returns the type that an expression has without another check, from its declaration, from the variable that it
+    /// names or because it is a receiver whose type is known. There is none when one of them has an error or when they
+    /// disagree.
     pub fn type_before_check<C>(
         &self,
         request: CheckerUnitView<'_, C>,
-        variables: &VariableTypes,
+        known: &KnownTypes,
         expression: BoundExpressionId,
     ) -> Option<TypeId>
     where
         C: CheckerRequestContext + ?Sized,
     {
+        if let Some(ty) = known.receiver(expression) {
+            return Some(ty);
+        }
+
         let mut declared = self.declared.input.evidence_of(expression);
 
         let ty = match pattern_binding_reference(request, expression) {
-            Some(variable) => variables.variable(variable).filter(|variable| !variable.is_recovered())?.ty(),
+            Some(variable) => known.variable(variable).filter(|variable| !variable.is_recovered())?.ty(),
             None => declared.next()?,
         };
 
@@ -97,7 +102,7 @@ impl ExpressionCheckInput {
         &self,
         request: CheckerUnitView<'_, C>,
         types: &CheckedExpressionTypes,
-        source: &VariableSource,
+        source: &TypeSource,
         selected: Vec<PatternSubjectType>,
     ) -> CheckerQueryResult<CheckedPatterns, C::UpstreamError>
     where
@@ -158,7 +163,7 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let mut prepared = input.expressions.select(session.expressions());
+    let mut prepared = input.expressions.select(request, session.expressions());
 
     prepared.add_operation_selections(operation_input.operation_selections());
 

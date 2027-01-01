@@ -13,8 +13,6 @@ impl DiagnosticArg {
 /// Locale-neutral runtime-artifact metadata and catalog failure categories.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticRuntimeArtifactProblem {
-    /// Metadata exceeds its fixed decoding resource limit.
-    MetadataSizeLimitExceeded,
     /// Metadata does not match the serialized schema.
     MalformedMetadata(crate::DiagnosticDocumentParseKind),
     /// Metadata declares an unsupported format identity or revision.
@@ -106,7 +104,6 @@ impl DiagnosticRuntimeArtifactProblem {
     /// Returns the stable machine key for this failure category.
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::MetadataSizeLimitExceeded => "metadata_size_limit_exceeded",
             Self::MalformedMetadata(_) => "malformed_metadata",
             Self::UnsupportedFormat => "unsupported_format",
             Self::InvalidRuntimeIdentity => "invalid_runtime_identity",

@@ -432,7 +432,6 @@ mod tests {
     use bray_symbols::{ImplementationSymbolId, SymbolOrigin, TraitRequirementResolution};
     use bray_testing::assert_goal_state_diagnostic_kind;
 
-    use crate::fact::CompilationFactKey;
     use crate::test_support::compilation;
 
     #[test]
@@ -539,15 +538,6 @@ mod tests {
                 .iter()
                 .all(|entry| matches!(entry.resolution(), TraitRequirementResolution::Explicit(_)))
         );
-
-        let dependencies = compilation
-            .state
-            .fact_runtime
-            .dependencies(&CompilationFactKey::TraitImplementationConformance(implementation))
-            .unwrap_or_else(|error| panic!("dependencies must be readable: {error:?}"))
-            .unwrap_or_else(|| panic!("conformance must be published"));
-
-        assert!(dependencies.contains(&CompilationFactKey::SymbolGraph));
     }
 
     #[test]

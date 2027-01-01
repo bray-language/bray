@@ -3,7 +3,7 @@ trusted module bray.standard_library_tests.ordered_sequence;
 using core.atomic;
 using std.bytes;
 using std.collection;
-using std.memory;
+using core.memory;
 using std.order;
 using internal std.order;
 using std.testing;
@@ -13,7 +13,7 @@ struct KeyedValue
 {
     key: u32;
     position: u32;
-    bytes: std.bytes.Buffer;
+    bytes: std.collection.List<u8>;
 }
 
 impl KeyedValueComparable = KeyedValue(Comparable<KeyedValue>)
@@ -32,7 +32,7 @@ func keyed_value(key: u32, position: u32) -> KeyedValue
     {
         key = key,
         position = position,
-        bytes = std.bytes.Buffer.from(&bytes[..]),
+        bytes = std.collection.List<u8>.from(&bytes[..]),
     };
 }
 
@@ -912,7 +912,7 @@ trusted func assert_merging_sorts(count: usize, ones: usize)
 
     let mut places: std.order.places.Places<u8> =
     {
-        first = std.memory.address_of_mut<u8>(&mut values[0]),
+        first = core.memory.address_of_mut<u8>(&mut values[0]),
         count = count,
     };
 

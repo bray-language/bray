@@ -5,8 +5,8 @@ using core.atomic;
 using std.atomic;
 using std.format;
 using std.hash;
-using std.memory;
-using std.run;
+using core.memory;
+using core.run;
 
 // The thread has not published its identity yet.
 internal const THREAD_STARTING: u32 = 0;
@@ -276,7 +276,7 @@ internal struct NativeThreadStart<State, T>
 
     trusted destruct()
     {
-        if !std.memory.is_null<ThreadStart<State, T>>(self.work)
+        if !core.memory.is_null<ThreadStart<State, T>>(self.work)
         {
             let work = internal take_transferred_value<ThreadStart<State, T>>(self.work);
 
@@ -301,12 +301,12 @@ internal struct ThreadConstruction<State, T>
 
     trusted destruct()
     {
-        if !std.memory.is_null<NativeThreadStart<State, T>>(self.native)
+        if !core.memory.is_null<NativeThreadStart<State, T>>(self.native)
         {
             _ = internal take_transferred_value<NativeThreadStart<State, T>>(self.native);
         }
 
-        if !std.memory.is_null<ThreadStorage<T>>(self.storage)
+        if !core.memory.is_null<ThreadStorage<T>>(self.storage)
         {
             _ = internal take_transferred_value<ThreadStorage<T>>(self.storage);
         }

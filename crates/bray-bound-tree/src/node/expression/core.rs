@@ -250,6 +250,20 @@ impl BoundExpression {
             .chain(arguments.iter().map(super::BoundArgument::expression))
     }
 
+    /// Whether the `yield` and `break` expressions inside an expression can give it its value.
+    pub fn takes_transferred_values(&self) -> bool {
+        match self {
+            Self::Block(_) | Self::Match(_) | Self::For(_) => true,
+            Self::Structured(structured) => matches!(
+                structured.kind(),
+                BoundStructuredExpressionKind::Conditional
+                    | BoundStructuredExpressionKind::While
+                    | BoundStructuredExpressionKind::Loop
+            ),
+            _ => false,
+        }
+    }
+
     /// Returns direct block children in source-semantic order.
     pub fn child_blocks(&self) -> impl DoubleEndedIterator<Item = BoundBlockId> + '_ {
         match self {

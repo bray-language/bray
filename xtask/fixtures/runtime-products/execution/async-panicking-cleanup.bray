@@ -1,6 +1,9 @@
 module async_panicking_cleanup;
 
+using core.atomic;
 using std.task;
+
+static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 struct Loud
 {
@@ -26,6 +29,8 @@ struct Waiting
 
 async func fail(pos message: string)
 {
+    _ = core.atomic.fetch_add<usize, 3>(&STARTED, value = 1);
+
     panic(message);
 }
 
@@ -54,6 +59,12 @@ async func main()
 
     let fifth = fail("first task").start();
     let sixth = fail("second task").start();
+
+    // A task that is cancelled before it runs has no failure to report.
+    while core.atomic.load<usize, 1>(&STARTED) != 2
+    {
+        await std.task.yield_now();
+    }
 
     panic("body");
 }

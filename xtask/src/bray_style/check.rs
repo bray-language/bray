@@ -288,7 +288,7 @@ mod tests {
                 "standard-library/std/src/text.bray",
                 r"module std.text;
 
-using std.memory;
+using core.memory;
 
 const LIMIT_8: usize = 4;
 
@@ -354,7 +354,7 @@ func helper_read()
         assert_eq!(
             check(&[(
                 "examples/order.bray",
-                "module order;\n\nfunc run() {}\n\nusing std.memory;\n\nmodule tests\n{\n    using std.memory;\n}\n"
+                "module order;\n\nfunc run() {}\n\nusing core.memory;\n\nmodule tests\n{\n    using core.memory;\n}\n"
             )]),
             [
                 "examples/order.bray:5:1: `using` and `export` declarations come before the other declarations of a module \
@@ -366,13 +366,13 @@ func helper_read()
     #[test]
     fn a_split_module_has_a_thin_root() {
         let part = (
-            "standard-library/std/src/bytes/buffer.bray",
+            "standard-library/std/src/bytes/search.bray",
             "module std.bytes;\n\nfunc grow() {}\n",
         );
 
         let nested = (
-            "standard-library/std/src/bytes/buffer.bray",
-            "module std.bytes.buffer;\n\nfunc grow() {}\n",
+            "standard-library/std/src/bytes/search.bray",
+            "module std.bytes.search;\n\nfunc grow() {}\n",
         );
 
         let root = "standard-library/std/src/bytes.bray";

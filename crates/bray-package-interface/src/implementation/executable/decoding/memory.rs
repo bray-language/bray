@@ -1,4 +1,4 @@
-use bray_bound_tree::{CheckedMemoryOperationKind, InlineAssemblyContract, MemoryOrder};
+use bray_bound_tree::{CheckedMemoryOperationKind, MemoryOrder};
 use bray_ir::MirMemoryOperation;
 
 use crate::{ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSymbolResolver};
@@ -112,8 +112,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             58 => Ok(Kind::RawBufferPop { element: self.ty()? }),
             56 => Ok(Kind::RawBufferAllocate),
             10 => Ok(Kind::RawDeallocate),
-            11 => Ok(Kind::Allocate),
-            12 => Ok(Kind::Deallocate),
             13 => Ok(Kind::RawBufferCapacity),
             14 => Ok(Kind::RawBufferInitializedCount),
             15 => Ok(Kind::RawBufferPointer),
@@ -199,7 +197,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let contract = self.inline_assembly_contract(output.is_some())?;
 
                 self.validate_inline_assembly_types(inputs, output, labels, contract)?;
-                self.charge_items::<InlineAssemblyContract>(1)?;
 
                 Ok(Kind::InlineAssembly { inputs, output, labels, contract: contract.into() })
             }

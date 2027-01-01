@@ -1,6 +1,7 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceId;
 
+use crate::compilation::diagnostics::SourceCheckPart;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
@@ -37,7 +38,7 @@ impl Compilation {
         })
     }
 
-    /// Returns the semantic diagnostics of every bound unit rooted in one source.
+    /// Returns the semantic diagnostics of the declarations and bodies of one source.
     pub fn semantic_diagnostics_for_source(
         &self,
         source_id: SourceId,
@@ -54,25 +55,12 @@ impl Compilation {
 
             self.evaluate_definitions_in_order(declarations, cancellation)?;
 
-            let units = self.bound_units_for_source(source_id, cancellation, priority)?;
+            let declarations = self.source_check(source_id, SourceCheckPart::Declarations, cancellation)?;
+            let unread = self.source_check(source_id, SourceCheckPart::UnreadVariables, cancellation)?;
 
-            let diagnostics = self.check_each(&units, cancellation, |unit| {
-                // Each check owns the shared identity of its unit.
-                self.semantic_unit_diagnostics_with_cancellation(unit.value().key().clone(), cancellation)
-            })?;
+            let found = declarations.iter().chain(unread.iter()).map(|(_, found)| found);
 
-            let diagnostics = self.explain_unresolved_names(DiagnosticBag::merged_all(&diagnostics), cancellation)?;
-
-            let is_complete = self
-                .source_unit_syntax(source_id)
-                .is_some_and(|syntax| !syntax.diagnostics().has_errors());
-
-            // A name that isn't found can be the missing use of a variable.
-            if !is_complete || diagnostics.has_errors() {
-                return Ok(diagnostics);
-            }
-
-            Ok(diagnostics.merged(&self.unread_variable_diagnostics(source_id, cancellation)?))
+            self.explain_unresolved_names(DiagnosticBag::merged_all(found), cancellation)
         })
     }
 

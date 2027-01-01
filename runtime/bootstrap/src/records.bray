@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.domain;
 using core.target;
 using core.memory;
-using internal std.memory;
-using std.memory.function;
+using internal core.memory;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.host;
@@ -48,7 +47,7 @@ internal struct ReportRecords
 internal struct ReportRecord
 {
     mut value: StoredReportPrimary;
-    mut message: std.memory.RawBuffer<u8>?;
+    mut message: core.memory.RawBuffer<u8>?;
     mut next: usize;
 }
 
@@ -106,7 +105,7 @@ trusted internal func stored_primary(pos primary: ReportPrimary) -> StoredReport
         {
             acquisition = bray.runtime.bootstrap.provider.Acquisition {},
             context = primary.provider_context,
-            callbacks = trusted std.memory.shared_pointer<bray.runtime.bootstrap.provider.Callbacks>(
+            callbacks = trusted core.memory.shared_pointer<bray.runtime.bootstrap.provider.Callbacks>(
                 trusted core.target.from_exposed_address<bray.runtime.bootstrap.provider.Callbacks>(
                     address = primary.provider_callbacks
                 )
@@ -149,8 +148,8 @@ trusted internal func serialized_primary(pos primary: &StoredReportPrimary) -> R
         case ?callback
         {
             yield trusted core.target.expose_address<u8>(
-                trusted std.memory.function.to_data<PanicMessageCopy>(
-                    trusted std.memory.function_address<PanicMessageCopy>(callback)
+                trusted core.memory.function.to_data<PanicMessageCopy>(
+                    trusted core.memory.function_address<PanicMessageCopy>(callback)
                 )
             );
         }
@@ -162,8 +161,8 @@ trusted internal func serialized_primary(pos primary: &StoredReportPrimary) -> R
         case ?callback
         {
             yield trusted core.target.expose_address<u8>(
-                trusted std.memory.function.to_data<PanicMessageRelease>(
-                    trusted std.memory.function_address<PanicMessageRelease>(callback)
+                trusted core.memory.function.to_data<PanicMessageRelease>(
+                    trusted core.memory.function_address<PanicMessageRelease>(callback)
                 )
             );
         }
@@ -293,5 +292,5 @@ trusted internal func exchange_record(pos handle: usize, pos value: StoredReport
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let entry: &mut ReportRecord = record(guard.get_mut(), handle = handle);
 
-    return std.memory.replace<StoredReportPrimary>(&mut entry.value, value);
+    return core.memory.replace<StoredReportPrimary>(&mut entry.value, value);
 }

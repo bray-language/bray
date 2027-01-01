@@ -11,40 +11,49 @@ mod test_support;
 
 mod allocation;
 mod bodies;
+mod chains;
 mod tables;
 
-use bray_compilation::WorkerBudget;
+use bray_compilation::{Compilation, WorkerBudget};
 
 /// Checks the program that `source` gives for `size`, twice `size` and four times `size`.
+fn assert_grows_with_the_program(size: usize, source: impl Fn(usize) -> String) {
+    assert_grows(size, source, |compilation| {
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "the generated program must be correct: {diagnostics:?}");
+    });
+}
+
+/// Does some work for the program that `source` gives for `size`, twice `size` and four times `size`.
 ///
 /// The step from the second to the third size adds twice as much program as the step from the first to the second, so it
 /// must also need about twice as much memory. An algorithm that is quadratic in the size needs four times as much. A
 /// little more than twice as much is fine, because tables grow in jumps. The comparison of steps leaves out what every
 /// check needs, whatever the size of its program is.
-fn assert_grows_with_the_program(size: usize, source: impl Fn(usize) -> String) {
+fn assert_grows(size: usize, source: impl Fn(usize) -> String, work: impl Fn(&Compilation)) {
     let _alone = allocation::alone();
 
     // The first check of a process also builds what all later ones share.
-    allocated_by_check(&source(1));
+    allocated_by(&source(1), &work);
 
-    let [first, second, third] = [size, 2 * size, 4 * size].map(|size| allocated_by_check(&source(size)));
+    let [first, second, third] = [size, 2 * size, 4 * size].map(|size| allocated_by(&source(size), &work));
 
     let (small, large) = (second - first, third - second);
 
     assert!(
         large * 2 < small * 5,
-        "checking {size}, {} and {} parts must grow with their number, but it asked for {first}, {second} and {third} bytes",
+        "the work for {size}, {} and {} parts must grow with their number, but it asked for {first}, {second} and {third} bytes",
         2 * size,
         4 * size,
     );
 }
 
-fn allocated_by_check(source: &str) -> usize {
+fn allocated_by(source: &str, work: impl Fn(&Compilation)) -> usize {
     let before = allocation::allocated();
     let compilation = test_support::compilation_with_sources_and_worker_budget(&[source], WorkerBudget::serial());
-    let diagnostics = compilation.check_diagnostics();
 
-    assert!(diagnostics.is_empty(), "the generated program must be correct: {diagnostics:?}");
+    work(&compilation);
 
     allocation::allocated() - before
 }

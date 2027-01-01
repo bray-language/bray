@@ -1,5 +1,6 @@
 trusted module std.format;
 
+using std.collection;
 using std.hash;
 
 /// Returns a number that tells the cases apart.
@@ -174,9 +175,9 @@ impl OptionsHashable = Options(std.hash.Hashable<Hasher>)
     }
 }
 
-internal func options_text(pos value: &Options) -> ByteSink
+internal func options_text(pos value: &Options) -> std.collection.List<u8>
 {
-    let mut text: ByteSink = ByteSink();
+    let mut text: std.collection.List<u8> = std.collection.List<u8>();
 
     _ = text.write_text(&radix_text(&value.radix));
 
@@ -204,6 +205,6 @@ impl OptionsFormat = Options(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_aligned<Destination>(destination, options_text(&self).as_bytes(), options = options);
+        return write_aligned<Destination>(destination, options_text(&self).as_slice(), options = options);
     }
 }

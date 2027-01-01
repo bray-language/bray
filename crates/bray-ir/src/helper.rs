@@ -239,7 +239,6 @@ impl MirOperationKind {
 fn collect_memory_helpers(memory: &crate::MirMemoryOperation, helpers: &mut Vec<MirHelperReference>) {
     let standard = match memory.kind() {
         bray_bound_tree::CheckedMemoryOperationKind::RawAllocate
-        | bray_bound_tree::CheckedMemoryOperationKind::Allocate
         | bray_bound_tree::CheckedMemoryOperationKind::RawBufferAllocate => {
             Some(MirStandardLibraryHelper::MemoryAllocate)
         }
@@ -251,7 +250,6 @@ fn collect_memory_helpers(memory: &crate::MirMemoryOperation, helpers: &mut Vec<
             ..
         } => Some(MirStandardLibraryHelper::MemoryGrownCapacity),
         bray_bound_tree::CheckedMemoryOperationKind::RawDeallocate
-        | bray_bound_tree::CheckedMemoryOperationKind::Deallocate
         | bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { .. } => {
             Some(MirStandardLibraryHelper::MemoryDeallocate)
         }

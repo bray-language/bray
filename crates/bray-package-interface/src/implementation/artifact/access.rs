@@ -65,7 +65,7 @@ impl PackageImplementationArtifact {
 
     /// Reads the complete encoded artifact for publication or explicit acquisition verification.
     pub fn shared_bytes(&self) -> Result<Arc<[u8]>, InterfaceValidationError> {
-        self.storage.read_all(self.limits)
+        self.storage.read_all()
     }
 
     pub(crate) fn verify_digest(&self, expected: [u8; 32]) -> Result<(), InterfaceValidationError> {
@@ -153,7 +153,7 @@ impl PackageImplementationArtifact {
             return Ok(None);
         };
 
-        let binding = decode_native_binding(owner, &self.payload(index, entry)?, self.limits)?;
+        let binding = decode_native_binding(owner, &self.payload(index, entry)?)?;
 
         if binding.key() != key {
             return Err(InterfaceValidationError::SpecializationKeyMismatch {
@@ -186,7 +186,7 @@ impl PackageImplementationArtifact {
         };
 
         let payload = self.payload(index, entry)?;
-        let template = decode_template_payload(&payload, self.limits)?;
+        let template = decode_template_payload(&payload)?;
 
         check_body_owner(surface, owner, code, &template).map_err(|cause| InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::Artifact,
@@ -247,7 +247,7 @@ impl PackageImplementationArtifact {
 
         let payload = self.payload(index, entry)?;
 
-        decode_native_boundary(owner, &payload, self.limits).map(Some)
+        decode_native_boundary(owner, &payload).map(Some)
     }
 
     /// Rejects a bundle that does not match the selected interface and dependency graph exactly.
@@ -333,21 +333,12 @@ impl PackageImplementationArtifact {
             .get(index)
             .expect("validated implementation directory entry must have a payload cache slot");
 
-        cache
-            .get_or_init(|| {
-                self.allocation
-                    .lock()
-                    .expect("implementation allocation budget poisoned")
-                    .charge(usize::try_from(entry.decoded_length).unwrap_or(usize::MAX))?;
-
-                self.read_payload(entry)
-            })
-            .clone()
+        cache.get_or_init(|| self.read_payload(entry)).clone()
     }
 
     fn read_payload(&self, entry: &ImplementationDirectoryEntry) -> Result<Arc<[u8]>, InterfaceValidationError> {
         let bytes = self.storage.read(entry.payload.clone())?;
-        let decoded = decode_entry_payload(bytes, entry, self.limits)?;
+        let decoded = decode_entry_payload(bytes, entry)?;
 
         self.storage.authenticated(
             entry.payload.len(),
