@@ -158,12 +158,7 @@ impl<'context> LikelyPaths<'context> {
 
         let successors = blocks
             .iter()
-            .map(|block| {
-                likely_successors(*block)
-                    .iter()
-                    .map(|successor| positions[successor])
-                    .collect()
-            })
+            .map(|block| likely_successors(*block).iter().map(|successor| positions[successor]).collect())
             .collect();
 
         let returns = blocks.iter().copied().map(returns).collect();

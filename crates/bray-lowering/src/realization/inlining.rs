@@ -4,7 +4,7 @@ use std::collections::btree_map::Entry;
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    AwaitedMerge,     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
+    AwaitedMerge, MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
     MirOperationKind, MirPredicateReference, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnaryOperator,
     MirUnit, MirUnitKey, MirUnitKind, awaited_calls, inline_call, merge_awaited_calls, prune_cleanup,
 };
@@ -72,6 +72,7 @@ pub fn inline_concrete_mir<C: InliningContext>(
     // MIR bodies own Arc-backed tables. The cached base remains immutable while expansion replaces this handle.
     let body = merged.unwrap_or_else(|| base.clone());
     let mut remaining = MAX_INLINE_WORK;
+
     let (body, expands) = inliner.expand_calls(owner, body, &mut stack, 0, &mut remaining)?;
 
     Ok((merges || expands).then_some(body))

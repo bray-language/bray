@@ -83,7 +83,14 @@ pub fn append_cleanup_continuation(
 
     let mut next_value = builder.value_count();
 
-    predict_results(unit, &mut ids, blocks.iter().copied(), &BTreeMap::new(), &mut next_value, completed.unit())?;
+    predict_results(
+        unit,
+        &mut ids,
+        blocks.iter().copied(),
+        &BTreeMap::new(),
+        &mut next_value,
+        completed.unit(),
+    )?;
 
     for id in &blocks {
         let block = unit.block(*id).expect("tail block exists");

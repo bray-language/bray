@@ -14,9 +14,9 @@ use crate::unit::direct_completion::{
 use crate::unit::local_id_remap::MirLocalIdMapping;
 use crate::unit::reconstruction::{reconstruct_reachable, reconstruct_without_entries};
 use crate::{
-    MirAsyncOperation, MirBlockId, MirCallableReference, MirCapacityError, MirFrameRetention, MirFrameState, MirFrameStateId,
-    MirOperationId, MirOperationKind, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-    MirUnitKind,
+    MirAsyncOperation, MirBlockId, MirCallableReference, MirCapacityError, MirFrameRetention, MirFrameState,
+    MirFrameStateId, MirOperationId, MirOperationKind, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind,
 };
 
 /// An awaited call and the body that replaces it.
@@ -87,14 +87,22 @@ pub fn merge_awaited_calls(
             continue;
         }
 
-        merging.push(Merging { awaited, merge: *merge, body, waiting, caller_broadcasts });
+        merging.push(Merging {
+            awaited,
+            merge: *merge,
+            body,
+            waiting,
+            caller_broadcasts,
+        });
     }
 
     let none = BTreeMap::new();
 
     while !merging.is_empty() {
         let states = merging.iter().map(|merging| merging.awaited.state).collect();
+
         let (descriptor, renumbered) = descriptor.without_states(&states);
+
         let mut builder = MirUnitBuilder::for_expansion(capability, caller);
 
         for merging in &merging {

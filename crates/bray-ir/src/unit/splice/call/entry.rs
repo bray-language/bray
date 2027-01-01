@@ -3,9 +3,9 @@ use super::control::{InlineExits, copy_inline_body, copy_operation, store};
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_terminator};
 use crate::{
-    MirAsyncOperation, MirBlock, MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand, MirOperationId,
-    MirOperationKind, MirOutgoingOwner, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitKind,
+    MirAsyncOperation, MirBlock, MirBlockId, MirBlockKind, MirCall, MirCapacityError, MirEdge, MirOperand,
+    MirOperationId, MirOperationKind, MirOutgoingOwner, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind,
+    MirUnit, MirUnitBuilder, MirUnitKind,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
@@ -198,7 +198,11 @@ pub(super) fn splice_calls<'types>(
 
     predict_inline_results(caller, &mut caller_ids, splices, &mut places, builder.value_count())?;
 
-    let sites = splices.iter().zip(&places).map(|(splice, place)| (splice.block, (splice, place)));
+    let sites = splices
+        .iter()
+        .zip(&places)
+        .map(|(splice, place)| (splice.block, (splice, place)));
+
     let sites = sites.collect::<BTreeMap<_, _>>();
 
     assert_eq!(sites.len(), splices.len(), "each call to splice is in a block of its own");
@@ -210,7 +214,15 @@ pub(super) fn splice_calls<'types>(
     for (splice, place) in splices.iter().zip(&mut places) {
         let Place { callee_ids, join, values } = place;
 
-        copy_inline_body(splice.callee, callee_ids, &mut builder, *join, splice.exits, &mut caller_ids, values)?;
+        copy_inline_body(
+            splice.callee,
+            callee_ids,
+            &mut builder,
+            *join,
+            splice.exits,
+            &mut caller_ids,
+            values,
+        )?;
 
         values.map_caller(&mut caller_ids, values.continuation.values().copied());
 

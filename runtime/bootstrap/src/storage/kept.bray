@@ -47,7 +47,9 @@ trusted internal func keep(pos kept: &mut Kept, pos descriptor: &Descriptor, cla
         let empty: [usize; KEPT_CLASSES] = [0; KEPT_CLASSES];
 
         clear(&empty);
+
         _ = trusted std.memory.uninit_write<[usize; KEPT_CLASSES]>(&mut kept.blocks, empty);
+
         kept.present = true;
     }
 

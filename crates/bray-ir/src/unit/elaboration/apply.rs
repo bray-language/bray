@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    MirBlockId, MirDropFlag, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirScopeEnd, MirSourceAnchor, MirStorage,
-    MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, named_place,
+    MirBlockId, MirDropFlag, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirScopeEnd, MirSourceAnchor,
+    MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, named_place,
 };
 use bray_mir_construction::MirConstructionCapability;
 

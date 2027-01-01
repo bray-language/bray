@@ -82,11 +82,7 @@ pub(super) fn initialize<'context>(
 
     // The record stays with the frame until its outcome is taken.
     for (field, value, name) in [
-        (
-            crate::native::activation::HEADER_RECORD_FIELD,
-            record,
-            "frame.report.record",
-        ),
+        (crate::native::activation::HEADER_RECORD_FIELD, record, "frame.report.record"),
         (
             crate::native::activation::HEADER_SECURED_FIELD,
             secured,

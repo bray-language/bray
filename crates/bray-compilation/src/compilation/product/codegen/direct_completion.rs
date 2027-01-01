@@ -271,10 +271,8 @@ mod tests {
             .instances()
             .iter()
             .filter(|instance| {
-                matches!(
-                    instance.key().template(),
-                    bray_ir::MirUnitKey::Bound(_)
-                ) && instance.mir().frame_descriptor().is_some()
+                matches!(instance.key().template(), bray_ir::MirUnitKey::Bound(_))
+                    && instance.mir().frame_descriptor().is_some()
             })
             .count()
     }
@@ -284,10 +282,7 @@ mod tests {
         assert_eq!(frames_of_program("if await waits(true) {}"), 2);
 
         // A cancellation has to reach the tasks of both functions here, so `waits` keeps its frame.
-        assert_eq!(
-            frames_of_program("let task = work().start(); if await waits(true) {}"),
-            3
-        );
+        assert_eq!(frames_of_program("let task = work().start(); if await waits(true) {}"), 3);
     }
 
     #[test]
