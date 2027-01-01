@@ -4,8 +4,10 @@
 //! inlines that call when its target is just below a fixed size. Then the function is too large for its own callers,
 //! and all of them pay for a call on the short way.
 
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
+use bray_base::strongly_connected_components;
 use inkwell::attributes::AttributeLoc;
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
@@ -13,7 +15,7 @@ use inkwell::module::Module;
 use inkwell::values::{CallSiteValue, FunctionValue, InstructionOpcode, InstructionValue};
 
 use super::pipeline::instructions;
-use super::rare::{likely_successors, reached_often};
+use super::rare::likely_successors;
 
 /// The attribute that gives one call a size limit of its own.
 const LIMIT: &str = "function-inline-threshold";
@@ -33,14 +35,12 @@ pub(super) fn limit_detours<'context>(
     let calls = Calls::of(module);
 
     for function in module.get_functions().filter(|function| is_shared(*function)) {
-        if calls.is_recursive(function) {
+        if calls.made[&function].is_empty() || calls.is_recursive(function) {
             continue;
         }
 
-        for call in &calls.made[&function] {
-            if calls.is_detour(function, call) {
-                call.site.add_attribute(AttributeLoc::Function, limit);
-            }
+        for call in calls.detours(function) {
+            call.site.add_attribute(AttributeLoc::Function, limit);
         }
     }
 }
@@ -105,20 +105,25 @@ impl<'context> Calls<'context> {
         size
     }
 
-    /// Whether a function usually can return with nothing but smaller calls, and makes this call at most once.
-    fn is_detour(&self, function: FunctionValue<'context>, call: &Call<'context>) -> bool {
-        let size = self.sizes[&call.target];
+    /// Returns the calls that a function makes at most once, and that it can usually avoid on its way to return with
+    /// nothing but smaller calls.
+    fn detours(&self, function: FunctionValue<'context>) -> impl Iterator<Item = &Call<'context>> {
+        let paths = LikelyPaths::of(function);
+        let mut largest = vec![0; paths.successors.len()];
 
-        let avoided = self.made[&function]
-            .iter()
-            .filter(|other| self.sizes[&other.target] >= size)
-            .map(|other| other.block)
-            .collect::<HashSet<_>>();
+        for call in &self.made[&function] {
+            let size = &mut largest[paths.positions[&call.block]];
 
-        let first = function.get_first_basic_block().expect("a defined function has a block");
+            *size = self.sizes[&call.target].max(*size);
+        }
 
-        reached_often(vec![first], &avoided).into_iter().any(returns)
-            && !reached_often(likely_successors(call.block), &HashSet::new()).contains(&call.block)
+        let needed = paths.size_needed_to_return(&largest);
+        let repeated = paths.repeated();
+
+        self.made[&function].iter().filter(move |call| {
+            needed.is_some_and(|needed| needed < self.sizes[&call.target])
+                && !repeated.contains(&paths.positions[&call.block])
+        })
     }
 
     /// Whether a function can call itself again, so that its calls repeat like those of a loop.
@@ -134,6 +139,70 @@ impl<'context> Calls<'context> {
         }
 
         seen.contains(&function)
+    }
+}
+
+/// The ways through a function without the branches that it almost never takes.
+struct LikelyPaths<'context> {
+    positions: HashMap<BasicBlock<'context>, usize>,
+    /// The positions of the blocks that follow each block.
+    successors: Vec<Vec<usize>>,
+    /// Whether the function returns at the end of each block.
+    returns: Vec<bool>,
+}
+
+impl<'context> LikelyPaths<'context> {
+    fn of(function: FunctionValue<'context>) -> Self {
+        let blocks = function.get_basic_blocks();
+        let positions = blocks.iter().copied().zip(0..).collect::<HashMap<_, _>>();
+
+        let successors = blocks
+            .iter()
+            .map(|block| {
+                likely_successors(*block)
+                    .iter()
+                    .map(|successor| positions[successor])
+                    .collect()
+            })
+            .collect();
+
+        let returns = blocks.iter().copied().map(returns).collect();
+
+        Self { positions, successors, returns }
+    }
+
+    /// Returns the size of the largest call on the way to a return whose largest call is the smallest, or `None` if the
+    /// function usually doesn't return. `largest` has the size of the largest call in each block.
+    fn size_needed_to_return(&self, largest: &[usize]) -> Option<usize> {
+        let mut reached = vec![false; largest.len()];
+        let mut pending = BinaryHeap::from([(Reverse(largest[0]), 0)]);
+
+        while let Some((Reverse(size), block)) = pending.pop() {
+            if std::mem::replace(&mut reached[block], true) {
+                continue;
+            }
+
+            if self.returns[block] {
+                return Some(size);
+            }
+
+            pending.extend(
+                self.successors[block]
+                    .iter()
+                    .map(|successor| (Reverse(size.max(largest[*successor])), *successor)),
+            );
+        }
+
+        None
+    }
+
+    /// Returns the blocks that a loop can run again.
+    fn repeated(&self) -> HashSet<usize> {
+        strongly_connected_components(0..self.successors.len(), |block| self.successors[block].iter().copied())
+            .into_iter()
+            .filter(|blocks| blocks.len() > 1 || self.successors[blocks[0]].contains(&blocks[0]))
+            .flatten()
+            .collect()
     }
 }
 
