@@ -26,6 +26,16 @@ enum Node<T> {
     Nodes(Rc<[Self]>),
 }
 
+impl<T> Node<T> {
+    fn is_shared_with(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Part(part), Self::Part(other)) => Rc::ptr_eq(part, other),
+            (Self::Nodes(nodes), Self::Nodes(other)) => Rc::ptr_eq(nodes, other),
+            _ => false,
+        }
+    }
+}
+
 impl<T: Clone> SharedList<T> {
     /// Creates a list that has the same item everywhere.
     pub(super) fn filled(item: T, length: usize, part_length: usize) -> Self {
@@ -83,6 +93,20 @@ impl<T: Clone> SharedList<T> {
                 change(self.part_mut(start).0);
             }
         }
+    }
+
+    /// Joins each item that differs from the one of another list and returns whether something changed. `join` returns
+    /// the new item, or nothing to keep the item of this list.
+    ///
+    /// A part that ends up with the items of the other list is shared with it. So when a list joins many lists that differ
+    /// little from each other, each join only looks at what is new.
+    pub(super) fn join_items(&mut self, other: &Self, mut join: impl FnMut(usize, &T, &T) -> Option<T>) -> bool
+    where
+        T: PartialEq,
+    {
+        assert_eq!(self.length, other.length, "states of one body have the same length");
+
+        join_node_items(&mut self.nodes, &other.nodes, 0, self.span, &mut join)
     }
 
     /// Joins each part with the same part of another list and returns whether something changed. `includes` tells
@@ -146,6 +170,79 @@ fn find_unshared<T>(nodes: &[Node<T>], others: &[Node<T>], start: usize, span: u
             _ => {}
         }
     }
+}
+
+/// Joins the items below some nodes. The first item has the position `start`.
+fn join_node_items<T: Clone + PartialEq>(
+    nodes: &mut Rc<[Node<T>]>,
+    others: &Rc<[Node<T>]>,
+    start: usize,
+    span: usize,
+    join: &mut impl FnMut(usize, &T, &T) -> Option<T>,
+) -> bool {
+    let mut changed = false;
+
+    for (index, (other, start)) in others.iter().zip((start..).step_by(span)).enumerate() {
+        match (&nodes[index], other) {
+            (Node::Part(part), Node::Part(added)) => {
+                if Rc::ptr_eq(part, added) {
+                    continue;
+                }
+
+                let mut joined = Vec::new();
+                let mut equals_other = true;
+
+                for (position, (item, added)) in part.iter().zip(added.iter()).enumerate() {
+                    if item == added {
+                        continue;
+                    }
+
+                    match join(start + position, item, added) {
+                        Some(new) if new != *item => {
+                            equals_other &= new == *added;
+                            joined.push((position, new));
+                        }
+                        _ => equals_other = false,
+                    }
+                }
+
+                changed |= !joined.is_empty();
+
+                if equals_other {
+                    Rc::make_mut(nodes)[index] = other.clone();
+                } else if !joined.is_empty()
+                    && let Node::Part(part) = &mut Rc::make_mut(nodes)[index]
+                {
+                    let part = Rc::make_mut(part);
+
+                    for (position, new) in joined {
+                        part[position] = new;
+                    }
+                }
+            }
+            (Node::Nodes(below), Node::Nodes(added)) => {
+                if Rc::ptr_eq(below, added) {
+                    continue;
+                }
+
+                // The lists above only change when something below them does.
+                let mut joined = Rc::clone(below);
+
+                changed |= join_node_items(&mut joined, added, start, span / BRANCHES, join);
+
+                if !Rc::ptr_eq(below, &joined) {
+                    Rc::make_mut(nodes)[index] = Node::Nodes(joined);
+                }
+            }
+            _ => unreachable!("lists of the same length have the same tree"),
+        }
+    }
+
+    if nodes.iter().zip(others.iter()).all(|(node, other)| node.is_shared_with(other)) {
+        *nodes = Rc::clone(others);
+    }
+
+    changed
 }
 
 fn join_nodes<T: Clone>(
@@ -263,6 +360,30 @@ mod tests {
         assert_eq!(left.iter().count(), LENGTH);
         assert_eq!(left.slice(3_000..3_002), [2, 0]);
         assert_eq!(empty.iter().max(), Some(&0));
+    }
+
+    #[test]
+    fn joining_items_shares_the_parts_that_become_equal() {
+        let empty = SharedList::filled(0, 1_000, 4);
+
+        let (mut left, mut right) = (empty.clone(), empty);
+
+        left[0] = 1;
+        left[500] = 5;
+        right[0] = 2;
+        right[999] = 3;
+
+        let larger = |_: usize, item: &i32, other: &i32| (other > item).then_some(*other);
+
+        assert!(left.join_items(&right, larger));
+
+        let items = left.iter().copied().enumerate().filter(|(_, item)| *item != 0);
+
+        assert_eq!(items.collect::<Vec<_>>(), [(0, 2), (500, 5), (999, 3)]);
+
+        // Only the part with an item of its own is left to look at.
+        assert_eq!(left.unshared(&right), [500, 501, 502, 503]);
+        assert!(!left.join_items(&right, larger));
     }
 
     #[test]

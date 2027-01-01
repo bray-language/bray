@@ -72,6 +72,11 @@ pub(in crate::execution_guarantees::solver) struct Comparison {
 }
 
 impl Comparison {
+    /// The sums that this compares.
+    pub(in crate::execution_guarantees::solver) const fn sides(&self) -> [usize; 2] {
+        [self.left, self.right]
+    }
+
     /// Returns the comparison and whether it has the opposite meaning.
     pub(in crate::execution_guarantees::solver) fn new(
         left: &Term,
