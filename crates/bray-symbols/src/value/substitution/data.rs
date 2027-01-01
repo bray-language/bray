@@ -228,9 +228,11 @@ impl InferredChoices {
     /// Compares the choices of two instances of one declaration, and records what the constraints that `pattern` refers
     /// to stand for. Returns whether nothing contradicts that the instances are equal.
     pub fn match_choices(&mut self, pattern: &[SatisfiedConstraint], actual: &[SatisfiedConstraint]) -> bool {
-        let is_expected = actual
-            .iter()
-            .all(|satisfied| find_choice(pattern, &satisfied.constraint).is_some());
+        // A declaration of the current package doesn't say that its own constraint satisfies one, as an imported one does.
+        let is_expected = actual.iter().all(|satisfied| {
+            matches!(satisfied.choice, ConstraintChoice::Constraint { .. })
+                || find_choice(pattern, &satisfied.constraint).is_some()
+        });
 
         // Every constraint is compared, so that an inequality doesn't hide what the others stand for.
         pattern.iter().fold(is_expected, |is_equal, satisfied| {

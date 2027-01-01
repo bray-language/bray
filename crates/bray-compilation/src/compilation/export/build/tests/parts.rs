@@ -189,3 +189,81 @@ fn a_type_has_its_own_implementation_beside_a_marked_one() {
         ConstantValueKind::Integer(value) if value.to_u64() == Some(97)
     ));
 }
+
+/// The implementation of another package says which of its constraints the parameter of the trait meets. The one in this
+/// package says it only where it is used.
+#[test]
+fn a_part_has_a_generic_implementation_of_this_package() {
+    let provider = compilation(
+        r#"
+        module sends;
+
+        trait Sink
+        {
+            mut func take(pos value: u32);
+        }
+
+        trait Send<Target>
+            with(Target: Sink)
+        {
+            func send(pos target: &mut Target);
+        }
+
+        @parts
+        impl SendParts = T(Send<Target>)
+            with(Target: Sink)
+        {
+            func send(pos target: &mut Target)
+            {
+                for part in parts self
+                {
+                    part.send(&mut target.*);
+                }
+            }
+        }
+        "#,
+    );
+
+    let source = r#"
+        module app;
+
+        using example.package.sends;
+
+        struct Plain
+        {
+            value: u32;
+        }
+
+        impl PlainSend = Plain(example.package.sends.Send<Target>)
+            with(Target: example.package.sends.Sink)
+        {
+            func send(pos target: &mut Target)
+            {
+                target.take(self.value);
+            }
+        }
+
+        struct Silent
+        {
+            value: u32;
+        }
+
+        @parts(example.package.sends.Send)
+        struct Crate
+        {
+            plain: PART;
+        }
+    "#;
+
+    for (part, expected) in [
+        ("Plain", None),
+        ("Silent", Some(DiagnosticKind::CheckingPartLacksTrait)),
+    ] {
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source.replace("PART", part),
+            [implementation_dependency(export(&provider))],
+        );
+
+        assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, part);
+    }
+}

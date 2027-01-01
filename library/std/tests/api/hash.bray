@@ -300,3 +300,77 @@ func the_hash_of_parts_is_the_hash_of_each_part_in_order()
 
     std.testing.assert_equal(&std.hash.stable_hash(&box(text)), &std.hash.stable_hash(&owned.0));
 }
+
+/// A word whose letters count the same in both cases.
+struct Word
+{
+    letter: u8;
+}
+
+impl WordHash = Word(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self.letter | 0x20)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+@parts(std.hash.Hashable)
+struct Entry
+{
+    word: Word;
+    words: (Word, u32);
+}
+
+@test
+func a_part_keeps_the_hash_that_its_type_declares()
+{
+    let upper = Entry
+    {
+        word = Word
+        {
+            letter = 0x41
+        },
+        words = (
+            Word
+            {
+                letter = 0x42
+            },
+            1
+        )
+    };
+
+    let lower = Entry
+    {
+        word = Word
+        {
+            letter = 0x61
+        },
+        words = (
+            Word
+            {
+                letter = 0x62
+            },
+            1
+        )
+    };
+
+    let other = Entry
+    {
+        word = Word
+        {
+            letter = 0x61
+        },
+        words = (
+            Word
+            {
+                letter = 0x63
+            },
+            1
+        )
+    };
+
+    assert(std.hash.stable_hash(&upper) == std.hash.stable_hash(&lower));
+    assert(std.hash.stable_hash(&upper) != std.hash.stable_hash(&other));
+}
