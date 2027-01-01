@@ -339,6 +339,17 @@ impl<'compilation> CompilationBindingContext<'compilation> {
     }
 }
 
+impl CompilationBindingContext<'_> {
+    /// Returns the type that `Self` stands for. The header of the declaration reports its own errors.
+    fn self_type(&self, context: bray_symbols::SelfTypeContext) -> BindingQueryResult<TypeId> {
+        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
+
+        self.compilation
+            .resolve_self_type(self, context, &mut diagnostics)
+            .map_err(BindingQueryError::Upstream)
+    }
+}
+
 impl BindingQueryContext for CompilationBindingContext<'_> {
     type UpstreamError = FactQueryError;
     type SymbolSemantics = Self;
@@ -431,29 +442,37 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         &self,
         context: bray_symbols::SelfTypeContext,
     ) -> BindingQueryResult<Option<(NamedTypeSymbolId, bray_symbols::GenericSubstitutionId)>> {
-        // The header of the declaration reports its own errors.
-        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
-
-        let ty = self
-            .compilation
-            .resolve_self_type(self, context, &mut diagnostics)
-            .map_err(BindingQueryError::Upstream)?;
-
-        Ok(match self.semantic_values.type_data(ty) {
+        Ok(match self.semantic_values.type_data(self.self_type(context)?) {
             TypeData::Named { definition, substitution } => Some((*definition, *substitution)),
             _ => None,
         })
     }
 
-    fn part_type(&self, context: bray_symbols::SelfTypeContext) -> BindingQueryResult<Option<TypeId>> {
+    fn whole_and_part(
+        &self,
+        context: bray_symbols::SelfTypeContext,
+    ) -> BindingQueryResult<Option<bray_binder::WholeAndPart>> {
         let Some(implementation) = ImplementationSymbolId::try_from_any(context.symbol()) else {
             return Ok(None);
         };
 
-        super::symbol::part_parameter(self, implementation)?
-            .map(|part| self.semantic_values.intern_type(TypeData::TypeParameter(part)))
-            .transpose()
-            .map_err(|error| BindingQueryError::Upstream(FactQueryError::SemanticValueStore(error)))
+        let Some(part) = super::symbol::part_parameter(self, implementation)? else {
+            return Ok(None);
+        };
+
+        // A header with another subject has an error of its own.
+        let whole = self.self_type(context)?;
+
+        let TypeData::TypeParameter(parameter) = *self.semantic_values.type_data(whole) else {
+            return Ok(None);
+        };
+
+        let part = self
+            .semantic_values
+            .intern_type(TypeData::TypeParameter(part))
+            .map_err(|error| BindingQueryError::Upstream(FactQueryError::SemanticValueStore(error)))?;
+
+        Ok(Some(bray_binder::WholeAndPart { parameter, whole, part }))
     }
 
     fn own_trait_predicate(

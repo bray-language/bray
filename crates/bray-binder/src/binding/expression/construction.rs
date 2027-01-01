@@ -65,6 +65,10 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
+        if let Some(iteration) = syntax.generator_iteration_expressions().next() {
+            return self.bind_parts_construction(binder, scope, syntax, &iteration, head);
+        }
+
         let mut fields = Vec::new();
 
         for field in syntax.field_initializers() {

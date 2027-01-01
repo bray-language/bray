@@ -149,7 +149,9 @@ where
 
                     let consumption = if matches!(
                         kind,
-                        BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator
+                        BoundStructuredExpressionKind::ArrayGenerator
+                            | BoundStructuredExpressionKind::GeneralGenerator
+                            | BoundStructuredExpressionKind::PartsConstruction
                     ) {
                         StorageAccessPurpose::ValueTransfer
                     } else {

@@ -73,9 +73,17 @@ pub(super) fn create_blocks<'context>(
     unit: &MirUnit,
     reachable: Option<&BTreeSet<MirBlockId>>,
 ) -> BTreeMap<MirBlockId, BasicBlock<'context>> {
-    unit.blocks_with_ids()
+    let mut blocks = unit
+        .blocks_with_ids()
         .enumerate()
         .filter(|(_, (id, _))| reachable.is_none_or(|reachable| reachable.contains(id)))
+        .collect::<Vec<_>>();
+
+    // LLVM enters a function at its first block, and a unit can have its entry anywhere.
+    blocks.sort_by_key(|(_, (id, _))| *id != unit.entry());
+
+    blocks
+        .into_iter()
         .map(|(index, (id, _))| {
             let block = context.append_basic_block(function, &format!("block.{index}"));
 
@@ -434,10 +442,11 @@ mod tests {
         MirStorageKind, MirUnitBuilder, MirUnitKind,
     };
     use bray_runtime_interface::RuntimeAbiRole;
+    use inkwell::context::Context;
 
     use super::{
-        MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirTerminatorKind, direct_panic_propagation,
-        reachable_blocks,
+        MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirTerminatorKind, create_blocks,
+        direct_panic_propagation, reachable_blocks,
     };
 
     #[test]
@@ -452,6 +461,21 @@ mod tests {
             reachable_blocks(&unit, |_| false, [unit.entry()]),
             [entry, completed, panicked, cancelled].into()
         );
+    }
+
+    #[test]
+    fn a_function_starts_with_the_entry_of_its_unit() {
+        let (builder, _, [_, completed, ..], _) = propagation_builder(None);
+
+        let unit = builder.finish(completed);
+
+        let context = Context::create();
+        let module = context.create_module("entry");
+        let function = module.add_function("entry", context.void_type().fn_type(&[], false), None);
+
+        let blocks = create_blocks(&context, function, &unit, None);
+
+        assert_eq!(function.get_first_basic_block(), Some(blocks[&completed]));
     }
 
     #[test]

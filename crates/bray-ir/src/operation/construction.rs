@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget};
+use bray_symbols::UnionVariantSymbolId;
 
 use crate::MirOperand;
 
@@ -16,6 +17,13 @@ pub enum MirAggregateKind {
     RepeatedArray,
     /// The present state of a nullable value.
     NullablePresent,
+    /// The variant of a union with one operand for each of its payload fields.
+    UnionVariant(UnionVariantSymbolId),
+    /// What the construction of a value from its parts has so far: nothing without operands, or what the first operand
+    /// has and the value for one more part. It only exists until the parts are known.
+    PartsBuilder,
+    /// The value with the parts that a builder has. It only exists until the parts are known.
+    FromParts,
 }
 
 /// One aggregate construction with operands in evaluation order.

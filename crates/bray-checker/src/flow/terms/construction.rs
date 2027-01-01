@@ -86,7 +86,11 @@ fn aggregate_part(kind: MirAggregateKind) -> Option<fn(u32) -> StorageProjection
     match kind {
         MirAggregateKind::Tuple => Some(|position| StorageProjection::TupleElement(SymbolOrdinal::new(position))),
         MirAggregateKind::Array => Some(|position| StorageProjection::ElementFromStart(SymbolOrdinal::new(position))),
-        MirAggregateKind::NullablePresent | MirAggregateKind::RepeatedArray => None,
+        MirAggregateKind::NullablePresent
+        | MirAggregateKind::RepeatedArray
+        | MirAggregateKind::UnionVariant(_)
+        | MirAggregateKind::PartsBuilder
+        | MirAggregateKind::FromParts => None,
     }
 }
 
@@ -198,7 +202,7 @@ impl TermAnalysis<'_> {
         match aggregate.kind() {
             MirAggregateKind::NullablePresent => return Some(self.present(state, &aggregate.operands()[0], result)),
             MirAggregateKind::RepeatedArray => return self.repeated(state, aggregate, result),
-            MirAggregateKind::Tuple | MirAggregateKind::Array => {}
+            _ => {}
         }
 
         let parts = (0..).map(aggregate_part(aggregate.kind())?);

@@ -417,6 +417,7 @@ where
             | BoundStructuredExpressionKind::NullablePropagation
             | BoundStructuredExpressionKind::ArrayGenerator
             | BoundStructuredExpressionKind::GeneralGenerator
+            | BoundStructuredExpressionKind::PartsConstruction
             | BoundStructuredExpressionKind::Conditional
             | BoundStructuredExpressionKind::While
             | BoundStructuredExpressionKind::Loop

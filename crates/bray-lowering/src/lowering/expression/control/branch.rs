@@ -52,6 +52,7 @@ impl Lowerer<'_> {
             BoundStructuredExpressionKind::ArrayGenerator => {
                 self.lower_generator_region(id, expression, current, super::iteration::GeneratorKind::Array)
             }
+            BoundStructuredExpressionKind::PartsConstruction => self.lower_parts_construction(id, expression, current),
             BoundStructuredExpressionKind::GeneralGenerator => {
                 self.lower_generator_region(id, expression, current, super::iteration::GeneratorKind::General)
             }

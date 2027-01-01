@@ -30,23 +30,11 @@ impl IdFormat = Id(core.format.Format<Destination>)
 }
 
 /// An environment variable.
-@parts(Equatable, std.hash.Hashable)
+@parts(Equatable, std.hash.Hashable, std.clone.Cloneable)
 struct EnvironmentEntry
 {
     key: std.path.NativeText;
     value: std.path.NativeText;
-}
-
-impl EnvironmentEntryCloneable = EnvironmentEntry(std.clone.Cloneable)
-{
-    func clone() -> EnvironmentEntry
-    {
-        return
-        {
-            key = self.key.clone(),
-            value = self.value.clone(),
-        };
-    }
 }
 
 /// Prints `key=value`.

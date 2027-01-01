@@ -67,6 +67,7 @@ internal func borrow_wide_string(pos units: &[core.ffi.c.WideChar]) -> Result<Bo
 }
 
 /// A C string of wide characters in memory of its own.
+@parts(std.clone.Cloneable)
 struct OwnedWideString
 {
     internal storage: std.collection.List<core.ffi.c.WideChar>;
@@ -111,17 +112,6 @@ struct OwnedWideString
         return
         {
             units_value = self.storage.as_slice(),
-        };
-    }
-}
-
-impl OwnedWideStringCloneable = OwnedWideString(std.clone.Cloneable)
-{
-    func clone() -> OwnedWideString
-    {
-        return
-        {
-            storage = self.storage.clone(),
         };
     }
 }

@@ -15,6 +15,8 @@ pub(in crate::compilation::template) enum GeneratorTarget {
     Reductions(StorageIdentityId),
     /// The elements of an array.
     Elements(StorageIdentityId),
+    /// The values for the parts of a value.
+    Parts(StorageIdentityId),
 }
 
 impl SourceTemplateBuilder<'_, '_, '_> {
@@ -109,6 +111,31 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let value = self.push_node(CheckedTemplateOperation::NullableValue { subject: slot }, element);
 
         Ok(CheckedTemplateOperation::ArrayTransform { subject, element: slot, value })
+    }
+
+    /// Builds the value that a construction makes from one value for each of its parts.
+    pub(in crate::compilation::template) fn parts_construction(
+        &mut self,
+        id: BoundExpressionId,
+        expression: &BoundStructuredExpression,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        let [iteration] = expression.operands() else {
+            panic!("a construction from parts has one iteration: {id:?}");
+        };
+
+        let view = self.unit.view();
+
+        let part = view
+            .expression(*iteration)
+            .and_then(|iteration| view.iterated_part(iteration))
+            .unwrap_or_else(|| panic!("a construction from parts goes over parts: {id:?}"));
+
+        let ty = bray_ir::parts_builder_type(self.context.semantic_values(), part)?;
+        let empty = self.push_node(CheckedTemplateOperation::PartsBuilder([].into()), ty);
+        let root = self.generator_loop(id, expression, empty, GeneratorTarget::Parts)?;
+        let builder = self.current_state(root).expect("a completed construction retains its parts");
+
+        Ok(CheckedTemplateOperation::FromParts { builder })
     }
 
     /// Runs the iteration of a generator, whose yields update a state that starts as `initial`.
@@ -210,7 +237,28 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         match target {
             GeneratorTarget::Reductions(root) => self.reduce_yield(root, value),
             GeneratorTarget::Elements(root) => self.append_yield(root, value),
+            GeneratorTarget::Parts(root) => self.add_part(root, value),
         }
+    }
+
+    fn add_part(&mut self, root: StorageIdentityId, value: CheckedTemplateNodeId) -> Result<(), FactQueryError> {
+        let builder = self.current_state(root).expect("yield belongs to its construction");
+        let ty = self.nodes[usize::try_from(builder.raw()).expect("builder node fits host")].ty();
+
+        let TypeData::Tuple(parts) = self.context.semantic_values().type_data(ty) else {
+            unreachable!("the type of a builder names the type of a part");
+        };
+
+        let value = self.converted(value, parts[0])?;
+        let value = self.materialize(value);
+
+        let added = self.push_node(CheckedTemplateOperation::PartsBuilder([builder, value].into()), ty);
+        let added = self.materialize(added);
+        let added = self.record_evaluation(added);
+
+        self.assign_state(root, added);
+
+        Ok(())
     }
 
     fn append_yield(&mut self, root: StorageIdentityId, value: CheckedTemplateNodeId) -> Result<(), FactQueryError> {

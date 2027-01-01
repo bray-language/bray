@@ -424,6 +424,7 @@ pub struct ImplementationRecord<I: SemanticIds = SymbolIds> {
     pub(crate) subject: I::Ty,
     pub(crate) trait_application: Option<I::TraitApplication>,
     pub(crate) trait_self: Option<I::Substitution>,
+    pub(crate) constructs_from_parts: bool,
 }
 
 /// A `ImplementationRecord` with artifact-local identities.
@@ -441,6 +442,7 @@ impl<I: SemanticIds> ImplementationRecord<I> {
             subject,
             trait_application,
             trait_self: None,
+            constructs_from_parts: false,
         }
     }
 
@@ -448,6 +450,15 @@ impl<I: SemanticIds> ImplementationRecord<I> {
     #[must_use]
     pub fn with_trait_self(mut self, trait_self: Option<I::Substitution>) -> Self {
         self.trait_self = trait_self;
+
+        self
+    }
+
+    /// Returns this record with whether the implementation constructs a value from its parts. Then tuples don't get the
+    /// trait from it, and other packages have to know that without its body.
+    #[must_use]
+    pub const fn with_construction_from_parts(mut self, constructs_from_parts: bool) -> Self {
+        self.constructs_from_parts = constructs_from_parts;
 
         self
     }
@@ -506,6 +517,7 @@ pub struct OutlinedImplementation {
     pub(crate) definition: InterfaceSymbolReference,
     pub(crate) subject: InterfaceType,
     pub(crate) borrowed: Option<InterfaceType>,
+    pub(crate) constructs_from_parts: bool,
 }
 
 impl OutlinedImplementation {
@@ -522,6 +534,11 @@ impl OutlinedImplementation {
     /// Returns the type behind the borrow when the implementation is for a borrow.
     pub const fn borrowed(&self) -> Option<&InterfaceType> {
         self.borrowed.as_ref()
+    }
+
+    /// Returns whether the implementation constructs a value from its parts.
+    pub const fn constructs_from_parts(&self) -> bool {
+        self.constructs_from_parts
     }
 }
 

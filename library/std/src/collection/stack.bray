@@ -1,10 +1,11 @@
 trusted module std.collection;
 
 using core.memory;
+using std.clone;
 using std.hash;
 
 /// A sequence that returns the value first that was added last.
-@parts(Equatable, Comparable, std.hash.Hashable)
+@parts(Equatable, Comparable, std.hash.Hashable, std.clone.Cloneable)
 struct Stack<T>
 {
     internal mut storage: List<T>;

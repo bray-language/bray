@@ -34,7 +34,7 @@ pub use model::{
     MirUnitKey,
 };
 pub(crate) use parts::PartSemantics;
-pub use parts::{MirPart, MirParts, MirPartsCase, MirPartsError, repeat_for_parts};
+pub use parts::{MirPart, MirParts, MirPartsCase, MirPartsError, parts_builder_type, repeat_for_parts};
 pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits};
 pub use reverse_loop::MirReverseLoop;
 pub use scope::{MirCleanupExit, MirRequiredProof, MirScopeEnd};

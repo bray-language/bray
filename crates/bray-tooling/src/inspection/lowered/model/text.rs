@@ -212,6 +212,9 @@ pub(super) fn aggregate_kind(kind: MirAggregateKind) -> &'static str {
         MirAggregateKind::Array => "array",
         MirAggregateKind::RepeatedArray => "repeated_array",
         MirAggregateKind::NullablePresent => "nullable_present",
+        MirAggregateKind::UnionVariant(_) => "union_variant",
+        MirAggregateKind::PartsBuilder => "parts_builder",
+        MirAggregateKind::FromParts => "from_parts",
     }
 }
 

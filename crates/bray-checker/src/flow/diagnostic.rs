@@ -14,7 +14,7 @@ use bray_diagnostics::{
 };
 use bray_ir::MirRequiredProof;
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
+use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeData, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::Postcondition;
@@ -167,6 +167,7 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
     result: Option<TypeId>,
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
+    let is_array = |ty: TypeId| matches!(request.semantic_values().type_data(ty), TypeData::Array { .. });
 
     for MissingProof { source, required, elements } in missing {
         let span = request.source(*source).span();
@@ -217,16 +218,20 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
 
                 array_generator_diagnostic(span, problem, note)
             }
-            MirRequiredProof::OneYield { array, .. } => array_generator_diagnostic(
+            MirRequiredProof::OneYield { whole, .. } if is_array(*whole) => array_generator_diagnostic(
                 span,
-                iteration_problem(request, *array, false)?,
+                iteration_problem(request, *whole, false)?,
                 DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
             ),
-            MirRequiredProof::NoBreak { array } => array_generator_diagnostic(
+            MirRequiredProof::NoBreak { whole } if is_array(*whole) => array_generator_diagnostic(
                 span,
-                iteration_problem(request, *array, true)?,
+                iteration_problem(request, *whole, true)?,
                 DiagnosticNoteKind::ArrayGeneratorMustNotBreak,
             ),
+            MirRequiredProof::OneYield { .. } => part_value_diagnostic(span, DiagnosticNoteKind::YieldOncePerPart),
+            MirRequiredProof::NoBreak { .. } => {
+                part_value_diagnostic(span, DiagnosticNoteKind::PartsConstructionMustNotBreak)
+            }
             MirRequiredProof::NoLostExitError { binding, capability, .. } => {
                 Diagnostic::new(DiagnosticKind::CheckingScopedExitErrorLost, SeverityKind::Error)
                     .with_primary_span(span)
@@ -440,6 +445,14 @@ pub fn changed_input_diagnostic(
         .with_arg(DiagnosticArg::owned_input_change(change))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, mention))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::BorrowMentionedInput))
+}
+
+/// Describes the construction of a value from its parts that might not get one value for each of them.
+fn part_value_diagnostic(span: SourceSpan, note: DiagnosticNoteKind) -> Diagnostic {
+    Diagnostic::new(DiagnosticKind::CheckingPartValueNotProvable, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PartsConstruction, span))
+        .with_note(DiagnosticNote::new(note))
 }
 
 /// Returns what the generator iteration at a source iterates over.

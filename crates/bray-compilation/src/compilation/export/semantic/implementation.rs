@@ -62,9 +62,17 @@ pub(super) fn implementation_semantics(
             .map(|trait_self| export.substitution_id(trait_self))
             .transpose()?;
 
+        let constructs = binder
+            .compilation()
+            .implemented_traits(&binder.compilation().state.cancellation)
+            .map_err(super::super::fact_query_export_error)?
+            .value()
+            .constructs_from_parts(implementation);
+
         implementations.push(
             InterfaceImplementationRecord::new(export.symbol_reference(symbol)?, subject, trait_application)
-                .with_trait_self(trait_self),
+                .with_trait_self(trait_self)
+                .with_construction_from_parts(constructs),
         );
     }
 

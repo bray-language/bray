@@ -794,6 +794,19 @@ impl DiagnosticKind {
             Self::BindingNestedParts => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::SeparatePartsLoops))
             }
+            Self::BindingConstructionWithoutParts => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::ConstructFromParts))
+            }
+            Self::CheckingPartValueNotProvable => Self::quality_source(
+                &[],
+                note_components!(
+                    &[],
+                    [
+                        DiagnosticNoteKind::YieldOncePerPart,
+                        DiagnosticNoteKind::PartsConstructionMustNotBreak,
+                    ]
+                ),
+            ),
             Self::BindingOldInAssertedPostcondition => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::KeepEarlierValueInBody))
             }
@@ -1587,6 +1600,7 @@ impl DiagnosticKind {
                     [
                         DiagnosticNoteKind::SeparateOverlappingImplementations,
                         DiagnosticNoteKind::UseBuiltInImplementation,
+                        DiagnosticNoteKind::LeaveOutPartTrait,
                     ]
                 ),
             ),

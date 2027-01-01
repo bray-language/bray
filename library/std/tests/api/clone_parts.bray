@@ -1,0 +1,351 @@
+module bray.standard_library_tests.clone_parts;
+
+using core.atomic;
+using std.clone;
+using std.task;
+using std.testing;
+
+/// Counts the values that exist, and writes down the order in which values end, one digit for each.
+struct Log
+{
+    living: core.atomic.Atomic<u32>;
+    ended: core.atomic.Atomic<u64>;
+}
+
+func empty_log() -> Log
+{
+    return
+    {
+        living = core.atomic.initialize<u32>(0),
+        ended = core.atomic.initialize<u64>(0),
+    };
+}
+
+func living(pos log: &Log) -> u32
+{
+    return core.atomic.load<u32, 1>(&log.living);
+}
+
+/// Returns the values that ended since the last call, in their order.
+func take_ended(pos log: &Log) -> u64
+{
+    let ended = core.atomic.load<u64, 1>(&log.ended);
+
+    core.atomic.store<u64, 4>(&log.ended, 0);
+
+    return ended;
+}
+
+struct Tracked
+{
+    log: &Log;
+    number: u32;
+
+    destruct()
+    {
+        core.atomic.store<u32, 4>(&self.log.living, living(self.log) - 1);
+
+        core.atomic.store<u64, 4>(
+            &self.log.ended,
+            core.atomic.load<u64, 1>(&self.log.ended) * 10 + (self.number as u64)
+        );
+    }
+}
+
+func tracked(pos log: &Log, pos number: u32) -> Tracked
+{
+    core.atomic.store<u32, 4>(&log.living, living(log) + 1);
+
+    return
+    {
+        log = log,
+        number = number,
+    };
+}
+
+/// Makes copies in ways that can end early. A part with the number 9 can't be copied.
+trait Duplicable
+{
+    func try_duplicate() -> Result<Self, u32>;
+
+    func duplicate_or_panic() -> Self;
+
+    async func duplicate_later() -> Self
+        requires(same_thread_execution());
+
+    /// Owns another value while it copies each part.
+    func duplicate_beside(pos log: &Log) -> Self;
+}
+
+impl TrackedDuplicable = Tracked(Duplicable)
+{
+    func try_duplicate() -> Result<Tracked, u32>
+    {
+        if self.number == 9
+        {
+            return .Error(9);
+        }
+
+        return .Ok(tracked(self.log, self.number));
+    }
+
+    func duplicate_or_panic() -> Tracked
+    {
+        if self.number == 9
+        {
+            panic("this part can't be copied");
+        }
+
+        return tracked(self.log, self.number);
+    }
+
+    async func duplicate_later() -> Tracked
+        requires(same_thread_execution())
+    {
+        await std.task.yield_now();
+
+        return tracked(self.log, self.number);
+    }
+
+    func duplicate_beside(pos log: &Log) -> Tracked
+    {
+        return tracked(self.log, self.number);
+    }
+}
+
+impl TrackedCloneable = Tracked(std.clone.Cloneable)
+{
+    func clone() -> Tracked
+    {
+        return tracked(self.log, self.number);
+    }
+}
+
+@parts
+impl DuplicableParts = T(Duplicable)
+{
+    func try_duplicate() -> Result<T, u32>
+    {
+        return .Ok(
+            T
+            {
+                each part in parts self
+                {
+                    yield try part.try_duplicate();
+                }
+            }
+        );
+    }
+
+    func duplicate_or_panic() -> T
+    {
+        return T
+        {
+            each part in parts self
+            {
+                yield part.duplicate_or_panic();
+            }
+        };
+    }
+
+    async func duplicate_later() -> T
+        requires(same_thread_execution())
+    {
+        return T
+        {
+            each part in parts self
+            {
+                yield await part.duplicate_later();
+            }
+        };
+    }
+
+    func duplicate_beside(pos log: &Log) -> T
+    {
+        return T
+        {
+            each part in parts self
+            {
+                let beside = tracked(log, 5);
+
+                yield part.duplicate_beside(beside.log);
+            }
+        };
+    }
+}
+
+@parts(Duplicable, std.clone.Cloneable)
+struct Three
+{
+    first: Tracked;
+    internal second: Tracked;
+    third: Tracked;
+}
+
+@parts(Duplicable, std.clone.Cloneable)
+union Choice
+{
+    Nothing;
+    One(pos only: Tracked);
+    Nested(three: Three, last: Tracked);
+}
+
+func three(pos log: &Log, pos numbers: [u32; 3]) -> Three
+{
+    return
+    {
+        first = tracked(log, numbers[0]),
+        second = tracked(log, numbers[1]),
+        third = tracked(log, numbers[2]),
+    };
+}
+
+@parts(Equatable, std.clone.Cloneable)
+struct Empty {}
+
+@parts(Equatable, std.clone.Cloneable)
+union Tree
+{
+    Leaf;
+    Node(number: u32, left: box Tree, right: box Tree);
+}
+
+@parts(Equatable, std.clone.Cloneable)
+struct Holder<T>
+{
+    small: u8;
+    value: T;
+    text: string;
+}
+
+func cloned<T>(pos value: &T) -> T
+    with(T: std.clone.Cloneable)
+{
+    return value.clone();
+}
+
+@test
+func a_clone_has_the_values_of_all_parts()
+{
+    let log = empty_log();
+
+    {
+        let original = three(&log, [1, 2, 3]);
+        let copy = original.clone();
+
+        assert(copy.first.number == 1);
+        assert(copy.second.number == 2);
+        assert(copy.third.number == 3);
+        assert(living(&log) == 6);
+    }
+
+    assert(living(&log) == 0);
+
+    assert(
+        Empty {}
+        .clone() == Empty {}
+    );
+
+    let holder = Holder<Tree>
+    {
+        small = 5,
+        value = .Node(
+            number = 7,
+            left = box(Tree.Leaf),
+            right = box(Tree.Node(number = 3, left = box(Tree.Leaf), right = box(Tree.Leaf)))
+        ),
+        text = "text",
+    };
+
+    assert(holder.clone() == holder);
+    assert(cloned(&holder) == holder);
+}
+
+@test
+func a_cloned_union_has_the_same_variant()
+{
+    let log = empty_log();
+
+    {
+        assert(Choice.Nothing.clone() matches .Nothing);
+
+        let original = Choice.One(tracked(&log, 4));
+        let one = original.clone();
+
+        assert(one matches .One({ number = 4, .. }));
+
+        let nested = Choice.Nested(three = three(&log, [1, 2, 3]), last = tracked(&log, 4));
+        let copy = nested.clone();
+
+        assert(copy matches .Nested(three = { second = { number = 2, .. }, .. }, last = { number = 4, .. }));
+        assert(living(&log) == 10);
+    }
+
+    assert(living(&log) == 0);
+}
+
+@test
+func a_construction_that_ends_early_destroys_the_parts_it_has()
+{
+    let log = empty_log();
+    let original = three(&log, [1, 2, 9]);
+
+    assert(original.try_duplicate() matches .Error(9));
+    assert(take_ended(&log) == 21);
+    assert(living(&log) == 3);
+
+    let nested = Choice.Nested(three = three(&log, [3, 4, 5]), last = tracked(&log, 9));
+
+    assert(nested.try_duplicate() matches .Error(9));
+
+    // The struct is one part, which ends its own fields.
+    assert(take_ended(&log) == 543);
+
+    assert(living(&log) == 7);
+
+    let complete = three(&log, [6, 7, 8]);
+
+    assert(complete.try_duplicate() matches .Ok({ third = { number = 8, .. }, .. }));
+    assert(living(&log) == 10);
+}
+
+@test
+func a_panic_destroys_the_parts_of_a_construction()
+{
+    let log = empty_log();
+    let original = three(&log, [1, 2, 9]);
+
+    let caught: Result<Three, PanicReport> = catch
+    {
+        yield original.duplicate_or_panic();
+    };
+
+    _ = std.testing.assert_error<Three, PanicReport>(caught);
+
+    assert(take_ended(&log) == 21);
+    assert(living(&log) == 3);
+}
+
+@test
+func the_body_of_a_construction_ends_what_it_owns()
+{
+    let log = empty_log();
+    let original = three(&log, [1, 2, 3]);
+    let copy = original.duplicate_beside(&log);
+
+    assert(take_ended(&log) == 555);
+    assert(copy.third.number == 3);
+    assert(living(&log) == 6);
+}
+
+@test
+async func a_construction_can_wait_for_its_parts()
+    requires(same_thread_execution())
+{
+    let log = empty_log();
+    let original = Choice.Nested(three = three(&log, [1, 2, 3]), last = tracked(&log, 4));
+    let copy = await original.duplicate_later();
+
+    assert(copy matches .Nested(three = { first = { number = 1, .. }, .. }, last = { number = 4, .. }));
+    assert(living(&log) == 8);
+}

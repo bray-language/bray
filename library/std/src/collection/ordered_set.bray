@@ -1,7 +1,9 @@
 trusted module std.collection;
 
 using core.memory;
+using std.clone;
 
+@parts(std.clone.Cloneable)
 internal struct OrderedSetItem<Value>
 {
     mut value: Value;
@@ -17,6 +19,7 @@ impl OrderedSetTreeItem = OrderedSetItem<Value>(OrderedTreeItem<Value>)
 }
 
 /// Different values in ascending order, each of which is found in logarithmic time.
+@parts(std.clone.Cloneable)
 struct OrderedSet<Value>
 {
     internal mut tree: OrderedTree<OrderedSetItem<Value>>;

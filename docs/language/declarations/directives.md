@@ -151,8 +151,8 @@ These are rejected:
 ### Marked implementations
 
 An implementation that starts with `@parts` defines how a type gets a trait from its parts. It applies to the structs and
-unions whose `@parts(...)` directive names the trait, and to every tuple type. The parts of a tuple are its elements. The
-directive of an implementation has no arguments.
+unions whose `@parts(...)` directive names the trait. It also applies to every tuple type, unless it constructs a value
+of the type. The parts of a tuple are its elements. The directive of an implementation has no arguments.
 
 ```bray
 trait Weighed
@@ -197,6 +197,11 @@ A [loop over the parts](../expressions/for-expressions.md#loops-over-the-parts-o
 The loop skips which variant a union has. An implementation that depends on it calls
 [`core.variant_index`](../types/union-types.md#variant-index-and-name) before the loop.
 
+An implementation that returns a value of the type
+[constructs it from its parts](../expressions/struct-construction-expressions.md#constructing-a-value-from-its-parts). That
+construction names the type of the value, which a tuple doesn't have. So such an implementation applies to structs and
+unions only.
+
 Every part has to implement the trait as the header of the marked implementation says it, where the name of the whole type
 stands for the type of the part. The other trait arguments stay the same. So `@parts impl SameParts = T(Same<T>)` needs
 `u32(Same<u32>)` for a field of type `u32`. This is all that the body of the loop knows about the type of a part.
@@ -207,7 +212,13 @@ parts.
 A trait has at most one marked implementation. Another one overlaps with it, which
 [coherence](../types/implementations.md#trait-coherence) forbids. A marked implementation overlaps with no implementation
 for a struct or a union, because a type whose directive names the trait can't have another implementation of it. It does
-overlap with an implementation for a tuple type.
+overlap with an implementation for a tuple type, unless it applies to structs and unions only.
+
+An implementation for every type that meets a constraint can cover a struct or a union too. A directive that names the
+trait for such a type is rejected, because the type would have two implementations.
+
+Example: the implementation of `std.clone.Cloneable` for every copyable type already covers a type with
+`@parts(Copyable)`, so that type can't also name `std.clone.Cloneable`.
 
 A marked implementation of another package has to be
 [brought in](../modules-and-packages/using-declarations.md#trait-implementations) like every other implementation. A

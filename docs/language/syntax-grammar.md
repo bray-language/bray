@@ -560,7 +560,8 @@ struct construction.
 
 ```ebnf
 struct-construction-body =
-    "{" [ struct-field-initializer-sequence [ "," ] ] "}" ;
+    "{" [ struct-field-initializer-sequence [ "," ] ] "}"
+    | "{" generator-iteration-expression "}" ;
 
 struct-field-initializer-sequence =
     struct-field-initializer { "," struct-field-initializer } ;

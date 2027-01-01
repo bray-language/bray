@@ -15,7 +15,7 @@ use bray_diagnostics::{
 use bray_symbols::{
     AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericParameterSymbolId,
     GenericSubstitutionId, ImplementationCandidate, ImplementationRequirementKey, ImplementationSymbolId,
-    SemanticValueStore, SymbolName, TraitApplicationId, TypeData, TypeId,
+    SemanticValueStore, SymbolName, TraitApplicationId, TraitSymbolId, TypeData, TypeId,
 };
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
@@ -61,7 +61,15 @@ impl Compilation {
             DiagnosticKind::CheckingMissingViewImplementation,
         )?;
 
-        Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)))
+        let definition = context.semantic_values().trait_application_data(implemented).definition();
+
+        let help = if self.needs_type_name(context, subject, [definition])? {
+            DiagnosticNoteKind::UseStructForTuple
+        } else {
+            DiagnosticNoteKind::ImplementTraitOfView
+        };
+
+        Ok(diagnostic.with_note(DiagnosticNote::new(help)))
     }
 
     /// Says that an iteration can't go through its source, of type `source_type`, because the type that it asks for a
@@ -203,6 +211,10 @@ impl Compilation {
             return Ok(missing.with_note(DiagnosticNote::new(DiagnosticNoteKind::TakePresentValue).with_arg(receiver)));
         }
 
+        let members = self.participating_trait_members(site.binding_context, name)?;
+        let definitions = members.into_iter().map(|(_, definition)| definition);
+        let lacks_name = self.needs_type_name(site.binding_context, innermost, definitions)?;
+
         let role = match site.binding_context.semantic_values().type_data(innermost) {
             TypeData::Named { definition, .. } => compiler_known_representation(self, *definition),
             _ => None,
@@ -228,8 +240,29 @@ impl Compilation {
             Some(role) if role.is_formatted_scalar() && name.as_str() == "to_string" => {
                 explained.with_note(DiagnosticNote::new(DiagnosticNoteKind::FormatValue))
             }
+            _ if lacks_name => explained.with_note(DiagnosticNote::new(DiagnosticNoteKind::UseStructForTuple)),
             _ => explained,
         })
+    }
+
+    /// Whether a type is a tuple, and one of the implementations of some traits would be for it if it had a name. Such an
+    /// implementation constructs a value from its parts.
+    fn needs_type_name(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        ty: TypeId,
+        traits: impl IntoIterator<Item = TraitSymbolId>,
+    ) -> Result<bool, FactQueryError> {
+        let TypeData::Tuple(_) = context.semantic_values().type_data(ty) else {
+            return Ok(false);
+        };
+
+        let implemented = self.implemented_traits(context.cancellation())?.value();
+
+        Ok(traits
+            .into_iter()
+            .filter_map(|definition| implemented.for_parts(definition))
+            .any(|implementation| implemented.constructs_from_parts(implementation)))
     }
 
     /// Names an implementation of a dependency that would give a value a member of this name, when there is one.

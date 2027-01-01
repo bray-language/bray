@@ -16,8 +16,8 @@ pub(super) enum Position {
     Start,
     /// The position among the parts of all cases.
     Part(usize),
-    /// The loop has no part left.
-    Exhausted,
+    /// The loop has no part left. The case is only known in a unit that builds a value from its parts, which needs it.
+    Exhausted(Option<usize>),
 }
 
 /// Leaves the local identities of a unit as they are.

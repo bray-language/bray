@@ -18,6 +18,17 @@ use crate::{BindingQueryResult, ImportedPathRoot, NameAccess, SymbolQueryErrorPr
 /// The type that a written type member stands for, or why its name finds none.
 pub type InherentTypeMemberLookup = DiagnosticResult<MemberLookupResult<TypeExpressionTemplate, AnySymbolId>>;
 
+/// The types that the body of an implementation with `@parts` is written for.
+#[derive(Clone, Copy, Debug)]
+pub struct WholeAndPart {
+    /// The parameter that stands for the whole type.
+    pub parameter: bray_symbols::GenericTypeParameterSymbolId,
+    /// The type of the whole value.
+    pub whole: bray_symbols::TypeId,
+    /// The type of a part.
+    pub part: bray_symbols::TypeId,
+}
+
 /// Injected read-only services available to one binding computation.
 pub trait BindingQueryContext: Send + Sync {
     /// Exact failures owned by the coordinating query layer.
@@ -118,11 +129,11 @@ pub trait BindingQueryContext: Send + Sync {
         Ok(None)
     }
 
-    /// Returns the type of a part in an implementation with `@parts`, and nothing in another declaration.
-    fn part_type(
+    /// Returns the types in an implementation with `@parts`, and nothing in another declaration.
+    fn whole_and_part(
         &self,
         _context: bray_symbols::SelfTypeContext,
-    ) -> BindingQueryResult<Option<bray_symbols::TypeId>, Self::UpstreamError> {
+    ) -> BindingQueryResult<Option<WholeAndPart>, Self::UpstreamError> {
         Ok(None)
     }
 

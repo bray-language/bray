@@ -31,6 +31,9 @@ pub(in crate::compilation) struct PartsImplementation {
     application: TraitApplicationId,
     /// What each part has to implement, in terms of the parameter for a part.
     needed: TraitApplicationId,
+    /// Whether tuples get the trait too. An implementation that constructs a value from its parts names the type of that
+    /// value, and a tuple has no name.
+    pub(in crate::compilation::implementation) is_for_tuples: bool,
 }
 
 impl PartsImplementation {
@@ -312,6 +315,7 @@ impl Compilation {
             part: GenericParameterSymbolId::Type(part),
             application,
             needed,
+            is_for_tuples: !self.implemented_traits(cancellation)?.value().constructs_from_parts(symbol),
         }))
     }
 }

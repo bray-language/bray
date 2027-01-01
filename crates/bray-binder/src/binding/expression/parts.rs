@@ -6,15 +6,19 @@ use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_diagnostics::{
     Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_symbols::{AnySymbolId, BorrowKind, FunctionSymbolId, LocalScopeId, SelfTypeContext, TypeId};
-use bray_syntax::{IterationSourceSyntax, SourceSyntaxNode};
+use bray_symbols::{
+    AnySymbolId, BorrowKind, FunctionSymbolId, GenericTypeParameterSymbolId, LocalScopeId, SelfTypeContext, TypeId,
+};
+use bray_syntax::{
+    GeneratorIterationExpressionSyntax, IterationSourceSyntax, SourceSyntaxNode, StructConstructionBodySyntax,
+};
 
 use super::super::BindingResult;
 use super::ExpressionBinder;
 use super::support::iteration_source_mode;
-use crate::BindingQueryContext;
 use crate::binder::Binder;
 use crate::lookup::NameAccess;
+use crate::{BindingQueryContext, WholeAndPart};
 
 /// The source of an iteration, and how the iteration takes it.
 pub(super) struct BoundSource {
@@ -25,7 +29,7 @@ pub(super) struct BoundSource {
 }
 
 impl ExpressionBinder {
-    /// Binds the source of an iteration. Only a `for` loop can go over the parts of a value.
+    /// Binds the source of an iteration. Only a `for` loop and a construction can go over the parts of a value.
     pub(super) fn bind_iteration_source<C>(
         &mut self,
         binder: &mut Binder<'_, C>,
@@ -47,7 +51,7 @@ impl ExpressionBinder {
         }
 
         let part = if allows_parts && names_receiver(binder, expression) {
-            part_type(binder)?
+            whole_and_part(binder)?.map(|types| types.part)
         } else {
             None
         };
@@ -87,6 +91,52 @@ impl ExpressionBinder {
             mode: IterationSourceMode::Move,
             has_parts: true,
         })
+    }
+
+    /// Binds the construction of a value from one value for each of its parts.
+    pub(super) fn bind_parts_construction<C>(
+        &mut self,
+        binder: &mut Binder<'_, C>,
+        scope: LocalScopeId,
+        syntax: &StructConstructionBodySyntax,
+        iteration: &GeneratorIterationExpressionSyntax,
+        head: Option<BoundExpressionId>,
+    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    where
+        C: BindingQueryContext + ?Sized,
+    {
+        let goes_over_parts = iteration.iteration_source().parts_token().is_some();
+
+        let types = whole_and_part(binder)?;
+
+        // A source with `parts` in the wrong place has an error of its own.
+        let problem = match types {
+            _ if !goes_over_parts => true,
+            Some(types) => !head.is_some_and(|head| names_whole(binder, head, types.parameter)),
+            None => false,
+        };
+
+        if problem {
+            let span = syntax.source().span(syntax.range());
+
+            binder.add_diagnostic(
+                Diagnostic::new(DiagnosticKind::BindingConstructionWithoutParts, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PartsConstruction, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructFromParts)),
+            );
+
+            return self.push_error(binder, Some(syntax));
+        }
+
+        self.bind_generator_region(
+            binder,
+            scope,
+            syntax,
+            iteration,
+            BoundStructuredExpressionKind::PartsConstruction,
+            types.map(|types| types.whole),
+        )
     }
 
     /// Binds `parts self` to the call that makes the cursor over the parts of the value that `self` names.
@@ -138,6 +188,19 @@ impl ExpressionBinder {
     }
 }
 
+/// Whether an expression names the type that the implementation is for.
+fn names_whole<C>(binder: &Binder<'_, C>, expression: BoundExpressionId, whole: GenericTypeParameterSymbolId) -> bool
+where
+    C: BindingQueryContext + ?Sized,
+{
+    matches!(
+        binder.unit_view().expression(expression),
+        Some(BoundExpression::Name(name))
+            if matches!(name.target(), BoundReferenceTarget::SelfType(_))
+                || name.target() == BoundReferenceTarget::Surface(whole.into())
+    )
+}
+
 /// Whether an expression is `self` and nothing else.
 fn names_receiver<C>(binder: &Binder<'_, C>, expression: BoundExpressionId) -> bool
 where
@@ -150,8 +213,9 @@ where
     )
 }
 
-/// Returns the type of a part when the body belongs to an implementation with `@parts`. A lambda has a body of its own.
-fn part_type<C>(binder: &Binder<'_, C>) -> BindingResult<Option<TypeId>, C::UpstreamError>
+/// Returns the types of the whole value and of a part when the body belongs to an implementation with `@parts`. A lambda
+/// has a body of its own.
+fn whole_and_part<C>(binder: &Binder<'_, C>) -> BindingResult<Option<WholeAndPart>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
 {
@@ -173,5 +237,5 @@ where
         return Ok(None);
     };
 
-    Ok(context.part_type(context_of_self)?)
+    Ok(context.whole_and_part(context_of_self)?)
 }

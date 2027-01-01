@@ -233,6 +233,10 @@ define_diagnostic_categories! {
     ArrayGeneratorMustYieldOncePerElement,
     /// Remove the `break` from an array generator.
     ArrayGeneratorMustNotBreak,
+    /// Yield exactly once on every path through a round that gives the value for a part.
+    YieldOncePerPart,
+    /// Remove the `break` from the construction of a value from its parts.
+    PartsConstructionMustNotBreak,
     /// Copy a part of a packed value and borrow the copy.
     CopyPackedValueBeforeBorrow,
     /// Take the earlier parameter of a default value by borrow, or let callers pass the argument.
@@ -528,6 +532,8 @@ define_diagnostic_categories! {
     UsePartsInMarkedImplementation,
     /// Use one loop after the other.
     SeparatePartsLoops,
+    /// How and where a value can be constructed from its parts.
+    ConstructFromParts,
     /// Write the implementation for a type parameter.
     ImplementForTypeParameter,
     /// Use each part only in the body of its loop.
@@ -536,6 +542,10 @@ define_diagnostic_categories! {
     ImplementTraitForPart,
     /// A type gets a trait from its parts or from an implementation, not from both.
     ChooseTraitSource,
+    /// Remove a trait from `@parts(...)` that the type already has.
+    LeaveOutPartTrait,
+    /// A tuple has no type name, so it can't get a trait whose implementation constructs a value from its parts.
+    UseStructForTuple,
     /// The directives that a struct or union takes.
     UseTypeDirective,
     FixStaticSelfReferenceArguments,

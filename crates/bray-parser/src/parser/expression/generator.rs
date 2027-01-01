@@ -70,6 +70,10 @@ mod tests {
                 "{ value; each item in items { yield item; } };",
                 "{ value; each item in items { yield item; } }",
             ),
+            (
+                "T { each part in parts self { yield part; } };",
+                "T { each part in parts self { yield part; } }",
+            ),
         ];
 
         for (source_text, expected_text) in cases {
@@ -86,6 +90,7 @@ mod tests {
         let cases = [
             "{ each item in items { yield item; } === };",
             "[each item in items { yield item; } ===];",
+            "T { each part in parts self { yield part; } === };",
         ];
 
         for source_text in cases {
@@ -117,6 +122,9 @@ mod tests {
             || primary
                 .block_expression()
                 .is_some_and(|block| block.block_items().any(|item| item.generator_iteration_expression().is_some()))
+            || primary
+                .struct_construction_body()
+                .is_some_and(|body| body.generator_iteration_expressions().next().is_some())
     }
 
     fn generator_skipped_texts(expression: &bray_syntax::ExpressionSyntax) -> Vec<String> {
@@ -132,6 +140,10 @@ mod tests {
 
         for array in primary.array_expressions() {
             skipped_texts.extend(array.skipped_syntax().map(|skipped_syntax| skipped_syntax.full_text()));
+        }
+
+        for body in primary.struct_construction_bodies() {
+            skipped_texts.extend(body.skipped_syntax().map(|skipped_syntax| skipped_syntax.full_text()));
         }
 
         skipped_texts

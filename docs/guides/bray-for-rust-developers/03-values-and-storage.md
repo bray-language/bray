@@ -152,7 +152,7 @@ Planned count: 3
 
 Both bindings remain usable because the assignment copies `before`. Changing `planned.quantity` updates the new record and leaves the old one at two. Our `Item` also contains copyable fields, but we left it without `@parts(Copyable)` because we want passing an item to transfer ownership of the delivery. A `Count` is only a record of the quantity. Keeping two records is useful (counting both as stock would be rather less useful), and opting into copying lets the type express that choice.
 
-`@parts(Copyable)` derives the operation from the represented fields. Every field must support copying, and the type cannot have incompatible ownership or lifecycle obligations. You don't implement `Copyable` yourself or provide a custom copy body. For duplication that allocates resources or runs custom logic, implement `std.clone.Cloneable`, whose method `clone()` works as in Rust. The collections of the standard library have it too.
+`@parts(Copyable)` derives the operation from the represented fields. Every field must support copying, and the type cannot have incompatible ownership or lifecycle obligations. You don't implement `Copyable` yourself or provide a custom copy body. For duplication that allocates resources, write `@parts(std.clone.Cloneable)`, which works as `#[derive(Clone)]` does in Rust. For custom logic, implement the trait and its method `clone()` yourself. The collections of the standard library have it too.
 
 ## Borrow the item while packing
 

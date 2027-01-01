@@ -170,7 +170,9 @@ pub(super) fn add_relationship_constraints<C>(
                         .and_then(|target| regions.result(target))
                         .map_or(types.never, |region| match region.kind() {
                             ResultRegionKind::SingleYield => types.never,
-                            ResultRegionKind::ArrayGenerator | ResultRegionKind::GeneralGenerator => types.unit,
+                            ResultRegionKind::ArrayGenerator
+                            | ResultRegionKind::GeneralGenerator
+                            | ResultRegionKind::PartsConstruction => types.unit,
                         }),
                     BoundControlTransferKind::Return
                     | BoundControlTransferKind::Break

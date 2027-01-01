@@ -2,7 +2,7 @@ mod context;
 mod error;
 mod provider;
 
-pub use context::{BindingQueryContext, InherentTypeMemberLookup};
+pub use context::{BindingQueryContext, InherentTypeMemberLookup, WholeAndPart};
 pub use error::{BindingQueryError, BindingQueryResult};
 pub use provider::{BindingSymbolQueryEvaluator, SymbolQueryErrorProvider, SymbolQueryProvider};
 

@@ -5,6 +5,7 @@ using std.clone;
 
 // Finite values are an unsigned integer times a power of two. Classification
 // and zero sign remain explicit, so no host floating-point conversion occurs.
+@parts(std.clone.Cloneable)
 internal struct Number
 {
     mut negative: bool;
@@ -52,20 +53,6 @@ internal func is_zero(pos value: &Number) -> bool
 trusted internal func exponent(pos value: &Number) -> i64
 {
     return bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa).truncate_to<i64>() + value.scale;
-}
-
-impl NumberCloneable = Number(std.clone.Cloneable)
-{
-    func clone() -> Number
-    {
-        return
-        {
-            negative = self.negative,
-            kind = self.kind,
-            mantissa = self.mantissa.clone(),
-            scale = self.scale
-        };
-    }
 }
 
 trusted internal func negate(pos value: &Number) -> Number

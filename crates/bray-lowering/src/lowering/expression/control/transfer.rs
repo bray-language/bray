@@ -95,7 +95,7 @@ impl Lowerer<'_> {
 
                 if let Some(filled) = filled_array {
                     self.builder
-                        .require_proof(current, MirRequiredProof::NoBreak { array: filled.ty });
+                        .require_proof(current, MirRequiredProof::NoBreak { whole: filled.ty });
                 }
             }
             BoundControlTransferKind::Continue => {
@@ -198,6 +198,17 @@ impl Lowerer<'_> {
                 } else {
                     current = self.push_generator_element(id, current, &source, destination, element_type, value)?;
                 }
+
+                let result = self.unit_operand(self.expression_type(id));
+
+                Ok(LoweredExpression::continuing(current, Some(result), source))
+            }
+            YieldTarget::Parts { part, builder, yields, .. } => {
+                let value = self.adapt_control_transfer_value(expression, current, &source, value, part)?;
+                let built = MirOperand::Move(Self::retained_place(&builder));
+
+                self.fill_parts_builder(current, &source, builder, [built, value])?;
+                self.increment(id, current, &source, yields)?;
 
                 let result = self.unit_operand(self.expression_type(id));
 

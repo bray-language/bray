@@ -15,6 +15,7 @@ pub(super) enum ResultRegionKind {
     SingleYield,
     ArrayGenerator,
     GeneralGenerator,
+    PartsConstruction,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -101,6 +102,7 @@ where
         let kind = match bound.kind() {
             BoundStructuredExpressionKind::ArrayGenerator => ResultRegionKind::ArrayGenerator,
             BoundStructuredExpressionKind::GeneralGenerator => ResultRegionKind::GeneralGenerator,
+            BoundStructuredExpressionKind::PartsConstruction => ResultRegionKind::PartsConstruction,
             _ => continue,
         };
 
