@@ -64,7 +64,7 @@ impl InterfaceSemantics {
             })?;
         }
 
-        for ty in &*self.types {
+        for ty in &self.types {
             if let crate::InterfaceType::Callable(callable) = ty {
                 self.validate_phase_inputs(callable.phase_behaviors(), false, callable.parameters().len(), surface)?;
             }

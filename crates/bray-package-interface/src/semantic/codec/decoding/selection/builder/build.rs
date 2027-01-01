@@ -9,9 +9,6 @@ use bray_symbols::InterfaceSymbolId;
 use super::tables::SelectedTables;
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::semantic::codec::decoding::selection::model::SelectedRecords;
-use crate::semantic::codec::decoding::selection::remap::{
-    remap_selected_checked_template, remap_selected_records, remap_selected_template_values,
-};
 use crate::semantic::codec::decoding::{bundle, directory};
 use crate::semantic::model::{
     InterfaceCheckedTemplate, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceType,
@@ -46,7 +43,7 @@ pub(crate) fn decode_selected_semantic_graph(
     builder.include_pending_records()?;
     builder.include_execution_signature_contracts()?;
 
-    let semantics = remap_selected_records(builder.records)?;
+    let semantics = builder.records.into_semantics();
 
     semantics.validate(surface)?;
 
@@ -60,10 +57,10 @@ pub(crate) fn decode_selected_template_values(
     owner: InterfaceSymbolId,
     references: &crate::ExecutableTemplateReferences,
     context: SemanticDecodeContext,
-) -> Result<(InterfaceSemantics, crate::ExecutableTemplateSlots), InterfaceValidationError> {
+) -> Result<InterfaceSemantics, InterfaceValidationError> {
     use crate::implementation::TemplateTable;
 
-    let records = select_values(sections, owner, context, |builder| {
+    let semantics = select_values(sections, owner, context, |builder| {
         for (table, record) in [
             (TemplateTable::Type, PendingRecord::Type as fn(u32) -> PendingRecord),
             (TemplateTable::ConstantValue, PendingRecord::ConstantValue),
@@ -80,33 +77,28 @@ pub(crate) fn decode_selected_template_values(
         builder.include_pending_records()
     })?;
 
-    let (semantics, slots) = remap_selected_template_values(records)?;
-
     semantics.validate(surface)?;
 
-    Ok((semantics, slots))
+    Ok(semantics)
 }
 
-/// Decodes the closure of the interface values that one checked template references. The returned template refers to
-/// these values.
+/// Decodes the closure of the interface values that one checked template references.
 pub(crate) fn decode_selected_checked_template(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     template: &InterfaceCheckedTemplate,
     context: SemanticDecodeContext,
-) -> Result<(InterfaceSemantics, InterfaceCheckedTemplate), InterfaceValidationError> {
-    let records = select_values(sections, owner, context, |builder| {
+) -> Result<InterfaceSemantics, InterfaceValidationError> {
+    let semantics = select_values(sections, owner, context, |builder| {
         builder.include_value(template);
 
         builder.include_pending_records()
     })?;
 
-    let (semantics, template) = remap_selected_checked_template(records, template)?;
-
     semantics.validate(surface)?;
 
-    Ok((semantics, template))
+    Ok(semantics)
 }
 
 /// Selects no records but values. Every selection reads their tables.
@@ -117,14 +109,14 @@ fn select_values(
     owner: InterfaceSymbolId,
     mut context: SemanticDecodeContext,
     include: impl FnOnce(&mut SelectionBuilder<'_, '_>) -> Result<(), InterfaceValidationError>,
-) -> Result<SelectedRecords, InterfaceValidationError> {
+) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let directory = read_directory(sections, &mut context)?;
     let tables = SelectedTables::read(sections, VALUE_SELECTION)?;
     let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
 
     include(&mut builder)?;
 
-    Ok(builder.records)
+    Ok(builder.records.into_semantics())
 }
 
 fn read_directory(

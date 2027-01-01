@@ -14,8 +14,8 @@ use crate::{
 use bray_base::WireReader;
 
 use super::super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, broken_rule, malformed, read_count,
-    read_number, read_optional, slot_index, unknown_tag, wire_error,
+    ExecutableTemplateReferences, FORMAT_VERSION, broken_rule, malformed, read_count, read_number, read_optional,
+    slot_index, unknown_tag, wire_error,
 };
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
@@ -41,21 +41,18 @@ pub fn executable_template_references(
 }
 
 /// Reconstructs one source-independent executable template for a consumer target.
-/// `slots` maps the template's interface slots when `semantics` is a graph selected for it.
 pub fn decode_executable_template(
     template: &InterfaceExecutableTemplate,
     owner: AnySymbolId,
     unit: MirUnitId,
     target: MirTargetContract,
     semantics: &ImportedSemantics,
-    slots: Option<&ExecutableTemplateSlots>,
     symbols: &impl InterfaceSymbolResolver,
 ) -> Result<MirUnit, ExecutableTemplateDecodeError> {
     let mut decoder = Decoder {
         reader: WireReader::new(template.payload()),
         semantic: SemanticDecodeContext::in_context(InterfaceValidationContext::ExecutableTemplate),
         semantics,
-        slots,
         symbols,
         unit,
         owner,
@@ -301,8 +298,6 @@ pub(super) struct Decoder<'data, 'semantics, R> {
     pub(super) reader: WireReader<'data>,
     pub(super) semantic: SemanticDecodeContext,
     pub(super) semantics: &'semantics ImportedSemantics,
-    // A selected graph renumbers the interface slots that the template encodes.
-    pub(super) slots: Option<&'semantics ExecutableTemplateSlots>,
     pub(super) symbols: &'semantics R,
     pub(super) unit: MirUnitId,
     pub(super) owner: AnySymbolId,
@@ -764,9 +759,11 @@ mod tests {
     use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
     use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
+    use crate::implementation::TemplateTable;
+    use crate::semantic::ValueTable;
     use crate::{
-        ExecutableTemplateField, ExecutableTemplateSlots, InterfaceMalformedCause, InterfaceSemanticInternError,
-        InterfaceSymbolReference, InterfaceValidationContext, InterfaceValidationError,
+        ExecutableTemplateField, InterfaceMalformedCause, InterfaceSemanticInternError, InterfaceSymbolReference,
+        InterfaceValidationContext, InterfaceValidationError,
     };
     use bray_base::{WireEncoder, WireReader};
 
@@ -851,7 +848,7 @@ mod tests {
     ) -> Result<bray_ir::MirProjectionKind, ExecutableTemplateDecodeError> {
         let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        decode_with(bytes, symbols, &values, None, |decoder| decoder.projection_kind())
+        decode_with(bytes, symbols, &values, |decoder| decoder.projection_kind())
     }
 
     /// Decodes one value beside an interface whose only record is an empty dependency contract.
@@ -859,7 +856,6 @@ mod tests {
         bytes: &[u8],
         symbols: &ProjectionSymbols,
         values: &SemanticValueStore,
-        slots: Option<&ExecutableTemplateSlots>,
         decode: impl FnOnce(&mut super::Decoder<'_, '_, ProjectionSymbols>) -> Result<T, ExecutableTemplateDecodeError>,
     ) -> Result<T, ExecutableTemplateDecodeError> {
         let semantics = crate::InterfaceSemantics::new()
@@ -873,7 +869,6 @@ mod tests {
                 InterfaceValidationContext::ExecutableTemplate,
             ),
             semantics: &semantics,
-            slots,
             symbols,
             unit: bray_ir::MirUnitId::new(1),
             owner: symbols.0,
@@ -912,7 +907,7 @@ mod tests {
             .expect("fixture phases must encode");
 
         assert_eq!(
-            decode_with(&bytes, &symbols, &values, None, |decoder| decoder.phase_behaviors()),
+            decode_with(&bytes, &symbols, &values, |decoder| decoder.phase_behaviors()),
             Ok(Some(phases))
         );
     }
@@ -976,7 +971,6 @@ mod tests {
     /// Decodes with a symbol table that resolves nothing the tests reference.
     fn decode_words<T>(
         words: &[u32],
-        slots: Option<&ExecutableTemplateSlots>,
         decode: impl FnOnce(&mut super::Decoder<'_, '_, ProjectionSymbols>) -> Result<T, ExecutableTemplateDecodeError>,
     ) -> Result<T, ExecutableTemplateDecodeError> {
         let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
@@ -984,7 +978,7 @@ mod tests {
         let symbols =
             ProjectionSymbols(bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into());
 
-        decode_with(&self::words(words), &symbols, &values, slots, decode)
+        decode_with(&self::words(words), &symbols, &values, decode)
     }
 
     #[test]
@@ -999,7 +993,7 @@ mod tests {
 
         // Runtime roles index a closed table rather than matching a tag.
         assert_eq!(
-            decode_words(&[u32::MAX], None, |decoder| decoder.runtime_reference()),
+            decode_words(&[u32::MAX], |decoder| decoder.runtime_reference()),
             Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
                 field: ExecutableTemplateField::RuntimeRole.into(),
                 actual: u64::from(u32::MAX),
@@ -1028,7 +1022,7 @@ mod tests {
     fn interface_slots_report_missing_and_undeclared_references() {
         // The fixture graph holds no types.
         assert_eq!(
-            decode_words(&[5], None, |decoder| decoder.ty()),
+            decode_words(&[5], |decoder| decoder.ty()),
             Err(template_error(InterfaceMalformedCause::InvalidReference {
                 field: crate::InterfaceValidationField::Type,
                 index: 5,
@@ -1036,13 +1030,17 @@ mod tests {
             }))
         );
 
-        // A selected graph maps only the slots that the template declares.
+        // A selected graph holds only the slots that the template declares.
         assert_eq!(
-            decode_words(&[5], Some(&ExecutableTemplateSlots::default()), |decoder| decoder.ty()),
-            Err(template_error(InterfaceMalformedCause::UndeclaredReference {
+            super::super::references::missing_item(
+                TemplateTable::Type,
+                &ValueTable::<bray_symbols::TypeId>::from_selected(std::collections::BTreeMap::new()),
+                5,
+            ),
+            template_error(InterfaceMalformedCause::UndeclaredReference {
                 field: crate::InterfaceValidationField::Type,
                 index: 5,
-            }))
+            })
         );
     }
 
@@ -1056,7 +1054,6 @@ mod tests {
                     bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into()
                 ),
                 &SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-                None,
                 |decoder| decoder.runtime_version(),
             ),
             Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
@@ -1070,7 +1067,7 @@ mod tests {
 
         // Every number names the field it reads.
         assert_eq!(
-            decode_words(&[], None, |decoder| decoder.block_id()),
+            decode_words(&[], |decoder| decoder.block_id()),
             Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
                 context: InterfaceValidationContext::ExecutableTemplate,
                 field: ExecutableTemplateField::BlockSlot.into(),
@@ -1085,7 +1082,7 @@ mod tests {
     fn symbol_reference_failures_name_the_executable_template() {
         // The shared symbol-reference codec reads shape 9 from the template payload.
         assert_eq!(
-            decode_words(&[9], None, |decoder| decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()),
+            decode_words(&[9], |decoder| decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()),
             Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
                 field: crate::InterfaceValidationField::SymbolReferenceShape,
                 actual: 9,
@@ -1096,7 +1093,7 @@ mod tests {
     #[test]
     fn symbol_reference_strings_name_the_executable_template() {
         // A compiler-known reference whose one declaration key is the single byte 0xff.
-        let result = decode_words(&[3, 1, 1, 1, 0xff], None, |decoder| {
+        let result = decode_words(&[3, 1, 1, 1, 0xff], |decoder| {
             decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()
         });
 
@@ -1117,7 +1114,7 @@ mod tests {
     #[test]
     fn semantic_values_that_templates_never_carry_are_unsupported() {
         assert_eq!(
-            decode_words(&[], None, |decoder| SemanticDecoder::<SymbolIds>::text(decoder)),
+            decode_words(&[], |decoder| SemanticDecoder::<SymbolIds>::text(decoder)),
             Err(template_error(InterfaceMalformedCause::Unsupported {
                 field: ExecutableTemplateField::TextValue.into(),
             }))
@@ -1140,7 +1137,6 @@ mod tests {
                     bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into()
                 ),
                 &SemanticValueStore::try_new().expect("fixture semantic value store must be valid"),
-                None,
                 |decoder| decoder.require_target(&target),
             ),
             Err(ExecutableTemplateDecodeError::Validation(
@@ -1415,7 +1411,6 @@ mod tests {
                 bray_ir::MirUnitId::new(1),
                 target,
                 &semantics,
-                None,
                 &symbols,
             )
         }

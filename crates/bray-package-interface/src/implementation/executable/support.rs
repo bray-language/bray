@@ -183,26 +183,6 @@ impl ExecutableTemplateReferences {
     }
 }
 
-/// Maps a template's interface slots into the graph selected for that template.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ExecutableTemplateSlots {
-    /// The selected slots of each table in ascending order.
-    pub(crate) tables: [Vec<u32>; TemplateTable::COUNT],
-}
-
-impl ExecutableTemplateSlots {
-    pub(crate) fn slot(&self, table: TemplateTable, slot: u32) -> Option<u32> {
-        selected_index(&self.tables[table.index()], slot)
-    }
-}
-
-/// Returns the index of a record in a selection, which holds the selected records in ascending order.
-pub(crate) fn selected_index(selected: &[u32], record: u32) -> Option<u32> {
-    let index = selected.binary_search(&record).ok()?;
-
-    Some(u32::try_from(index).expect("distinct u32 records have u32 indexes"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_optional};

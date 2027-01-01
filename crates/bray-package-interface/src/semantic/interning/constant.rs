@@ -12,12 +12,12 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.constant_values.iter().enumerate() {
-            if self.constant_values[index].is_some() {
+            if self.constant_values.values()[index].is_some() {
                 continue;
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                self.constant_values[index] = Some(store.intern_constant_value(data)?);
+                self.constant_values.values_mut()[index] = Some(store.intern_constant_value(data)?);
             }
         }
 
@@ -31,12 +31,12 @@ impl InternState<'_> {
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.constant_terms.iter().enumerate() {
-            if self.constant_terms[index].is_some() {
+            if self.constant_terms.values()[index].is_some() {
                 continue;
             }
 
             if let Some(data) = self.convert_value(input, symbols)? {
-                self.constant_terms[index] = Some(store.intern_constant_term(data)?);
+                self.constant_terms.values_mut()[index] = Some(store.intern_constant_term(data)?);
             }
         }
 

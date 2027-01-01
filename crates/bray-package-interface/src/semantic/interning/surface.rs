@@ -8,7 +8,7 @@ use crate::{
     InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
-use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol};
+use super::common::{finish_table, invalid_symbol, resolve_symbol};
 use super::{
     ImportedGenericDeclaration, ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics,
     InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
@@ -165,33 +165,33 @@ impl InternState<'_> {
     }
 
     pub(super) fn type_id(&self, id: InterfaceTypeId) -> Option<TypeId> {
-        lookup(&self.types, id.to_index())
+        self.types.get(id.raw()).copied().flatten()
     }
 
     pub(super) fn constant_value_id(&self, id: InterfaceConstantValueId) -> Option<ConstantValueId> {
-        lookup(&self.constant_values, id.to_index())
+        self.constant_values.get(id.raw()).copied().flatten()
     }
 
     pub(super) fn constant_term_id(&self, id: InterfaceConstantTermId) -> Option<ConstantTermId> {
-        lookup(&self.constant_terms, id.to_index())
+        self.constant_terms.get(id.raw()).copied().flatten()
     }
 
     pub(super) fn substitution_id(&self, id: InterfaceGenericSubstitutionId) -> Option<GenericSubstitutionId> {
-        lookup(&self.substitutions, id.to_index())
+        self.substitutions.get(id.raw()).copied().flatten()
     }
 
     pub(super) fn trait_application_id(&self, id: InterfaceTraitApplicationId) -> Option<TraitApplicationId> {
-        lookup(&self.trait_applications, id.to_index())
+        self.trait_applications.get(id.raw()).copied().flatten()
     }
 
     pub(super) fn callable_instance_id(&self, id: InterfaceCallableInstanceId) -> Option<CallableInstanceId> {
-        lookup(&self.callable_instances, id.to_index())
+        self.callable_instances.get(id.raw()).copied().flatten()
     }
 
     pub(super) fn implementation_instance_id(
         &self,
         id: InterfaceImplementationInstanceId,
     ) -> Option<ImplementationInstanceId> {
-        lookup(&self.implementation_instances, id.to_index())
+        self.implementation_instances.get(id.raw()).copied().flatten()
     }
 }

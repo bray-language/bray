@@ -513,7 +513,7 @@ pub(super) fn type_representation(ty: &InterfaceType) -> Option<bray_compiler_kn
 }
 
 pub(super) fn type_at(semantics: &InterfaceSemantics, ty: crate::InterfaceTypeId) -> Option<&InterfaceType> {
-    semantics.types.get(ty.to_index()?)
+    semantics.types.get(ty.raw())
 }
 
 pub(super) fn compact_index(raw: u32) -> Option<usize> {

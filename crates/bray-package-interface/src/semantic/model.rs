@@ -4,6 +4,7 @@ mod constant;
 mod declaration;
 mod id;
 mod record;
+mod table;
 mod template;
 mod ty;
 
@@ -30,10 +31,10 @@ pub use id::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceIds, InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId,
 };
-pub(in crate::semantic) use id::{Renumber, RenumberIds};
 pub use record::{
     InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
 };
+pub(crate) use table::ValueTable;
 pub use template::{
     InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch,
     InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation,

@@ -5,9 +5,9 @@ use crate::semantic::model::{
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstantTerm, InterfaceConstantValue,
     InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
     InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
-    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemantics,
     InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType,
-    InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    InterfaceTypeRepresentation, InterfaceTypeRequirements, ValueTable,
 };
 
 pub(super) struct RecordSet<T> {
@@ -23,17 +23,17 @@ impl<T> RecordSet<T> {
         self.values.insert(index, value);
     }
 
-    /// The file indexes of the records in ascending order.
-    pub(super) fn indexes(&self) -> Vec<u32> {
-        self.values.keys().copied().collect()
-    }
-
     pub(super) const fn values(&self) -> &BTreeMap<u32, T> {
         &self.values
     }
 
-    pub(super) fn into_values(self) -> impl Iterator<Item = T> {
-        self.values.into_values()
+    /// Returns the records in the order of their indexes, for a table that no ID refers to.
+    fn into_records(self) -> Vec<T> {
+        self.values.into_values().collect()
+    }
+
+    fn into_table(self) -> ValueTable<T> {
+        ValueTable::from_selected(self.values)
     }
 }
 
@@ -91,6 +91,37 @@ impl SelectedRecords {
             abi_dependencies: RecordSet::new(),
             runtime_requirements: RecordSet::new(),
             declaration_templates: RecordSet::new(),
+        }
+    }
+
+    pub(super) fn into_semantics(self) -> InterfaceSemantics {
+        InterfaceSemantics {
+            substitutions: self.substitutions.into_table(),
+            trait_applications: self.trait_applications.into_table(),
+            callable_instances: self.callable_instances.into_table(),
+            implementation_instances: self.implementation_instances.into_table(),
+            types: self.types.into_table(),
+            constant_values: self.constant_values.into_table(),
+            constant_terms: self.constant_terms.into_table(),
+            constraints: self.constraints.into_records(),
+            callable_contracts: self.callable_contracts.into_records(),
+            call_facts: self.call_facts.into_records(),
+            type_requirements: self.type_requirements.into_records(),
+            trait_refinements: self.trait_refinements.into_records(),
+            generic_needs: self.generic_needs.into_records(),
+            callable_signatures: self.callable_signatures.into_records(),
+            generic_declarations: self.generic_declarations.into_records(),
+            callable_parameter_defaults: self.callable_parameter_defaults.into_records(),
+            predicate_definitions: self.predicate_definitions.into_records(),
+            declared_types: self.declared_types.into_records(),
+            type_representations: self.type_representations.into_records(),
+            declaration_templates: self.declaration_templates.into_records(),
+            implementations: self.implementations.into_records(),
+            conditional_overlaps: Vec::new(),
+            target_dependencies: self.target_dependencies.into_records(),
+            abi_dependencies: self.abi_dependencies.into_records(),
+            runtime_requirements: self.runtime_requirements.into_records(),
+            provenance: Vec::new(),
         }
     }
 }

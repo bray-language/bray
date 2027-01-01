@@ -351,10 +351,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     pub(super) fn include_callable_instance(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        if self.records.callable_instances.values().contains_key(&index) {
-            return Ok(());
-        }
-
         let value = self
             .tables
             .types
