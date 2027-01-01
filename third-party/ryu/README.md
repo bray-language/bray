@@ -1,7 +1,7 @@
 # Ryu
 
-The cached powers of five in `standard-library/core/src/format/real_powers.bray`, and the way that
-`standard-library/core/src/format/real_scaling.bray` composes other powers from them, derive from
+The cached powers of five in `library/core/src/format/real_powers.bray`, and the way that
+`library/core/src/format/real_scaling.bray` composes other powers from them, derive from
 [Ryu](https://github.com/ulfjack/ryu), Copyright 2018 Ulf Adams, under the included Boost Software License 1.0.
 
 The referenced upstream Git blobs are `2bcd9e5d0b740839499b4cc1a4bd7440d5b7ee82` (`ryu/generic_128.c`) and

@@ -1,8 +1,8 @@
 # Numeric runtime
 
 This guide explains how the Bray runtime computes powers and complex products and quotients. Read it before changing
-`runtime/bootstrap/src/numeric`. The [runtime artifact guide](runtime-artifacts.md) documents the build commands and
-packaging checks.
+`library/runtime/bootstrap/src/numeric`. The [runtime artifact guide](runtime-artifacts.md) documents the build commands
+and packaging checks.
 
 The `RealPower`, `ComplexMultiply`, `ComplexDivide` and `ComplexPower` runtime roles use the Bray bootstrap
 implementation. The role catalog remains the authority for ownership, symbols and native signatures. The compiler's

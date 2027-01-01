@@ -179,7 +179,7 @@ mod tests {
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/core/src/core.bray"), 0),
+                source_input(include_str!("../../../../../library/core/src/core.bray"), 0),
                 source_input(
                     r#"module core;
 struct Number
@@ -226,7 +226,7 @@ func exercise(pos value: Number) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/core/src/core.bray"), 0),
+                source_input(include_str!("../../../../../library/core/src/core.bray"), 0),
                 source_input(
                     r#"module core;
 struct Missing {}
@@ -265,7 +265,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(include_str!("../../../../../standard-library/core/src/numeric/policy.bray"), 0),
+                source_input(include_str!("../../../../../library/core/src/numeric/policy.bray"), 0),
                 source_input(
                     concat!(
                         "module core.numeric;\n",
@@ -533,7 +533,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let request = CompilationRequest::new(
             PackageIdentity::try_new("core").expect("standard library identity must be valid"),
             vec![source_input(
-                include_str!("../../../../../standard-library/core/src/numeric/policy.bray"),
+                include_str!("../../../../../library/core/src/numeric/policy.bray"),
                 0,
             )],
         )

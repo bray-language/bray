@@ -91,7 +91,7 @@ pub(crate) fn core_library_request(target: &SelectedTarget, caller: &str) -> Com
     CompilationRequest::with_options(
         // The interface identity owns the package too.
         identity.package().clone(),
-        production_source_inputs(&["standard-library/core/src"], caller),
+        production_source_inputs(&["library/core/src"], caller),
         options,
     )
     .with_standard_library_source_authority()

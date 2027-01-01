@@ -117,10 +117,10 @@ trusted func main() -> i32
 #[test]
 fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     let compilation = core_library_part(&[
-        include_str!("../../../../../../standard-library/core/src/string/text.bray"),
-        include_str!("../../../../../../standard-library/core/src/character/scalar.bray"),
-        include_str!("../../../../../../standard-library/core/src/runtime.bray"),
-        include_str!("../../../../../../standard-library/core/src/numeric/policy.bray"),
+        include_str!("../../../../../../library/core/src/string/text.bray"),
+        include_str!("../../../../../../library/core/src/character/scalar.bray"),
+        include_str!("../../../../../../library/core/src/runtime.bray"),
+        include_str!("../../../../../../library/core/src/numeric/policy.bray"),
         // The checks of these bodies need the declaration, not the search itself.
         "internal module core.runtime.text;
 
@@ -463,7 +463,7 @@ fn standard_run_utilities_lower_to_current_run_operations() {
 #[test]
 fn standard_testing_failure_lowers_to_structured_failure_control() {
     let compilation = standard_library_part(&[
-        include_str!("../../../../../../standard-library/std/src/testing/outcomes.bray"),
+        include_str!("../../../../../../library/std/src/testing/outcomes.bray"),
         r#"
         module std.testing;
 
@@ -541,8 +541,8 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
 #[test]
 fn standard_task_yield_is_an_asynchronous_computation() {
     let compilation = standard_library_part(&[
-        include_str!("../../../../../../standard-library/std/src/task/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/task/event.bray"),
+        include_str!("../../../../../../library/std/src/task/run.bray"),
+        include_str!("../../../../../../library/std/src/task/event.bray"),
     ]);
 
     assert!(
@@ -583,8 +583,8 @@ fn standard_task_yield_is_an_asynchronous_computation() {
 #[test]
 fn standard_task_events_lower_creation_and_waiting() {
     let compilation = standard_library_part(&[
-        include_str!("../../../../../../standard-library/std/src/task/run.bray"),
-        include_str!("../../../../../../standard-library/std/src/task/event.bray"),
+        include_str!("../../../../../../library/std/src/task/run.bray"),
+        include_str!("../../../../../../library/std/src/task/event.bray"),
     ]);
 
     assert!(

@@ -620,21 +620,21 @@ fn native_atomic_word_production_source_bindings_export() {
     use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity};
 
     let native_apis = [
-        include_str!("../../../../../../../../standard-library/std/src/os/generated/x86_64_unknown_linux_gnu.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/os/generated/aarch64_unknown_linux_gnu.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/os/generated/x86_64_pc_windows_msvc.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/os/generated/aarch64_pc_windows_msvc.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/os/generated/x86_64_apple_darwin.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/os/generated/aarch64_apple_darwin.bray"),
+        include_str!("../../../../../../../../library/std/src/os/generated/x86_64_unknown_linux_gnu.bray"),
+        include_str!("../../../../../../../../library/std/src/os/generated/aarch64_unknown_linux_gnu.bray"),
+        include_str!("../../../../../../../../library/std/src/os/generated/x86_64_pc_windows_msvc.bray"),
+        include_str!("../../../../../../../../library/std/src/os/generated/aarch64_pc_windows_msvc.bray"),
+        include_str!("../../../../../../../../library/std/src/os/generated/x86_64_apple_darwin.bray"),
+        include_str!("../../../../../../../../library/std/src/os/generated/aarch64_apple_darwin.bray"),
     ];
 
     let sources = [
-        include_str!("../../../../../../../../standard-library/std/src/os.bray"),
-        include_str!("../../../../../../../../standard-library/std/src/os/windows.bray"),
-        include_str!("../../../../../../../../runtime/bootstrap/src/atomic.bray"),
-        include_str!("../../../../../../../../runtime/bootstrap/src/atomic/linux.bray"),
-        include_str!("../../../../../../../../runtime/bootstrap/src/atomic/darwin.bray"),
-        include_str!("../../../../../../../../runtime/bootstrap/src/atomic/windows.bray"),
+        include_str!("../../../../../../../../library/std/src/os.bray"),
+        include_str!("../../../../../../../../library/std/src/os/windows.bray"),
+        include_str!("../../../../../../../../library/runtime/bootstrap/src/atomic.bray"),
+        include_str!("../../../../../../../../library/runtime/bootstrap/src/atomic/linux.bray"),
+        include_str!("../../../../../../../../library/runtime/bootstrap/src/atomic/darwin.bray"),
+        include_str!("../../../../../../../../library/runtime/bootstrap/src/atomic/windows.bray"),
     ];
 
     let roles = [

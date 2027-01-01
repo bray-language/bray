@@ -1043,7 +1043,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
 #[test]
 fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed() {
     let sources = [include_str!(
-        "../../../../../../../standard-library/std/src/collection/hash_table.bray"
+        "../../../../../../../library/std/src/collection/hash_table.bray"
     )];
 
     let compilation = standard_library_compilation(sources.into_iter().chain([r#"
@@ -1159,10 +1159,10 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 #[test]
 fn bulk_writes_to_a_list_publish_the_initialized_prefix() {
     let compilation = standard_library_compilation(LIST_SOURCES.into_iter().chain([
-        include_str!("../../../../../../../standard-library/core/src/simd/elements.bray"),
-        include_str!("../../../../../../../standard-library/core/src/simd/mask.bray"),
-        include_str!("../../../../../../../standard-library/core/src/simd/operators.bray"),
-        include_str!("../../../../../../../standard-library/core/src/simd/vector.bray"),
+        include_str!("../../../../../../../library/core/src/simd/elements.bray"),
+        include_str!("../../../../../../../library/core/src/simd/mask.bray"),
+        include_str!("../../../../../../../library/core/src/simd/operators.bray"),
+        include_str!("../../../../../../../library/core/src/simd/vector.bray"),
         r#"
             module app;
 
@@ -1409,14 +1409,14 @@ fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
 fn native_environment_cursor_requires_live_provider_storage() {
     let section = standard_library_source_section;
 
-    let unix = include_str!("../../../../../../../standard-library/std/src/platform/unix.bray");
-    let linux = include_str!("../../../../../../../standard-library/std/src/platform/linux.bray");
+    let unix = include_str!("../../../../../../../library/std/src/platform/unix.bray");
+    let linux = include_str!("../../../../../../../library/std/src/platform/linux.bray");
 
-    let representation = include_str!("../../../../../../../standard-library/std/src/platform/representation.bray");
+    let representation = include_str!("../../../../../../../library/std/src/platform/representation.bray");
 
-    let sdk = include_str!("../../../../../../../standard-library/std/src/os/generated/x86_64_unknown_linux_gnu.bray");
+    let sdk = include_str!("../../../../../../../library/std/src/os/generated/x86_64_unknown_linux_gnu.bray");
 
-    let os = include_str!("../../../../../../../standard-library/std/src/os/unix/linux.bray");
+    let os = include_str!("../../../../../../../library/std/src/os/unix/linux.bray");
 
     let native = format!(
         r#"module std.os {{}} trusted module std.os.linux {{
@@ -1468,10 +1468,9 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
         ),
     );
 
-    let windows = include_str!("../../../../../../../standard-library/std/src/platform/windows_process_state.bray");
+    let windows = include_str!("../../../../../../../library/std/src/platform/windows_process_state.bray");
 
-    let windows_sdk =
-        include_str!("../../../../../../../standard-library/std/src/os/generated/x86_64_pc_windows_msvc.bray");
+    let windows_sdk = include_str!("../../../../../../../library/std/src/os/generated/x86_64_pc_windows_msvc.bray");
 
     let mut windows_native = "module std.os {} trusted module std.os.windows { using core.memory; ".to_owned();
 
@@ -1549,7 +1548,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
         "trusted internal func copy_native_argument",
     ));
 
-    let error_status = include_str!("../../../../../../../standard-library/std/src/platform/windows_error_status.bray");
+    let error_status = include_str!("../../../../../../../library/std/src/platform/windows_error_status.bray");
 
     windows_platform.push_str(
         &error_status[error_status
@@ -1557,7 +1556,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
             .expect("the last Windows error has a status")..],
     );
 
-    let status = include_str!("../../../../../../../standard-library/std/src/platform/status.bray");
+    let status = include_str!("../../../../../../../library/std/src/platform/status.bray");
 
     windows_platform.push_str(
         &status[status
@@ -1626,7 +1625,7 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
 }
 #[test]
 fn native_thread_payloads_move_into_memory_and_back() {
-    let operations = include_str!("../../../../../../../standard-library/std/src/thread/boundary.bray")
+    let operations = include_str!("../../../../../../../library/std/src/thread/boundary.bray")
         .split_once("trusted internal func take_transferred_value")
         .expect("native threads must take their payload out of memory")
         .1
@@ -2094,8 +2093,8 @@ fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition
 #[test]
 fn standard_unstable_sort_specializes_for_fixed_arrays() {
     let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
-        include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
+        include_str!("../../../../../../../library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../../library/std/src/order/sequence.bray"),
         r#"
         module std.order;
 
@@ -2536,7 +2535,7 @@ fn standard_memory_api_fixture_checks() {
                 }
             }
         "#,
-        include_str!("../../../../../../../standard-library/std/tests/api/memory.bray"),
+        include_str!("../../../../../../../library/std/tests/api/memory.bray"),
     ]);
 
     // Library checks leave the API's @test bodies inactive, so their imports may warn.
@@ -2741,7 +2740,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 };
             }
         "#,
-        include_str!("../../../../../../../standard-library/std/src/io/formatting.bray"),
+        include_str!("../../../../../../../library/std/src/io/formatting.bray"),
     ]);
 
     assert!(
@@ -3074,7 +3073,7 @@ fn empty_raw_copies_preserve_deallocation_authority() {
 
 #[test]
 fn thread_storage_load_only_initializes_successful_outputs() {
-    let boundary = include_str!("../../../../../../../standard-library/std/src/thread/boundary.bray");
+    let boundary = include_str!("../../../../../../../library/std/src/thread/boundary.bray");
 
     let start = boundary
         .find("trusted internal func platform_thread_storage_load(")
@@ -3144,7 +3143,7 @@ fn thread_storage_load_only_initializes_successful_outputs() {
         );
 
         let compilation = standard_library_compilation([
-            include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
+            include_str!("../../../../../../../library/std/src/platform/status.bray"),
             platform,
             preparation,
             boundary.as_str(),
@@ -3215,26 +3214,26 @@ fn unix_native_outputs_remain_in_typed_storage() {
     for (target, sdk, wrappers, darwin) in [
         (
             bray_target::NativeTarget::X86_64LinuxGnu,
-            include_str!("../../../../../../../standard-library/std/src/os/generated/x86_64_unknown_linux_gnu.bray"),
-            include_str!("../../../../../../../standard-library/std/src/os/unix/linux.bray"),
+            include_str!("../../../../../../../library/std/src/os/generated/x86_64_unknown_linux_gnu.bray"),
+            include_str!("../../../../../../../library/std/src/os/unix/linux.bray"),
             false,
         ),
         (
             bray_target::NativeTarget::Aarch64LinuxGnu,
-            include_str!("../../../../../../../standard-library/std/src/os/generated/aarch64_unknown_linux_gnu.bray"),
-            include_str!("../../../../../../../standard-library/std/src/os/unix/linux.bray"),
+            include_str!("../../../../../../../library/std/src/os/generated/aarch64_unknown_linux_gnu.bray"),
+            include_str!("../../../../../../../library/std/src/os/unix/linux.bray"),
             false,
         ),
         (
             bray_target::NativeTarget::X86_64MacOs,
-            include_str!("../../../../../../../standard-library/std/src/os/generated/x86_64_apple_darwin.bray"),
-            include_str!("../../../../../../../standard-library/std/src/os/unix/darwin.bray"),
+            include_str!("../../../../../../../library/std/src/os/generated/x86_64_apple_darwin.bray"),
+            include_str!("../../../../../../../library/std/src/os/unix/darwin.bray"),
             true,
         ),
         (
             bray_target::NativeTarget::Aarch64MacOs,
-            include_str!("../../../../../../../standard-library/std/src/os/generated/aarch64_apple_darwin.bray"),
-            include_str!("../../../../../../../standard-library/std/src/os/unix/darwin.bray"),
+            include_str!("../../../../../../../library/std/src/os/generated/aarch64_apple_darwin.bray"),
+            include_str!("../../../../../../../library/std/src/os/unix/darwin.bray"),
             true,
         ),
     ] {
@@ -3286,7 +3285,7 @@ fn unix_native_outputs_remain_in_typed_storage() {
         let helper = format!(
             "trusted internal module std.platform; using core.memory; {}",
             section(
-                include_str!("../../../../../../../standard-library/std/src/platform/representation.bray"),
+                include_str!("../../../../../../../library/std/src/platform/representation.bray"),
                 "trusted internal func read_native_i32(",
                 "trusted internal func read_native_u16("
             )
@@ -3305,7 +3304,7 @@ fn unix_native_outputs_remain_in_typed_storage() {
         }));
 
         let sources = [
-            include_str!("../../../../../../../standard-library/std/src/os/unix/thread.bray"),
+            include_str!("../../../../../../../library/std/src/os/unix/thread.bray"),
             "module std.os {}",
             &native,
             &wrapper,
@@ -3399,20 +3398,20 @@ fn local_callable_execution_proofs_export_their_named_dependencies() {
 #[test]
 fn production_path_view_preserves_its_borrowed_storage() {
     let compilation = standard_library_compilation([
-        include_str!("../../../../../../../standard-library/core/src/bytes.bray"),
-        include_str!("../../../../../../../standard-library/std/src/collection/byte_list.bray"),
-        include_str!("../../../../../../../standard-library/std/src/collection/list.bray"),
-        include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
-        include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
-        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
-        include_str!("../../../../../../../standard-library/std/src/path/native_text.bray"),
-        include_str!("../../../../../../../standard-library/std/src/path/path.bray"),
-        include_str!("../../../../../../../standard-library/std/src/path/syntax.bray"),
-        include_str!("../../../../../../../standard-library/std/src/fs.bray"),
-        include_str!("../../../../../../../standard-library/std/src/fs/platform.bray"),
-        include_str!("../../../../../../../standard-library/std/src/io.bray"),
-        include_str!("../../../../../../../standard-library/std/src/platform.bray"),
-        include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
+        include_str!("../../../../../../../library/core/src/bytes.bray"),
+        include_str!("../../../../../../../library/std/src/collection/byte_list.bray"),
+        include_str!("../../../../../../../library/std/src/collection/list.bray"),
+        include_str!("../../../../../../../library/std/src/order/ordering.bray"),
+        include_str!("../../../../../../../library/std/src/order/sequence.bray"),
+        include_str!("../../../../../../../library/std/src/iteration/count.bray"),
+        include_str!("../../../../../../../library/std/src/path/native_text.bray"),
+        include_str!("../../../../../../../library/std/src/path/path.bray"),
+        include_str!("../../../../../../../library/std/src/path/syntax.bray"),
+        include_str!("../../../../../../../library/std/src/fs.bray"),
+        include_str!("../../../../../../../library/std/src/fs/platform.bray"),
+        include_str!("../../../../../../../library/std/src/io.bray"),
+        include_str!("../../../../../../../library/std/src/platform.bray"),
+        include_str!("../../../../../../../library/std/src/platform/status.bray"),
         "trusted module std.io; trusted predicate witnessed();",
         "trusted module std.platform; trusted predicate witnessed();",
     ]);
