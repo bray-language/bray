@@ -560,6 +560,23 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_that_fails_before_it_reads_its_input_reports_its_own_error() {
+        let host = native_host();
+        let invocation = child_invocation("early", None);
+
+        host.start_ahead(&invocation);
+
+        // No pipe holds this much, so writing it only ends because the tool is gone.
+        let invocation = invocation.with_standard_input(vec![b' '; 8 << 20]);
+
+        let output = host
+            .run(&invocation, &|| false)
+            .unwrap_or_else(|error| panic!("the result of the tool should be reported: {error:?}"));
+
+        assert!(String::from_utf8_lossy(output.standard_error()).contains("external-tool-stderr"));
+    }
+
+    #[test]
     fn a_host_ends_the_tools_that_no_run_continued() {
         let directory = bray_testing::temporary_directory();
         let host = native_host();
