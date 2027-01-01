@@ -474,7 +474,6 @@ impl DiagnosticKind {
             Self::ProjectInitializationWriteFailed => {
                 Self::quality_external(&[FilePath, IoErrorKind], primary_components!(&[FilePath, IoErrorKind]))
             }
-            Self::ProjectInitializationTargetUnsupported => Self::quality_invocation(&[], primary_components!(&[])),
             Self::FormatterSourceNotFormatted => Self::quality_external(
                 &[FilePath],
                 note_suggestion_components!(

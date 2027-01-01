@@ -9,7 +9,7 @@ use bray_emitter::{StorageCategory, StorageEntryReport, StoragePolicy, StorageSe
 use bray_messages::{StorageReportMessage, StorageReportMessageRenderer};
 use bray_project::ProjectGraph;
 use bray_symbols::{PackageIdentity, ProductIdentity};
-use bray_target::TargetIdentity;
+use bray_target::{NativeTarget, TargetIdentity};
 use bray_tooling::OutputFormat;
 use serde::Serialize;
 
@@ -91,11 +91,11 @@ fn storage_selection(graph: &ProjectGraph, options: TackStorageOptions) -> Resul
     let target = options
         .target
         .map(|value| {
-            // A workspace target names one CPU. An identity covers all CPUs.
+            // A target triple covers all CPUs, also where it's the name of a target. Another name selects one CPU.
             graph
                 .targets()
                 .iter()
-                .find(|target| target.name() == value.as_str())
+                .find(|target| target.name() == value.as_str() && NativeTarget::for_triple(target.name()).is_none())
                 .map(|target| (target.selection().identity(), Some(target.selection().cpu())))
                 .or_else(|| Some((TargetIdentity::try_new(value.as_str())?, None)))
                 .ok_or_else(|| {

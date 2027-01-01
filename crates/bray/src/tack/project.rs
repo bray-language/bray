@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use bray_diagnostics::{DiagnosticBag, DiagnosticProjectSelectionProblem};
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, ProjectTarget};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
-use bray_target::BuildTarget;
+use bray_target::{BuildTarget, NativeTarget};
 use bray_tooling::CommandLineText;
 
 use crate::tack::error::selection_diagnostics;
@@ -62,23 +62,28 @@ pub(crate) fn select_products(
                 continue;
             }
 
-            let planned = product_targets(graph, product, selected_target)?;
+            let targets = match selected_target {
+                // Test results name the test product but not its target.
+                None if require_one || kind == ProductSelectionKind::Test => {
+                    vec![target_for_this_computer(graph, product)?]
+                }
+                None => listed_targets(graph, product).collect(),
+                Some(target) if product.targets().contains(&target.selection()) => vec![target],
+                Some(target) => {
+                    return Err(selection_diagnostics(
+                        DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
+                            product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                            target: bray_diagnostics::DiagnosticName::of(target),
+                        },
+                    ));
+                }
+            };
 
-            // Test results name the test product but not its target.
-            if kind == ProductSelectionKind::Test && planned.len() > 1 {
-                return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::TestTargetAmbiguous {
-                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
-                    targets: planned
-                        .iter()
-                        .filter_map(|planned| {
-                            graph.targets().iter().find(|target| target.name() == planned.target_name())
-                        })
-                        .map(bray_diagnostics::DiagnosticName::of)
-                        .collect(),
-                }));
-            }
-
-            products.extend(planned);
+            products.extend(targets.into_iter().map(|target| PlannedProduct {
+                product: product.identity().clone(),
+                target_name: target.name().to_owned(),
+                target: target.selection(),
+            }));
         }
     }
 
@@ -150,16 +155,11 @@ pub(crate) fn select_target<'graph>(
         return Ok(None);
     };
 
-    graph
-        .targets()
-        .iter()
-        .find(|target| target.name() == selected.as_str())
-        .map(Some)
-        .ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                bray_diagnostics::DiagnosticSnippet::of(selected),
-            ))
-        })
+    graph.target_named(selected.as_str()).map(Some).ok_or_else(|| {
+        selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
+            bray_diagnostics::DiagnosticSnippet::of(selected),
+        ))
+    })
 }
 
 fn product_matches(product: &ProjectProduct, selected: Option<&CommandLineText>, kind: ProductSelectionKind) -> bool {
@@ -171,46 +171,35 @@ fn product_matches(product: &ProjectProduct, selected: Option<&CommandLineText>,
         }
 }
 
-fn product_targets(
-    graph: &ProjectGraph,
+fn listed_targets<'graph>(
+    graph: &'graph ProjectGraph,
     product: &ProjectProduct,
-    selected: Option<&ProjectTarget>,
-) -> Result<Vec<PlannedProduct>, DiagnosticBag> {
-    let targets = match selected {
-        Some(target) if product.targets().contains(&target.selection()) => vec![target],
-        Some(target) => {
-            return Err(selection_diagnostics(
-                DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
-                    target: bray_diagnostics::DiagnosticName::of(target),
-                },
-            ));
-        }
-        None => product
-            .targets()
-            .iter()
-            .map(|selection| {
-                graph
-                    .targets()
-                    .iter()
-                    .find(|target| target.selection() == *selection)
-                    .ok_or_else(|| {
-                        selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                            bray_diagnostics::DiagnosticSnippet::of(selection),
-                        ))
-                    })
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-    };
+) -> impl Iterator<Item = &'graph ProjectTarget> {
+    graph
+        .targets()
+        .iter()
+        .filter(|target| product.targets().contains(&target.selection()))
+}
 
-    Ok(targets
-        .into_iter()
-        .map(|target| PlannedProduct {
-            product: product.identity().clone(),
-            target_name: target.name().to_owned(),
-            target: target.selection(),
+/// Chooses the target of a command that takes one. A product for several systems is taken for this computer.
+fn target_for_this_computer<'graph>(
+    graph: &'graph ProjectGraph,
+    product: &ProjectProduct,
+) -> Result<&'graph ProjectTarget, DiagnosticBag> {
+    let targets = listed_targets(graph, product).collect::<Vec<_>>();
+
+    if let [target] = targets[..] {
+        return Ok(target);
+    }
+
+    NativeTarget::current()
+        .and_then(|system| ProjectTarget::for_system(targets.iter().copied(), system))
+        .ok_or_else(|| {
+            selection_diagnostics(DiagnosticProjectSelectionProblem::NoTargetForThisComputer {
+                product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                targets: targets.into_iter().map(bray_diagnostics::DiagnosticName::of).collect(),
+            })
         })
-        .collect())
 }
 
 #[cfg(test)]
@@ -219,9 +208,87 @@ mod tests {
 
     use bray_project::load_project_graph;
 
+    use bray_diagnostics::DiagnosticKind;
+    use bray_target::NativeTarget;
+
     use super::{ProductSelectionKind, select_products};
     use crate::tack::model::TackSelection;
     use crate::test_support::ProjectWorkspace;
+
+    /// The basic workspace with a product for both systems.
+    fn workspace_for(systems: [NativeTarget; 2]) -> ProjectWorkspace {
+        let workspace = ProjectWorkspace::basic();
+
+        let targets = systems
+            .map(|system| format!(r#"{{"name": "{0}", "identity": "{0}"}}"#, system.as_str()))
+            .join(",");
+
+        workspace.replace(
+            "bray-workspace.json",
+            r#"{
+                        "name": "native",
+                        "identity": "x86_64-unknown-linux-gnu"
+                    }"#,
+            &targets,
+        );
+
+        workspace.replace("app/bray-package.json", r#""targets": ["native"],"#, "");
+
+        workspace
+    }
+
+    /// Returns the systems other than this computer.
+    fn other_systems() -> impl Iterator<Item = NativeTarget> {
+        NativeTarget::ALL
+            .into_iter()
+            .filter(|system| Some(*system) != NativeTarget::current())
+    }
+
+    fn selected_targets(
+        workspace: &ProjectWorkspace,
+        target: Option<&str>,
+        require_one: bool,
+    ) -> Result<Vec<NativeTarget>, bray_diagnostics::DiagnosticBag> {
+        let graph =
+            load_project_graph(workspace.path()).unwrap_or_else(|error| panic!("workspace should load: {error:?}"));
+
+        let selection = TackSelection {
+            target: target.map(crate::test_support::command_line_text),
+            ..TackSelection::default()
+        };
+
+        select_products(&graph, &selection, ProductSelectionKind::Any, require_one)
+            .map(|products| products.iter().map(|product| product.target().native()).collect())
+    }
+
+    #[test]
+    fn a_command_for_one_target_takes_this_computer() {
+        let here = NativeTarget::current().expect("tests run on a supported system");
+        let other = other_systems().next().expect("there is more than one system");
+        let workspace = workspace_for([other, here]);
+
+        assert_eq!(selected_targets(&workspace, None, true), Ok(vec![here]));
+        assert_eq!(selected_targets(&workspace, Some(other.as_str()), true), Ok(vec![other]));
+
+        let all = selected_targets(&workspace, None, false).expect("every target is selected");
+
+        assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn a_command_for_one_target_needs_a_choice_between_other_systems() {
+        let mut others = other_systems();
+
+        let [first, second] = [others.next(), others.next()].map(|other| other.expect("there are several systems"));
+
+        let workspace = workspace_for([first, second]);
+
+        let diagnostics = selected_targets(&workspace, None, true).expect_err("no target is this computer");
+
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectCommandSelectionInvalid);
+
+        assert_eq!(selected_targets(&workspace, Some(second.as_str()), true), Ok(vec![second]));
+    }
 
     #[test]
     fn selections_default_to_root_products_and_manifest_targets() {

@@ -614,7 +614,7 @@ mod tests {
 
         let root = std::path::absolute(root).unwrap_or_else(|error| panic!("test root should resolve: {error:?}"));
 
-        let graph = bray_tooling::load_workspace_graph(&root, PackageSourceAuthority::StandardLibrary)
+        let graph = bray_tooling::load_workspace_graph(&root, PackageSourceAuthority::StandardLibrary, None)
             .unwrap_or_else(|diagnostics| panic!("repository standard library should load: {diagnostics:?}"));
 
         let target = graph

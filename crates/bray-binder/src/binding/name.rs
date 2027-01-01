@@ -37,15 +37,23 @@ where
         return false;
     };
 
-    name_text_is_available(binder, context, &name, source.span(token.range()))
+    match name_conflict(binder, context, &name, source.span(token.range())) {
+        Some(conflict) => {
+            binder.add_diagnostic(conflict);
+
+            false
+        }
+        None => true,
+    }
 }
 
-pub(super) fn name_text_is_available<C>(
-    binder: &mut Binder<'_, C>,
+/// Returns the error about a new name that another declaration has already.
+pub(super) fn name_conflict<C>(
+    binder: &Binder<'_, C>,
     context: PathBindingContext,
     name: &SymbolName,
     span: SourceSpan,
-) -> bool
+) -> Option<Diagnostic>
 where
     C: BindingQueryContext + ?Sized,
 {
@@ -59,24 +67,17 @@ where
     );
 
     if matches!(lookup, MemberLookupResult::NotFound) {
-        return true;
+        return None;
     }
 
-    let prior_spans = occupied_name_spans(binder, &lookup);
-
-    report_name_already_defined(binder, name, span, prior_spans);
-
-    false
+    Some(name_already_defined(name, span, occupied_name_spans(binder, &lookup)))
 }
 
-pub(super) fn report_name_already_defined<C>(
-    binder: &mut Binder<'_, C>,
+pub(super) fn name_already_defined(
     name: &SymbolName,
     span: SourceSpan,
     prior_spans: impl IntoIterator<Item = SourceSpan>,
-) where
-    C: BindingQueryContext + ?Sized,
-{
+) -> Diagnostic {
     let mut diagnostic = Diagnostic::new(DiagnosticKind::BindingNameAlreadyDefined, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameDefinition, span))
@@ -98,7 +99,7 @@ pub(super) fn report_name_already_defined<C>(
         ));
     }
 
-    binder.add_diagnostic(diagnostic);
+    diagnostic
 }
 
 fn occupied_name_spans<C>(binder: &Binder<'_, C>, result: &MemberLookupResult<ResolvedName>) -> Vec<SourceSpan>

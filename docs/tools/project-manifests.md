@@ -50,12 +50,6 @@ The workspace manifest records the complete package inventory and build-wide sel
     "version": "1.4.0"
   },
   "output_root": "build",
-  "targets": [
-    {
-      "name": "native",
-      "identity": "x86_64-unknown-linux-gnu"
-    }
-  ],
   "packages": [
     {
       "path": "application",
@@ -72,8 +66,41 @@ The workspace manifest records the complete package inventory and build-wide sel
 ```
 
 `output_root` is the sole workspace-relative root for project build outputs. It may not overlap any declared source
-root. Target entries map a workspace-local defined name to an exact compiler-facing target identity. No target is
-inferred from the host.
+root.
+
+The optional workspace `package` object supplies metadata that package manifests may explicitly inherit. Its `version`
+is a Semantic Versioning value. The workspace itself is not a package and does not acquire a package identity or version
+from this object.
+
+### Targets
+
+Most projects need no list of targets. Bray then builds them for the system that runs the command. `--target` with a
+target triple builds them for another system:
+
+```text
+bray build --target x86_64-pc-windows-msvc
+```
+
+The name of the target is its triple, so the build above publishes its files beneath `build/x86_64-pc-windows-msvc`.
+
+A project that is only meant for some systems, or that is always built for several, lists its targets:
+
+```json
+"targets": [
+  {
+    "name": "linux",
+    "identity": "x86_64-unknown-linux-gnu"
+  },
+  {
+    "name": "windows",
+    "identity": "x86_64-pc-windows-msvc"
+  }
+]
+```
+
+A target entry gives a target triple a name of its own. `bray build` and `bray check` then cover every listed target.
+`--target` selects one of them by its name or its triple, and a triple outside the list is an error. Commands that take
+one target, such as `bray run` and `bray test`, [choose the one for this computer](bray.md#target-selection).
 
 A target entry can also select the oldest CPU that the program has to run on:
 
@@ -94,9 +121,7 @@ because the same project would then build a different program on each machine.
 Several entries can have the same identity when their CPUs differ. A product that selects all of them is built once for
 each. The standard library and the runtime are always the ones built for the oldest CPU.
 
-The optional workspace `package` object supplies metadata that package manifests may explicitly inherit. Its `version`
-is a Semantic Versioning value. The workspace itself is not a package and does not acquire a package identity or version
-from this object.
+### Packages
 
 Every package is listed exactly once by directory. A `root` package is an independently selected workspace build root. A
 `vendored` package is an exact project-owned dependency input. At least one root package is required.
@@ -146,7 +171,6 @@ products, and build products:
       "name": "application",
       "kind": "executable",
       "source_roots": ["main"],
-      "targets": ["native"],
       "dependencies": [
         {
           "package": "example.math",
@@ -233,7 +257,6 @@ Package manifests declare generators and products select them explicitly:
       "kind": "executable",
       "source_roots": ["main"],
       "generated_sources": ["bindings"],
-      "targets": ["native"],
       "dependencies": [],
       "outputs": ["executable"]
     }
@@ -242,16 +265,17 @@ Package manifests declare generators and products select them explicitly:
 ```
 
 The tool names one exact workspace executable product built for a workspace target that is compatible with the compiler
-host and contributes a typed host-tool dependency to the graph. Tool dependencies and generated-source dependencies are
-acyclic. `inputs` are exact package-relative portable file identities. Each `generated_inputs` entry has the exact shape
-`{"generator": name, "output": identity}` and names another generator and one of its declared outputs. The resulting
-dependency graph determines execution order. `outputs` are exact generator-relative portable identities rather than
-globs, directories, or workspace paths. The graph identifies an output by package, generator, selected target, and
-output identity, and execution writes it only beneath a private managed generator root. Generated source never mutates
-or impersonates a source-tree file. `environment` maps names to exact UTF-8 values rather than reading the host
-environment. The revision-1 permission object has the single required boolean field `network`. The value `false` denies
-network access, while `true` explicitly grants it. A product cannot select a generator whose tool or execution contract
-is unavailable on the compiler host.
+host. A workspace with generators therefore [lists its targets](#targets). The tool contributes a typed host-tool
+dependency to the graph. Tool dependencies and generated-source dependencies are acyclic. `inputs` are exact
+package-relative portable file identities. Each `generated_inputs` entry has the exact shape `{"generator": name,
+"output": identity}` and names another generator and one of its declared outputs. The resulting dependency graph
+determines execution order. `outputs` are exact generator-relative portable identities rather than globs, directories,
+or workspace paths. The graph identifies an output by package, generator, selected target, and output identity, and
+execution writes it only beneath a private managed generator root. Generated source never mutates or impersonates a
+source-tree file. `environment` maps names to exact UTF-8 values rather than reading the host environment. The
+revision-1 permission object has the single required boolean field `network`. The value `false` denies network access,
+while `true` explicitly grants it. A product cannot select a generator whose tool or execution contract is unavailable
+on the compiler host.
 
 The host supplies exact executable bytes and the producing toolchain's content identity to
 `bray-project::load_project_graph_with_generators`. Its injected `SandboxedGeneratorExecutor` receives a closed request
@@ -320,8 +344,11 @@ Product `kind` is one of:
 - `library`,
 - or `test`.
 
-A product selects declared source roots or generated sources, one or more workspace target configurations, and one or more
-external output categories. Output category names correspond to `bray-emitter`'s stable external artifact taxonomy:
+A product selects declared source roots or generated sources and one or more external output categories. With
+`"targets": ["linux"]` it is only built for the workspace targets of these names. Without `targets`, it has every target
+of the workspace.
+
+Output category names correspond to `bray-emitter`'s stable external artifact taxonomy:
 
 - `assembly`,
 - `backend_ir`,

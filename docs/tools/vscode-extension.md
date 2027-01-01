@@ -47,7 +47,7 @@ first folder of a multi-root workspace.
 | Setting                      | Default | Meaning                                                                      |
 |------------------------------|---------|------------------------------------------------------------------------------|
 | `bray.path`                  | empty   | The `bray` executable. A bare name is looked up on `PATH`.                   |
-| `bray.target`                | empty   | The workspace target to analyze. Empty selects the workspace's first target. |
+| `bray.target`                | empty   | The target to analyze. Empty selects the one for this computer.              |
 | `bray.standardLibrarySource` | `false` | Serve the folder as the standard library source workspace.                   |
 
 When `bray.path` is empty, the extension starts the `bray` that `cargo xtask editor vscode install` built, or `bray`

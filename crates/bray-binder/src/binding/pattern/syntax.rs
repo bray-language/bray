@@ -69,7 +69,7 @@ pub(super) fn pattern_kind(
 // This private adapter unifies binder operations over existing typed syntax nodes.
 // It does not define syntax tree structure, so it belongs here rather than in bray-syntax.
 pub(super) trait PatternSyntax: SourceSyntaxNode {
-    fn alternative_binding_occurrences(&self) -> Vec<Vec<BindingOccurrence>>;
+    fn alternative_binding_occurrences(&self) -> Vec<BindingOccurrence>;
     fn simple_binding_token(&self) -> Option<SyntaxToken>;
     fn bare_name_token(&self) -> Option<SyntaxToken>;
     fn first_path(&self) -> Option<bray_syntax::PathSyntax>;
@@ -93,7 +93,7 @@ pub(super) trait PatternSyntax: SourceSyntaxNode {
 macro_rules! impl_pattern_syntax {
     ($syntax:ty, $alternatives:expr, $occurrences:expr) => {
         impl PatternSyntax for $syntax {
-            fn alternative_binding_occurrences(&self) -> Vec<Vec<BindingOccurrence>> {
+            fn alternative_binding_occurrences(&self) -> Vec<BindingOccurrence> {
                 ($occurrences)(self)
             }
 
@@ -231,29 +231,32 @@ pub(in crate::binding) fn binding_token(node: SyntaxNodeView<'_>) -> Option<Synt
 pub(super) struct BindingOccurrence {
     pub(super) name: SymbolName,
     pub(super) anchor: SyntaxAnchor,
+    /// Whether the name stands inside an alternative instead of being one.
+    pub(super) is_nested: bool,
     pub(super) is_recovered: bool,
 }
 
-pub(super) fn case_alternative_binding_occurrences(syntax: &CasePatternSyntax) -> Vec<Vec<BindingOccurrence>> {
+pub(super) fn case_alternative_binding_occurrences(syntax: &CasePatternSyntax) -> Vec<BindingOccurrence> {
     if syntax.alternative_separator_tokens().next().is_none() {
         return Vec::new();
     }
 
-    syntax
-        .case_patterns()
-        .map(|alternative| {
-            let mut occurrences = Vec::new();
+    let mut occurrences = Vec::new();
 
-            collect_case_binding_occurrences(&alternative, &mut occurrences);
+    for alternative in syntax.case_patterns() {
+        collect_case_binding_occurrences(&alternative, false, &mut occurrences);
+    }
 
-            occurrences
-        })
-        .collect()
+    occurrences
 }
 
-fn collect_case_binding_occurrences(syntax: &CasePatternSyntax, occurrences: &mut Vec<BindingOccurrence>) {
+fn collect_case_binding_occurrences(
+    syntax: &CasePatternSyntax,
+    is_nested: bool,
+    occurrences: &mut Vec<BindingOccurrence>,
+) {
     if let Some(token) = syntax.simple_binding_token() {
-        push_binding_occurrence(SyntaxAnchor::from_node(syntax), token, occurrences);
+        push_binding_occurrence(SyntaxAnchor::from_node(syntax), is_nested, token, occurrences);
     }
 
     for entry in syntax.case_pattern_entries() {
@@ -263,20 +266,25 @@ fn collect_case_binding_occurrences(syntax: &CasePatternSyntax, occurrences: &mu
             && entry.dot_dot_token().is_none()
             && let Some(token) = entry.identifier_token()
         {
-            push_binding_occurrence(SyntaxAnchor::from_node(&entry), token, occurrences);
+            push_binding_occurrence(SyntaxAnchor::from_node(&entry), true, token, occurrences);
         }
 
         for child in nested {
-            collect_case_binding_occurrences(&child, occurrences);
+            collect_case_binding_occurrences(&child, true, occurrences);
         }
     }
 
     for child in syntax.case_patterns() {
-        collect_case_binding_occurrences(&child, occurrences);
+        collect_case_binding_occurrences(&child, true, occurrences);
     }
 }
 
-fn push_binding_occurrence(anchor: SyntaxAnchor, token: SyntaxToken, occurrences: &mut Vec<BindingOccurrence>) {
+fn push_binding_occurrence(
+    anchor: SyntaxAnchor,
+    is_nested: bool,
+    token: SyntaxToken,
+    occurrences: &mut Vec<BindingOccurrence>,
+) {
     if token.is_missing() {
         return;
     }
@@ -285,5 +293,10 @@ fn push_binding_occurrence(anchor: SyntaxAnchor, token: SyntaxToken, occurrences
         return;
     };
 
-    occurrences.push(BindingOccurrence { name, anchor, is_recovered: anchor.is_recovered() });
+    occurrences.push(BindingOccurrence {
+        name,
+        anchor,
+        is_nested,
+        is_recovered: anchor.is_recovered(),
+    });
 }

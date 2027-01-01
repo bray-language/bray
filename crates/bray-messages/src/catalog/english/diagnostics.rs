@@ -630,10 +630,6 @@ const PROJECT_INITIALIZATION_WRITE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
-const PROJECT_INITIALIZATION_TARGET_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "cannot initialize a Bray project for the current host target",
-)];
-
 const FORMATTER_SOURCE_NOT_FORMATTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("source needs formatting: "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
@@ -2940,9 +2936,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::ProjectInitializationPathConflict => MessageTemplate::new(PROJECT_INITIALIZATION_PATH_CONFLICT),
         DiagnosticKind::ProjectInitializationWriteFailed => MessageTemplate::new(PROJECT_INITIALIZATION_WRITE_FAILED),
-        DiagnosticKind::ProjectInitializationTargetUnsupported => {
-            MessageTemplate::new(PROJECT_INITIALIZATION_TARGET_UNSUPPORTED)
-        }
         DiagnosticKind::FormatterSourceNotFormatted => MessageTemplate::new(FORMATTER_SOURCE_NOT_FORMATTED),
         DiagnosticKind::FormatterSourceInvalidUtf8 => MessageTemplate::new(FORMATTER_SOURCE_INVALID_UTF8),
         DiagnosticKind::FormatterSourceTooLarge => MessageTemplate::new(FORMATTER_SOURCE_TOO_LARGE),

@@ -1,15 +1,13 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use bray_diagnostics::{
-    DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
-    DiagnosticProjectSelectionProblem,
-};
-use bray_project::ProjectGraph;
+use bray_diagnostics::{DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation};
+use bray_project::{ProjectGraph, ProjectTarget};
 use bray_standard_library::{PackageSourceAuthority, StandardLibraryRoot};
+use bray_target::NativeTarget;
 use bray_tooling::{CommandLineText, MessageCatalogSelection, OutputFormat, load_workspace_graph};
 
-use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_execution_failure};
+use crate::tack::error::{operation_diagnostics, tool_execution_failure};
 use crate::tack::output::{failure, result_from_output};
 use crate::tack::project::{root_source_files, select_target};
 use crate::tack::result::TackRunResult;
@@ -34,15 +32,10 @@ pub(super) fn run_language_server(
 ) -> TackRunResult {
     let target = match select_target(graph, target) {
         Ok(Some(target)) => target,
-        Ok(None) => match graph.targets().first() {
-            Some(target) => target,
-            None => {
-                return failure(
-                    selection_diagnostics(DiagnosticProjectSelectionProblem::TargetRequired),
-                    output_format,
-                );
-            }
-        },
+        Ok(None) => NativeTarget::current()
+            .and_then(|system| ProjectTarget::for_system(graph.targets(), system))
+            .or_else(|| graph.targets().first())
+            .expect("a loaded workspace must have a target"),
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
@@ -94,7 +87,7 @@ pub(super) fn run_format(
     let explicit_files = !files.is_empty();
 
     let graph = if configuration.is_none() || files.is_empty() {
-        match load_workspace_graph(workspace_root, PackageSourceAuthority::Ordinary) {
+        match load_workspace_graph(workspace_root, PackageSourceAuthority::Ordinary, NativeTarget::current()) {
             Ok(graph) => Some(graph),
             Err(diagnostics) => return failure(diagnostics, output_format),
         }

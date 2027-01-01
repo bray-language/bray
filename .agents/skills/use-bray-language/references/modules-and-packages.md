@@ -34,14 +34,12 @@ A package manifest can select library, executable, and test products from differ
       "name": "library",
       "kind": "library",
       "source_roots": ["library"],
-      "targets": ["native"],
       "outputs": ["package_interface", "package_implementation", "static_library"]
     },
     {
       "name": "tool",
       "kind": "executable",
       "source_roots": ["library", "application"],
-      "targets": ["native"],
       "outputs": ["executable"]
     },
     {
@@ -49,7 +47,6 @@ A package manifest can select library, executable, and test products from differ
       "kind": "test",
       "tested_library": "library",
       "source_roots": ["tests"],
-      "targets": ["native"],
       "outputs": ["executable"]
     }
   ]

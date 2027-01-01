@@ -5,22 +5,24 @@ documentation improvements are useful ways to get started.
 
 ## Find work and ask for help
 
-Search the [issue tracker](https://github.com/bray-language/bray/issues) and existing pull requests before starting work. Read the discussion and linked changes to avoid
-duplicating an implementation already under review. Comment on an existing issue to share your intended approach and
-coordinate with other contributors.
+Start with something that you ran into yourself, such as a bug, an unclear error message or a gap in the documentation.
+Search the [issues](https://github.com/bray-language/bray/issues) and the open pull requests first, because someone may
+already be working on it. The maintainers plan most of their own work in a tracker that isn't public, so open an issue
+before you start on more than a small fix.
+
+Larger work is usually a change to the language, which [needs a
+proposal](#propose-a-language-feature-or-substantial-change).
 
 If you are unsure where a change belongs or which tests to run, ask on the relevant issue or pull request.
 
 ## Propose a language feature or substantial change
 
-Until Bray's first official release, every change goes through ordinary issues and pull requests, also a change to the
-language. Describe a larger idea in the [Ideas](https://github.com/bray-language/bray/discussions/categories/ideas)
-discussions or in an issue before you implement it, because a maintainer may have other plans for that part of Bray.
+A change to the language needs a Bray Enhancement Proposal (BEP). So do substantial changes to official libraries and
+tools, and changes to how the project works. [Do I need a BEP?](beps/do-i-need-a-bep.md) shows which changes need one
+and how a proposal becomes a decision. [BEP 1](beps/bep-0001.md) defines the process.
 
-With the first official release, Bray starts to use Bray Enhancement Proposals (BEPs) for changes to the language,
-substantial changes to official libraries and tools, and changes to how the project works.
-[Do I need a BEP?](beps/do-i-need-a-bep.md) shows which changes need one and how a proposal becomes a decision.
-[BEP 1](beps/bep-0001.md) defines the process.
+You can describe an idea in the [Ideas](https://github.com/bray-language/bray/discussions/categories/ideas) discussions
+before you write a proposal. Don't implement the change before its BEP is accepted.
 
 ## Use AI tools responsibly
 
@@ -30,19 +32,36 @@ code, disclose the AI model used in your pull request description.
 
 ## Report a bug
 
-Open a [bug report](https://github.com/bray-language/bray/issues/new?template=bug_report.yml). The form asks for a
+Testers and contributors report bugs in the same place. Open a [bug report](https://github.com/bray-language/bray/issues/new?template=bug_report.yml). The form asks for a
 reproduction, the command, the expected and actual behavior, the version and the platform. Reduce the example where
 possible while keeping the failure reproducible.
 
+Ask questions and share ideas in the [discussions](https://github.com/bray-language/bray/discussions). Report a security
+problem privately, as the [security policy](SECURITY.md) describes.
+
 ## Set up a development checkout
 
-Install Rust and Cargo through `rustup`. The checkout pins its Rust release in
-[`rust-toolchain.toml`](rust-toolchain.toml), and `rustup` installs it on first use.
+Bray builds on Linux and Windows, on x86-64 and ARM, and on Macs with an Apple chip. Install Git, and Rust and Cargo
+through [`rustup`](https://rustup.rs). The checkout pins its Rust release in [`rust-toolchain.toml`](rust-toolchain.toml),
+and `rustup` installs it on first use. Then install what your system needs:
 
-Clone the repository and create a branch from `develop`:
+- **Linux.** The compiler links LLVM, which needs a C++ compiler and the development files of four libraries. On Debian
+  and Ubuntu:
+
+  ```sh
+  sudo apt-get install g++ curl xz-utils libffi-dev libxml2-dev libzstd-dev zlib1g-dev
+  ```
+
+- **Windows.** Install the [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  with the workload "Desktop development with C++". Windows already has `curl` and `tar`.
+- **macOS.** Install Xcode and set the two variables that the
+  [LLVM guide](docs/contributing/llvm.md#select-the-macos-sdk) names.
+
+[Fork](https://github.com/bray-language/bray/fork) the repository if you can't push to it. Clone your fork and create a
+branch from `develop`:
 
 ```sh
-git clone https://github.com/bray-language/bray.git
+git clone https://github.com/<your-name>/bray.git
 cd bray
 git switch develop
 git switch -c feature/my-change
@@ -58,7 +77,11 @@ cargo llvm fetch
 cargo build
 ```
 
-The [LLVM guide](docs/contributing/llvm.md) covers host support, provisioning prerequisites, and external installations. The default build selects
+The first command downloads 1 to 2 GB, depending on your system. On Linux, LLVM then takes about 14 GB of disk space, and
+a build takes several more. You need LLVM only for work on the compiler, the runtime and the standard library, not for
+changes to the documentation.
+
+The [LLVM guide](docs/contributing/llvm.md) covers host support and external installations. The default build selects
 the developer tools. Use `cargo build --workspace` to build every workspace package. See [repository tasks](docs/contributing/xtask.md) for tool
 commands, incremental builds, and required runtime and standard-library artifacts, and [artifact storage](docs/contributing/build-artifacts.md) for
 build-cache guidance. To use Bray outside the checkout, run
@@ -101,7 +124,14 @@ For compiler work, use `cargo xtask test compiler` for the fast behavior suite a
 to the change. Native code generation, linking, or execution changes need native coverage. The [testing guide](docs/contributing/testing.md) explains
 the tiers, focused runs, and specialized suites. `cargo test --workspace` runs tests across all workspace packages.
 
-Documentation-only changes do not require code checks. Read the rendered Markdown and verify links and examples.
+If you change only documentation, run the documentation check. It needs Rust and a C compiler, but not LLVM:
+
+```sh
+cargo test -p xtask --test documentation
+```
+
+It checks links, the Bray examples and the [prose rules](docs/contributing/testing.md#documentation-tests). These rules
+reject semicolons, em dashes and emoji. Read the rendered Markdown too.
 
 ## Submit a pull request
 
@@ -109,8 +139,10 @@ Keep each PR focused on one coherent change. Use a [Conventional Commits](https:
 title in the form `type: description`, without a scope, such as `feat: add some feature`. Use brief, simple language.
 
 The pull request format check enforces the title form, the sections below and their order, issue link text, labels, the
-`develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). Set every label that
-applies, not only the first one:
+`develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests).
+
+GitHub lets only maintainers set labels. A pull request from a fork therefore passes without them, and a maintainer adds
+them. If you can set labels, set every label that applies, not only the first one:
 
 - `bug` when the PR fixes a bug, also next to other work. The check requires it for `fix` titles.
 - `enhancement` when the PR adds a feature or makes something better or faster. The check requires it for `feat` and
@@ -119,7 +151,7 @@ applies, not only the first one:
   or to Markdown files in the repository root.
 
 A stacked PR targets the head branch of the PR below it instead of `develop`. Structure the PR description with these
-sections:
+sections, which the pull request template already contains:
 
 - `Problem`: Briefly explain why the PR exists. Make the problem easy to read and understand.
 - `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug".
@@ -128,8 +160,8 @@ sections:
 - `LLM Contributions`: List the AI models used, as required by the [AI contribution policy](.github/AI_POLICY.md). Exact
   model versions are optional. If no AI models were used, write "None".
 
-Once the BEP process applies, link the BEP and its discussion in the change summary, and explain how the change satisfies
-the approved proposal. Include reproduction steps or diagnostic examples when they help explain the problem.
+Link any BEP that applies and its discussion in the change summary, and explain how the change satisfies the approved
+proposal. Include reproduction steps or diagnostic examples when they help explain the problem.
 
 The description explains the change to someone who reads it years later. Put information that only matters during the
 review in a comment, such as approvals, performance measurements and checks that you could not complete.

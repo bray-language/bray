@@ -233,9 +233,11 @@ fn execute_invocation_with_progress(
         }
     };
 
+    let default_target = bray_tooling::default_target(command.target());
+
     match command {
         TackCommand::Storage { options, action } => {
-            let graph = match load_workspace_graph(&workspace_root, source_authority) {
+            let graph = match load_workspace_graph(&workspace_root, source_authority, default_target) {
                 Ok(graph) => graph,
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
@@ -291,7 +293,7 @@ fn execute_invocation_with_progress(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let graph = match load_workspace_graph(&workspace_root, source_authority) {
+    let graph = match load_workspace_graph(&workspace_root, source_authority, default_target) {
         Ok(graph) => graph,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
@@ -929,35 +931,6 @@ mod tests {
         .map(|(cpu, directory)| (Some(OsStr::new(cpu)), Some(OsStr::new(directory))));
 
         assert_eq!(builds, expected.into());
-    }
-
-    #[test]
-    fn a_test_run_takes_one_target_of_each_test_product() {
-        let workspace = ProjectWorkspace::with_two_cpus();
-        let executor = RecordingExecutor::default();
-
-        workspace.replace("app/bray-package.json", r#""kind": "executable""#, r#""kind": "test""#);
-
-        let result = run_tack_result_with_input(
-            [
-                "bray".into(),
-                "--workspace".into(),
-                workspace.path().as_os_str().to_os_string(),
-                "test".into(),
-            ],
-            &executor,
-            Cursor::new(Vec::new()),
-        );
-
-        assert_eq!(result.exit_code(), ExitCode::FAILURE);
-        assert!(executor.requests().is_empty());
-
-        let rendered = super::DiagnosticRenderer::english().render_bag(result.diagnostics());
-
-        assert!(
-            format!("{rendered:?}").contains("Select one of them with `--target`"),
-            "{rendered:#?}"
-        );
     }
 
     #[test]

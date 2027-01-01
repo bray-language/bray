@@ -4,14 +4,14 @@ use bray_bound_tree::{
     BoundPattern, BoundPatternEntry, BoundPatternEntryKind, BoundPatternId, BoundPatternTarget, BoundReferenceTarget,
 };
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
+use bray_diagnostics::Diagnostic;
 use bray_symbols::{LocalBindingSymbolId, LocalScopeId, SymbolName, SymbolOrdinal, TypeId};
 use bray_syntax::{CasePatternSyntax, IrrefutablePatternSyntax, SourceSyntaxNode, SyntaxToken};
 
 use super::syntax::{BindingOccurrence, PatternSyntax, bound_mode, pattern_kind};
 use crate::BindingQueryContext;
 use crate::binder::{Binder, PatternBindingMode};
-use crate::binding::name::{name_is_available, name_text_is_available, report_name_already_defined, symbol_name};
+use crate::binding::name::{name_already_defined, name_conflict, symbol_name};
 use crate::binding::{BindingError, BindingResult};
 use crate::lookup::{PathBindingContext, PatternSubject};
 
@@ -36,13 +36,19 @@ impl BoundPatternBinding {
     }
 }
 
+/// What a name in a pattern introduces.
+enum IntroducedName {
+    Binding(LocalBindingSymbolId),
+    /// Nothing, because another declaration has the name already.
+    Taken(Diagnostic),
+}
+
 struct PatternBindingState {
     context: PathBindingContext,
     error_type: TypeId,
     mode: PatternBindingMode,
     coherent: Vec<(SymbolName, LocalBindingSymbolId)>,
     pending_names: BTreeMap<SymbolName, bray_source::SourceSpan>,
-    suppress_bindings: bool,
 }
 
 macro_rules! define_pattern_binder {
@@ -63,15 +69,11 @@ macro_rules! define_pattern_binder {
             error_type: TypeId,
             mode: PatternBindingMode,
         ) -> BindingResult<BoundPatternBinding, C::UpstreamError> {
-            let (alternatives_are_coherent, occurrences) = if $has_alternatives {
-                self.resolve_alternative_bindings(context, syntax, input_type, mode)?
+            let occurrences = if $has_alternatives {
+                self.alternative_bindings(context, syntax, input_type, error_type, mode)?
             } else {
-                (true, Vec::new())
+                Vec::new()
             };
-
-            if !alternatives_are_coherent {
-                self.report_incoherent_alternative_pattern(syntax);
-            }
 
             let coherent = self.push_coherent_bindings(context, occurrences, mode)?;
 
@@ -84,14 +86,7 @@ macro_rules! define_pattern_binder {
                 })
                 .collect::<BTreeMap<_, _>>();
 
-            let mut state = PatternBindingState {
-                context,
-                error_type,
-                mode,
-                coherent,
-                pending_names,
-                suppress_bindings: !alternatives_are_coherent,
-            };
+            let mut state = PatternBindingState { context, error_type, mode, coherent, pending_names };
 
             self.$inner(syntax, input_type, &mut state)
         }
@@ -144,10 +139,15 @@ macro_rules! define_pattern_binder {
                 if nested.is_empty()
                     && entry.dot_dot_token().is_none()
                     && let Some(token) = entry.identifier_token()
-                    && let Some(binding) = self.push_pattern_binding(&entry, token, &mut ordinal, state)?
+                    && let Some(name) = self.push_pattern_binding(&entry, token, &mut ordinal, state)?
                 {
-                    shorthand_binding = Some(binding);
-                    introduced.push(binding);
+                    match name {
+                        IntroducedName::Binding(binding) => {
+                            shorthand_binding = Some(binding);
+                            introduced.push(binding);
+                        }
+                        IntroducedName::Taken(conflict) => self.add_diagnostic(conflict),
+                    }
                 }
 
                 let kind = if let Some(pattern) = nested_pattern {
@@ -170,13 +170,21 @@ macro_rules! define_pattern_binder {
 
             let is_binding = binding_token.is_some() && name_can_bind && state.mode != PatternBindingMode::Assignment;
 
-            let direct_binding = if is_binding {
-                match binding_token {
-                    Some(token) => self.push_pattern_binding(syntax, token, &mut ordinal, state)?,
-                    None => None,
+            let introduced_name = match binding_token {
+                Some(token) if is_binding => self.push_pattern_binding(syntax, token, &mut ordinal, state)?,
+                _ => None,
+            };
+
+            let (direct_binding, name_conflict) = match introduced_name {
+                Some(IntroducedName::Binding(binding)) => (Some(binding), None),
+                // The subject can have a variant with the name, which needs no new variable.
+                Some(IntroducedName::Taken(conflict)) if is_contextual_name => (None, Some(conflict)),
+                Some(IntroducedName::Taken(conflict)) => {
+                    self.add_diagnostic(conflict);
+
+                    (None, None)
                 }
-            } else {
-                None
+                None => (None, None),
             };
 
             if let Some(binding) = direct_binding {
@@ -205,7 +213,8 @@ macro_rules! define_pattern_binder {
             .with_target(target)
             .with_name(syntax.pattern_name())
             .with_literal(syntax.pattern_literal())
-            .with_contextual_name(is_contextual_name);
+            .with_contextual_name(is_contextual_name)
+            .with_name_conflict(name_conflict);
 
             let pattern = self
                 .unit_mut()
@@ -256,8 +265,8 @@ where
         token: SyntaxToken,
         ordinal: &mut u32,
         state: &mut PatternBindingState,
-    ) -> BindingResult<Option<LocalBindingSymbolId>, C::UpstreamError> {
-        if state.suppress_bindings || state.mode == PatternBindingMode::Assignment || token.is_missing() {
+    ) -> BindingResult<Option<IntroducedName>, C::UpstreamError> {
+        if state.mode == PatternBindingMode::Assignment || token.is_missing() {
             return Ok(None);
         }
 
@@ -266,23 +275,21 @@ where
         };
 
         if let Some((_, binding)) = state.coherent.iter().find(|(candidate, _)| candidate == &name) {
-            return Ok(Some(*binding));
+            return Ok(Some(IntroducedName::Binding(*binding)));
         }
 
-        // The pending-name set and local symbol independently retain shared name text.
         let span = syntax.source().span(token.range());
 
         if let Some(prior) = state.pending_names.get(&name).copied() {
-            report_name_already_defined(self, &name, span, [prior]);
-
-            return Ok(None);
+            return Ok(Some(IntroducedName::Taken(name_already_defined(&name, span, [prior]))));
         }
 
+        if let Some(conflict) = name_conflict(self, state.context, &name, span) {
+            return Ok(Some(IntroducedName::Taken(conflict)));
+        }
+
+        // The pending-name set and local symbol independently retain shared name text.
         state.pending_names.insert(name.clone(), span);
-
-        if !name_is_available(self, state.context, syntax.source(), &token) {
-            return Ok(None);
-        }
 
         let current = SymbolOrdinal::new(*ordinal);
 
@@ -298,7 +305,7 @@ where
             anchor.is_recovered() || token.is_missing(),
         )?;
 
-        Ok(Some(binding))
+        Ok(Some(IntroducedName::Binding(binding)))
     }
 
     fn push_coherent_bindings(
@@ -332,7 +339,8 @@ where
 
             let span = first_anchor.span();
 
-            if !name_text_is_available(self, context, &name, span) {
+            // Each place of the name in the alternatives says so itself.
+            if name_conflict(self, context, &name, span).is_some() {
                 continue;
             }
 
@@ -353,68 +361,40 @@ where
         Ok(bindings)
     }
 
-    fn resolve_alternative_bindings(
+    /// Returns the names that alternatives can bind. The checker compares them once it knows which ones are variants.
+    fn alternative_bindings(
         &self,
         context: PathBindingContext,
         syntax: &impl PatternSyntax,
         input_type: TypeId,
+        error_type: TypeId,
         mode: PatternBindingMode,
-    ) -> BindingResult<(bool, Vec<BindingOccurrence>), C::UpstreamError> {
-        let alternatives = syntax.alternative_binding_occurrences();
+    ) -> BindingResult<Vec<BindingOccurrence>, C::UpstreamError> {
+        let mut bindings = Vec::new();
 
-        if alternatives.is_empty() {
-            return Ok((true, Vec::new()));
-        }
+        for occurrence in syntax.alternative_binding_occurrences() {
+            let result = self.lookup_pattern_identifier(
+                context,
+                occurrence.name.as_str(),
+                mode == PatternBindingMode::Assignment,
+                if occurrence.is_nested {
+                    error_type
+                } else {
+                    input_type
+                },
+            )?;
 
-        let mut resolved = Vec::with_capacity(alternatives.len());
-
-        for alternative in alternatives {
-            let mut bindings = Vec::new();
-
-            for occurrence in alternative {
-                let result = self.lookup_pattern_identifier(
-                    context,
-                    occurrence.name.as_str(),
-                    mode == PatternBindingMode::Assignment,
-                    input_type,
-                )?;
-
-                if matches!(
-                    result,
-                    bray_symbols::MemberLookupResult::NotFound
-                        | bray_symbols::MemberLookupResult::UndeclaredDependency
-                        | bray_symbols::MemberLookupResult::WrongKind(_)
-                ) {
-                    bindings.push(occurrence);
-                }
+            if matches!(
+                result,
+                bray_symbols::MemberLookupResult::NotFound
+                    | bray_symbols::MemberLookupResult::UndeclaredDependency
+                    | bray_symbols::MemberLookupResult::WrongKind(_)
+            ) {
+                bindings.push(occurrence);
             }
-
-            resolved.push(bindings);
         }
 
-        if self.pattern_subject(input_type)? == PatternSubject::Unknown {
-            // Subject-dependent names remain provisional until the checker resolves variants.
-            return Ok((true, resolved.into_iter().flatten().collect()));
-        }
-
-        let Some(first) = resolved.first() else {
-            return Ok((true, Vec::new()));
-        };
-
-        let first_names = first.iter().map(|occurrence| &occurrence.name).collect::<BTreeSet<_>>();
-
-        let is_coherent = resolved
-            .iter()
-            .skip(1)
-            .all(|bindings| bindings.iter().map(|occurrence| &occurrence.name).collect::<BTreeSet<_>>() == first_names);
-
-        let occurrences = if is_coherent {
-            resolved.into_iter().flatten().collect()
-        } else {
-            Vec::new()
-        };
-
-        Ok((is_coherent, occurrences))
+        Ok(bindings)
     }
 
     pub(crate) fn activate_pattern_bindings(
@@ -492,16 +472,6 @@ where
             | bray_symbols::MemberLookupResult::Malformed(_) => (None, false, false),
         })
     }
-
-    fn report_incoherent_alternative_pattern(&mut self, syntax: &impl SourceSyntaxNode) {
-        let span = syntax.source().span(syntax.range());
-
-        let diagnostic = Diagnostic::new(DiagnosticKind::BindingIncoherentAlternativePattern, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span));
-
-        self.add_diagnostic(diagnostic);
-    }
 }
 
 #[cfg(test)]
@@ -535,13 +505,7 @@ mod tests {
             panic!("test block must contain a case pattern");
         };
 
-        assert_eq!(
-            super::super::syntax::case_alternative_binding_occurrences(&pattern)
-                .into_iter()
-                .flatten()
-                .count(),
-            2
-        );
+        assert_eq!(super::super::syntax::case_alternative_binding_occurrences(&pattern).len(), 2);
 
         let root = binder.unit().root_scope();
 
@@ -645,69 +609,6 @@ mod tests {
         let result = binder.finish();
 
         assert_eq!(result.unit().local_symbols().bindings().len(), 1);
-    }
-
-    #[test]
-    fn incoherent_alternatives_emit_recovery_without_partial_bindings() {
-        let fixture = TestFixture::from_source(concat!(
-            "module app;\n",
-            "const size: i32 = 1;\n",
-            "func main()\n",
-            "{\n",
-            "    match size\n",
-            "    {\n",
-            "        case left | right when true\n",
-            "        {\n",
-            "        }\n",
-            "    }\n",
-            "}",
-        ));
-
-        let binding_context = fixture.context();
-
-        let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
-
-        let Some(pattern) = crate::binding::test_support::first_descendant::<CasePatternSyntax>(&block) else {
-            panic!("test block must contain a case pattern");
-        };
-
-        let root = binder.unit().root_scope();
-
-        let context = crate::binding::test_support::internal_path_context(binder.binding_context(), root);
-
-        let subject_type = fixture
-            .semantic_values
-            .intern_type(bray_symbols::TypeData::tuple([]))
-            .expect("fixture type must be interned");
-
-        let bound = match binder.bind_case_pattern(
-            context,
-            &pattern,
-            subject_type,
-            fixture.declared_type,
-            PatternBindingMode::MatchObserve,
-        ) {
-            Ok(bound) => bound,
-            Err(error) => panic!("incoherent pattern must recover: {error:?}"),
-        };
-
-        assert!(bound.bindings().is_empty());
-
-        let result = binder.finish();
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            bray_diagnostics::DiagnosticKind::BindingIncoherentAlternativePattern,
-        );
-
-        assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(bray_diagnostics::Diagnostic::kind)
-                .collect::<Vec<_>>(),
-            [bray_diagnostics::DiagnosticKind::BindingIncoherentAlternativePattern]
-        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ use bray_syntax::{
 
 use super::super::{BindingError, BindingResult};
 use super::ExpressionBinder;
-use super::core::UnresolvedNameBinding;
+use super::core::{NameUse, UnresolvedNameBinding};
 use super::support::{ReferenceResolution, classify_reference_result, structured_kind};
 use crate::BindingQueryContext;
 use crate::binder::Binder;
@@ -129,16 +129,21 @@ impl ExpressionBinder {
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
         syntax: &PrimaryExpressionSyntax,
+        name_use: NameUse,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
     {
         if let Some(access) = syntax.access_expression() {
-            let head = self.bind_access(binder, scope, &access)?;
+            let access_level = self.path_context.access();
 
             return match syntax.struct_construction_body() {
-                Some(body) => self.bind_struct_construction(binder, scope, &body, Some(head)),
-                None => Ok(head),
+                Some(body) => {
+                    let head = self.bind_access(binder, scope, &access, access_level, NameUse::Qualifier)?;
+
+                    self.bind_struct_construction(binder, scope, &body, Some(head))
+                }
+                None => self.bind_access(binder, scope, &access, access_level, name_use),
             };
         }
 
@@ -330,24 +335,13 @@ impl ExpressionBinder {
         self.bind_structured(binder, scope, root, kind)
     }
 
-    pub(in crate::binding::expression) fn bind_access<C>(
-        &mut self,
-        binder: &mut Binder<'_, C>,
-        scope: LocalScopeId,
-        syntax: &AccessExpressionSyntax,
-    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
-    where
-        C: BindingQueryContext + ?Sized,
-    {
-        self.bind_access_with_access(binder, scope, syntax, self.path_context.access())
-    }
-
-    fn bind_access_with_access<C>(
+    fn bind_access<C>(
         &mut self,
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
         syntax: &AccessExpressionSyntax,
         access: NameAccess,
+        name_use: NameUse,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
@@ -421,7 +415,20 @@ impl ExpressionBinder {
                     self.push_error(binder, Some(syntax))?
                 }
             },
-            (None, Some((found, token))) => self.bind_root_reference(binder, scope, syntax, token, found, access)?,
+            (None, Some(root)) => {
+                let has_operation = syntax.member_access_operations().next().is_some()
+                    || syntax.element_index_operations().next().is_some()
+                    || syntax.slice_index_operations().next().is_some()
+                    || syntax.target_selection_operations().next().is_some();
+
+                let name_use = if has_operation {
+                    NameUse::Qualifier
+                } else {
+                    name_use
+                };
+
+                self.bind_root_reference(binder, scope, syntax, root, access, name_use)?
+            }
             (None, None) => match syntax.access_expressions().next() {
                 Some(nested) => {
                     let nested_access = if syntax.internal_token().is_some() {
@@ -430,7 +437,7 @@ impl ExpressionBinder {
                         access
                     };
 
-                    self.bind_access_with_access(binder, scope, &nested, nested_access)?
+                    self.bind_access(binder, scope, &nested, nested_access, name_use)?
                 }
                 None => self.push_error(binder, Some(syntax))?,
             },
@@ -578,9 +585,9 @@ impl ExpressionBinder {
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
         syntax: &AccessExpressionSyntax,
-        token: bray_syntax::SyntaxToken,
-        found: NameLookupResult<ResolvedName>,
+        (found, token): (NameLookupResult<ResolvedName>, SyntaxToken),
         access: NameAccess,
+        name_use: NameUse,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
@@ -635,28 +642,30 @@ impl ExpressionBinder {
             _ => binder.report_reference_identifier(syntax.source(), token, &found),
         }
 
-        match classify_reference_result(found) {
-            ReferenceResolution::Resolved(target) => {
+        let names_variants = self.unresolved_names == UnresolvedNameBinding::ContextualVariant;
+
+        match (classify_reference_result(found), name) {
+            (ReferenceResolution::Resolved(target), Some(name)) if names_variants && !name_use.accepts(target) => {
+                let variant = BoundUnqualifiedVariantExpression::new(origin, name, None, is_recovered);
+
+                self.push(binder, BoundExpression::UnqualifiedVariant(variant.naming_declaration()))
+            }
+            (ReferenceResolution::Resolved(target), _) => {
                 self.push_resolved_reference(binder, origin, is_recovered, target, access)
             }
-            ReferenceResolution::Unresolved(bray_bound_tree::BoundUnresolvedReferenceKind::NotFound, _)
-                if name.is_some() && self.unresolved_names == UnresolvedNameBinding::ContextualVariant =>
-            {
-                let Some(name) = name else {
-                    return self.push_error(binder, Some(syntax));
-                };
-
-                self.push(
-                    binder,
-                    BoundExpression::UnqualifiedVariant(BoundUnqualifiedVariantExpression::new(
-                        origin,
-                        name,
-                        None,
-                        is_recovered,
-                    )),
-                )
-            }
-            ReferenceResolution::Unresolved(kind, candidates) => self.push(
+            (
+                ReferenceResolution::Unresolved(bray_bound_tree::BoundUnresolvedReferenceKind::NotFound, _),
+                Some(name),
+            ) if names_variants => self.push(
+                binder,
+                BoundExpression::UnqualifiedVariant(BoundUnqualifiedVariantExpression::new(
+                    origin,
+                    name,
+                    None,
+                    is_recovered,
+                )),
+            ),
+            (ReferenceResolution::Unresolved(kind, candidates), _) => self.push(
                 binder,
                 BoundExpression::UnresolvedReference(BoundUnresolvedReferenceExpression::new(
                     origin,

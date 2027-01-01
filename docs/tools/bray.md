@@ -25,7 +25,7 @@ test hosts. Bray Tack owns cross-product filtering, resource budgets, scheduling
 Each generated host owns entry invocation, per-test capture, timeout delivery, and cleanup completion through the shared
 [testing protocol](../design/testing.md). `bray test --no-build` requires a verified retained generation for every
 selected test product and runs those generations without invoking compilation, emission, or linking.
-One run takes one target of each test product. If a product has several targets, select one with `--target`.
+One run takes [one target](#target-selection) of each test product.
 - `bray storage` reports managed build storage, including retained products, active operations, shared content, and
 optional caches.
 - `bray clean` removes selected managed state. `--dry-run` reports the same selection without removing files.
@@ -40,8 +40,8 @@ toolchain's standard library. It reloads the project when a manifest or a source
 - `bray vendor install <name> <git-repository>` explicitly clones one repository beneath `vendor/<name>` with recursive
 submodule acquisition disabled.
 
-Package, product, and target filters use `--package`, `--product`, and `--target`. Target names are workspace-local
-manifest names rather than host inference.
+Package, product, and target filters use `--package`, `--product`, and `--target`.
+[Target selection](#target-selection) describes what `--target` accepts.
 
 ## Message language
 
@@ -81,15 +81,16 @@ libraries also omit symbol names that linking no longer needs. Both configuratio
 Published product artifacts use one invariant directory beneath `output_root`:
 
 ```text
-<output_root>/<workspace-target>/<debug|release>/<package>/<target-prefix><product><target-suffix>
+<output_root>/<target>/<debug|release>/<package>/<target-prefix><product><target-suffix>
 ```
 
-For example, the native Windows debug executable for package `hello_world` and product `application` is always
-`build/native/debug/hello_world/application.exe`. Automation can derive this path from the target output naming contract
-without reading manifests, scanning directories, or discovering a generation identity. All compiler-private generations,
-manifests, caches, and staging state remain beneath `<output_root>/.bray/`. Configuration separation prevents build,
-run, and test commands from reusing or replacing artifacts from another configuration. Check and semantic inspection
-remain configuration-independent.
+The target is the name of a listed target, or else the target triple. For example, the Windows debug executable for
+package `hello_world` and product `application` is always
+`build/x86_64-pc-windows-msvc/debug/hello_world/application.exe`. Automation can derive this path from the target output
+naming contract without reading manifests, scanning directories, or discovering a generation identity. All
+compiler-private generations, manifests, caches, and staging state remain beneath `<output_root>/.bray/`. Configuration
+separation prevents build, run, and test commands from reusing or replacing artifacts from another configuration. Check
+and semantic inspection remain configuration-independent.
 
 ## Inspect generated code
 
@@ -142,12 +143,12 @@ changing semantic results or artifact identities.
 
 Cleanup is incremental and resumes after interruption. Active builds can temporarily exceed cache budgets.
 
-`bray storage` and `bray clean` accept `--product <package/product>`, `--target <workspace-name-or-identity>`,
-`--build-profile <profile>`, `--toolchain-revision <revision>`, and `--kind products|caches|intermediates`. Omitting
-filters selects all managed state under the workspace output root, including entries no longer present in the workspace
-graph. A workspace target name also selects its CPU and the caches that every CPU of the identity shares. An identity
-selects all CPUs. Normal build profiles are `debug` and `release`. Semantic check intermediates are independent of build
-profile and LLVM revision.
+`bray storage` and `bray clean` accept `--product <package/product>`, `--target <name-or-triple>`, `--build-profile
+<profile>`, `--toolchain-revision <revision>`, and `--kind products|caches|intermediates`. Omitting filters selects all
+managed state under the workspace output root, including entries no longer present in the workspace graph. The name of a
+listed target also selects its CPU and the caches that every CPU of the system shares. A target triple selects all CPUs.
+Normal build profiles are `debug` and `release`. Semantic check intermediates are independent of build profile and LLVM
+revision.
 
 Reports use each retained generation's recorded target, CPU, profile, and toolchain. Cleaning the selected current
 product removes its complete publication group, including older generations. Selecting only an older generation removes
@@ -197,7 +198,7 @@ concerns owned by Bray Tack.
 Building hello_world/application [debug]
    ✓ Compiled std               toolchain/standard-library      1/1 units  128 ms
    ✓ Compiled hello_world       examples/hello_world            1/1 units   94 ms
-   ✓ Finished application.exe   build/native/debug/hello_world  2/2 units  247 ms
+   ✓ Finished application.exe   build/x86_64-pc-windows-msvc/debug/hello_world  2/2 units  247 ms
 ```
 
 JSON output carries the same workflow records as structured data rather than terminal-rendered strings. Package
@@ -206,11 +207,11 @@ completion order remains deterministic even when compiler work becomes more para
 ## Project initialization
 
 Initialization creates `bray-workspace.json`, `bray-package.json`, and `src/main.bray` beneath the selected directory.
-The root package uses project path `.`, source root `src`, output root `build`, workspace target name `native`, and an
-executable product named `application`. The target identity is the current supported native target.
+The root package uses project path `.`, source root `src`, output root `build`, and an executable product named
+`application`. The manifests list no targets, so the project is built for the system that runs the command.
 
 Every generated file has deterministic UTF-8 bytes and follows the project manifest schema. The command rejects an
-invalid package identity, an unsupported host target, a non-directory workspace root, and any existing generated-file
+invalid package identity, a non-directory workspace root, and any existing generated-file
 path. It never replaces source or manifest contents and does not invoke Git, acquire dependencies, compile source, or
 build toolchain artifacts.
 
@@ -294,9 +295,17 @@ manifests.
 
 ## Target selection
 
-Bray Tack selects targets only by workspace-local manifest name and passes the declared exact target identity and
-[CPU](project-manifests.md#workspace-manifest) to the compiler. It does not infer a target from the host or substitute
-another manifest target. When `brayc` is run directly, `--cpu` selects the CPU.
+A workspace that [lists no targets](project-manifests.md#targets) is built for the system that runs the command.
+`--target <triple>` builds it for another system.
+
+In a workspace that lists targets, `--target` takes the name or the triple of a listed target. If several listed targets
+have the same triple, the triple selects the one for the oldest CPU. Without `--target`, `bray build` and `bray check`
+cover every target of each product. Commands that take one target of a product, such as `bray run`, `bray test` and
+`bray lsp`, choose the one for this computer. A product whose only target is another system keeps that target, because
+some systems can run programs of another one.
+
+Bray Tack passes the exact target and its [CPU](project-manifests.md#targets) to the compiler. When `brayc` is run
+directly, `--cpu` selects the CPU.
 
 A command requiring compiler target properties proceeds only when the toolchain provides the declared target capability.
 Otherwise it reports that target capability as unavailable without changing the project graph or falling back to ambient

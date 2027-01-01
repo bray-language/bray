@@ -4,7 +4,7 @@ use bray_runtime_interface::PlatformServiceBinding;
 use bray_standard_library::PackageSourceAuthority;
 
 use bray_symbols::{PackageIdentity, PackageVersion, ProductIdentity, ProductKind};
-use bray_target::{BuildTarget, TargetOutputKind, TargetPropertyKind};
+use bray_target::{BuildTarget, NativeTarget, TargetOutputKind, TargetPropertyKind};
 
 use crate::{GeneratedSource, GeneratorIdentity, ProjectBuildNode, ProjectGenerator, ProjectPath, TargetPredicate};
 
@@ -72,6 +72,18 @@ impl ProjectTarget {
     /// Returns the native target and CPU that this configuration selects.
     pub const fn selection(&self) -> BuildTarget {
         self.selection
+    }
+
+    /// Finds the target for one system. Targets for the same system differ in their CPU, and the one for the oldest CPU
+    /// runs on most computers.
+    pub fn for_system<'target>(
+        targets: impl IntoIterator<Item = &'target Self>,
+        system: NativeTarget,
+    ) -> Option<&'target Self> {
+        targets
+            .into_iter()
+            .filter(|target| target.selection.native() == system)
+            .min_by_key(|target| target.selection)
     }
 }
 
@@ -424,6 +436,14 @@ impl ProjectGraph {
     /// Returns target configurations in canonical target-name order.
     pub fn targets(&self) -> &[ProjectTarget] {
         &self.targets
+    }
+
+    /// Finds a target by its workspace name or by the target triple of its system.
+    pub fn target_named(&self, name: &str) -> Option<&ProjectTarget> {
+        self.targets
+            .iter()
+            .find(|target| target.name() == name)
+            .or_else(|| ProjectTarget::for_system(&*self.targets, NativeTarget::for_triple(name)?))
     }
 
     /// Returns package inventory nodes in canonical package-identity order.

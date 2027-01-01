@@ -209,8 +209,9 @@ mod tests {
     use super::{CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry};
     use crate::catalog::test_support::{declaration_key, declaration_surface};
     use crate::catalog::{
-        CatalogDeclarationKind, CatalogScopeLocation, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId,
-        CompilerKnownDeclarationOwner, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey,
+        CatalogDeclarationKind, CatalogDeclarationSignature, CatalogScopeLocation, CompilerKnownDeclarationDescriptor,
+        CompilerKnownDeclarationId, CompilerKnownDeclarationOwner, CompilerKnownScopeDescriptor, CompilerKnownScopeId,
+        CompilerKnownScopeKey,
     };
     use crate::{AvailabilityRule, COMPILER_KNOWN_CATALOG, ImplementationHook, RepresentationRole};
 
@@ -311,6 +312,7 @@ mod tests {
             owner: CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::new(0)),
             kind: CatalogDeclarationKind::Function,
             surface: declaration_surface(),
+            signature: CatalogDeclarationSignature::default(),
             representation_role,
             implementation_hook,
             availability_rule: AvailabilityRule::RawMemory,

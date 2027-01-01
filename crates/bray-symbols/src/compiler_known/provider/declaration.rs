@@ -1,6 +1,6 @@
 use bray_compiler_known::{
-    CatalogDeclarationKind, CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogScopeLocation,
-    CompilerKnownCatalog, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
+    CatalogDeclarationKind, CatalogDeclarationSurfaceSyntax, CatalogScopeLocation, CompilerKnownCatalog,
+    CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
     CompilerKnownDeclarationOwner,
 };
 
@@ -92,31 +92,21 @@ impl CatalogSymbols {
             .iter()
             .zip(&self.symbols)
             .map(|(descriptor, symbol)| {
-                let (descriptor, surface) = self.descriptor(descriptor.id());
-
                 // A symbol key shares the text of the catalog key.
                 let key = SymbolKey::compiler_known_declaration(descriptor.key().clone(), symbol.kind())
                     .unwrap_or_else(|| panic!("a catalog declaration has a symbol key: {descriptor:?}"));
 
-                CatalogDeclaration {
-                    descriptor,
-                    surface,
-                    symbol: *symbol,
-                    key,
-                    signature: surface.signature(),
-                }
+                CatalogDeclaration { descriptor, symbol: *symbol, key }
             })
             .collect()
     }
 }
 
-/// One declaration of the catalog with its symbol and what its syntax says.
+/// One declaration of the catalog with its symbol.
 pub(super) struct CatalogDeclaration {
     pub(super) descriptor: &'static CompilerKnownDeclarationDescriptor,
-    pub(super) surface: &'static CatalogDeclarationSurfaceSyntax,
     pub(super) symbol: AnySymbolId,
     pub(super) key: SymbolKey,
-    pub(super) signature: CatalogDeclarationSignature,
 }
 
 impl CatalogDeclaration {

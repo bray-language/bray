@@ -12,11 +12,10 @@ use bray_diagnostics::{
 };
 use bray_lsp::LanguageServer;
 use bray_messages::{DiagnosticRenderer, command_help as help};
-use bray_project::ProjectGraph;
-use bray_target::BuildTarget;
+use bray_project::ProjectTarget;
 use bray_tooling::{
-    CommandLineText, MessageCatalogArguments, OutputFormat, ToolchainArguments, clap_styles, load_workspace_graph,
-    write_diagnostics,
+    CommandLineText, MessageCatalogArguments, OutputFormat, ToolchainArguments, clap_styles, default_target,
+    load_workspace_graph, write_diagnostics,
 };
 use clap::Parser;
 
@@ -53,12 +52,12 @@ fn main() -> ExitCode {
         Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
-    let graph = match load_workspace_graph(&workspace_root, source_authority) {
+    let graph = match load_workspace_graph(&workspace_root, source_authority, default_target(Some(&cli.target))) {
         Ok(graph) => graph,
         Err(diagnostics) => return write_failure(diagnostics, renderer),
     };
 
-    let Some(target) = selected_target(&graph, cli.target.as_str()) else {
+    let Some(target) = graph.target_named(cli.target.as_str()).map(ProjectTarget::selection) else {
         return write_failure(
             DiagnosticBag::single(
                 Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
@@ -143,20 +142,6 @@ fn write_failure(diagnostics: DiagnosticBag, renderer: DiagnosticRenderer) -> Ex
     ExitCode::FAILURE
 }
 
-/// Finds a target by its workspace name. A target identity selects the target for the default CPU.
-fn selected_target(graph: &ProjectGraph, name: &str) -> Option<BuildTarget> {
-    graph
-        .targets()
-        .iter()
-        .find(|target| {
-            let selection = target.selection();
-
-            target.name() == name
-                || (selection.native().as_str() == name && selection == BuildTarget::from(selection.native()))
-        })
-        .map(|target| target.selection())
-}
-
 #[derive(Debug, Parser)]
 #[command(
     name = "bray-lsp",
@@ -187,76 +172,13 @@ mod tests {
         DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
     };
 
-    use bray_standard_library::PackageSourceAuthority;
-    use bray_target::{BuildTarget, NativeTarget, TargetCpu};
-    use bray_tooling::load_workspace_graph;
-
     use clap::CommandFactory;
 
-    use super::{Cli, selected_target, workspace_root};
+    use super::{Cli, workspace_root};
 
     #[test]
     fn language_server_help_describes_every_public_argument_and_value() {
         bray_testing::assert_complete_command_help(&mut Cli::command());
-    }
-
-    #[test]
-    fn targets_of_one_identity_are_selected_by_name() {
-        let workspace = bray_testing::temporary_directory();
-
-        let manifests = [
-            (
-                "bray-workspace.json",
-                r#"{
-                    "format": 1,
-                    "package": {"version": "0.1.0"},
-                    "output_root": "build",
-                    "targets": [
-                        {"name": "modern", "identity": "x86_64-unknown-linux-gnu", "cpu": "x86-64-v3"},
-                        {"name": "native", "identity": "x86_64-unknown-linux-gnu"}
-                    ],
-                    "packages": [{"path": ".", "role": "root"}]
-                }"#,
-            ),
-            (
-                "bray-package.json",
-                r#"{
-                    "format": 1,
-                    "identity": "example",
-                    "version": {"workspace": true},
-                    "source_roots": [{"name": "main", "path": "src"}],
-                    "products": [{
-                        "name": "library",
-                        "kind": "library",
-                        "source_roots": ["main"],
-                        "targets": ["modern", "native"],
-                        "dependencies": [],
-                        "outputs": ["package_interface"]
-                    }]
-                }"#,
-            ),
-            ("src/library.bray", "module library;\n"),
-        ];
-
-        std::fs::create_dir(workspace.path().join("src")).expect("the test workspace is writable");
-
-        for (path, contents) in manifests {
-            std::fs::write(workspace.path().join(path), contents).expect("the test workspace is writable");
-        }
-
-        let graph =
-            load_workspace_graph(workspace.path(), PackageSourceAuthority::Ordinary).expect("the test workspace loads");
-
-        let linux = NativeTarget::X86_64LinuxGnu;
-
-        assert_eq!(
-            selected_target(&graph, "modern"),
-            BuildTarget::try_new(linux, TargetCpu::X86_64V3)
-        );
-
-        assert_eq!(selected_target(&graph, "native"), Some(linux.into()));
-        assert_eq!(selected_target(&graph, linux.as_str()), Some(linux.into()));
-        assert_eq!(selected_target(&graph, "x86-64-v3"), None);
     }
 
     #[test]

@@ -3,9 +3,7 @@
 Bray Enhancement Proposals, or BEPs, describe substantial changes to Bray and record the reasons for design decisions.
 They cover the language, official libraries and tooling, and project processes.
 
-**The process starts with Bray's first official release.** Nothing goes through it before then.
-Until the release, use ordinary issues and pull requests for every change.
-[Do I need a BEP?](do-i-need-a-bep.md) shows which changes need a proposal afterwards.
+[Do I need a BEP?](do-i-need-a-bep.md) shows which changes need a proposal.
 
 [BEP 1: The BEP process](bep-0001.md) defines the governance, proposal types, statuses, document requirements, and review rules.
 The [submission guide](submit-a-bep.md) explains how to submit a proposal with the [BEP template](template.md).
