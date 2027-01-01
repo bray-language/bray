@@ -1,10 +1,12 @@
 use bray_syntax::{
     ImplementationBodySyntax, ImplementationSubjectSyntax, InherentImplementationDeclarationSyntax,
-    NamedTraitImplementationDeclarationSyntax, SyntaxKind, UnnamedTraitImplementationDeclarationSyntax,
+    NamedTraitImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntaxBuilder, PartsDirectiveSyntax,
+    SyntaxKind, UnnamedTraitImplementationDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntaxBuilder,
 };
 
 use super::contract::{BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS, WithClauseSyntaxSink};
 use super::module::MODULE_ITEM_START_KINDS;
+use super::recovery::RecoverySyntaxSink;
 use super::state::Parser;
 
 const IMPLEMENTATION_AFTER_SUBJECT_BOUNDARY_KINDS: [SyntaxKind; 6] = [
@@ -21,6 +23,8 @@ const IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
     SyntaxKind::CloseBraceToken,
     SyntaxKind::EndOfFileToken,
 ];
+
+const IMPLEMENTATION_START_KINDS: [SyntaxKind; 2] = [SyntaxKind::AtToken, SyntaxKind::ImplKeyword];
 
 impl Parser {
     pub(super) fn parse_inherent_implementation_declaration(&mut self) -> InherentImplementationDeclarationSyntax {
@@ -46,6 +50,8 @@ impl Parser {
 
         let mut builder = UnnamedTraitImplementationDeclarationSyntax::builder(self.syntax_source(), start);
 
+        self.parse_implementation_directives(&mut builder);
+
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
         builder.push_implementation_subject(self.parse_trait_implementation_subject());
@@ -66,6 +72,8 @@ impl Parser {
 
         let mut builder = NamedTraitImplementationDeclarationSyntax::builder(self.syntax_source(), start);
 
+        self.parse_implementation_directives(&mut builder);
+
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
         builder.push_identifier_token(self.parse_identifier());
@@ -82,6 +90,29 @@ impl Parser {
         builder.push_implementation_body(self.parse_implementation_body());
 
         builder.build()
+    }
+
+    /// Parses the `@parts` that marks an implementation for the types that get its trait from their parts.
+    fn parse_implementation_directives(&mut self, builder: &mut impl ImplementationDirectiveSyntaxSink) {
+        while self.at(SyntaxKind::AtToken) {
+            let has_names = self.lookahead(2).kind() == SyntaxKind::OpenParenToken;
+
+            builder.push_parts_directive(self.parse_parts_marker());
+
+            // The implementation itself says which trait it is for.
+            if has_names {
+                self.report_unexpected_token(SyntaxKind::ImplKeyword);
+                self.recover_current_and_until(builder, &IMPLEMENTATION_START_KINDS);
+            }
+        }
+    }
+
+    fn consume_implementation_directives_for_scan(&mut self) {
+        while self.at_directive_kind(SyntaxKind::PartsDirective) {
+            self.consume();
+            self.consume();
+            self.consume_directive_argument_list_for_scan(&MODULE_ITEM_START_KINDS);
+        }
     }
 
     fn parse_inherent_implementation_subject(&mut self) -> ImplementationSubjectSyntax {
@@ -176,14 +207,18 @@ impl Parser {
     }
 
     pub(super) fn should_parse_unnamed_trait_implementation_declaration(&mut self) -> bool {
-        if !self.at(SyntaxKind::ImplKeyword) {
+        if !self.at_any(&IMPLEMENTATION_START_KINDS) {
             return false;
         }
 
         self.scan_ahead(|scan| {
-            scan.consume();
+            scan.consume_implementation_directives_for_scan();
 
-            if scan.at_named_trait_implementation_prefix() {
+            if scan.consume_if(SyntaxKind::ImplKeyword).is_none() {
+                return false;
+            }
+
+            if scan.at_named_trait_implementation_name() {
                 return false;
             }
 
@@ -194,11 +229,16 @@ impl Parser {
     }
 
     pub(super) fn should_parse_named_trait_implementation_declaration(&mut self) -> bool {
-        self.at(SyntaxKind::ImplKeyword) && self.at_named_trait_implementation_prefix()
+        self.at_any(&IMPLEMENTATION_START_KINDS)
+            && self.scan_ahead(|scan| {
+                scan.consume_implementation_directives_for_scan();
+
+                scan.consume_if(SyntaxKind::ImplKeyword).is_some() && scan.at_named_trait_implementation_name()
+            })
     }
 
-    fn at_named_trait_implementation_prefix(&mut self) -> bool {
-        self.lookahead(1).kind() == SyntaxKind::IdentifierToken && self.lookahead(2).kind() == SyntaxKind::EqualsToken
+    fn at_named_trait_implementation_name(&mut self) -> bool {
+        self.at(SyntaxKind::IdentifierToken) && self.lookahead(1).kind() == SyntaxKind::EqualsToken
     }
 
     fn consume_optional_generic_arguments_for_scan(&mut self) {
@@ -223,6 +263,22 @@ impl Parser {
                 _ => {}
             }
         }
+    }
+}
+
+trait ImplementationDirectiveSyntaxSink: RecoverySyntaxSink {
+    fn push_parts_directive(&mut self, directive: PartsDirectiveSyntax);
+}
+
+impl ImplementationDirectiveSyntaxSink for UnnamedTraitImplementationDeclarationSyntaxBuilder {
+    fn push_parts_directive(&mut self, directive: PartsDirectiveSyntax) {
+        UnnamedTraitImplementationDeclarationSyntaxBuilder::push_parts_directive(self, directive);
+    }
+}
+
+impl ImplementationDirectiveSyntaxSink for NamedTraitImplementationDeclarationSyntaxBuilder {
+    fn push_parts_directive(&mut self, directive: PartsDirectiveSyntax) {
+        NamedTraitImplementationDeclarationSyntaxBuilder::push_parts_directive(self, directive);
     }
 }
 
@@ -600,6 +656,41 @@ mod tests {
                 DiagnosticKind::SyntaxExpectedToken
             ]
         );
+    }
+
+    #[test]
+    fn parser_parses_the_parts_marker_of_trait_implementations() {
+        let source = "module main; @parts impl T(Shown) {} @parts impl ShownParts = T(Shown) {}";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+
+        let unnamed = source_unit
+            .unnamed_trait_implementation_declarations()
+            .map(|declaration| declaration.parts_directives().count());
+
+        let named = source_unit
+            .named_trait_implementation_declarations()
+            .map(|declaration| declaration.parts_directives().count());
+
+        assert_eq!(source_unit.full_text(), source);
+        assert_eq!(unnamed.chain(named).collect::<Vec<_>>(), [1, 1]);
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
+    }
+
+    #[test]
+    fn parser_reports_trait_names_in_the_parts_marker() {
+        let source = "module main; @parts(Shown) impl T(Shown) {} struct Point {}";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+
+        assert_eq!(source_unit.full_text(), source);
+        assert_eq!(source_unit.unnamed_trait_implementation_declarations().count(), 1);
+        assert_eq!(source_unit.struct_declarations().count(), 1);
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

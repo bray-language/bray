@@ -203,6 +203,12 @@ impl Parser {
             SyntaxKind::MoveKeyword => {
                 builder.push_move_keyword(self.expect(SyntaxKind::MoveKeyword));
             }
+            // `parts` is an ordinary name everywhere else.
+            SyntaxKind::IdentifierToken
+                if self.peek().text() == "parts" && self.lookahead(1).kind() == SyntaxKind::SelfValueKeyword =>
+            {
+                builder.push_parts_token(self.expect(SyntaxKind::IdentifierToken));
+            }
             _ => {}
         }
 
@@ -335,5 +341,26 @@ mod tests {
         ];
 
         assert_expression_cases_to_eof_for_test(&cases);
+    }
+
+    #[test]
+    fn parts_names_a_source_only_before_self() {
+        for (source, has_parts) in [
+            ("for part in parts self { part.show(); }", true),
+            ("for part in parts { part.show(); }", false),
+            ("for part in parts.list { part.show(); }", false),
+            ("for part in parts() { part.show(); }", false),
+        ] {
+            let (expression, diagnostics) = parse_expression_to_eof_for_test(source);
+
+            let iteration = expression
+                .primary_expression()
+                .and_then(|primary| primary.for_expressions().next())
+                .unwrap_or_else(|| panic!("`{source}` is a loop"));
+
+            assert_eq!(expression.full_text(), source);
+            assert_eq!(iteration.iteration_source().parts_token().is_some(), has_parts, "{source}");
+            assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+        }
     }
 }

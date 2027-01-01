@@ -17,7 +17,7 @@ pub(in crate::compilation) use symbol::{
     generic_parameter_ids, guarded_access_clauses, has_visible_generic_parameters, implemented_source_trait,
     implied_constraints, imported_call_facts, imported_declaration_template, imported_declaration_template_at,
     imported_generic_needs, imported_implementation, imported_target_inputs, imported_type_requirements,
-    is_guarded_postcondition, isolation_postcondition_sources, own_entry_count, present_result_guards,
+    is_guarded_postcondition, isolation_postcondition_sources, own_entry_count, part_parameter, present_result_guards,
     states_guarded_postcondition, static_group_predicate_clauses, static_groups, static_guard_groups, symbol_ancestry,
     target_mismatch, trusted_capability_use_errors, type_binder, type_group_clauses, type_scope, using_path_candidates,
     visible_generic_parameters, with_declaration_root,

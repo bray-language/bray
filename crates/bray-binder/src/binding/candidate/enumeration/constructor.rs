@@ -17,7 +17,7 @@ use crate::{BindingQueryContext, BindingQueryResult, SymbolQueryProvider};
 
 use super::callable::{
     CallGenericContext, DeclarationCandidateOutcome, InheritedGenericArguments, InheritedGenericContext,
-    bind_callable_value, bind_declaration_candidate, bind_resolved_name_candidate, combine_recovery,
+    bind_callable_value, bind_declaration_candidate, bind_resolved_name_candidate,
 };
 
 pub(super) fn bind_type_member_candidates<C>(
@@ -57,7 +57,6 @@ where
     };
 
     let surface = context.type_associated_surface(subject)?;
-    let state = combine_recovery(state, !surface.diagnostics().is_empty());
 
     *diagnostics = diagnostics.merged(surface.diagnostics());
 
@@ -183,7 +182,6 @@ where
         + SymbolQueryProvider<CallableParameterDefaultTemplateQuery>,
 {
     let surface = context.type_associated_surface(subject.owner)?;
-    let state = combine_recovery(state, !surface.diagnostics().is_empty());
     let mut outcome = DeclarationCandidateOutcome::Ignored;
 
     *diagnostics = diagnostics.merged(surface.diagnostics());
@@ -210,7 +208,7 @@ where
             context,
             member.id(),
             state,
-            CallGenericContext { arguments: &[], scope: generic.scope },
+            CallGenericContext { arguments: &[], types: &[], scope: generic.scope },
             Some(subject),
             diagnostics,
             candidates,

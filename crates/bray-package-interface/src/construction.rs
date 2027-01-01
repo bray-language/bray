@@ -536,17 +536,13 @@ mod tests {
 
         let mut symbols = vec![
             ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(0),
-                package_key,
-                SymbolKind::Package,
+                package_key.identity().clone(),
                 None,
                 0,
                 bray_symbols::MemberVisibility::Public,
             ),
             ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(1),
-                module_key.clone(),
-                SymbolKind::Module,
+                module_key.identity().clone(),
                 Some(InterfaceSymbolId::new(0)),
                 0,
                 bray_symbols::MemberVisibility::Public,
@@ -555,9 +551,7 @@ mod tests {
 
         if package_name == "dependency.package" {
             symbols.push(ImportedSymbolIdentityInput::new(
-                InterfaceSymbolId::new(2),
-                function_key(package_name, "run"),
-                SymbolKind::Function,
+                function_key(package_name, "run").identity().clone(),
                 Some(InterfaceSymbolId::new(1)),
                 0,
                 bray_symbols::MemberVisibility::Public,

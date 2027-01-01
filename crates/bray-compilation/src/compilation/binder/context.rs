@@ -14,12 +14,12 @@ use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableParameterDefaultProviderSymbolId, CallableParameterSymbol,
-    CallableParameterSymbolId, FunctionSymbol, FunctionSymbolId, ImportedSemanticAddress, ImportedSymbolSkeleton,
-    MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, NamedTypeSymbolId, ReceiverParameterSymbol,
-    ReceiverParameterSymbolId, SemanticValueStore, StaticSymbol, StaticSymbolId, StructFieldSymbol,
-    StructFieldSymbolId, StructSymbol, StructSymbolId, SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface,
-    TypeData, TypeExpressionTemplate, UnionPayloadFieldSymbol, UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId,
-    UnionVariantSymbol, UnionVariantSymbolId,
+    CallableParameterSymbolId, FunctionSymbol, FunctionSymbolId, ImplementationSymbolId, ImportedSemanticAddress,
+    ImportedSymbolSkeleton, MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, NamedTypeSymbolId,
+    ReceiverParameterSymbol, ReceiverParameterSymbolId, SemanticValueStore, StaticSymbol, StaticSymbolId,
+    StructFieldSymbol, StructFieldSymbolId, StructSymbol, StructSymbolId, SymbolGraph, SymbolQueryRequest,
+    TypeAssociatedSurface, TypeData, TypeExpressionTemplate, TypeId, UnionPayloadFieldSymbol,
+    UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
 };
 use bray_syntax::{PathSyntax, SyntaxKind, SyntaxTree};
 
@@ -443,6 +443,17 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             TypeData::Named { definition, substitution } => Some((*definition, *substitution)),
             _ => None,
         })
+    }
+
+    fn part_type(&self, context: bray_symbols::SelfTypeContext) -> BindingQueryResult<Option<TypeId>> {
+        let Some(implementation) = ImplementationSymbolId::try_from_any(context.symbol()) else {
+            return Ok(None);
+        };
+
+        super::symbol::part_parameter(self, implementation)?
+            .map(|part| self.semantic_values.intern_type(TypeData::TypeParameter(part)))
+            .transpose()
+            .map_err(|error| BindingQueryError::Upstream(FactQueryError::SemanticValueStore(error)))
     }
 
     fn own_trait_predicate(

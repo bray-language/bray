@@ -200,6 +200,10 @@ The reserved built-in paths are:
 - `core.target`,
 - `target`.
 
+The module `core` also has the built-in functions
+[`core.variant_index` and `core.variant_name`](../types/union-types.md#variant-index-and-name), and
+[`core.type_name` and `core.part_name`](../declarations/directives.md#names-of-a-type-and-its-parts).
+
 The atomic and target-control declarations follow their
 [atomic operation](../async-and-concurrency/atomic-operation-contracts.md) and
 [target-control](../targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md) rules. Naming a support

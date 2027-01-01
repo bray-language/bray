@@ -135,11 +135,12 @@ pub fn diagnostic_generic_parameter<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    Ok(available_diagnostic_value(context.member_name(parameter))?
-        .flatten()
-        .map_or(DiagnosticType::Unknown, |name| {
-            DiagnosticType::TypeParameter(DiagnosticName::of(name))
-        }))
+    Ok(match available_diagnostic_value(context.member_name(parameter))? {
+        Some(Some(name)) => DiagnosticType::TypeParameter(DiagnosticName::of(name)),
+        // Only the parameter that stands for the type of a part has no name.
+        Some(None) => DiagnosticType::Part,
+        None => DiagnosticType::Unknown,
+    })
 }
 
 /// Whether a box type leaves this storage out, because it is the default one.

@@ -121,6 +121,12 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         include_str!("../../../../../../library/core/src/character/scalar.bray"),
         include_str!("../../../../../../library/core/src/runtime.bray"),
         include_str!("../../../../../../library/core/src/numeric/policy.bray"),
+        "module core.format;
+
+        trait Format<Destination> {}
+
+        @parts
+        impl FormatParts = T(Format<Destination>) {}",
         // The checks of these bodies need the declaration, not the search itself.
         "internal module core.runtime.text;
 

@@ -269,9 +269,12 @@ define_diagnostic_categories! {
     RuntimeArtifactMustBeUsable,
     /// Recovery guidance for an absent required standard-library dependency.
     StandardLibraryDependencyRequired,
-    /// One storage or capability requirement that deferred execution cannot satisfy.
     /// Recovery guidance for a value whose dependency cannot leave its storage scope.
     EscapingStorageDependencyResolution,
+    /// How a called function says that its result doesn't keep a borrow.
+    LimitResultBorrows,
+    /// How a called function says that it doesn't store a borrow.
+    LimitWrittenStorage,
     /// Which lent borrows a result can keep.
     ResultBorrowRequiresDeclaration,
     /// How to let storage keep a borrow after the call.
@@ -311,6 +314,10 @@ define_diagnostic_categories! {
     ParenthesizeComparison,
     /// A block at the start of a statement ends at its closing brace, and only parentheses let the expression continue.
     ParenthesizeLeadingBlock,
+    /// A `match` gives a value for the rejected case of a pattern, because a `let` has no `else`.
+    MatchRefutableBinding,
+    /// An expression in a block ends with `;`, and only `yield` or `return` gives its value.
+    EndBlockExpression,
     /// Compare the present value of a nullable operand, because a plain value whose type can't be copied doesn't adapt to
     /// the nullable type.
     ComparePresentValue,
@@ -328,10 +335,16 @@ define_diagnostic_categories! {
     ResolveFinalization,
     /// A name that exists is similar to one that doesn't.
     SimilarName,
+    /// Shows how Bray writes something that other languages have under the written name.
+    BraySpelling,
     /// Names the type of a value that has no member with the written name.
     TypeWithoutMember,
     /// Take the value out of a nullable before using a member of it.
     TakePresentValue,
+    /// A member is a value and not a function, so it needs no parentheses.
+    ReadMemberWithoutCall,
+    /// Names the members that find an element in a value without an index operation.
+    FindElementByMember,
     /// Names the type of a value that a `with` expression can't enter.
     TypeWithoutEnter,
     /// Names a declaration of an available module by its full path.
@@ -431,6 +444,8 @@ define_diagnostic_categories! {
     ConvertCallableContract,
     /// A callable value requires more or promises less than its place states, although both types otherwise agree.
     KeepCallableTypeClauses,
+    /// A parameter of a callable has another name than in the callable type that its place needs.
+    UseExpectedParameterName,
     /// A template literal becomes a string with a call of its method.
     MakeStringOfTemplate,
     /// State in a callable type that a required condition doesn't hold after a call.
@@ -452,6 +467,8 @@ define_diagnostic_categories! {
     ShowElementsDiffer,
     LetOneValueBorrowTheOther,
     MakeStorageMutable,
+    /// A field changes only when its declaration has `mut`.
+    MakeFieldMutable,
     /// Assign through a binding's borrow with `.*` to change the value that it borrows.
     WriteThroughBorrow,
     /// Assign to storage that has a name, because nothing keeps the changed value.
@@ -495,6 +512,14 @@ define_diagnostic_categories! {
     ImplementTraitNotFromParts,
     /// Name a trait only once in a `@parts(...)` directive.
     NamePartsTraitOnce,
+    /// Where a loop over the parts of a value can stand.
+    UsePartsInMarkedImplementation,
+    /// Use one loop after the other.
+    SeparatePartsLoops,
+    /// Write the implementation for a type parameter.
+    ImplementForTypeParameter,
+    /// Use each part only in the body of its loop.
+    KeepPartInLoop,
     /// Implement a trait for the type of a part, so that the whole type can get it.
     ImplementTraitForPart,
     /// A type gets a trait from its parts or from an implementation, not from both.

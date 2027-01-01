@@ -1,10 +1,12 @@
 use hashbrown::{HashMap, HashSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
-use super::super::order::Learned;
+use super::super::interned::Interned;
+use super::super::order::{Comparison, Learned};
 use super::model::{Compared, Graph, Literal, Node, UNKNOWN};
 
 impl Graph {
@@ -201,10 +203,11 @@ impl Graph {
     }
 
     /// Adds that values with different numbers or booleans in the same part are different, for the parts that a goal
-    /// speaks of. Paths that meet with different values say only that the value is one of them, and this rules them out.
+    /// speaks of. Paths that meet with different values say only that the value is one of them, and this rules them
+    /// out.
     ///
-    /// The parts of a value lead to parts of the values that it may equal, and so on, but never through one value twice. A
-    /// slice that may equal another one or its rest would otherwise lead to ever later elements.
+    /// The parts of a value lead to parts of the values that it may equal, and so on, but never through one value
+    /// twice. A slice that may equal another one or its rest would otherwise lead to ever later elements.
     pub(super) fn relate_parts(&mut self, goal: &ExecutionCondition) {
         let mut pending = goal
             .observations()
@@ -237,8 +240,8 @@ impl Graph {
         }
     }
 
-    /// Returns the values that a part of a value has when that value is one that it may equal, each after the value and the
-    /// condition that it equals the other one.
+    /// Returns the values that a part of a value has when that value is one that it may equal, each after the value and
+    /// the condition that it equals the other one.
     fn parts_of_possible_values(
         &self,
         part: &ExecutionCondition,
@@ -252,6 +255,13 @@ impl Graph {
             owner = value;
 
             for index in self.uses.get(owner).into_iter().flatten() {
+                let equal = self.literals[*index];
+
+                // A program that often reads the same value has many facts about it, so this comes first.
+                if self.value(equal).is_some() {
+                    continue;
+                }
+
                 let K::ValueAlias(left, right) = self.conditions.keys()[*index].kind() else {
                     continue;
                 };
@@ -264,13 +274,9 @@ impl Graph {
                     continue;
                 };
 
-                let equal = self.literals[*index];
+                let other = fields.iter().rev().fold(other.clone(), |value, field| value.project(*field));
 
-                if self.value(equal).is_none() {
-                    let other = fields.iter().rev().fold(other.clone(), |value, field| value.project(*field));
-
-                    found.push((owner.clone(), equal, other));
-                }
+                found.push((owner.clone(), equal, other));
             }
         }
 
@@ -320,7 +326,7 @@ impl Graph {
     fn compare_new(&mut self) {
         self.compared = true;
 
-        if self.comparisons.is_empty() {
+        if self.comparisons == 0 {
             return;
         }
 
@@ -345,22 +351,19 @@ impl Graph {
 
         self.compared = true;
 
-        let nodes = self.nodes.keys();
+        // A fact about a value that many others depend on says something about each of them, but there are often only a
+        // few open questions.
+        let affected = self.limits.affected(self.undecided.len() + self.arguments.len());
+
         let mut decided = Vec::new();
 
-        for id in self.comparisons_to_decide(seen.nodes) {
-            let Node::Comparison(comparison) = &nodes[id] else {
-                unreachable!("only comparisons are decided from limits");
-            };
-
-            if self.truth[id].is_none()
-                && let Some(holds) = self.limits.truth(comparison)
-            {
+        for id in self.comparisons_to_decide(seen.nodes, affected.as_ref()) {
+            if let Some(holds) = self.limits.truth(comparison_of(&self.nodes, id)) {
                 decided.push(Literal { node: id, holds });
             }
         }
 
-        let equal = self.equal_arguments(seen.arguments);
+        let equal = self.equal_arguments(seen.arguments, affected.as_ref());
 
         for literal in decided {
             self.establish(literal);
@@ -371,15 +374,24 @@ impl Graph {
         }
     }
 
-    /// Returns the comparisons from the node `new` on, and those that the last facts can have decided, in order.
-    fn comparisons_to_decide(&self, new: usize) -> Vec<usize> {
-        let older = self.limits.affected().filter_map(|sum| self.comparisons_of.get(sum)).flatten();
-        let first = self.comparisons.partition_point(|id| *id < new);
+    /// Returns the undecided comparisons from the node `new` on, and those that the last facts can have decided. These
+    /// have one of the affected sums, if they are known.
+    fn comparisons_to_decide(&self, new: usize, affected: Option<&HashSet<usize>>) -> BTreeSet<usize> {
+        let mut comparisons = self.undecided.range(new..).copied().collect::<BTreeSet<_>>();
 
-        let mut comparisons = older.chain(&self.comparisons[first..]).copied().collect::<Vec<_>>();
+        if let Some(affected) = affected {
+            let older = affected.iter().filter_map(|sum| self.comparisons_of.get(*sum)).flatten();
 
-        comparisons.sort_unstable();
-        comparisons.dedup();
+            comparisons.extend(older.filter(|id| self.truth[**id].is_none()));
+        } else {
+            let sides = |id: &usize| comparison_of(&self.nodes, *id).sides();
+
+            comparisons.extend(
+                self.undecided
+                    .range(..new)
+                    .filter(|id| sides(id).into_iter().any(|sum| self.limits.is_affected(sum))),
+            );
+        }
 
         comparisons
     }
@@ -406,16 +418,18 @@ impl Graph {
     }
 
     /// Finds the arguments from `new` on, and those that the last facts can have changed, that equal another one.
-    fn equal_arguments(&mut self, new: usize) -> Vec<[ExecutionCondition; 2]> {
+    fn equal_arguments(&mut self, new: usize, affected: Option<&HashSet<usize>>) -> Vec<[ExecutionCondition; 2]> {
         let arguments = self.arguments.keys();
 
-        let mut changed = self
-            .limits
-            .affected()
-            .filter_map(|sum| self.arguments_with.get(sum))
-            .flatten()
-            .copied()
-            .collect::<HashSet<_>>();
+        let mut changed = match affected {
+            Some(affected) => affected
+                .iter()
+                .filter_map(|sum| self.arguments_with.get(*sum))
+                .flatten()
+                .copied()
+                .collect::<HashSet<_>>(),
+            None => (0..new).collect(),
+        };
 
         let limits = &mut self.limits;
 
@@ -505,8 +519,8 @@ impl Graph {
 
         let rewritten = self.rewritten(condition);
 
-        // Calls with equal arguments have equal results, and equal values have equal parts. An integer comparison keeps the
-        // parts that it compares, so every part needs this equality, not only one that has a simpler value already.
+        // Calls with equal arguments have equal results, and equal values have equal parts. An integer comparison keeps
+        // the parts that it compares, so every part needs this equality, not only one that has a simpler value already.
         // Otherwise which of two equal values stands for both would decide what follows.
         let is_part = |value: &ExecutionCondition| matches!(value.kind(), K::Projection(..) | K::Descriptor(..));
 
@@ -545,6 +559,14 @@ impl Graph {
 
         self.establish(same);
     }
+}
+
+fn comparison_of(nodes: &Interned<Node>, node: usize) -> &Comparison {
+    let Node::Comparison(comparison) = &nodes.keys()[node] else {
+        unreachable!("only comparisons are decided from limits");
+    };
+
+    comparison
 }
 
 /// Whether two calls or operations differ at most in their operands, or two elements of one sequence in their index.

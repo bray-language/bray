@@ -1,19 +1,19 @@
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_checker::TypeNormalizer;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_symbols::{
     ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, SymbolQueryContract, SymbolQueryRequest, TraitSymbolId,
+    ImplementedTraitApplicationQuery, SymbolQueryContract, SymbolQueryRequest, TraitSymbolId, TypeData, TypeId,
 };
-use bray_syntax::{SourceSyntaxNode, TraitApplicationSyntax};
+use bray_syntax::{ImplementationSubjectSyntax, SourceSyntaxNode, TraitApplicationSyntax};
 
 use super::super::context::CompilationBindingContext;
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;
-use super::environment::type_binder;
+use super::environment::{part_parameter, type_binder};
 use super::surface::declaration_child;
 use crate::compilation::binder::{BindingQueryResult, symbol_query_contract_binding_error as query_contract};
 use crate::compilation::checker::CompilationCheckerContext;
@@ -102,6 +102,8 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
             None => None,
         };
 
+        diagnostics.extend(parts_subject_diagnostic(context, owner, subject)?);
+
         // Nothing implements a refinement or the copy contract. Without its trait the implementation takes no part in
         // selection.
         let problem = trait_application
@@ -136,6 +138,37 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
             diagnostics,
         ))
     }
+}
+
+/// Reports an implementation with `@parts` for some types only. The parts of a type decide whether it has the trait, and
+/// nothing else.
+fn parts_subject_diagnostic(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+    subject: TypeId,
+) -> BindingQueryResult<Option<Diagnostic>> {
+    if part_parameter(context, implementation)?.is_none()
+        || matches!(
+            context.semantic_values().type_data(subject),
+            TypeData::TypeParameter(_) | TypeData::Error
+        )
+    {
+        return Ok(None);
+    }
+
+    let syntax = declaration_child::<ImplementationSubjectSyntax>(context, implementation.into_any())?;
+    let span = SourceSyntaxNode::source(&syntax).span(syntax.range());
+
+    let ty = bray_checker::diagnostic_type(&CompilationCheckerContext::new(*context), subject)
+        .map_err(|error| BindingQueryError::Upstream(FactQueryError::from(error)))?;
+
+    Ok(Some(
+        Diagnostic::new(DiagnosticKind::CheckingPartsImplementationSubject, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PartsImplementationSubject, span))
+            .with_arg(DiagnosticArg::new(DiagnosticArgName::ActualType, DiagnosticArgValue::Type(ty)))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementForTypeParameter)),
+    ))
 }
 
 /// Why no implementation can name a trait.

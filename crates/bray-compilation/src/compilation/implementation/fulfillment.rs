@@ -3,12 +3,11 @@ use bray_checker::CheckerRequestContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstraintReference,
-    ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKeyData, GenericArgument, GenericOwnerId,
-    GenericSubstitutionData, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSymbolId, MemberLookupResult, SatisfiedConstraint, SymbolKeyData,
-    SymbolQueryRequest, TraitApplicationData, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId,
-    TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeData,
-    TypeId,
+    ExactSymbolId, GenericArgument, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
+    MemberLookupResult, SatisfiedConstraint, SymbolKeyData, SymbolQueryRequest, TraitApplicationData,
+    TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeFulfillmentSymbolId,
+    TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -679,12 +678,5 @@ fn fulfillment_name<'binding_context>(
         return Ok(None);
     };
 
-    let ExternalSymbolKeyData::Declaration {
-        identity: ExternalDeclarationIdentity::Name(name), ..
-    } = key.data()
-    else {
-        return Ok(None);
-    };
-
-    Ok(Some(name.as_str()))
+    Ok(key.identity().name().map(bray_symbols::SymbolName::as_str))
 }

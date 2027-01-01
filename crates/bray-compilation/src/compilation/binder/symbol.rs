@@ -41,7 +41,7 @@ pub(in crate::compilation) use declaration_body::{
 };
 pub(in crate::compilation) use directive::{bind_module_part_directives_for_selection, bind_part_traits};
 pub(in crate::compilation) use environment::{
-    generic_parameter_ids, has_visible_generic_parameters, symbol_ancestry, type_binder, type_scope,
+    generic_parameter_ids, has_visible_generic_parameters, part_parameter, symbol_ancestry, type_binder, type_scope,
     visible_generic_parameters,
 };
 pub(in crate::compilation) use imported::{

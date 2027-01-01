@@ -4,11 +4,11 @@ use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery,
     CallableSignatureQuery, GenericDeclarationTemplateQuery, MemberLookupResult, NamedTypeSymbolId,
-    PredicateSignatureTemplateQuery,
+    PredicateSignatureTemplateQuery, TypeId,
 };
 use bray_syntax::GenericArgumentSyntax;
 
-use super::callable::bind_call_candidates;
+use super::callable::{CallGenericContext, bind_call_candidates};
 use crate::{BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider, TypeExpressionScope};
 
 /// Enumerates candidate surfaces for one exact bound expression without selecting a target.
@@ -70,13 +70,27 @@ where
         ),
         BoundExpression::Call(call) => {
             let arguments = generic_argument_syntax(context, call.generic_arguments(), syntax)?;
+            let types = generic_argument_types(call.generic_arguments());
 
-            return bind_call_candidates(context, unit, expression, call.callee(), &arguments, type_scope);
+            let generic = CallGenericContext {
+                arguments: &arguments,
+                types: &types,
+                scope: type_scope,
+            };
+
+            return bind_call_candidates(context, unit, expression, call.callee(), generic);
         }
         BoundExpression::ErrorCall(call) => {
             let arguments = generic_argument_syntax(context, call.generic_arguments(), syntax)?;
+            let types = generic_argument_types(call.generic_arguments());
 
-            return bind_call_candidates(context, unit, expression, call.callee(), &arguments, type_scope);
+            let generic = CallGenericContext {
+                arguments: &arguments,
+                types: &types,
+                scope: type_scope,
+            };
+
+            return bind_call_candidates(context, unit, expression, call.callee(), generic);
         }
         BoundExpression::MemberAccess(_) if qualified_union_variant(context, unit, expression)?.is_some() => {
             operation(expression, SelectionKind::Construction, [])
@@ -130,13 +144,14 @@ where
 {
     arguments
         .iter()
+        .filter_map(|argument| argument.syntax())
         .map(|argument| {
             if let Some(syntax) = syntax {
                 let mut found = None;
 
                 bray_syntax::walk_syntax_node(&syntax, |event| {
                     if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event
-                        && bray_declarations::SyntaxAnchor::from_node(&node) == argument.syntax()
+                        && bray_declarations::SyntaxAnchor::from_node(&node) == argument
                     {
                         found = node.cast::<GenericArgumentSyntax>();
 
@@ -149,12 +164,16 @@ where
                 found.ok_or(BindingQueryError::DependencyUnavailable)
             } else {
                 argument
-                    .syntax()
                     .find_descendant::<GenericArgumentSyntax>(|anchor| context.syntax(anchor))
                     .ok_or(BindingQueryError::DependencyUnavailable)
             }
         })
         .collect()
+}
+
+/// Returns the types that a call gets without writing them.
+fn generic_argument_types(arguments: &[bray_bound_tree::BoundGenericArgument]) -> Vec<TypeId> {
+    arguments.iter().filter_map(|argument| argument.ty()).collect()
 }
 
 fn operation(

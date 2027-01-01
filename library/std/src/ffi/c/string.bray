@@ -7,7 +7,7 @@ using std.collection;
 using std.hash;
 
 /// Why a text can't be a C string, or a C string can't be a text.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 union StringError
 {
     /// The text has a NUL before its end, where C would stop reading.
@@ -16,26 +16,6 @@ union StringError
     MissingTerminator;
     /// The units aren't valid text in their encoding.
     InvalidEncoding;
-}
-
-/// Returns a number that tells the cases apart.
-internal func string_error_number(pos value: &StringError) -> u8
-{
-    return match value
-    {
-        case StringError.InteriorNul { yield 0; }
-        case StringError.MissingTerminator { yield 1; }
-        case StringError.InvalidEncoding { yield 2; }
-    };
-}
-
-impl StringErrorHashable = StringError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        sink.write(string_error_number(&self) as u128);
-    }
 }
 
 impl StringErrorFormat = StringError(core.format.Format<Destination>)

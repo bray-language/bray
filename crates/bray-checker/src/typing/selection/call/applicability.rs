@@ -12,8 +12,7 @@ use bray_symbols::{
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
-    CallableCandidate, ImplementationSelectionEvidence, ReceiverCapability, SelectionCandidateKey,
-    SelectionCandidateRejectionReason,
+    CallableCandidate, ImplementationSelectionEvidence, ReceiverCapability, SelectionCandidateRejectionReason,
 };
 
 use super::arguments::{ArgumentMapping, expression_type, map_arguments};
@@ -24,10 +23,7 @@ use super::select::CallableSelectionMode;
     reason = "keeping the selected call inline avoids allocation in candidate selection"
 )]
 pub(super) enum CandidateCheck {
-    Applicable {
-        key: SelectionCandidateKey,
-        call: SelectedCall,
-    },
+    Applicable(SelectedCall),
     Incompatible(SelectionCandidateRejectionReason),
     Recovered,
 }
@@ -75,7 +71,6 @@ where
     )? {
         CandidateApplicability::Applicable { abi, constness, phase_behaviors } => {
             // The durable selection owns Arc-backed candidate data after the probe ends.
-            let key = candidate.key().clone();
             let resolution = candidate.resolution().clone();
             let member = input.member(candidate);
 
@@ -99,26 +94,25 @@ where
                 None => None,
             };
 
-            Ok(Some(CandidateCheck::Applicable {
-                key,
-                call: SelectedCall::new(
-                    resolution,
-                    candidate.callable_type(),
-                    constness,
-                    abi,
-                    phase_behaviors,
-                    selected_receiver,
-                    selected_arguments,
-                    witnesses,
-                )
-                .with_member_dispatch(member)
-                .with_invocation(candidate.declaration_signature().map_or_else(
-                    || bray_symbols::CallableInvocation::for_abi(abi),
-                    bray_symbols::CallableSignature::invocation,
-                ))
-                .with_contract(candidate.contract().cloned())
-                .with_implementation_hook(implementation_hook),
-            }))
+            let call = SelectedCall::new(
+                resolution,
+                candidate.callable_type(),
+                constness,
+                abi,
+                phase_behaviors,
+                selected_receiver,
+                selected_arguments,
+                witnesses,
+            )
+            .with_member_dispatch(member)
+            .with_invocation(candidate.declaration_signature().map_or_else(
+                || bray_symbols::CallableInvocation::for_abi(abi),
+                bray_symbols::CallableSignature::invocation,
+            ))
+            .with_contract(candidate.contract().cloned())
+            .with_implementation_hook(implementation_hook);
+
+            Ok(Some(CandidateCheck::Applicable(call)))
         }
         CandidateApplicability::Incompatible(reason) => Ok(Some(CandidateCheck::Incompatible(reason))),
         CandidateApplicability::Recovered => Ok(Some(CandidateCheck::Recovered)),
@@ -443,6 +437,7 @@ where
         return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverCapability {
             provided: capability,
             required: expected.mode(),
+            is_fixed_by_field: borrow.is_none() && actual.is_fixed_by_field(),
         });
     }
 

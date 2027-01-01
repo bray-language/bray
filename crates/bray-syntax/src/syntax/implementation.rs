@@ -5,8 +5,8 @@ use super::member::{
 };
 use crate::node::define_source_syntax_node;
 use crate::{
-    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, PredicateDeclarationSyntax, SyntaxKind,
-    TraitApplicationSyntax, TypeExpressionSyntax, WithClauseSyntax,
+    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, PartsDirectiveSyntax, PredicateDeclarationSyntax,
+    SyntaxKind, TraitApplicationSyntax, TypeExpressionSyntax, WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -271,6 +271,14 @@ define_source_syntax_node! {
         ],
         repeated_children: [
             {
+                /// Returns `@parts` directives in source order.
+                parts_directives;
+                /// Appends a `@parts` directive.
+                push_parts_directive;
+                ty: PartsDirectiveSyntax;
+                kind: SyntaxKind::PartsDirective;
+            },
+            {
                 /// Returns `with(...)` clauses in source order.
                 with_clauses;
                 /// Appends a `with(...)` clause.
@@ -363,6 +371,14 @@ define_source_syntax_node! {
             }
         ],
         repeated_children: [
+            {
+                /// Returns `@parts` directives in source order.
+                parts_directives;
+                /// Appends a `@parts` directive.
+                push_parts_directive;
+                ty: PartsDirectiveSyntax;
+                kind: SyntaxKind::PartsDirective;
+            },
             {
                 /// Returns `with(...)` clauses in source order.
                 with_clauses;

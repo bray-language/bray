@@ -205,10 +205,10 @@ pub(in super::super) fn dependency_from_fixture_for_target(
 
         let owner = template.owner();
 
-        let owner_symbol = bundle
+        let owner_key = bundle
             .surface()
             .symbols()
-            .symbol(owner)
+            .key(owner)
             .expect("native fixture owner must be exported");
 
         let symbol = NonEmptySharedStr::try_new("bray_test_precompiled").expect("test native symbol must be valid");
@@ -321,7 +321,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         let binding = InterfaceNativeBinding::new(
             owner,
             PackageImplementationSpecializationKey::new(
-                ImplementationExternalSymbolIdentity::new(owner_symbol.key()),
+                ImplementationExternalSymbolIdentity::new(owner_key),
                 [],
                 bundle.implementation_configuration().clone(),
                 CURRENT_TEMPLATE_SCHEMA_REVISION,

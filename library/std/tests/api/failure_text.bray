@@ -61,7 +61,7 @@ func numeric_errors_and_rules_describe_themselves() -> Result<unit, core.memory.
     try assert_text<core.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
     try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
 
-    return assert_text<core.numeric.RoundingRule>(&rule, "toward zero");
+    return assert_text<core.numeric.RoundingRule>(&rule, "TowardZero");
 }
 
 @test

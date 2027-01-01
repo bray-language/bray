@@ -99,6 +99,55 @@ else
 };
 ```
 
+## Loops over the parts of a value
+
+In a member of a [marked implementation](../declarations/directives.md#marked-implementations), the source of a for
+expression can be `parts self`:
+
+```bray
+using core;
+
+@parts
+impl HashableParts = T(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        if let ?index = core.variant_index(&self)
+        {
+            index(Hashable<Sink>).contribute(sink);
+        }
+
+        for part in parts self
+        {
+            part.contribute(sink);
+        }
+    }
+}
+```
+
+The loop runs once for each part of `self`, in the order of their declaration. The parts of a struct are its fields, and
+the parts of a tuple are its elements. The parts of a union are the payload fields of its active variant, and a variant
+without payload fields has no parts.
+
+The loop skips which variant a union has. [`core.variant_index`](../types/union-types.md#variant-index-and-name) tells it, and is
+`none` for a struct and a tuple. In the example, two variants with equal payloads contribute different values because of
+it.
+
+Each element is a shared borrow of a part. The parts of one value can have different types, and the body is valid for each
+of them. It knows only that the type of the part implements the trait of the implementation. Everything else about the
+loop is as for any other source, including `break`, `continue`, `return` and the else body.
+
+A part has its type only in the body, so these are rejected:
+
+- a loop whose result is a part, or contains one,
+- a loop over parts inside the body of another loop over parts.
+
+`parts` is a name everywhere else. Only `parts self` as a whole source means the parts of a value, so a for expression can
+still iterate over a local binding with the name `parts`.
+
+A loop over parts is finite.
+
 ## Navigation
 
 - [Language index](../index.md)

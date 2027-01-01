@@ -8,37 +8,39 @@ use bray_symbols::{
     TypeExpressionTemplate,
 };
 
-use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
+use crate::{
+    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, ReceiverSelection,
+};
 
 use super::prepare::invalid_selection_input;
 
-/// Returns the authority over the value of the receiver expression itself. A borrow is such a value too, so its kind
-/// only counts for what the receiver reaches through it.
-pub(super) fn receiver_capability<C>(
+/// Returns a receiver with the authority over the value of its expression. A borrow is such a value too, so its kind only
+/// counts for what the receiver reaches through it.
+pub(super) fn receiver_selection<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
     member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
     receiver: BoundExpressionId,
-) -> CheckerQueryResult<crate::ReceiverCapability, C::UpstreamError>
+) -> CheckerQueryResult<ReceiverSelection, C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
     let mut expression = receiver;
     let mut mutable_projection = true;
 
-    loop {
+    let capability = loop {
         let ty = types.expression(expression).ok_or_else(invalid_selection_input)?;
 
         if expression != receiver
             && let TypeData::Borrow { kind, .. } = request.semantic_values().type_data(ty.ty())
         {
-            return Ok(borrow_receiver_capability(*kind, mutable_projection));
+            break borrow_receiver_capability(*kind);
         }
 
         match request.view().expression(expression) {
             // A type or a module doesn't hold its members, so each of them is a value of its own, such as a union variant.
             Some(BoundExpression::MemberAccess(member)) if is_qualifier(request, member_targets, member.receiver()) => {
-                return Ok(crate::ReceiverCapability::Owned);
+                break crate::ReceiverCapability::Owned;
             }
             Some(BoundExpression::MemberAccess(member)) => {
                 match member.selector() {
@@ -54,15 +56,12 @@ where
                 expression = member.receiver();
             }
             Some(BoundExpression::Name(name)) => {
-                let capability = name_receiver_capability(request, name.target())?;
-
-                return Ok(projected_receiver_capability(capability, mutable_projection));
+                break name_receiver_capability(request, name.target())?;
             }
             Some(BoundExpression::PatternReference(reference)) => {
                 let target = BoundReferenceTarget::Local(reference.binding().into());
-                let capability = name_receiver_capability(request, target)?;
 
-                return Ok(projected_receiver_capability(capability, mutable_projection));
+                break name_receiver_capability(request, target)?;
             }
             // What an index reaches can change when the indexed value can.
             Some(BoundExpression::Structured(index))
@@ -78,19 +77,20 @@ where
                 expression = subject;
             }
             // The call owns the temporary value of any other expression.
-            Some(_) => {
-                return Ok(projected_receiver_capability(
-                    crate::ReceiverCapability::OwnedMutable,
-                    mutable_projection,
-                ));
-            }
+            Some(_) => break crate::ReceiverCapability::OwnedMutable,
             None => {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in receiver_capability"
                 );
             }
         }
-    }
+    };
+
+    Ok(if mutable_projection {
+        ReceiverSelection::new(receiver, capability)
+    } else {
+        ReceiverSelection::in_fixed_field(receiver, capability)
+    })
 }
 
 /// Whether an expression names a type or a module instead of a value.
@@ -108,14 +108,10 @@ where
             .is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
 }
 
-const fn borrow_receiver_capability(
-    kind: bray_symbols::BorrowKind,
-    mutable_projection: bool,
-) -> crate::ReceiverCapability {
+const fn borrow_receiver_capability(kind: bray_symbols::BorrowKind) -> crate::ReceiverCapability {
     match kind {
         bray_symbols::BorrowKind::Shared => crate::ReceiverCapability::Owned,
-        bray_symbols::BorrowKind::Mutable if mutable_projection => crate::ReceiverCapability::OwnedMutable,
-        bray_symbols::BorrowKind::Mutable => crate::ReceiverCapability::Owned,
+        bray_symbols::BorrowKind::Mutable => crate::ReceiverCapability::OwnedMutable,
     }
 }
 
@@ -208,39 +204,5 @@ const fn receiver_mode_capability(mode: ReceiverMode) -> crate::ReceiverCapabili
         ReceiverMode::Mutable => crate::ReceiverCapability::Mutable,
         ReceiverMode::Consuming => crate::ReceiverCapability::Owned,
         ReceiverMode::ConsumingMutable => crate::ReceiverCapability::OwnedMutable,
-    }
-}
-
-const fn projected_receiver_capability(
-    capability: crate::ReceiverCapability,
-    allows_mutation: bool,
-) -> crate::ReceiverCapability {
-    match (capability, allows_mutation) {
-        (crate::ReceiverCapability::Mutable, false) => crate::ReceiverCapability::Shared,
-        (crate::ReceiverCapability::OwnedMutable, false) => crate::ReceiverCapability::Owned,
-        (capability, _) => capability,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use bray_symbols::BorrowKind;
-
-    use super::borrow_receiver_capability;
-    use crate::ReceiverCapability;
-
-    #[test]
-    fn borrow_receivers_retain_ownership_of_the_borrow_value() {
-        assert_eq!(borrow_receiver_capability(BorrowKind::Shared, true), ReceiverCapability::Owned);
-
-        assert_eq!(
-            borrow_receiver_capability(BorrowKind::Mutable, true),
-            ReceiverCapability::OwnedMutable
-        );
-
-        assert_eq!(
-            borrow_receiver_capability(BorrowKind::Mutable, false),
-            ReceiverCapability::Owned
-        );
     }
 }

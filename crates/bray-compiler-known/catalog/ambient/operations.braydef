@@ -303,19 +303,19 @@ scope Ambient at ambient {
         }
     }
 
-    declaration OrderingLess {
+    declaration OrderingVariant0Less {
         owner Ordering;
 
         surface { Less; }
     }
 
-    declaration OrderingEqual {
+    declaration OrderingVariant1Equal {
         owner Ordering;
 
         surface { Equal; }
     }
 
-    declaration OrderingGreater {
+    declaration OrderingVariant2Greater {
         owner Ordering;
 
         surface { Greater; }

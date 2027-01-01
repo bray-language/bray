@@ -46,6 +46,11 @@ where
         .given_value(expression)
         .unwrap_or_else(|| panic!("selection requires a checked type for {expression:?}"));
 
+    // The declaration of the place reports the error in its type. Nothing says which values the place doesn't take.
+    if request.semantic_values().type_has_error(expected) {
+        return InputMatch::Accepted(SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity));
+    }
+
     let mut target = accepting_conversion(request, types, expression, actual, expected, formed_views);
     let values = possible_values(request, types, expression);
 

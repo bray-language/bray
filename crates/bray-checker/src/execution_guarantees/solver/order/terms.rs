@@ -23,6 +23,8 @@ pub(in crate::execution_guarantees::solver) struct Term {
 pub(super) enum Part {
     Value(ExecutionCondition),
     Operation(BoundOperator, Vec<Term>),
+    /// The opposite of the difference of a group. No condition speaks of it.
+    Opposite(usize),
 }
 
 /// The parts of a sum and how often each one occurs.
@@ -62,9 +64,9 @@ impl Terms {
     pub(in crate::execution_guarantees::solver) fn undo(&mut self, [parts, sums]: [usize; 2]) {
         self.parts.truncate(parts);
         self.ranges.truncate(parts);
+        self.differences.truncate(&self.sums, sums);
         self.sums.truncate(sums);
         self.levels.truncate(sums);
-        self.differences.truncate(sums);
     }
 
     fn sum(&mut self, parts: BTreeMap<usize, BigInt>) -> usize {
@@ -82,6 +84,7 @@ impl Terms {
                 Part::Operation(_, operands) => {
                     1 + operands.iter().map(|operand| self.levels[operand.sum]).max().unwrap_or(0)
                 }
+                Part::Opposite(_) => unreachable!("an opposite is added together with its sum"),
             }
         } else {
             let parts = sum.iter().map(|(part, _)| *part).collect::<Vec<_>>();
@@ -101,7 +104,15 @@ impl Terms {
         let (id, _) = self.sums.insert(sum);
 
         self.levels.push(level);
-        self.differences.add_last(&self.sums);
+
+        for group in self.differences.add_last(&self.sums) {
+            let (part, _) = self.parts.insert(Part::Opposite(group));
+
+            self.ranges.push(None);
+            self.sums.insert(vec![(part, BigInt::from(1))]);
+            self.levels.push(0);
+            self.differences.add_opposite(group);
+        }
 
         id
     }

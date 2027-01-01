@@ -13,7 +13,7 @@ use bray_symbols::{
     CallableParameterDefaultTemplateQuery, CallableSignatureQuery, GenericArgumentTemplate, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, MemberLookupResult, NamedTypeSymbolId,
     OverloadArmTemplate, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract,
-    SymbolQueryRequest, TraitPredicateMemberSymbolId,
+    SymbolQueryRequest, TraitPredicateMemberSymbolId, TypeId,
 };
 use bray_syntax::{GenericArgumentSyntax, PathSyntax};
 
@@ -30,6 +30,8 @@ use super::constructor::{bind_primary_constructor_candidates, bind_type_member_c
 #[derive(Clone, Copy)]
 pub(super) struct CallGenericContext<'syntax> {
     pub(super) arguments: &'syntax [GenericArgumentSyntax],
+    /// The first arguments of a call that the source doesn't write. Such a call has no written arguments.
+    pub(super) types: &'syntax [TypeId],
     pub(super) scope: &'syntax TypeExpressionScope,
 }
 
@@ -77,8 +79,7 @@ pub(super) fn bind_call_candidates<C>(
     unit: &BoundUnit,
     expression: BoundExpressionId,
     callee: BoundExpressionId,
-    generic_arguments: &[GenericArgumentSyntax],
-    type_scope: &TypeExpressionScope,
+    generic: CallGenericContext<'_>,
 ) -> BindingQueryResult<DiagnosticResult<ExpressionCandidateSet>, C::UpstreamError>
 where
     C: BindingQueryContext,
@@ -95,8 +96,6 @@ where
 
     let mut candidates = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
-
-    let generic = CallGenericContext { arguments: generic_arguments, scope: type_scope };
 
     let absence = match callee_expression {
         BoundExpression::Name(name) => bind_reference_target(
@@ -304,10 +303,7 @@ where
         + SymbolQueryProvider<CallableParameterDefaultTemplateQuery>
         + SymbolQueryProvider<CallableOverloadTemplateQuery>,
 {
-    let (template, has_diagnostics) =
-        resolve_symbol_query_value::<_, CallableOverloadTemplateQuery>(context, overload)?;
-
-    let state = combine_recovery(state, has_diagnostics);
+    let template = resolve_symbol_query_value::<_, CallableOverloadTemplateQuery>(context, overload)?;
     let mut outcome = DeclarationCandidateOutcome::Ignored;
 
     for arm in template.arms() {
@@ -531,15 +527,14 @@ where
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
-    let Some((declaration, declaration_diagnostics)) =
-        callable_declaration_template(context, symbol, generics.declaration, generics.arguments)?
+    let Some(declaration) = callable_declaration_template(context, symbol, generics.declaration, generics.arguments)?
     else {
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
     let is_recovered = context.symbol_is_recovered(symbol)?.unwrap_or(true);
 
-    let state = combine_recovery(state, is_recovered || generics.has_diagnostics || declaration_diagnostics);
+    let state = combine_recovery(state, is_recovered || generics.has_argument_errors);
 
     candidates.push(CallableCandidateTemplate::Declaration(
         CallableDeclarationCandidateTemplate::from_declaration(declaration, state),
@@ -551,7 +546,8 @@ where
 pub(super) struct BoundDeclarationGenerics {
     pub(super) declaration: GenericDeclarationTemplate,
     pub(super) arguments: Vec<GenericArgumentTemplate>,
-    pub(super) has_diagnostics: bool,
+    /// Whether the arguments that the call writes have an error.
+    pub(super) has_argument_errors: bool,
 }
 
 fn bind_declaration_generics<C>(
@@ -566,8 +562,7 @@ where
     C::SymbolSemantics: SymbolQueryProvider<GenericDeclarationTemplateQuery>,
 {
     let Some(inherited) = inherited else {
-        let (declaration, declaration_diagnostics) =
-            resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
+        let declaration = resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
         // Keep direct candidates for the checker's rejection of the full source argument count.
         // Type binding only visits arguments with corresponding declaration parameters.
@@ -575,7 +570,7 @@ where
 
         let call = CallGenericContext {
             arguments: &call.arguments[..argument_count],
-            scope: call.scope,
+            ..call
         };
 
         let Some(arguments) = bind_generic_arguments(context, call, &declaration, None, diagnostics)? else {
@@ -585,7 +580,7 @@ where
         return Ok(Some(BoundDeclarationGenerics {
             declaration,
             arguments: arguments.arguments,
-            has_diagnostics: declaration_diagnostics || arguments.has_diagnostics,
+            has_argument_errors: arguments.has_errors,
         }));
     };
 
@@ -599,17 +594,16 @@ where
     let inherited_owner =
         GenericOwnerId::try_new(inherited.owner.into_any()).ok_or(BindingQueryError::DependencyUnavailable)?;
 
-    let (inherited_declaration, inherited_diagnostics) =
+    let inherited_declaration =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, inherited_owner)?;
 
-    let (direct_declaration, direct_diagnostics) =
-        resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
+    let direct_declaration = resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
     let declaration = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
     let argument_syntax = written.iter().chain(call.arguments).cloned().collect::<Vec<_>>();
 
-    let combined_call = CallGenericContext { arguments: &argument_syntax, scope: call.scope };
+    let combined_call = CallGenericContext { arguments: &argument_syntax, ..call };
 
     let Some(arguments) = bind_generic_arguments(context, combined_call, &declaration, None, diagnostics)? else {
         return Ok(None);
@@ -618,7 +612,7 @@ where
     Ok(Some(BoundDeclarationGenerics {
         declaration,
         arguments: arguments.arguments,
-        has_diagnostics: inherited_diagnostics || direct_diagnostics || arguments.has_diagnostics,
+        has_argument_errors: arguments.has_errors,
     }))
 }
 
@@ -648,8 +642,7 @@ where
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
-    let (signature, signature_diagnostics) =
-        resolve_symbol_query_value::<_, PredicateSignatureTemplateQuery>(context, definition)?;
+    let signature = resolve_symbol_query_value::<_, PredicateSignatureTemplateQuery>(context, definition)?;
 
     let Some(generics) =
         bind_declaration_generics(context, generic_owner, call_generic, inherited_generic, diagnostics)?
@@ -659,7 +652,7 @@ where
 
     let is_recovered = context.symbol_is_recovered(symbol)?.unwrap_or(true);
 
-    let state = combine_recovery(state, is_recovered || signature_diagnostics || generics.has_diagnostics);
+    let state = combine_recovery(state, is_recovered || generics.has_argument_errors);
 
     candidates.push(CallableCandidateTemplate::Predicate(PredicateCandidateTemplate::new(
         key,
@@ -673,10 +666,11 @@ where
     Ok(DeclarationCandidateOutcome::Added)
 }
 
+/// Returns what a declaration says. An error in it is reported there and isn't an error of the code that uses it.
 pub(super) fn resolve_symbol_query_value<C, F>(
     context: &C,
     owner: F::Owner,
-) -> BindingQueryResult<(F::Value, bool), C::UpstreamError>
+) -> BindingQueryResult<F::Value, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
     F: SymbolQueryContract,
@@ -687,10 +681,8 @@ where
         .symbol_semantics()
         .resolve_symbol_query(SymbolQueryRequest::<F>::new(owner))?;
 
-    let has_diagnostics = !result.diagnostics().is_empty();
-
     // The candidate owns the query value while recursive semantic storage remains Arc-shared.
-    Ok((result.value().clone(), has_diagnostics))
+    Ok(result.value().clone())
 }
 
 const fn state_for_recovery(is_recovered: bool) -> CallableCandidateTemplateState {
@@ -712,10 +704,7 @@ const fn state_for_unresolved_reference(kind: BoundUnresolvedReferenceKind) -> C
     }
 }
 
-pub(super) const fn combine_recovery(
-    state: CallableCandidateTemplateState,
-    is_recovered: bool,
-) -> CallableCandidateTemplateState {
+const fn combine_recovery(state: CallableCandidateTemplateState, is_recovered: bool) -> CallableCandidateTemplateState {
     match state {
         CallableCandidateTemplateState::Inaccessible => CallableCandidateTemplateState::Inaccessible,
         CallableCandidateTemplateState::Visible | CallableCandidateTemplateState::Recovered if is_recovered => {

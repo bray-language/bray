@@ -789,6 +789,12 @@ impl DiagnosticKind {
                     args: &[ReferencedName],
                 }],
             ),
+            Self::BindingMisplacedParts => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::UsePartsInMarkedImplementation))
+            }
+            Self::BindingNestedParts => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::SeparatePartsLoops))
+            }
             Self::BindingOldInAssertedPostcondition => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::KeepEarlierValueInBody))
             }
@@ -1157,6 +1163,13 @@ impl DiagnosticKind {
                     [DiagnosticNoteKind::ImplementTraitForPart]
                 ),
             ),
+            Self::CheckingPartsImplementationSubject => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::ImplementForTypeParameter]),
+            ),
+            Self::CheckingPartLeavesLoop => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::KeepPartInLoop))
+            }
             Self::CheckingHiddenParts => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], [DiagnosticNoteKind::ImplementTraitNotFromParts]),
@@ -1354,6 +1367,7 @@ impl DiagnosticKind {
                     &[StorageAccess],
                     [
                         DiagnosticNoteKind::MakeStorageMutable,
+                        DiagnosticNoteKind::MakeFieldMutable,
                         DiagnosticNoteKind::WriteThroughBorrow,
                         DiagnosticNoteKind::AssignToNamedStorage
                     ]
@@ -1398,7 +1412,11 @@ impl DiagnosticKind {
                 related_note_components!(
                     &[],
                     DiagnosticRelatedLocationKind::DependencyStorageOrigin,
-                    DiagnosticNoteKind::EscapingStorageDependencyResolution
+                    [
+                        DiagnosticNoteKind::EscapingStorageDependencyResolution,
+                        DiagnosticNoteKind::LimitResultBorrows,
+                        DiagnosticNoteKind::LimitWrittenStorage,
+                    ]
                 ),
             ),
             Self::CheckingStoredStaticBorrow => Self::quality_source(

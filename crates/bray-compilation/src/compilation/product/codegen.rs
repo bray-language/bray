@@ -7,6 +7,7 @@ mod implementation;
 mod inlining;
 mod link;
 mod native;
+mod parts;
 pub(in crate::compilation) use native::NativeLibraries;
 mod plan;
 mod preparation;

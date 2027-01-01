@@ -137,6 +137,8 @@ pub enum DiagnosticInterfaceSynthesizedIdentity {
     InferredImplementationTypeParameter(u32),
     /// Inferred implementation constant parameter at the contained ordinal.
     InferredImplementationConstParameter(u32),
+    /// Type parameter of an implementation that stands for the type of a part.
+    ImplementationPartParameter,
     /// Callable-parameter default provider.
     CallableParameterDefaultProvider,
     /// Structure-field default provider.
@@ -200,13 +202,6 @@ pub enum DiagnosticInterfaceIdentitySurfaceProblem {
     Empty,
     /// The identity table is too large for compact interface IDs.
     SymbolCountOverflow,
-    /// A record ID does not match its table position.
-    NonCanonicalSymbolId {
-        /// Required table-position ID.
-        expected: u32,
-        /// ID supplied by the record.
-        actual: u32,
-    },
     /// The first identity record is not a package root.
     MissingPackageRoot {
         /// Symbol category found at the root position.
@@ -217,20 +212,8 @@ pub enum DiagnosticInterfaceIdentitySurfaceProblem {
         /// Invalid container ID.
         container: u32,
     },
-    /// A key belongs to a different package.
-    PackageIdentityMismatch {
-        /// Record containing the mismatched key.
-        symbol: u32,
-    },
-    /// A record category disagrees with its structured key.
-    SymbolKindMismatch {
-        /// Mismatched record.
-        symbol: u32,
-        /// Category declared by the record.
-        declared: DiagnosticInterfaceSymbolKind,
-        /// Category encoded by the key.
-        keyed: DiagnosticInterfaceSymbolKind,
-    },
+    /// The root names another package.
+    PackageIdentityMismatch,
     /// The records are not in ascending order of their external keys, or two records share a key.
     NonCanonicalSymbolOrder {
         /// Previous record.
@@ -250,13 +233,6 @@ pub enum DiagnosticInterfaceIdentitySurfaceProblem {
         /// Invalid container ID.
         container: u32,
     },
-    /// A containment edge disagrees with the external key owner.
-    ContainerKeyMismatch {
-        /// Contained record.
-        symbol: u32,
-        /// Declared container ID.
-        container: u32,
-    },
     /// The container is of a kind that has no members of the record's kind.
     InvalidMember {
         /// Contained record.
@@ -271,13 +247,6 @@ pub enum DiagnosticInterfaceIdentitySurfaceProblem {
         /// Declared place.
         place: u32,
     },
-    /// A second root appears in the package identity surface.
-    UnexpectedRoot {
-        /// Invalid root record.
-        symbol: u32,
-        /// Invalid root category.
-        kind: DiagnosticInterfaceSymbolKind,
-    },
 }
 
 impl DiagnosticInterfaceIdentitySurfaceProblem {
@@ -286,18 +255,14 @@ impl DiagnosticInterfaceIdentitySurfaceProblem {
         match self {
             Self::Empty => "empty",
             Self::SymbolCountOverflow => "symbol_count_overflow",
-            Self::NonCanonicalSymbolId { .. } => "non_canonical_symbol_id",
             Self::MissingPackageRoot { .. } => "missing_package_root",
             Self::PackageRootHasContainer { .. } => "package_root_has_container",
-            Self::PackageIdentityMismatch { .. } => "package_identity_mismatch",
-            Self::SymbolKindMismatch { .. } => "symbol_kind_mismatch",
+            Self::PackageIdentityMismatch => "package_identity_mismatch",
             Self::NonCanonicalSymbolOrder { .. } => "non_canonical_symbol_order",
             Self::MissingContainer { .. } => "missing_container",
             Self::InvalidContainer { .. } => "invalid_container",
-            Self::ContainerKeyMismatch { .. } => "container_key_mismatch",
             Self::InvalidMember { .. } => "invalid_member",
             Self::InvalidPlace { .. } => "invalid_place",
-            Self::UnexpectedRoot { .. } => "unexpected_root",
         }
     }
 }

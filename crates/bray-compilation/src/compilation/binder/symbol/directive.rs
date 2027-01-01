@@ -32,6 +32,7 @@ use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
 use crate::compilation::implementation::PartTraits;
+use crate::compilation::substitution::open_named_type;
 use crate::compilation::trait_refinement::refined_trait_application;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
@@ -274,10 +275,10 @@ fn bind_anchors(
 /// Adds a diagnostic for a trait that a type can't get from its parts, and for a trait that the directive names twice.
 pub(in crate::compilation) fn bind_part_traits(
     context: &CompilationBindingContext<'_>,
-    subject: NamedTypeSymbolId,
+    named_type: NamedTypeSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<PartTraits> {
-    let subject = subject.into_any();
+    let subject = named_type.into_any();
     let mut traits = PartTraits::default();
     let mut named = Vec::<(TraitSymbolId, SourceSpan)>::new();
 
@@ -342,6 +343,20 @@ pub(in crate::compilation) fn bind_part_traits(
             }
 
             traits.named.push((definition, Some(span)));
+        } else if let Some(implementation) = compilation
+            .unimported_parts_implementation(context, definition)
+            .map_err(BindingQueryError::Upstream)?
+        {
+            let checker = compilation
+                .checker_context(context.cancellation)
+                .map_err(BindingQueryError::Upstream)?;
+
+            let whole = open_named_type(context, named_type).map_err(BindingQueryError::Upstream)?;
+
+            diagnostics.add(
+                bray_checker::unimported_implementation_diagnostic(&checker, span, implementation, whole)
+                    .map_err(|error| BindingQueryError::Upstream(error.into()))?,
+            );
         } else {
             diagnostics.add(part_trait_diagnostic(
                 &path,
@@ -382,22 +397,32 @@ fn part_trait_paths(declaration: SyntaxNodeView<'_>) -> Vec<PathSyntax> {
         .map_or_else(Vec::new, |directive| directive.trait_paths().collect())
 }
 
-/// Whether code can borrow each part of a type. A type without a body shows no parts, and those of a packed layout can
-/// lie at any address.
+/// Whether code can borrow each part of a value. A type without a body shows no parts, and those of a packed layout can
+/// lie at any address. A union without a stored tag doesn't tell which variant it has.
 fn lends_parts(declaration: SyntaxNodeView<'_>) -> bool {
     let has_no_body = declaration
         .cast::<StructDeclarationSyntax>()
         .is_some_and(|declaration| declaration.struct_body().is_none());
 
-    let is_packed = type_directives(declaration).is_some_and(|directives| {
+    let layout_hides_parts = type_directives(declaration).is_some_and(|directives| {
         directives
             .layout_directives()
             .flat_map(|directive| directive.directive_argument_list().directive_arguments().collect::<Vec<_>>())
-            .filter_map(|argument| argument.name_token())
-            .any(|name| name.text() == "pack")
+            .any(|argument| match argument.name_token() {
+                Some(name) if name.text() == "pack" => true,
+                Some(name) if name.text() == "tag" => {
+                    let value = argument.expression();
+
+                    value
+                        .source()
+                        .text_slice(value.range())
+                        .is_some_and(|value| value.trim() == "none")
+                }
+                _ => false,
+            })
     });
 
-    !has_no_body && !is_packed
+    !has_no_body && !layout_hides_parts
 }
 
 fn type_directives(declaration: SyntaxNodeView<'_>) -> Option<TypeDirectivesSyntax> {

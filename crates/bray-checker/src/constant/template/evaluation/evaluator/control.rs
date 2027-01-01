@@ -42,6 +42,8 @@ where
     /// The integers of the conditions about each integer of a range that are being evaluated.
     pub(in crate::constant::template::evaluation) positions:
         std::collections::BTreeMap<bray_symbols::SymbolOrdinal, ConstantValueId>,
+    /// The loop over the parts of a value that is being evaluated.
+    pub(in crate::constant::template::evaluation) parts: Option<super::super::parts::PartsLoop>,
     /// The first node without a value.
     pub(in crate::constant::template::evaluation) failed: Option<CheckedTemplateNodeId>,
 }
@@ -77,6 +79,7 @@ where
             diagnostics: DiagnosticBag::new(),
             upstream_failure: None,
             positions: Default::default(),
+            parts: None,
             failed: None,
         }
     }
@@ -133,7 +136,8 @@ where
         self.substituted(arguments, SemanticValueStore::substitute_generic_substitution)
     }
 
-    /// Replaces the generic parameters of the template, and then `Self`.
+    /// Replaces the parameter for a part in a loop over parts, then the generic parameters of the template, and then
+    /// `Self`. Outside of such a loop the first parameter has an argument without a meaning.
     fn substituted<T>(
         &self,
         value: T,
@@ -141,7 +145,9 @@ where
     ) -> T {
         let values = self.context.semantic_values();
 
-        [self.substitution, self.contextual_self]
+        let part = self.parts.as_ref().and_then(super::super::parts::PartsLoop::part);
+
+        [part, self.substitution, self.contextual_self]
             .into_iter()
             .flatten()
             .fold(value, |value, substitution| {

@@ -479,7 +479,10 @@ fn joined_exits(edits: Edits<'_>, blocks: &[MirBlockId]) -> BTreeMap<MirBlockId,
         while edge.arguments().is_empty() && visited.insert(edge.target()) {
             let target = edge.target();
 
-            if !edits.block(target).parameters().is_empty() || edits.operations(target).next().is_some() {
+            // What the flow checker has to prove holds on the way through the block.
+            let is_checked = edits.unit.required_proofs().iter().any(|(checked, _)| *checked == target);
+
+            if is_checked || !edits.block(target).parameters().is_empty() || edits.operations(target).next().is_some() {
                 break;
             }
 

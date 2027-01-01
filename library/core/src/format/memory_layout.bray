@@ -22,15 +22,3 @@ impl MemoryLayoutErrorFormat = core.memory.MemoryLayoutError(Format<Destination>
         return write_failure<Destination>(destination, description, options = options);
     }
 }
-
-/// Prints for example `16 bytes aligned to 8`.
-impl MemoryLayoutFormat = core.memory.MemoryLayout(Format<Destination>)
-    with(Destination: Sink)
-{
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
-    {
-        let text = f"{self.bytes} bytes aligned to {self.align}".to_string();
-
-        return write_aligned<Destination>(destination, text.as_bytes(), options = options);
-    }
-}

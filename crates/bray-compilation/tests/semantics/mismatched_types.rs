@@ -706,7 +706,7 @@ fn a_value_that_needs_another_form_gets_a_help_that_compiles() {
             "struct Counter { mut count: usize; mut func next() { self.count += 1; } } func test(pos counter: Counter)",
             "counter.next();",
             "let mut own = counter; own.next();",
-            "Declare the binding or parameter with `mut`",
+            "Declare the binding, parameter or method with `mut`",
         ),
         (
             "func test() -> string",

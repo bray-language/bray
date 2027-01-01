@@ -1,8 +1,11 @@
 use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     BlockExpressionSyntax, BlockExpressionSyntaxBuilder, BlockItemSyntax, BlockItemSyntaxBuilder, ExpressionSyntax,
-    LocalBindingDeclarationSyntax, SequencedExpressionSyntax, SyntaxKind, SyntaxToken,
+    LocalBindingDeclarationSyntax, LocalBindingDeclarationSyntaxBuilder, SequencedExpressionSyntax, SyntaxKind,
+    SyntaxToken,
 };
+
+use crate::cursor::RecoverySet;
 
 use super::expression::{EXPRESSION_START_KINDS, only_continues_expression};
 use super::state::Parser;
@@ -110,11 +113,25 @@ impl Parser {
             builder.push_expression(self.parse_expression_until(&mut at_value_boundary));
         }
 
+        if self.at(SyntaxKind::ElseKeyword) {
+            self.recover_else_of_binding(&mut builder);
+        }
+
         self.recover_until_predicate(&mut builder, Parser::at_block_item_end_or_following_item);
 
         builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
 
         builder.build()
+    }
+
+    /// Skips an `else` with its block, as other languages have it for a pattern that can reject the value.
+    fn recover_else_of_binding(&mut self, builder: &mut LocalBindingDeclarationSyntaxBuilder) {
+        self.parse_with_syntax_note(DiagnosticNoteKind::MatchRefutableBinding, |parser| {
+            parser.recover_current_and_until_balanced_close_brace_or_recovery_set(
+                builder,
+                RecoverySet::new(&[SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken]),
+            );
+        });
     }
 
     fn parse_expression_block_item(&mut self, builder: &mut BlockItemSyntaxBuilder) {
@@ -153,7 +170,15 @@ impl Parser {
 
         self.recover_until_predicate(&mut builder, Parser::at_block_item_end_or_following_item);
 
-        builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
+        let semicolon = if self.at(SyntaxKind::CloseBraceToken) {
+            self.parse_with_syntax_note(DiagnosticNoteKind::EndBlockExpression, |parser| {
+                parser.expect(SyntaxKind::SemicolonToken)
+            })
+        } else {
+            self.expect(SyntaxKind::SemicolonToken)
+        };
+
+        builder.push_semicolon_token(semicolon);
 
         builder.build()
     }
@@ -710,6 +735,61 @@ mod tests {
                 .expect("following statement must be an expression");
 
             assert_eq!(following.full_text(), "second(); ");
+        }
+    }
+
+    #[test]
+    fn a_missing_semicolon_at_the_end_of_a_block_explains_how_a_block_gives_a_value() {
+        for (source_text, is_last) in [("{ first(); 1 }", true), ("{ first() second(); }", false)] {
+            let sources = source_store([source_text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+
+            let diagnostics = parser.finish();
+
+            let [error] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+                panic!("{source_text} has one error: {diagnostics:#?}");
+            };
+
+            let has_help = error
+                .notes()
+                .iter()
+                .any(|note| note.kind() == DiagnosticNoteKind::EndBlockExpression);
+
+            assert_eq!(has_help, is_last, "{source_text}: {error:#?}");
+        }
+    }
+
+    #[test]
+    fn a_binding_with_an_else_has_one_error_and_keeps_the_next_item() {
+        for (source_text, item_count) in [
+            ("{ let ?item = find() else { return; }; use_item(item); }", 2),
+            (
+                "{ let ?item = find() else { if ready { first(); } return; }; use_item(item); }",
+                2,
+            ),
+            ("{ let ?item = find() else; use_item(item); }", 2),
+            ("{ let item = if ready { yield 1; } else { yield 2; } else { return; }; }", 1),
+        ] {
+            let sources = source_store([source_text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let block = parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
+            let diagnostics = parser.finish();
+
+            let [error] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+                panic!("{source_text} has one error: {diagnostics:#?}");
+            };
+
+            let [note] = error.notes() else {
+                panic!("the error has one help: {error:#?}");
+            };
+
+            assert_eq!(error.kind(), DiagnosticKind::SyntaxUnexpectedToken, "{source_text}");
+            assert_eq!(note.kind(), DiagnosticNoteKind::MatchRefutableBinding, "{source_text}");
+            assert_eq!(block.full_text(), source_text);
+            assert_eq!(block.block_items().count(), item_count, "{source_text}");
         }
     }
 

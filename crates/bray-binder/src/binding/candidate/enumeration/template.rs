@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
-    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericDeclarationTemplate,
+    CallableSignatureQuery, CallableSymbolId, GenericArgument, GenericArgumentTemplate, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey,
     PredicateSignatureTemplateQuery, TraitPredicateMemberSymbolId,
 };
@@ -31,7 +31,7 @@ where
 
 pub(super) struct BoundGenericArguments {
     pub(super) arguments: Vec<GenericArgumentTemplate>,
-    pub(super) has_diagnostics: bool,
+    pub(super) has_errors: bool,
 }
 
 pub(super) fn bind_generic_arguments<C>(
@@ -49,7 +49,9 @@ where
     }
 
     let result = if call.arguments.is_empty() {
-        DiagnosticResult::without_diagnostics(Vec::new())
+        let types = call.types.iter().copied().map(GenericArgument::Type);
+
+        DiagnosticResult::without_diagnostics(types.map(GenericArgumentTemplate::Resolved).collect())
     } else {
         let cancellation = CandidateCancellation(context);
 
@@ -85,11 +87,11 @@ where
 
     let (arguments, argument_diagnostics) = result.into_parts();
 
-    let has_diagnostics = !argument_diagnostics.is_empty();
+    let has_errors = !argument_diagnostics.is_empty();
 
     *diagnostics = diagnostics.merged(&argument_diagnostics);
 
-    Ok(Some(BoundGenericArguments { arguments, has_diagnostics }))
+    Ok(Some(BoundGenericArguments { arguments, has_errors }))
 }
 
 pub(super) fn callable_declaration_template<C>(
@@ -97,7 +99,7 @@ pub(super) fn callable_declaration_template<C>(
     symbol: AnySymbolId,
     generic: GenericDeclarationTemplate,
     arguments: impl IntoIterator<Item = GenericArgumentTemplate>,
-) -> BindingQueryResult<Option<(CallableDeclarationTemplate, bool)>, C::UpstreamError>
+) -> BindingQueryResult<Option<CallableDeclarationTemplate>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>
@@ -117,20 +119,13 @@ where
         return Ok(None);
     };
 
-    let (signature, signature_diagnostics) =
-        resolve_symbol_query_value::<_, CallableSignatureQuery>(context, callable)?;
-
-    let (contract, contract_diagnostics) =
-        resolve_symbol_query_value::<_, CallableContractTemplateQuery>(context, callable)?;
+    let signature = resolve_symbol_query_value::<_, CallableSignatureQuery>(context, callable)?;
+    let contract = resolve_symbol_query_value::<_, CallableContractTemplateQuery>(context, callable)?;
 
     let mut defaults = Vec::with_capacity(signature.parameters().len());
-    let mut has_diagnostics = signature_diagnostics || contract_diagnostics;
 
     for parameter in signature.parameters() {
-        let (value, default_diagnostics) =
-            resolve_symbol_query_value::<_, CallableParameterDefaultTemplateQuery>(context, *parameter)?;
-
-        has_diagnostics |= default_diagnostics;
+        let value = resolve_symbol_query_value::<_, CallableParameterDefaultTemplateQuery>(context, *parameter)?;
 
         defaults.push(CallableParameterDefaultTemplate::new(
             *parameter,
@@ -139,11 +134,10 @@ where
         ));
     }
 
-    Ok(Some((
+    Ok(Some(
         CallableDeclarationTemplate::new(key, definition, signature, contract, generic, arguments)
             .with_defaults(defaults),
-        has_diagnostics,
-    )))
+    ))
 }
 
 /// Binds one receiver-selected callable with inherited generic arguments.
@@ -171,15 +165,14 @@ where
         context,
         owner,
         inherited,
-        CallGenericContext { arguments, scope },
+        CallGenericContext { arguments, types: &[], scope },
         &mut diagnostics,
     )?
-    .filter(|generics| !generics.has_diagnostics) else {
+    .filter(|generics| !generics.has_argument_errors) else {
         return Ok(DiagnosticResult::new(None, diagnostics));
     };
 
     let declaration = callable_declaration_template(context, symbol, generics.declaration, generics.arguments)?
-        .and_then(|(declaration, has_diagnostics)| (!has_diagnostics).then_some(declaration))
         .map(|declaration| declaration.with_inherited(context.semantic_values().generic_substitution_data(inherited)));
 
     Ok(DiagnosticResult::new(declaration, diagnostics))
@@ -210,34 +203,31 @@ where
         context,
         owner,
         inherited,
-        CallGenericContext { arguments, scope },
+        CallGenericContext { arguments, types: &[], scope },
         &mut diagnostics,
     )?
-    .filter(|generics| !generics.has_diagnostics) else {
+    .filter(|generics| !generics.has_argument_errors) else {
         return Ok(DiagnosticResult::new(None, diagnostics));
     };
 
-    let (signature, signature_diagnostics) =
-        resolve_symbol_query_value::<_, PredicateSignatureTemplateQuery>(context, predicate.into())?;
+    let signature = resolve_symbol_query_value::<_, PredicateSignatureTemplateQuery>(context, predicate.into())?;
 
     let key = context
         .symbol_key(predicate.into())?
         .expect("a predicate of a trait has a key")
         .clone();
 
-    let template = (!signature_diagnostics).then(|| {
-        PredicateCandidateTemplate::new(
-            key,
-            predicate.into(),
-            signature,
-            generics.declaration,
-            generics.arguments,
-            CallableCandidateTemplateState::Visible,
-        )
-        .with_requirement(requirement)
-    });
+    let template = PredicateCandidateTemplate::new(
+        key,
+        predicate.into(),
+        signature,
+        generics.declaration,
+        generics.arguments,
+        CallableCandidateTemplateState::Visible,
+    )
+    .with_requirement(requirement);
 
-    Ok(DiagnosticResult::new(template, diagnostics))
+    Ok(DiagnosticResult::new(Some(template), diagnostics))
 }
 
 /// Binds the generic parameters of a member together with those of the declaration that `inherited` has arguments for.
@@ -255,11 +245,10 @@ where
 {
     let inherited_arguments = context.semantic_values().generic_substitution_data(inherited);
 
-    let (inherited_declaration, inherited_diagnostics) =
+    let inherited_declaration =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, inherited_arguments.owner())?;
 
-    let (direct_declaration, direct_diagnostics) =
-        resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
+    let direct_declaration = resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
     let declaration = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
@@ -283,7 +272,7 @@ where
     Ok(Some(BoundDeclarationGenerics {
         declaration,
         arguments,
-        has_diagnostics: inherited_diagnostics || direct_diagnostics || direct_arguments.has_diagnostics,
+        has_argument_errors: direct_arguments.has_errors,
     }))
 }
 

@@ -88,7 +88,8 @@ where
 }
 
 /// Names the trait that the first operand of an operator without an implementation lacks, or that a part of its type
-/// lacks. Returns nothing when more is known about the operands, or when they have an error of their own.
+/// lacks. Returns nothing when more is known about the operands, or when they have an error of their own. What the
+/// surrounding declarations state with an error could give their type parameters the trait, so it's that error then.
 pub fn lacked_operator_trait_diagnostic<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -117,18 +118,27 @@ where
         return Ok(None);
     }
 
+    let mut reported = DiagnosticBag::new();
+    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
+
+    let active =
+        active_generic_constraints(request.context(), request.semantic_context(), &mut reported, &mut normalizer)?;
+
+    if !request.semantic_values().type_is_concrete(requirement.subject())
+        && let Some(error) = reported
+            .into_iter()
+            .find(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+    {
+        return Ok(Some(error));
+    }
+
     let lacked = LackedConstraints {
         missing: vec![(requirement.subject(), requirement.trait_application())],
         dependent: Vec::new(),
         open_members: Vec::new(),
     };
 
-    lacked_trait_diagnostic(
-        request,
-        expression_span(request, expression),
-        &lacked,
-        &active_constraints(request)?,
-    )
+    lacked_trait_diagnostic(request, expression_span(request, expression), &lacked, &active)
 }
 
 /// Reports the first trait that no import can give, or else the first implementation that a part of a type needs an

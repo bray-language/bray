@@ -265,15 +265,11 @@ fn construction_surface_is_valid(target: ConstructionTarget, surfaces: &[&Constr
     let mut identities = BTreeSet::new();
     let mut names = BTreeSet::new();
     let mut ordinals = BTreeSet::new();
-    let mut saw_named_only = false;
 
     surfaces.iter().all(|surface| {
-        saw_named_only |= surface.position() == CallablePosition::NamedOnly;
-
         identities.insert(surface.input())
             && names.insert(surface.name())
             && ordinals.insert(surface.ordinal())
-            && (!saw_named_only || surface.position() == CallablePosition::NamedOnly)
             && target.accepts_input(surface.input())
             && surface
                 .default()

@@ -5,7 +5,9 @@ use bray_bound_tree::{
     StorageIdentity,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
-use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticNoteKind,
+};
 use bray_messages::DiagnosticRenderer;
 use bray_symbols::BorrowKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -654,4 +656,21 @@ fn an_index_without_bounds_selects_the_only_slice_contract() {
 
         assert_eq!(source_errors(source), Vec::from_iter(expected), "{source}");
     }
+}
+
+#[test]
+fn an_index_of_a_value_without_elements_names_the_members_that_find_them() {
+    let compilation = compilation("module app; func first(pos text: string) -> char { return text[0]; }");
+
+    let [error] = compilation.check_diagnostics().errors().collect::<Vec<_>>()[..] else {
+        panic!("the index has one error: {:#?}", compilation.check_diagnostics());
+    };
+
+    assert_eq!(error.kind(), DiagnosticKind::CheckingNoApplicableCandidate);
+
+    let [note] = error.notes() else {
+        panic!("the error has one help: {error:#?}");
+    };
+
+    assert_eq!(note.kind(), DiagnosticNoteKind::FindElementByMember);
 }

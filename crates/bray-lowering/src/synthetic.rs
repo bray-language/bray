@@ -1,5 +1,6 @@
 mod comparison;
 mod context;
+mod description;
 mod elements;
 mod error;
 mod expansion;
@@ -11,6 +12,7 @@ mod lifecycle;
 mod numeric;
 mod operator;
 mod ordering;
+mod parts;
 mod range;
 mod rounding;
 mod scalar;
@@ -28,5 +30,7 @@ pub use lifecycle::{
 
 pub(crate) use context::SyntheticLowerer;
 
+pub use description::{DescribedCase, lower_description};
 pub use expansion::expand_sequence_calls;
 pub use numeric::lower_numeric_callable;
+pub use parts::repeat_for_parts;

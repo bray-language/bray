@@ -138,8 +138,8 @@ func file_descriptions_print_and_compare()
         creation = std.fs.FileCreation.CreateOrTruncate,
     );
 
-    std.testing.assert_equal(&f"{reading}".to_string(), &"read, open existing");
-    std.testing.assert_equal(&f"{replacing}".to_string(), &"write, create or truncate");
+    std.testing.assert_equal(&f"{reading}".to_string(), &"OpenOptions(access = Read, creation = OpenExisting)");
+    std.testing.assert_equal(&f"{replacing}".to_string(), &"OpenOptions(access = Write, creation = CreateOrTruncate)");
     std.testing.assert_equal(&reading, &std.fs.OpenOptions(access = std.fs.FileAccess.Read));
     assert(reading != replacing);
 
@@ -157,8 +157,16 @@ func file_descriptions_print_and_compare()
         modified = std.time.Timestamp(0),
     };
 
-    std.testing.assert_equal(&f"{unknown_time}".to_string(), &"directory, 0 bytes");
-    std.testing.assert_equal(&f"{known_time}".to_string(), &"file, 12 bytes, modified 1970-01-01T00:00:00Z");
+    std.testing.assert_equal(
+        &f"{unknown_time}".to_string(),
+        &"FileMetadata(kind = Directory, bytes = 0, modified = none)"
+    );
+
+    std.testing.assert_equal(
+        &f"{known_time}".to_string(),
+        &"FileMetadata(kind = File, bytes = 12, modified = 1970-01-01T00:00:00Z)"
+    );
+
     std.testing.assert_equal(&known_time, &known_time);
     assert(known_time != unknown_time);
 }

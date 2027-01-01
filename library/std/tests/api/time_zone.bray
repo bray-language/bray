@@ -135,7 +135,7 @@ func answers_about_local_times_print_and_are_keys()
     std.testing.assert_equal(&answers.length(), &3);
     assert(answers.contains(&twice));
 
-    std.testing.assert_equal(&f"{std.time.DateAdjustment.Clamp}".to_string(), &"clamp");
+    std.testing.assert_equal(&f"{std.time.DateAdjustment.Clamp}".to_string(), &"Clamp");
 
     let rules: std.collection.HashSet<std.time.DateAdjustment> = std.collection.HashSet<std.time.DateAdjustment>.from(
         [std.time.DateAdjustment.Clamp, std.time.DateAdjustment.Reject, std.time.DateAdjustment.Clamp]

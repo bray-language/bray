@@ -84,6 +84,17 @@ impl Parser {
         builder.build()
     }
 
+    /// Parses the `@parts` of an implementation, which names no traits.
+    pub(super) fn parse_parts_marker(&mut self) -> PartsDirectiveSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = PartsDirectiveSyntax::builder(self.syntax_source(), start);
+
+        builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
+        builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
+
+        builder.build()
+    }
+
     pub(super) fn parse_parts_directive(&mut self, trait_recovery_kinds: &[SyntaxKind]) -> PartsDirectiveSyntax {
         let start = self.peek().full_range().start();
         let terminators = directive_argument_list_terminators(trait_recovery_kinds);

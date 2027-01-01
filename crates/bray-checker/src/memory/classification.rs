@@ -186,6 +186,10 @@ where
         | ImplementationHook::SequenceIsEmpty
         | ImplementationHook::NullableIsPresent
         | ImplementationHook::NullableIsAbsent
+        | ImplementationHook::TypeName
+        | ImplementationHook::VariantIndex
+        | ImplementationHook::VariantName
+        | ImplementationHook::PartName
         | ImplementationHook::OrderingReverse
         | ImplementationHook::OrderingThen
         | ImplementationHook::StringScalarCount

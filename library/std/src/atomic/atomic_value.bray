@@ -1,11 +1,12 @@
 trusted module std.atomic;
 
+using core.format;
 using core.atomic;
 using core.memory;
 using core.run;
 
 /// How a load orders the other memory accesses of its thread.
-@parts(Copyable)
+@parts(Copyable, core.format.Format)
 union LoadOrder
 {
     Relaxed;
@@ -14,7 +15,7 @@ union LoadOrder
 }
 
 /// How a store orders the other memory accesses of its thread.
-@parts(Copyable)
+@parts(Copyable, core.format.Format)
 union StoreOrder
 {
     Relaxed;
@@ -23,7 +24,7 @@ union StoreOrder
 }
 
 /// How an operation that reads and writes in one step orders the other memory accesses of its thread.
-@parts(Copyable)
+@parts(Copyable, core.format.Format)
 union ReadModifyWriteOrder
 {
     Relaxed;
@@ -34,7 +35,7 @@ union ReadModifyWriteOrder
 }
 
 /// How a fence orders the memory accesses before and after it.
-@parts(Copyable)
+@parts(Copyable, core.format.Format)
 union FenceOrder
 {
     Acquire;
@@ -45,7 +46,7 @@ union FenceOrder
 
 /// How a compare and exchange orders the other memory accesses of its thread. The first part of a name is for an
 /// exchange that succeeds, and the last word is for one that fails.
-@parts(Copyable)
+@parts(Copyable, core.format.Format)
 union CompareExchangeOrder
 {
     RelaxedRelaxed;

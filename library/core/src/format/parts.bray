@@ -1,5 +1,7 @@
 trusted module core.format;
 
+using core;
+
 /// Writes the parts of a value between two brackets, with a comma after each part but the last.
 internal struct PartWriter<Destination>
     with(Destination: Sink)
@@ -24,6 +26,21 @@ internal struct PartWriter<Destination>
         with(Value: Format<Destination>)
     {
         try self.write_separator();
+
+        return value.format(&mut self.destination.*, &self.options);
+    }
+
+    /// Writes a part after its name, such as `width = 3`. A part without a name is written alone.
+    mut func write_named<Value>(pos name: string?, pos value: &Value) -> Result<unit, Destination(Sink).Failure>
+        with(Value: Format<Destination>)
+    {
+        try self.write_separator();
+
+        if let ?text = name
+        {
+            try self.destination.write(text.as_bytes());
+            try self.destination.write(&b" = "[..]);
+        }
 
         return value.format(&mut self.destination.*, &self.options);
     }
@@ -98,6 +115,15 @@ impl BorrowFormat = &Value(Format<Destination>)
     }
 }
 
+impl BoxFormat = box Value(Format<Destination>)
+    with(Value: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return (self.*)(Format<Destination>).format(destination, options);
+    }
+}
+
 impl NullableFormat = T?(Format<Destination>)
     with(T: Format<Destination>, Destination: Sink)
 {
@@ -111,33 +137,56 @@ impl NullableFormat = T?(Format<Destination>)
     }
 }
 
-impl PairFormat = (First, Second)(Format<Destination>)
-    with(First: Format<Destination>, Second: Format<Destination>, Destination: Sink)
+/// Writes a struct like `Size(width = 3, height = 4)`, and a union like `Moved(x = 1)` with the name of its variant.
+/// Parts that a program writes without a name, such as the elements of a tuple, have none in the text either.
+///
+/// Internal fields are written too. Write an implementation by hand for a type that has to keep a field out of texts.
+@parts
+impl FormatParts = T(Format<Destination>)
+    with(Destination: Sink)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        let mut parts: PartWriter<Destination> = part_writer<Destination>(destination, options = options);
+        let name: string = match core.variant_name(&self)
+        {
+            case ?variant { yield variant; }
+            case none
+            {
+                yield match core.type_name(&self)
+                {
+                    case ?declared { yield declared; }
+                    case none { yield ""; }
+                };
+            }
+        };
 
-        try parts.write_bracket(&b"("[..]);
-        try parts.write<First>(&self.0);
-        try parts.write<Second>(&self.1);
+        let mut writer: PartWriter<Destination> = part_writer<Destination>(&mut destination.*, options = options);
+        let mut count: u32 = 0;
 
-        return parts.write_bracket(&b")"[..]);
-    }
-}
+        for part in parts self
+        {
+            if count == 0
+            {
+                try writer.write_bracket(name.as_bytes());
+                try writer.write_bracket(&b"("[..]);
+            }
 
-impl TripleFormat = (First, Second, Third)(Format<Destination>)
-    with(First: Format<Destination>, Second: Format<Destination>, Third: Format<Destination>, Destination: Sink)
-{
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
-    {
-        let mut parts: PartWriter<Destination> = part_writer<Destination>(destination, options = options);
+            try writer.write_named(core.part_name(&self, index = count), part);
 
-        try parts.write_bracket(&b"("[..]);
-        try parts.write<First>(&self.0);
-        try parts.write<Second>(&self.1);
-        try parts.write<Third>(&self.2);
+            count = count + 1;
+        }
 
-        return parts.write_bracket(&b")"[..]);
+        if count == 0
+        {
+            return write_aligned<Destination>(destination, name.as_bytes(), options = options);
+        }
+
+        // Without the comma, a tuple with one element looks like the element in parentheses.
+        if count == 1 && core.type_name(&self) == none
+        {
+            try writer.write_bracket(&b","[..]);
+        }
+
+        return writer.write_bracket(&b")"[..]);
     }
 }

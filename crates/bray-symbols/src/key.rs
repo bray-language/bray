@@ -187,6 +187,9 @@ pub enum SynthesizedSymbolRole {
     InferredImplementationTypeParameter,
     /// An inferred constant parameter attached to an implementation.
     InferredImplementationConstParameter,
+    /// The type parameter that stands for the type of a part in an implementation for the types that get its trait from
+    /// their parts. No source names it.
+    ImplementationPartParameter,
     /// A provider that binds a callable parameter default.
     CallableParameterDefaultProvider,
     /// A provider that binds a struct field default.
@@ -201,6 +204,7 @@ impl SynthesizedSymbolRole {
         let numbered = !matches!(
             self,
             Self::ReceiverParameter
+                | Self::ImplementationPartParameter
                 | Self::CallableParameterDefaultProvider
                 | Self::StructFieldDefaultProvider
                 | Self::UnionPayloadDefaultProvider
@@ -223,6 +227,7 @@ impl SynthesizedSymbolRole {
             Self::PredicateParameter => SymbolKind::PredicateParameter,
             Self::InferredImplementationTypeParameter => SymbolKind::GenericTypeParameter,
             Self::InferredImplementationConstParameter => SymbolKind::GenericConstParameter,
+            Self::ImplementationPartParameter => SymbolKind::GenericTypeParameter,
             Self::CallableParameterDefaultProvider => SymbolKind::CallableParameterDefaultProvider,
             Self::StructFieldDefaultProvider => SymbolKind::StructFieldDefaultProvider,
             Self::UnionPayloadDefaultProvider => SymbolKind::UnionPayloadDefaultProvider,
@@ -283,6 +288,11 @@ impl SynthesizedSymbolKey {
     /// Creates an inferred implementation constant-parameter key.
     pub fn inferred_implementation_const_parameter(subject: SymbolKey, ordinal: SymbolOrdinal) -> Self {
         Self::with_ordinal(SynthesizedSymbolRole::InferredImplementationConstParameter, subject, ordinal)
+    }
+
+    /// Creates the key of the parameter that stands for the type of a part.
+    pub fn implementation_part_parameter(subject: SymbolKey) -> Self {
+        Self::without_ordinal(SynthesizedSymbolRole::ImplementationPartParameter, subject)
     }
 
     /// Creates a callable parameter default-provider key.

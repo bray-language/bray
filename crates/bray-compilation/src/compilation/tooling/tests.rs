@@ -284,13 +284,105 @@ fn symbol_queries_do_not_use_enclosing_declarations_as_fallbacks() {
     let symbol = compilation
         .symbol_at(
             SourceId::new(0),
-            position(SOURCE, "i32 = identity"),
+            position(SOURCE, "let answer"),
             &cancellation,
             QueryPriority::Interactive,
         )
-        .unwrap_or_else(|error| panic!("type syntax symbol query must complete: {error:?}"));
+        .unwrap_or_else(|error| panic!("keyword symbol query must complete: {error:?}"));
 
     assert_eq!(symbol, SemanticAvailability::Unavailable);
+}
+
+const PATHS_SOURCE: &str = r#"
+    module app;
+
+    trait Named
+    {
+        const func name() -> u32;
+    }
+
+    @parts
+    impl NamedParts = T(Named)
+    {
+        const func name() -> u32
+        {
+            for part in parts self
+            {
+                return part.name();
+            }
+
+            return 0;
+        }
+    }
+
+    @parts(Named)
+    struct Inner {}
+
+    @parts(Named)
+    struct Outer
+    {
+        inner: Inner;
+    }
+
+    func read<T>(pos value: T) -> Inner? with(T: Named)
+    {
+        let found: Inner? = none;
+
+        return found;
+    }
+    "#;
+
+#[test]
+fn the_names_of_types_and_traits_lead_to_their_declarations() {
+    let compilation = compilation(PATHS_SOURCE);
+
+    let cases = [
+        ("Named)\n    {\n        const func name() -> u32\n", "trait Named"),
+        ("Named)\n    struct Outer", "trait Named"),
+        ("Inner;", "struct Inner"),
+        ("Inner? with", "struct Inner"),
+        ("Inner? = none", "struct Inner"),
+        ("Named)\n    {\n        let", "trait Named"),
+    ];
+
+    for (reference, expected) in cases {
+        let definition = compilation
+            .definition_at(
+                SourceId::new(0),
+                position(PATHS_SOURCE, reference),
+                &CancellationToken::new(),
+                QueryPriority::Interactive,
+            )
+            .unwrap_or_else(|error| panic!("definition query must complete: {error:?}"));
+
+        let SemanticAvailability::Available(definition) = definition else {
+            panic!("{reference:?} names a declaration");
+        };
+
+        assert!(
+            compilation
+                .text_span(definition.span())
+                .range()
+                .contains(position(PATHS_SOURCE, expected)),
+            "{reference:?} leads to {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn completion_position_recognizes_the_name_of_a_trait() {
+    for text in [
+        "@parts(",
+        "@parts(Nam",
+        "impl NamedParts = T(Nam",
+        "with(T: Nam",
+    ] {
+        assert_eq!(
+            completion_position(PATHS_SOURCE, text),
+            crate::CompletionPosition::Trait,
+            "after {text:?}"
+        );
+    }
 }
 
 #[test]

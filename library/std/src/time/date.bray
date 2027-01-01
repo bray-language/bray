@@ -18,7 +18,7 @@ internal const DAYS_BEFORE_EPOCH: i64 = 719_468;
 internal const DAYS_PER_CYCLE: i64 = 146_097;
 
 /// What to do when a month has no day with the number of the original date.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable, core.format.Format)
 union DateAdjustment
 {
     /// Give no date.
@@ -28,39 +28,10 @@ union DateAdjustment
     Clamp;
 }
 
-impl DateAdjustmentHashable = DateAdjustment(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        let chosen: bool = self matches DateAdjustment.Clamp;
-
-        chosen(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
-impl DateAdjustmentFormat = DateAdjustment(core.format.Format<Destination>)
-    with(Destination: core.format.Sink)
-{
-    func format(
-        pos destination: &mut Destination,
-        pos options: &core.format.Options,
-    ) -> Result<unit, Destination(core.format.Sink).Failure>
-    {
-        let name: string = match self
-        {
-            case DateAdjustment.Reject { yield "reject"; }
-            case DateAdjustment.Clamp { yield "clamp"; }
-        };
-
-        return internal core.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
-    }
-}
-
 /// A day of the Gregorian calendar, which also counts for the time before its introduction.
 ///
 /// The years go from -32767 to 32767. Year 0 is the year before year 1.
-@parts(Copyable, Equatable, TotalOrder)
+@parts(Copyable, Equatable, TotalOrder, std.hash.Hashable)
 struct Date
 {
     internal calendar_year: i32;
@@ -170,17 +141,6 @@ struct Date
     }
 }
 
-impl DateHashable = Date(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.calendar_year(std.hash.Hashable<Sink>).contribute(sink);
-        self.month_of_year(std.hash.Hashable<Sink>).contribute(sink);
-        self.day_of_month(std.hash.Hashable<Sink>).contribute(sink);
-    }
-}
-
 impl DateFormat = Date(core.format.Format<Destination>)
     with(Destination: core.format.Sink)
 {
@@ -198,7 +158,7 @@ impl DateFormat = Date(core.format.Format<Destination>)
 }
 
 /// Years, months and days, which can be negative. How long they take depends on the date they are added to.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, std.hash.Hashable)
 struct CalendarPeriod
 {
     internal year_count: i32;
@@ -235,17 +195,6 @@ struct CalendarPeriod
         executes(pure, total)
     {
         return self.day_count;
-    }
-}
-
-impl CalendarPeriodHashable = CalendarPeriod(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
-{
-    func contribute(pos sink: &mut Sink) -> unit
-    {
-        self.year_count(std.hash.Hashable<Sink>).contribute(sink);
-        self.month_count(std.hash.Hashable<Sink>).contribute(sink);
-        self.day_count(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

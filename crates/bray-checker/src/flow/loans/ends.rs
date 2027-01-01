@@ -122,6 +122,7 @@ impl LoanAnalysis<'_> {
             leads_to_stored: false,
             stores_behind: true,
             moves_whole: false,
+            is_kept_behind: false,
             closed: ClosedStorage::default(),
             raw_target: None,
         };

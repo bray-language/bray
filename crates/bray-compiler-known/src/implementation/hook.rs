@@ -494,6 +494,18 @@ define_catalog_enum! {
         ArrayMoveNext => "ArrayMoveNext",
         /// Counts the elements that a consuming array cursor still gives.
         ArrayMoveRemaining => "ArrayMoveRemaining",
+        /// Makes the cursor over the parts of a value.
+        PartsOf => "PartsOf",
+        /// Borrows the next part of a value. The body of the loop is written again for each part.
+        PartsNext => "PartsNext",
+        /// Tells the name of the type of a value.
+        TypeName => "TypeName",
+        /// Tells the position of the variant that a union has.
+        VariantIndex => "VariantIndex",
+        /// Tells the name of the variant that a union has.
+        VariantName => "VariantName",
+        /// Tells the name of one part of a value.
+        PartName => "PartName",
         /// Fails the current test root with one owned message.
         TestingFail => "TestingFail",
     }

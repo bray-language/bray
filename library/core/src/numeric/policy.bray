@@ -1,7 +1,9 @@
 module core.numeric;
 
+using core.format;
+
 /// Which of two neighboring values a rounding conversion gives for a number between them.
-@parts(Copyable, Equatable)
+@parts(Copyable, Equatable, core.format.Format)
 union RoundingRule
 {
     /// The nearer one, or the one with an even last digit when both are equally near.

@@ -61,6 +61,16 @@ pub struct MirInlineAssemblyTerminator {
 }
 
 impl MirInlineAssemblyTerminator {
+    /// Replaces the types and functions. The contract states the types of single operands, which no parameter decides.
+    pub(crate) fn replace_semantics(&mut self, semantics: &crate::unit::PartSemantics<'_>) {
+        semantics.replace_type(&mut self.inputs_type);
+        semantics.replace_type(&mut self.output_type);
+
+        for symbol in Arc::make_mut(&mut self.symbols) {
+            *symbol = semantics.callable(*symbol);
+        }
+    }
+
     /// Creates one explicit assembly terminator with normal and alternate successors.
     pub fn new(
         contract: bray_bound_tree::InlineAssemblyContract,

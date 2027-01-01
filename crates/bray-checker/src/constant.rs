@@ -25,7 +25,8 @@ mod term;
 pub(crate) use array::known_array_length;
 pub use call::{
     ConstantCallContract, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver, ConstantCallTarget,
-    ConstantContractEntry, ConstantTemplateResolver, EvaluatedConstantCall, contract_argument_names,
+    ConstantContractEntry, ConstantPart, ConstantParts, ConstantTemplateResolver, EvaluatedConstantCall,
+    contract_argument_names,
 };
 pub(crate) use equality::constant_values_equal;
 pub use input::{ConstantReferenceResolution, ConstantTermInput};

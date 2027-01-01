@@ -532,14 +532,19 @@ fn parameter_order_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnosti
     for container in table
         .containers()
         .iter()
-        .filter(|container| container.kind() == ContainerKind::Signature)
+        .filter(|container| matches!(container.kind(), ContainerKind::Signature | ContainerKind::Variant))
     {
         let mut saw_named_only = false;
 
         for declaration_id in container.declarations() {
             let parameter = declaration(table, *declaration_id);
 
-            if parameter.kind() != DeclarationKind::CallableParameter || parameter.is_recovered() {
+            let is_supplied_in_order = matches!(
+                parameter.kind(),
+                DeclarationKind::CallableParameter | DeclarationKind::UnionPayloadField
+            );
+
+            if !is_supplied_in_order || parameter.is_recovered() {
                 continue;
             }
 

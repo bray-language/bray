@@ -64,16 +64,29 @@ fn loops() {
 
 #[test]
 fn additions_that_can_overflow() {
-    let additions = |size| {
-        repeated(size, |index| {
-            format!("    let a{index} = step(given);\n    n = n ^ (a{index} + {index});")
-        })
-    };
+    assert_code_grows(250, |index| {
+        format!("    let b{index} = step(given);\n    n = n ^ (b{index} + {index});")
+    });
+}
 
-    // A check only reports what is wrong. Which additions can't overflow matters to the code.
+#[test]
+fn additions_of_constants_that_depend_on_each_other() {
+    assert_code_grows(250, |index| format!("    let a{} = a{index} + 1;", index + 1));
+}
+
+#[test]
+fn additions_of_variables_that_depend_on_each_other() {
+    assert_code_grows(250, |index| {
+        format!("    let b{index} = step(given);\n    let a{} = a{index} + b{index};", index + 1)
+    });
+}
+
+/// Compiles functions that repeat some statements. A check only reports what is wrong, so which operations can't
+/// overflow only matters to the code.
+fn assert_code_grows(size: usize, statements: impl Fn(usize) -> String) {
     assert_grows(
-        250,
-        |size| body(STEP, &additions(size)),
+        size,
+        |size| body(STEP, &format!("    let a0 = step(given);\n{}", repeated(size, &statements))),
         |compilation| {
             lowered_mir(&source_function_lowering(compilation, "run"));
         },

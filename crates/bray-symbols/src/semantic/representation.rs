@@ -4,26 +4,48 @@ use bray_base::shared_slice;
 
 use crate::{
     AnySymbolId, GenericTypeParameterSymbolId, IntegerConstant, NamedTypeSymbolId, SemanticIds, SemanticValue,
-    SemanticValueStore, StructFieldSymbolId, SymbolIds, TraitSymbolId, TypeData, TypeExpressionTemplate,
+    SemanticValueStore, StructFieldSymbolId, SymbolIds, SymbolName, TraitSymbolId, TypeData, TypeExpressionTemplate,
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
+
+/// What consumers know of the field that a storage member of a struct holds.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DeclaredStructStorageField<I: SemanticIds = SymbolIds> {
+    /// A field that consumers can use.
+    #[semantic(tag = 1)]
+    Visible(I::Symbol<StructFieldSymbolId>),
+    /// The name of an internal field, which consumers can show but not use.
+    #[semantic(tag = 2)]
+    Hidden(SymbolName),
+}
 
 /// One product-type storage member retained for layout realization.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct DeclaredStructStorageMember<I: SemanticIds = SymbolIds> {
-    field: Option<I::Symbol<StructFieldSymbolId>>,
+    field: DeclaredStructStorageField<I>,
     ty: I::DeclaredType,
 }
 
 impl<I: SemanticIds> DeclaredStructStorageMember<I> {
-    /// Creates one storage member with an optional consumer-visible field identity.
-    pub const fn new(field: Option<I::Symbol<StructFieldSymbolId>>, ty: I::DeclaredType) -> Self {
+    /// Creates one storage member.
+    pub const fn new(field: DeclaredStructStorageField<I>, ty: I::DeclaredType) -> Self {
         Self { field, ty }
+    }
+
+    /// Returns the name of a field that consumers can't use.
+    pub const fn hidden_name(&self) -> Option<&SymbolName> {
+        match &self.field {
+            DeclaredStructStorageField::Visible(_) => None,
+            DeclaredStructStorageField::Hidden(name) => Some(name),
+        }
     }
 
     /// Returns the field identity when consumers may name this member.
     pub fn field(&self) -> Option<I::Symbol<StructFieldSymbolId>> {
-        self.field.clone()
+        match &self.field {
+            DeclaredStructStorageField::Visible(field) => Some(field.clone()),
+            DeclaredStructStorageField::Hidden(_) => None,
+        }
     }
 
     /// Returns the member type before generic substitution.
@@ -32,22 +54,44 @@ impl<I: SemanticIds> DeclaredStructStorageMember<I> {
     }
 }
 
+/// What consumers know of the field that a storage member of a union holds.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum DeclaredUnionStorageField<I: SemanticIds = SymbolIds> {
+    /// A field that consumers can use.
+    #[semantic(tag = 1)]
+    Visible(I::Symbol<UnionPayloadFieldSymbolId>),
+    /// An internal field, which consumers can show but not use. A field with `pos` is shown without a name.
+    #[semantic(tag = 2)]
+    Hidden(Option<SymbolName>),
+}
+
 /// One union payload storage member retained for layout realization.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct DeclaredUnionStorageMember<I: SemanticIds = SymbolIds> {
-    field: Option<I::Symbol<UnionPayloadFieldSymbolId>>,
+    field: DeclaredUnionStorageField<I>,
     ty: I::DeclaredType,
 }
 
 impl<I: SemanticIds> DeclaredUnionStorageMember<I> {
-    /// Creates one payload member with an optional consumer-visible field identity.
-    pub const fn new(field: Option<I::Symbol<UnionPayloadFieldSymbolId>>, ty: I::DeclaredType) -> Self {
+    /// Creates one storage member.
+    pub const fn new(field: DeclaredUnionStorageField<I>, ty: I::DeclaredType) -> Self {
         Self { field, ty }
+    }
+
+    /// Returns the name of a field that consumers can't use.
+    pub const fn hidden_name(&self) -> Option<&SymbolName> {
+        match &self.field {
+            DeclaredUnionStorageField::Visible(_) => None,
+            DeclaredUnionStorageField::Hidden(name) => name.as_ref(),
+        }
     }
 
     /// Returns the field identity when consumers may name this member.
     pub fn field(&self) -> Option<I::Symbol<UnionPayloadFieldSymbolId>> {
-        self.field.clone()
+        match &self.field {
+            DeclaredUnionStorageField::Visible(field) => Some(field.clone()),
+            DeclaredUnionStorageField::Hidden(_) => None,
+        }
     }
 
     /// Returns the member type before generic substitution.
@@ -83,7 +127,7 @@ impl<I: SemanticIds> DeclaredUnionStorageVariant<I> {
     }
 }
 
-/// A named type's complete storage shape without private source names.
+/// A named type's complete storage shape.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum DeclaredStorageShape<I: SemanticIds = SymbolIds> {
     /// Product members in storage order.
@@ -241,36 +285,56 @@ impl DeclaredTypeRepresentation {
         )
     }
 
-    /// Returns this contract without the identities of fields that `is_visible` rejects.
-    pub fn with_visible_fields(mut self, is_visible: impl Fn(AnySymbolId) -> bool) -> Self {
+    /// Returns this contract with only the names of the fields that `is_visible` rejects, as `name` gives them.
+    pub fn with_visible_fields<E>(
+        mut self,
+        is_visible: impl Fn(AnySymbolId) -> bool,
+        name: impl Fn(AnySymbolId) -> Result<Option<SymbolName>, E>,
+    ) -> Result<Self, E> {
         self.storage = match &self.storage {
             DeclaredStorageShape::Structure(members) => DeclaredStorageShape::Structure(
                 members
                     .iter()
                     .map(|member| {
-                        let field = member.field.filter(|field| is_visible((*field).into()));
+                        let field = match &member.field {
+                            DeclaredStructStorageField::Visible(field) if !is_visible((*field).into()) => {
+                                DeclaredStructStorageField::Hidden(
+                                    name((*field).into())?.expect("a field of a checked struct has a name"),
+                                )
+                            }
+                            field => field.clone(),
+                        };
 
-                        DeclaredStructStorageMember::new(field, member.ty.clone())
+                        Ok(DeclaredStructStorageMember::new(field, member.ty.clone()))
                     })
-                    .collect(),
+                    .collect::<Result<_, E>>()?,
             ),
             DeclaredStorageShape::Union(variants) => DeclaredStorageShape::Union(
                 variants
                     .iter()
                     .map(|variant| {
-                        let members = variant.members.iter().map(|member| {
-                            let field = member.field.filter(|field| is_visible((*field).into()));
+                        let members = variant
+                            .members
+                            .iter()
+                            .map(|member| {
+                                let field = match &member.field {
+                                    DeclaredUnionStorageField::Visible(field) if !is_visible((*field).into()) => {
+                                        DeclaredUnionStorageField::Hidden(name((*field).into())?)
+                                    }
+                                    field => field.clone(),
+                                };
 
-                            DeclaredUnionStorageMember::new(field, member.ty.clone())
-                        });
+                                Ok(DeclaredUnionStorageMember::new(field, member.ty.clone()))
+                            })
+                            .collect::<Result<Vec<_>, E>>()?;
 
-                        DeclaredUnionStorageVariant::new(variant.variant, members)
+                        Ok(DeclaredUnionStorageVariant::new(variant.variant, members))
                     })
-                    .collect(),
+                    .collect::<Result<_, E>>()?,
             ),
         };
 
-        self
+        Ok(self)
     }
 
     /// Returns whether the structure ends in a flexible array member.

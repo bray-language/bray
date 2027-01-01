@@ -1,8 +1,9 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{TypeExpressionBinder, TypeExpressionScope, TypeParameterBinding};
 use bray_symbols::{
-    AnySymbolId, GenericConstParameterSymbolId, GenericParameterSymbolId, GenericTypeParameterSymbolId,
-    ImportedSymbolSkeleton, SymbolGraph, SymbolName, SymbolOrigin,
+    AnySymbolId, ExternalSymbolIdentity, GenericConstParameterSymbolId, GenericParameterSymbolId,
+    GenericTypeParameterSymbolId, ImplementationSymbolId, ImportedSymbolSkeleton, SymbolGraph, SymbolKey,
+    SymbolKeyData, SymbolName, SymbolOrigin, SynthesizedSymbolRole,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -50,6 +51,39 @@ pub(in crate::compilation) fn header_type_binder<'binding>(
     ))
 }
 
+/// Returns a binder for the header of an implementation with `@parts`, where the name of the whole type stands for the
+/// type of a part.
+pub(in crate::compilation::binder::symbol) fn part_type_binder<'binding>(
+    context: &'binding CompilationBindingContext<'binding>,
+    symbol: AnySymbolId,
+    whole: &str,
+    part: GenericTypeParameterSymbolId,
+) -> BindingQueryResult<TypeExpressionBinder<'binding, crate::fact::FactQueryError>> {
+    let parameters = type_parameter_bindings(context, symbol)?.into_iter().map(|binding| {
+        if binding.name().as_str() == whole {
+            // The scope keeps its own handle to the shared name.
+            TypeParameterBinding::new(binding.name().clone(), part)
+        } else {
+            binding
+        }
+    });
+
+    let scope = TypeExpressionScope::new(
+        symbol,
+        context.symbols.containing_module(symbol).map(|module| module.id()),
+        parameters.collect::<Vec<_>>(),
+        None,
+    );
+
+    Ok(TypeExpressionBinder::new(
+        context.symbols,
+        context,
+        context.semantic_values,
+        scope,
+        context.cancellation,
+    ))
+}
+
 pub(in crate::compilation) fn type_scope(
     context: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,
@@ -82,6 +116,11 @@ fn type_parameter_bindings(
         };
 
         for parameter in parameters {
+            // No source can name the parameter that stands for the type of a part.
+            if is_part_parameter(context.symbols, *parameter) {
+                continue;
+            }
+
             // A parameter without a name already has a syntax error.
             let Some(name) = type_parameter_name(context, owner, *parameter)? else {
                 continue;
@@ -176,6 +215,8 @@ pub(in crate::compilation) trait GenericParameterAccess {
     fn generic_const_parameters(&self, owner: AnySymbolId) -> Option<&[GenericConstParameterSymbolId]>;
 
     fn generic_parameter_ordinal(&self, parameter: GenericParameterSymbolId) -> Option<u32>;
+
+    fn type_parameter_key(&self, parameter: GenericTypeParameterSymbolId) -> Option<&SymbolKey>;
 }
 
 macro_rules! generic_parameters {
@@ -257,12 +298,59 @@ macro_rules! impl_generic_parameter_access {
                     }
                 }
             }
+
+            fn type_parameter_key(&self, parameter: GenericTypeParameterSymbolId) -> Option<&SymbolKey> {
+                self.generic_type_parameter(parameter).map(|record| record.key())
+            }
         }
     };
 }
 
 impl_generic_parameter_access!(SymbolGraph);
 impl_generic_parameter_access!(ImportedSymbolSkeleton);
+
+/// Returns the parameter that stands for the type of a part when `implementation` has `@parts`.
+pub(in crate::compilation) fn part_parameter(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+) -> BindingQueryResult<Option<GenericTypeParameterSymbolId>> {
+    let owner = implementation.into_any();
+
+    if let Some(parameters) = GenericParameterAccess::generic_type_parameters(context.symbols, owner) {
+        return Ok(find_part_parameter(context.symbols, parameters));
+    }
+
+    let imported = context.imported_symbols()?;
+
+    Ok(imported.and_then(|imported| {
+        GenericParameterAccess::generic_type_parameters(imported, owner)
+            .and_then(|parameters| find_part_parameter(imported, parameters))
+    }))
+}
+
+fn find_part_parameter(
+    symbols: &impl GenericParameterAccess,
+    parameters: &[GenericTypeParameterSymbolId],
+) -> Option<GenericTypeParameterSymbolId> {
+    parameters
+        .iter()
+        .copied()
+        .find(|parameter| is_part_parameter(symbols, *parameter))
+}
+
+fn is_part_parameter(symbols: &impl GenericParameterAccess, parameter: GenericTypeParameterSymbolId) -> bool {
+    symbols.type_parameter_key(parameter).is_some_and(|key| match key.data() {
+        SymbolKeyData::Synthesized(key) => key.role() == SynthesizedSymbolRole::ImplementationPartParameter,
+        SymbolKeyData::External(key) => matches!(
+            key.identity(),
+            ExternalSymbolIdentity::Synthesized {
+                role: SynthesizedSymbolRole::ImplementationPartParameter,
+                ..
+            }
+        ),
+        _ => false,
+    })
+}
 
 pub(in crate::compilation) fn generic_parameter_ids(
     symbols: &impl GenericParameterAccess,

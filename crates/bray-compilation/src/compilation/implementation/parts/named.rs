@@ -4,13 +4,12 @@ use std::sync::Arc;
 
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
-use bray_symbols::{
-    DeclaredPartsImplementation, ImplementationSymbolId, NamedTypeSymbolId, TraitSymbolId, TypeData, TypeId,
-};
+use bray_symbols::{DeclaredPartsImplementation, NamedTypeSymbolId, TraitSymbolId, TypeData, TypeId};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{self, binding_query_error};
 use crate::compilation::implementation::index::ImplementationHeader;
+use crate::compilation::implementation::parts::model::PartsImplementation;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// The traits that a declaration asks for with `@parts(...)`.
@@ -82,21 +81,21 @@ impl Compilation {
             .any(|(named, _)| *named == definition))
     }
 
-    /// Whether `implementation`, a built-in implementation for types that get its trait from their parts, is for a type. A
-    /// tuple gets each trait, and another type gets those that its declaration names.
+    /// Whether one of the implementations for types that get a trait from their parts is for a type. A tuple gets each
+    /// trait, and another type gets those that its declaration names.
     pub(in crate::compilation::implementation) fn gets_implementation_from_parts(
         &self,
-        implementation: ImplementationSymbolId,
+        parts: PartsImplementation,
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let named = self.named_for_parts(implementation, cancellation)?;
+        let named = parts.named(self.semantic_value_store()?);
 
         if matches!(self.semantic_value_store()?.type_data(ty), TypeData::Tuple(_)) {
             // A tuple meets a refinement through what the implementation of the refined trait promises.
             let traits = self.implemented_traits(cancellation)?;
 
-            return Ok(traits.value().trait_of(implementation) == Some(named));
+            return Ok(traits.value().trait_of(parts.symbol) == Some(named));
         }
 
         self.names_for_parts(ty, named, cancellation)
@@ -109,7 +108,15 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        Ok(!header.is_for_parts() || self.gets_implementation_from_parts(header.implementation(), ty, cancellation)?)
+        if !header.is_for_parts() {
+            return Ok(true);
+        }
+
+        // An implementation with a wrong header is for no type.
+        match self.as_parts_implementation(header.implementation(), cancellation)? {
+            Some(parts) => self.gets_implementation_from_parts(parts, ty, cancellation),
+            None => Ok(false),
+        }
     }
 
     /// Returns the place that asks for a trait from the parts of a type of this package.

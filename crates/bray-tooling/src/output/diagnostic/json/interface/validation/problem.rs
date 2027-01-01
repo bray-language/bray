@@ -184,42 +184,27 @@ fn identity_surface_problem_fields(
     let mut fields = vec![problem_text("cause", problem.as_str())];
 
     match problem {
-        Problem::Empty | Problem::SymbolCountOverflow => {}
-        Problem::NonCanonicalSymbolId { expected, actual } => {
-            fields.push(problem_count("expected", expected));
-            fields.push(problem_count("actual", actual));
-        }
+        Problem::Empty | Problem::SymbolCountOverflow | Problem::PackageIdentityMismatch => {}
         Problem::MissingPackageRoot { actual } => {
             fields.push(problem_text("actual_kind", actual.as_str()));
         }
         Problem::PackageRootHasContainer { container } => {
             fields.push(problem_count("container", container));
         }
-        Problem::PackageIdentityMismatch { symbol } | Problem::MissingContainer { symbol } => {
+        Problem::MissingContainer { symbol } => {
             fields.push(problem_count("symbol", symbol));
-        }
-        Problem::SymbolKindMismatch { symbol, declared, keyed } => {
-            fields.push(problem_count("symbol", symbol));
-            fields.push(problem_text("declared_kind", declared.as_str()));
-            fields.push(problem_text("keyed_kind", keyed.as_str()));
         }
         Problem::NonCanonicalSymbolOrder { previous, current } => {
             fields.push(problem_count("previous", previous));
             fields.push(problem_count("current", current));
         }
-        Problem::InvalidContainer { symbol, container }
-        | Problem::ContainerKeyMismatch { symbol, container }
-        | Problem::InvalidMember { symbol, container } => {
+        Problem::InvalidContainer { symbol, container } | Problem::InvalidMember { symbol, container } => {
             fields.push(problem_count("symbol", symbol));
             fields.push(problem_count("container", container));
         }
         Problem::InvalidPlace { symbol, place } => {
             fields.push(problem_count("symbol", symbol));
             fields.push(problem_count("place", place));
-        }
-        Problem::UnexpectedRoot { symbol, kind } => {
-            fields.push(problem_count("symbol", symbol));
-            fields.push(problem_text("symbol_kind", kind.as_str()));
         }
     }
 

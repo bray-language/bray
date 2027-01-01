@@ -251,8 +251,30 @@ pub trait ConstantCallResolver: Sync {
     -> CheckerQueryResult<ConstantCallResolution, Self::UpstreamError>;
 }
 
+/// The parts of a struct, or those of all variants of a union, in declaration order.
+pub type ConstantParts = [ConstantPart];
+
+/// A part of a constant value that a loop over its parts gives.
+#[derive(Clone, Copy, Debug)]
+pub struct ConstantPart {
+    /// The variant of a union that has the part.
+    pub variant: Option<bray_symbols::UnionVariantSymbolId>,
+    /// How the whole value reaches the part, unless it is in a field that isn't visible.
+    pub step: Option<bray_symbols::ConstantPlaceStep>,
+    pub ty: bray_symbols::TypeId,
+    /// What replaces the parameter for the type of a part, and what satisfies its constraint.
+    pub substitution: bray_symbols::GenericSubstitutionId,
+}
+
 /// Resolves stable references used by an imported const-callable body template.
 pub trait ConstantTemplateResolver: ConstantCallResolver {
+    /// Returns the parts that a loop runs for whose cursor has the type `cursor` in code with the arguments `arguments`.
+    fn constant_parts(
+        &self,
+        cursor: bray_symbols::TypeId,
+        arguments: bray_symbols::GenericSubstitutionId,
+    ) -> CheckerQueryResult<DiagnosticResult<Arc<ConstantParts>>, Self::UpstreamError>;
+
     /// Returns what `Self` stands for in a declaration that belongs to an implementation or to the trait that it is for. In
     /// a trait it also has what satisfies the constraints of the trait.
     fn implementation_self(

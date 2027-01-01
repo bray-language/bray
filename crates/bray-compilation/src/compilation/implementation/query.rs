@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     GenericSubstitutionId, ImplementationCandidate, ImplementationCandidateSet, ImplementationCoherenceEvidence,
@@ -148,7 +148,7 @@ impl super::super::Compilation {
             }),
             DiagnosticBag::merged_all([head.diagnostics(), coherence.diagnostics()]),
         )
-        .for_parts(self.is_parts_implementation(implementation.into_any())))
+        .for_parts(self.is_parts_implementation(implementation.into_any(), context.cancellation())?))
     }
 
     fn compute_implementation_candidate_set(

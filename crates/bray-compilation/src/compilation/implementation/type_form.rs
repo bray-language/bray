@@ -10,7 +10,6 @@ use hashbrown::HashSet;
 use super::fulfillment::{
     callable_instance, fulfilled_callable, implementation_callable_instance, implementation_fulfillments,
 };
-use super::parts::whole_type;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::KnownConditions;
@@ -59,12 +58,13 @@ impl Compilation {
         let values = binding_context.semantic_values();
         let cancellation = binding_context.cancellation();
 
-        let (requirements, diagnostics) = if self.compares_fields(implementation, callable)? {
-            // The package of a struct or a union chose what implements the trait for each field.
-            let implementation = ImplementationSymbolId::try_from_any(implementation.symbol())
-                .expect("a type form comparison belongs to an implementation");
+        let marked = match ImplementationSymbolId::try_from_any(implementation.symbol()) {
+            Some(implementation) => self.as_parts_implementation(implementation, cancellation)?,
+            None => None,
+        };
 
-            self.instantiated_parts_requirements(implementation, callable.substitution(), cancellation)?
+        let (requirements, diagnostics) = if let Some(parts) = marked {
+            self.instantiated_parts_requirements(parts, callable.substitution(), cancellation)?
                 .into_parts()
         } else {
             let (requirements, diagnostics) = self
@@ -93,24 +93,6 @@ impl Compilation {
             .collect::<Result<Vec<_>, FactQueryError>>()?;
 
         Ok(Some(DiagnosticResult::new(parts, diagnostics)))
-    }
-
-    /// Whether the comparison `callable` of `implementation` compares the fields of a struct or a union.
-    fn compares_fields(
-        &self,
-        implementation: GenericOwnerId,
-        callable: CallableInstanceData,
-    ) -> Result<bool, FactQueryError> {
-        if !self.is_parts_implementation(implementation.symbol()) {
-            return Ok(false);
-        }
-
-        let values = self.semantic_value_store()?;
-
-        Ok(matches!(
-            values.type_data(whole_type(values, callable.substitution())),
-            TypeData::Named { .. }
-        ))
     }
 
     /// Returns which of the `declared` promises a built-in comparison of a type form keeps: those that all the

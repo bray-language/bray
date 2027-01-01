@@ -1,12 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_symbols::{
-    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, SymbolKey, SymbolKeyData, SymbolKind,
-    SymbolOrdinal,
-};
+use bray_symbols::{ExternalSymbolIdentity, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal};
 
 use super::{InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface};
 use crate::InterfaceSectionTag;
+use crate::external_key::{write_identity, write_key};
 use crate::semantic::encode_value;
 use crate::tag::WireTag;
 use bray_base::WireEncoder;
@@ -47,7 +45,7 @@ impl StringEncoder {
         }
 
         for symbol in surface.symbols().symbols() {
-            collect_key_strings(symbol.key(), &mut values);
+            collect_identity_text(symbol.identity(), &mut values);
         }
 
         for edge in surface.re_exports() {
@@ -55,7 +53,9 @@ impl StringEncoder {
 
             match edge.target() {
                 InterfaceSymbolReference::Dependency { key, .. } => {
-                    collect_key_strings(key, &mut values);
+                    for key in key.ancestors() {
+                        collect_identity_text(key.identity(), &mut values);
+                    }
                 }
                 InterfaceSymbolReference::CompilerKnown(reference) => {
                     collect_compiler_known_key_strings(reference.key(), &mut values);
@@ -106,34 +106,15 @@ fn collect_identity_strings(identity: &PackageInterfaceIdentity, values: &mut BT
     values.insert(identity.public_surface().as_str().to_owned());
 }
 
-fn collect_key_strings(key: &ExternalSymbolKey, values: &mut BTreeSet<String>) {
-    let mut current = Some(key);
-
-    while let Some(key) = current {
-        match key.data() {
-            ExternalSymbolKeyData::Package(package) => {
-                values.insert(package.as_str().to_owned());
-            }
-            ExternalSymbolKeyData::Module { package, path } => {
-                values.extend(path.segments().map(str::to_owned));
-                current = Some(package);
-                continue;
-            }
-            ExternalSymbolKeyData::Declaration { owner, identity, .. } => {
-                if let ExternalDeclarationIdentity::Name(name) = identity {
-                    values.insert(name.as_str().to_owned());
-                }
-
-                current = Some(owner);
-                continue;
-            }
-            ExternalSymbolKeyData::Synthesized { owner, .. } => {
-                current = Some(owner);
-                continue;
-            }
+fn collect_identity_text(identity: &ExternalSymbolIdentity, values: &mut BTreeSet<String>) {
+    match identity {
+        ExternalSymbolIdentity::Package(package) => {
+            values.insert(package.as_str().to_owned());
         }
-
-        current = None;
+        ExternalSymbolIdentity::Module(path) => values.extend(path.segments().map(str::to_owned)),
+        ExternalSymbolIdentity::Declaration { .. } | ExternalSymbolIdentity::Synthesized { .. } => {
+            values.extend(identity.name().map(|name| name.as_str().to_owned()));
+        }
     }
 }
 
@@ -170,7 +151,10 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
     let mut encoder = WireEncoder::new();
 
     for symbol in surface.symbols().symbols() {
-        encoder.write_number(symbol.kind().to_wire());
+        write_identity(&mut encoder, symbol.identity(), &mut |encoder, text| {
+            encoder.write_number(strings.id(text));
+        });
+
         encoder.write_number(symbol.visibility().to_wire());
 
         // Only the package has no container.
@@ -178,8 +162,6 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
             encoder.write_number(container.raw());
             encoder.write_number(symbol.place());
         }
-
-        encode_local_key_component(&mut encoder, symbol.key(), strings);
 
         if symbol.kind().is_field() {
             encoder.write_number(u32::from(symbol.allows_mutation()));
@@ -195,49 +177,6 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
         checked_u64(surface.symbols().symbols().len()),
         encoder,
     )
-}
-
-fn encode_local_key_component(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strings: &StringEncoder) {
-    match key.data() {
-        ExternalSymbolKeyData::Package(package) => {
-            encoder.write_number(1);
-            encoder.write_number(strings.id(package.as_str()));
-        }
-        ExternalSymbolKeyData::Module { path, .. } => {
-            encoder.write_number(2);
-            encoder.write_count(path.segments().len());
-
-            for segment in path.segments() {
-                encoder.write_number(strings.id(segment));
-            }
-        }
-        ExternalSymbolKeyData::Declaration { identity, .. } => {
-            encoder.write_number(3);
-            encode_declaration_identity(encoder, identity, strings);
-        }
-        ExternalSymbolKeyData::Synthesized { role, ordinal, .. } => {
-            encoder.write_number(4);
-            encoder.write_number(role.to_wire());
-            encoder.write_optional_number(ordinal.map(SymbolOrdinal::raw));
-        }
-    }
-}
-
-fn encode_declaration_identity(
-    encoder: &mut WireEncoder,
-    identity: &ExternalDeclarationIdentity,
-    strings: &StringEncoder,
-) {
-    match identity {
-        ExternalDeclarationIdentity::Name(name) => {
-            encoder.write_number(1);
-            encoder.write_number(strings.id(name.as_str()));
-        }
-        ExternalDeclarationIdentity::Ordinal(ordinal) => {
-            encoder.write_number(2);
-            encoder.write_number(ordinal.raw());
-        }
-    }
 }
 
 fn encode_overload_arms(surface: &PackageInterfaceSurface) -> EncodedSurfaceSection {
@@ -271,7 +210,7 @@ fn encode_re_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder)
             InterfaceSymbolReference::Dependency { dependency, key } => {
                 encoder.write_number(2);
                 encoder.write_number(dependency.raw());
-                encode_external_key(&mut encoder, key, strings);
+                write_key(&mut encoder, key, &mut |encoder, text| encoder.write_number(strings.id(text)));
             }
             InterfaceSymbolReference::CompilerKnown(reference) => {
                 encoder.write_number(3);
@@ -333,25 +272,6 @@ fn encode_compiler_known_key(encoder: &mut WireEncoder, key: &SymbolKey, strings
     }
 }
 
-fn encode_external_key(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strings: &StringEncoder) {
-    let mut components = Vec::new();
-    let mut current = Some(key);
-
-    while let Some(key) = current {
-        components.push(key);
-        current = key.owner();
-    }
-
-    components.reverse();
-
-    encoder.write_count(components.len());
-
-    for component in components {
-        encoder.write_number(component.kind().to_wire());
-        encode_local_key_component(encoder, component, strings);
-    }
-}
-
 fn encoded_section(tag: InterfaceSectionTag, record_count: u64, encoder: WireEncoder) -> EncodedSurfaceSection {
     EncodedSurfaceSection { tag, record_count, payload: encoder.into_bytes() }
 }
@@ -400,7 +320,7 @@ mod tests {
     #[test]
     fn unknown_declaration_and_lookup_visibility_tags_are_rejected() {
         for (tag, position) in [
-            (InterfaceSectionTag::SymbolIdentities, 1),
+            (InterfaceSectionTag::SymbolIdentities, 2),
             (InterfaceSectionTag::ReExports, 2),
         ] {
             let mut sections = encode_surface(&surface(false));
@@ -511,8 +431,7 @@ mod tests {
         let mut places = BTreeMap::new();
 
         keys.iter()
-            .enumerate()
-            .map(|(index, key)| {
+            .map(|key| {
                 let container = key.owner().and_then(|owner| keys.iter().position(|key| key == owner));
                 let next = places.entry(container).or_insert(0);
                 let place = *next;
@@ -520,9 +439,7 @@ mod tests {
                 *next += 1;
 
                 let symbol = ImportedSymbolIdentityInput::new(
-                    InterfaceSymbolId::new(index as u32),
-                    key.clone(),
-                    key.kind(),
+                    key.identity().clone(),
                     container.map(|index| InterfaceSymbolId::new(index as u32)),
                     place,
                     MemberVisibility::Public,
@@ -538,11 +455,12 @@ mod tests {
     }
 
     fn symbol(kind: SymbolKind) -> InterfaceSymbolId {
-        symbols()
+        let index = symbols()
             .iter()
-            .find(|symbol| symbol.kind() == kind)
-            .unwrap_or_else(|| panic!("the test symbols must contain a {kind:?}"))
-            .id()
+            .position(|symbol| symbol.kind() == kind)
+            .unwrap_or_else(|| panic!("the test symbols must contain a {kind:?}"));
+
+        InterfaceSymbolId::new(index as u32)
     }
 
     fn surface(reverse: bool) -> PackageInterfaceSurface {

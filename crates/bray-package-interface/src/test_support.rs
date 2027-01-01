@@ -8,8 +8,8 @@ use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathBound, AccessPathRoot, AccessPathStep, CallableContractClause,
     CallableContractSet, CallablePhaseBehavior, CallablePhaseBehaviors, CallableSignatureTemplate, CheckedConstraint,
-    DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageMember, PredicateDefinitionState,
-    PredicateSemanticSummary, PredicateSignatureTemplate, TargetPropertyDependency,
+    DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageField, DeclaredStructStorageMember,
+    PredicateDefinitionState, PredicateSemanticSummary, PredicateSignatureTemplate, TargetPropertyDependency,
 };
 use bray_symbols::{
     ExternalSymbolKey, InterfaceSymbolId, ModulePathKey, PackageIdentity, PackageVersion, SymbolKind, SymbolName,
@@ -468,7 +468,10 @@ fn declaration_templates(
 }
 
 fn type_representations(structure: InterfaceSymbolReference) -> [InterfaceTypeRepresentation; 1] {
-    let member = DeclaredStructStorageMember::new(None, InterfaceTypeId::new(0));
+    let member = DeclaredStructStorageMember::new(
+        DeclaredStructStorageField::Hidden(symbol_name("hidden")),
+        InterfaceTypeId::new(0),
+    );
 
     [
         InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Structure([member].into()))

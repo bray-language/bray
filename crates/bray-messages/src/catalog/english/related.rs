@@ -10,9 +10,8 @@ const FIRST_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the fir
 const BORROW_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "conflicting borrow established here",
 )];
-const DEPENDENCY_STORAGE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "referenced storage borrowed here",
-)];
+const DEPENDENCY_STORAGE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this is the borrowed storage")];
+const CALL_KEEPS_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this call gets the borrow")];
 const LENT_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the borrow is lent here")];
 const SUSPENSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the task can continue on another thread after this `await`",
@@ -79,6 +78,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::FirstTraitName => &[MessageTemplatePart::Text("first named here")],
         DiagnosticRelatedLocationKind::BorrowOrigin => BORROW_ORIGIN,
         DiagnosticRelatedLocationKind::DependencyStorageOrigin => DEPENDENCY_STORAGE_ORIGIN,
+        DiagnosticRelatedLocationKind::CallKeepsBorrow => CALL_KEEPS_BORROW,
         DiagnosticRelatedLocationKind::LentInput => LENT_INPUT,
         DiagnosticRelatedLocationKind::Suspension => SUSPENSION,
         DiagnosticRelatedLocationKind::FiniteIteratorPromise => FINITE_ITERATOR_PROMISE,

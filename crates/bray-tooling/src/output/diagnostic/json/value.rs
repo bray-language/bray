@@ -184,6 +184,7 @@ impl DiagnosticTypeJson {
             DiagnosticType::C128 => Self::of("c128"),
             DiagnosticType::C256 => Self::of("c256"),
             DiagnosticType::Unknown => Self::of("unknown"),
+            DiagnosticType::Part => Self::of("part"),
             DiagnosticType::Elided => Self::of("elided"),
             DiagnosticType::ContextualSelf => Self::of("contextual_self"),
             DiagnosticType::Named(named) => Self::with_parts("named", applied(named)),

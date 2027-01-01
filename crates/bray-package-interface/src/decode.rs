@@ -1,3 +1,5 @@
+use crate::framing::malformed;
+use crate::tag::WireTag;
 use crate::{InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
 use bray_base::{WireDecodeError, WireReader};
 
@@ -9,11 +11,29 @@ pub(crate) fn read_optional_number(
     match read_number(reader, context, field)? {
         0 => Ok(None),
         1 => Ok(Some(read_number(reader, context, field)?)),
-        actual => Err(InterfaceValidationError::Malformed {
-            context,
-            cause: InterfaceMalformedCause::InvalidDiscriminant { field, actual: u64::from(actual) },
-        }),
+        actual => Err(invalid_discriminant(context, field, actual)),
     }
+}
+
+pub(crate) fn read_tag<T: WireTag>(
+    reader: &mut WireReader<'_>,
+    context: InterfaceValidationContext,
+    field: InterfaceValidationField,
+) -> Result<T, InterfaceValidationError> {
+    let actual = read_number(reader, context, field)?;
+
+    T::from_wire(actual).ok_or_else(|| invalid_discriminant(context, field, actual))
+}
+
+pub(crate) const fn invalid_discriminant(
+    context: InterfaceValidationContext,
+    field: InterfaceValidationField,
+    actual: u32,
+) -> InterfaceValidationError {
+    malformed(
+        context,
+        InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 },
+    )
 }
 
 pub(crate) fn read_number(
