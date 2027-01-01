@@ -1,4 +1,6 @@
+use std::io::Read;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::diagnostic::{
     InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
@@ -35,6 +37,16 @@ pub(crate) fn checked_range(offset: u64, length: u64, file_length: usize) -> Res
     }
 
     Ok(start..end)
+}
+
+/// Reads the next `length` bytes of a file directly into shared bytes. Reading them into a vector first would need every
+/// page twice.
+pub(crate) fn read_shared(file: &mut std::fs::File, length: usize) -> std::io::Result<Arc<[u8]>> {
+    let mut bytes = std::iter::repeat_n(0, length).collect::<Arc<[u8]>>();
+
+    file.read_exact(Arc::get_mut(&mut bytes).expect("new bytes have one owner"))?;
+
+    Ok(bytes)
 }
 
 pub(crate) fn allocate_items<T>(
