@@ -24,12 +24,15 @@ pub(in super::super) fn codegen_compilation(
     (backend, compilation)
 }
 
-/// Assigns source identities in order and imports the target's cached test runtime library.
+/// Assigns source identities in order and imports the target's cached test runtime library and the package `core`.
 pub(in super::super) fn source_request_with_runtime(
     sources: &[&str],
     options: CompilationOptions,
 ) -> CompilationRequest {
-    let runtime_dependency = crate::test_support::runtime_standard_library_dependency(options.selected_target());
+    let dependencies = [
+        crate::test_support::runtime_standard_library_dependency(options.selected_target()),
+        crate::test_support::core_library_dependency(options.selected_target()),
+    ];
 
     CompilationRequest::with_options(
         crate::test_support::package_identity(),
@@ -45,7 +48,7 @@ pub(in super::super) fn source_request_with_runtime(
             .collect(),
         options,
     )
-    .with_dependency_interfaces([runtime_dependency])
+    .with_dependency_interfaces(dependencies)
 }
 
 /// Compiles `source` as a part of the standard library, with the package `core`.
