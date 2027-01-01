@@ -47,29 +47,11 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             format_english_quoted_text(package.as_str())
         ),
         Problem::SurfaceIdentity(cause) => format_english_identity_surface_problem(*cause),
-        Problem::SurfaceRelationshipSymbolOutOfBounds(relationship) => format!(
-            "{} relationship from symbol {} to symbol {} references a record outside the identity table",
-            format_english_interface_relationship_kind(relationship.kind()),
-            relationship.owner(),
-            relationship.member(),
-        ),
-        Problem::SurfaceInvalidRelationship(relationship) => format!(
-            "{} relationship from symbol {} to symbol {} has invalid semantic shape",
-            format_english_interface_relationship_kind(relationship.kind()),
-            relationship.owner(),
-            relationship.member(),
-        ),
-        Problem::SurfaceInvalidRelationshipPosition { relationship, expected } => format!(
-            "{} relationship for owner {} has ordinal {}, but ordinal {expected} is required",
-            format_english_interface_relationship_kind(relationship.kind()),
-            relationship.owner(),
-            relationship.ordinal(),
-        ),
-        Problem::SurfaceMissingContainment(symbol) => {
-            format!("symbol record {symbol} has no containment relationship")
+        Problem::SurfaceOverloadArmOutOfBounds(symbol) => {
+            format!("overload arm references missing symbol record {symbol}")
         }
-        Problem::SurfaceDuplicateContainment(symbol) => {
-            format!("symbol record {symbol} has more than one containment relationship")
+        Problem::SurfaceInvalidOverload(symbol) => {
+            format!("symbol record {symbol} is not an overload family and cannot have arms")
         }
         Problem::SurfaceExportOwnerOutOfBounds(owner) => {
             format!("re-export belongs to missing module record {owner}")
@@ -135,6 +117,14 @@ fn format_english_identity_surface_problem(
         }
         Problem::ContainerKeyMismatch { symbol, container } => {
             format!("symbol record {symbol} names container {container}, but its external identity names another owner")
+        }
+        Problem::InvalidMember { symbol, container } => {
+            format!("symbol record {symbol} is of a kind that container {container} cannot have")
+        }
+        Problem::InvalidPlace { symbol, place } => {
+            format!(
+                "place {place} of symbol record {symbol} is taken or leaves a gap among the members of its container"
+            )
         }
         Problem::UnexpectedRoot { symbol, kind } => format!(
             "symbol record {symbol} introduces an unexpected {} root",
@@ -284,29 +274,6 @@ fn format_english_semantic_content_problem(problem: &bray_diagnostics::Diagnosti
             "the {} value table cannot represent another entry",
             format_english_semantic_value_kind(*value_kind)
         ),
-    }
-}
-
-const fn format_english_interface_relationship_kind(
-    kind: bray_diagnostics::DiagnosticInterfaceRelationshipKind,
-) -> &'static str {
-    use bray_diagnostics::DiagnosticInterfaceRelationshipKind as Kind;
-
-    match kind {
-        Kind::PackageModule => "package-module",
-        Kind::ModuleMember => "module-member",
-        Kind::TypeMember => "type-member",
-        Kind::TraitMember => "trait-member",
-        Kind::ImplementationMember => "implementation-member",
-        Kind::StructField => "structure-field",
-        Kind::UnionVariant => "union-variant",
-        Kind::UnionPayloadField => "union-payload-field",
-        Kind::GenericParameter => "generic-parameter",
-        Kind::CallableParameter => "callable-parameter",
-        Kind::PredicateParameter => "predicate-parameter",
-        Kind::OverloadArm => "overload-arm",
-        Kind::ImplementationFulfillment => "implementation-fulfillment",
-        Kind::DefaultProvider => "default-provider",
     }
 }
 

@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use crate::relationship::{OverloadRelationships, RelationshipSource};
 use crate::{
-    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedSemanticAddress,
-    ImportedSymbolIdentity, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId,
-    PackageIdentity, SymbolId,
+    AnySymbolId, CallablePosition, ExternalSymbolKey, ImportedInterfaceId, ImportedOverloadArm,
+    ImportedPackageIdentitySurface, ImportedSemanticAddress, ImportedSymbolIdentity, ImportedSymbolSkeletonBuildError,
+    ImportedSymbolSkeletonInput, InterfaceSymbolId, PackageIdentity, RuntimeDefaultPresence, SymbolId,
 };
 
 /// One loaded package surface. Its symbols have consecutive IDs in the order of their keys.
@@ -12,6 +14,7 @@ pub(super) struct ImportedSurface {
     interface: ImportedInterfaceId,
     first: SymbolId,
     symbols: ImportedPackageIdentitySurface,
+    overload_arms: Arc<[ImportedOverloadArm]>,
 }
 
 impl ImportedSurface {
@@ -72,8 +75,9 @@ impl ImportedSurfaces {
                 let surface = ImportedSurface {
                     interface: input.interface(),
                     first: SymbolId::new(first),
-                    // The symbols are Arc-backed.
+                    // The symbols and the arms are Arc-backed.
                     symbols: input.symbols().clone(),
+                    overload_arms: Arc::clone(input.overload_arms()),
                 };
 
                 first += input.symbols().symbols().len() as u32;
@@ -89,10 +93,6 @@ impl ImportedSurfaces {
             .collect();
 
         Ok(Self { surfaces, positions })
-    }
-
-    pub(super) fn iter(&self) -> std::slice::Iter<'_, ImportedSurface> {
-        self.surfaces.iter()
     }
 
     /// Returns how many symbols all packages have.
@@ -146,5 +146,64 @@ impl ImportedSurfaces {
             .ok()?;
 
         Some(&self.surfaces[position])
+    }
+}
+
+impl ImportedSurfaces {
+    /// Returns the symbols that a symbol contains, with the providers of defaults.
+    fn children(&self, owner: AnySymbolId) -> impl Iterator<Item = AnySymbolId> {
+        self.find(owner.symbol_id()).into_iter().flat_map(|(surface, identity)| {
+            let children = surface.symbols.children(identity.id()).iter();
+
+            children.map(|child| surface.contained(*child))
+        })
+    }
+}
+
+impl RelationshipSource for ImportedSurfaces {
+    fn members(&self, owner: AnySymbolId) -> impl Iterator<Item = AnySymbolId> {
+        self.children(owner).filter(|child| !child.kind().is_default_provider())
+    }
+
+    fn owner(&self, member: AnySymbolId) -> Option<AnySymbolId> {
+        let (surface, identity) = self.find(member.symbol_id())?;
+
+        identity.container().map(|container| surface.contained(container))
+    }
+
+    fn allows_mutation(&self, field: AnySymbolId) -> bool {
+        self.find(field.symbol_id())
+            .is_some_and(|(_, identity)| identity.allows_mutation())
+    }
+
+    fn position(&self, field: AnySymbolId) -> CallablePosition {
+        self.find(field.symbol_id())
+            .map_or(CallablePosition::NamedOnly, |(_, identity)| identity.position())
+    }
+
+    fn default_provider(&self, member: AnySymbolId) -> Option<AnySymbolId> {
+        self.children(member).find(|child| child.kind().is_default_provider())
+    }
+
+    /// An imported default has no syntax, only its provider.
+    fn runtime_default(&self, member: AnySymbolId) -> RuntimeDefaultPresence {
+        match self.default_provider(member) {
+            Some(_) => RuntimeDefaultPresence::Present,
+            None => RuntimeDefaultPresence::Absent,
+        }
+    }
+
+    fn overload_arms(&self, overload: AnySymbolId) -> OverloadRelationships {
+        let arms = self.find(overload.symbol_id()).into_iter().flat_map(|(surface, identity)| {
+            let arms = &surface.overload_arms;
+            let start = arms.partition_point(|arm| arm.overload() < identity.id());
+
+            arms[start..]
+                .iter()
+                .take_while(|arm| arm.overload() == identity.id())
+                .map(|arm| surface.contained(arm.arm()))
+        });
+
+        OverloadRelationships { arm_syntax: Box::default(), arms: arms.collect() }
     }
 }

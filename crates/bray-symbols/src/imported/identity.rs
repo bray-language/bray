@@ -2,9 +2,11 @@ use std::{marker::PhantomData, sync::Arc};
 
 use bray_base::shared_slice;
 
+use super::children::ImportedChildren;
 use crate::{
-    ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ImportedInterfaceId,
-    InterfaceSymbolId, MemberVisibility, PackageIdentity, SymbolKind, SymbolName, SymbolOrigin,
+    CallablePosition, ExactSymbolId, ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData,
+    ImportedInterfaceId, InterfaceSymbolId, MemberVisibility, PackageIdentity, SymbolKind, SymbolName, SymbolOrigin,
+    SymbolRelationshipKind,
 };
 
 /// One imported symbol identity record awaiting whole-surface validation.
@@ -17,19 +19,55 @@ pub struct ImportedSymbolIdentityInput {
     key: ExternalSymbolKey,
     kind: SymbolKind,
     container: Option<InterfaceSymbolId>,
+    place: u32,
     visibility: MemberVisibility,
+    position: CallablePosition,
+    allows_mutation: bool,
 }
 
 impl ImportedSymbolIdentityInput {
     /// Creates an immutable decoded identity record.
+    ///
+    /// The place counts the members of the container from zero, in the order of their declarations.
     pub fn new(
         id: InterfaceSymbolId,
         key: ExternalSymbolKey,
         kind: SymbolKind,
         container: Option<InterfaceSymbolId>,
+        place: u32,
         visibility: MemberVisibility,
     ) -> Self {
-        Self { id, key, kind, container, visibility }
+        Self {
+            id,
+            key,
+            kind,
+            container,
+            place,
+            visibility,
+            position: CallablePosition::NamedOnly,
+            allows_mutation: false,
+        }
+    }
+
+    /// Permits the mutation of a field after initialization.
+    pub fn with_mutation(mut self) -> Self {
+        assert!(self.kind.is_field(), "only a field permits mutation: {self:?}");
+
+        self.allows_mutation = true;
+
+        self
+    }
+
+    /// Sets how the construction of a variant may pass a payload field.
+    pub fn with_position(mut self, position: CallablePosition) -> Self {
+        assert!(
+            self.kind == SymbolKind::UnionPayloadField,
+            "only a payload field has a call position: {self:?}"
+        );
+
+        self.position = position;
+
+        self
     }
 
     /// Returns the artifact-local symbol ID.
@@ -50,6 +88,11 @@ impl ImportedSymbolIdentityInput {
     /// Returns the artifact-local semantic container.
     pub const fn container(&self) -> Option<InterfaceSymbolId> {
         self.container
+    }
+
+    /// Returns the position among the members of the container.
+    pub const fn place(&self) -> u32 {
+        self.place
     }
 
     /// Returns the declaration's accessibility at its own boundary.
@@ -81,6 +124,21 @@ impl ImportedSymbolIdentity {
     /// Returns the artifact-local semantic container.
     pub const fn container(&self) -> Option<InterfaceSymbolId> {
         self.0.container()
+    }
+
+    /// Returns the position among the members of the container.
+    pub const fn place(&self) -> u32 {
+        self.0.place()
+    }
+
+    /// Returns how the construction of a variant may pass a payload field.
+    pub const fn position(&self) -> CallablePosition {
+        self.0.position
+    }
+
+    /// Returns whether a field permits mutation after initialization.
+    pub const fn allows_mutation(&self) -> bool {
+        self.0.allows_mutation
     }
 
     /// Returns the declaration's accessibility at its own boundary.
@@ -172,6 +230,20 @@ pub enum ImportedIdentitySurfaceError {
         /// The declared container ID.
         container: InterfaceSymbolId,
     },
+    /// The container is of a kind that has no members of the record's kind.
+    InvalidMember {
+        /// The contained record.
+        symbol: InterfaceSymbolId,
+        /// The declared container ID.
+        container: InterfaceSymbolId,
+    },
+    /// The members of a container do not have the places from zero without gaps.
+    InvalidPlace {
+        /// The record whose place is taken or too high.
+        symbol: InterfaceSymbolId,
+        /// The declared place.
+        place: u32,
+    },
     /// A second root or a compiler-known root appears in a package surface.
     UnexpectedRoot {
         /// The invalid root record.
@@ -190,6 +262,7 @@ pub enum ImportedIdentitySurfaceError {
 pub struct ImportedPackageIdentitySurface {
     package: PackageIdentity,
     symbols: Arc<[ImportedSymbolIdentity]>,
+    children: ImportedChildren,
 }
 
 impl ImportedPackageIdentitySurface {
@@ -202,10 +275,12 @@ impl ImportedPackageIdentitySurface {
 
         validate_surface(&package, &inputs)?;
 
+        let children = ImportedChildren::try_new(&inputs)?;
+
         let symbols: Vec<ImportedSymbolIdentity> =
             inputs.into_iter().map(ImportedSymbolIdentity::from_validated).collect();
 
-        Ok(Self { package, symbols: shared_slice(symbols) })
+        Ok(Self { package, symbols: shared_slice(symbols), children })
     }
 
     /// Returns the package identity declared by this surface.
@@ -226,6 +301,11 @@ impl ImportedPackageIdentitySurface {
     /// Returns a validated identity record by its checked interface-local ID.
     pub fn symbol(&self, id: InterfaceSymbolId) -> Option<&ImportedSymbolIdentity> {
         id.to_index().and_then(|index| self.symbols.get(index))
+    }
+
+    /// Returns the symbols that a symbol contains, in the order of their places.
+    pub fn children(&self, container: InterfaceSymbolId) -> &[InterfaceSymbolId] {
+        self.children.of(container)
     }
 
     /// Returns the interface-local ID of the record with one exact external key.
@@ -438,6 +518,10 @@ fn validate_containment(
         return Err(ImportedIdentitySurfaceError::ContainerKeyMismatch { symbol: symbol.id(), container });
     }
 
+    if !SymbolRelationshipKind::contains(container_symbol.kind(), symbol.kind()) {
+        return Err(ImportedIdentitySurfaceError::InvalidMember { symbol: symbol.id(), container });
+    }
+
     Ok(())
 }
 
@@ -487,6 +571,7 @@ mod tests {
                 package_key,
                 SymbolKind::Package,
                 None,
+                0,
                 crate::MemberVisibility::Public,
             ),
             ImportedSymbolIdentityInput::new(
@@ -494,6 +579,7 @@ mod tests {
                 module_key,
                 SymbolKind::Module,
                 Some(InterfaceSymbolId::new(0)),
+                0,
                 crate::MemberVisibility::Public,
             ),
             ImportedSymbolIdentityInput::new(
@@ -501,6 +587,7 @@ mod tests {
                 function_key,
                 SymbolKind::Function,
                 Some(InterfaceSymbolId::new(1)),
+                0,
                 crate::MemberVisibility::Public,
             ),
         ];
@@ -567,6 +654,7 @@ mod tests {
             function.key().clone(),
             SymbolKind::Function,
             Some(InterfaceSymbolId::new(1)),
+            0,
             crate::MemberVisibility::Public,
         ));
 
@@ -592,6 +680,7 @@ mod tests {
             function.key().clone(),
             SymbolKind::Predicate,
             Some(InterfaceSymbolId::new(1)),
+            0,
             crate::MemberVisibility::Public,
         ));
 
@@ -619,6 +708,7 @@ mod tests {
                 key,
                 SymbolKind::Function,
                 Some(InterfaceSymbolId::new(1)),
+                1,
                 crate::MemberVisibility::Public,
             ));
 
@@ -646,6 +736,7 @@ mod tests {
             function.key().clone(),
             SymbolKind::Function,
             Some(InterfaceSymbolId::new(u32::MAX)),
+            0,
             crate::MemberVisibility::Public,
         ));
 
@@ -656,6 +747,53 @@ mod tests {
                 container: InterfaceSymbolId::new(u32::MAX),
             })
         );
+    }
+
+    #[test]
+    fn the_members_of_a_container_take_every_place_from_zero() {
+        let surface = |places: [u32; 3]| {
+            let (package, mut records) = valid_records();
+
+            let module = records[1].key().clone();
+
+            records.truncate(2);
+
+            records.extend(["first", "second", "third"].into_iter().zip(places).enumerate().map(
+                |(index, (name, place))| {
+                    let key = ExternalSymbolKey::named(module.clone(), SymbolKind::Function, symbol_name(name))
+                        .expect("function must support named external identity");
+
+                    ImportedSymbolIdentityInput::new(
+                        InterfaceSymbolId::new(index as u32 + 2),
+                        key,
+                        SymbolKind::Function,
+                        Some(InterfaceSymbolId::new(1)),
+                        place,
+                        crate::MemberVisibility::Public,
+                    )
+                },
+            ));
+
+            ImportedPackageIdentitySurface::try_new(package, records)
+        };
+
+        let valid = surface([2, 0, 1]).expect("the places of the test members must be valid");
+
+        assert_eq!(valid.children(InterfaceSymbolId::new(0)), [InterfaceSymbolId::new(1)]);
+        assert_eq!(valid.children(InterfaceSymbolId::new(1)), [3, 4, 2].map(InterfaceSymbolId::new));
+        assert_eq!(valid.children(InterfaceSymbolId::new(4)), []);
+        assert_eq!(valid.children(InterfaceSymbolId::new(5)), []);
+
+        for (places, symbol, place) in [
+            ([0, 0, 1], 3, 0),
+            ([0, 1, 3], 4, 3),
+            ([0, u32::MAX, 1], 3, u32::MAX),
+        ] {
+            assert_eq!(
+                surface(places),
+                Err(ImportedIdentitySurfaceError::InvalidPlace { symbol: InterfaceSymbolId::new(symbol), place })
+            );
+        }
     }
 
     #[test]

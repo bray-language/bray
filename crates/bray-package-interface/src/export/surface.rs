@@ -1,14 +1,13 @@
 use std::collections::BTreeMap;
 
-use bray_symbols::{ImportedSymbolIdentityInput, InterfaceSymbolId};
+use bray_symbols::{ImportedOverloadArm, ImportedSymbolIdentityInput, InterfaceSymbolId, SymbolKind};
 
 use super::{
-    ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportSurfaceError,
+    ExportOverloadArmInput, ExportSymbolInput, ExportSymbolReferenceInput, PackageInterfaceExportSurfaceError,
     ReExportInput,
 };
 use crate::{
-    InterfaceDependency, InterfaceReExport, InterfaceSymbolReference, PackageInterfaceIdentity,
-    PackageInterfaceSurface, SymbolRelationship,
+    InterfaceDependency, InterfaceReExport, InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface,
 };
 
 /// Creates a public surface with canonical symbol identities.
@@ -16,15 +15,15 @@ pub fn build_package_interface_surface(
     identity: PackageInterfaceIdentity,
     dependencies: impl IntoIterator<Item = InterfaceDependency>,
     symbols: impl IntoIterator<Item = ExportSymbolInput>,
-    relationships: impl IntoIterator<Item = ExportRelationshipInput>,
+    overload_arms: impl IntoIterator<Item = ExportOverloadArmInput>,
     re_exports: impl IntoIterator<Item = ReExportInput>,
 ) -> Result<PackageInterfaceSurface, PackageInterfaceExportSurfaceError> {
     let (symbols, symbol_ids) = canonical_symbols(symbols)?;
 
-    let relationships = resolve_relationships(relationships, &symbol_ids)?;
+    let overload_arms = resolve_overload_arms(overload_arms, &symbol_ids)?;
     let re_exports = resolve_re_exports(re_exports, &symbol_ids)?;
 
-    PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, re_exports)
+    PackageInterfaceSurface::try_new(identity, dependencies, symbols, overload_arms, re_exports)
         .map_err(PackageInterfaceExportSurfaceError::Surface)
 }
 
@@ -64,47 +63,48 @@ fn canonical_symbols(
         .map(|symbol| {
             let id = resolve_symbol(&symbol_ids, symbol.key())?;
 
-            let containing = symbol
-                .containing_symbol()
+            let container = symbol
+                .key()
+                .owner()
                 .map(|owner| resolve_symbol(&symbol_ids, owner))
                 .transpose()?;
 
-            Ok(ImportedSymbolIdentityInput::new(
+            let kind = symbol.key().kind();
+
+            let mut record = ImportedSymbolIdentityInput::new(
                 id,
                 symbol.key().clone(),
-                symbol.key().kind(),
-                containing,
-                symbol.visibility(),
-            ))
+                kind,
+                container,
+                symbol.place,
+                symbol.visibility,
+            );
+
+            if symbol.allows_mutation {
+                record = record.with_mutation();
+            }
+
+            if kind == SymbolKind::UnionPayloadField {
+                record = record.with_position(symbol.position);
+            }
+
+            Ok(record)
         })
         .collect::<Result<Vec<_>, PackageInterfaceExportSurfaceError>>()?;
 
     Ok((records, symbol_ids))
 }
 
-fn resolve_relationships(
-    relationships: impl IntoIterator<Item = ExportRelationshipInput>,
+fn resolve_overload_arms(
+    arms: impl IntoIterator<Item = ExportOverloadArmInput>,
     symbols: &BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>,
-) -> Result<Vec<SymbolRelationship>, PackageInterfaceExportSurfaceError> {
-    relationships
-        .into_iter()
-        .map(|relationship| {
-            let allows_mutation = relationship.allows_mutation();
-            let position = relationship.position();
-
-            let resolved = SymbolRelationship::new(
-                relationship.kind(),
-                resolve_symbol(symbols, relationship.owner())?,
-                resolve_symbol(symbols, relationship.member())?,
-                relationship.ordinal(),
-            )
-            .with_position(position);
-
-            Ok(if allows_mutation {
-                resolved.with_mutation()
-            } else {
-                resolved
-            })
+) -> Result<Vec<ImportedOverloadArm>, PackageInterfaceExportSurfaceError> {
+    arms.into_iter()
+        .map(|arm| {
+            Ok(ImportedOverloadArm::new(
+                resolve_symbol(symbols, &arm.overload)?,
+                resolve_symbol(symbols, &arm.arm)?,
+            ))
         })
         .collect()
 }
@@ -153,10 +153,9 @@ mod tests {
     use super::build_package_interface_surface;
     use crate::test_support::package_version;
     use crate::{
-        ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, InterfaceContentHash,
-        InterfaceDependency, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-        InterfaceSemantics, PackageInterfaceExportBundle, PackageInterfaceIdentity, ReExportInput,
-        SymbolRelationshipKind, encode_package_interface,
+        ExportSymbolInput, ExportSymbolReferenceInput, InterfaceContentHash, InterfaceDependency,
+        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
+        PackageInterfaceExportBundle, PackageInterfaceIdentity, ReExportInput, encode_package_interface,
     };
 
     #[test]
@@ -167,7 +166,7 @@ mod tests {
             fixture.identity.clone(),
             fixture.dependencies.clone(),
             fixture.symbols.clone(),
-            fixture.relationships.clone(),
+            [],
             fixture.re_exports.clone(),
         )
         .unwrap_or_else(|error| panic!("forward surface must build: {error:?}"));
@@ -176,7 +175,7 @@ mod tests {
             fixture.identity,
             fixture.dependencies.into_iter().rev(),
             fixture.symbols.into_iter().rev(),
-            fixture.relationships.into_iter().rev(),
+            [],
             fixture.re_exports.into_iter().rev(),
         )
         .unwrap_or_else(|error| panic!("reversed surface must build: {error:?}"));
@@ -193,7 +192,6 @@ mod tests {
         identity: PackageInterfaceIdentity,
         dependencies: Vec<InterfaceDependency>,
         symbols: Vec<ExportSymbolInput>,
-        relationships: Vec<ExportRelationshipInput>,
         re_exports: Vec<ReExportInput>,
     }
 
@@ -228,31 +226,9 @@ mod tests {
                 ),
             ],
             symbols: vec![
-                ExportSymbolInput::new(
-                    util_key.clone(),
-                    Some(package_key.clone()),
-                    bray_symbols::MemberVisibility::Public,
-                ),
-                ExportSymbolInput::new(package_key.clone(), None, bray_symbols::MemberVisibility::Public),
-                ExportSymbolInput::new(
-                    app_key.clone(),
-                    Some(package_key.clone()),
-                    bray_symbols::MemberVisibility::Public,
-                ),
-            ],
-            relationships: vec![
-                ExportRelationshipInput::new(
-                    SymbolRelationshipKind::PackageModule,
-                    package_key.clone(),
-                    util_key.clone(),
-                    1,
-                ),
-                ExportRelationshipInput::new(
-                    SymbolRelationshipKind::PackageModule,
-                    package_key.clone(),
-                    app_key.clone(),
-                    0,
-                ),
+                ExportSymbolInput::new(util_key.clone(), 1, bray_symbols::MemberVisibility::Public),
+                ExportSymbolInput::new(package_key.clone(), 0, bray_symbols::MemberVisibility::Public),
+                ExportSymbolInput::new(app_key.clone(), 0, bray_symbols::MemberVisibility::Public),
             ],
             re_exports: vec![
                 ReExportInput::new(

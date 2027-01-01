@@ -262,7 +262,7 @@ fn construction_input(
     Ok(ImportedSymbolSkeletonInput::new(
         loaded.interface(),
         loaded.surface().symbols().clone(),
-        Arc::clone(loaded.surface().relationships()),
+        Arc::clone(loaded.surface().overload_arms()),
         lookups,
     ))
 }
@@ -337,7 +337,7 @@ mod tests {
     use crate::{
         DependencyInterfaceId, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity,
         InterfaceProductKind, InterfaceReExport, InterfaceSymbolReference, PackageInterfaceIdentity,
-        PackageInterfaceSurface, SymbolRelationship, SymbolRelationshipKind,
+        PackageInterfaceSurface,
     };
 
     const DEPENDENCY_HASH: InterfaceContentHash = InterfaceContentHash::from_bytes([1; 32]);
@@ -540,6 +540,7 @@ mod tests {
                 package_key,
                 SymbolKind::Package,
                 None,
+                0,
                 bray_symbols::MemberVisibility::Public,
             ),
             ImportedSymbolIdentityInput::new(
@@ -547,16 +548,10 @@ mod tests {
                 module_key.clone(),
                 SymbolKind::Module,
                 Some(InterfaceSymbolId::new(0)),
+                0,
                 bray_symbols::MemberVisibility::Public,
             ),
         ];
-
-        let mut relationships = vec![SymbolRelationship::new(
-            SymbolRelationshipKind::PackageModule,
-            InterfaceSymbolId::new(0),
-            InterfaceSymbolId::new(1),
-            0,
-        )];
 
         if package_name == "dependency.package" {
             symbols.push(ImportedSymbolIdentityInput::new(
@@ -564,14 +559,8 @@ mod tests {
                 function_key(package_name, "run"),
                 SymbolKind::Function,
                 Some(InterfaceSymbolId::new(1)),
-                bray_symbols::MemberVisibility::Public,
-            ));
-
-            relationships.push(SymbolRelationship::new(
-                SymbolRelationshipKind::ModuleMember,
-                InterfaceSymbolId::new(1),
-                InterfaceSymbolId::new(2),
                 0,
+                bray_symbols::MemberVisibility::Public,
             ));
         }
 
@@ -594,7 +583,7 @@ mod tests {
             panic!("test interface identity must be valid");
         };
 
-        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports) {
+        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, [], exports) {
             Ok(surface) => surface,
             Err(error) => panic!("test package interface surface must be valid: {error:?}"),
         }

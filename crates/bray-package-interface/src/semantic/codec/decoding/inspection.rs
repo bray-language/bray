@@ -28,7 +28,7 @@ pub(crate) fn decode_inspection_records(
         | InterfaceSectionTag::PackageMetadata
         | InterfaceSectionTag::Dependencies
         | InterfaceSectionTag::SymbolIdentities
-        | InterfaceSectionTag::Relationships
+        | InterfaceSectionTag::OverloadArms
         | InterfaceSectionTag::ReExports => {
             Err(crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Unsupported {
                 field: crate::InterfaceValidationField::SectionTag,

@@ -1,10 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::collection::SymbolPositions;
-use crate::relationship::RelationshipIndex;
 use crate::{
-    AnySymbolId, CallablePosition, ImportedSemanticAddress, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
-    ImportedSymbolSkeletonInput, MemberLookupResult, SymbolId, SymbolRelationshipKind,
+    AnySymbolId, ImportedSemanticAddress, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
+    ImportedSymbolSkeletonInput, MemberLookupResult,
 };
 
 use super::memos::ImportedMemos;
@@ -18,11 +16,10 @@ pub(super) fn build_imported_symbol_skeleton(
     validate_and_sort_inputs(&mut inputs)?;
 
     let surfaces = ImportedSurfaces::new(&inputs)?;
-    let relationships = build_relationships(&inputs, &surfaces);
     let memos = ImportedMemos::new(surfaces.symbol_count());
-    let re_exports = build_re_exports(&inputs, &surfaces, &relationships, &memos)?;
+    let re_exports = build_re_exports(&inputs, &surfaces, &memos)?;
 
-    Ok(ImportedSymbolSkeleton { surfaces, relationships, re_exports, memos })
+    Ok(ImportedSymbolSkeleton { surfaces, re_exports, memos })
 }
 
 fn validate_and_sort_inputs(
@@ -48,38 +45,9 @@ fn validate_and_sort_inputs(
     Ok(())
 }
 
-/// Indexes the relationships of all interfaces, which each surface has already validated and ordered.
-fn build_relationships(inputs: &[ImportedSymbolSkeletonInput], surfaces: &ImportedSurfaces) -> RelationshipIndex {
-    let mut index = RelationshipIndex::new(SymbolPositions::Following(SymbolId::FIRST_IMPORTED));
-
-    for (input, surface) in inputs.iter().zip(surfaces.iter()) {
-        for relationship in input.relationships() {
-            let owner = surface.contained(relationship.owner());
-            let member = surface.contained(relationship.member());
-
-            if relationship.allows_mutation() {
-                index.allow_mutation(member);
-            }
-
-            if relationship.position() == CallablePosition::PositionalOrNamed {
-                index.allow_positional(member);
-            }
-
-            match relationship.kind() {
-                SymbolRelationshipKind::OverloadArm => index.add_imported_overload_arm(owner, member),
-                SymbolRelationshipKind::DefaultProvider => index.add_provider(owner, member),
-                _ => index.add_symbol(member, owner),
-            }
-        }
-    }
-
-    index
-}
-
 fn build_re_exports(
     inputs: &[ImportedSymbolSkeletonInput],
     surfaces: &ImportedSurfaces,
-    relationships: &RelationshipIndex,
     memos: &ImportedMemos,
 ) -> Result<super::snapshot::ImportedReExports, ImportedSymbolSkeletonBuildError> {
     let mut re_exports = BTreeMap::<_, BTreeMap<_, _>>::new();
@@ -94,7 +62,7 @@ fn build_re_exports(
             }
 
             let is_declared = memos
-                .names(owner, surfaces, relationships)
+                .names(owner, surfaces)
                 .is_some_and(|members| members.lookup(edge.name().as_str()) != MemberLookupResult::NotFound);
 
             // The names are Arc-backed.
@@ -176,7 +144,7 @@ mod tests {
         let input = ImportedSymbolSkeletonInput::new(
             interface,
             fixture.input.symbols().clone(),
-            fixture.input.relationships().into(),
+            fixture.input.overload_arms().clone(),
             [ImportedReExport::new(
                 module,
                 symbol_name("run"),

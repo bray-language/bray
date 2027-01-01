@@ -15,10 +15,9 @@ pub use inventory::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 pub use native_artifact::DiagnosticNativeArtifactCause;
 pub use problem::{
     DiagnosticGenericArgumentKind, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceIdentitySurfaceProblem,
-    DiagnosticInterfaceRelationship, DiagnosticInterfaceRelationshipKind, DiagnosticInterfaceSemanticProblem,
-    DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
-    DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity, DiagnosticSemanticContentProblem,
-    DiagnosticSemanticValueKind,
+    DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSymbolGraphProblem, DiagnosticInterfaceSymbolIdentity,
+    DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSymbolReference, DiagnosticInterfaceSynthesizedIdentity,
+    DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind,
 };
 pub use semantic_rule::{
     DiagnosticExecutableTemplateRule, DiagnosticInterfaceDeclarationRule, DiagnosticInterfaceSemanticRule,

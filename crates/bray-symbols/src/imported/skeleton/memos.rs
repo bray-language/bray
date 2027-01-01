@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use crate::collection::{SymbolPositions, SymbolTable};
-use crate::relationship::RelationshipIndex;
+use crate::relationship::RelationshipSource;
 use crate::{AnySymbolId, MemberEntry, MemberLookupIndex, MemberValidity, SymbolId};
 
 use super::records::ImportedRecord;
@@ -39,39 +39,27 @@ impl ImportedMemos {
     }
 
     /// Returns the record of a symbol, or `None` if no interface contains the symbol.
-    pub(super) fn record(
-        &self,
-        symbol: SymbolId,
-        surfaces: &ImportedSurfaces,
-        relationships: &RelationshipIndex,
-    ) -> Option<&ImportedRecord> {
+    pub(super) fn record(&self, symbol: SymbolId, surfaces: &ImportedSurfaces) -> Option<&ImportedRecord> {
         let memo = self.symbols.get(symbol)?;
 
-        Some(memo.record.get_or_init(|| ImportedRecord::new(symbol, surfaces, relationships)))
+        Some(memo.record.get_or_init(|| ImportedRecord::new(symbol, surfaces)))
     }
 
-    /// Returns the named members of a symbol, or `None` if it contains nothing.
+    /// Returns the named members of a symbol, or `None` if no interface contains the symbol.
     pub(super) fn names(
         &self,
         owner: AnySymbolId,
         surfaces: &ImportedSurfaces,
-        relationships: &RelationshipIndex,
     ) -> Option<&MemberLookupIndex<AnySymbolId>> {
-        let children = relationships.children(owner);
-
-        if children.is_empty() {
-            return None;
-        }
-
         let memo = self.symbols.get(owner.symbol_id())?;
 
         Some(memo.names.get_or_init(|| {
-            let entries = children.iter().filter_map(|member| {
+            let entries = surfaces.members(owner).filter_map(|member| {
                 let (_, identity) = surfaces.find(member.symbol_id())?;
 
                 // The name is Arc-backed.
                 Some(MemberEntry::new(
-                    *member,
+                    member,
                     identity.name()?.clone(),
                     identity.visibility(),
                     MemberValidity::Valid,

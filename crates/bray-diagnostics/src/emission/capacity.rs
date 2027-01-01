@@ -9,8 +9,6 @@ pub enum DiagnosticInterfaceCapacity {
     SemanticTemplateNodes,
     /// Parameters of one predicate.
     PredicateParameters,
-    /// Overload arms of one declaration.
-    OverloadArms,
     /// Executable templates of one family.
     ExecutableTemplateFamily,
     /// Executable templates of the interface.
@@ -27,7 +25,6 @@ impl DiagnosticInterfaceCapacity {
             Self::Dependencies => "dependencies",
             Self::SemanticTemplateNodes => "semantic_template_node_count",
             Self::PredicateParameters => "predicate_parameter_ordinal",
-            Self::OverloadArms => "overload_arm_ordinal",
             Self::ExecutableTemplateFamily => "executable_template_family_size",
             Self::ExecutableTemplates => "executable_template_identity",
             Self::SemanticTable(table) => table.as_str(),

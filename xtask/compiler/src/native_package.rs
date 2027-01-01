@@ -41,6 +41,7 @@ pub(crate) fn publish(
         bray_symbols::ExternalSymbolKey::package(identity.package().clone()),
         bray_symbols::SymbolKind::Package,
         None,
+        0,
         bray_symbols::MemberVisibility::Public,
     );
 

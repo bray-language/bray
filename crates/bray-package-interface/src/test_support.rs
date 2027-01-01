@@ -17,16 +17,16 @@ use bray_symbols::{
 };
 
 use crate::{
-    ExportRelationshipInput, ExportSymbolInput, InterfaceCallableParameterDefault, InterfaceCallableSignature,
-    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind,
-    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
-    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
-    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind,
-    InterfaceSemantics, InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
+    ExportSymbolInput, InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
+    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
+    InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
+    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate, InterfaceGenericSubstitution,
+    InterfaceGenericSubstitutionId, InterfaceImplementationRecord, InterfaceLanguageRevision,
+    InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
+    InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
     PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, ReExportInput,
-    SymbolRelationshipKind, build_package_interface_surface, encode_package_interface,
+    build_package_interface_surface, encode_package_interface,
 };
 
 /// A wire tag that no format assigns, and the largest number that takes one byte.
@@ -209,39 +209,13 @@ pub fn implementation_configuration() -> crate::PackageImplementationConfigurati
     crate::PackageImplementationConfiguration::for_mir_target(&target, None, panic_abi)
 }
 
-/// Connects every symbol to its container, in the order of the symbols.
-pub(crate) fn containment_relationships(keys: &BTreeSet<ExternalSymbolKey>) -> Vec<ExportRelationshipInput> {
-    let mut ordinals = BTreeMap::new();
-
-    keys.iter()
-        .filter_map(|key| {
-            let owner = key.owner()?;
-
-            let kind = SymbolRelationshipKind::ALL
-                .into_iter()
-                .filter(|kind| *kind != SymbolRelationshipKind::OverloadArm)
-                .find(|kind| kind.supports(owner.kind(), key.kind()))
-                .unwrap_or_else(|| panic!("a {:?} cannot contain a {:?}", owner.kind(), key.kind()));
-
-            let next = ordinals.entry((owner, kind)).or_insert(0_u32);
-            let ordinal = *next;
-
-            *next += 1;
-
-            Some(ExportRelationshipInput::new(kind, owner.clone(), key.clone(), ordinal))
-        })
-        .collect()
-}
-
 pub(crate) fn identity_surface(
     package: PackageIdentity,
     product: InterfaceProductIdentity,
     symbols: impl IntoIterator<Item = ExternalSymbolKey>,
     exports: impl IntoIterator<Item = ReExportInput>,
 ) -> PackageInterfaceSurface {
-    let (keys, records) = public_symbol_records(&package, symbols);
-
-    let relationships = containment_relationships(&keys);
+    let records = public_symbol_records(&package, symbols);
 
     let identity = PackageInterfaceIdentity::try_new(
         package,
@@ -252,7 +226,7 @@ pub(crate) fn identity_surface(
     )
     .unwrap_or_else(|| panic!("test package interface identity must be valid"));
 
-    build_package_interface_surface(identity, [], records, relationships, exports)
+    build_package_interface_surface(identity, [], records, [], exports)
         .unwrap_or_else(|error| panic!("test interface surface must be valid: {error:?}"))
 }
 
@@ -599,7 +573,7 @@ fn local_by_key(surface: &PackageInterfaceSurface, key: &ExternalSymbolKey) -> I
 pub(crate) fn public_symbol_records(
     package: &PackageIdentity,
     symbols: impl IntoIterator<Item = ExternalSymbolKey>,
-) -> (BTreeSet<ExternalSymbolKey>, Vec<ExportSymbolInput>) {
+) -> Vec<ExportSymbolInput> {
     let mut keys = BTreeSet::new();
 
     for symbol in symbols {
@@ -608,12 +582,18 @@ pub(crate) fn public_symbol_records(
 
     keys.insert(ExternalSymbolKey::package(package.clone()));
 
-    let records = keys
-        .iter()
-        .map(|key| ExportSymbolInput::new(key.clone(), key.owner().cloned(), bray_symbols::MemberVisibility::Public))
-        .collect();
+    let mut places = BTreeMap::new();
 
-    (keys, records)
+    keys.iter()
+        .map(|key| {
+            let next = places.entry(key.owner()).or_insert(0);
+            let place = *next;
+
+            *next += 1;
+
+            ExportSymbolInput::new(key.clone(), place, bray_symbols::MemberVisibility::Public)
+        })
+        .collect()
 }
 
 pub(crate) fn insert_key_and_owners(keys: &mut BTreeSet<ExternalSymbolKey>, key: ExternalSymbolKey) {

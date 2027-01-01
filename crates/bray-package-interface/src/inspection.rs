@@ -121,7 +121,7 @@ pub enum InterfaceInspectionRecordKind {
     /// Exported symbol identities.
     SymbolIdentities,
     /// Typed symbol relationships.
-    Relationships,
+    OverloadArms,
     /// Re-exports.
     ReExports,
     /// Symbol-owned record addresses.
@@ -187,7 +187,7 @@ impl InterfaceInspectionRecordKind {
             Self::PackageMetadata => "package_metadata",
             Self::Dependencies => "dependencies",
             Self::SymbolIdentities => "symbol_identities",
-            Self::Relationships => "relationships",
+            Self::OverloadArms => "overload_arms",
             Self::ReExports => "re_exports",
             Self::SymbolSemantics => "symbol_semantics",
             Self::GenericSubstitutions => "generic_substitutions",
@@ -324,10 +324,10 @@ fn decode_surface_inspection_records(
 
             (InterfaceInspectionRecordKind::SymbolIdentities, symbols.len())
         }
-        InterfaceSectionTag::Relationships => {
-            let relationships = crate::surface::decode_relationships(section)?;
+        InterfaceSectionTag::OverloadArms => {
+            let arms = crate::surface::decode_overload_arms(section)?;
 
-            (InterfaceInspectionRecordKind::Relationships, relationships.len())
+            (InterfaceInspectionRecordKind::OverloadArms, arms.len())
         }
         InterfaceSectionTag::ReExports => {
             let strings = decode_strings_index(interface, strings)?;

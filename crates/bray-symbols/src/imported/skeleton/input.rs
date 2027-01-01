@@ -3,82 +3,31 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CallablePosition, ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedSemanticAddress, InterfaceSymbolId,
-    MemberVisibility, SymbolName, SymbolRelationshipKind,
+    ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedSemanticAddress, InterfaceSymbolId, MemberVisibility,
+    SymbolName,
 };
 
-/// One ordered typed relationship between interface-local symbols.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SymbolRelationship {
-    kind: SymbolRelationshipKind,
-    owner: InterfaceSymbolId,
-    // The members of an owner stay in the order of their declarations.
-    ordinal: u32,
-    member: InterfaceSymbolId,
-    position: CallablePosition,
-    allows_mutation: bool,
+/// One declaration that an overload family refers to.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ImportedOverloadArm {
+    overload: InterfaceSymbolId,
+    arm: InterfaceSymbolId,
 }
 
-impl SymbolRelationship {
-    /// Creates one owner-relative typed relationship.
-    pub const fn new(
-        kind: SymbolRelationshipKind,
-        owner: InterfaceSymbolId,
-        member: InterfaceSymbolId,
-        ordinal: u32,
-    ) -> Self {
-        Self {
-            kind,
-            owner,
-            member,
-            ordinal,
-            position: CallablePosition::NamedOnly,
-            allows_mutation: false,
-        }
+impl ImportedOverloadArm {
+    /// Names one arm of an overload family.
+    pub const fn new(overload: InterfaceSymbolId, arm: InterfaceSymbolId) -> Self {
+        Self { overload, arm }
     }
 
-    /// Marks the related field as permitting mutation after initialization.
-    pub const fn with_mutation(mut self) -> Self {
-        self.allows_mutation = true;
-
-        self
+    /// Returns the overload family.
+    pub const fn overload(self) -> InterfaceSymbolId {
+        self.overload
     }
 
-    /// Sets the related payload field's call-position permission.
-    pub const fn with_position(mut self, position: CallablePosition) -> Self {
-        self.position = position;
-
-        self
-    }
-
-    /// Returns the relationship category.
-    pub const fn kind(self) -> SymbolRelationshipKind {
-        self.kind
-    }
-
-    /// Returns the interface-local owner.
-    pub const fn owner(self) -> InterfaceSymbolId {
-        self.owner
-    }
-
-    /// Returns the interface-local member.
-    pub const fn member(self) -> InterfaceSymbolId {
-        self.member
-    }
-
-    /// Returns the owner-relative position.
-    pub const fn ordinal(self) -> u32 {
-        self.ordinal
-    }
-
-    /// Returns the related payload field's call-position permission.
-    pub const fn position(self) -> CallablePosition {
-        self.position
-    }
-
-    /// Returns whether the related field permits mutation after initialization.
-    pub const fn allows_mutation(self) -> bool {
-        self.allows_mutation
+    /// Returns the declaration that the family refers to.
+    pub const fn arm(self) -> InterfaceSymbolId {
+        self.arm
     }
 }
 
@@ -128,24 +77,24 @@ impl ImportedReExport {
 pub struct ImportedSymbolSkeletonInput {
     interface: ImportedInterfaceId,
     symbols: ImportedPackageIdentitySurface,
-    relationships: Arc<[SymbolRelationship]>,
+    overload_arms: Arc<[ImportedOverloadArm]>,
     re_exports: Arc<[ImportedReExport]>,
 }
 
 impl ImportedSymbolSkeletonInput {
     /// Creates immutable origin-neutral symbol input.
     ///
-    /// The relationships must be the validated and ordered relationships of the interface surface.
+    /// The arms must be the validated arms of the interface surface, which keeps those of a family in their order.
     pub fn new(
         interface: ImportedInterfaceId,
         symbols: ImportedPackageIdentitySurface,
-        relationships: Arc<[SymbolRelationship]>,
+        overload_arms: Arc<[ImportedOverloadArm]>,
         re_exports: impl IntoIterator<Item = ImportedReExport>,
     ) -> Self {
         Self {
             interface,
             symbols,
-            relationships,
+            overload_arms,
             re_exports: shared_slice(re_exports),
         }
     }
@@ -160,9 +109,9 @@ impl ImportedSymbolSkeletonInput {
         &self.symbols
     }
 
-    /// Returns typed relationships supplied by the interface.
-    pub fn relationships(&self) -> &[SymbolRelationship] {
-        &self.relationships
+    /// Returns the arms of the overload families.
+    pub fn overload_arms(&self) -> &Arc<[ImportedOverloadArm]> {
+        &self.overload_arms
     }
 
     /// Returns the names that modules export for declarations of other modules.
@@ -174,37 +123,19 @@ impl ImportedSymbolSkeletonInput {
 #[cfg(test)]
 mod tests {
     use crate::{
-        ImportedInterfaceId, ImportedReExport, ImportedSemanticAddress, ImportedSymbolSkeletonInput, InterfaceSymbolId,
-        SymbolRelationship, SymbolRelationshipKind,
+        ImportedInterfaceId, ImportedOverloadArm, ImportedReExport, ImportedSemanticAddress,
+        ImportedSymbolSkeletonInput, InterfaceSymbolId,
     };
 
     use super::super::test_support::{interface_fixture_with_lookup, symbol_name};
 
     #[test]
-    fn construction_inputs_preserve_typed_relationship_and_lookup_contracts() {
+    fn construction_inputs_preserve_symbols_and_re_exports() {
         let fixture = interface_fixture_with_lookup(6, "example.package", ["api"], "run", "renamed");
 
         assert_eq!(fixture.input.interface(), ImportedInterfaceId::new(6));
 
         assert_eq!(fixture.input.symbols().package_symbol_id(), InterfaceSymbolId::new(0));
-
-        assert_eq!(
-            fixture.input.relationships(),
-            [
-                SymbolRelationship::new(
-                    SymbolRelationshipKind::PackageModule,
-                    InterfaceSymbolId::new(0),
-                    InterfaceSymbolId::new(1),
-                    0,
-                ),
-                SymbolRelationship::new(
-                    SymbolRelationshipKind::ModuleMember,
-                    InterfaceSymbolId::new(1),
-                    InterfaceSymbolId::new(2),
-                    0,
-                ),
-            ]
-        );
 
         assert_eq!(
             fixture.input.re_exports(),
@@ -222,7 +153,7 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
 
         assert_send_sync::<ImportedSymbolSkeletonInput>();
-        assert_send_sync::<SymbolRelationship>();
+        assert_send_sync::<ImportedOverloadArm>();
         assert_send_sync::<ImportedReExport>();
     }
 }
