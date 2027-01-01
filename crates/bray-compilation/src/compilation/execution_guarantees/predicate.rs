@@ -1245,10 +1245,7 @@ mod tests {
     #[test]
     #[ignore = "tier:proof"]
     fn production_clauses_resolve_their_owners_through_shared_symbol_identity() {
-        let checked = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::default(),
-            "module app;",
-        );
+        let checked = crate::test_support::core_library_with("module app;");
 
         let body = crate::test_support::source_function_body_key(&checked, "growth_capacity");
 
