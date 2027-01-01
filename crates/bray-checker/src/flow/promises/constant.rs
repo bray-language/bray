@@ -161,9 +161,33 @@ impl PromiseScan<'_> {
             MirCallTarget::DefaultValue { .. } => self.code.defaults.get(&id).is_some_and(|facts| facts.is_constant()),
             _ => {
                 matches!(call.result(), BoundCallResult::Immediate(_))
-                    && calls_constant(self.unit, self.loans.loans.values(), call)
+                    && (calls_constant(self.unit, self.loans.loans.values(), call) || self.reads_box(call))
             }
         }
+    }
+
+    /// Whether a call only reaches the value in a box to read it. A constant never holds a box, so the compiler evaluates
+    /// no such call, and where the code runs, the storage policy promises that the call ends normally and is pure.
+    fn reads_box(&self, call: &MirCall) -> bool {
+        let [argument] = call.arguments() else {
+            return false;
+        };
+
+        let MirOperand::Value(value) = argument.value() else {
+            return false;
+        };
+
+        let MirValueOrigin::Operation(operation) =
+            self.unit.value(*value).expect("an argument is a value of its body").origin()
+        else {
+            return false;
+        };
+
+        matches!(
+            self.unit.operation(operation).map(MirOperation::kind),
+            Some(MirOperationKind::Borrow { kind: BorrowKind::Shared, place })
+                if place.projections().last().is_some_and(|last| *last.kind() == MirProjectionKind::OwnedStorage)
+        )
     }
 
     /// Returns where the body uses storage that the compiler has no value for.

@@ -37,6 +37,10 @@ where
                 .input_type(self.request.semantic_values())
                 .expect("checked receiver input belongs to this store");
 
+            let target = self.request.semantic_values().unborrowed_type(ty);
+
+            term = self.owned_term(receiver.expression(), term, Some(target));
+
             if receiver.mode() == bray_symbols::ReceiverMode::Shared {
                 let values = self.request.semantic_values();
 

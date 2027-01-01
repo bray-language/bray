@@ -2534,3 +2534,40 @@ fn imported_contracts_keep_the_elements_that_they_name() {
         )]
     );
 }
+
+#[test]
+fn imported_requirements_read_the_value_in_a_box() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        struct Print
+        {
+            pages: usize;
+            func seen() -> usize requires(self.pages > 0) { return self.pages; }
+        }
+
+        const func pages(pos print: &box Print) -> usize { return print.pages; }
+
+        func count(pos print: box Print) -> usize requires(print.pages > 0) { return print.pages; }
+    "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+        module app;
+
+        using example.package.api;
+
+        func caller(pos print: box example.package.api.Print) -> usize requires(print.pages > 0)
+        {
+            return print.seen() + example.package.api.pages(&print) + example.package.api.count(print);
+        }
+    "#,
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+}

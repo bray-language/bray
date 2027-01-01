@@ -207,6 +207,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 block = continued;
 
                 let projection = match projection.kind() {
+                    ConstantProjectionKind::OwnedTarget => {
+                        let owner = self.observed_place(block, value)?;
+
+                        return Ok((block, MirOperand::Copy(self.owned_place(block, owner)?)));
+                    }
                     ConstantProjectionKind::TupleElement(ordinal) => MirProjectionKind::TupleField(ordinal.raw()),
                     ConstantProjectionKind::ProductField(field) => {
                         MirProjectionKind::Field(MirFieldReference::Struct(field))

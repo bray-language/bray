@@ -551,6 +551,7 @@ where
         };
 
         let receiver = self.build(member.receiver())?;
+        let receiver = self.owned_term(member.receiver(), receiver, None);
 
         if self.term_value(receiver).is_none() {
             return Ok(self.intern_term(ConstantTermData::Projection(ConstantProjection::new(receiver, projection))));
@@ -583,6 +584,32 @@ where
         }
 
         Ok(self.intern_term(ConstantTermData::Value(value)))
+    }
+
+    /// Returns the term of the value of type `expected`, or of the innermost value, that the boxes in `receiver` lead
+    /// to. Constant evaluation has no boxes, so only an open term reaches the value in one.
+    pub(super) fn owned_term(
+        &self,
+        expression: BoundExpressionId,
+        receiver: ConstantTermId,
+        expected: Option<TypeId>,
+    ) -> ConstantTermId {
+        if self.term_value(receiver).is_some() {
+            return receiver;
+        }
+
+        let boxes = self
+            .input
+            .expression_types()
+            .expression(expression)
+            .map_or(0, |ty| self.request.semantic_values().boxes_around(ty.ty(), expected));
+
+        (0..boxes).fold(receiver, |term, _| {
+            self.intern_term(ConstantTermData::Projection(ConstantProjection::new(
+                term,
+                ConstantProjectionKind::OwnedTarget,
+            )))
+        })
     }
 
     /// Evaluates `receiver.*` to the value that a constant borrow refers to.

@@ -297,6 +297,18 @@ func below_held(pos holder: &Holder, pos n: i32) -> i32
     return n;
 }
 
+func below_length(pos board: box Board, pos n: i32) -> i32
+    requires(assert(n < board.length))
+{
+    return n;
+}
+
+func below_part(pos boards: &[box Board; 2], pos index: usize, pos n: i32) -> i32
+    requires(assert(index < 2), assert(n < boards[index].size()))
+{
+    return n;
+}
+
 func boxed(pos length: i32) -> box view Counted
 {
     return box(
@@ -321,6 +333,46 @@ func boxed_view_fails(pos member: i32, pos n: i32) -> bool
             case 0 { yield boxed(6).spend(n); }
             case 1 { yield below_boxed(boxed(6), n); }
             case _ { yield below_held(&holder, n); }
+        };
+    };
+
+    return outcome matches Error(_);
+}
+
+func boxed_fails(pos member: i32, pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield if member == 0
+        {
+            yield below_length(
+                box(
+                    Board
+                    {
+                        length = 6
+                    }
+                ),
+                n
+            );
+        }
+        else
+        {
+            let boards = [
+                box(
+                    Board
+                    {
+                        length = 1
+                    }
+                ),
+                box(
+                    Board
+                    {
+                        length = 6
+                    }
+                )
+            ];
+
+            yield below_part(&boards, 1, n);
         };
     };
 
@@ -418,6 +470,11 @@ func main() -> i32
         }
 
         member += 1;
+    }
+
+    if boxed_fails(0, 5) || !boxed_fails(0, 6) || boxed_fails(1, 5) || !boxed_fails(1, 6)
+    {
+        return 10;
     }
 
     return 0;

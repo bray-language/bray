@@ -6,6 +6,7 @@ use bray_bound_tree::{
 use bray_symbols::{ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind};
 
 use super::build::SourceTemplateBuilder;
+use super::place::Location;
 use crate::fact::FactQueryError;
 
 impl SourceTemplateBuilder<'_, '_, '_> {
@@ -191,12 +192,15 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Ok(subject);
         };
 
-        if projection == PatternProjection::OwnedTarget {
-            return Err(super::build::incomplete("unsupported const pattern projection"));
-        }
+        let value = if projection == PatternProjection::OwnedTarget {
+            let owned = self.owned_location(Location::Value(subject), Some(checked.input_type()));
 
-        let part = self.storage_part(self.node_type(subject), projection.into())?;
-        let value = self.push_node(part.of(subject), checked.input_type());
+            self.read(owned)
+        } else {
+            let part = self.storage_part(self.node_type(subject), projection.into())?;
+
+            self.push_node(part.of(subject), checked.input_type())
+        };
 
         self.pattern_values.insert(pattern, value);
 

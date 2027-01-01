@@ -54,6 +54,13 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
     fn predicate_template(&self, reference: &MirPredicateReference) -> Result<Arc<CheckedTemplate>, Self::Error> {
         self.compilation.predicate_checked_template(reference, self.cancellation)
     }
+    fn predicate_storage_borrow(
+        &self,
+        storage: TypeId,
+        target: TypeId,
+    ) -> Result<bray_bound_tree::StorageProtocolCall, Self::Error> {
+        self.compilation.codegen_storage_borrow(storage, target, self.cancellation)
+    }
     fn predicate_type(&self, ty: TypeId) -> Result<TypeId, Self::Error> {
         let instance = self
             .realization
