@@ -1,13 +1,14 @@
 use bray_bound_tree::{
     BoundAssignmentExpression, BoundBinaryExpression, BoundErrorExpression, BoundExpression, BoundExpressionId,
-    BoundNodeOrigin, BoundSliceBounds, BoundStructuredExpression, BoundStructuredExpressionKind, BoundTypeReference,
-    BoundUnaryExpression,
+    BoundNodeOrigin, BoundReferenceTarget, BoundSliceBounds, BoundStructuredExpression, BoundStructuredExpressionKind,
+    BoundTypeReference, BoundUnaryExpression,
 };
 use bray_declarations::SyntaxAnchor;
-use bray_symbols::{BorrowKind, LocalScopeId, TypeId};
+use bray_symbols::{AnySymbolId, BorrowKind, LocalScopeId, TypeId};
 use bray_syntax::{
     BorrowExpressionSyntax, ExpressionSyntax, PrimaryExpressionSyntax, SliceIndexOperationSyntax, SourceSyntaxNode,
-    SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax, walk_syntax_node,
+    SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax, walk_direct_child_nodes,
+    walk_syntax_node,
 };
 
 use super::super::block::BlockBindingOperations;
@@ -31,6 +32,60 @@ pub(crate) struct ExpressionBinder {
 pub(in crate::binding::expression) enum UnresolvedNameBinding {
     ContextualVariant,
     Diagnostic,
+}
+
+/// What the surroundings of a name take from it.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(in crate::binding::expression) enum NameUse {
+    /// The value that it names.
+    Value,
+    /// Something to call.
+    Callee,
+    /// The value that it names, or the trait that qualifies a member, as in `value(Trait).member`.
+    ValueOrTrait,
+    /// The declaration that it names, to reach a member or to construct a value.
+    Qualifier,
+}
+
+impl NameUse {
+    /// Whether a declaration can stand where the name is. Otherwise the name can only be a variant of the expected union.
+    pub(in crate::binding::expression) fn accepts(self, declaration: BoundReferenceTarget) -> bool {
+        match self {
+            Self::Value => !declaration.is_compile_time_qualifier(),
+            // A type is called to construct a value.
+            Self::Callee => !matches!(
+                declaration,
+                BoundReferenceTarget::Surface(AnySymbolId::Package(_) | AnySymbolId::Module(_) | AnySymbolId::Trait(_))
+            ),
+            Self::ValueOrTrait => {
+                matches!(declaration, BoundReferenceTarget::Surface(AnySymbolId::Trait(_)))
+                    || Self::Value.accepts(declaration)
+            }
+            Self::Qualifier => true,
+        }
+    }
+
+    /// Returns what the operations behind an expression take from it. Without one, that is what the expression's own
+    /// surroundings take.
+    fn before_operations(syntax: &ExpressionSyntax, surroundings: Self) -> Self {
+        let mut found = surroundings;
+
+        walk_direct_child_nodes(syntax, |operation| {
+            found = match operation.kind() {
+                SyntaxKind::CallOperation => Self::Callee,
+                SyntaxKind::GenericArgumentList
+                | SyntaxKind::StructConstructionBody
+                | SyntaxKind::MemberAccessOperation
+                | SyntaxKind::TargetSelectionOperation => Self::Qualifier,
+                SyntaxKind::PrimaryExpression | SyntaxKind::Expression => return SyntaxWalkControl::Continue,
+                _ => Self::Value,
+            };
+
+            SyntaxWalkControl::Stop
+        });
+
+        found
+    }
 }
 
 impl ExpressionBinder {
@@ -61,6 +116,19 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
+        self.bind_used_expression(binder, scope, syntax, NameUse::Value)
+    }
+
+    pub(super) fn bind_used_expression<C>(
+        &mut self,
+        binder: &mut Binder<'_, C>,
+        scope: LocalScopeId,
+        syntax: Option<&ExpressionSyntax>,
+        surroundings: NameUse,
+    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    where
+        C: BindingQueryContext + ?Sized,
+    {
         binder.check_cancellation()?;
 
         let Some(syntax) = syntax else {
@@ -72,9 +140,20 @@ impl ExpressionBinder {
             && let Some(call) = subject.call_operations().next()
             && let Some(callee) = subject.expressions().next()
         {
-            let callee = self.bind_expression(binder, scope, Some(&callee))?;
+            let callee = self.bind_used_expression(binder, scope, Some(&callee), NameUse::Callee)?;
             let call_origin = binder.postfix_origin(&subject, &call);
-            let call = self.bind_call(binder, scope, &call, call_origin, callee)?;
+
+            // The result of a function has the member itself, so the argument is a value.
+            let argument_use = match binder.unit_view().expression(callee) {
+                Some(BoundExpression::Name(name))
+                    if matches!(name.target(), BoundReferenceTarget::Surface(AnySymbolId::Function(_))) =>
+                {
+                    NameUse::Value
+                }
+                _ => NameUse::ValueOrTrait,
+            };
+
+            let call = self.bind_call(binder, scope, &call, call_origin, callee, argument_use)?;
             let member_origin = binder.postfix_origin(syntax, &member);
 
             return self.bind_call_member(binder, &member, member_origin, call);
@@ -88,17 +167,19 @@ impl ExpressionBinder {
             return Ok(fold);
         }
 
+        let name_use = NameUse::before_operations(syntax, surroundings);
+
         let expression = if syntax
             .operator_token()
             .is_some_and(|token| token.kind() == SyntaxKind::MatchesKeyword)
         {
             self.bind_pattern_condition(binder, scope, scope, syntax)?
         } else if let Some(primary) = syntax.primary_expression() {
-            self.bind_primary(binder, scope, &primary)?
+            self.bind_primary(binder, scope, &primary, name_use)?
         } else if let Some(operator) = syntax.operator_token() {
             self.bind_operator(binder, scope, syntax, operator.kind())?
         } else if let Some(base) = syntax.expressions().next() {
-            self.bind_expression(binder, scope, Some(&base))?
+            self.bind_used_expression(binder, scope, Some(&base), name_use)?
         } else {
             return self.push_error(binder, Some(syntax));
         };

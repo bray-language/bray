@@ -38,7 +38,7 @@ let shape: Shape = Circle(center = origin, radius = 10.0);
 ```
 
 The expected type `Shape` lets `Circle(...)` resolve as a variant construction expression for `Shape` after ordinary
-lexical lookup finds no declaration named `Circle`.
+lexical lookup finds no value and nothing callable named `Circle`.
 
 Example:
 

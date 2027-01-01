@@ -221,8 +221,30 @@ let empty: Shape = Empty;
 ```
 
 Ordinary lexical value and callable lookup takes precedence over contextual unqualified variant lookup. Contextual
-lookup is attempted only when ordinary lookup finds no declaration and the expression has a known concrete expected
-union type.
+lookup is attempted only when ordinary lookup finds no value and nothing callable, and the expression has a known
+concrete expected union type. A type, trait or module with the same name doesn't prevent contextual lookup where a value
+is needed.
+
+```bray
+struct Star
+{
+    size: i32;
+}
+
+union Operation
+{
+    Add;
+    Star;
+}
+
+func choose() -> Operation
+{
+    return Star;
+}
+```
+
+Here `Star` is the variant, because the name of a struct isn't a value. `Add` names the variant in the same way,
+although a built-in trait has that name.
 
 Contextual lookup does not add variants to lexical scope, search visible unions, infer a union from a variant name, or
 use the expected type to select overload or implementation candidates.

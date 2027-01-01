@@ -321,13 +321,34 @@ pub struct BoundUnqualifiedVariantExpression {
     origin: BoundNodeOrigin,
     name: SymbolName,
     ty: Option<TypeId>,
+    names_declaration: bool,
     is_recovered: bool,
 }
 
 impl BoundUnqualifiedVariantExpression {
-    /// Creates an unqualified variant reference after ordinary lookup found no declaration.
+    /// Creates an unqualified variant reference after ordinary lookup found no value and nothing that can be called.
     pub const fn new(origin: BoundNodeOrigin, name: SymbolName, ty: Option<TypeId>, is_recovered: bool) -> Self {
-        Self { origin, name, ty, is_recovered }
+        Self {
+            origin,
+            name,
+            ty,
+            names_declaration: false,
+            is_recovered,
+        }
+    }
+
+    /// Returns this reference with the fact recorded that a declaration without a value, such as a type or a trait, has the
+    /// name too.
+    pub const fn naming_declaration(mut self) -> Self {
+        self.names_declaration = true;
+
+        self
+    }
+
+    /// Returns whether a declaration without a value has the name too. That is the one an error is about when the
+    /// expected type has no such variant.
+    pub const fn names_declaration(&self) -> bool {
+        self.names_declaration
     }
 
     /// Returns the source or synthesized origin.

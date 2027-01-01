@@ -360,11 +360,25 @@ where
             }
         }
 
+        // Only the subject tells whether the name is a new variable, and an unknown subject tells nothing.
+        let taken_name = pattern
+            .name_conflict()
+            .filter(|_| kind == BoundPatternKind::Binding && !is_ambiguous);
+
+        if let Some(conflict) = taken_name
+            && !subject.is_recovered
+            && !matches!(type_data, TypeData::Error)
+        {
+            // The pattern keeps its error for other checks.
+            self.diagnostics.push(conflict.clone());
+        }
+
         let coherent =
             kind != BoundPatternKind::Alternative || child_recovered || self.check_alternative_bindings(id, pattern)?;
 
         let is_recovered = !coherent
             || forbidden_binding
+            || taken_name.is_some()
             || subject.is_recovered
             || pattern.is_recovered()
             || pattern

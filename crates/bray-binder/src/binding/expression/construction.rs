@@ -5,6 +5,7 @@ use bray_symbols::LocalScopeId;
 use bray_syntax::{BlockExpressionSyntax, StructConstructionBodySyntax};
 
 use super::ExpressionBinder;
+use super::core::NameUse;
 use crate::BindingQueryContext;
 use crate::binder::Binder;
 use crate::binding::BindingResult;
@@ -20,7 +21,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments())?;
+        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments(), NameUse::Value)?;
 
         let mut recovered = syntax.is_recovered()
             || arguments
