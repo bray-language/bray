@@ -49,6 +49,8 @@ internal struct WaitRegistration<T>
     ticket: usize;
     kind: WaiterKind;
     mut active: bool;
+    // What wakes the operation. It ends after the operation left the queue.
+    event: std.task.TaskEvent;
 
     trusted destruct()
         when(!self.active)
@@ -79,8 +81,14 @@ internal struct WaitRegistration<T>
     }
 }
 
-// The registration withdraws the operation unless it completes first.
-trusted internal func registered<T>(pos shared: &ChannelCore<T>, ticket: usize, kind: WaiterKind) -> WaitRegistration<T>
+// The registration withdraws the operation unless it completes first. An operation that never joined its queue has no
+// ticket and is complete.
+trusted internal func registered<T>(
+    pos shared: &ChannelCore<T>,
+    ticket: usize?,
+    kind: WaiterKind,
+    event: std.task.TaskEvent
+) -> WaitRegistration<T>
     requires(
         trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
@@ -95,31 +103,123 @@ trusted internal func registered<T>(pos shared: &ChannelCore<T>, ticket: usize, 
     {
         shared = shared,
         instance = std.channel.owner.Marker {},
-        ticket = ticket,
+        ticket = match ticket
+        {
+            case ?queued { yield queued; }
+            case none { yield 0; }
+        },
         kind = kind,
-        active = true,
+        active = ticket matches ?_,
+        event = event,
     };
 }
 
-trusted internal func register_receive<T>(pos shared: &ChannelCore<T>) -> WaitRegistration<T>
+// Adds a send to its queue, unless its message has room. Also returns whether the send waits for its event.
+trusted internal func register_send<T>(pos shared: &ChannelCore<T>, value: T) -> (WaitRegistration<T>, bool)
     requires(
         trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
     )
-    ensures(
-        trusted std.channel.owner.valid(&result.instance),
-        trusted std.sync.spin_lock.valid(&result.shared.state.instance),
-        trusted std.channel.owner.valid(&result.shared.instance)
-    )
+    ensures(trusted std.sync.spin_lock.valid(&shared.state.instance), trusted std.channel.owner.valid(&shared.instance))
 {
-    let ticket: usize =
+    let event: std.task.TaskEvent = internal std.task.event();
+    let mut pending: PendingValue<T> = PendingValue<T>(value);
+
+    let (ticket, waits) =
     {
         let mut state = shared.state.lock();
+        let channel: &mut ChannelState<T> = state.get_mut();
 
-        yield state.get_mut().receive_waiters.enqueue(unit, event = 0);
+        let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
+            ensures(trusted std.channel.owner.valid(marker))
+            executes(pure, total) {};
+
+        authorize_state(&channel.instance);
+
+        // A receive can have made room in the meantime. Without slots, only a receive takes the message.
+        yield if channel.receiver_open && channel.capacity != 0 && channel.send_waiters.is_empty() && channel.has_room()
+        {
+            trusted channel.store_message(&mut pending);
+
+            yield (none, false);
+        }
+        else
+        {
+            let waits: bool = channel.receiver_open;
+
+            let signaled: usize = if waits
+            {
+                yield event.value;
+            }
+            else
+            {
+                yield 0;
+            };
+
+            let ticket: usize? = channel.send_waiters.enqueue(pending.take(), event = signaled);
+
+            // Without slots, a waiting receive can take the message right away.
+            channel.receive_waiters.wake_head();
+
+            yield (ticket, waits);
+        };
     };
 
-    return trusted registered<T>(shared, ticket = ticket, kind = WaiterKind.Receiver);
+    return (trusted registered<T>(shared, ticket = ticket, kind = WaiterKind.Sender, event = event), waits);
+}
+
+// Adds a receive to its queue. Also returns whether it has its turn already. Its event wakes it otherwise.
+trusted internal func register_receive<T>(pos shared: &ChannelCore<T>) -> (WaitRegistration<T>, bool)
+    requires(
+        trusted std.sync.spin_lock.valid(&shared.state.instance),
+        trusted std.channel.owner.valid(&shared.instance)
+    )
+    ensures(trusted std.sync.spin_lock.valid(&shared.state.instance), trusted std.channel.owner.valid(&shared.instance))
+{
+    let event: std.task.TaskEvent = internal std.task.event();
+
+    let (ticket, has_turn) =
+    {
+        let mut state = shared.state.lock();
+        let channel: &mut ChannelState<T> = state.get_mut();
+
+        let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
+            ensures(trusted std.channel.owner.valid(marker))
+            executes(pure, total) {};
+
+        authorize_state(&channel.instance);
+
+        let ticket: usize = channel.receive_waiters.enqueue(unit, event = 0);
+
+        yield (ticket, trusted channel.gives_turn(ticket, ended = all_senders_closed<T>(shared), event = event.value));
+    };
+
+    return (trusted registered<T>(shared, ticket = ticket, kind = WaiterKind.Receiver, event = event), has_turn);
+}
+
+// Returns whether a waiting receive has its turn. If not, `event` wakes it, unless that is zero.
+trusted internal func takes_turn<T>(pos shared: &ChannelCore<T>, ticket: usize, event: usize) -> bool
+    requires(
+        trusted std.sync.spin_lock.valid(&shared.state.instance),
+        trusted std.channel.owner.valid(&shared.instance)
+    )
+    ensures(trusted std.sync.spin_lock.valid(&shared.state.instance), trusted std.channel.owner.valid(&shared.instance))
+{
+    let has_turn: bool =
+    {
+        let mut state = shared.state.lock();
+        let channel: &mut ChannelState<T> = state.get_mut();
+
+        let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
+            ensures(trusted std.channel.owner.valid(marker))
+            executes(pure, total) {};
+
+        authorize_state(&channel.instance);
+
+        yield trusted channel.gives_turn(ticket, ended = all_senders_closed<T>(shared), event = event);
+    };
+
+    return has_turn;
 }
 
 // Removes a waiting operation from its queue. Returns the message of a send that nobody took.

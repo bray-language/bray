@@ -67,6 +67,27 @@ internal struct ChannelState<T>
         }
     }
 
+    // Returns whether the receive with this ticket is the first one and has a message or no sender left to wait for. It
+    // can then rely on that. Any other receive waits for `event`, unless that is zero.
+    trusted mut func gives_turn(pos ticket: usize, ended: bool, event: usize) -> bool
+        requires(trusted std.channel.owner.valid(&self.instance))
+        ensures(trusted std.channel.owner.valid(&self.instance))
+    {
+        if self.receive_waiters.is_head(ticket) && (ended || self.has_message())
+        {
+            trusted self.keep_message();
+
+            return true;
+        }
+
+        if event != 0
+        {
+            self.receive_waiters.wait_with(ticket, event = event);
+        }
+
+        return false;
+    }
+
     // Takes the first message. The first waiting sender then sends its message into the free slot.
     trusted mut func take_message() -> T
         requires(trusted std.channel.owner.valid(&self.instance))

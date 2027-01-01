@@ -31,6 +31,15 @@ trusted internal func signal(pos event: usize)
     assert(status == 0, "a task event could not be signaled");
 }
 
+/// Lets a task wait for an event again that was signaled. Nothing may signal the event meanwhile.
+trusted internal func reopen(pos event: &TaskEvent)
+{
+    // No event has had zero signals, so this only counts them.
+    let seen: usize = reset_task_event(event.value, seen = 0);
+
+    _ = reset_task_event(event.value, seen = seen);
+}
+
 /// Signals an event at a time, unless this ends first.
 internal struct TaskDeadline
 {
