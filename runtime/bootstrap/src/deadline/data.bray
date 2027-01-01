@@ -35,9 +35,9 @@ internal struct State
     mut others: Sleep;
 }
 
-// The idle threads that saw this number of changes sleep until this deadline at most. An earlier deadline wakes them, so
-// a thread that joins them never sleeps towards an earlier one. Once the number has grown, they are awake and look at
-// the deadlines again.
+// The idle threads that saw this number of changes sleep until this deadline at most. An earlier deadline wakes them,
+// so a thread that joins them never sleeps towards an earlier one. Once the number has grown, they are awake and look
+// at the deadlines again.
 @parts(Copyable)
 internal struct Sleep
 {
