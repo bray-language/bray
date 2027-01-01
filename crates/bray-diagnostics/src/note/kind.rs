@@ -117,6 +117,16 @@ define_diagnostic_categories! {
     JoinTextsWithTemplate,
     /// An operation needs the value that a nullable one can hold.
     UsePresentValue,
+    /// A place needs the value that a future gives.
+    AwaitFuture,
+    /// A place needs the value that a `Result` can hold.
+    HandleResult,
+    /// A place needs a `Result`, but the program gives the value or the error alone.
+    GiveResult,
+    /// A place needs text for a number, a character or a truth value.
+    FormatValue,
+    /// A function without a result type returns a value.
+    DeclareResultType,
     /// Ask for a trait of a type parameter in the `with(...)` clause of the function with the call or around it.
     ConstrainTypeParameter,
     /// A `using` declaration makes a named implementation of another package count.
@@ -127,6 +137,8 @@ define_diagnostic_categories! {
     NameArgument,
     /// The place takes another number type, and a conversion of the number fits it.
     ConvertNumber,
+    /// A local is a number of another type only because nothing says which one it is.
+    TypeNumber,
     /// The place takes a borrow of the value.
     LendValue,
     /// The place takes the value behind the borrow.
@@ -316,6 +328,12 @@ define_diagnostic_categories! {
     ResolveFinalization,
     /// A name that exists is similar to one that doesn't.
     SimilarName,
+    /// Names the type of a value that has no member with the written name.
+    TypeWithoutMember,
+    /// Take the value out of a nullable before using a member of it.
+    TakePresentValue,
+    /// Names the type of a value that a `with` expression can't enter.
+    TypeWithoutEnter,
     /// Names a declaration of an available module by its full path.
     WriteFullPath,
     /// Call the method that lets the value end without an error.

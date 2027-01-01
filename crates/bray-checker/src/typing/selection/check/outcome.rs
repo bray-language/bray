@@ -4,6 +4,7 @@ use bray_diagnostics::{
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSelectionCandidates,
     DiagnosticSelectionKind, DiagnosticSelectionRejections, SeverityKind,
 };
+use bray_symbols::ReceiverMode;
 
 use super::candidate::{diagnostic_candidate, selection_candidate_locations};
 use super::rejection::{diagnostic_rejection, failure_candidates};
@@ -137,7 +138,7 @@ where
             ));
         }
 
-        match rejected_argument_note(request, expression, rejections) {
+        match rejected_candidate_note(request, expression, rejections) {
             Ok(Some(note)) => diagnostic = diagnostic.with_note(note),
             Ok(None) => {}
             Err(error) => return CheckerOutcome::from_query_error(error),
@@ -158,8 +159,9 @@ where
     CheckerOutcome::complete(selection, DiagnosticBag::single(diagnostic))
 }
 
-/// Shows how to write the argument of a call that a candidate would take with a borrow or a `.*`.
-fn rejected_argument_note<C>(
+/// Shows how to write the argument of a call that a candidate would take with a borrow or a `.*`, or says that the value
+/// of a method call has to be mutable.
+fn rejected_candidate_note<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     rejections: &[SelectionRejectedCandidate],
@@ -172,6 +174,12 @@ where
     };
 
     for rejection in rejections {
+        if let SelectionCandidateRejectionReason::ReceiverCapability { required: ReceiverMode::Mutable, .. } =
+            rejection.reason()
+        {
+            return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::MakeStorageMutable)));
+        }
+
         let SelectionCandidateRejectionReason::CallableArgument(SelectionCallableArgumentRejection::Type {
             ordinal,
             expected,

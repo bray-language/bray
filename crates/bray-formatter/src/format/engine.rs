@@ -506,7 +506,8 @@ impl<'configuration> Formatter<'configuration> {
 
             self.writer.set_newlines(1);
         } else if kind == SyntaxKind::OpenBraceToken && (compact_empty_block || compact_match_arm_body.is_some()) {
-            if !self.writer.is_line_start() {
+            // A list already separates its entries.
+            if !self.writer.is_line_start() && !self.previous.starts_list_entry {
                 self.writer.request_optional_break(true);
             }
         } else if block_braces_enabled
@@ -883,6 +884,30 @@ mod tests {
         );
 
         assert!(output.text().contains("\nstruct S {}\n"), "{}", output.text(),);
+
+        assert!(!format(output.text()).changed());
+    }
+
+    #[test]
+    fn empty_blocks_in_lists_have_one_space_before_them() {
+        let source =
+            "module app; func main() { take({}); take(keep_watch,{}); take({},keep_watch); let pair = ({},{}); }";
+
+        let output = format(source);
+
+        assert_eq!(
+            output.text(),
+            concat!(
+                "module app;\n\n",
+                "func main()\n",
+                "{\n",
+                "    take({});\n",
+                "    take(keep_watch, {});\n",
+                "    take({}, keep_watch);\n\n",
+                "    let pair = ({}, {});\n",
+                "}\n",
+            )
+        );
 
         assert!(!format(output.text()).changed());
     }

@@ -1,10 +1,12 @@
 //! Errors for values whose type differs from the type of their place, and for values that need one type and differ.
 
+use bray_compilation::{Compilation, CompilationRequest, SelectedTarget};
 use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticNoteKind, DiagnosticRelatedLocationKind};
 use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-use crate::test_support::compilation;
+use crate::core_library::core_library_dependency;
+use crate::test_support::{compilation, package_identity, source_input};
 
 const DECLARATIONS: &str = r#"
     module app;
@@ -465,6 +467,7 @@ fn a_missing_borrow_or_target_is_shown_in_the_help() {
         ("show(VALUE);", "holder.point", "&holder.point"),
         ("show(VALUE);", "numbers[0]", "&numbers[0]"),
         ("show_items(VALUE);", "numbers", "&numbers[..]"),
+        ("count(VALUE);", "numbers[1..]", "&numbers[1..]"),
         ("either(VALUE);", "holder", "&holder"),
         ("_ = VALUE == holder;", "lent", "lent.*"),
         ("_ = holder == VALUE;", "lent", "lent.*"),
@@ -605,10 +608,189 @@ fn a_number_of_another_type_gets_the_conversion_that_fits() {
 }
 
 #[test]
+fn a_local_without_a_number_type_gets_the_type_that_its_use_needs() {
+    for (body, number, suggestion) in [
+        ("let at = NUMBER; _ = table[at];", "0", "0 as usize"),
+        (
+            "let mut at = NUMBER; while at < 8 { table[at] = 1; at += 1; }",
+            "0",
+            "0 as usize",
+        ),
+        ("for at in NUMBER..8 { table[at] = 1; }", "0", "0 as usize"),
+        ("let total = NUMBER; _ = large + total;", "1", "1 as i64"),
+        ("let total = NUMBER; _ = total + large;", "1", "1 as i64"),
+    ] {
+        let source = |number: &str| {
+            format!(
+                "module app; func test(pos table: &mut [i32; 8], pos large: i64) {{ {} }}",
+                body.replace("NUMBER", number)
+            )
+        };
+
+        let checked = compilation(&source(number));
+        let diagnostics = checked.check_diagnostics();
+
+        let error = diagnostics
+            .errors()
+            .next()
+            .unwrap_or_else(|| panic!("{body} must have an error"));
+
+        let rendered = DiagnosticRenderer::english().render(error);
+
+        let [note] = rendered.notes() else {
+            panic!("{body} must have one help: {rendered:?}");
+        };
+
+        assert!(
+            note.message().starts_with(&format!("Write `{suggestion}` where '")),
+            "{body}: {note:?}"
+        );
+
+        let corrected = compilation(&source(suggestion));
+
+        assert!(
+            !corrected.check_diagnostics().has_errors(),
+            "{body} with {suggestion}: {:?}",
+            corrected.check_diagnostics()
+        );
+    }
+}
+
+#[test]
+fn a_local_with_a_number_type_gets_no_other_one() {
+    for body in [
+        "let at: i32 = 0; _ = table[at];",
+        "let at = small; _ = table[at];",
+        "for at in 0..small { _ = table[at]; }",
+    ] {
+        let checked = compilation(&format!(
+            "module app; func test(pos table: &mut [i32; 8], pos small: i32) {{ {body} }}"
+        ));
+
+        let diagnostics = checked.check_diagnostics();
+
+        let error = diagnostics
+            .errors()
+            .next()
+            .unwrap_or_else(|| panic!("{body} must have an error"));
+
+        assert_eq!(error.notes()[0].kind(), DiagnosticNoteKind::ConvertNumberByRule, "{body}");
+    }
+}
+
+#[test]
 fn a_number_with_a_type_suffix_is_one_error() {
     let compilation = compilation("module app; func size() -> u32 { let first = 2u32 + 1; return 1; }");
     let diagnostics = compilation.check_diagnostics();
     let kinds = diagnostics.errors().map(Diagnostic::kind).collect::<Vec<_>>();
 
     assert_eq!(kinds, [DiagnosticKind::LexicalInvalidNumericSuffix]);
+}
+
+#[test]
+fn a_value_that_needs_another_form_gets_a_help_that_compiles() {
+    for (signature, value, corrected, help) in [
+        (
+            "func test(pos count: usize?) -> usize",
+            "return count;",
+            "if let ?present = count { return present; } return 0;",
+            "The value can be absent.",
+        ),
+        (
+            "func test(pos count: (&usize)?) -> usize",
+            "return count;",
+            "if let ?present = count { return present.*; } return 0;",
+            "The value can be absent.",
+        ),
+        (
+            "struct Counter { mut count: usize; mut func next() { self.count += 1; } } func test(pos counter: Counter)",
+            "counter.next();",
+            "let mut own = counter; own.next();",
+            "Declare the binding or parameter with `mut`",
+        ),
+        (
+            "func test() -> string",
+            "return size().to_string();",
+            "return f\"{size()}\".to_string();",
+            "Put the value into a template literal",
+        ),
+        (
+            "func test(pos count: Result<usize, string>) -> Result<bool, string>",
+            "let value: usize = count; return Ok(value == 1);",
+            "let value: usize = try count; return Ok(value == 1);",
+            "The value can be an error.",
+        ),
+        (
+            "async func test() -> usize",
+            "let value: bool = later(); return 1;",
+            "let value: bool = await later(); _ = value; return 1;",
+            "Write `await` before the call",
+        ),
+        (
+            "func test() -> Result<usize, string>",
+            "return size();",
+            "return Ok(size());",
+            "Write `Ok(value)` for a success",
+        ),
+        (
+            "func test(pos problem: string) -> Result<usize, string>",
+            "return problem;",
+            "return Error(problem);",
+            "Write `Ok(value)` for a success",
+        ),
+        (
+            "func test() -> string",
+            "return size();",
+            "return f\"{size()}\".to_string();",
+            "Put the value into a template literal",
+        ),
+        (
+            "func test() -> string",
+            "return 'a';",
+            "return f\"{'a'}\".to_string();",
+            "Put the value into a template literal",
+        ),
+        (
+            "func test()",
+            "return size();",
+            "_ = size();",
+            "Only a function with a result type returns a value.",
+        ),
+    ] {
+        // A template literal needs the package `core`.
+        let check = |body: &str| {
+            let source = source_input(&format!("{DECLARATIONS}{signature} {{ {body} }}"), 0);
+
+            let request = CompilationRequest::new(package_identity(), vec![source])
+                .with_dependency_interfaces([core_library_dependency(&SelectedTarget::baseline())]);
+
+            Compilation::load(request)
+        };
+
+        let wrong = check(value);
+
+        let errors = wrong
+            .check_diagnostics()
+            .errors()
+            .map(|error| DiagnosticRenderer::english().render(error))
+            .collect::<Vec<_>>();
+
+        let [error] = errors.as_slice() else {
+            panic!("{signature} {value} must have one error: {errors:#?}");
+        };
+
+        let Some(note) = error.notes().last() else {
+            panic!("{signature} {value} must have a help: {error:#?}");
+        };
+
+        assert!(note.message().starts_with(help), "{signature} {value}: {note:?}");
+
+        let corrected = check(corrected);
+
+        assert!(
+            !corrected.check_diagnostics().has_errors(),
+            "{signature}: {:?}",
+            corrected.check_diagnostics()
+        );
+    }
 }

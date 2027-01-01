@@ -97,9 +97,10 @@ impl Compilation {
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         (receiver, subjects): (BoundExpressionId, &[TypeId]),
-        (selector, name): (&BoundMemberSelector, &bray_symbols::SymbolName),
+        name: &bray_symbols::SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let innermost = *subjects.last().expect("an access has a subject");
         let previous_diagnostics = diagnostics.len();
         let mut unavailable = DiagnosticBag::new();
 
@@ -114,36 +115,43 @@ impl Compilation {
 
         // A constraint can say that the type implements a trait where no implementation is known.
         if resolution.is_none() {
-            resolution = self.resolve_constrained_member_operation(
-                site,
-                semantics,
-                receiver,
-                *subjects.last().expect("an access has a subject"),
-                name,
-                diagnostics,
-            )?;
+            resolution =
+                self.resolve_constrained_member_operation(site, semantics, receiver, innermost, name, diagnostics)?;
         }
 
-        if resolution.is_none() || !unavailable.has_errors() {
+        let is_nullable = matches!(
+            site.binding_context.semantic_values().type_data(innermost),
+            TypeData::Nullable(_)
+        );
+
+        // An implementation for every type matches a nullable too. Whoever forgot that the value may be absent doesn't
+        // mean that one.
+        let is_about_the_value = is_nullable
+            && unavailable
+                .iter()
+                .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUndeterminedImplementationParameter);
+
+        if (resolution.is_none() && !is_about_the_value) || !unavailable.has_errors() {
             diagnostics.add_range(unavailable);
         }
 
         if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-            let innermost = *subjects.last().expect("an access has a subject");
-
             let missing = match self.unimported_member_diagnostic(site, subjects, name)? {
                 Some(unimported) => Some(unimported),
+                None if is_nullable => None,
                 None => self.unfulfilled_member_diagnostic(site, innermost, name)?,
             };
 
             diagnostics.add(match missing {
                 Some(missing) => missing,
-                None => super::super::query::member_selection_diagnostic(
-                    site.unit,
-                    site.expression,
-                    selector,
-                    DiagnosticKind::BindingUnresolvedName,
-                ),
+                None => {
+                    let is_value = !site
+                        .unit
+                        .view()
+                        .is_compile_time_qualifier(receiver, Some(semantics.selections()));
+
+                    self.missing_member_diagnostic(site, name, is_value.then_some((receiver, subjects)))?
+                }
             });
         }
 
@@ -231,13 +239,7 @@ impl Compilation {
                 return Ok(Some(SemanticResolution::new(expression, error, [], None)));
             }
 
-            return self.resolve_trait_member_selector(
-                site,
-                semantics,
-                (receiver, &subjects),
-                (selector, name),
-                diagnostics,
-            );
+            return self.resolve_trait_member_selector(site, semantics, (receiver, &subjects), name, diagnostics);
         }
 
         let (definition, substitution) = match data {
@@ -248,13 +250,7 @@ impl Compilation {
             TypeData::Nullable(_) => self.compiler_provided_surface(binding_context, "NullableSurface")?,
             // Types such as tuples have no members but those of the traits that they implement.
             _ => {
-                return self.resolve_trait_member_selector(
-                    site,
-                    semantics,
-                    (receiver, &subjects),
-                    (selector, name),
-                    diagnostics,
-                );
+                return self.resolve_trait_member_selector(site, semantics, (receiver, &subjects), name, diagnostics);
             }
         };
 
@@ -267,13 +263,7 @@ impl Compilation {
         let member = match surface.value().lookup(name.as_str()) {
             MemberLookupResult::Found(member) => member,
             MemberLookupResult::NotFound => {
-                return self.resolve_trait_member_selector(
-                    site,
-                    semantics,
-                    (receiver, &subjects),
-                    (selector, name),
-                    diagnostics,
-                );
+                return self.resolve_trait_member_selector(site, semantics, (receiver, &subjects), name, diagnostics);
             }
             MemberLookupResult::WrongKind(_)
             | MemberLookupResult::Ambiguous(_)

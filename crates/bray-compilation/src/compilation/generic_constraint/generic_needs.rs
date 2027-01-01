@@ -1,16 +1,18 @@
-//! What the bodies of generic callables need from their generic arguments.
+//! What generic callables need from their generic arguments.
 //!
 //! The package interface carries the needs, so a call in another package is checked like one in this package.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, MemoryLayoutQueryKind};
 use bray_checker::{CheckerRequestContext, ConstantReferenceResolution};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, GenericArgument, GenericNeed, SemanticValueStore, TypeData, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, GenericArgument, GenericNeed,
+    SemanticValueStore, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::failed_uses::selected_callables;
@@ -21,12 +23,12 @@ use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::constant::block_constant_key;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
-/// The needs of a body in source order, each with the code that has it. The code of another package has no place.
+/// The needs of a callable in source order, each with the code that has it. The code of another package has no place.
 pub(in crate::compilation) type WrittenNeeds = Arc<[(GenericNeed, Option<SourceSpan>)]>;
 
 impl Compilation {
-    /// Returns what the body of a callable of this package or another one needs from its generic arguments. A body with
-    /// errors needs nothing.
+    /// Returns what the signature and the body of a callable need from its generic arguments. A signature or a body with
+    /// errors needs nothing. The needs of a callable of another package include those of everything that it calls.
     pub(in crate::compilation) fn generic_needs(
         &self,
         callable: CallableDefinitionId,
@@ -44,7 +46,11 @@ impl Compilation {
         }
 
         let Some(body) = self.callable_body_key(callable)? else {
-            return Ok(WrittenNeeds::default());
+            let mut needs = NeedCollector::new(self.semantic_value_store()?);
+
+            self.collect_signature_needs(callable, cancellation, &mut needs)?;
+
+            return Ok(needs.found.into());
         };
 
         let needs = self.unit_query(
@@ -55,6 +61,7 @@ impl Compilation {
             |cancellation| {
                 let mut needs = NeedCollector::new(self.semantic_value_store()?);
 
+                self.collect_signature_needs(callable, cancellation, &mut needs)?;
                 self.collect_generic_needs(&body, cancellation, &mut needs)?;
 
                 Ok(DiagnosticResult::without_diagnostics(needs.found.into()))
@@ -62,6 +69,46 @@ impl Compilation {
         )?;
 
         Ok(Arc::clone(needs.value()))
+    }
+
+    /// Adds the needs of the types of the parameters and of the result of a callable.
+    fn collect_signature_needs(
+        &self,
+        callable: CallableDefinitionId,
+        cancellation: &CancellationToken,
+        needs: &mut NeedCollector<'_>,
+    ) -> Result<(), FactQueryError> {
+        let symbol = callable.callable_symbol();
+
+        let signature = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(symbol))
+            .map_err(binding_query_error)?;
+
+        if signature.diagnostics().has_errors() {
+            return Ok(());
+        }
+
+        let signature = signature.value();
+
+        let parameters = signature
+            .parameter_type_templates(needs.values)
+            .expect("a checked signature has a callable type with one type for each parameter");
+
+        let written = signature
+            .parameters()
+            .iter()
+            .map(|parameter| AnySymbolId::from(*parameter))
+            .zip(&parameters)
+            .chain([(symbol.into_any(), signature.result())]);
+
+        for (symbol, template) in written {
+            if let Some(ty) = self.resolve_declared_type(template, cancellation)? {
+                needs.add_type(ty, self.written_type_span(symbol)?, GenericNeed::FixedSize);
+            }
+        }
+
+        Ok(())
     }
 
     /// Adds the needs of a unit and of the units inside it, unless the unit has an error.
@@ -91,14 +138,14 @@ impl Compilation {
         };
 
         for (constant, written_at) in constants {
-            needs.add(constant, written_at);
+            needs.add(constant, Some(written_at));
         }
 
         let checker = self.checker_context(cancellation)?;
 
         for (template, written_at) in self.written_types(bound, declared.value()) {
             if let Some(ty) = self.resolve_declared_type(template, cancellation)? {
-                needs.add_type(ty, written_at, GenericNeed::FixedSize);
+                needs.add_type(ty, Some(written_at), GenericNeed::FixedSize);
             }
         }
 
@@ -106,7 +153,7 @@ impl Compilation {
             let written_at = span_of(node.origin().source_anchor());
 
             if let Some(ty) = semantics.types().expression(expression).filter(|ty| !ty.is_recovered()) {
-                needs.add_type(ty.ty(), written_at, GenericNeed::Type);
+                needs.add_type(ty.ty(), Some(written_at), GenericNeed::Type);
             }
 
             let Some(selection) = semantics.selections().expression(expression) else {
@@ -120,7 +167,7 @@ impl Compilation {
                 }
 
                 if let Some(measured) = measured_type(&checker, needs.values, callable)? {
-                    needs.add_type(measured, written_at, GenericNeed::FixedSize);
+                    needs.add_type(measured, Some(written_at), GenericNeed::FixedSize);
                 }
 
                 let callable = needs
@@ -128,7 +175,7 @@ impl Compilation {
                     .intern_callable_instance(callable)
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                needs.add(GenericNeed::Call { callable, dispatch }, written_at);
+                needs.add(GenericNeed::Call { callable, dispatch }, Some(written_at));
             }
         }
 
@@ -146,7 +193,7 @@ impl Compilation {
 
             let written_at = span_of(node.origin().source_anchor());
 
-            needs.add_type(taken.reached_type(), written_at, GenericNeed::FixedSize);
+            needs.add_type(taken.reached_type(), Some(written_at), GenericNeed::FixedSize);
         }
 
         for nested in bound.nested_units() {
@@ -231,14 +278,14 @@ impl<'values> NeedCollector<'values> {
         Self { values, found: Vec::new(), known: BTreeSet::new() }
     }
 
-    fn add(&mut self, need: GenericNeed, written_at: SourceSpan) {
+    fn add(&mut self, need: GenericNeed, written_at: Option<SourceSpan>) {
         if self.known.insert(need.clone()) {
-            self.found.push((need, Some(written_at)));
+            self.found.push((need, written_at));
         }
     }
 
     /// Adds what the body needs from a type, unless the type was checked where it is written.
-    fn add_type(&mut self, ty: TypeId, written_at: SourceSpan, need: impl FnOnce(TypeId) -> GenericNeed) {
+    fn add_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, need: impl FnOnce(TypeId) -> GenericNeed) {
         if self.values.type_is_concrete(ty) {
             return;
         }

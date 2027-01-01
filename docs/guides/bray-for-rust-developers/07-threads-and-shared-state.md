@@ -2,7 +2,7 @@
 
 The donkey can't be everywhere, so we've hired help. Several carts will go out at the same time, and at the end of the day we want one total that nobody has to argue about. We'll send carts out on threads of the operating system, let them update a shared count, see what happens when one of them drops a crate, and make sure that everybody is back before we lock the gate.
 
-This part assumes you know `std::thread::spawn`, `Mutex`, and what `Send` and `Sync` are for. From Bray, you'll need ownership and borrowing from [part 3](03-values-and-storage.md), generic functions from [part 4](04-traits-generics-and-overloads.md), and `try` with a `Result` from [part 2](02-data-and-control-flow.md). Two things come up that part 2 only mentioned. A `destruct()` body in a type runs when ownership of a value ends, like `Drop`. A `RunResult<T>` is the outcome of work that ran on its own: `Completed`, `Panicked`, or `Cancelled`. Near the end, we'll use an `async` main function and tasks, which work much like the async functions and spawned tasks you know from Rust. Start a fresh project with your installed Bray toolchain:
+This part assumes you know `std::thread::spawn`, `Mutex`, and what `Send` and `Sync` are for. From Bray, you'll need ownership and borrowing from [part 3](03-values-and-storage.md), generic functions from [part 4](04-traits-generics-and-overloads.md), and `try` with a `Result` from [part 2](02-data-and-control-flow.md). Two more things come up again. A `destruct()` body from [part 5](05-resource-lifetimes.md) runs when ownership of a value ends, like `Drop`. A `RunResult<T>` from [part 6](06-async-and-tasks.md) is the outcome of work that ran on its own: `Completed`, `Panicked`, or `Cancelled`. Near the end, we'll use an `async` main function and tasks, which work much like the async functions and spawned tasks you know from Rust. Start a fresh project with your installed Bray toolchain:
 
 ```sh
 bray init pantry_carts --package pantry_carts
@@ -347,8 +347,6 @@ Run `bray check`. It rejects the call to `start`:
 ```text
 error E7156: app.Round doesn't satisfy 'self_contained'
 ```
-
-You'll also see a few E7002 errors about types that can't be inferred. They follow from this one.
 
 `start` has two conditions on the value that enters the thread. It must be `transferable`, which is close to Rust's `Send`, and `self_contained`, which means that it holds no borrow. Like `Send`, both follow from what's inside the type. You don't implement them. `Round` holds a borrow, so it can't go in.
 

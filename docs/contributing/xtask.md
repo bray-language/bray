@@ -19,19 +19,20 @@ user-facing commands.
 | Build the VS Code extension                        | `cargo xtask editor vscode build`             |
 | Package the VS Code extension                      | `cargo xtask editor vscode package`           |
 | Measure how fast the language server answers       | `cargo xtask language-server benchmark`       |
-| Check a pull request event against the PR rules    | `cargo xtask pull-request check <event.json>` |
+| Check a pull request event against the PR rules    | `cargo xtask pull-request check <event.json> <changed-files.txt>` |
 
 Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
-the root and `fuzz` workspaces, applies the structural fixes, regenerates the editor TextMate grammar and formats Bray
-source. Bray formatting covers the standard library, its tests, examples, runtime sources, and fixtures. It also checks
-their names and files against the [Bray source style guide](bray-style-guide.md). A covered source with syntax errors
-fails formatting. See [coding conventions](coding-conventions.md) for the enforced rules and
-[testing](testing.md) for choosing coverage. Default readiness audits exclude native execution.
+the root and `fuzz` workspaces, applies the structural fixes, regenerates the editor TextMate grammar and the grammar in
+the specification pages, and formats Bray source. Bray formatting covers the standard library, its tests, examples,
+runtime sources, and fixtures. It also checks their names and files against the [Bray source style
+guide](bray-style-guide.md). A covered source with syntax errors fails formatting. See [coding
+conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage. Default
+readiness audits exclude native execution.
 
 ## Tasks with and without the compiler
 
-Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, `editor`, `install`, and
-`language-server`. Of the compiler crates, it uses only the target model, the parser, declaration discovery and the
+Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, `editor`, `install`,
+`pull-request` and `language-server`. Of the compiler crates, it uses only the target model, the parser, declaration discovery and the
 formatter. It does not depend on the checker, code generation, or LLVM bindings, so these tasks start in seconds after
 an edit to those crates. `language-server` builds and starts `bray-lsp` as a separate program.
 
@@ -265,5 +266,6 @@ tier. Add `--packages compilation` or `--packages others` to build and run only 
 the tests of the other compiler packages. See [Compiler test tiers](testing.md#compiler-test-tiers) for reference timing targets, portable work checks, configurable timeouts, reports,
 and direct Cargo commands.
 
-The lightweight Cargo integration target `documentation` checks language-specification presence. See
+The lightweight Cargo integration target `documentation` checks the prose of every Markdown file, the
+language specification and the references of the `use-bray-language` skill. See
 [Documentation tests](testing.md#documentation-tests).

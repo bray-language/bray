@@ -104,22 +104,16 @@ fn inline_callback_conditions_show_a_snippet_without_the_function_body() {
 }
 
 #[test]
-fn conflicting_borrows_retain_callable_signatures() {
+fn mismatched_types_retain_callable_signatures() {
     let application = compilation(
         r#"
         module app;
 
         callable Callback = trusted async func(pos value: &mut usize, enabled: bool) -> u32;
 
-        func inspect(pos callback: &mut Callback)
+        func caller(pos callback: Callback)
         {
-        }
-
-        func caller(pos mut callback: Callback)
-        {
-            let child = &mut callback;
-            inspect(&mut callback);
-            _ = child;
+            let count: usize = callback;
         }
     "#,
     );
@@ -128,17 +122,12 @@ fn conflicting_borrows_retain_callable_signatures() {
 
     let signature = diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingConflictingBorrow)
         .flat_map(|diagnostic| diagnostic.args())
-        .find_map(|argument| {
-            let DiagnosticArgValue::StorageAccess(access) = argument.value() else {
-                return None;
-            };
-
-            matches!(access.reached_type(), bray_diagnostics::DiagnosticType::Callable { .. })
-                .then_some(access.reached_type())
+        .find_map(|argument| match argument.value() {
+            DiagnosticArgValue::Type(ty @ bray_diagnostics::DiagnosticType::Callable { .. }) => Some(ty),
+            _ => None,
         })
-        .unwrap_or_else(|| panic!("the conflict must retain its callback signature: {diagnostics:#?}"));
+        .unwrap_or_else(|| panic!("the mismatch must retain the callback signature: {diagnostics:#?}"));
 
     let bray_diagnostics::DiagnosticType::Callable { parameters, result, execution, trust, abi, .. } = signature else {
         unreachable!()
@@ -166,7 +155,7 @@ fn conflicting_borrows_retain_callable_signatures() {
 }
 
 #[test]
-fn conflicting_borrows_retain_the_concrete_target_and_capability() {
+fn conflicting_borrows_name_the_place_and_its_use() {
     let application = compilation(
         r#"
         module app;
@@ -201,11 +190,10 @@ fn conflicting_borrows_retain_the_concrete_target_and_capability() {
                     return false;
                 };
 
-                access.purpose() == bray_diagnostics::DiagnosticStorageAccessPurpose::MutableBorrow
-                    && matches!(access.reached_type(), bray_diagnostics::DiagnosticType::Named(named)
-                if named.path().last().map(bray_diagnostics::DiagnosticName::as_str) == Some("Slot"))
+                access.purpose == bray_diagnostics::DiagnosticStorageAccessPurpose::MutableBorrow
+                    && access.place.structured_output_source() == "owner"
             }),
-        "the conflict must name a mutable borrow of Slot: {diagnostics:#?}"
+        "the conflict must name the mutable borrow of `owner`: {diagnostics:#?}"
     );
 }
 

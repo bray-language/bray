@@ -25,6 +25,10 @@ The specification checks require the entry point `docs/language/index.md`. Every
 inside the repository, and every linked or backticked repository path must be tracked by Git. The prose must not name
 an implementation, such as `brayc`, HIR, MIR, LLVM, rustc or a workspace crate.
 
+The `ebnf` blocks of `syntax-grammar.md` and `lexical-grammar.md` must show every rule of the `.ebnf` file beside the
+page once and with the same text. Change a rule only in the `.ebnf` file and run `cargo xtask style`, which writes its
+text into the page. For a new rule, first add a line such as `name = ;` to the block where it belongs.
+
 The use-bray-language reference checks require specification links to use absolute
 `https://github.com/bray-language/bray/blob/develop/docs/language/` URLs, and each reference to end with a `**Remember:**`
 line. Every `bray` code block must parse and already be formatted. A block without a source module declaration is
@@ -46,7 +50,8 @@ Non-draft pull requests select CI from their changed paths:
 
 | Changed paths | Compiler tests | Documentation tests |
 | --- | --- | --- |
-| Only `docs/**` | Skip | Run |
+| The grammars `syntax-grammar.ebnf` and `lexical-grammar.ebnf` in `docs/language/` | Run | Run |
+| Only other paths in `docs/**` | Skip | Run |
 | Only `.agents/**` or Markdown files in the repository root | Skip | Run |
 | Markdown files elsewhere | Run | Run |
 | Any other path | Run | Skip |
@@ -96,10 +101,11 @@ workflow:
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
 
-The `Compiler tests` workflow also runs two jobs of its own on each image. `style` runs the [style
+The `Compiler tests` workflow also runs three jobs of its own on each image. `style` runs the [style
 check](coding-conventions.md). `tool-tests` runs the tests of `xtask`, including the [documentation
-tests](#documentation-tests), and of the packages under `tools/`. Neither needs LLVM or the compiler build. `style` installs
-only the clang-format release of the pinned LLVM version.
+tests](#documentation-tests), and of the packages under `tools/`. `editor-extension` packages the VS Code
+extension. None of them needs LLVM or the compiler build. `style` installs only the clang-format release of the pinned
+LLVM version.
 
 `compilation-tests` and `compiler-crate-tests` compile what they need themselves and start at once. Every other job
 starts when `build` on the same image finishes, and they run in parallel.
@@ -180,7 +186,7 @@ test binary runs from its package directory, as under `cargo test`. The shard un
 selected tier exactly once. Pull requests selected by [CI paths](#ci-paths) run fast and native coverage. Proof and
 exhaustive coverage runs nightly on `develop` and on manual workflow dispatch, with four deterministic shards per tier. To check
 those tiers before merging a relevant change, run the documented commands locally or dispatch the full workflow for
-that branch once the workflow exists on the default branch. Do not remove a test or shrink its stress inputs to meet
+that branch. Do not remove a test or shrink its stress inputs to meet
 the reference target. Put substantial native, proof, stress, or target-matrix work in its owning tier and keep a focused
 behavior test in `fast` where appropriate. New ignored tests must carry one of these tier tags or discovery fails.
 

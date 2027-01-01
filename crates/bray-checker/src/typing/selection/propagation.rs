@@ -8,7 +8,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticPropagationProblem, DiagnosticType, SeverityKind,
 };
-use bray_symbols::{GenericArgument, TypeData, TypeId};
+use bray_symbols::{TypeData, TypeId};
 
 use crate::diagnostic::expression_span;
 use crate::representation::type_representation;
@@ -201,7 +201,10 @@ where
             cancelled: crate::representation::union_variant(request, "RunResultVariant2Cancelled"),
         }))),
         Some(RepresentationRole::Result) => {
-            let Some(error_type) = named_type_arguments(request, operand_type.ty()).get(1).copied() else {
+            let Some(error_type) = crate::representation::named_type_arguments(request, operand_type.ty())
+                .get(1)
+                .copied()
+            else {
                 return Ok(None);
             };
 
@@ -281,7 +284,10 @@ where
             continue;
         }
 
-        let Some(target_error) = named_type_arguments(request, boundary.ty).get(1).copied() else {
+        let Some(target_error) = crate::representation::named_type_arguments(request, boundary.ty)
+            .get(1)
+            .copied()
+        else {
             continue;
         };
 
@@ -343,28 +349,6 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     crate::diagnostic::diagnostic_type(request.context(), ty)
-}
-
-fn named_type_arguments<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Vec<TypeId>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let data = request.semantic_values().type_data(ty);
-
-    let TypeData::Named { substitution, .. } = data else {
-        return Vec::new();
-    };
-
-    let substitution = request.semantic_values().generic_substitution_data(*substitution);
-
-    substitution
-        .bindings()
-        .iter()
-        .filter_map(|binding| match binding.argument() {
-            GenericArgument::Type(ty) => Some(ty),
-            GenericArgument::Constant(_) => None,
-        })
-        .collect()
 }
 
 fn is_nullable<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool

@@ -201,6 +201,10 @@ Contributor-only development tools.
 - `bray-llvm-toolchain`
     - Dependency-light provisioning and validation of the pinned LLVM development toolchain.
 
+- `bray-worktree-cache`
+    - A `rustc` wrapper that lets checkouts at different paths share compiled crates, as
+      [agents](AGENTS.md#share-compilation-between-worktrees) use it in worktrees.
+
 - `spec-grammar`
     - Reader for the EBNF grammars of the language specification, for tools and tests that derive something from
       them.

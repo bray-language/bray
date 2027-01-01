@@ -16,6 +16,43 @@ const PROVIDER: &str = r#"
 
     func hidden<T>(pos value: &T) with(disposable<T>()) { keep<T>(none); }
 
+    public func fixed_argument<T>(pos value: &T) { hold_first<[u8], T>(value); }
+
+    func hold_first<A, B>(pos value: &B) { hold_borrowed<A>(); }
+
+    func hold_borrowed<A>() { let pointer: (&A)? = none; held<A>(); }
+
+    func held<A>() { let kept: [A; 0]? = none; }
+
+    public func wrapped<T>(pos value: &T) { in_slot<T>(); }
+
+    func in_slot<T>() { let slot: Slot<T>? = none; }
+
+    struct Slot<T> { value: T; }
+
+    public func repeated<T>(pos value: &T) { again<T>(3); }
+
+    func again<T>(pos count: u8) { let kept: [T; 0]? = none; if count > 0 { again<(T,)>(count - 1); again<T>(count - 1); } }
+
+    public trait Small {}
+
+    public struct Limited<T> with(T: Small) { value: T; func peek() { let kept: Limited<T>? = none; } }
+
+    public func limited<T>(pos value: &T) with(T: Small) { let kept: Limited<T>? = none; }
+
+    public func ended<T>(pos value: &T) { let guard: Guard<T> = { value = value }; }
+
+    struct Guard<T>
+    {
+        value: &T;
+
+        destruct() { held<T>(); }
+    }
+
+    public func passed_on<const N: usize>() -> usize { return divided<8 / N>(); }
+
+    func divided<const N: usize>() -> usize { return N; }
+
     public func in_lambda<T>(pos value: &T) with(disposable<T>()) { let call = lambda(pos inner: T?) {}; }
 
     public func counted<const N: usize>() -> usize
@@ -58,6 +95,28 @@ fn a_call_that_the_body_in_another_package_cannot_run_is_an_error() {
             "_ = example.package.tools.counted<0>();",
             DiagnosticKind::CheckingConstantDivisionByZero,
         ),
+        (
+            "_ = example.package.tools.passed_on<0>();",
+            DiagnosticKind::CheckingConstantDivisionByZero,
+        ),
+        (
+            "example.package.tools.wrapped(bytes);",
+            DiagnosticKind::CheckingInvalidStoredType,
+        ),
+        (
+            "example.package.tools.repeated(bytes);",
+            DiagnosticKind::CheckingInvalidStoredType,
+        ),
+        ("example.package.tools.ended(bytes);", DiagnosticKind::CheckingInvalidStoredType),
+        ("example.package.tools.limited(bytes);", DiagnosticKind::CheckingTypeLacksTrait),
+        (
+            "let call = lambda(pos value: &example.package.tools.Limited<[u8]>) { value.peek(); };",
+            DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied,
+        ),
+        (
+            "example.package.tools.fixed_argument(number);",
+            DiagnosticKind::CheckingInvalidStoredType,
+        ),
     ] {
         assert_eq!(errors(body), [expected], "{body}");
     }
@@ -70,6 +129,10 @@ fn a_call_that_the_body_in_another_package_can_run_is_accepted() {
         "example.package.tools.through_private(number);",
         "example.package.tools.in_lambda(number);",
         "_ = example.package.tools.counted<2>();",
+        "_ = example.package.tools.passed_on<2>();",
+        "example.package.tools.wrapped(number);",
+        "example.package.tools.repeated(number);",
+        "example.package.tools.ended(number);",
         "example.package.tools.borrowed(bytes);",
     ] {
         assert_eq!(errors(body), [], "{body}");

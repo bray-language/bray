@@ -205,22 +205,16 @@ const DUPLICATE_MODULE_CONTRIBUTION: &[MessageTemplatePart] = &[MessageTemplateP
     "this module contribution directive is repeated",
 )];
 
-const MOVED_STORAGE_USE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "storage is used after being moved",
-)];
+const MOVED_STORAGE_USE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("used here after the move")];
 const CONFLICTING_BORROW_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this operation conflicts with a live borrow",
+    "used here while the borrow is still needed",
 )];
-const MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this operation requires mutation authority",
-)];
+const MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this needs mutable access")];
 const UNSIZED_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this needs a value with a fixed size",
 )];
 
-const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this operation requires storage ownership",
-)];
+const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this needs the value itself")];
 const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this value carries a dependency beyond the referenced storage's scope",
 )];

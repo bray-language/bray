@@ -1151,18 +1151,18 @@ const CHECKING_INCOMPLETE_LIFECYCLE_STORAGE: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_USE_OF_MOVED_STORAGE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("storage already moved: "),
-    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    MessageTemplatePart::Text(" was already moved"),
 ];
 
 const CHECKING_CONFLICTING_BORROW: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("conflict with an active borrow: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Text(" while a borrow of it is in use"),
 ];
 
 const CHECKING_MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("no mutable access: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Text(" here, because the code has no mutable access to it"),
 ];
 
 const CHECKING_ABSENT_VALUE_WITHOUT_NULLABLE_TYPE: &[MessageTemplatePart] = &[
@@ -1189,18 +1189,18 @@ const CHECKING_UNSIZED_VALUE: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("storage not owned: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Text(", because the code doesn't own it"),
 ];
 
 const CHECKING_INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("variant that may not be active: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Text(", because the union may have another variant here"),
 ];
 
 const CHECKING_ABSENT_NULLABLE_VALUE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("value that may be absent: "),
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Text(", because the nullable may hold nothing here"),
 ];
 
 const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2783,7 +2783,7 @@ const NOTE_PROPAGATE_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
 )];
 
 const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "return or yield a compatible nullable or result type at an enclosing boundary",
+    "Let the function return a `Result` with this error type for `try`, or a nullable for `?`. To handle the case here instead, write `match` or `if let`.",
 )];
 
 const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2828,7 +2828,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::LinkPlanContext
         | DiagnosticNoteKind::NameUnmetTypeConstraint
         | DiagnosticNoteKind::DocumentFailureLocation
-        | DiagnosticNoteKind::FalseAssertedCondition => RenderedDiagnosticNoteKind::Note,
+        | DiagnosticNoteKind::FalseAssertedCondition
+        | DiagnosticNoteKind::TypeWithoutMember
+        | DiagnosticNoteKind::TypeWithoutEnter => RenderedDiagnosticNoteKind::Note,
         _ => RenderedDiagnosticNoteKind::Help,
     }
 }
@@ -3883,6 +3885,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::NameByFullPath
         | DiagnosticNoteKind::SimilarName
+        | DiagnosticNoteKind::TypeWithoutMember
+        | DiagnosticNoteKind::TakePresentValue
+        | DiagnosticNoteKind::TypeWithoutEnter
         | DiagnosticNoteKind::WriteFullPath => module_note_template(kind),
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
@@ -4035,6 +4040,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::NameArgument
         | DiagnosticNoteKind::ConvertNumber
+        | DiagnosticNoteKind::TypeNumber
         | DiagnosticNoteKind::LendValue
         | DiagnosticNoteKind::ReadBorrowedValue => argument_note_template(kind),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
@@ -4084,6 +4090,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::TakeTraitFromParts
         | DiagnosticNoteKind::JoinTextsWithTemplate
         | DiagnosticNoteKind::UsePresentValue
+        | DiagnosticNoteKind::AwaitFuture
+        | DiagnosticNoteKind::HandleResult
+        | DiagnosticNoteKind::GiveResult
+        | DiagnosticNoteKind::FormatValue
+        | DiagnosticNoteKind::DeclareResultType
         | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
@@ -4121,6 +4132,15 @@ const fn argument_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Text("Write "),
             MessageTemplatePart::Arg(DiagnosticArgName::ConvertedNumber),
             MessageTemplatePart::Text(". A number changes its type only where the code says so."),
+        ]),
+        DiagnosticNoteKind::TypeNumber => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ConvertedNumber),
+            MessageTemplatePart::Text(" where "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(
+                " gets its value. A number has a default type where nothing else says which one it is.",
+            ),
         ]),
         DiagnosticNoteKind::LendValue => MessageTemplate::new(&[
             MessageTemplatePart::Text("Write "),
@@ -4295,6 +4315,22 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text("."),
         ]),
+        DiagnosticNoteKind::TypeWithoutMember => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+            MessageTemplatePart::Text(" has the type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
+        DiagnosticNoteKind::TakePresentValue => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+            MessageTemplatePart::Text(
+                " may hold nothing. Take its value out first, as in `if let ?value = …`, or write `?.` instead of `.` to get nothing where it holds nothing.",
+            ),
+        ]),
+        DiagnosticNoteKind::TypeWithoutEnter => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`with` uses the `enter` and `exit` of a type, and "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" has none"),
+        ]),
         DiagnosticNoteKind::WriteFullPath => MessageTemplate::new(&[
             MessageTemplatePart::Text("Write "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
@@ -4409,6 +4445,21 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         )]),
         DiagnosticNoteKind::UsePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The value can be absent. Use the present one, as in `if let ?present = value { ... }`.",
+        )]),
+        DiagnosticNoteKind::AwaitFuture => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write `await` before the call to get its result. Without it the call hasn't started yet.",
+        )]),
+        DiagnosticNoteKind::HandleResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The value can be an error. Write `try` before it to pass the error on, or handle both cases with `match`.",
+        )]),
+        DiagnosticNoteKind::GiveResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Write `Ok(value)` for a success or `Error(value)` for an error.",
+        )]),
+        DiagnosticNoteKind::FormatValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Put the value into a template literal to get its text, as in `f\"{value}\".to_string()`.",
+        )]),
+        DiagnosticNoteKind::DeclareResultType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Only a function with a result type returns a value. Write the type after the parameters, as in `func size() -> usize`.",
         )]),
         DiagnosticNoteKind::ImplementLackedTrait => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Implement the trait for this type. An implementation with a `with(...)` clause only counts where its conditions hold.",

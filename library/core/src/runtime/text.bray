@@ -229,7 +229,15 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
 
     while length - offset >= 8
     {
-        let begins: u64 = scalar_begins(internal core.bytes.u64_from_little_endian(bytes, index = offset));
+        let word: u64 = internal core.bytes.u64_from_little_endian(bytes, index = offset);
+
+        // Every byte of ASCII is a scalar, so nothing has to be counted.
+        if remaining < 8 && word & TEXT_HIGH_BITS == 0
+        {
+            return offset + remaining;
+        }
+
+        let begins: u64 = scalar_begins(word);
         let found: usize = count_begins(begins);
 
         if remaining < found
@@ -241,10 +249,17 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
         offset += 8;
     }
 
-    // The bytes after the text are zero in the word. They would count as scalars.
-    let rest: u64 = (1 << ((length - offset) as u64 * 8)) - 1;
+    let left: usize = length - offset;
+    let word: u64 = internal core.bytes.short_from_little_endian(bytes, index = offset);
 
-    let begins: u64 = scalar_begins(internal core.bytes.short_from_little_endian(bytes, index = offset)) & rest;
+    if remaining < left && word & TEXT_HIGH_BITS == 0
+    {
+        return offset + remaining;
+    }
+
+    // The bytes after the text are zero in the word. They would count as scalars.
+    let begins: u64 = scalar_begins(word) & ((1 << (left as u64 * 8)) - 1);
+
     let found: usize = count_begins(begins);
 
     if remaining < found
@@ -262,22 +277,17 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
     };
 }
 
-/// Returns which byte of a word holds the first bit of `begins` that comes after `count` others.
+/// Returns which byte of a word holds the first bit of `begins` that comes after `count` others, at most seven.
 internal func place_of_begin(pos begins: u64, count: usize) -> usize
 {
-    if begins == TEXT_LOW_BITS
-    {
-        return count;
-    }
+    // Each byte of the product counts the begins up to its own place. The subtraction clears the highest bit of
+    // the bytes that count too few.
+    let counted: u64 = begins.wrapping_multiply(TEXT_LOW_BITS) | TEXT_HIGH_BITS;
 
-    let mut later: u64 = begins;
+    let needed: u64 = (count as u64 + 1).wrapping_multiply(TEXT_LOW_BITS);
+    let enough: u64 = counted.wrapping_subtract(needed) & TEXT_HIGH_BITS;
 
-    for _ in 0..count
-    {
-        later &= later.wrapping_subtract(1);
-    }
-
-    return later.count_trailing_zeros().truncate_to<usize>() / 8;
+    return enough.count_trailing_zeros().truncate_to<usize>() / 8;
 }
 
 /// Copies the bytes of a text. They have to be valid UTF-8.

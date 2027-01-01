@@ -11,7 +11,7 @@ use bray_diagnostics::{
     DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_lsp::LanguageServer;
-use bray_messages::DiagnosticRenderer;
+use bray_messages::{DiagnosticRenderer, command_help as help};
 use bray_project::ProjectGraph;
 use bray_target::BuildTarget;
 use bray_tooling::{
@@ -161,17 +161,17 @@ fn selected_target(graph: &ProjectGraph, name: &str) -> Option<BuildTarget> {
 #[command(
     name = "bray-lsp",
     version = env!("CARGO_PKG_VERSION"),
-    about = "The Bray language server",
+    about = help::LANGUAGE_SERVER,
     styles = clap_styles()
 )]
 struct Cli {
-    #[arg(long, value_name = "DIRECTORY", default_value = ".")]
+    #[arg(long, value_name = "DIRECTORY", default_value = ".", help = help::WORKSPACE)]
     workspace: PathBuf,
-    #[arg(long, value_name = "NAME")]
+    #[arg(long, value_name = "NAME", help = help::LANGUAGE_SERVER_TARGET)]
     target: CommandLineText,
-    #[arg(long = "cpu-count", value_name = "N")]
+    #[arg(long = "cpu-count", value_name = "N", help = help::CPU_COUNT)]
     cpu_count: Option<usize>,
-    #[arg(long = "standard-library-root", value_name = "DIRECTORY")]
+    #[arg(long = "standard-library-root", value_name = "DIRECTORY", help = help::STANDARD_LIBRARY_ROOT)]
     standard_library_root: Option<PathBuf>,
     #[command(flatten)]
     toolchain: ToolchainArguments,
@@ -191,7 +191,14 @@ mod tests {
     use bray_target::{BuildTarget, NativeTarget, TargetCpu};
     use bray_tooling::load_workspace_graph;
 
-    use super::{selected_target, workspace_root};
+    use clap::CommandFactory;
+
+    use super::{Cli, selected_target, workspace_root};
+
+    #[test]
+    fn language_server_help_describes_every_public_argument_and_value() {
+        bray_testing::assert_complete_command_help(&mut Cli::command());
+    }
 
     #[test]
     fn targets_of_one_identity_are_selected_by_name() {
