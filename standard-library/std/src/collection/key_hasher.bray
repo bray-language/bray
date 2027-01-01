@@ -1,7 +1,7 @@
 trusted module std.collection;
 
+using core.bytes;
 using std.atomic;
-using std.bytes;
 using std.hash;
 using std.random;
 
@@ -50,8 +50,8 @@ internal func choose_first_hash_secret()
         case Error(_) { panic("the system has no random bytes for the hashes of a map or a set"); }
     }
 
-    let low: u64 = internal std.bytes.u64_from_little_endian(&random[..], index = 0) | 1;
-    let high: u64 = internal std.bytes.u64_from_little_endian(&random[..], index = 8);
+    let low: u64 = internal core.bytes.u64_from_little_endian(&random[..], index = 0) | 1;
+    let high: u64 = internal core.bytes.u64_from_little_endian(&random[..], index = 8);
 
     // Threads that get here at the same time can replace each other's high part. Each part is random, so any will do.
     NEXT_HASH_SECRET.high.store(high, order = std.atomic.StoreOrder.Relaxed);

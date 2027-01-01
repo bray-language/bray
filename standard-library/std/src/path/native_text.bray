@@ -1,12 +1,12 @@
 trusted module std.path;
 
-using std.bytes;
-using std.character;
+using core.bytes;
+using core.character;
+using core.format;
+using core.memory;
 using std.clone;
 using std.collection;
-using std.format;
 using std.hash;
-using core.memory;
 using internal std.platform;
 
 internal const REPLACEMENT: char = '\u{FFFD}';
@@ -62,7 +62,7 @@ impl NativeTextEquatable = NativeText(Equatable<NativeText>)
 {
     func equals(pos rhs: &NativeText) -> bool
     {
-        return std.bytes.equals(native_bytes(&self), native_bytes(rhs));
+        return core.bytes.equals(native_bytes(&self), native_bytes(rhs));
     }
 }
 
@@ -76,7 +76,7 @@ impl NativeTextComparable = NativeText(Comparable<NativeText>)
 
         if width == 1
         {
-            return internal std.bytes.compare(left, right);
+            return internal core.bytes.compare(left, right);
         }
 
         let mut index: usize = 0;
@@ -107,17 +107,17 @@ impl NativeTextHashable = NativeText(std.hash.Hashable<Sink>)
 }
 
 /// Prints the text with a replacement character for every part that is not valid Unicode.
-impl NativeTextFormat = NativeText(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl NativeTextFormat = NativeText(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let (text, _) = decoded_text(&self);
 
-        return text(std.format.Format<Destination>).format(destination, options);
+        return text(core.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -367,7 +367,7 @@ trusted internal func utf8_scalar(pos encoded: &[u8], index: usize, length: usiz
 
 internal func append_utf16_scalar(pos buffer: &mut std.collection.List<u8>, scalar: u32)
 {
-    let (first, second) = internal std.character.utf16_units(scalar);
+    let (first, second) = internal core.character.utf16_units(scalar);
 
     append_native_unit(&mut buffer.*, first as u32);
 
@@ -446,7 +446,7 @@ internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
             yield none;
         };
 
-        let character: char = match internal std.character.utf16_scalar(first, second)
+        let character: char = match internal core.character.utf16_scalar(first, second)
         {
             case ?(scalar, consumed_second)
             {

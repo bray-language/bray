@@ -1,6 +1,6 @@
 module bray.standard_library_tests.io_async;
 
-using std.bytes;
+using core.bytes;
 using std.io;
 using std.testing;
 
@@ -200,7 +200,7 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
 
     std.testing.assert_equal(&completed_source.calls, &1);
     std.testing.assert_equal(&completed_source.last_request, &8);
-    assert(std.bytes.equals(&destination[..], &b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]));
+    assert(core.bytes.equals(&destination[..], &b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]));
 
     let recovering_sink: AsyncRecoveringWriter =
     {

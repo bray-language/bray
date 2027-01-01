@@ -1,8 +1,8 @@
 module bray.standard_library_tests.character;
 
-using std.bytes;
-using std.character;
-using std.string;
+using core.bytes;
+using core.character;
+using core.string;
 using std.testing;
 
 @test
@@ -10,7 +10,7 @@ func character_operations()
 {
     let value: char = 'é';
     let scalar: u32 = value.code_point();
-    let encoding: std.character.Utf8Encoding = value.to_utf8();
+    let encoding: core.character.Utf8Encoding = value.to_utf8();
     let encoded: &[u8] = encoding.as_slice();
     let alphabetic: bool = value.is_alphabetic();
     let numeric: bool = value.is_numeric();
@@ -37,9 +37,9 @@ func character_boundaries()
     let ascii: char = 'A';
     let ideograph: char = '界';
     let supplementary: char = '😀';
-    let ascii_encoding: std.character.Utf8Encoding = ascii.to_utf8();
-    let ideograph_encoding: std.character.Utf8Encoding = ideograph.to_utf8();
-    let supplementary_encoding: std.character.Utf8Encoding = supplementary.to_utf8();
+    let ascii_encoding: core.character.Utf8Encoding = ascii.to_utf8();
+    let ideograph_encoding: core.character.Utf8Encoding = ideograph.to_utf8();
+    let supplementary_encoding: core.character.Utf8Encoding = supplementary.to_utf8();
     let ascii_bytes: &[u8] = ascii_encoding.as_slice();
     let ideograph_bytes: &[u8] = ideograph_encoding.as_slice();
     let supplementary_bytes: &[u8] = supplementary_encoding.as_slice();
@@ -48,10 +48,10 @@ func character_boundaries()
     let supplementary_expected: bytes = b"😀";
 
     std.testing.assert_equal(&ascii_bytes.length(), &1);
-    assert(std.bytes.equals(ascii_bytes, &ascii_expected[..]));
-    assert(std.bytes.equals(ideograph_bytes, &ideograph_expected[..]));
+    assert(core.bytes.equals(ascii_bytes, &ascii_expected[..]));
+    assert(core.bytes.equals(ideograph_bytes, &ideograph_expected[..]));
     std.testing.assert_equal(&supplementary_bytes.length(), &4);
-    assert(std.bytes.equals(supplementary_bytes, &supplementary_expected[..]));
+    assert(core.bytes.equals(supplementary_bytes, &supplementary_expected[..]));
     assert('7'.is_numeric());
     assert('٧'.is_numeric());
     assert(ideograph.is_alphabetic());
@@ -80,11 +80,11 @@ func the_first_and_last_character_of_each_encoded_length_keep_their_value()
     for (scalar, length) in boundaries
     {
         let character: char = std.testing.assert_present<char>(char.from_code_point(scalar));
-        let encoding: std.character.Utf8Encoding = character.to_utf8();
+        let encoding: core.character.Utf8Encoding = character.to_utf8();
 
         std.testing.assert_equal(&encoding.as_slice().length(), &length);
 
-        let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(encoding.as_slice()));
+        let text: string = std.testing.assert_ok<string, core.string.Utf8Error>(string.from_utf8(encoding.as_slice()));
 
         std.testing.assert_equal(&std.testing.assert_present<char>(text.get(0)), &character);
     }

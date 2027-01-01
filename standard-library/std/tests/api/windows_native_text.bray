@@ -1,14 +1,14 @@
 @target(target.identity.SYSTEM == "windows")
 trusted module bray.standard_library_tests.windows_native_text;
 
-using std.format;
+using core.format;
 using core.memory;
-using std.testing;
 using internal std.platform;
 using internal std.platform.AlignedWindowsText;
 using internal std.platform.PlatformStatus;
 using internal std.process;
 using internal std.process.PlatformEnvironmentEntry;
+using std.testing;
 
 /// Returns the value of a platform call that has to succeed.
 ///

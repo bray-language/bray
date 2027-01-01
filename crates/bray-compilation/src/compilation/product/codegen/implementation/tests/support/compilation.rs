@@ -24,15 +24,12 @@ pub(in super::super) fn codegen_compilation(
     (backend, compilation)
 }
 
-/// Assigns source identities in order and imports the target's cached test runtime library and the package `core`.
+/// Assigns source identities in order and imports the package `core`.
 pub(in super::super) fn source_request_with_runtime(
     sources: &[&str],
     options: CompilationOptions,
 ) -> CompilationRequest {
-    let dependencies = [
-        crate::test_support::runtime_standard_library_dependency(options.selected_target()),
-        crate::test_support::core_library_dependency(options.selected_target()),
-    ];
+    let runtime_dependency = crate::test_support::core_library_dependency(options.selected_target());
 
     CompilationRequest::with_options(
         crate::test_support::package_identity(),
@@ -48,19 +45,14 @@ pub(in super::super) fn source_request_with_runtime(
             .collect(),
         options,
     )
-    .with_dependency_interfaces(dependencies)
+    .with_dependency_interfaces([runtime_dependency])
 }
 
 /// Compiles `source` as a part of the standard library, with the package `core`.
 pub(in super::super) fn memory_library_request(source: &str) -> CompilationRequest {
-    let sources = [crate::test_support::RUNTIME_TEXT_SOURCE, source];
-
     CompilationRequest::with_options(
         memory_library_identity().package().clone(),
-        (0_u32..)
-            .zip(sources)
-            .map(|(identity, source)| crate::test_support::source_input(source, identity))
-            .collect(),
+        vec![crate::test_support::source_input(source, 0)],
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_standard_library_source_authority()

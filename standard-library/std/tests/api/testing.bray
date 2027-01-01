@@ -1,6 +1,6 @@
 module bray.standard_library_tests.testing;
 
-using std.format;
+using core.format;
 using std.testing;
 
 @test

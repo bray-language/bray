@@ -1,9 +1,9 @@
 @target(target.c.WCHAR == "u16")
 trusted module std.ffi.c;
 
-using std.character;
+using core.character;
+using core.string;
 using std.collection;
-using std.string;
 
 /// Returns `StringError.InvalidEncoding` for an invalid surrogate sequence.
 trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
@@ -28,7 +28,7 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
             second = second_value;
         }
 
-        let (scalar, consumed_second): (u32, bool) = match internal std.character.utf16_scalar(first, second)
+        let (scalar, consumed_second): (u32, bool) = match internal core.character.utf16_scalar(first, second)
         {
             case ?decoded { yield decoded; }
             case none { return Error(StringError.InvalidEncoding); }
@@ -51,7 +51,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
 {
     let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
 
-    let mut scalars: std.string.Characters = value.characters();
+    let mut scalars: core.string.Characters = value.characters();
 
     loop
     {
@@ -68,7 +68,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
             return Error(StringError.InteriorNul);
         }
 
-        let (first, second) = internal std.character.utf16_units(scalar);
+        let (first, second) = internal core.character.utf16_units(scalar);
 
         push_utf16_unit(&mut units, scalar = first as u32);
 

@@ -613,7 +613,7 @@ fn profiled_product<const N: usize>(
         .unwrap_or_else(|error| panic!("LLVM backend must select: {error:?}"));
 
     let target = SelectedTarget::baseline();
-    let runtime = crate::test_support::runtime_standard_library_dependency(&target);
+    let runtime = crate::test_support::core_library_dependency(&target);
 
     let request = CompilationRequest::with_options(
         crate::test_support::package_identity(),

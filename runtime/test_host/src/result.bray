@@ -1,10 +1,10 @@
 internal module bray.runtime.test_host.result;
 
-using std.bytes;
-using std.collection;
 using internal bray.runtime.test_host.command;
 using internal bray.runtime.test_host.outcome;
 using internal bray.runtime.test_host.record;
+using core.bytes;
+using std.collection;
 
 internal const ITEM_LIMIT: usize = 1000000;
 

@@ -1,7 +1,7 @@
 module bray.standard_library_tests.net_address;
 
+using core.format;
 using std.collection;
-using std.format;
 using std.net;
 using std.random;
 using std.testing;
@@ -177,7 +177,7 @@ func random_ipv6_texts_are_read_as_they_were_built()
                 let group: u16 = random.next_below<u16>(u16.MAX) >> random.next_below<u16>(16);
 
                 groups.push(group);
-                text = f"{text}{group: radix = std.format.Radix.HexadecimalLowercase}".to_string();
+                text = f"{text}{group: radix = core.format.Radix.HexadecimalLowercase}".to_string();
             }
         }
 

@@ -6,7 +6,7 @@ using core.numeric;
 using std.dynamic;
 using std.ffi;
 using std.ffi.c;
-using std.format;
+using core.format;
 using core.memory;
 using std.path;
 using std.testing;
@@ -108,13 +108,13 @@ union NativeResourceError
     Release;
 }
 
-impl NativeResourceErrorFormat = NativeResourceError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl NativeResourceErrorFormat = NativeResourceError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let text = match self
         {
@@ -122,7 +122,7 @@ impl NativeResourceErrorFormat = NativeResourceError(std.format.Format<Destinati
             case Release { yield "the release failed"; }
         };
 
-        return text(std.format.Format<Destination>).format(destination, options);
+        return text(core.format.Format<Destination>).format(destination, options);
     }
 }
 

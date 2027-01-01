@@ -308,15 +308,15 @@ A value stands in braces. It is an ordinary expression, which can be followed by
 let summary = f"{count} files, {ratio: precision = 2} on average";
 ```
 
-The options are the arguments of a call of the constructor `std.format.Options`, so they have its names, types and
-defaults. A value with options has the type that `std.format.Argument` gives it.
+The options are the arguments of a call of the constructor `core.format.Options`, so they have its names, types and
+defaults. A value with options has the type that `core.format.Argument` gives it.
 
 A value that names storage, such as a local binding, a parameter or a field, is borrowed. Every other value belongs to
 the template. The values and options are evaluated once, in the order in which they stand in the source.
 
 ### Template type
 
-A template literal has the type `std.format.Template<Parts>`. The type `Parts` stands for the text and the values with
+A template literal has the type `core.format.Template<Parts>`. The type `Parts` stands for the text and the values with
 their types, and a program can't name it. A template literal isn't a constant expression.
 
 A template literal never becomes a `string` by itself. `to_string()` makes one:

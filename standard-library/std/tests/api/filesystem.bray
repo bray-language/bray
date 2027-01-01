@@ -1,17 +1,17 @@
 trusted module bray.standard_library_tests.filesystem;
 
-using std.bytes;
+using core.bytes;
+using core.memory;
+using internal core.memory.slice_pointer;
 using std.collection;
 using std.fs;
 using internal std.fs.PlatformPath;
 using internal std.fs.PreparedPath;
 using internal std.fs.prepare_native_path;
 using std.io;
-using core.memory;
-using internal core.memory.slice_pointer;
+using std.path;
 using internal std.platform;
 using internal std.platform.PlatformStatus;
-using std.path;
 using std.testing;
 
 @test(serial)
@@ -58,7 +58,7 @@ func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<un
     std.testing.assert_equal(&position, &0);
     std.testing.assert_equal(&read, &3);
     std.testing.assert_equal(&eof, &0);
-    assert(std.bytes.equals(&destination[0..3], &source[..]));
+    assert(core.bytes.equals(&destination[0..3], &source[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
 
@@ -171,7 +171,7 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
 
     let expected: bytes = b"ABC";
 
-    assert(std.bytes.equals(&destination[..], &expected[..]));
+    assert(core.bytes.equals(&destination[..], &expected[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(readable.close());
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
@@ -560,7 +560,7 @@ trusted func length_delimited_native_paths_remain_supported()
 
     let actual: &[u8] = trusted core.memory.initialized_slice<u8>(&storage);
 
-    assert(std.bytes.equals(&actual[offset..offset + length], &bytes[0..length]));
+    assert(core.bytes.equals(&actual[offset..offset + length], &bytes[0..length]));
     std.testing.assert_equal(&actual[offset + length], &0);
 
     if width == 2

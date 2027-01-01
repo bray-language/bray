@@ -1,7 +1,7 @@
 use bray_ir::{MirOperationKind, MirTerminatorKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-use super::support::{lowered_mir, standard_text_compilation};
+use super::support::{lowered_mir, standard_library_part};
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 
 const RESULT_PROPAGATION_LOWERING_SOURCE: &str = concat!(
@@ -49,7 +49,7 @@ func main(pos value: i32?) -> i32
 
 #[test]
 fn propagated_nested_scope_exit_publishes_its_cleanup_plan() {
-    let compilation = standard_text_compilation(&[
+    let compilation = standard_library_part(&[
         include_str!("../../../../../../standard-library/std/src/order/ordering.bray"),
         include_str!("../../../../../../standard-library/std/src/order/sequence.bray"),
         include_str!("../../../../../../standard-library/std/src/collection/list.bray"),

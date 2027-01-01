@@ -1,6 +1,6 @@
 trusted module std.ffi;
 
-using std.format;
+using core.format;
 using std.hash;
 using internal std.platform;
 
@@ -48,15 +48,15 @@ impl ForeignErrorKindHashable = ForeignErrorKind(std.hash.Hashable<Sink>)
     }
 }
 
-impl ForeignErrorKindFormat = ForeignErrorKind(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ForeignErrorKindFormat = ForeignErrorKind(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             foreign_failure_text(&self),
             options = options,
@@ -111,15 +111,15 @@ impl ForeignErrorHashable = ForeignError(std.hash.Hashable<Sink>)
     }
 }
 
-impl ForeignErrorFormat = ForeignError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ForeignErrorFormat = ForeignError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             foreign_failure_text(&self.kind),
             code = self.native_code,

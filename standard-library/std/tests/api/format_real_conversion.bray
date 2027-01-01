@@ -1,16 +1,16 @@
 trusted module bray.standard_library_tests.format_real_conversion;
 
-using std.bytes;
-using std.format;
+using core.bytes;
+using core.format;
+using internal core.format;
+using internal core.format.NATIVE_REAL_POWERS;
+using internal core.format.REAL_16_WORDS;
+using internal core.format.REAL_32_WORDS;
+using internal core.format.REAL_64_WORDS;
+using internal core.format.RealDecimal;
 using std.testing;
-using internal std.format;
-using internal std.format.NATIVE_REAL_POWERS;
-using internal std.format.REAL_16_WORDS;
-using internal std.format.REAL_32_WORDS;
-using internal std.format.REAL_64_WORDS;
-using internal std.format.RealDecimal;
 
-func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: u32) -> std.format.RealDecimal
+func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: u32) -> core.format.RealDecimal
 {
     let one: u128 = 1;
 
@@ -37,7 +37,7 @@ func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: 
     {
         case 10
         {
-            yield internal std.format.shortest_real_decimal<10>(
+            yield internal core.format.shortest_real_decimal<10>(
                 significand,
                 binary_exponent = binary_exponent,
                 closer = closer
@@ -45,7 +45,7 @@ func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: 
         }
         case 23
         {
-            yield internal std.format.shortest_real_decimal<23>(
+            yield internal core.format.shortest_real_decimal<23>(
                 significand,
                 binary_exponent = binary_exponent,
                 closer = closer
@@ -53,7 +53,7 @@ func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: 
         }
         case 52
         {
-            yield internal std.format.shortest_real_decimal<52>(
+            yield internal core.format.shortest_real_decimal<52>(
                 significand,
                 binary_exponent = binary_exponent,
                 closer = closer
@@ -61,7 +61,7 @@ func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: 
         }
         case _
         {
-            yield internal std.format.shortest_real_decimal<112>(
+            yield internal core.format.shortest_real_decimal<112>(
                 significand,
                 binary_exponent = binary_exponent,
                 closer = closer
@@ -115,7 +115,7 @@ func scaling_powers_have_the_leading_bits_of_the_exact_powers()
 
     for exponent in -4898..4967
     {
-        let power: [u64; 4] = internal std.format.real_power(exponent);
+        let power: [u64; 4] = internal core.format.real_power(exponent);
 
         // The lowest word also has the error of the composition.
         for index in 1..power.length()
@@ -129,7 +129,7 @@ func scaling_powers_have_the_leading_bits_of_the_exact_powers()
     // The table for the narrower formats has the first 126 bits plus one, from 10^-342 to 10^324.
     let mut native: u64 = 0;
 
-    for power in std.format.NATIVE_REAL_POWERS
+    for power in core.format.NATIVE_REAL_POWERS
     {
         native = fold_word(native, power.*.truncate_to<u64>());
         native = fold_word(native, (power.* >> 64).truncate_to<u64>());
@@ -142,17 +142,17 @@ trusted func assert_binary_real_format(
     pos bits: u128,
     pos fraction_bits: u32,
     pos expected: string,
-    options: std.format.Options = std.format.Options(),
+    options: core.format.Options = core.format.Options(),
 )
 {
     let mut storage: bytes<1024> = [0; 1024];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
 
-    let written: Result<unit, std.format.FixedSinkError> = match fraction_bits
+    let written: Result<unit, core.format.FixedSinkError> = match fraction_bits
     {
         case 10
         {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 10, 5, std.format.REAL_16_WORDS>(
+            yield internal core.format.write_real_bits<core.format.FixedSink, 10, 5, core.format.REAL_16_WORDS>(
                 &mut sink,
                 bits = bits,
                 options = &options
@@ -160,7 +160,7 @@ trusted func assert_binary_real_format(
         }
         case 23
         {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 23, 8, std.format.REAL_32_WORDS>(
+            yield internal core.format.write_real_bits<core.format.FixedSink, 23, 8, core.format.REAL_32_WORDS>(
                 &mut sink,
                 bits = bits,
                 options = &options
@@ -168,7 +168,7 @@ trusted func assert_binary_real_format(
         }
         case 52
         {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.REAL_64_WORDS>(
+            yield internal core.format.write_real_bits<core.format.FixedSink, 52, 11, core.format.REAL_64_WORDS>(
                 &mut sink,
                 bits = bits,
                 options = &options
@@ -176,7 +176,7 @@ trusted func assert_binary_real_format(
         }
         case _
         {
-            yield internal std.format.write_wide_real_bits<std.format.FixedSink>(
+            yield internal core.format.write_wide_real_bits<core.format.FixedSink>(
                 &mut sink,
                 bits = bits,
                 options = &options
@@ -184,11 +184,11 @@ trusted func assert_binary_real_format(
         }
     };
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(written);
 
     let length: usize = sink.finish();
 
-    assert(std.bytes.equals(&storage[0..length], expected.as_bytes()));
+    assert(core.bytes.equals(&storage[0..length], expected.as_bytes()));
 }
 
 @test
@@ -208,8 +208,8 @@ trusted func every_ieee_width_preserves_zero_infinity_and_nan_signs()
 
         assert_binary_real_format(0, fraction, "0");
         assert_binary_real_format(sign, fraction, "-0");
-        assert_binary_real_format(0, fraction, "0.00", options = std.format.Options(precision = 2));
-        assert_binary_real_format(sign, fraction, "-0.00", options = std.format.Options(precision = 2));
+        assert_binary_real_format(0, fraction, "0.00", options = core.format.Options(precision = 2));
+        assert_binary_real_format(sign, fraction, "-0.00", options = core.format.Options(precision = 2));
         assert_binary_real_format(infinity, fraction, "inf");
         assert_binary_real_format(infinity | sign, fraction, "-inf");
         assert_binary_real_format(infinity | quiet, fraction, "nan");
@@ -220,10 +220,10 @@ trusted func every_ieee_width_preserves_zero_infinity_and_nan_signs()
             infinity | quiet | 3,
             fraction,
             "+NAN",
-            options = std.format.Options(
-                radix = std.format.Radix.HexadecimalUppercase,
+            options = core.format.Options(
+                radix = core.format.Radix.HexadecimalUppercase,
                 precision = 100,
-                sign = std.format.Sign.Always
+                sign = core.format.Sign.Always
             )
         );
     }
@@ -337,12 +337,12 @@ func assert_long_decimal(
 )
 {
     let mut storage: bytes<16512> = [0; 16512];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
-    let options: std.format.Options = std.format.Options(precision = precision);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
+    let options: core.format.Options = core.format.Options(precision = precision);
 
-    let written: Result<unit, std.format.FixedSinkError> = if fraction_bits == 52
+    let written: Result<unit, core.format.FixedSinkError> = if fraction_bits == 52
     {
-        yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.REAL_64_WORDS>(
+        yield internal core.format.write_real_bits<core.format.FixedSink, 52, 11, core.format.REAL_64_WORDS>(
             &mut sink,
             bits = bits,
             options = &options
@@ -350,14 +350,14 @@ func assert_long_decimal(
     }
     else
     {
-        yield internal std.format.write_wide_real_bits<std.format.FixedSink>(
+        yield internal core.format.write_wide_real_bits<core.format.FixedSink>(
             &mut sink,
             bits = bits,
             options = &options
         );
     };
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(written);
 
     let length: usize = sink.finish();
     let mut checksum: u64 = 14695981039346656037;
@@ -403,14 +403,14 @@ trusted func fixed_precision_rounds_across_the_words_of_a_number()
         4314448443020935168,
         52,
         "0.0000000000000000000271050543121376108501863200217485427856445312",
-        options = std.format.Options(precision = 64)
+        options = core.format.Options(precision = 64)
     );
 
     assert_binary_real_format(
         4321203842461990912,
         52,
         "0.0000000000000000000813151629364128325505589600652456283569335938",
-        options = std.format.Options(precision = 64)
+        options = core.format.Options(precision = 64)
     );
 
     // The carry of the largest value below one passes the point.
@@ -418,7 +418,7 @@ trusted func fixed_precision_rounds_across_the_words_of_a_number()
         4607182418800017407,
         52,
         "1.000000000000000",
-        options = std.format.Options(precision = 15)
+        options = core.format.Options(precision = 15)
     );
 
     // 2^130 doesn't fit a 128-bit integer.
@@ -426,7 +426,7 @@ trusted func fixed_precision_rounds_across_the_words_of_a_number()
         5192650370358181888,
         52,
         "1361129467683753853853498429727072845824.0",
-        options = std.format.Options(precision = 1)
+        options = core.format.Options(precision = 1)
     );
 }
 
@@ -445,34 +445,34 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
         let value: u128 = bias << fraction as u128 | one << (fraction - 1) as u128;
 
         assert_binary_real_format(value, fraction, "1.5");
-        assert_binary_real_format(value, fraction, "1.50", options = std.format.Options(precision = 2));
+        assert_binary_real_format(value, fraction, "1.50", options = core.format.Options(precision = 2));
 
         assert_binary_real_format(
             value,
             fraction,
             "0b1.1p0",
-            options = std.format.Options(radix = std.format.Radix.Binary)
+            options = core.format.Options(radix = core.format.Radix.Binary)
         );
 
         assert_binary_real_format(
             value,
             fraction,
             "0o1.4p0",
-            options = std.format.Options(radix = std.format.Radix.Octal)
+            options = core.format.Options(radix = core.format.Radix.Octal)
         );
 
         assert_binary_real_format(
             value,
             fraction,
             "0X1.8P0",
-            options = std.format.Options(radix = std.format.Radix.HexadecimalUppercase)
+            options = core.format.Options(radix = core.format.Radix.HexadecimalUppercase)
         );
 
         assert_binary_real_format(
             value,
             fraction,
             "0x1p1",
-            options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase, precision = 0)
+            options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase, precision = 0)
         );
     }
 
@@ -482,14 +482,18 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
         maximum,
         112,
         "0x1.ffffffffffffffffffffffffffffp16383",
-        options = std.format.Options(radix = std.format.Radix.HexadecimalLowercase)
+        options = core.format.Options(radix = core.format.Radix.HexadecimalLowercase)
     );
 
-    let options: std.format.Options = std.format.Options(radix = std.format.Radix.Binary);
-    let mut sink: std.format.CountingSink = std.format.CountingSink();
+    let options: core.format.Options = core.format.Options(radix = core.format.Radix.Binary);
+    let mut sink: core.format.CountingSink = core.format.CountingSink();
 
-    std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        internal std.format.write_wide_real_bits<std.format.CountingSink>(&mut sink, bits = maximum, options = &options)
+    std.testing.assert_ok<unit, core.format.CountingSinkError>(
+        internal core.format.write_wide_real_bits<core.format.CountingSink>(
+            &mut sink,
+            bits = maximum,
+            options = &options
+        )
     );
 
     std.testing.assert_equal(&sink.length(), &122);

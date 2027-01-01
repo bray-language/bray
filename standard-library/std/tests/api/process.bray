@@ -1,13 +1,13 @@
 module bray.standard_library_tests.process;
 
-using std.bytes;
+using core.bytes;
+using core.format;
+using core.string;
 using std.collection;
-using std.format;
 using std.hash;
 using std.io;
 using std.path;
 using std.process;
-using std.string;
 using std.testing;
 
 @test
@@ -366,7 +366,7 @@ func process_values_print_and_compare()
 
     assert(entry != other);
 
-    std.testing.assert_equal(&f"{other: escaping = std.format.Escaping.Quoted}".to_string(), &"\"HOME=a\\nb\"");
+    std.testing.assert_equal(&f"{other: escaping = core.format.Escaping.Quoted}".to_string(), &"\"HOME=a\\nb\"");
 
     let success: std.process.ExitStatus = .Code(0);
     let killed: std.process.ExitStatus = .TargetTermination(9);

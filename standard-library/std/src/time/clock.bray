@@ -1,11 +1,11 @@
 trusted module std.time;
 
 using core.convert;
-using std.format;
-using std.hash;
-using std.io;
+using core.format;
 using core.memory;
 using core.run;
+using std.hash;
+using std.io;
 using internal std.platform;
 using internal std.task;
 
@@ -35,19 +35,19 @@ impl ClockErrorHashable = ClockError(std.hash.Hashable<Sink>)
     }
 }
 
-impl ClockErrorFormat = ClockError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ClockErrorFormat = ClockError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         return match self
         {
             case ClockError.Unavailable
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system has no such clock",
                     options = options,
@@ -55,7 +55,7 @@ impl ClockErrorFormat = ClockError(std.format.Format<Destination>)
             }
             case ClockError.Platform(error)
             {
-                yield internal std.format.write_failure<Destination>(
+                yield internal core.format.write_failure<Destination>(
                     destination,
                     "the system couldn't use its clock",
                     code = error.native_code,

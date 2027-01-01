@@ -1,11 +1,12 @@
 trusted module std.time;
 
-using std.format;
-using std.hash;
+using core.format;
+using internal core.format;
 using core.memory;
-using internal std.format;
 using internal core.memory;
+using std.hash;
 using internal std.platform;
+using internal std.text;
 
 /// The version of the time zone database that belongs to this standard library.
 const TIME_ZONE_DATABASE_VERSION: string = "2026c";
@@ -35,13 +36,13 @@ impl TimeZoneErrorHashable = TimeZoneError(std.hash.Hashable<Sink>)
     }
 }
 
-impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl TimeZoneErrorFormat = TimeZoneError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let description: string = match self
         {
@@ -49,7 +50,7 @@ impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
             case TimeZoneError.Unavailable { yield "the time zone is unavailable"; }
         };
 
-        return internal std.format.write_failure<Destination>(destination, description, options = options);
+        return internal core.format.write_failure<Destination>(destination, description, options = options);
     }
 }
 
@@ -116,17 +117,17 @@ impl TimeZoneHashable = TimeZone(std.hash.Hashable<Sink>)
     }
 }
 
-impl TimeZoneFormat = TimeZone(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl TimeZoneFormat = TimeZone(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let name: string = self.name();
 
-        return internal std.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
+        return internal core.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
     }
 }
 
@@ -219,16 +220,16 @@ impl ZonedDateTimeHashable = ZonedDateTime(std.hash.Hashable<Sink>)
     }
 }
 
-impl ZonedDateTimeFormat = ZonedDateTime(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ZonedDateTimeFormat = ZonedDateTime(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let name: string = self.time_zone.name();
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_local(self.local_time);
         text.append_offset(self.utc_offset);
@@ -271,13 +272,13 @@ impl LocalTimeResolutionHashable = LocalTimeResolution(std.hash.Hashable<Sink>)
     }
 }
 
-impl LocalTimeResolutionFormat = LocalTimeResolution(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl LocalTimeResolutionFormat = LocalTimeResolution(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let text: string = match self
         {
@@ -286,7 +287,7 @@ impl LocalTimeResolutionFormat = LocalTimeResolution(std.format.Format<Destinati
             case LocalTimeResolution.Nonexistent(before, after) { yield f"between {before} and {after}".to_string(); }
         };
 
-        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+        return internal core.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
     }
 }
 

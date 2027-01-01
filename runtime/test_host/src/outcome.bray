@@ -1,8 +1,8 @@
 internal module bray.runtime.test_host.outcome;
 
-using internal std.bytes;
-using std.collection;
 using internal bray.runtime.test_host.command;
+using internal core.bytes;
+using std.collection;
 
 // The numbers of the protocol's fields that a bound can name.
 internal const FIELD_SUPPRESSED_OUTCOMES: u8 = 12;

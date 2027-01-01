@@ -164,8 +164,7 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
 
 #[test]
 fn production_formatting_checks_repeated_indexed_writes() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
+    let compilation = crate::test_support::core_library_with("module app;");
 
     let key = source_function_body_key(&compilation, "place_real_bits");
     let lowered = compilation.lowered_unit(key).expect("the word conversion lowers");

@@ -1,14 +1,14 @@
 trusted module std.process;
 
 using core.atomic;
+using core.format;
+using core.memory;
+using core.run;
 using std.collection;
-using std.format;
 using std.hash;
 using std.io;
-using core.memory;
 using std.path;
 using internal std.platform;
-using core.run;
 using internal std.task;
 
 /// The count of the child that this program starts next.
@@ -75,15 +75,15 @@ internal func child_error_text(pos kind: &ChildErrorKind) -> string
     };
 }
 
-impl ChildErrorKindFormat = ChildErrorKind(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ChildErrorKindFormat = ChildErrorKind(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(destination, child_error_text(&self), options = options);
+        return internal core.format.write_failure<Destination>(destination, child_error_text(&self), options = options);
     }
 }
 
@@ -105,15 +105,15 @@ impl ChildErrorHashable = ChildError(std.hash.Hashable<Sink>)
     }
 }
 
-impl ChildErrorFormat = ChildError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ChildErrorFormat = ChildError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             child_error_text(&self.kind),
             cause = internal std.io.error_kind_text(&self.io.kind),
@@ -155,13 +155,13 @@ internal func exit_status_parts(pos status: &ExitStatus) -> (i64, bool)
     };
 }
 
-impl ExitStatusFormat = ExitStatus(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ExitStatusFormat = ExitStatus(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
         let (number, by_itself) = exit_status_parts(&self);
 
@@ -174,7 +174,7 @@ impl ExitStatusFormat = ExitStatus(std.format.Format<Destination>)
             yield f"ended by the system with code {number}".to_string();
         };
 
-        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+        return internal core.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
     }
 }
 

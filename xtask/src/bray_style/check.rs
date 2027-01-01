@@ -366,28 +366,28 @@ func helper_read()
     #[test]
     fn a_split_module_has_a_thin_root() {
         let part = (
-            "standard-library/std/src/bytes/search.bray",
-            "module std.bytes;\n\nfunc grow() {}\n",
+            "standard-library/core/src/bytes/search.bray",
+            "module core.bytes;\n\nfunc grow() {}\n",
         );
 
         let nested = (
-            "standard-library/std/src/bytes/search.bray",
-            "module std.bytes.search;\n\nfunc grow() {}\n",
+            "standard-library/core/src/bytes/search.bray",
+            "module core.bytes.search;\n\nfunc grow() {}\n",
         );
 
-        let root = "standard-library/std/src/bytes.bray";
+        let root = "standard-library/core/src/bytes.bray";
 
-        assert_eq!(check(&[(root, "module std.bytes;\n"), part]), Vec::<String>::new());
+        assert_eq!(check(&[(root, "module core.bytes;\n"), part]), Vec::<String>::new());
 
         assert_eq!(
-            check(&[(root, "module std.bytes;\n\nfunc clear() {}\n"), nested]),
+            check(&[(root, "module core.bytes;\n\nfunc clear() {}\n"), nested]),
             Vec::<String>::new()
         );
 
         assert_eq!(
-            check(&[(root, "module std.bytes;\n\nfunc clear() {}\n"), part]),
+            check(&[(root, "module core.bytes;\n\nfunc clear() {}\n"), part]),
             [
-                "standard-library/std/src/bytes.bray: the root file of a split module holds no declarations, only the module \
+                "standard-library/core/src/bytes.bray: the root file of a split module holds no declarations, only the module \
                  itself (module-root)"
             ]
         );

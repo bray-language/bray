@@ -1,8 +1,8 @@
 module bray.standard_library_tests.text_case;
 
-using std.bytes;
+using core.bytes;
+using core.string;
 using std.collection;
-using std.string;
 using std.testing;
 
 @test
@@ -26,7 +26,7 @@ func texts_change_their_case()
         std.testing.assert_equal(&text.to_uppercase(), &upper);
     }
 
-    let part: std.string.TextSlice = "Äpple Ö".slice(start = 0, end = 5);
+    let part: core.string.TextSlice = "Äpple Ö".slice(start = 0, end = 5);
 
     std.testing.assert_equal(&part.to_lowercase(), &"äpple");
     std.testing.assert_equal(&part.to_uppercase(), &"ÄPPLE");

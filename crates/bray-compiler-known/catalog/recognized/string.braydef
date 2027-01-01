@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardString at std.string {
+scope StandardString at core.string {
     declaration StandardCharacterTextPattern {
         identity name CharacterTextPattern;
 
@@ -125,7 +125,7 @@ scope StandardString at std.string {
     }
 }
 
-scope StandardRuntimeText at std.runtime.text {
+scope StandardRuntimeText at core.runtime.text {
     declaration StandardRuntimeOwnedText {
         identity name OwnedText;
 

@@ -346,7 +346,7 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
     )
     .with_dependency_interfaces([
         dependency,
-        crate::test_support::runtime_standard_library_dependency(&target),
+        crate::test_support::core_library_dependency(&target),
     ]);
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen);
@@ -503,7 +503,7 @@ fn assert_consumer_emits_native_units(provider: &'static str, executable_templat
     )
     .with_dependency_interfaces([
         dependency,
-        crate::test_support::runtime_standard_library_dependency(&target),
+        crate::test_support::core_library_dependency(&target),
     ]);
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen);

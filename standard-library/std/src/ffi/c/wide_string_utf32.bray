@@ -1,8 +1,8 @@
 @target(target.c.WCHAR == "i32")
 trusted module std.ffi.c;
 
+using core.string;
 using std.collection;
-using std.string;
 
 /// Returns `StringError.InvalidEncoding` for a non-Unicode scalar value.
 trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
@@ -32,7 +32,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
 {
     let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
 
-    let mut scalars: std.string.Characters = value.characters();
+    let mut scalars: core.string.Characters = value.characters();
 
     loop
     {

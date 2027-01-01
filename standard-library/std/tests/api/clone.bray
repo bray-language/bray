@@ -1,9 +1,9 @@
 module bray.standard_library_tests.clone;
 
-using std.bytes;
+using core.bytes;
+using core.format;
 using std.clone;
 using std.collection;
-using std.format;
 using std.path;
 using std.testing;
 
@@ -25,15 +25,15 @@ impl TicketCloneable = Ticket(std.clone.Cloneable)
     }
 }
 
-impl TicketFormat = Ticket(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl TicketFormat = Ticket(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return self.number(std.format.Format<Destination>).format(destination, options);
+        return self.number(core.format.Format<Destination>).format(destination, options);
     }
 }
 

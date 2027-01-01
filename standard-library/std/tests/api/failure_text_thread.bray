@@ -60,7 +60,7 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, c
     try from_identity.write_value(&identity);
     try from_number.write_value(&number);
 
-    assert(std.bytes.equals(from_identity.as_slice(), from_number.as_slice()));
+    assert(core.bytes.equals(from_identity.as_slice(), from_number.as_slice()));
 
     let mut names: std.collection.HashMap<std.thread.Id, i32> = std.collection.HashMap<std.thread.Id, i32>();
 

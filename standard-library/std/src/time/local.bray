@@ -1,8 +1,9 @@
 trusted module std.time;
 
-using std.format;
+using core.format;
+using core.string;
 using std.hash;
-using std.string;
+using internal std.text;
 
 /// A time of the day without a date. A minute always has 60 seconds here, so there are no leap seconds.
 @parts(Copyable, Equatable, TotalOrder)
@@ -35,7 +36,7 @@ struct TimeOfDay
         return Self.parse_slice(text.as_slice());
     }
 
-    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<TimeOfDay, ParseError>
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<TimeOfDay, ParseError>
     {
         let mut reader: TemporalReader = TemporalReader(text.as_bytes());
         let time: TimeOfDay = try reader.read_time();
@@ -83,7 +84,7 @@ struct TimeOfDay
     /// Writes the time in ISO 8601, such as `14:45:00`. A part of a second has as many digits as it needs.
     func to_iso8601() -> string
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_time(self);
 
@@ -103,15 +104,15 @@ impl TimeOfDayHashable = TimeOfDay(std.hash.Hashable<Sink>)
     }
 }
 
-impl TimeOfDayFormat = TimeOfDay(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl TimeOfDayFormat = TimeOfDay(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_time(self);
 
@@ -153,7 +154,7 @@ struct LocalDateTime
         return Self.parse_slice(text.as_slice());
     }
 
-    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<LocalDateTime, ParseError>
+    internal static func parse_slice(pos text: core.string.TextSlice) -> Result<LocalDateTime, ParseError>
     {
         let mut reader: TemporalReader = TemporalReader(text.as_bytes());
         let local: LocalDateTime = try reader.read_local(has_long_years = true);
@@ -208,7 +209,7 @@ struct LocalDateTime
     /// Writes the date and time in ISO 8601, such as `2026-08-30T14:45:00`.
     func to_iso8601() -> string
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_local(self);
 
@@ -236,15 +237,15 @@ impl LocalDateTimeHashable = LocalDateTime(std.hash.Hashable<Sink>)
     }
 }
 
-impl LocalDateTimeFormat = LocalDateTime(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl LocalDateTimeFormat = LocalDateTime(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_local(self);
 

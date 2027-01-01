@@ -1,0 +1,144 @@
+trusted module core.format;
+
+// One sign and the 64 binary digits of the widest native integer.
+internal const NATIVE_DIGIT_CAPACITY: usize = 65;
+
+// The two decimal digits of every number below one hundred.
+internal const DIGIT_PAIRS: bytes<200> = decimal_digit_pairs();
+
+internal const func decimal_digit_pairs() -> bytes<200>
+{
+    let mut digits: bytes<200> = [0; 200];
+    let count: usize = 100;
+
+    for number in 0..count
+    {
+        digits[number * 2] = b"0"[0] + (number / 10).truncate_to<u8>();
+        digits[number * 2 + 1] = b"0"[0] + (number % 10).truncate_to<u8>();
+    }
+
+    return digits;
+}
+
+// Writes the decimal digits before `end` and returns the position of the first one.
+internal func render_decimal_digits(pos digits: &mut [u8], end: usize, value: u64) -> usize
+{
+    let mut start: usize = end;
+    let mut remaining: u64 = value;
+
+    while remaining >= 100
+    {
+        let pair: usize = (remaining % 100).truncate_to<usize>() * 2;
+
+        start -= 2;
+
+        // The later index goes first, so that its bounds check also covers the other one.
+        digits[start + 1] = DIGIT_PAIRS[pair + 1];
+
+        digits[start] = DIGIT_PAIRS[pair];
+        remaining /= 100;
+    }
+
+    if remaining >= 10
+    {
+        let pair: usize = remaining.truncate_to<usize>() * 2;
+
+        start -= 2;
+        digits[start + 1] = DIGIT_PAIRS[pair + 1];
+        digits[start] = DIGIT_PAIRS[pair];
+
+        return start;
+    }
+
+    start -= 1;
+    digits[start] = b"0"[0] + remaining.truncate_to<u8>();
+
+    return start;
+}
+
+// Writes the decimal digits of `value` with leading zeroes, so that they reach from `start` to `end`.
+internal func fill_decimal_digits(pos digits: &mut [u8], start: usize, end: usize, value: u64)
+{
+    let mut first: usize = render_decimal_digits(digits, end = end, value = value);
+
+    while first > start
+    {
+        first -= 1;
+        digits[first] = b"0"[0];
+    }
+}
+
+internal func render_native_digits(pos digits: &mut [u8], pos end: usize, value: u64, options: &Options) -> usize
+{
+    if options.radix matches Decimal
+    {
+        return render_decimal_digits(digits, end = end, value = value);
+    }
+
+    let bits: u64 = radix_bits(options) as u64;
+    let mask: u8 = radix_mask(options);
+    let uppercase: bool = uppercase_digits(options);
+    let mut start: usize = end;
+    let mut remaining: u64 = value;
+
+    while remaining > mask as u64
+    {
+        start -= 1;
+        digits[start] = digit_byte(remaining.truncate_to<u8>() & mask, uppercase = uppercase);
+        remaining >>= bits;
+    }
+
+    start -= 1;
+    digits[start] = digit_byte(remaining.truncate_to<u8>(), uppercase = uppercase);
+
+    return start;
+}
+
+internal func write_native_integer<Destination>(
+    pos destination: &mut Destination,
+    magnitude: u64,
+    negative: bool,
+    options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    let mut digits: bytes<NATIVE_DIGIT_CAPACITY> = [0; NATIVE_DIGIT_CAPACITY];
+
+    let start: usize = render_native_digits(
+        &mut digits[..],
+        NATIVE_DIGIT_CAPACITY,
+        value = magnitude,
+        options = options
+    );
+
+    return write_integer_digits<Destination>(
+        destination,
+        digits = &mut digits[..],
+        start = start,
+        negative = negative,
+        options = options
+    );
+}
+
+internal func write_signed_native_integer<Destination>(
+    pos destination: &mut Destination,
+    pos value: i64,
+    options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    let negative: bool = value < 0;
+    let mut magnitude: u64 = value.truncate_to<u64>();
+
+    if negative
+    {
+        magnitude = (0 as u64).wrapping_subtract(magnitude);
+    }
+
+    return write_native_integer<Destination>(
+        destination,
+        magnitude = magnitude,
+        negative = negative,
+        options = options
+    );
+}

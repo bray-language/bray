@@ -1,7 +1,8 @@
 trusted module std.time;
 
-using std.format;
+using core.format;
 using std.hash;
+using internal std.text;
 
 internal const MAXIMUM_UTC_OFFSET_SECONDS: i32 = 86399;
 
@@ -45,15 +46,15 @@ impl UtcOffsetHashable = UtcOffset(std.hash.Hashable<Sink>)
     }
 }
 
-impl UtcOffsetFormat = UtcOffset(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl UtcOffsetFormat = UtcOffset(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         text.append_offset(self);
 

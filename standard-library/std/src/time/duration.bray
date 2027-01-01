@@ -1,8 +1,9 @@
 trusted module std.time;
 
 using core.convert;
-using std.format;
+using core.format;
 using std.hash;
+using internal std.text;
 
 /// An exact span of time, which can be negative.
 ///
@@ -133,15 +134,15 @@ impl DurationHashable = Duration(std.hash.Hashable<Sink>)
     }
 }
 
-impl DurationFormat = Duration(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl DurationFormat = Duration(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        let mut text: std.format.AsciiText = std.format.AsciiText();
+        let mut text: std.text.AsciiText = std.text.AsciiText();
 
         // The nanoseconds of a negative duration count toward zero, but its text counts away from zero.
         if self.whole_seconds < 0

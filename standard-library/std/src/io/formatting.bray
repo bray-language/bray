@@ -1,6 +1,6 @@
 trusted module std.io;
 
-using std.format;
+using core.format;
 
 /// Adapts a blocking byte writer for direct formatted output.
 struct FormattingSink<Destination>
@@ -17,7 +17,7 @@ struct FormattingSink<Destination>
     }
 }
 
-impl WriterFormattingSink = FormattingSink<Destination>(std.format.Sink)
+impl WriterFormattingSink = FormattingSink<Destination>(core.format.Sink)
     with(Destination: std.io.Writer)
 {
     type Failure = std.io.IoError;

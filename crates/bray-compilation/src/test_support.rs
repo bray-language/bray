@@ -9,7 +9,6 @@ mod compilations;
 mod facts;
 mod production;
 mod queries;
-mod runtime;
 mod sources;
 
 pub(crate) use compilations::{
@@ -18,8 +17,7 @@ pub(crate) use compilations::{
     profile_context,
 };
 pub(crate) use core_library::{
-    core_library_compilation, core_library_dependency, core_library_request, exported_dependency,
-    production_source_inputs,
+    core_library_compilation, core_library_dependency, core_library_request, production_source_inputs,
 };
 pub(crate) use facts::{FactEvaluationLog, FactTestGate};
 pub(crate) use fixtures::{
@@ -42,7 +40,6 @@ pub(crate) use queries::{
     executing_operations, reported_error_ends, source_function_parameter_type, source_module_function_body_key,
     source_named_trait_callable_fulfillment_body_key, symbol_graph, unit_diagnostics,
 };
-pub(crate) use runtime::{RUNTIME_CHARACTER_SOURCE, RUNTIME_TEXT_SOURCE, runtime_standard_library_dependency};
 pub(crate) use sources::{
     FIELD_ORIGIN_ADDRESS_DECLARATIONS, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, MUTATED_ADDRESS_SOURCE_DECLARATIONS,
     PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, SAME_THREAD_ASYNC_REQUIREMENT_SOURCE, finite_iterator_source,

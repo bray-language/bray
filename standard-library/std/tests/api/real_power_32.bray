@@ -1,6 +1,6 @@
 trusted module bray.standard_library_tests.real_power;
 
-using std.format;
+using core.format;
 using std.testing;
 
 func power_32(pos base: r32, pos exponent: r32) -> r32
@@ -50,6 +50,6 @@ trusted func real_32_powers_have_their_closest_value()
     {
         let power: r32 = power_32(base, exponent);
 
-        std.testing.assert_equal(&(internal std.format.real32_bits(&power)), &(bits as u128));
+        std.testing.assert_equal(&(internal core.format.real32_bits(&power)), &(bits as u128));
     }
 }

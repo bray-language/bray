@@ -1,9 +1,10 @@
 module std.net;
 
-using std.format;
-using internal std.format;
+using core.format;
+using internal core.format;
+using core.string;
 using std.hash;
-using std.string;
+using internal std.text;
 
 /// The position of the first byte where a text stops being a valid address.
 @parts(Copyable, Equatable)
@@ -28,15 +29,15 @@ impl ParseErrorHashable = ParseError(std.hash.Hashable<Sink>)
     }
 }
 
-impl ParseErrorFormat = ParseError(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
+impl ParseErrorFormat = ParseError(core.format.Format<Destination>)
+    with(Destination: core.format.Sink)
 {
     func format(
         pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
+        pos options: &core.format.Options,
+    ) -> Result<unit, Destination(core.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(
+        return internal core.format.write_failure<Destination>(
             destination,
             "no network address",
             offset = self.position,
@@ -45,7 +46,7 @@ impl ParseErrorFormat = ParseError(std.format.Format<Destination>)
     }
 }
 
-impl std.format.AsciiText
+impl std.text.AsciiText
 {
     internal mut func append_ipv4(pos address: Ipv4Address)
     {

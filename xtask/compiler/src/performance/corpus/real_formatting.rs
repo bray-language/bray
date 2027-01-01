@@ -12,7 +12,7 @@ pub(super) const SHORTEST: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_shortest;
 
-using std.format;
+using core.format;
 
 func main()
 {
@@ -22,10 +22,10 @@ func main()
     while index < 1024
     {
         let mut storage: bytes<128> = [0; 128];
-        let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+        let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
         let value: r64 = index as r64 + 0.125;
 
-        match consume sink.write_value(&value, options = std.format.Options())
+        match consume sink.write_value(&value, options = core.format.Options())
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -57,7 +57,7 @@ pub(super) const PRECISION: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_precision;
 
-using std.format;
+using core.format;
 
 func main()
 {
@@ -67,11 +67,11 @@ func main()
     while index < 1024
     {
         let mut storage: bytes<128> = [0; 128];
-        let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+        let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
         let value: r64 = 0.1;
         let precision: usize = if index % 2 == 0 { yield 40; } else { yield 80; };
 
-        match consume sink.write_value(&value, options = std.format.Options(precision = precision))
+        match consume sink.write_value(&value, options = core.format.Options(precision = precision))
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -104,17 +104,17 @@ pub(super) const LARGE_WIDTH: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_real_large_width;
 
-using std.format;
+using core.format;
 
 func main()
 {
-    let mut sink: std.format.CountingSink = std.format.CountingSink();
+    let mut sink: core.format.CountingSink = core.format.CountingSink();
     let value: r64 = 1.5;
     let mut index: usize = 0;
 
     while index < 1024
     {
-        match consume sink.write_value(&value, options = std.format.Options(precision = 3, width = 1000000))
+        match consume sink.write_value(&value, options = core.format.Options(precision = 3, width = 1000000))
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -146,7 +146,7 @@ pub(super) const COLLECTION: Workload = Workload {
     source: r#"module format_real_collection;
 
 using std.collection;
-using std.format;
+using core.format;
 using core.memory;
 
 func main()
@@ -184,7 +184,7 @@ pub(super) const COMPLEX_WRITER: Workload = Workload {
     batching: BatchingPolicy::SingleExecution,
     source: r#"module format_complex_writer;
 
-using std.format;
+using core.format;
 using std.io;
 
 struct ValidatingWriter
@@ -233,7 +233,7 @@ func main()
 
         while index < 1024
         {
-            match consume sink.write_value(&value, options = std.format.Options(precision = 2))
+            match consume sink.write_value(&value, options = core.format.Options(precision = 2))
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }

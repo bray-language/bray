@@ -1,6 +1,6 @@
 module bray.standard_library_tests.constant_values;
 
-using std.format;
+using core.format;
 using std.fs;
 using std.random;
 using std.sync;
@@ -23,7 +23,7 @@ const UTC: std.time.UtcOffset = std.time.UtcOffset.utc();
 
 const HOUR_EAST: std.time.UtcOffset? = std.time.UtcOffset(seconds = 3600);
 
-const WIDE: std.format.Options = std.format.Options(width = 6);
+const WIDE: core.format.Options = core.format.Options(width = 6);
 
 const NEW_FILE: std.fs.OpenOptions = std.fs.OpenOptions(
     access = std.fs.FileAccess.ReadWrite,

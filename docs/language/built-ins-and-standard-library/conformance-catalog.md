@@ -249,7 +249,7 @@ The methods of `Integer` are:
 
 The `RoundingRule` variants have the listed ordinal order from zero through four.
 
-The recognized declarations under `std.simd` are the internal functions whose names start with `elements_` or `mask_`.
+The recognized declarations under `core.simd` are the internal functions whose names start with `elements_` or `mask_`.
 They work on the elements of arrays, and the public operations on vectors are ordinary Bray bodies that call them.
 
 The recognized declarations under `std.ffi` are:
@@ -261,14 +261,14 @@ The recognized declarations under `std.ffi` are:
 trusted `callback_state` operation returns a borrow tied to that owner only inside the matching exported ABI callback
 entry, as defined by the foreign-callback contract.
 
-The recognized declarations under `std.string` are:
+The recognized declarations under `core.string` are:
 
 - the inherent `impl string` and its `length`, `is_empty`, `characters`, `as_bytes`, and static `from_utf8`
   members,
 - the internal primitives `scalar_count`, `empty`, `scalar_at`, `utf8`, and `decode_utf8`,
 - `Characters`, `impl CharactersIterator = Characters(Iterator)`, and its `next` fulfillment.
 
-The recognized declarations under `std.format` are the implementations of `Format<Destination>` for `bool`, `char`,
+The recognized declarations under `core.format` are the implementations of `Format<Destination>` for `bool`, `char`,
 `string`, and every integer, real, and complex type, the implementation for borrows, `Options`, and the internal
 functions that [template literals](../expressions/literal-expressions.md#template-literals) call.
 
@@ -277,7 +277,7 @@ and every integer type.
 
 The recognized declaration under `std.clone` is the implementation of `Cloneable` for every copyable type.
 
-The recognized declarations under `std.character` are:
+The recognized declarations under `core.character` are:
 
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,
 - the inherent `impl char` and its `code_point`, static `from_code_point`, `to_utf8`, `is_alphabetic`, `is_numeric`,

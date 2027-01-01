@@ -1,6 +1,6 @@
 trusted module bray.standard_library_tests.ordered_collection;
 
-using std.bytes;
+using core.bytes;
 using std.collection;
 using std.testing;
 

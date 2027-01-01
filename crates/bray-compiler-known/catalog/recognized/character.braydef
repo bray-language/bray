@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardCharacter at std.character {
+scope StandardCharacter at core.character {
     declaration StandardCharacterUtf8Encoding {
         identity name Utf8Encoding;
 
@@ -114,7 +114,7 @@ scope StandardCharacter at std.character {
     }
 }
 
-scope StandardRuntimeCharacter at std.runtime.character {
+scope StandardRuntimeCharacter at core.runtime.character {
     declaration StandardRuntimeCharacterScalarValue {
         identity name scalar_value;
 

@@ -1,12 +1,12 @@
 trusted module bray.standard_library_tests.format;
 
+using core.bytes;
+using core.format;
+using core.memory;
+using core.string;
 using std.collection;
-using std.format;
-using std.bytes;
 using std.hash;
 using std.io;
-using core.memory;
-using std.string;
 using std.testing;
 
 struct DefaultMemberSink
@@ -15,11 +15,11 @@ struct DefaultMemberSink
     mut write_count: usize;
 }
 
-impl DefaultMemberSinkFormatting = DefaultMemberSink(std.format.Sink)
+impl DefaultMemberSinkFormatting = DefaultMemberSink(core.format.Sink)
 {
-    type Failure = std.format.CountingSinkError;
+    type Failure = core.format.CountingSinkError;
 
-    mut func write(pos source: &[u8]) -> Result<unit, std.format.CountingSinkError>
+    mut func write(pos source: &[u8]) -> Result<unit, core.format.CountingSinkError>
     {
         self.length += source.length();
         self.write_count += 1;
@@ -37,35 +37,35 @@ trusted func sink_defaults_prepare_and_repeat_through_write()
         write_count = 0,
     };
 
-    std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.prepare(additional = 130));
-    std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.write_repeated(value = 7, count = 130));
+    std.testing.assert_ok<unit, core.format.CountingSinkError>(sink.prepare(additional = 130));
+    std.testing.assert_ok<unit, core.format.CountingSinkError>(sink.write_repeated(value = 7, count = 130));
 
     std.testing.assert_equal(&sink.length, &130);
     std.testing.assert_equal(&sink.write_count, &3);
 }
 
 trusted func assert_default_integer_format<Value>(pos value: &Value, pos expected: string)
-    with(Value: std.format.Format<std.collection.List<u8>>)
+    with(Value: core.format.Format<std.collection.List<u8>>)
 {
     let mut sink: std.collection.List<u8> = std.collection.List<u8>();
 
     try sink.write_value(value);
 
-    assert(std.bytes.equals(sink.as_slice(), expected.as_bytes()));
+    assert(core.bytes.equals(sink.as_slice(), expected.as_bytes()));
 }
 
 @test
 func formatting_options_are_available()
 {
-    let options: std.format.Options = std.format.Options();
+    let options: core.format.Options = core.format.Options();
 
-    assert(options.radix matches std.format.Radix.Decimal);
+    assert(options.radix matches core.format.Radix.Decimal);
 
     std.testing.assert_equal(&options.width, &0);
 
     std.testing.assert_absent<usize>(options.precision);
 
-    let explicit_zero: std.format.Options = std.format.Options(precision = 0);
+    let explicit_zero: core.format.Options = core.format.Options(precision = 0);
 
     let precision: usize = std.testing.assert_present<usize>(explicit_zero.precision);
 
@@ -83,43 +83,43 @@ trusted func scalar_formatting_is_deterministic()
 
     let expected_integer: bytes = b"-42";
 
-    assert(std.bytes.equals(sink.as_slice(), &expected_integer[..]));
+    assert(core.bytes.equals(sink.as_slice(), &expected_integer[..]));
 
     try sink.write_value(&true);
 
     let expected_boolean: bytes = b"-42true";
 
-    assert(std.bytes.equals(sink.as_slice(), &expected_boolean[..]));
+    assert(core.bytes.equals(sink.as_slice(), &expected_boolean[..]));
 
     try sink.write_value(&character);
 
     let expected: bytes = b"-42trueA";
 
-    assert(std.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
 }
 
 @test
 trusted func formatting_options_control_output()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.HexadecimalUppercase,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.HexadecimalUppercase,
 
         precision = 4,
         width = 6,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.Always,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.Always,
+        escaping = core.format.Escaping.Raw,
     );
 
-    let argument: std.format.Argument<u32> = std.format.Argument<u32>(42, options = options);
+    let argument: core.format.Argument<u32> = core.format.Argument<u32>(42, options = options);
     let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(6);
 
     try sink.write_value(&argument);
 
     let expected: bytes = b" +002A";
 
-    assert(std.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
 }
 
 @test
@@ -132,17 +132,17 @@ trusted func wide_integer_formatting_is_total()
 
     let expected_decimal: string = "-170141183460469231731687303715884105728";
 
-    assert(std.bytes.equals(decimal_sink.as_slice(), expected_decimal.as_bytes()));
+    assert(core.bytes.equals(decimal_sink.as_slice(), expected_decimal.as_bytes()));
 
-    let hexadecimal_options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.HexadecimalLowercase,
+    let hexadecimal_options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.HexadecimalLowercase,
 
         precision = 0,
         width = 0,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.NegativeOnly,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.NegativeOnly,
+        escaping = core.format.Escaping.Raw,
     );
 
     let mut hexadecimal_sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(33);
@@ -151,56 +151,56 @@ trusted func wide_integer_formatting_is_total()
 
     let expected_hexadecimal: string = "-80000000000000000000000000000000";
 
-    assert(std.bytes.equals(hexadecimal_sink.as_slice(), expected_hexadecimal.as_bytes()));
+    assert(core.bytes.equals(hexadecimal_sink.as_slice(), expected_hexadecimal.as_bytes()));
 
     let maximum: u128 = 340282366920938463463374607431768211455;
     let mut maximum_sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(32);
 
-    let maximum_hexadecimal_options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.HexadecimalLowercase,
+    let maximum_hexadecimal_options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.HexadecimalLowercase,
 
         precision = 0,
         width = 0,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.NegativeOnly,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.NegativeOnly,
+        escaping = core.format.Escaping.Raw,
     );
 
     try maximum_sink.write_value(&maximum, options = maximum_hexadecimal_options);
 
     let expected_maximum: string = "ffffffffffffffffffffffffffffffff";
 
-    assert(std.bytes.equals(maximum_sink.as_slice(), expected_maximum.as_bytes()));
+    assert(core.bytes.equals(maximum_sink.as_slice(), expected_maximum.as_bytes()));
 }
 
 @test
 trusted func escaped_string_formatting()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
 
         precision = 0,
         width = 0,
 
-        alignment = std.format.Alignment.Left,
-        sign = std.format.Sign.NegativeOnly,
-        escaping = std.format.Escaping.Quoted,
+        alignment = core.format.Alignment.Left,
+        sign = core.format.Sign.NegativeOnly,
+        escaping = core.format.Escaping.Quoted,
     );
 
-    let argument: std.format.Argument<string> = std.format.Argument<string>("A\n", options = options);
+    let argument: core.format.Argument<string> = core.format.Argument<string>("A\n", options = options);
     let mut sink: std.collection.List<u8> = std.collection.List<u8>();
 
     try sink.write_value(&argument);
 
     let expected: bytes = b"\"A\\n\"";
 
-    assert(std.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
 }
 
 internal func assert_quoted(pos text: string, pos expected: string, width: usize = 0)
 {
-    std.testing.assert_equal(&f"{text: width = width, escaping = std.format.Escaping.Quoted}".to_string(), &expected);
+    std.testing.assert_equal(&f"{text: width = width, escaping = core.format.Escaping.Quoted}".to_string(), &expected);
 }
 
 @test
@@ -235,7 +235,7 @@ func a_quoted_character_is_escaped_like_a_text()
         ('\u{202e}', "'\\u{202e}'"),
     ]
     {
-        std.testing.assert_equal(&f"{value: escaping = std.format.Escaping.Quoted}".to_string(), &expected);
+        std.testing.assert_equal(&f"{value: escaping = core.format.Escaping.Quoted}".to_string(), &expected);
     }
 }
 
@@ -254,21 +254,21 @@ func the_width_counts_characters()
 @test
 trusted func counting_formatting_sizes_output_without_collecting_bytes()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
 
         precision = 5,
         width = 8,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.Always,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.Always,
+        escaping = core.format.Escaping.Raw,
     );
 
-    let mut sink: std.format.CountingSink = std.format.CountingSink();
+    let mut sink: core.format.CountingSink = core.format.CountingSink();
     let value: u32 = 42;
 
-    std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.write_value(&value, options = options));
+    std.testing.assert_ok<unit, core.format.CountingSinkError>(sink.write_value(&value, options = options));
 
     std.testing.assert_equal(&sink.length(), &8);
 }
@@ -276,37 +276,37 @@ trusted func counting_formatting_sizes_output_without_collecting_bytes()
 @test
 trusted func fixed_formatting_uses_borrowed_storage()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.HexadecimalUppercase,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.HexadecimalUppercase,
 
         precision = 4,
         width = 8,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.Always,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.Always,
+        escaping = core.format.Escaping.Raw,
     );
 
     let mut storage: bytes<8> = [0; 8];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
     let value: u32 = 255;
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(sink.write_value(&value, options = options));
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(&value, options = options));
 
     let expected: bytes = b"   +00FF";
     let length: usize = sink.finish();
 
     std.testing.assert_equal(&length, &8);
-    assert(std.bytes.equals(&storage[..], &expected[..]));
+    assert(core.bytes.equals(&storage[..], &expected[..]));
 }
 
 @test
 trusted func fixed_formatting_accepts_zero_length_output()
 {
     let mut storage: bytes<0> = [0; 0];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(sink.write_value(&""));
+    std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(&""));
 
     let length: usize = sink.finish();
 
@@ -317,14 +317,14 @@ trusted func fixed_formatting_accepts_zero_length_output()
 trusted func fixed_formatting_reports_capacity_without_partial_digit_output()
 {
     let mut storage: bytes<2> = [0; 2];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
     let value: u32 = 1024;
 
-    let result: Result<unit, std.format.FixedSinkError> = sink.write_value(&value);
+    let result: Result<unit, core.format.FixedSinkError> = sink.write_value(&value);
 
     assert(
-        std.testing.assert_error<unit, std.format.FixedSinkError>(result) matches
-            std.format.FixedSinkError.CapacityExceeded
+        std.testing.assert_error<unit, core.format.FixedSinkError>(result) matches
+            core.format.FixedSinkError.CapacityExceeded
     );
 
     let length: usize = sink.finish();
@@ -337,26 +337,26 @@ trusted func fixed_formatting_reports_capacity_without_partial_digit_output()
 @test
 trusted func fixed_formatting_handles_maximum_width_without_arithmetic_overflow()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
 
         precision = 0,
         width = ~0,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.NegativeOnly,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.NegativeOnly,
+        escaping = core.format.Escaping.Raw,
     );
 
     let mut storage: bytes<0> = [0; 0];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
     let value: u32 = 0;
 
-    let result: Result<unit, std.format.FixedSinkError> = sink.write_value(&value, options = options);
+    let result: Result<unit, core.format.FixedSinkError> = sink.write_value(&value, options = options);
 
     assert(
-        std.testing.assert_error<unit, std.format.FixedSinkError>(result) matches
-            std.format.FixedSinkError.CapacityExceeded
+        std.testing.assert_error<unit, core.format.FixedSinkError>(result) matches
+            core.format.FixedSinkError.CapacityExceeded
     );
 
     let length: usize = sink.finish();
@@ -416,9 +416,9 @@ func decimal_digits_name_every_number_below_a_thousand()
     for number in 0..limit
     {
         let mut storage: bytes<3> = [0; 3];
-        let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+        let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
 
-        std.testing.assert_ok<unit, std.format.FixedSinkError>(sink.write_value(&number));
+        std.testing.assert_ok<unit, core.format.FixedSinkError>(sink.write_value(&number));
 
         let length: usize = sink.finish();
         let mut named: u32 = 0;
@@ -451,7 +451,7 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
     assert_default_integer_format<i128>(&negative, "-10000000000000000000000000000000000000");
 
     let minimum: i128 = i128.MIN;
-    let binary: std.format.Options = std.format.Options(radix = std.format.Radix.Binary);
+    let binary: core.format.Options = core.format.Options(radix = core.format.Radix.Binary);
     let mut sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(129);
 
     try sink.write_value(&minimum, options = binary);
@@ -459,7 +459,7 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
     let formatted: &[u8] = sink.as_slice();
 
     std.testing.assert_equal(&formatted.length(), &129);
-    assert(std.bytes.equals(&formatted[..2], "-1".as_bytes()));
+    assert(core.bytes.equals(&formatted[..2], "-1".as_bytes()));
 
     for digit in formatted[2..]
     {
@@ -467,13 +467,13 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
     }
 }
 
-func centered_five_digits() -> std.format.Options
+func centered_five_digits() -> core.format.Options
 {
-    return std.format.Options(
+    return core.format.Options(
         precision = 5,
         width = 9,
-        alignment = std.format.Alignment.Center,
-        sign = std.format.Sign.Always,
+        alignment = core.format.Alignment.Center,
+        sign = core.format.Sign.Always,
     );
 }
 
@@ -488,21 +488,21 @@ trusted func integer_sign_precision_and_width_apply_in_order()
 
     try sink.write_value(&wide, options = centered_five_digits());
 
-    assert(std.bytes.equals(sink.as_slice(), " -00042   +00042  ".as_bytes()));
+    assert(core.bytes.equals(sink.as_slice(), " -00042   +00042  ".as_bytes()));
 }
 
 @test
 trusted func native_integer_zero_preserves_space_sign_precision_and_padding()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
 
         precision = 2,
         width = 4,
 
-        alignment = std.format.Alignment.Left,
-        sign = std.format.Sign.Space,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Left,
+        sign = core.format.Sign.Space,
+        escaping = core.format.Escaping.Raw,
     );
 
     let value: u64 = 0;
@@ -512,32 +512,32 @@ trusted func native_integer_zero_preserves_space_sign_precision_and_padding()
 
     let expected: bytes = b" 00 ";
 
-    assert(std.bytes.equals(sink.as_slice(), &expected[..]));
+    assert(core.bytes.equals(sink.as_slice(), &expected[..]));
 }
 
 @test
 trusted func fixed_formatting_handles_maximum_precision_and_sign_without_arithmetic_overflow()
 {
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
 
         precision = ~0,
         width = 0,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.Always,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.Always,
+        escaping = core.format.Escaping.Raw,
     );
 
     let mut storage: bytes<0> = [0; 0];
-    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let mut sink: core.format.FixedSink = core.format.FixedSink(&mut storage[..]);
     let value: u32 = 0;
 
-    let result: Result<unit, std.format.FixedSinkError> = sink.write_value(&value, options = options);
+    let result: Result<unit, core.format.FixedSinkError> = sink.write_value(&value, options = options);
 
     assert(
-        std.testing.assert_error<unit, std.format.FixedSinkError>(result) matches
-            std.format.FixedSinkError.CapacityExceeded
+        std.testing.assert_error<unit, core.format.FixedSinkError>(result) matches
+            core.format.FixedSinkError.CapacityExceeded
     );
 
     let length: usize = sink.finish();
@@ -594,15 +594,15 @@ trusted func streaming_formatting_writes_without_collecting_an_intermediate_buff
     let mut writer: RecordingWriter = RecordingWriter();
     let mut sink: std.io.FormattingSink<RecordingWriter> = std.io.FormattingSink<RecordingWriter>(&mut writer);
 
-    let options: std.format.Options = std.format.Options(
-        radix = std.format.Radix.Decimal,
+    let options: core.format.Options = core.format.Options(
+        radix = core.format.Radix.Decimal,
 
         precision = 0,
         width = 130,
 
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.NegativeOnly,
-        escaping = std.format.Escaping.Raw,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.NegativeOnly,
+        escaping = core.format.Escaping.Raw,
     );
 
     let value: u32 = 42;
@@ -632,7 +632,7 @@ trusted func a_list_of_bytes_collects_text_behind_its_elements()
 @test
 trusted func a_text_sink_keeps_its_text_after_a_copy()
 {
-    let mut sink: std.format.TextSink = std.format.TextSink();
+    let mut sink: core.format.TextSink = core.format.TextSink();
 
     try sink.write_text(&"br");
 
@@ -646,7 +646,7 @@ trusted func a_text_sink_keeps_its_text_after_a_copy()
 @test
 func a_text_sink_rejects_bytes_that_are_not_text()
 {
-    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 1);
+    let mut sink: core.format.TextSink = core.format.TextSink(capacity = 1);
 
     _ = sink.write_repeated(value = 255, count = 1);
     _ = std.testing.assert_error<string, PanicReport>(catch sink.to_string());
@@ -655,28 +655,28 @@ func a_text_sink_rejects_bytes_that_are_not_text()
 @test
 func options_compare_every_choice()
 {
-    let ordinary: std.format.Options = std.format.Options();
+    let ordinary: core.format.Options = core.format.Options();
 
-    std.testing.assert_equal(&ordinary, &std.format.Options());
-    assert(ordinary != std.format.Options(radix = std.format.Radix.Octal));
-    assert(ordinary != std.format.Options(precision = 0));
-    assert(ordinary != std.format.Options(width = 1));
-    assert(ordinary != std.format.Options(alignment = std.format.Alignment.Left));
-    assert(ordinary != std.format.Options(sign = std.format.Sign.Space));
-    assert(ordinary != std.format.Options(escaping = std.format.Escaping.Quoted));
-    assert(std.format.Radix.HexadecimalLowercase != std.format.Radix.HexadecimalUppercase);
+    std.testing.assert_equal(&ordinary, &core.format.Options());
+    assert(ordinary != core.format.Options(radix = core.format.Radix.Octal));
+    assert(ordinary != core.format.Options(precision = 0));
+    assert(ordinary != core.format.Options(width = 1));
+    assert(ordinary != core.format.Options(alignment = core.format.Alignment.Left));
+    assert(ordinary != core.format.Options(sign = core.format.Sign.Space));
+    assert(ordinary != core.format.Options(escaping = core.format.Escaping.Quoted));
+    assert(core.format.Radix.HexadecimalLowercase != core.format.Radix.HexadecimalUppercase);
 }
 
 @test
 func options_and_layouts_print_and_hash_their_parts()
 {
-    let plain: std.format.Options = std.format.Options();
+    let plain: core.format.Options = core.format.Options();
 
-    let wide: std.format.Options = std.format.Options(
+    let wide: core.format.Options = core.format.Options(
         precision = 2,
         width = 8,
-        alignment = std.format.Alignment.Right,
-        sign = std.format.Sign.Always,
+        alignment = core.format.Alignment.Right,
+        sign = core.format.Sign.Always,
     );
 
     let layout: core.memory.MemoryLayout = std.testing.assert_ok<
@@ -692,10 +692,10 @@ func options_and_layouts_print_and_hash_their_parts()
 
     std.testing.assert_equal(text.as_slice(), expected.as_bytes());
 
-    let hash: u128 = std.hash.stable_hash<std.format.Options>(&plain);
+    let hash: u128 = std.hash.stable_hash<core.format.Options>(&plain);
 
-    std.testing.assert_equal(&hash, &std.hash.stable_hash<std.format.Options>(&std.format.Options()));
-    assert(hash != std.hash.stable_hash<std.format.Options>(&wide));
+    std.testing.assert_equal(&hash, &std.hash.stable_hash<core.format.Options>(&core.format.Options()));
+    assert(hash != std.hash.stable_hash<core.format.Options>(&wide));
 
     assert(
         std.hash.stable_hash<core.memory.MemoryLayoutError>(&core.memory.MemoryLayoutError.SizeOverflow) !=

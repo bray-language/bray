@@ -1,11 +1,11 @@
 trusted module bray.standard_library_tests.lifecycle;
 
-using std.bytes;
-using std.collection;
-using std.format;
-using std.io;
-using core.memory;
 using core.atomic;
+using core.bytes;
+using core.format;
+using core.memory;
+using std.collection;
+using std.io;
 using std.task;
 using std.testing;
 
@@ -24,7 +24,7 @@ func imported_buffer_is_destroyed()
 func imported_format_sinks_are_destroyed()
 {
     let sink: std.collection.List<u8> = std.collection.List<u8>.with_capacity(2);
-    let text: std.format.TextSink = std.format.TextSink(capacity = 2);
+    let text: core.format.TextSink = core.format.TextSink(capacity = 2);
 
     assert(sink.as_slice().is_empty());
     assert(text.to_string().is_empty());
