@@ -8,6 +8,8 @@ use crate::Compilation;
 const SIZES: &str = r#"
     module sizes;
 
+    using core;
+
     trait Size
     {
         const func size() -> u32;
@@ -65,7 +67,87 @@ const SIZES: &str = r#"
     {
         value: u32;
     }
+
+    trait Label
+    {
+        const func label(depth: u32, of_part: bool) -> string?;
+    }
+
+    impl NumberLabel = u32(Label)
+    {
+        const func label(depth: u32, of_part: bool) -> string? { return none; }
+    }
+
+    @parts
+    impl LabelParts = T(Label)
+    {
+        const func label(depth: u32, of_part: bool) -> string?
+        {
+            if depth > 0
+            {
+                for part in parts self
+                {
+                    return part.label(depth = depth - 1, of_part = of_part);
+                }
+
+                return none;
+            }
+
+            if of_part
+            {
+                return core.part_name(&self, index = 0);
+            }
+
+            if core.variant_index(&self) == none
+            {
+                return core.type_name(&self);
+            }
+
+            return core.variant_name(&self);
+        }
+    }
+
+    @parts(Label)
+    internal union HiddenState
+    {
+        Waiting;
+        Running(since: u32);
+    }
+
+    @parts(Label)
+    internal struct HiddenStep
+    {
+        internal state: HiddenState;
+    }
+
+    @parts(Label)
+    struct Job
+    {
+        internal step: HiddenStep;
+        id: u32;
+    }
+
+    const func running() -> Job
+    {
+        return { id = 1, step = HiddenStep { state = HiddenState.Running(since = 2) } };
+    }
 "#;
+
+/// Returns the text of a constant.
+fn text(compilation: &Compilation, name: &str) -> Option<String> {
+    let value = source_constant_value(compilation, name);
+
+    let ConstantValueKind::NullablePresent(text) = value.kind() else {
+        return None;
+    };
+
+    let values = compilation.semantic_value_store().expect("the compilation has its values");
+
+    match values.constant_value_data(*text).kind() {
+        ConstantValueKind::String(text) => Some(text.to_string()),
+        value => panic!("{name} is a text, not {value:?}"),
+    }
+}
 
 /// Compiles a package that uses the traits and types of another one.
 fn consumer(source: &str) -> Compilation {
@@ -288,4 +370,62 @@ fn a_part_has_a_generic_implementation_of_this_package() {
             );
         }
     }
+}
+
+#[test]
+fn the_fields_of_a_type_of_another_package_have_names() {
+    let consumer = consumer(
+        r#"
+        using core;
+
+        const TYPE: string? = core.type_name(&SIZES.ticket(3));
+        const NUMBER: string? = core.part_name(&SIZES.ticket(3), index = 0);
+        const HIDDEN: string? = core.part_name(&SIZES.ticket(3), index = 1);
+        const MISSING: string? = core.part_name(&SIZES.ticket(3), index = 2);
+        const VISIBLE: string? = core.part_name(&SIZES.Plain { value = 1 }, index = 0);
+        "#,
+    );
+
+    assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), None, "the names of imported fields");
+
+    let names = ["TYPE", "NUMBER", "HIDDEN", "MISSING", "VISIBLE"].map(|name| text(&consumer, name));
+
+    assert_eq!(
+        names.each_ref().map(Option::as_deref),
+        [
+            Some("Ticket"),
+            Some("number"),
+            Some("hidden"),
+            None,
+            Some("value")
+        ]
+    );
+}
+
+#[test]
+fn a_hidden_type_of_another_package_has_names() {
+    let consumer = consumer(
+        r#"
+        const JOB: string? = SIZES.running().label(depth = 0, of_part = false);
+        const STEP: string? = SIZES.running().label(depth = 1, of_part = false);
+        const STEP_PART: string? = SIZES.running().label(depth = 1, of_part = true);
+        const STATE: string? = SIZES.running().label(depth = 2, of_part = false);
+        const STATE_PART: string? = SIZES.running().label(depth = 2, of_part = true);
+        "#,
+    );
+
+    assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), None, "the names of hidden types");
+
+    let names = ["JOB", "STEP", "STEP_PART", "STATE", "STATE_PART"].map(|name| text(&consumer, name));
+
+    assert_eq!(
+        names.each_ref().map(Option::as_deref),
+        [
+            Some("Job"),
+            Some("HiddenStep"),
+            Some("state"),
+            Some("Running"),
+            Some("since")
+        ]
+    );
 }

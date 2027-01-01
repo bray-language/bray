@@ -195,7 +195,7 @@ can use other names, which each use of the trait decides, and a `with(...)` clau
 
 A [loop over the parts](../expressions/for-expressions.md#loops-over-the-parts-of-a-value) gives each part of a value.
 The loop skips which variant a union has. An implementation that depends on it calls
-[`core.variant_index`](../types/union-types.md#variant-index) before the loop.
+[`core.variant_index`](../types/union-types.md#variant-index-and-name) before the loop.
 
 Every part has to implement the trait as the header of the marked implementation says it, where the name of the whole type
 stands for the type of the part. The other trait arguments stay the same. So `@parts impl SameParts = T(Same<T>)` needs
@@ -215,6 +215,61 @@ directive can name the trait only where its marked implementation participates.
 
 The loop borrows the parts, so a type whose layout is packed can't get a trait from a marked implementation. A type
 without a body and a union whose layout has `tag = none` can't either.
+
+#### Names of a type and its parts
+
+A marked implementation that writes a value as text needs names. Two built-in functions of the module `core` give them:
+
+```bray
+const func type_name<T>(pos value: &T) -> string?
+    executes(pure, total);
+
+const func part_name<T>(pos value: &T, index: u32) -> string?
+    executes(pure, total);
+```
+
+`type_name` gives the name of a type such as `Version` or `u32`, without its module and its generic arguments. It is
+`none` for a type without a name of its own, such as a tuple.
+
+`part_name` gives the name of one part. The `index` is the position of the part in a loop over the parts of the value,
+and the first part has the index `0`. The name is `none` for a part that is written without a name, which is the element
+of a tuple or a payload field with `pos`. It is also `none` where the value has no part at that index, and for a union
+whose layout has `tag = none`.
+
+Internal fields have names like the others, also in the package that only uses the type. Such a name is a text and gives
+no access to the field.
+
+A borrow has the names of the value that it reaches. [`core.variant_name`](../types/union-types.md#variant-index-and-name)
+gives the name of the active variant of a union.
+
+```bray
+using core;
+
+trait Described
+{
+    func describe(pos lines: &mut Lines);
+}
+
+@parts
+impl DescribedParts = T(Described)
+{
+    func describe(pos lines: &mut Lines)
+    {
+        let mut index: u32 = 0;
+
+        for part in parts self
+        {
+            if let ?name = core.part_name(&self, index = index)
+            {
+                lines.add(name);
+            }
+
+            part.describe(lines);
+            index = index + 1;
+        }
+    }
+}
+```
 
 ## Navigation
 

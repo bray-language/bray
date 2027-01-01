@@ -327,8 +327,8 @@ const SOURCES: [CatalogSource; 31] = [
     CatalogSource::new(
         CatalogSourceId::new(30),
         CatalogKind::CompilerKnown,
-        "catalog/core/unions.braydef",
-        include_str!("../../catalog/core/unions.braydef"),
+        "catalog/core/descriptions.braydef",
+        include_str!("../../catalog/core/descriptions.braydef"),
     ),
 ];
 

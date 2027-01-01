@@ -1,0 +1,138 @@
+module bray.standard_library_tests.format_parts;
+
+using core;
+using core.bytes;
+using core.format;
+using std.atomic;
+using std.collection;
+using std.testing;
+
+func assert_text<Value>(pos value: &Value, pos expected: string, width: usize = 0)
+    with(Value: core.format.Format<core.format.TextSink>)
+{
+    let text = f"{value: width = width}".to_string();
+
+    std.testing.assert_equal(&text, &expected);
+}
+
+@parts(core.format.Format)
+struct Version
+{
+    major: u32;
+    minor: u32;
+    internal note: string;
+}
+
+@parts(core.format.Format)
+struct Empty
+{
+}
+
+@parts(core.format.Format)
+union Shape
+{
+    Nothing;
+    Circle(pos radius: u32);
+    Box(width: u32, height: u32);
+    Labelled(pos label: string, version: Version);
+}
+
+@parts(core.format.Format)
+struct Holder<T>
+{
+    value: T;
+    others: std.collection.List<T>;
+}
+
+@parts(core.format.Format)
+struct Tree
+{
+    value: u32;
+    next: (box Tree)?;
+}
+
+@test
+func a_struct_shows_its_name_and_all_fields()
+{
+    assert_text(&Version { major = 1, minor = 2, note = "a, \"b\"" }, "Version(major = 1, minor = 2, note = \"a, \\\"b\\\"\")");
+}
+
+@test
+func a_union_shows_the_name_of_its_variant_and_the_payload()
+{
+    assert_text(&Shape.Nothing, "Nothing");
+    assert_text(&Shape.Circle(3), "Circle(3)");
+    assert_text(&Shape.Box(width = 1, height = 2), "Box(width = 1, height = 2)");
+
+    assert_text(
+        &Shape.Labelled("x", version = Version { major = 1, minor = 2, note = "" }),
+        "Labelled(\"x\", version = Version(major = 1, minor = 2, note = \"\"))"
+    );
+}
+
+@test
+func the_options_are_for_each_part_or_for_a_lone_name()
+{
+    assert_text(&Empty {}, "   Empty", width = 8);
+    assert_text(&Shape.Nothing, " Nothing", width = 8);
+    assert_text(&Shape.Circle(3), "Circle(  3)", width = 3);
+}
+
+@test
+func a_generic_type_shows_its_arguments_only_through_its_fields()
+{
+    let mut others = std.collection.List<u8>();
+
+    others.push(2);
+    others.push(3);
+
+    assert_text(&Holder<u8> { value = 1, others = others }, "Holder(value = 1, others = [2, 3])");
+}
+
+@test
+func a_recursive_type_shows_all_levels()
+{
+    let tree = Tree { value = 1, next = box(Tree { value = 2, next = none }) };
+
+    assert_text(&tree, "Tree(value = 1, next = Tree(value = 2, next = none))");
+}
+
+@test
+func a_tuple_of_any_length_shows_its_elements()
+{
+    assert_text(&(1, "a"), "(1, \"a\")");
+    assert_text(&(1, (2, 3), true, Shape.Nothing), "(1, (2, 3), true, Nothing)");
+}
+
+@test
+func plain_values_of_the_library_show_their_names()
+{
+    assert_text(&std.atomic.LoadOrder.Acquire, "Acquire");
+    assert_text(&std.collection.Bound<u32>.Included(&5), "Included(5)");
+}
+
+func name_of<T>(pos value: &T, at: u32) -> string?
+{
+    return core.part_name(value, index = at);
+}
+
+@test
+func the_names_of_a_value_are_known_at_run_time()
+{
+    let shape = Shape.Box(width = 1, height = 2);
+
+    assert(core.type_name(&shape) == "Shape");
+    assert(core.variant_name(&shape) == "Box");
+    assert(name_of(&shape, at = 0) == "width");
+    assert(name_of(&shape, at = 1) == "height");
+    assert(name_of(&shape, at = 2) == none);
+    assert(name_of(&Shape.Circle(1), at = 0) == none);
+    assert(name_of(&Version { major = 1, minor = 2, note = "" }, at = 2) == "note");
+    assert(name_of(&(1, 2), at = 0) == none);
+    assert(core.type_name(&(1, 2)) == none);
+    assert(core.variant_name(&Empty {}) == none);
+
+    let borrowed = &shape;
+
+    assert(core.variant_name(&borrowed) == "Box");
+}

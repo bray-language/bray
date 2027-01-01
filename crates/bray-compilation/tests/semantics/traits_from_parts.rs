@@ -743,3 +743,87 @@ fn a_constant_does_not_know_which_variant_a_static_has() {
         [DiagnosticKind::CheckingInvalidConstantExpression]
     );
 }
+
+#[test]
+fn a_constant_knows_the_names_of_a_value() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        using core;
+
+        union Shape
+        {
+            Circle(pos radius: u32);
+            Box(width: u32, height: u32);
+        }
+
+        struct Holder<T>
+        {
+            value: T;
+        }
+
+        @layout(c, tag = none)
+        union Native
+        {
+            Whole(value: u32);
+        }
+
+        static STORED: Holder<u32> = Holder { value = 1 };
+
+        const SHAPE: string? = core.type_name(&Shape.Circle(1));
+        const BOX: string? = core.variant_name(&Shape.Box(width = 1, height = 2));
+        const HEIGHT: string? = core.part_name(&Shape.Box(width = 1, height = 2), index = 1);
+        const HOLDER: string? = core.type_name(&Holder<u8> { value = 1 });
+        const ORDER: string? = core.variant_name(&Ordering.Greater);
+        const NATIVE: string? = core.type_name(&Native.Whole(value = 1));
+
+        static OF_STATIC: string? = core.type_name(&STORED);
+
+        const RADIUS: string? = core.part_name(&Shape.Circle(1), index = 0);
+        const BEHIND: string? = core.part_name(&Shape.Circle(1), index = 1);
+        const ELEMENT: string? = core.part_name(&(1, 2), index = 0);
+        const PAIR: string? = core.type_name(&(1, 2));
+        const NUMBER: string? = core.type_name(&3);
+        const STRUCT: string? = core.variant_name(&Holder<u8> { value = 1 });
+        const WHOLE: string? = core.variant_name(&Native.Whole(value = 1));
+        const VALUE: string? = core.part_name(&Native.Whole(value = 1), index = 0);
+        "#,
+    );
+
+    assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), []);
+
+    let values = compilation.semantic_value_store().expect("the compilation has its values");
+
+    for (constant, expected) in [
+        ("SHAPE", "Shape"),
+        ("BOX", "Box"),
+        ("HEIGHT", "height"),
+        ("HOLDER", "Holder"),
+        ("ORDER", "Greater"),
+        ("NATIVE", "Native"),
+        ("NUMBER", "i32"),
+    ] {
+        let value = source_constant_value(&compilation, constant);
+
+        let ConstantValueKind::NullablePresent(text) = value.kind() else {
+            panic!("{constant} is {expected}, not {value:?}");
+        };
+
+        assert!(
+            matches!(values.constant_value_data(*text).kind(), ConstantValueKind::String(text) if &**text == expected),
+            "{constant} is {expected}"
+        );
+    }
+
+    for constant in [
+        "RADIUS", "BEHIND", "ELEMENT", "PAIR", "STRUCT", "WHOLE", "VALUE",
+    ] {
+        let value = source_constant_value(&compilation, constant);
+
+        assert!(
+            matches!(value.kind(), ConstantValueKind::NullableAbsent),
+            "{constant} is none, not {value:?}"
+        );
+    }
+}

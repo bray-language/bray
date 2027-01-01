@@ -46,8 +46,9 @@ pub use realization::{
 };
 pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{
-    ComparedForm, DestructionBody, HeapStorageLoweringInput, HeapStorageMethod, SyntheticLoweringContext,
-    SyntheticLoweringError, TypeFormPart, expand_boundary_owners, expand_lifecycle_continuations,
-    expand_sequence_calls, lower_heap_storage, lower_iteration_callable, lower_lifecycle, lower_numeric_callable,
-    lower_type_form_comparison, lower_variant_index, repeat_for_parts, synchronous_resolution_waits,
+    ComparedForm, DescribedCase, DestructionBody, HeapStorageLoweringInput, HeapStorageMethod,
+    SyntheticLoweringContext, SyntheticLoweringError, TypeFormPart, expand_boundary_owners,
+    expand_lifecycle_continuations, expand_sequence_calls, lower_description, lower_heap_storage,
+    lower_iteration_callable, lower_lifecycle, lower_numeric_callable, lower_type_form_comparison, repeat_for_parts,
+    synchronous_resolution_waits,
 };

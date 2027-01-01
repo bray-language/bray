@@ -40,6 +40,11 @@ impl ImplementationHook {
         matches!(self, Self::OrderingReverse | Self::OrderingThen)
     }
 
+    /// Whether this tells how the declaration of a type names a value: its type, its variant or one of its parts.
+    pub const fn is_description(self) -> bool {
+        matches!(self, Self::TypeName | Self::VariantIndex | Self::VariantName | Self::PartName)
+    }
+
     /// Fixed operations that observe supplied values deterministically and always complete.
     /// This excludes ambient identity, memory access requiring authority, allocation and mutation.
     pub const fn is_value_observation(self) -> bool {
@@ -47,7 +52,10 @@ impl ImplementationHook {
             self,
             Self::NullableIsPresent
                 | Self::NullableIsAbsent
+                | Self::TypeName
                 | Self::VariantIndex
+                | Self::VariantName
+                | Self::PartName
                 | Self::OrderingReverse
                 | Self::OrderingThen
                 | Self::SequenceLength
@@ -378,7 +386,10 @@ mod tests {
             ImplementationHook::SequenceRemaining,
             ImplementationHook::PartsOf,
             ImplementationHook::PartsNext,
+            ImplementationHook::TypeName,
             ImplementationHook::VariantIndex,
+            ImplementationHook::VariantName,
+            ImplementationHook::PartName,
             ImplementationHook::ArrayMoveIterate,
             ImplementationHook::ArrayMoveNext,
             ImplementationHook::ArrayMoveRemaining,
