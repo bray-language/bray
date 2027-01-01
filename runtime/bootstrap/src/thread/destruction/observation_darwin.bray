@@ -4,8 +4,6 @@ trusted internal module bray.runtime.bootstrap.thread.destruction;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
-using std.memory.function;
 using internal std.os.unix;
 using internal std.platform;
 using internal std.thread;
@@ -52,7 +50,7 @@ trusted internal func exit_slot() -> u64
 
     let created = trusted internal std.thread.platform_thread_storage_create(
         context_destructor_address(),
-        std.memory.address_of_mut<u64>(&mut key)
+        core.memory.address_of_mut<u64>(&mut key)
     );
 
     if created.category != 0 || key == u64.MAX
@@ -114,7 +112,7 @@ trusted internal func observed_exit_address() -> FunctionPointer<std.os.unix.Thr
 {
     let callback: ExitCallback = observed_thread_exit;
 
-    return trusted std.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ExitCallback>(
-        trusted std.memory.function_address(callback)
+    return trusted core.memory.function.reinterpret<std.os.unix.ThreadStorageDestructor, ExitCallback>(
+        trusted core.memory.function_address(callback)
     );
 }

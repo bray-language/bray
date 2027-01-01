@@ -1,8 +1,8 @@
 internal module bray.runtime.test_host.capture;
 
 using core.atomic;
-using std.memory;
-using internal std.memory;
+using core.memory;
+using internal core.memory;
 using internal std.sync;
 using internal std.thread;
 using internal std.platform;
@@ -67,7 +67,9 @@ internal const STREAM_OUTPUT: u32 = 1;
 internal const STREAM_ERROR: u32 = 2;
 
 // The streams of a process whose command has not arrived yet stay as they are.
-static OUTPUT: Uninit<std.sync.SpinLock<Output>> = internal std.memory.store_without_cleanup<std.sync.SpinLock<Output>>(
+static OUTPUT: Uninit<std.sync.SpinLock<Output>> = internal core.memory.store_without_cleanup<
+    std.sync.SpinLock<Output>
+>(
     std.sync.SpinLock<Output>(
         {
             selected = Inherited,
@@ -133,12 +135,12 @@ internal func take() -> (bray.runtime.test_host.result.Stream, bray.runtime.test
 
     output.selected = Destination.Discarded;
 
-    let first = std.memory.replace<bray.runtime.test_host.result.Stream>(
+    let first = core.memory.replace<bray.runtime.test_host.result.Stream>(
         &mut output.streams[0],
         bray.runtime.test_host.result.empty_stream()
     );
 
-    let second = std.memory.replace<bray.runtime.test_host.result.Stream>(
+    let second = core.memory.replace<bray.runtime.test_host.result.Stream>(
         &mut output.streams[1],
         bray.runtime.test_host.result.empty_stream()
     );

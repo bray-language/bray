@@ -1,12 +1,13 @@
 trusted module std.collection;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.order;
 
 /// Makes room for `additional` items, whatever the order of their insertion.
 trusted internal func ordered_tree_reserve<Item>(pos tree: &mut OrderedTree<Item>, additional: usize)
 {
-    internal std.memory.require_room(tree.count, additional = additional);
+    internal core.memory.require_room(tree.count, additional = additional);
 
     let required: usize = ordered_tree_required_nodes(tree.count + additional);
 
@@ -24,26 +25,26 @@ trusted internal func ordered_tree_reserve_nodes<Item>(pos tree: &mut OrderedTre
     uses(manual_alloc)
 {
     let used: usize = tree.used;
-    let previous: usize = std.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
+    let previous: usize = core.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
     if additional <= previous - used
     {
         return;
     }
 
-    internal std.memory.require_room(used, additional = additional);
+    internal core.memory.require_room(used, additional = additional);
 
     // Many collections stay so small that one node is enough.
-    let growth: std.memory.CapacityGrowth = if previous == 0
+    let growth: core.memory.CapacityGrowth = if previous == 0
     {
-        yield internal std.memory.CapacityGrowth.Exact;
+        yield internal core.memory.CapacityGrowth.Exact;
     }
     else
     {
-        yield internal std.memory.CapacityGrowth.Amortized;
+        yield internal core.memory.CapacityGrowth.Amortized;
     };
 
-    let replacement: usize = internal std.memory.growth_capacity(
+    let replacement: usize = internal core.memory.growth_capacity(
         used,
         current_capacity = previous,
         additional = additional,
@@ -53,19 +54,19 @@ trusted internal func ordered_tree_reserve_nodes<Item>(pos tree: &mut OrderedTre
     ordered_tree_require_nodes(replacement);
 
     // The capacity follows from the nodes. When their allocation fails, larger item storage changes nothing.
-    let mut items: std.memory.RawBuffer<Item> = std.memory.RawBuffer<Item>.with_capacity(
+    let mut items: core.memory.RawBuffer<Item> = core.memory.RawBuffer<Item>.with_capacity(
         replacement * ORDERED_TREE_NODE_CAPACITY,
     );
 
-    let initialized_nodes: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
+    let initialized_nodes: usize = core.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
-    internal std.memory.reserve_raw_buffer<OrderedTreeNode>(
+    internal core.memory.reserve_raw_buffer<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes,
         additional = replacement - initialized_nodes,
-        growth = internal std.memory.CapacityGrowth.Exact,
+        growth = internal core.memory.CapacityGrowth.Exact,
     );
 
-    internal std.memory.move_slots<Item>(
+    internal core.memory.move_slots<Item>(
         source = &mut tree.storage.slots,
         destination = &mut items,
         from = 0,
@@ -73,14 +74,14 @@ trusted internal func ordered_tree_reserve_nodes<Item>(pos tree: &mut OrderedTre
         count = initialized_nodes * ORDERED_TREE_NODE_CAPACITY,
     );
 
-    trusted internal std.memory.raw_buffer_replace<Item>(destination = &mut tree.storage.slots, source = items);
+    trusted internal core.memory.raw_buffer_replace<Item>(destination = &mut tree.storage.slots, source = items);
 }
 
 /// Reduces the capacity to what the items need. The items keep their order, so no key is compared.
 trusted internal func ordered_tree_shrink<Item>(pos tree: &mut OrderedTree<Item>)
     uses(manual_alloc)
 {
-    let node_capacity: usize = std.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
+    let node_capacity: usize = core.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
     if ordered_tree_required_nodes(tree.count) >= node_capacity
     {
@@ -118,12 +119,12 @@ trusted internal func ordered_tree_shrink<Item>(pos tree: &mut OrderedTree<Item>
     tree.used = replacement.used;
     tree.count = replacement.count;
 
-    trusted internal std.memory.raw_buffer_replace<OrderedTreeNode>(
+    trusted internal core.memory.raw_buffer_replace<OrderedTreeNode>(
         destination = &mut tree.storage.occupancy.nodes,
         source = replacement.storage.occupancy.nodes,
     );
 
-    trusted internal std.memory.raw_buffer_replace<Item>(
+    trusted internal core.memory.raw_buffer_replace<Item>(
         destination = &mut tree.storage.slots,
         source = replacement.storage.slots,
     );
@@ -153,7 +154,7 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
         {
             let index: usize = reused as usize;
 
-            let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+            let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
                 &mut tree.storage.occupancy.nodes
             );
 
@@ -165,9 +166,9 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
         case none {}
     }
 
-    let index: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
+    let index: usize = core.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
-    internal std.memory.initialize_spare<OrderedTreeNode>(&mut tree.storage.occupancy.nodes, node);
+    internal core.memory.initialize_spare<OrderedTreeNode>(&mut tree.storage.occupancy.nodes, node);
 
     return index;
 }
@@ -175,7 +176,7 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
 trusted internal func ordered_tree_free_node<Item>(pos tree: &mut OrderedTree<Item>, node: usize)
     uses(raw_memory)
 {
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
@@ -199,13 +200,13 @@ trusted internal func ordered_tree_take_for_iteration<Item>(
 ) -> Item
     uses(raw_memory)
 {
-    let item: Item = internal std.memory.take_slot<Item>(
+    let item: Item = internal core.memory.take_slot<Item>(
         &mut tree.storage.slots,
         index = ordered_tree_slot(place.node, position = place.position)
     );
 
     // The items before this one are gone already.
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+    let nodes: &mut [OrderedTreeNode] = trusted core.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
@@ -222,14 +223,14 @@ trusted internal func ordered_tree_clear<Item>(pos tree: &mut OrderedTree<Item>)
     tree.root = none;
     tree.count = 0;
 
-    let capacity: usize = std.memory.capacity<Item>(&tree.storage.slots);
+    let capacity: usize = core.memory.capacity<Item>(&tree.storage.slots);
     let mut end: usize = tree.storage.occupancy.next_slot(capacity, capacity = capacity);
 
     // The cleanup of an item can panic. The tree has given up that item by then, and a node with its last one.
     while end != 0
     {
         let index: usize = end - 1;
-        let item: Item = internal std.memory.take_slot<Item>(&mut tree.storage.slots, index = index);
+        let item: Item = internal core.memory.take_slot<Item>(&mut tree.storage.slots, index = index);
 
         tree.storage.occupancy.vacate(index);
 
@@ -245,5 +246,5 @@ trusted internal func ordered_tree_clear<Item>(pos tree: &mut OrderedTree<Item>)
 
     tree.free = none;
 
-    trusted std.memory.set_initialized_count<OrderedTreeNode>(&mut tree.storage.occupancy.nodes, count = 0);
+    trusted core.memory.set_initialized_count<OrderedTreeNode>(&mut tree.storage.occupancy.nodes, count = 0);
 }

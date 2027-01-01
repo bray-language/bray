@@ -1,13 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.outgoing;
 
-using core.memory;
-using std.memory;
+using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.callback;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap.storage;
-using internal bray.runtime.bootstrap;
+using core.memory;
 
 // Keeps the record that a cleanup action secured with the report of its failure.
 @abi(c)
@@ -52,7 +51,7 @@ trusted internal func frame_admission(
     ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
     uses(raw_memory, unchecked_init, unchecked_alias)
 {
-    let layout = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
+    let layout = trusted core.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
 
     if !core.memory.is_null<bray.runtime.bootstrap.activation.Progress>(progress)
     {
@@ -67,7 +66,7 @@ trusted internal func frame_admission(
 
         if let ?claim = bray.runtime.bootstrap.storage.take_kept(kept, &layout)
         {
-            trusted std.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
+            trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
 
             return;
         }
@@ -75,7 +74,7 @@ trusted internal func frame_admission(
 
     match trusted admit_frame(&layout)
     {
-        case ?claim { trusted std.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim); }
+        case ?claim { trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim); }
         case none { trusted refuse(outcome); }
     }
 }
@@ -180,10 +179,10 @@ trusted internal func frame_claim(
     ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
     uses(raw_memory, unchecked_init)
 {
-    let layout = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
+    let layout = trusted core.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
     let claim = trusted take_claim(&layout);
 
-    trusted std.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
+    trusted core.memory.write<bray.runtime.bootstrap.storage.Claim>(destination, claim);
 }
 
 trusted internal func take_claim(
@@ -216,7 +215,7 @@ trusted internal func keep_reservation(
     executes(total)
     uses(raw_memory, unchecked_init)
 {
-    let mut result: bray.runtime.bootstrap.ReportOutcome = trusted std.memory.read<
+    let mut result: bray.runtime.bootstrap.ReportOutcome = trusted core.memory.read<
         bray.runtime.bootstrap.ReportOutcome
     >(outcome);
 
@@ -228,7 +227,7 @@ trusted internal func keep_reservation(
         result.report.reserved = handle;
     }
 
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
 
     return if kept
     {

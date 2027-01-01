@@ -3,9 +3,7 @@ trusted internal module bray.runtime.bootstrap.host;
 
 using core.memory;
 using core.target;
-using std.memory;
-using std.memory.function;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 
 // Exchange whole, thread-bound execution owners on the actual current
@@ -84,7 +82,7 @@ trusted internal func replace_execution_owner(
     ensures(result matches none || trusted execution_option_owned(owner = &result))
     borrows(attachment.execution, execution)
 {
-    return std.memory.replace<(ExecutionOwner?)>(&mut attachment.execution, execution);
+    return core.memory.replace<(ExecutionOwner?)>(&mut attachment.execution, execution);
 }
 
 // Exchanges the execution of a closing attachment by its identity, which stays valid when the thread has already
@@ -146,7 +144,7 @@ trusted func leaves_domain(pos entry: &Attachment) -> bool
 {
     if let ?domains = entry.domains
     {
-        for row in trusted std.memory.initialized_slice<bray.runtime.bootstrap.host.product.ThreadDomain>(&domains).*
+        for row in trusted core.memory.initialized_slice<bray.runtime.bootstrap.host.product.ThreadDomain>(&domains).*
         {
             if row.identity != 0 && row.closing
             {
@@ -218,7 +216,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
 {
     if owner matches none
     {
-        match consume execution_context(std.memory.null<u8>())
+        match consume execution_context(core.memory.null<u8>())
         {
             case Ok(_) { return; }
             case Error(_) { trusted core.target.abort(); }
@@ -233,7 +231,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
         borrows(owner.*)
         uses(intrinsic)
     {
-        return match consume std.memory.take<ExecutionOwner>(owner)
+        return match consume core.memory.take<ExecutionOwner>(owner)
         {
             case ?value { yield value; }
             case none { yield trusted core.target.abort(); }

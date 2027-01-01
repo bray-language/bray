@@ -4,7 +4,6 @@ trusted internal module bray.runtime.test_host.native;
 using core.memory;
 using core.target;
 using internal std.platform;
-using std.memory;
 using std.os.windows;
 using internal bray.runtime.test_host.session;
 using internal bray.runtime.test_host.capture;
@@ -102,12 +101,12 @@ trusted internal func start_thread(pos task: u32) -> i64
     let entry: std.os.windows.BeginThreadRoutine = enter_thread;
 
     let thread = trusted std.os.windows.begin_thread_ex(
-        std.memory.null<u8>(),
+        core.memory.null<u8>(),
         stack_size = 0,
-        entry = trusted std.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
+        entry = trusted core.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
         context = trusted core.target.from_exposed_address<u8>(address = task as usize),
         creation_flags = 0,
-        thread_identifier = std.memory.null<u32>()
+        thread_identifier = core.memory.null<u32>()
     );
 
     if thread == 0

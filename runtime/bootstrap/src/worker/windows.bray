@@ -2,8 +2,6 @@
 trusted internal module bray.runtime.bootstrap.worker;
 
 using core.memory;
-using std.memory;
-using std.memory.function;
 using internal std.platform;
 using internal std.os.windows;
 using internal std.thread;
@@ -26,8 +24,8 @@ trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.
     {
         let entry: NativeEntry = word_entry;
 
-        return trusted std.memory.function.reinterpret<std.os.windows.BeginThreadRoutine, NativeEntry>(
-            trusted std.memory.function_address<NativeEntry>(entry)
+        return trusted core.memory.function.reinterpret<std.os.windows.BeginThreadRoutine, NativeEntry>(
+            trusted core.memory.function_address<NativeEntry>(entry)
         );
     };
 
@@ -36,9 +34,9 @@ trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.
 
     let status = trusted internal std.thread.platform_thread_create(
         trusted adapt(&descriptor),
-        context = std.memory.byte_address<Worker>(descriptor.reference.pointer.address),
-        owner = std.memory.address_of_mut<u64>(&mut handle),
-        native_error = std.memory.address_of_mut<i64>(&mut error)
+        context = core.memory.byte_address<Worker>(descriptor.reference.pointer.address),
+        owner = core.memory.address_of_mut<u64>(&mut handle),
+        native_error = core.memory.address_of_mut<i64>(&mut error)
     );
 
     if status.category != 0

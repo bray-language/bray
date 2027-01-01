@@ -3,7 +3,6 @@ trusted module bray.standard_library_tests.format_reals;
 using core.memory;
 using std.bytes;
 using std.format;
-using std.memory;
 using std.testing;
 
 trusted func assert_real_format<Value>(
@@ -159,7 +158,7 @@ trusted func real64_value_pointer(pos value: &u64) -> DataPointer<r64>
     )
     uses(layout_reinterpret)
 {
-    return trusted std.memory.reinterpret<r64, u64>(std.memory.address_of<u64>(value));
+    return trusted core.memory.reinterpret<r64, u64>(core.memory.address_of<u64>(value));
 }
 
 trusted func real64_value(pos bits: u64) -> r64
@@ -167,7 +166,7 @@ trusted func real64_value(pos bits: u64) -> r64
 {
     let pointer: DataPointer<r64> = real64_value_pointer(&bits);
 
-    return trusted std.memory.read<r64>(pointer);
+    return trusted core.memory.read<r64>(pointer);
 }
 
 @test

@@ -2,7 +2,6 @@ trusted module composition.consumed_views;
 
 using composition.api;
 using core.memory;
-using std.memory;
 
 // Is too large for registers and ends with the digits 1 and 2.
 struct Scan
@@ -57,7 +56,7 @@ impl ScanStorage(Storage<Scan>)
     trusted static func create(pos value: Scan) -> Self
     {
         let endings = value.endings;
-        let mut storage: Uninit<Scan> = std.memory.uninit<Scan>();
+        let mut storage: Uninit<Scan> = core.memory.uninit<Scan>();
 
         let take_over = trusted lambda(pos value: &Scan)
             ensures(trusted core.memory.cleanup_taken_over<Scan>(value = value))
@@ -65,7 +64,7 @@ impl ScanStorage(Storage<Scan>)
 
         take_over(&value);
 
-        _ = trusted std.memory.uninit_write<Scan>(&mut storage, value);
+        _ = trusted core.memory.uninit_write<Scan>(&mut storage, value);
 
         return
         {
@@ -106,7 +105,7 @@ trusted func scan_pointer(pos storage: &ScanStorage) -> DataPointer<Scan>
         trusted core.memory.finalization_pending<Scan>(pointer = result, count = 1),
     )
 {
-    return std.memory.uninit_pointer<Scan>(&storage.value);
+    return core.memory.uninit_pointer<Scan>(&storage.value);
 }
 
 trusted func scan_pointer_mut(pos storage: &mut ScanStorage) -> DataPointer<Scan>
@@ -122,7 +121,7 @@ trusted func scan_pointer_mut(pos storage: &mut ScanStorage) -> DataPointer<Scan
         trusted core.memory.finalization_pending<Scan>(pointer = result, count = 1),
     )
 {
-    return std.memory.uninit_pointer_mut<Scan>(&mut storage.value);
+    return core.memory.uninit_pointer_mut<Scan>(&mut storage.value);
 }
 
 trusted func borrow_scan(pos storage: &ScanStorage) -> &Scan

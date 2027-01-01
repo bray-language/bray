@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
@@ -42,7 +41,7 @@ trusted internal func select_domain_exit_locked(
 
         domain.closing = true;
 
-        internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
+        internal core.memory.swap_values<(core.memory.RawBuffer<AdmittedStatic>?)>(
             &mut domain.statics,
             &mut cleanup.statics
         );
@@ -214,7 +213,7 @@ trusted internal func cleanup_domains(pos identity: u64)
                 {
                     if let ?mut domains = attachment.domains
                     {
-                        let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
+                        let rows = trusted core.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
                         for row in mut rows.*
                         {
@@ -267,7 +266,7 @@ trusted internal func detach_workers(pos input: &mut(bray.runtime.bootstrap.host
 
     if let ?mut storage = input
     {
-        let attachments = trusted std.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
+        let attachments = trusted core.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
             &mut storage.attachments
         );
 
@@ -328,7 +327,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
                 {
                     if let ?domains = current.domains
                     {
-                        let rows = trusted std.memory.initialized_slice<ThreadDomain>(&domains);
+                        let rows = trusted core.memory.initialized_slice<ThreadDomain>(&domains);
 
                         for row in rows.*
                         {
@@ -365,13 +364,13 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
     }
 }
 
-trusted internal func detaching_product(pos products: &(std.memory.RawBuffer<Product>?), key: usize) -> bool
+trusted internal func detaching_product(pos products: &(core.memory.RawBuffer<Product>?), key: usize) -> bool
     executes(pure, total)
     uses(raw_memory)
 {
     if let ?entries = products
     {
-        let rows = trusted std.memory.initialized_slice<Product>(&entries);
+        let rows = trusted core.memory.initialized_slice<Product>(&entries);
 
         for row in rows.*
         {

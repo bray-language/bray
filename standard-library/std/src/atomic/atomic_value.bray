@@ -1,7 +1,7 @@
 trusted module std.atomic;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using core.run;
 
 /// How a load orders the other memory accesses of its thread.
@@ -399,7 +399,7 @@ impl Atomic<u32>
 trusted internal func word_pointer(pos storage: &core.atomic.Atomic<u32>) -> DataPointer<u32>
     uses(layout_reinterpret)
 {
-    let pointer: DataPointer<core.atomic.Atomic<u32>> = std.memory.address_of<core.atomic.Atomic<u32>>(storage);
+    let pointer: DataPointer<core.atomic.Atomic<u32>> = core.memory.address_of<core.atomic.Atomic<u32>>(storage);
 
-    return trusted std.memory.reinterpret<u32, core.atomic.Atomic<u32>>(pointer);
+    return trusted core.memory.reinterpret<u32, core.atomic.Atomic<u32>>(pointer);
 }

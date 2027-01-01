@@ -7,7 +7,7 @@ const FIXTURE: &str = "xtask/fixtures/native-execution/sync-index-checks.bray";
 /// that a catch block receives it.
 pub(super) fn audit_index_checks(native: NativeAuditTarget<'_>) -> Result<(), String> {
     for mode in [BuildMode::Debug, BuildMode::Release] {
-        let fixture = BuiltFixture::build_command_line("bray-native-index-checks-", native.target, |output| {
+        let fixture = BuiltFixture::build("bray-native-index-checks-", native.target, |output| {
             build_fixtures(native, output, mode, None, &[FIXTURE])
         })?;
 

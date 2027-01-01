@@ -3,7 +3,6 @@ trusted module provider_lifetime;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
 
 struct State
 {
@@ -157,14 +156,14 @@ trusted func produce_selected_report<const MARKER: i32, const PANIC_ON_DESTROY: 
         case Ok(_) { yield trusted core.target.abort(); }
     };
 
-    trusted std.memory.write<PanicReport>(trusted report_pointer(&destination), report);
+    trusted core.memory.write<PanicReport>(trusted report_pointer(&destination), report);
 }
 
 @abi(c)
 @symbol(name = "bray_provider_state")
 func state_address() -> DataPointer<i32>
 {
-    return std.memory.address_of<i32>(&STATE.live);
+    return core.memory.address_of<i32>(&STATE.live);
 }
 
 struct ReportAcquisition {}

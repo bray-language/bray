@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.task.result;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 
 // The compiler describes the concrete RunResult<T>. These fields describe
@@ -57,7 +56,7 @@ trusted internal func accept(pos destination: DataPointer<u8>, layout: DataPoint
     {
         acquisition = bray.runtime.bootstrap.task.Marker {},
         destination = destination,
-        layout = trusted std.memory.read<Layout>(layout)
+        layout = trusted core.memory.read<Layout>(layout)
     };
 }
 
@@ -86,17 +85,17 @@ trusted internal func write_tag(pos output: &Output, tag: u64)
     {
         case 1
         {
-            trusted std.memory.write<u8>(trusted field<u8>(output, offset = 0, count = 1), tag.truncate_to<u8>());
+            trusted core.memory.write<u8>(trusted field<u8>(output, offset = 0, count = 1), tag.truncate_to<u8>());
         }
         case 2
         {
-            trusted std.memory.write<u16>(trusted field<u16>(output, offset = 0, count = 1), tag.truncate_to<u16>());
+            trusted core.memory.write<u16>(trusted field<u16>(output, offset = 0, count = 1), tag.truncate_to<u16>());
         }
         case 4
         {
-            trusted std.memory.write<u32>(trusted field<u32>(output, offset = 0, count = 1), tag.truncate_to<u32>());
+            trusted core.memory.write<u32>(trusted field<u32>(output, offset = 0, count = 1), tag.truncate_to<u32>());
         }
-        case 8 { trusted std.memory.write<u64>(trusted field<u64>(output, offset = 0, count = 1), tag); }
+        case 8 { trusted core.memory.write<u64>(trusted field<u64>(output, offset = 0, count = 1), tag); }
         case _ { trusted core.target.abort(); }
     }
 }
@@ -135,7 +134,7 @@ trusted internal func write_completed(pos output: &Output, pos value: usize)
 
     permit(source, completed, count);
 
-    trusted std.memory.copy<Uninit<u8>>(source = source, destination = completed, count = count);
+    trusted core.memory.copy<Uninit<u8>>(source = source, destination = completed, count = count);
 }
 
 // A failure of the runtime has no representation in the result, so it is returned as a status.
@@ -168,13 +167,13 @@ trusted internal func write_outcome(pos output: &Output, mut outcome: bray.runti
 
     trusted write_tag(output, tag = output.layout.panicked_tag);
 
-    trusted std.memory.write<bray.runtime.bootstrap.PanicReportData>(
+    trusted core.memory.write<bray.runtime.bootstrap.PanicReportData>(
         trusted field<bray.runtime.bootstrap.PanicReportData>(
             output,
             offset = output.layout.panicked_offset,
             count = 1
         ),
-        std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
+        core.memory.replace<bray.runtime.bootstrap.PanicReportData>(
             &mut outcome.report,
             bray.runtime.bootstrap.empty_panic_report()
         )

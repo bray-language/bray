@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.outgoing;
 
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap;
 
@@ -46,7 +45,7 @@ trusted internal func refuse(pos outcome: DataPointer<bray.runtime.bootstrap.Rep
     )
     uses(raw_memory, unchecked_init)
 {
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
+    trusted core.memory.write<bray.runtime.bootstrap.ReportOutcome>(
         outcome,
         bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
@@ -97,7 +96,7 @@ trusted func secured_descriptors(
 
     trusted authorize(frames);
 
-    return trusted std.memory.read<&[bray.runtime.bootstrap.storage.Descriptor]>(frames);
+    return trusted core.memory.read<&[bray.runtime.bootstrap.storage.Descriptor]>(frames);
 }
 
 trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Descriptor]) -> bool

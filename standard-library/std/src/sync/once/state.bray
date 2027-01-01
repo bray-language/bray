@@ -2,7 +2,7 @@ trusted module std.sync.once;
 
 using core.atomic;
 using core.memory;
-using internal std.memory;
+using internal core.memory;
 
 internal const EMPTY: u32 = 0;
 
@@ -36,7 +36,7 @@ struct State<T>
 trusted internal func value_address<T>(pos state: &State<T>) -> DataPointer<T>
     executes(pure, total)
 {
-    return internal std.memory.open_slot_pointer<T>(&state.value);
+    return internal core.memory.open_slot_pointer<T>(&state.value);
 }
 
 /// Returns the marker of an attempt that exists.

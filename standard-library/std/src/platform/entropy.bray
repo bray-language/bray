@@ -2,7 +2,6 @@
 trusted internal module std.platform;
 
 using core.memory;
-using std.memory;
 
 @abi(c)
 trusted internal func entropy_fill(
@@ -18,7 +17,7 @@ trusted internal func entropy_fill(
     ensures(trusted core.memory.initialized_as<u64>(pointer = transferred))
     uses(raw_memory, unchecked_init)
 {
-    trusted std.memory.write<u64>(transferred, value = 0);
+    trusted core.memory.write<u64>(transferred, value = 0);
 
     let prepared: Result<usize, PlatformStatus> = trusted internal prepare_entropy_fill(
         destination,
@@ -30,7 +29,7 @@ trusted internal func entropy_fill(
     {
         case Ok(count)
         {
-            trusted std.memory.write<u64>(transferred, value = count as u64);
+            trusted core.memory.write<u64>(transferred, value = count as u64);
 
             return success_status();
         }

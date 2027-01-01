@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.domain;
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.pool;
@@ -242,7 +241,7 @@ trusted internal func retire_value(pos key: usize, epoch: u64) -> ProviderRetire
                                 result.observation = product.state.observation(0);
                                 product.key = 0;
                                 product.descriptor = none;
-                                retired = std.memory.take<LoadedProvider>(&mut product.provider);
+                                retired = core.memory.take<LoadedProvider>(&mut product.provider);
                             }
                         }
                     }
@@ -287,7 +286,7 @@ trusted internal func take_retirement_provider(
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result))
     borrows(retirement.provider)
 {
-    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
+    return core.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut retirement.provider,
         bray.runtime.bootstrap.provider.resident_reference()
     );
@@ -349,7 +348,7 @@ trusted internal func take_provider_dependency(
                 {
                     if let ?mut dependencies = provider.dependencies
                     {
-                        let rows = trusted std.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
+                        let rows = trusted core.memory.initialized_slice_mut<ProviderDependency>(&mut dependencies);
 
                         return trusted take_dependency_root(&mut rows[index]);
                     }

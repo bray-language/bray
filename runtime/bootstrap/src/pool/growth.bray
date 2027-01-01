@@ -1,8 +1,8 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.pool.growth;
 
-using std.memory;
-using internal std.memory;
+using core.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.heap;
 
@@ -18,10 +18,10 @@ internal union Request
 // Their destruction, and every allocator call, happens after the lock is released.
 internal struct Prepared
 {
-    mut records: std.memory.RawBuffer<bray.runtime.bootstrap.ReportRecord>?;
-    mut record_slabs: std.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>?;
-    mut regions: std.memory.RawBuffer<std.memory.RawBuffer<u8>>?;
-    mut bytes: std.memory.RawBuffer<u8>?;
+    mut records: core.memory.RawBuffer<bray.runtime.bootstrap.ReportRecord>?;
+    mut record_slabs: core.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>?;
+    mut regions: core.memory.RawBuffer<core.memory.RawBuffer<u8>>?;
+    mut bytes: core.memory.RawBuffer<u8>?;
 }
 
 internal func empty() -> Prepared
@@ -53,7 +53,7 @@ trusted internal func prepare(pos prepared: &mut Prepared, pos request: Request)
         }
         case Regions(count)
         {
-            prepared.regions = bray.runtime.bootstrap.heap.try_buffer<std.memory.RawBuffer<u8>>(count);
+            prepared.regions = bray.runtime.bootstrap.heap.try_buffer<core.memory.RawBuffer<u8>>(count);
 
             yield prepared.regions matches ?_;
         }

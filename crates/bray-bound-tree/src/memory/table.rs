@@ -136,7 +136,7 @@ mod tests {
             [],
         );
 
-        let second_operation = CheckedMemoryOperation::new(second, CheckedMemoryOperationKind::Allocate, []);
+        let second_operation = CheckedMemoryOperation::new(second, CheckedMemoryOperationKind::RawAllocate, []);
 
         let table = CheckedMemoryOperations::try_new(
             unit,
@@ -156,7 +156,7 @@ mod tests {
         let unit = BoundUnitId::new(4);
         let expression = BoundExpressionId::from_slot(unit, 1);
 
-        let operation = CheckedMemoryOperation::new(expression, CheckedMemoryOperationKind::Allocate, []);
+        let operation = CheckedMemoryOperation::new(expression, CheckedMemoryOperationKind::RawAllocate, []);
 
         assert_eq!(
             CheckedMemoryOperations::try_new(unit, BoundUnitKind::CallableBody, [operation.clone(), operation], false,),
@@ -165,7 +165,7 @@ mod tests {
 
         let foreign = CheckedMemoryOperation::new(
             BoundExpressionId::from_slot(BoundUnitId::new(5), 1),
-            CheckedMemoryOperationKind::Deallocate,
+            CheckedMemoryOperationKind::RawDeallocate,
             [],
         );
 

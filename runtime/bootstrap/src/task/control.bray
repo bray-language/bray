@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.task;
 
 using core.target;
-using std.memory;
+using core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 
@@ -103,7 +103,7 @@ trusted internal func observe(pos owner: &mut Control) -> bray.runtime.bootstrap
     requires(owner.phase matches Phase.Completed(_) | Phase.Terminal(_))
     uses(intrinsic)
 {
-    let terminal = std.memory.replace<Phase>(&mut owner.phase, Phase.Resolved);
+    let terminal = core.memory.replace<Phase>(&mut owner.phase, Phase.Resolved);
 
     return match consume terminal
     {

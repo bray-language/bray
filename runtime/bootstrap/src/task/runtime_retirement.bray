@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.target;
 using core.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
@@ -122,7 +122,7 @@ trusted internal func detach_runtime_slot(
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = std.memory.counted_pointer<Slot>(std.memory.address_of<Slot>(slot))
+            pointer = core.memory.counted_pointer<Slot>(core.memory.address_of<Slot>(slot))
         };
     };
 

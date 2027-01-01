@@ -578,10 +578,8 @@ fn memory_operation_parts(
 
             (name, vec![("type", ty)])
         }
-        CheckedMemoryOperationKind::RawAllocate | CheckedMemoryOperationKind::Allocate => ("allocate", Vec::new()),
-        CheckedMemoryOperationKind::RawDeallocate | CheckedMemoryOperationKind::Deallocate => {
-            ("deallocate", Vec::new())
-        }
+        CheckedMemoryOperationKind::RawAllocate => ("allocate", Vec::new()),
+        CheckedMemoryOperationKind::RawDeallocate => ("deallocate", Vec::new()),
         CheckedMemoryOperationKind::RawBufferPush { element } => ("raw_buffer_push", vec![("type", element)]),
         CheckedMemoryOperationKind::RawBufferPop { element } => ("raw_buffer_pop", vec![("type", element)]),
         CheckedMemoryOperationKind::RawBufferAllocate => ("raw_buffer_allocate", Vec::new()),

@@ -1,6 +1,6 @@
 catalog recognized_standard_library revision 1;
 
-scope StandardNumeric at std.numeric {
+scope StandardNumeric at core.numeric {
 
     declaration StandardRoundingRule {
         identity name RoundingRule;

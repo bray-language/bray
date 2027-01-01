@@ -1,16 +1,17 @@
 trusted module std.format;
 
-using std.memory;
+using core.memory;
+using internal core.memory;
 using std.numeric;
 
 internal func real32_bits(pos value: &r32) -> u128
 {
-    return std.memory.same_bits<u32, r32>(value.*) as u128;
+    return internal core.memory.same_bits<u32, r32>(value.*) as u128;
 }
 
 internal func real32_from_bits(pos bits: u32) -> r32
 {
-    return std.memory.same_bits<r32, u32>(bits);
+    return internal core.memory.same_bits<r32, u32>(bits);
 }
 
 internal func read_real32(pos bytes: &[u8]) -> Result<r32, std.numeric.ParseError>

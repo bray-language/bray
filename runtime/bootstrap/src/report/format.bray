@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.report.format;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.report.output;
 
@@ -297,7 +296,7 @@ trusted func field(pos cursor: &mut Cursor, width: usize) -> u64
 
 func at(pos pointer: DataPointer<u8>, offset: usize) -> DataPointer<u8>
 {
-    return std.memory.offset<u8>(pointer, elements = offset.truncate_to<isize>());
+    return core.memory.offset<u8>(pointer, elements = offset.truncate_to<isize>());
 }
 
 // Reads byte by byte, because neither operands nor the fields of packed values are aligned.
@@ -319,7 +318,7 @@ trusted func little_endian(pos source: DataPointer<u8>, width: usize) -> u64
 
     for index in 0..width
     {
-        let byte = trusted std.memory.read<u8>(readable(at(source, offset = width - 1 - index)));
+        let byte = trusted core.memory.read<u8>(readable(at(source, offset = width - 1 - index)));
 
         value = value << 8 | byte as u64;
     }

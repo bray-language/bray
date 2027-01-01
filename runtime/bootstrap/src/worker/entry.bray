@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 using core.atomic;
 using core.memory;
 using core.target;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap.host.attachment;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
@@ -17,7 +17,7 @@ trusted internal func pointer_entry(pos context: DataPointer<u8>) -> DataPointer
 {
     trusted run_entry(context);
 
-    return std.memory.null<u8>();
+    return core.memory.null<u8>();
 }
 
 trusted internal func run_entry(pos context: DataPointer<u8>)
@@ -44,7 +44,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
             reference =
             {
                 marker = WorkerMarker {},
-                pointer = trusted std.memory.shared_owner<Worker>(trusted std.memory.reinterpret<Worker, u8>(context))
+                pointer = trusted core.memory.shared_owner<Worker>(trusted core.memory.reinterpret<Worker, u8>(context))
             }
         };
     };
@@ -86,7 +86,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
         {
             marker = ScopeMarker {},
             worker = worker,
-            execution = internal std.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
+            execution = internal core.memory.open_slot<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
             attachment = attachment.identity,
             native_thread = internal std.thread.current_platform_identity()
         };

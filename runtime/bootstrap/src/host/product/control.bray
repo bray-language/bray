@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
 
@@ -156,10 +155,10 @@ trusted internal func change_start_state(pos key: usize, operation: u32)
         return;
     }
 
-    let operations = trusted std.memory.read<ProviderOperations>(trusted provider_operations(&selected));
+    let operations = trusted core.memory.read<ProviderOperations>(trusted provider_operations(&selected));
     let start = operations.start.address;
 
-    if std.memory.is_null<u8>(start)
+    if core.memory.is_null<u8>(start)
     {
         return;
     }
@@ -170,10 +169,10 @@ trusted internal func change_start_state(pos key: usize, operation: u32)
         executes(pure, total)
         uses(layout_reinterpret)
     {
-        return trusted std.memory.function.from_data<StartState>(pointer);
+        return trusted core.memory.function.from_data<StartState>(pointer);
     };
 
-    let change = trusted std.memory.callable_from_pointer<StartState>(trusted entry(start));
+    let change = trusted core.memory.callable_from_pointer<StartState>(trusted entry(start));
 
     // Without memory for a record, the first operation that needs it reports that.
     _ = trusted change(operation);
@@ -199,7 +198,7 @@ trusted internal func control(pos key: usize, operation: u32, output: DataPointe
     let pointer = trusted destination(output);
     let observation = trusted observe(key, operation = operation);
 
-    trusted std.memory.write<Observation>(trusted destination(pointer), observation);
+    trusted core.memory.write<Observation>(trusted destination(pointer), observation);
 
     return 0;
 }

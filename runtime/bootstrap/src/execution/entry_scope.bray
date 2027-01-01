@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap.host;
 
 // This call scope owns the displaced attachment context and its counted view.
@@ -94,7 +93,7 @@ trusted internal func entry_scope(pos isolate: bool) -> EntryScope
         };
     }
 
-    let cleared = bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>());
+    let cleared = bray.runtime.bootstrap.host.execution_context(core.memory.null<u8>());
 
     let status = match consume cleared
     {
@@ -143,11 +142,11 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
         uses(raw_memory)
     {
         return (
-            trusted std.memory.read<Current>(std.memory.address_of<Current>(&owner.current)),
-            trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
-                std.memory.address_of<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&owner.previous)
+            trusted core.memory.read<Current>(core.memory.address_of<Current>(&owner.current)),
+            trusted core.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+                core.memory.address_of<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&owner.previous)
             ),
-            trusted std.memory.read<(Current?)>(std.memory.address_of<(Current?)>(&owner.operation))
+            trusted core.memory.read<(Current?)>(core.memory.address_of<(Current?)>(&owner.operation))
         );
     };
 
@@ -241,7 +240,7 @@ trusted internal func restore_entry_execution(
         ensures(result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
         borrows(previous.*)
     {
-        return std.memory.take<bray.runtime.bootstrap.host.ExecutionOwner>(previous);
+        return core.memory.take<bray.runtime.bootstrap.host.ExecutionOwner>(previous);
     };
 
     let outgoing = trusted take(previous);

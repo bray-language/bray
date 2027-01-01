@@ -2,7 +2,6 @@ trusted internal module std.net.names;
 
 using core.memory;
 using std.collection;
-using std.memory;
 using std.net;
 using internal std.net.system;
 using std.order;
@@ -11,8 +10,8 @@ using std.order;
 trusted func read_field<T>(pos start: DataPointer<u8>, offset: usize) -> T
     uses(layout_reinterpret, raw_memory)
 {
-    let field: DataPointer<T> = trusted std.memory.reinterpret<T, u8>(
-        std.memory.offset<u8>(start, elements = offset.truncate_to<isize>())
+    let field: DataPointer<T> = trusted core.memory.reinterpret<T, u8>(
+        core.memory.offset<u8>(start, elements = offset.truncate_to<isize>())
     );
 
     let authorize = trusted lambda(pos pointer: DataPointer<T>)
@@ -25,7 +24,7 @@ trusted func read_field<T>(pos start: DataPointer<u8>, offset: usize) -> T
 
     authorize(field);
 
-    return trusted std.memory.read<T>(field);
+    return trusted core.memory.read<T>(field);
 }
 
 /// Adds an address in the form of the system. One that isn't an IP address adds nothing.

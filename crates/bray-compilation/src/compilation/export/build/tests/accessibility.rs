@@ -1,6 +1,8 @@
 use bray_diagnostics::DiagnosticKind;
 
 use super::fixtures::{compilation, compilation_from_sources, execution_consumer};
+use crate::SelectedTarget;
+use crate::test_support::{compilation_with_dependencies, core_library_dependency};
 
 #[test]
 fn imported_internal_declarations_require_lexical_acknowledgement() {
@@ -238,6 +240,37 @@ fn imported_visibility_is_capped_by_type_and_module_ancestors() {
             }
         }
     }
+}
+
+#[test]
+fn a_package_and_the_compiler_can_provide_parts_of_one_module() {
+    // The contract of `core.memory.read` names other declarations that the compiler provides.
+    let source = r#"
+        trusted module app;
+
+        using core.memory;
+
+        trusted func first(pos values: DataPointer<u8>) -> u8
+            requires(
+                trusted core.memory.valid_read<u8>(pointer = values, count = 1),
+                trusted core.memory.initialized_as<u8>(pointer = values),
+                trusted core.memory.aligned_for<u8>(pointer = values)
+            )
+            uses(raw_memory)
+        {
+            return trusted core.memory.read<u8>(values);
+        }
+
+        func size(pos layout: core.memory.MemoryLayout) -> usize
+        {
+            return layout.bytes;
+        }
+    "#;
+
+    let compilation = compilation_with_dependencies(source, [core_library_dependency(&SelectedTarget::baseline())]);
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

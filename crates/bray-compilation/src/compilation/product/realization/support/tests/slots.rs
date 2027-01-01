@@ -7,7 +7,7 @@ use crate::{CancellationToken, Compilation};
 
 const SLOT_BUFFER: &str = r#"
     module app;
-    using internal std.memory;
+    using internal core.memory;
 
     struct Front
     {
@@ -33,9 +33,9 @@ const SLOT_BUFFER: &str = r#"
         async finalize() { await pause(); }
     }
 
-    internal async func inspect(pos buffer: std.memory.SlotBuffer<Owner, Front>) {}
+    internal async func inspect(pos buffer: core.memory.SlotBuffer<Owner, Front>) {}
 
-    internal func adopt<T>(pos slots: std.memory.RawBuffer<T>) -> std.memory.SlotBuffer<T, Front>
+    internal func adopt<T>(pos slots: core.memory.RawBuffer<T>) -> core.memory.SlotBuffer<T, Front>
     {
         return
         {

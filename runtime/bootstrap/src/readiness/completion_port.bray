@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.readiness;
 
 using core.memory;
 using core.target;
-using std.memory;
 using std.os.windows;
 
 internal const OUT_OF_MEMORY: u32 = std.os.windows.ERROR_NOT_ENOUGH_MEMORY;
@@ -117,7 +116,7 @@ trusted internal func change_registration(
     let code = trusted std.os.windows.process_socket_notifications(
         trusted core.target.from_exposed_address<u8>(address = queue),
         registration_count = 1,
-        registrations = std.memory.address_of_mut<std.os.windows.SocketRegistration>(&mut changes[0]),
+        registrations = core.memory.address_of_mut<std.os.windows.SocketRegistration>(&mut changes[0]),
         milliseconds = 0,
         capacity = 0,
         entries = core.memory.null<std.os.windows.CompletionEntry>(),
@@ -169,8 +168,8 @@ trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices:
         registrations = core.memory.null<std.os.windows.SocketRegistration>(),
         milliseconds = milliseconds,
         capacity = BATCH.truncate_to<u32>(),
-        entries = std.memory.address_of_mut<std.os.windows.CompletionEntry>(&mut entries[0]),
-        received = std.memory.address_of_mut<u32>(&mut received[0])
+        entries = core.memory.address_of_mut<std.os.windows.CompletionEntry>(&mut entries[0]),
+        received = core.memory.address_of_mut<u32>(&mut received[0])
     );
 
     // The end of the time counts as none.

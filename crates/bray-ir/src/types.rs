@@ -253,8 +253,6 @@ pub(crate) fn collect_memory_types(kind: &CheckedMemoryOperationKind, types: &mu
         CheckedMemoryOperationKind::RawAllocate
         | CheckedMemoryOperationKind::RawDeallocate
         | CheckedMemoryOperationKind::RawBufferAllocate
-        | CheckedMemoryOperationKind::Allocate
-        | CheckedMemoryOperationKind::Deallocate
         | CheckedMemoryOperationKind::RawBufferCapacity
         | CheckedMemoryOperationKind::RawBufferInitializedCount
         | CheckedMemoryOperationKind::RawBufferPointer

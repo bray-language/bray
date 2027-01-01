@@ -2,8 +2,7 @@
 trusted internal module bray.runtime.bootstrap.readiness;
 
 using core.memory;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using std.os.linux;
 using internal std.platform;
 
@@ -113,7 +112,7 @@ trusted internal func watch_handle(pos queue: usize, handle: usize, kind: u32, r
         queue.truncate_to<i32>(),
         operation = std.os.linux.EPOLL_CTL_ADD,
         descriptor = handle.truncate_to<i32>(),
-        event = std.memory.address_of_mut<u32>(&mut event[0])
+        event = core.memory.address_of_mut<u32>(&mut event[0])
     );
 
     return if status == 0
@@ -147,7 +146,7 @@ trusted internal func interrupt_queue(pos interrupt: usize)
 
     _ = trusted std.os.linux.write(
         interrupt.truncate_to<i32>(),
-        source = internal std.memory.slice_pointer<u8>(&one[..], count = one.length()),
+        source = internal core.memory.slice_pointer<u8>(&one[..], count = one.length()),
         length = one.length()
     );
 }
@@ -169,7 +168,7 @@ trusted internal func take_notices(pos queue: usize, milliseconds: u32, notices:
 
     let count = trusted std.os.linux.epoll_wait(
         queue.truncate_to<i32>(),
-        events = std.memory.address_of_mut<u32>(&mut events[0]),
+        events = core.memory.address_of_mut<u32>(&mut events[0]),
         capacity = BATCH.truncate_to<i32>(),
         milliseconds = timeout
     );

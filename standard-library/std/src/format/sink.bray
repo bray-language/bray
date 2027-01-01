@@ -1,7 +1,7 @@
 trusted module std.format;
 
 using std.collection;
-using std.memory;
+using core.memory;
 
 /// Receives formatted bytes through bulk operations with a typed failure.
 trait Sink
@@ -208,7 +208,7 @@ impl FixedSinkFormatting = FixedSink(Sink)
         let next_length: usize = self.length + count;
         let available: &mut [u8] = &mut self.destination[self.length..next_length];
 
-        internal std.memory.copy_bytes(available, source);
+        internal core.memory.copy_bytes(available, source);
 
         self.length = next_length;
 
@@ -222,7 +222,7 @@ impl FixedSinkFormatting = FixedSink(Sink)
         let next_length: usize = self.length + count;
         let available: &mut [u8] = &mut self.destination[self.length..next_length];
 
-        internal std.memory.fill_bytes(available, value = value);
+        internal core.memory.fill_bytes(available, value = value);
 
         self.length = next_length;
 

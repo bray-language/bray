@@ -15,7 +15,7 @@ They cover:
 - raw pointer values,
 - built-in `core.memory` declarations,
 - trusted raw memory conditions and capabilities,
-- standard-library `std.memory` wrappers,
+- helpers of the package `core` under `core.memory`,
 - device memory and ABI-oriented helper contracts.
 
 Source code can depend on stable physical layout, foreign ABI representation, raw storage validity, and raw pointer

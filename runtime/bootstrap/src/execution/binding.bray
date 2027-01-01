@@ -4,8 +4,7 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 
 trusted internal func binding_storage(pos owner: &Current) -> &(Binding?)
@@ -15,7 +14,7 @@ trusted internal func binding_storage(pos owner: &Current) -> &(Binding?)
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted context(owner);
-    let pointer = internal std.memory.open_slot_pointer<(Binding?)>(&value.binding);
+    let pointer = internal core.memory.open_slot_pointer<(Binding?)>(&value.binding);
 
     let permit = trusted lambda(pos owner: &Current, pos pointer: DataPointer<(Binding?)>)
         requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
@@ -46,7 +45,7 @@ trusted internal func install_binding(pos owner: &Current, pos binding: Binding)
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let value = trusted context(owner);
-    let pointer = internal std.memory.open_slot_pointer<(Binding?)>(&value.binding);
+    let pointer = internal core.memory.open_slot_pointer<(Binding?)>(&value.binding);
 
     if trusted binding_storage(owner) matches ?_
     {
@@ -65,7 +64,7 @@ trusted internal func install_binding(pos owner: &Current, pos binding: Binding)
 
     let installed: Binding? = binding;
 
-    trusted std.memory.write<(Binding?)>(pointer, installed);
+    trusted core.memory.write<(Binding?)>(pointer, installed);
 }
 
 // The provider can dispose reports and code owners on this genuine driver.
@@ -90,7 +89,7 @@ trusted internal func take_retiring_binding(pos owner: &bray.runtime.bootstrap.h
         trusted core.target.abort();
     }
 
-    let pointer = internal std.memory.open_slot_pointer<(Binding?)>(&value.binding);
+    let pointer = internal core.memory.open_slot_pointer<(Binding?)>(&value.binding);
 
     let transfer = trusted lambda(
         pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,
@@ -116,9 +115,9 @@ trusted internal func take_retiring_binding(pos owner: &bray.runtime.bootstrap.h
 
         trusted permit(owner, pointer);
 
-        let previous = trusted std.memory.read<(Binding?)>(pointer);
+        let previous = trusted core.memory.read<(Binding?)>(pointer);
 
-        trusted std.memory.write<(Binding?)>(pointer, none);
+        trusted core.memory.write<(Binding?)>(pointer, none);
 
         return previous;
     };

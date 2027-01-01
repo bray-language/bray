@@ -51,11 +51,10 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::AtomicFetch { .. }
         | Operation::AtomicNotify { .. } => property == ExecutionProperty::Total,
         // Releasing memory runs no code of a value and always completes.
-        Operation::RawDeallocate | Operation::Deallocate => property == ExecutionProperty::Total,
+        Operation::RawDeallocate => property == ExecutionProperty::Total,
         // Allocation, selected disposal, waiting and target-controlled execution need
         // their own checked completion contract. This table supplies no blanket proof.
         Operation::RawAllocate
-        | Operation::Allocate
         | Operation::RawBufferAllocate
         | Operation::RawBufferPop { .. }
         | Operation::RawBufferRelease { .. }
@@ -114,7 +113,6 @@ pub(crate) fn storage_effect(operation: &Operation) -> StorageEffect {
         }
         | Operation::LayoutQuery { .. }
         | Operation::RawAllocate
-        | Operation::Allocate
         | Operation::RawBufferAllocate
         | Operation::RawBufferCapacity
         | Operation::RawBufferInitializedCount
@@ -157,7 +155,6 @@ pub(crate) fn storage_effect(operation: &Operation) -> StorageEffect {
         | Operation::AtomicCompareExchange { .. }
         | Operation::AtomicFetch { .. } => StorageEffect::Contents,
         Operation::RawDeallocate
-        | Operation::Deallocate
         | Operation::RawBufferPush { .. }
         | Operation::RawBufferPop { .. }
         | Operation::RawBufferSetInitializedCount
@@ -251,11 +248,11 @@ mod tests {
 
     #[test]
     fn releasing_memory_always_completes() {
-        for operation in [Operation::RawDeallocate, Operation::Deallocate] {
-            assert!(guarantees(&operation, ExecutionProperty::Total));
-            assert!(!guarantees(&operation, ExecutionProperty::Confined));
-            assert!(!guarantees(&operation, ExecutionProperty::Pure));
-        }
+        let operation = Operation::RawDeallocate;
+
+        assert!(guarantees(&operation, ExecutionProperty::Total));
+        assert!(!guarantees(&operation, ExecutionProperty::Confined));
+        assert!(!guarantees(&operation, ExecutionProperty::Pure));
     }
 
     #[test]

@@ -2,8 +2,7 @@ trusted module application;
 
 using core.target;
 using core.memory;
-using std.memory;
-using internal std.memory;
+using internal core.memory;
 
 func alternate() -> never
 {
@@ -43,7 +42,7 @@ trusted func main() -> i32
 
     trusted core.memory.copy<u8>(source = source_pointer, destination = destination, count = 2);
 
-    let overlap = internal std.memory.slice_pointer_mut<u8>(&mut copied_bytes[..], count = 3);
+    let overlap = internal core.memory.slice_pointer_mut<u8>(&mut copied_bytes[..], count = 3);
     let (overlap_source, overlap_destination) = trusted overlap_pointers(overlap);
 
     trusted core.memory.copy_overlapping<u8>(source = overlap_source, destination = overlap_destination, count = 2);

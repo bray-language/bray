@@ -2,9 +2,9 @@ trusted module std.time;
 
 using std.format;
 using std.hash;
-using std.memory;
+using core.memory;
 using internal std.format;
-using internal std.memory;
+using internal core.memory;
 using internal std.platform;
 
 /// The version of the time zone database that belongs to this standard library.
@@ -298,8 +298,8 @@ trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeZoneE
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_load(
         native_text_span(name),
-        handle = std.memory.address_of_mut<u64>(&mut handle),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
+        handle = core.memory.address_of_mut<u64>(&mut handle),
+        outcome = core.memory.address_of_mut<u32>(&mut outcome),
     );
 
     return loaded_zone(handle, status = status, outcome = outcome);
@@ -312,8 +312,8 @@ trusted internal func local_zone() -> Result<TimeZone, TimeZoneError>
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_local(
-        std.memory.address_of_mut<u64>(&mut handle),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
+        core.memory.address_of_mut<u64>(&mut handle),
+        outcome = core.memory.address_of_mut<u32>(&mut outcome),
     );
 
     return loaded_zone(handle, status = status, outcome = outcome);
@@ -357,10 +357,10 @@ trusted internal func zone_name(pos handle: u64) -> string
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_name(
         handle,
-        destination = internal std.memory.slice_pointer_mut<u8>(&mut text[..], count = ZONE_TEXT_CAPACITY),
+        destination = internal core.memory.slice_pointer_mut<u8>(&mut text[..], count = ZONE_TEXT_CAPACITY),
         capacity = ZONE_TEXT_CAPACITY as u64,
-        written_or_required = std.memory.address_of_mut<u64>(&mut length),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
+        written_or_required = core.memory.address_of_mut<u64>(&mut length),
+        outcome = core.memory.address_of_mut<u32>(&mut outcome),
     );
 
     require_zone_answer(status, outcome = outcome);
@@ -403,11 +403,11 @@ trusted internal func observed_zone(
     let status: std.platform.PlatformStatus = trusted platform_time_observe(
         zone.handle,
         seconds = seconds,
-        observation = std.memory.address_of_mut<PlatformTemporalObservation>(&mut observation),
-        abbreviation = internal std.memory.slice_pointer_mut<u8>(abbreviation, count = capacity),
+        observation = core.memory.address_of_mut<PlatformTemporalObservation>(&mut observation),
+        abbreviation = internal core.memory.slice_pointer_mut<u8>(abbreviation, count = capacity),
         capacity = capacity as u64,
-        written_or_required = std.memory.address_of_mut<u64>(&mut length),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
+        written_or_required = core.memory.address_of_mut<u64>(&mut length),
+        outcome = core.memory.address_of_mut<u32>(&mut outcome),
     );
 
     require_zone_answer(status, outcome = outcome);
@@ -454,8 +454,8 @@ trusted internal func resolved_local_time(pos zone: TimeZone, local: LocalDateTi
     let status: std.platform.PlatformStatus = trusted platform_time_resolve(
         zone.handle,
         local_seconds = local.seconds_from_epoch(),
-        resolution = std.memory.address_of_mut<PlatformTemporalResolution>(&mut resolution),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
+        resolution = core.memory.address_of_mut<PlatformTemporalResolution>(&mut resolution),
+        outcome = core.memory.address_of_mut<u32>(&mut outcome),
     );
 
     require_zone_answer(status, outcome = outcome);

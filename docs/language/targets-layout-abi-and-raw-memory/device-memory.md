@@ -1,6 +1,6 @@
 # Device memory
 
-Device memory support is target-conditional and lives under `std.memory.device`.
+Device memory support is target-conditional and lives under `core.memory.device`.
 
 When a target profile exposes device memory conditions, the standard library can provide target-specific device memory
 declarations. These are ordinary declarations, not entries in the [conformance

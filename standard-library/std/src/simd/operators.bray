@@ -1,7 +1,7 @@
 module std.simd;
 
-using std.memory;
-using std.numeric;
+using core.memory;
+using core.numeric;
 
 impl SimdAdd = Simd<T, N>(Add<Simd<T, N>>)
 {
@@ -257,7 +257,7 @@ impl SimdMaskEquatable = SimdMask<N>(Equatable<SimdMask<N>>)
 
 /// Converts each element when the built-in conversion of one element never fails.
 impl SimdConvert = Simd<T, N>(ConvertTo<Simd<U, N>>)
-    with(T: Copyable, U: Copyable, vector_element<U>(), std.numeric.converts_losslessly<U, T>())
+    with(T: Copyable, U: Copyable, vector_element<U>(), core.numeric.converts_losslessly<U, T>())
 {
     consume const func convert() -> Simd<U, N>
     {

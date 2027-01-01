@@ -1,9 +1,8 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task;
 
-using core.memory;
-using std.memory;
 using internal bray.runtime.bootstrap.event;
+using core.memory;
 
 // The cell of a task that waits for an event. Copying a link grants no access to the cell. Only the lock of the event
 // does that, and it also keeps the cell, because a task ends its wait before it ends itself.
@@ -14,7 +13,7 @@ internal struct WaitLink
 
     const func empty() -> bool
     {
-        return std.memory.is_null<Slot>(self.pointer.address);
+        return core.memory.is_null<Slot>(self.pointer.address);
     }
 }
 
@@ -23,7 +22,7 @@ internal func no_wait_link() -> WaitLink
 {
     return
     {
-        pointer = std.memory.shared_pointer<Slot>(std.memory.null<Slot>())
+        pointer = core.memory.shared_pointer<Slot>(core.memory.null<Slot>())
     };
 }
 
@@ -55,7 +54,7 @@ trusted internal func wait_link(pos owner: &Reference) -> WaitLink
 
     return
     {
-        pointer = trusted std.memory.shared_pointer<Slot>(std.memory.address_of<Slot>(trusted &pointer.*))
+        pointer = trusted core.memory.shared_pointer<Slot>(core.memory.address_of<Slot>(trusted &pointer.*))
     };
 }
 

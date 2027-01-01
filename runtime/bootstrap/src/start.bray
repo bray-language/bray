@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.start;
 
 using core.atomic;
 using core.target;
-using std.memory;
+using core.memory;
 using internal bray.runtime.bootstrap.heap;
 using internal std.platform;
 
@@ -34,12 +34,12 @@ trusted internal func state(pos operation: u32) -> usize
 
     let memory = bray.runtime.bootstrap.heap.value_memory<std.platform.ProcessStart>();
 
-    if std.memory.is_null<std.platform.ProcessStart>(memory.address)
+    if core.memory.is_null<std.platform.ProcessStart>(memory.address)
     {
         return 0;
     }
 
-    trusted std.memory.write<std.platform.ProcessStart>(memory.address, internal std.platform.record_process_start());
+    trusted core.memory.write<std.platform.ProcessStart>(memory.address, internal std.platform.record_process_start());
 
     let address = trusted core.target.expose_address<std.platform.ProcessStart>(memory.address);
 
@@ -67,7 +67,7 @@ trusted internal func release(pos address: usize)
     let pointer: DataPointer<std.platform.ProcessStart> = internal std.platform.recorded_process_start(address);
 
     {
-        _ = trusted std.memory.read<std.platform.ProcessStart>(pointer);
+        _ = trusted core.memory.read<std.platform.ProcessStart>(pointer);
     }
 
     bray.runtime.bootstrap.heap.free_value_memory<std.platform.ProcessStart>(pointer);

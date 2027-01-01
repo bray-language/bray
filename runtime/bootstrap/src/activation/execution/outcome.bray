@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.activation.execution;
 
 using core.target;
 using internal bray.runtime.bootstrap;
-using std.memory;
+using core.memory;
 
 // Successful results are reserved for transfer unless failed cleanup or movement
 // abandons them. Committed results have already left this frame.
@@ -68,7 +68,7 @@ trusted internal func store_report(
 {
     let record = if report.primary_present != 0 && report.reserved == 0
     {
-        yield std.memory.replace<usize>(&mut header.record, 0);
+        yield core.memory.replace<usize>(&mut header.record, 0);
     }
     else
     {
@@ -241,7 +241,7 @@ trusted internal func take_report(
     )
     writes(progress)
 {
-    return std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
+    return core.memory.replace<bray.runtime.bootstrap.PanicReportData>(
         &mut progress.report,
         bray.runtime.bootstrap.empty_panic_report()
     );
@@ -253,7 +253,7 @@ trusted internal func take_outcome(
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
 {
-    return std.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
+    return core.memory.replace<bray.runtime.bootstrap.activation.Outcome>(
         &mut(trusted access(cursor)).outcome,
         bray.runtime.bootstrap.activation.no_outcome()
     );

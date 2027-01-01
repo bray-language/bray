@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.memory;
 using core.target;
-using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.scheduler;
@@ -34,7 +33,7 @@ trusted internal func inactive_execution(
         yield selected.status == 0 && trusted has_execution(&selected);
     };
 
-    let mut nested = std.memory.uninit<Context>();
+    let mut nested = core.memory.uninit<Context>();
 
     let scope = if executing
     {

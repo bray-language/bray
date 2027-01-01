@@ -3,11 +3,10 @@ trusted internal module bray.runtime.bootstrap.execution;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal std.sync.once;
-using internal std.memory;
+using internal core.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.heap;
@@ -61,7 +60,7 @@ trusted internal func initialize_domain(
         yield tasks.identity;
     };
 
-    trusted std.memory.write<Domain>(
+    trusted core.memory.write<Domain>(
         pointer,
         {
             scheduler = scheduler,
@@ -85,7 +84,7 @@ trusted internal func initialize_domain(
         execution =
         {
             acquisition = Acquisition {},
-            pointer = std.memory.counted_pointer<Domain>(pointer)
+            pointer = core.memory.counted_pointer<Domain>(pointer)
         }
     };
 }
@@ -163,7 +162,7 @@ trusted internal func pin(
             return
             {
                 acquisition = Acquisition {},
-                pointer = std.memory.counted_pointer<Domain>(owner.pointer.address)
+                pointer = core.memory.counted_pointer<Domain>(owner.pointer.address)
             };
         }
 

@@ -1,7 +1,7 @@
 trusted module std.process;
 
 using std.collection;
-using std.memory;
+using core.memory;
 using std.path;
 using internal std.platform;
 using internal std.process.context_order;
@@ -21,7 +21,7 @@ internal func read_arguments() -> std.collection.List<std.path.NativeText>
     return arguments_from(&internal std.platform.argument_storage());
 }
 
-internal func arguments_from(pos storage: &std.memory.RawBuffer<u8>) -> std.collection.List<std.path.NativeText>
+internal func arguments_from(pos storage: &core.memory.RawBuffer<u8>) -> std.collection.List<std.path.NativeText>
 {
     let mut texts: ContextTexts = internal context_texts(storage);
     let mut values: std.collection.List<std.path.NativeText> = std.collection.List<std.path.NativeText>();
@@ -39,7 +39,7 @@ internal func arguments_from(pos storage: &std.memory.RawBuffer<u8>) -> std.coll
 
 internal func read_environment() -> std.collection.List<EnvironmentEntry>
 {
-    let storage: std.memory.RawBuffer<u8> = match consume internal std.platform.start_environment()
+    let storage: core.memory.RawBuffer<u8> = match consume internal std.platform.start_environment()
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("the platform process environment is unavailable"); }
@@ -49,7 +49,7 @@ internal func read_environment() -> std.collection.List<EnvironmentEntry>
 }
 
 /// Returns the entries of an environment, ordered by key. When a key appears more than once, the first entry counts.
-internal func environment_from(pos storage: &std.memory.RawBuffer<u8>) -> std.collection.List<EnvironmentEntry>
+internal func environment_from(pos storage: &core.memory.RawBuffer<u8>) -> std.collection.List<EnvironmentEntry>
 {
     let mut texts: ContextTexts = internal context_texts(storage);
     let mut entries: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();

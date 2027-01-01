@@ -1,9 +1,9 @@
 @target(target.identity.SYSTEM == "darwin")
 trusted internal module std.net.system;
 
+using core.memory;
+using internal core.memory;
 using core.target;
-using std.memory;
-using internal std.memory;
 using std.order;
 using std.os.darwin;
 using internal std.os.unix;
@@ -66,8 +66,8 @@ trusted internal func accept_socket(pos socket: usize, pos address: &mut SystemA
 
         let accepted: i32 = trusted std.os.darwin.accept_socket(
             socket.truncate_to<i32>(),
-            address = std.memory.address_of_mut<u32>(&mut address.words[0]),
-            length = std.memory.address_of_mut<u32>(&mut address.length),
+            address = core.memory.address_of_mut<u32>(&mut address.words[0]),
+            length = core.memory.address_of_mut<u32>(&mut address.length),
         );
 
         if accepted < 0
@@ -110,7 +110,7 @@ trusted internal func bind_socket(pos socket: usize, pos address: &SystemAddress
 {
     return trusted std.os.darwin.bind_socket(
         socket.truncate_to<i32>(),
-        address = std.memory.address_of<u32>(&address.words[0]),
+        address = core.memory.address_of<u32>(&address.words[0]),
         length = address.length,
     ) == 0;
 }
@@ -126,7 +126,7 @@ trusted internal func connect_socket(pos socket: usize, pos address: &SystemAddr
 {
     return trusted std.os.darwin.connect_socket(
         socket.truncate_to<i32>(),
-        address = std.memory.address_of<u32>(&address.words[0]),
+        address = core.memory.address_of<u32>(&address.words[0]),
         length = address.length,
     ) == 0;
 }
@@ -136,8 +136,8 @@ trusted internal func own_name(pos socket: usize, pos address: &mut SystemAddres
 {
     return trusted std.os.darwin.get_socket_name(
         socket.truncate_to<i32>(),
-        address = std.memory.address_of_mut<u32>(&mut address.words[0]),
-        length = std.memory.address_of_mut<u32>(&mut address.length),
+        address = core.memory.address_of_mut<u32>(&mut address.words[0]),
+        length = core.memory.address_of_mut<u32>(&mut address.length),
     ) == 0;
 }
 
@@ -146,8 +146,8 @@ trusted internal func peer_name(pos socket: usize, pos address: &mut SystemAddre
 {
     return trusted std.os.darwin.get_peer_name(
         socket.truncate_to<i32>(),
-        address = std.memory.address_of_mut<u32>(&mut address.words[0]),
-        length = std.memory.address_of_mut<u32>(&mut address.length),
+        address = core.memory.address_of_mut<u32>(&mut address.words[0]),
+        length = core.memory.address_of_mut<u32>(&mut address.length),
     ) == 0;
 }
 
@@ -167,7 +167,7 @@ trusted internal func receive_bytes(pos socket: usize, pos destination: &mut [u8
 
     let count: isize = trusted std.os.darwin.receive_socket(
         socket.truncate_to<i32>(),
-        destination = internal std.memory.slice_pointer_mut<u8>(destination, count = length),
+        destination = internal core.memory.slice_pointer_mut<u8>(destination, count = length),
         length = length,
         flags = 0,
     );
@@ -190,7 +190,7 @@ trusted internal func send_bytes(pos socket: usize, pos source: &[u8]) -> usize?
 
     let count: isize = trusted std.os.darwin.send_socket(
         socket.truncate_to<i32>(),
-        source = internal std.memory.slice_pointer<u8>(source, count = length),
+        source = internal core.memory.slice_pointer<u8>(source, count = length),
         length = length,
         flags = 0,
     );
@@ -215,7 +215,7 @@ trusted internal func receive_datagram(
     uses(foreign_call, intrinsic)
 {
     let length: usize = destination.length();
-    let bytes: DataPointer<u8> = internal std.memory.slice_pointer_mut<u8>(destination, count = length);
+    let bytes: DataPointer<u8> = internal core.memory.slice_pointer_mut<u8>(destination, count = length);
     let mut extra: [u8; 1] = [0];
 
     // A longer datagram reaches the extra byte. Without any room, the system would also leave the datagram in its
@@ -223,15 +223,15 @@ trusted internal func receive_datagram(
     let mut buffers: [usize; 4] = [
         trusted core.target.expose_address<u8>(bytes),
         length,
-        trusted core.target.expose_address<u8>(std.memory.address_of_mut<u8>(&mut extra[0])),
+        trusted core.target.expose_address<u8>(core.memory.address_of_mut<u8>(&mut extra[0])),
         1
     ];
 
     // The address and its length, the two buffers, no control data, and room for the flags of the answer.
     let mut message: [usize; 6] = [
-        trusted core.target.expose_address<u32>(std.memory.address_of_mut<u32>(&mut from.words[0])),
+        trusted core.target.expose_address<u32>(core.memory.address_of_mut<u32>(&mut from.words[0])),
         from.length as usize,
-        trusted core.target.expose_address<usize>(std.memory.address_of_mut<usize>(&mut buffers[0])),
+        trusted core.target.expose_address<usize>(core.memory.address_of_mut<usize>(&mut buffers[0])),
         2,
         0,
         0
@@ -239,7 +239,7 @@ trusted internal func receive_datagram(
 
     let count: isize = trusted std.os.darwin.receive_message(
         socket.truncate_to<i32>(),
-        message = std.memory.address_of_mut<usize>(&mut message[0]),
+        message = core.memory.address_of_mut<usize>(&mut message[0]),
         flags = 0,
     );
 
@@ -263,10 +263,10 @@ trusted internal func send_datagram(pos socket: usize, pos source: &[u8], to: &S
 
     return trusted std.os.darwin.send_datagram(
         socket.truncate_to<i32>(),
-        source = internal std.memory.slice_pointer<u8>(source, count = length),
+        source = internal core.memory.slice_pointer<u8>(source, count = length),
         length = length,
         flags = 0,
-        address = std.memory.address_of<u32>(&to.words[0]),
+        address = core.memory.address_of<u32>(&to.words[0]),
         address_length = to.length,
     ) >= 0;
 }
@@ -280,7 +280,7 @@ trusted internal func set_option(pos socket: usize, level: i32, option: i32, val
         socket.truncate_to<i32>(),
         level = level,
         option = option,
-        value = std.memory.address_of<i32>(&content[0]),
+        value = core.memory.address_of<i32>(&content[0]),
         length = 4,
     ) == 0;
 }
@@ -296,8 +296,8 @@ trusted internal func take_error(pos socket: usize) -> std.platform.PlatformStat
         socket.truncate_to<i32>(),
         level = std.os.darwin.SOL_SOCKET,
         option = std.os.darwin.SO_ERROR,
-        value = std.memory.address_of_mut<i32>(&mut code[0]),
-        length = std.memory.address_of_mut<u32>(&mut length[0]),
+        value = core.memory.address_of_mut<i32>(&mut code[0]),
+        length = core.memory.address_of_mut<u32>(&mut length[0]),
     ) != 0
     {
         return last_error();
@@ -342,7 +342,7 @@ trusted internal func wait_for_readiness(pos socket: usize, writing: bool, milli
     let mut entry: [u32; 2] = [socket.truncate_to<u32>(), events.truncate_to<u32>()];
 
     return trusted std.os.darwin.poll_sockets(
-        std.memory.address_of_mut<u32>(&mut entry[0]),
+        core.memory.address_of_mut<u32>(&mut entry[0]),
         count = 1,
         milliseconds = milliseconds,
     ) >= 0;

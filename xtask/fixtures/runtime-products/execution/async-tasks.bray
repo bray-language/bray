@@ -3,7 +3,7 @@ trusted module async_tasks;
 using core.atomic;
 using std.task;
 using std.testing;
-using std.memory;
+using core.memory;
 using core.run;
 
 internal static RELEASE: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -127,9 +127,9 @@ async func buffer_task()
 trusted async func represented_tasks()
     uses(raw_memory, unchecked_init)
 {
-    let mut owners: std.memory.RawBuffer<TaskOwner> = std.memory.RawBuffer<TaskOwner>.with_capacity(3);
+    let mut owners: core.memory.RawBuffer<TaskOwner> = core.memory.RawBuffer<TaskOwner>.with_capacity(3);
 
-    trusted internal std.memory.raw_buffer_push<TaskOwner>(
+    trusted internal core.memory.raw_buffer_push<TaskOwner>(
         &mut owners,
         TaskOwner
         {
@@ -137,7 +137,7 @@ trusted async func represented_tasks()
         }
     );
 
-    trusted internal std.memory.raw_buffer_push<TaskOwner>(
+    trusted internal core.memory.raw_buffer_push<TaskOwner>(
         &mut owners,
         TaskOwner
         {

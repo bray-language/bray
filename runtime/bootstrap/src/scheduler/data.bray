@@ -1,13 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-using core.atomic;
-using core.memory;
-using std.memory;
-using std.sync;
-using internal std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.segments;
+using core.atomic;
+using core.memory;
+using internal core.memory;
+using std.sync;
 
 // Each owned reference holds one queue-storage count. Borrowed access does not
 // create another count or grant permission to release the enclosing owner.
@@ -265,7 +264,7 @@ internal struct Domain
     main: core.atomic.Atomic<u64>;
     rows: bray.runtime.bootstrap.segments.Segments;
     headers: bray.runtime.bootstrap.segments.Segments;
-    slots: std.memory.RawBuffer<Slot>;
+    slots: core.memory.RawBuffer<Slot>;
     signals: Signals;
     shared: Shared;
     // The first worker without a task and the waits inside a task of a worker, the further workers without a task, the
@@ -304,7 +303,7 @@ internal func vacant_row() -> Row
         awaited = core.atomic.initialize<u64>(0),
         order = core.atomic.initialize<u64>(0),
         place = core.atomic.initialize<usize>(0),
-        assignment = internal std.memory.open_slot<Assignment>(
+        assignment = internal core.memory.open_slot<Assignment>(
             {
                 registration = 0,
                 task = 0,
@@ -316,14 +315,14 @@ internal func vacant_row() -> Row
                 driver = none
             }
         ),
-        links = internal std.memory.open_slot<Links>(
+        links = internal core.memory.open_slot<Links>(
             {
                 previous = 0,
                 next = 0,
                 queue = 0
             }
         ),
-        family = internal std.memory.open_slot<Family>(
+        family = internal core.memory.open_slot<Family>(
             {
                 parent = 0,
                 first_child = 0,
@@ -356,7 +355,7 @@ internal func empty_header() -> Header
 {
     return
     {
-        queue = internal std.memory.open_slot<Queue>(
+        queue = internal core.memory.open_slot<Queue>(
             {
                 lane =
                 {

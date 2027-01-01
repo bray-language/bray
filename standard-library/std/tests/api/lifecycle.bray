@@ -4,7 +4,7 @@ using std.bytes;
 using std.collection;
 using std.format;
 using std.io;
-using std.memory;
+using core.memory;
 using core.atomic;
 using std.task;
 using std.testing;
@@ -99,9 +99,9 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill()
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(2);
+    let mut buffer: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(2);
 
-    trusted internal std.memory.raw_buffer_push<BufferElement>(
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
         BufferElement
         {
@@ -110,12 +110,12 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill()
         }
     );
 
-    trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
-    trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
+    trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
+    trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
-    let mut replacement: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(2);
+    let mut replacement: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(2);
 
-    trusted internal std.memory.raw_buffer_push<BufferElement>(
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
         &mut replacement,
         BufferElement
         {
@@ -124,10 +124,10 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill()
         }
     );
 
-    trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut buffer, replacement);
-    trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
+    trusted internal core.memory.raw_buffer_replace<BufferElement>(&mut buffer, replacement);
+    trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
-    std.testing.assert_equal(&std.memory.initialized_count<BufferElement>(&buffer), &0);
+    std.testing.assert_equal(&core.memory.initialized_count<BufferElement>(&buffer), &0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
 }
@@ -137,9 +137,9 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(4);
+    let mut buffer: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(4);
 
-    trusted internal std.memory.raw_buffer_push<BufferElement>(
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
         BufferElement
         {
@@ -148,7 +148,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
         }
     );
 
-    trusted internal std.memory.raw_buffer_push<BufferElement>(
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
         BufferElement
         {
@@ -158,7 +158,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
         }
     );
 
-    trusted internal std.memory.raw_buffer_push<BufferElement>(
+    trusted internal core.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
         BufferElement
         {
@@ -169,7 +169,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
 
     let failure: Result<unit, PanicReport> = catch
     {
-        trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
+        trusted internal core.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
         yield unit;
     };
@@ -181,7 +181,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
     };
 
     assert(failed);
-    std.testing.assert_equal(&std.memory.initialized_count<BufferElement>(&buffer), &0);
+    std.testing.assert_equal(&core.memory.initialized_count<BufferElement>(&buffer), &0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 321);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 321);
 }
@@ -193,11 +193,15 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
     let counts = cleanup_counts();
 
     {
-        let mut destination: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(1);
+        let mut destination: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(
+            1
+        );
 
-        let mut replacement: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(1);
+        let mut replacement: core.memory.RawBuffer<BufferElement> = core.memory.RawBuffer<BufferElement>.with_capacity(
+            1
+        );
 
-        trusted internal std.memory.raw_buffer_push<BufferElement>(
+        trusted internal core.memory.raw_buffer_push<BufferElement>(
             &mut destination,
             BufferElement
             {
@@ -207,7 +211,7 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
             }
         );
 
-        trusted internal std.memory.raw_buffer_push<BufferElement>(
+        trusted internal core.memory.raw_buffer_push<BufferElement>(
             &mut replacement,
             BufferElement
             {
@@ -218,7 +222,7 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
 
         let failure: Result<unit, PanicReport> = catch
         {
-            trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut destination, replacement);
+            trusted internal core.memory.raw_buffer_replace<BufferElement>(&mut destination, replacement);
 
             yield unit;
         };
@@ -230,7 +234,7 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
         };
 
         assert(failed);
-        std.testing.assert_equal(&std.memory.initialized_count<BufferElement>(&destination), &1);
+        std.testing.assert_equal(&core.memory.initialized_count<BufferElement>(&destination), &1);
         assert(core.atomic.load<usize, 1>(&counts.destroyed) == 1);
     };
 
@@ -375,7 +379,7 @@ trusted func read_owner(pos counts: &CleanupCounts)
         }
     );
 
-    let taken = trusted std.memory.read<ScopeOwner>(std.memory.address_of<ScopeOwner>(&owners.0));
+    let taken = trusted core.memory.read<ScopeOwner>(core.memory.address_of<ScopeOwner>(&owners.0));
 
     {
         _ = taken;

@@ -5,8 +5,8 @@ using core.memory;
 using std.bytes;
 using std.channel;
 using std.collection;
+using std.format;
 using std.io;
-using std.memory;
 using core.run;
 using std.string;
 using std.sync;
@@ -30,9 +30,9 @@ internal struct PanickingBufferElement
     }
 }
 
-trusted internal func initialized_panicking_buffer() -> std.memory.RawBuffer<PanickingBufferElement>
+trusted internal func initialized_panicking_buffer() -> core.memory.RawBuffer<PanickingBufferElement>
 {
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.memory.RawBuffer<
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = core.memory.RawBuffer<
         PanickingBufferElement
     >.with_capacity(1);
 
@@ -41,7 +41,7 @@ trusted internal func initialized_panicking_buffer() -> std.memory.RawBuffer<Pan
         value = 1,
     };
 
-    internal std.memory.initialize_spare<PanickingBufferElement>(&mut buffer, value);
+    internal core.memory.initialize_spare<PanickingBufferElement>(&mut buffer, value);
 
     return buffer;
 }
@@ -342,16 +342,15 @@ trusted func allocation_then_panic_preserves_report()
 }
 
 @test
-trusted func owned_storage_then_panic_preserves_report()
-    uses(manual_alloc)
+func owned_storage_then_panic_preserves_report()
 {
-    let layout: std.memory.MemoryLayout = std.testing.assert_ok<std.memory.MemoryLayout, std.memory.MemoryLayoutError>(
-        std.memory.layout_of<u8>(count = 8)
-    );
+    let layout: core.memory.MemoryLayout = std.testing.assert_ok<
+        core.memory.MemoryLayout,
+        core.memory.MemoryLayoutError
+    >(core.memory.layout_of<u8>(count = 8));
 
-    let allocation: std.memory.RawAllocation = trusted std.memory.allocate(layout);
+    _ = layout.allocate();
 
-    trusted std.memory.deallocate(allocation);
     panic("panic after owned allocation");
 }
 
@@ -359,20 +358,20 @@ trusted func owned_storage_then_panic_preserves_report()
 trusted func raw_buffer_release_preserves_destructor_panic()
     uses(manual_alloc)
 {
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
 
-    trusted internal std.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
+    trusted internal core.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
 }
 
 @test
 trusted func raw_buffer_replace_preserves_destructor_panic()
     uses(manual_alloc)
 {
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
 
-    let replacement: std.memory.RawBuffer<PanickingBufferElement> = std.memory.RawBuffer<PanickingBufferElement>();
+    let replacement: core.memory.RawBuffer<PanickingBufferElement> = core.memory.RawBuffer<PanickingBufferElement>();
 
-    trusted internal std.memory.raw_buffer_replace<PanickingBufferElement>(
+    trusted internal core.memory.raw_buffer_replace<PanickingBufferElement>(
         destination = &mut buffer,
         source = replacement,
     );
@@ -390,18 +389,18 @@ trusted func raw_buffer_release_finishes_each_element_once()
 {
     core.atomic.store<u32, 4>(&RAW_BUFFER_CLEANUP_COUNT, 0);
 
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.memory.RawBuffer<
+    let mut buffer: core.memory.RawBuffer<PanickingBufferElement> = core.memory.RawBuffer<
         PanickingBufferElement
     >.with_capacity(2);
 
-    internal std.memory.initialize_spare<PanickingBufferElement>(
+    internal core.memory.initialize_spare<PanickingBufferElement>(
         &mut buffer,
         {
             value = 1
         }
     );
 
-    internal std.memory.initialize_spare<PanickingBufferElement>(
+    internal core.memory.initialize_spare<PanickingBufferElement>(
         &mut buffer,
         {
             value = 2
@@ -410,7 +409,7 @@ trusted func raw_buffer_release_finishes_each_element_once()
 
     let caught: Result<unit, PanicReport> = catch
     {
-        trusted internal std.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
+        trusted internal core.memory.raw_buffer_release<PanickingBufferElement>(&mut buffer);
 
         yield unit;
     };
@@ -418,8 +417,8 @@ trusted func raw_buffer_release_finishes_each_element_once()
     _ = std.testing.assert_error<unit, PanicReport>(caught);
 
     assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 2);
-    assert(std.memory.initialized_count<PanickingBufferElement>(&buffer) == 0);
-    assert(std.memory.capacity<PanickingBufferElement>(&buffer) == 0);
+    assert(core.memory.initialized_count<PanickingBufferElement>(&buffer) == 0);
+    assert(core.memory.capacity<PanickingBufferElement>(&buffer) == 0);
 
     panic("raw buffer cleanup progress checked");
 }

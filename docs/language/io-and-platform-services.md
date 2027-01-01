@@ -23,8 +23,8 @@ The portable public service modules specified by this chapter are:
 | `std.random`  | System entropy and deterministic pseudorandom generation                       |
 
 Other public `std` modules remain outside this chapter. `std.atomic`, `core.run`, and `std.task` belong to
-[standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `std.memory`
-belongs to [the standard-library memory surface](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md).
+[standard-library concurrency and parallelism](async-and-concurrency/standard-library-concurrency.md). `core.memory`
+belongs to [memory helpers](targets-layout-abi-and-raw-memory/memory-helpers.md).
 `std.ffi`, `std.ffi.c`, `std.dynamic`, and the target-specific `std.os.*` modules belong to
 [targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md). Core data and testing modules are ordinary
 standard-library surfaces rather than platform services specified here.
@@ -537,8 +537,8 @@ func connect_to_server() -> Result<std.net.TcpStream, std.io.IoError>
 ```
 
 `connect` with a name and a port looks up the name and tries its addresses one after the other. Its error is that of the
-last address. A time limit covers the lookup and all attempts together. Each attempt gets an equal share of the time that
-is left, so an address that never answers leaves time for the others.
+last address. A time limit covers the lookup and all attempts together. Each attempt gets an equal share of the time
+that is left, so an address that never answers leaves time for the others.
 
 A lookup uses the settings of the operating system. These cover its file of known names, its name servers and the
 endings that it adds to short names. The results aren't kept, so each call can return other addresses.

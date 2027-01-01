@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.activation.run;
 
 using core.target;
 using internal bray.runtime.bootstrap;
-using std.memory;
+using core.memory;
 
 // These are dispatcher outcomes, separate from source progress and native status.
 internal const CONTINUE: u32 = 0;

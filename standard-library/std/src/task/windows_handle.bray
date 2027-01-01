@@ -3,7 +3,6 @@ trusted module std.task;
 
 using core.memory;
 using core.target;
-using std.memory;
 using std.os.windows;
 using internal std.platform;
 
@@ -37,7 +36,7 @@ trusted internal func watch_handle(pos handle: DataPointer<u8>) -> Result<Handle
     let mut registration: DataPointer<u8> = core.memory.null<u8>();
 
     let registered: i32 = trusted std.os.windows.register_wait_for_single_object(
-        std.memory.address_of_mut<DataPointer<u8>>(&mut registration),
+        core.memory.address_of_mut<DataPointer<u8>>(&mut registration),
         handle = handle,
         routine = signal_from_system,
         context = trusted core.target.from_exposed_address<u8>(address = signaled.value),
