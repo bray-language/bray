@@ -280,6 +280,29 @@ where
         .type_representation(request.semantic_values(), ty)
 }
 
+/// Returns the types that a declared type was given for its generic parameters.
+pub(crate) fn named_type_arguments<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Vec<TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let data = request.semantic_values().type_data(ty);
+
+    let TypeData::Named { substitution, .. } = data else {
+        return Vec::new();
+    };
+
+    let substitution = request.semantic_values().generic_substitution_data(*substitution);
+
+    substitution
+        .bindings()
+        .iter()
+        .filter_map(|binding| match binding.argument() {
+            GenericArgument::Type(ty) => Some(ty),
+            GenericArgument::Constant(_) => None,
+        })
+        .collect()
+}
+
 pub(crate) fn representation_type<C>(request: CheckerUnitView<'_, C>, role: RepresentationRole) -> TypeId
 where
     C: CheckerRequestContext + ?Sized,

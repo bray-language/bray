@@ -70,9 +70,9 @@ pub use checking::{
     DiagnosticSelectionCandidate, DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature,
     DiagnosticSelectionCandidates, DiagnosticSelectionCandidatesBuildError, DiagnosticSelectionRejectionReason,
     DiagnosticSelectionRejections, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose,
-    DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticTargetControlParameter,
-    DiagnosticTargetControlProblem, DiagnosticTargetControlRequirement, DiagnosticTraitFulfillmentMismatch,
-    DiagnosticUncheckableCondition, DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind,
+    DiagnosticTargetControlParameter, DiagnosticTargetControlProblem, DiagnosticTargetControlRequirement,
+    DiagnosticTraitFulfillmentMismatch, DiagnosticUncheckableCondition, DiagnosticWitnessTransfer,
+    DiagnosticWitnessTransferKind,
 };
 pub use code::DiagnosticCode;
 pub use diagnostic::Diagnostic;

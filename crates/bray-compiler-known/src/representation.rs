@@ -161,6 +161,11 @@ impl RepresentationRole {
         )
     }
 
+    /// Whether this is a number, a `bool` or a `char`, which a template literal turns into text.
+    pub const fn is_formatted_scalar(self) -> bool {
+        self.numeric_kind().is_some() || matches!(self, Self::ScalarBool | Self::ScalarChar)
+    }
+
     /// Whether values of a built-in type hold only plain data, or functions.
     pub const fn holds_plain_data(self) -> bool {
         self.numeric_kind().is_some()

@@ -4,10 +4,8 @@ use bray_diagnostics::{
     DiagnosticConstantOperation, DiagnosticCopyContractProblem, DiagnosticExpressionCategory, DiagnosticLayoutOption,
     DiagnosticLayoutProblem, DiagnosticMemoryOperation, DiagnosticPatternCoverage, DiagnosticPatternMissingCase,
     DiagnosticPatternUnreachability, DiagnosticPropagationProblem, DiagnosticStorageAccess,
-    DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticStoredTypeProblem,
-    DiagnosticUnionTagProblem,
+    DiagnosticStorageAccessPurpose, DiagnosticStoredTypeProblem, DiagnosticUnionTagProblem,
 };
-use std::fmt::Write as _;
 
 pub(super) fn format_english_pattern_coverage(coverage: &DiagnosticPatternCoverage) -> String {
     let mut missing = coverage
@@ -417,85 +415,16 @@ pub(super) fn format_english_callback_state_problem(problem: DiagnosticCallbackS
 }
 
 pub(super) fn format_english_storage_access(access: &DiagnosticStorageAccess) -> String {
-    let purpose = match access.purpose() {
+    let used = match access.purpose {
         DiagnosticStorageAccessPurpose::Read => "read",
-        DiagnosticStorageAccessPurpose::Initialize => "initialization",
-        DiagnosticStorageAccessPurpose::Write => "write",
-        DiagnosticStorageAccessPurpose::Move => "move",
-        DiagnosticStorageAccessPurpose::Copy => "copy",
-        DiagnosticStorageAccessPurpose::SharedBorrow => "shared borrow",
-        DiagnosticStorageAccessPurpose::MutableBorrow => "mutable borrow",
-        DiagnosticStorageAccessPurpose::Assignment => "assignment",
-        DiagnosticStorageAccessPurpose::MemberSelection => "member selection",
-        DiagnosticStorageAccessPurpose::IndexSelection => "index selection",
-        DiagnosticStorageAccessPurpose::SliceSelection => "slice selection",
-        DiagnosticStorageAccessPurpose::Projection => "projected access",
+        DiagnosticStorageAccessPurpose::Change => "changed",
+        DiagnosticStorageAccessPurpose::Move => "moved",
+        DiagnosticStorageAccessPurpose::Copy => "copied",
+        DiagnosticStorageAccessPurpose::SharedBorrow => "borrowed",
+        DiagnosticStorageAccessPurpose::MutableBorrow => "mutably borrowed",
     };
 
-    let root = match access.root() {
-        DiagnosticStorageRoot::Local => "local storage",
-        DiagnosticStorageRoot::Parameter => "parameter storage",
-        DiagnosticStorageRoot::Receiver => "receiver storage",
-        DiagnosticStorageRoot::Static => "static storage",
-        DiagnosticStorageRoot::AnonymousParameter => "anonymous parameter storage",
-        DiagnosticStorageRoot::PredicateParameter => "predicate parameter storage",
-        DiagnosticStorageRoot::PostconditionResult => "postcondition result storage",
-        DiagnosticStorageRoot::Result => "result storage",
-        DiagnosticStorageRoot::Temporary => "temporary storage",
-        DiagnosticStorageRoot::CustomIndexBorrow => "custom-index borrow storage",
-        DiagnosticStorageRoot::IterationCursor => "iteration cursor storage",
-        DiagnosticStorageRoot::IterationElement => "iteration element storage",
-        DiagnosticStorageRoot::ScopedCapability => "scoped capability storage",
-        DiagnosticStorageRoot::Allocation => "allocated storage",
-        DiagnosticStorageRoot::CompilerCreated => "compiler-provided storage",
-        DiagnosticStorageRoot::Alternative => "pattern-selected storage",
-        DiagnosticStorageRoot::Borrow => "borrowed storage",
-        DiagnosticStorageRoot::BorrowedStorage => "stored borrow",
-        DiagnosticStorageRoot::OwnedIndirection => "owned indirect storage",
-        DiagnosticStorageRoot::Recovery => "recovered storage",
-    };
-
-    let mut path = String::new();
-
-    for projection in access.projections() {
-        match projection {
-            DiagnosticStorageProjection::ProductField(name) => {
-                let _ = write!(path, ".{name}");
-            }
-            DiagnosticStorageProjection::TupleElement(ordinal) => {
-                let _ = write!(path, ".{ordinal}");
-            }
-            DiagnosticStorageProjection::ElementFromStart(ordinal) => {
-                let _ = write!(path, "[from start {ordinal}]");
-            }
-            DiagnosticStorageProjection::ElementFromEnd(ordinal) => {
-                let _ = write!(path, "[from end {ordinal}]");
-            }
-            DiagnosticStorageProjection::ActiveUnionPayloadField { variant, field } => {
-                let _ = write!(path, ".{variant}.{field}");
-            }
-            DiagnosticStorageProjection::IndexedElement => path.push_str("[index]"),
-            DiagnosticStorageProjection::SliceRange { has_start, has_end } => {
-                let bounds = match (*has_start, *has_end) {
-                    (true, true) => "start..end",
-                    (true, false) => "start..",
-                    (false, true) => "..end",
-                    (false, false) => "..",
-                };
-
-                let _ = write!(path, "[{bounds}]");
-            }
-            DiagnosticStorageProjection::NullableValue => path.push_str(".present value"),
-            DiagnosticStorageProjection::OwnedTarget => path.push_str(".owned target"),
-            DiagnosticStorageProjection::AddressTarget => path.push_str(".pointed value"),
-            DiagnosticStorageProjection::UninitPayload => path.push_str(".protected payload"),
-        }
-    }
-
-    format!(
-        "{purpose} of {root}{path} with type {}",
-        format_english_type(access.reached_type())
-    )
+    format!("{} can't be {used}", format_english_quoted_code(access.place.bounded()))
 }
 
 pub(super) const fn format_english_constant_operation(operation: DiagnosticConstantOperation) -> &'static str {

@@ -19,9 +19,9 @@ use bray_diagnostics::{
     DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
     DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections,
     DiagnosticSemanticQueryFailure, DiagnosticSemanticValueFailure, DiagnosticSourceEdit, DiagnosticStorageAccess,
-    DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticSuggestion,
-    DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, DiagnosticTargetPredicateValueKind,
-    DiagnosticTraitFulfillmentMismatch, DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility, SeverityKind,
+    DiagnosticStorageAccessPurpose, DiagnosticSuggestion, DiagnosticSuggestionApplicability, DiagnosticSuggestionKind,
+    DiagnosticTargetPredicateValueKind, DiagnosticTraitFulfillmentMismatch, DiagnosticType, DiagnosticTypeArgument,
+    DiagnosticVisibility, SeverityKind,
 };
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_syntax::SyntaxKind;
@@ -1098,17 +1098,11 @@ fn json_output_preserves_memory_operation_and_callback_causes() {
 }
 
 #[test]
-fn json_output_preserves_exact_storage_access_path() {
-    let access = DiagnosticStorageAccess::new(
-        DiagnosticStorageAccessPurpose::IndexSelection,
-        DiagnosticStorageRoot::Local,
-        [
-            DiagnosticStorageProjection::ProductField(bray_testing::diagnostic_name("items")),
-            DiagnosticStorageProjection::IndexedElement,
-            DiagnosticStorageProjection::UninitPayload,
-        ],
-        DiagnosticType::Boolean,
-    );
+fn json_output_names_a_storage_access_by_its_source() {
+    let access = DiagnosticStorageAccess {
+        purpose: DiagnosticStorageAccessPurpose::MutableBorrow,
+        place: bray_testing::diagnostic_snippet("box.items[0]"),
+    };
 
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingMissingMutationAuthority, SeverityKind::Error)
         .with_arg(DiagnosticArg::storage_access(access));
@@ -1124,19 +1118,8 @@ fn json_output_preserves_exact_storage_access_path() {
     let value = &output["diagnostics"][0]["args"][0]["value"];
 
     assert_eq!(value["kind"], "storage_access");
-    assert_eq!(value["value"]["purpose"], "index_selection");
-    assert_eq!(value["value"]["root"], "local");
-    assert_eq!(value["value"]["projections"][0]["reason"], "product_field");
-
-    assert_eq!(value["value"]["projections"][0]["context"][0]["value"]["value"], "items");
-
-    assert_eq!(value["value"]["projections"][1]["reason"], "indexed_element");
-
-    assert_eq!(value["value"]["projections"][2]["reason"], "uninit_payload");
-
-    assert_eq!(value["value"]["projections"][2]["context"], serde_json::json!([]));
-
-    assert_eq!(value["value"]["reached_type"]["kind"], "boolean");
+    assert_eq!(value["value"]["purpose"], "mutable_borrow");
+    assert_eq!(value["value"]["place"], "box.items[0]");
 }
 
 #[test]

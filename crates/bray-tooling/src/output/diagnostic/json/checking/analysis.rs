@@ -67,62 +67,16 @@ impl DiagnosticPatternMissingCaseJson {
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticStorageAccessJson {
     purpose: &'static str,
-    root: &'static str,
-    projections: Vec<DiagnosticProblemJson>,
-    reached_type: DiagnosticTypeJson,
+    place: String,
 }
 
 impl DiagnosticStorageAccessJson {
     pub(in crate::output::diagnostic::json) fn from_access(access: &bray_diagnostics::DiagnosticStorageAccess) -> Self {
         Self {
-            purpose: access.purpose().as_str(),
-            root: access.root().as_str(),
-            projections: access.projections().iter().map(storage_projection_json).collect(),
-            reached_type: DiagnosticTypeJson::from_type(access.reached_type()),
+            purpose: access.purpose.as_str(),
+            place: access.place.structured_output_source().to_owned(),
         }
     }
-}
-
-fn storage_projection_json(projection: &bray_diagnostics::DiagnosticStorageProjection) -> DiagnosticProblemJson {
-    use bray_diagnostics::DiagnosticStorageProjection as Projection;
-
-    let context = match projection {
-        Projection::ProductField(name) => vec![problem_text("name", name)],
-        Projection::TupleElement(ordinal)
-        | Projection::ElementFromStart(ordinal)
-        | Projection::ElementFromEnd(ordinal) => vec![problem_count_u64("ordinal", *ordinal)],
-        Projection::ActiveUnionPayloadField { variant, field } => {
-            vec![
-                problem_text("variant", variant),
-                problem_text("field", field),
-            ]
-        }
-        Projection::SliceRange { has_start, has_end } => vec![
-            problem_text(
-                "start",
-                if *has_start {
-                    "present"
-                } else {
-                    "omitted"
-                },
-            ),
-            problem_text(
-                "end",
-                if *has_end {
-                    "present"
-                } else {
-                    "omitted"
-                },
-            ),
-        ],
-        Projection::IndexedElement
-        | Projection::NullableValue
-        | Projection::OwnedTarget
-        | Projection::AddressTarget
-        | Projection::UninitPayload => Vec::new(),
-    };
-
-    DiagnosticProblemJson { reason: projection.as_str(), context }
 }
 
 pub(in crate::output::diagnostic::json) fn layout_problem_json(

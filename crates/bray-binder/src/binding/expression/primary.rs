@@ -586,6 +586,7 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         let name = SymbolName::try_new(token.shared_text());
+        let origin = binder.leading_name_origin(syntax, &token);
 
         // The root name is recovered only when its own token is. Recovery later in the access, such as a
         // missing member name, belongs to the member access that follows.
@@ -605,7 +606,7 @@ impl ExpressionBinder {
                 ReferenceResolution::Unresolved(kind, candidates) => self.push(
                     binder,
                     BoundExpression::PatternReference(BoundPatternReferenceExpression::new(
-                        binder.source_origin(syntax),
+                        origin,
                         pattern,
                         binding,
                         name,
@@ -615,8 +616,6 @@ impl ExpressionBinder {
                     )),
                 ),
                 ReferenceResolution::Resolved(target) => {
-                    let origin = binder.source_origin(syntax);
-
                     self.push_resolved_reference(binder, origin, is_recovered, target, access)
                 }
             };
@@ -638,8 +637,6 @@ impl ExpressionBinder {
 
         match classify_reference_result(found) {
             ReferenceResolution::Resolved(target) => {
-                let origin = binder.source_origin(syntax);
-
                 self.push_resolved_reference(binder, origin, is_recovered, target, access)
             }
             ReferenceResolution::Unresolved(bray_bound_tree::BoundUnresolvedReferenceKind::NotFound, _)
@@ -652,7 +649,7 @@ impl ExpressionBinder {
                 self.push(
                     binder,
                     BoundExpression::UnqualifiedVariant(BoundUnqualifiedVariantExpression::new(
-                        binder.source_origin(syntax),
+                        origin,
                         name,
                         None,
                         is_recovered,
@@ -662,7 +659,7 @@ impl ExpressionBinder {
             ReferenceResolution::Unresolved(kind, candidates) => self.push(
                 binder,
                 BoundExpression::UnresolvedReference(BoundUnresolvedReferenceExpression::new(
-                    binder.source_origin(syntax),
+                    origin,
                     kind,
                     candidates,
                     self.error_type,

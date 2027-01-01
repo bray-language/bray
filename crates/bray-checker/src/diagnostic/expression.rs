@@ -237,6 +237,7 @@ pub(crate) fn is_single_term<C: CheckerRequestContext + ?Sized>(
         Some(BoundExpression::Structured(expression)) => matches!(
             expression.kind(),
             BoundStructuredExpressionKind::ElementIndex
+                | BoundStructuredExpressionKind::SliceIndex
                 | BoundStructuredExpressionKind::Tuple
                 | BoundStructuredExpressionKind::Array
         ),

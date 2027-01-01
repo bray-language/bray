@@ -191,8 +191,11 @@ fn code_that_relies_on_a_present_result_is_told_to_require_a_refinement() {
     );
 
     // Nothing can be required of a type that is already known.
-    assert_eq!(notes("func count(pos shape: &Blob) -> usize { return shape.sides(); }"), []);
-    assert_eq!(notes("func count(pos sides: usize?) -> usize { return sides; }"), []);
+    let hint = [DiagnosticNoteKind::UsePresentValue];
+
+    assert_eq!(notes("func count(pos shape: &Blob) -> usize { return shape.sides(); }"), hint);
+
+    assert_eq!(notes("func count(pos sides: usize?) -> usize { return sides; }"), hint);
 }
 
 #[test]

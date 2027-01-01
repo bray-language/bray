@@ -160,7 +160,7 @@ const fn format_english_generic_parameter_category(category: DiagnosticGenericPa
     }
 }
 
-pub(crate) fn format_english_receiver(mode: Option<DiagnosticReceiverMode>) -> &'static str {
+fn format_english_receiver(mode: Option<DiagnosticReceiverMode>) -> &'static str {
     match mode {
         None => "absent",
         Some(DiagnosticReceiverMode::Shared) => "shared",

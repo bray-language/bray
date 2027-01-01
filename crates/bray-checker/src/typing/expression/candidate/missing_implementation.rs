@@ -295,6 +295,12 @@ where
         TypeData::Nullable(_) if built_in_trait.is_some() => {
             return Ok(Some(DiagnosticNoteKind::UsePresentValue));
         }
+        TypeData::Named { .. }
+            if built_in_trait.is_some()
+                && type_representation_for_context(context, subject) == Some(RepresentationRole::Result) =>
+        {
+            return Ok(Some(DiagnosticNoteKind::HandleResult));
+        }
         TypeData::Named { definition, .. } => context
             .symbol_key(definition.into_any())?
             .is_some_and(|key| matches!(key.data(), SymbolKeyData::SourceDeclaration { .. })),

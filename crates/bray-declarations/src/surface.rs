@@ -62,6 +62,25 @@ impl SyntaxAnchor {
         }
     }
 
+    /// Creates a reference to the name at the start of an access that reports the name alone.
+    ///
+    /// The anchor still names `access`. Its range leaves out the operations that follow `name`, so in `list.length()` it
+    /// covers `list`.
+    pub fn from_leading_name(access: &impl SourceSyntaxNode, name: TextRange) -> Self {
+        assert!(
+            access.range().start() <= name.start() && name.end() <= access.range().end(),
+            "the name at {name:?} belongs to another access than the one at {:?}",
+            access.range(),
+        );
+
+        let range = TextRange::new(access.range().start(), name.end());
+
+        Self {
+            range: access.source().layout().stable_range(range),
+            ..Self::from_node(access)
+        }
+    }
+
     /// Extends the reported range through a later postfix operation that completes the anchored
     /// expression, such as explicit generic arguments applied to a name.
     ///

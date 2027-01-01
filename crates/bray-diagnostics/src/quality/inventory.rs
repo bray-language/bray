@@ -1533,8 +1533,8 @@ impl DiagnosticKind {
                 ),
             ),
             Self::CheckingUseOfMovedStorage => Self::quality_source(
-                &[StorageAccess],
-                related_components!(&[StorageAccess], DiagnosticRelatedLocationKind::MoveOrigin),
+                &[TokenText],
+                related_components!(&[TokenText], DiagnosticRelatedLocationKind::MoveOrigin),
             ),
             Self::CheckingDestructorOwnershipIntroduction => Self::quality_source(
                 &[ActualType],
