@@ -153,8 +153,8 @@ internal func settle(pos spare: &Spare, pos count: usize)
     add(spare, count - settled);
 }
 
-// Every thread has a stack of at least 512 KiB, so the address of a local value tells threads apart without any storage.
-// A thread whose stack crosses such a boundary uses two shares.
+// Every thread has a stack of at least 512 KiB, so the address of a local value tells threads apart without any
+// storage. A thread whose stack crosses such a boundary uses two shares.
 trusted internal func own_share() -> usize
     ensures(result < SHARES)
     uses(intrinsic)
