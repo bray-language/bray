@@ -22,6 +22,10 @@ pub(super) fn target_dependencies(
         .product_source_graph()
         .map_err(super::super::fact_query_export_error)?;
 
+    let exported_targets = compilation
+        .exported_targets(selected.iter().copied(), &compilation.state.cancellation)
+        .map_err(super::super::fact_query_export_error)?;
+
     let mut dependencies = Vec::new();
 
     for owner in selected.iter().copied() {
@@ -34,11 +38,7 @@ pub(super) fn target_dependencies(
             }
         }
 
-        let targets = compilation
-            .exported_targets(owner, &compilation.state.cancellation)
-            .map_err(super::super::fact_query_export_error)?;
-
-        for input in targets.as_slice() {
+        for input in exported_targets[&owner].as_slice() {
             dependencies.push(InterfaceTargetPropertyDependency::new(
                 export.symbol_reference(owner)?,
                 export.value(

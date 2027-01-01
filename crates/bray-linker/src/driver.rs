@@ -4,7 +4,7 @@ use bray_base::{Cancellation, NonEmptySharedStr};
 use bray_diagnostics::DiagnosticBag;
 
 use crate::outcome::failed_outcome;
-use crate::{LinkFailure, LinkOutcome, LinkPlan, LinkerDriverCapabilities};
+use crate::{LinkFailure, LinkOutcome, LinkPlan, LinkShape, LinkerDriverCapabilities};
 
 /// Supported category of one selected linker or archiver driver.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -111,6 +111,11 @@ pub trait LinkerDriver: Send + Sync {
     /// Returns the complete immutable capability record without probing ambient tools.
     fn capabilities(&self) -> &LinkerDriverCapabilities;
 
+    /// Starts the tool for a link that will follow, when its inputs are not needed for that.
+    ///
+    /// This only saves time. The link behaves the same without it, and nothing has to follow.
+    fn start_ahead(&self, _shape: LinkShape<'_>) {}
+
     /// Links one validated plan without publishing final destinations.
     fn link(&self, plan: &LinkPlan, cancellation: &dyn Cancellation) -> LinkOutcome;
 }
@@ -194,6 +199,13 @@ impl Linker {
     /// Returns complete driver capability records in deterministic selection order.
     pub fn driver_capabilities(&self) -> impl Iterator<Item = &LinkerDriverCapabilities> {
         self.drivers.iter().map(|driver| driver.capabilities())
+    }
+
+    /// Starts the tools for a link that will follow while its inputs are still being produced.
+    pub fn start_ahead(&self, shape: LinkShape<'_>) {
+        for driver in self.drivers.iter() {
+            driver.start_ahead(shape);
+        }
     }
 
     /// Links one plan through its selected driver.

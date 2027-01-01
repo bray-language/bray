@@ -33,6 +33,7 @@ mod reports;
 mod requirements;
 mod single_owners;
 mod source_counts;
+mod targets;
 mod terminal;
 mod trait_requirements;
 mod trusted_types;

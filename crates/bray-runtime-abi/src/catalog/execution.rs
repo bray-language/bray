@@ -264,6 +264,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [CreateTaskEvent]
             }
+            CurrentTaskEvent {
+                "Open the event that the current task keeps for its waits, and create it first if there is none.", "current_task_event",
+                native: (CURRENT_TASK_EVENT_SYMBOL = "bray_runtime_current_task_event", [] -> Usize),
+                service: Execution,
+                call_hook: (CurrentTaskEvent),
+                compiler: Bray [] -> Usize,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.current_task_event"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [CreateTaskEvent]
+            }
             TaskEventSignal {
                 "Signal one runtime-owned task event.", "task_event_signal",
                 native: (TASK_EVENT_SIGNAL_SYMBOL = "bray_runtime_task_event_signal", [Usize] -> U32),

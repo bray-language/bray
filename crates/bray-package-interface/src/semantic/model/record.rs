@@ -118,17 +118,17 @@ impl InterfaceSemanticRecordKind {
 }
 
 /// One stable record-directory entry.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct InterfaceSemanticRecord {
-    pub(crate) owner: InterfaceSymbolReference,
+    pub(crate) owner: bray_symbols::InterfaceSymbolId,
     pub(crate) kind: InterfaceSemanticRecordKind,
     pub(crate) record: u32,
 }
 
 impl InterfaceSemanticRecord {
-    /// Returns the exact symbol that owns this record.
-    pub const fn owner(&self) -> &InterfaceSymbolReference {
-        &self.owner
+    /// Returns the symbol that owns this record.
+    pub const fn owner(&self) -> bray_symbols::InterfaceSymbolId {
+        self.owner
     }
 
     /// Returns the stable semantic record category.

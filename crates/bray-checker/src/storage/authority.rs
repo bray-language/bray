@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPatternId, BoundStructuredExpressionKind,
-    BoundUnitKind, BoundUnitRoot, CheckedExpressionSemantics, SelectedOperation, SemanticSelection, StorageAccessId,
-    StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity,
-    StorageIdentityId, StoragePlan, StorageProjection,
+    AnyBoundNodeId, BorrowCapabilityId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPatternId,
+    BoundStructuredExpressionKind, BoundUnitKind, BoundUnitRoot, CheckedExpressionSemantics, PlannedBorrowCapability,
+    SelectedOperation, SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot,
+    StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind};
 use bray_symbols::{
@@ -39,6 +39,7 @@ where
     };
 
     let mut reported = BTreeSet::new();
+    let mut rejected = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
 
     for plan in storage.access_plans().iter().copied() {
@@ -46,7 +47,20 @@ where
             continue;
         };
 
-        if !reported.insert((kind, plan.access())) {
+        // What the program reaches through a borrow that it can't make has the error of that borrow.
+        let follows_rejected = storage
+            .access(plan.access())
+            .and_then(|access| access.root().borrow_capability())
+            .is_some_and(|capability| {
+                outer_borrows(storage, capability)
+                    .any(|borrow| borrow.occurrence().is_some_and(|occurrence| rejected.contains(&occurrence)))
+            });
+
+        if matches!(plan.purpose(), StorageAccessPurpose::Borrow(_)) {
+            rejected.push(plan.occurrence());
+        }
+
+        if follows_rejected || !reported.insert((kind, plan.access())) {
             continue;
         }
 
@@ -122,7 +136,7 @@ fn path_borrow(storage: &StoragePlan, access: StorageAccessId) -> Option<BorrowK
 
     let read = storage.reference_route(access).and_then(|(_, route)| route.borrow_authority());
 
-    let Some(mut capability) = record.root().borrow_capability() else {
+    let Some(capability) = record.root().borrow_capability() else {
         let StorageAccessRoot::Storage(_) = record.root() else {
             return None;
         };
@@ -135,21 +149,26 @@ fn path_borrow(storage: &StoragePlan, access: StorageAccessId) -> Option<BorrowK
         return read;
     }
 
-    loop {
-        let borrow = storage
-            .borrow_capability(capability)
-            .expect("a borrowed access has a checked capability");
-
-        if borrow.kind() == BorrowKind::Shared {
-            return Some(BorrowKind::Shared);
-        }
-
-        let Some(parent) = borrow.parent() else {
-            return Some(BorrowKind::Mutable);
-        };
-
-        capability = parent;
+    if outer_borrows(storage, capability).any(|borrow| borrow.kind() == BorrowKind::Shared) {
+        return Some(BorrowKind::Shared);
     }
+
+    Some(BorrowKind::Mutable)
+}
+
+/// Returns a borrow and those that it was made through, from the inside out.
+fn outer_borrows(
+    storage: &StoragePlan,
+    capability: BorrowCapabilityId,
+) -> impl Iterator<Item = PlannedBorrowCapability> {
+    std::iter::successors(Some(capability), |capability| borrow_of(storage, *capability).parent())
+        .map(|capability| borrow_of(storage, capability))
+}
+
+fn borrow_of(storage: &StoragePlan, capability: BorrowCapabilityId) -> PlannedBorrowCapability {
+    storage
+        .borrow_capability(capability)
+        .expect("a borrowed access has a checked capability")
 }
 
 /// What a pattern says about a binding that it introduces.

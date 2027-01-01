@@ -4,8 +4,8 @@ use bray_symbols::{CallablePosition, ExternalSymbolKey, InterfaceSymbolId, Membe
 
 use crate::{
     DependencyInterfaceId, InterfaceLanguageRevision, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
-    InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface,
-    PackageInterfaceSurfaceBuildError, SymbolRelationshipKind,
+    InterfaceSemantics, InterfaceValidationError, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
+    SymbolRelationshipKind,
 };
 
 /// One symbol selected for a library product's public identity surface.
@@ -395,10 +395,8 @@ fn validate_semantic_coverage(
             continue;
         }
 
-        let owner = InterfaceSymbolReference::Local(symbol.id());
-
         if semantic_directory
-            .binary_search_by(|record| record.owner().cmp(&owner))
+            .binary_search_by_key(&symbol.id(), InterfaceSemanticRecord::owner)
             .is_err()
         {
             // External keys are Arc-backed and make the failure independent of local table IDs.
@@ -415,10 +413,8 @@ fn require_owned_semantic_record(
     key: &ExternalSymbolKey,
     kind: InterfaceSemanticRecordKind,
 ) -> Result<(), PackageInterfaceExportBuildError> {
-    let owner = InterfaceSymbolReference::Local(owner);
-
     let present = semantic_directory
-        .binary_search_by(|record| (record.owner(), record.kind()).cmp(&(&owner, kind)))
+        .binary_search_by_key(&(owner, kind), |record| (record.owner(), record.kind()))
         .is_ok();
 
     if present {
@@ -489,7 +485,7 @@ mod tests {
     #[test]
     fn semantic_coverage_lookup_matches_exact_owner_and_kind_with_duplicate_records() {
         let bundle = package_interface_export_bundle();
-        let mut records = bundle.semantics().semantic_directory().to_vec();
+        let mut records = bundle.semantics().semantic_directory();
 
         records.extend(records.clone());
         records.sort();
@@ -500,9 +496,9 @@ mod tests {
 
         for symbol in bundle.surface().symbols().symbols() {
             for kind in kinds.iter().copied() {
-                let present = records.iter().any(|record| {
-                    record.owner() == &InterfaceSymbolReference::Local(symbol.id()) && record.kind() == kind
-                });
+                let present = records
+                    .iter()
+                    .any(|record| record.owner() == symbol.id() && record.kind() == kind);
 
                 let expected = if present {
                     Ok(())

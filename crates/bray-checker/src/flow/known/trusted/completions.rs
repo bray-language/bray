@@ -1,6 +1,6 @@
 use hashbrown::HashMap;
 
-use bray_ir::{MirPlace, MirPlaceEffect, MirProjection, MirStorageKind, MirUnit};
+use bray_ir::{MirBlockId, MirPlace, MirPlaceEffect, MirProjection, MirStorageKind, MirUnit};
 use bray_symbols::{ConstantTermId, SemanticValueStoreError};
 
 use super::model::{Goal, TrustedConditions};
@@ -9,6 +9,7 @@ use crate::flow::completion::completion_at;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::find::BodyPremises;
 use crate::flow::known::inputs::BodyInput;
+use crate::flow::known::merges::replace;
 use crate::flow::known::storages::NamedInputs;
 use crate::flow::terms::{BodyTerms, TermsAt};
 
@@ -22,6 +23,7 @@ pub(in crate::flow::known) struct Completions {
 
 /// One place where a body completes normally, with what its inputs and then its result hold there.
 pub(super) struct CompletionPoint {
+    block: MirBlockId,
     location: BodyLocation,
     contents: Vec<ExecutionCondition>,
     owned: Vec<ExecutionCondition>,
@@ -78,7 +80,7 @@ impl Completions {
     ) -> Result<Vec<Goal>, SemanticValueStoreError> {
         let mut goals = Vec::with_capacity(self.points.len() * required.len());
 
-        for CompletionPoint { location, contents, owned } in &self.points {
+        for CompletionPoint { location, contents, owned, .. } in &self.points {
             for condition in required {
                 let required = match condition {
                     Some(condition) => conditions
@@ -104,7 +106,8 @@ impl Completions {
     }
 
     /// Returns what the author of a trusted declaration vouches for at each completion: its trusted promises there. They
-    /// also cover cleanup that ends the result before the caller gets it, such as when the run is cancelled.
+    /// also cover cleanup that ends the result before the caller gets it, such as when the run is cancelled, and the
+    /// edges where paths meet with the values that become the result.
     pub(super) fn vouched(
         &self,
         conditions: &TrustedConditions<'_, '_>,
@@ -118,7 +121,7 @@ impl Completions {
             Some(conditions.premises.declared_result(terms.place(&result)))
         });
 
-        for CompletionPoint { location, contents, owned } in used.iter().chain(&self.points) {
+        for CompletionPoint { block, location, contents, owned } in used.iter().chain(&self.points) {
             let mut held = Vec::new();
 
             for condition in promised {
@@ -131,10 +134,73 @@ impl Completions {
                 held.extend(parts.into_iter().map(|(condition, _)| condition));
             }
 
+            conditions.vouch_where_paths_meet((*block, *location), &held, &mut vouched);
             vouched.insert(*location, held);
         }
 
         Ok(vouched)
+    }
+}
+
+impl TrustedConditions<'_, '_> {
+    /// Adds what holds at a completion to the edges that lead there, in terms of what the values are on each edge. Only
+    /// edges count after which the body does nothing but pass its result on, so nothing uses a value before the
+    /// completion that the author vouches for.
+    fn vouch_where_paths_meet(
+        &self,
+        (block, completion): (MirBlockId, BodyLocation),
+        held: &[ExecutionCondition],
+        vouched: &mut HashMap<BodyLocation, Vec<ExecutionCondition>>,
+    ) {
+        let premises = self.premises;
+        let mut pending = vec![(block, held.to_vec())];
+
+        while let Some((block, held)) = pending.pop() {
+            let mut operations = premises.block(block).operations().iter();
+
+            let only_passes_on = operations
+                .by_ref()
+                .take_while(|id| BodyLocation::Operation(**id) != completion)
+                .all(|id| premises.passes_on(premises.operation(*id)));
+
+            if !only_passes_on {
+                continue;
+            }
+
+            let met = self.edges().get(&block);
+
+            for from in premises.facts.predecessors(block) {
+                let end = BodyLocation::Terminator(*from);
+                let mut successors = 0;
+
+                premises
+                    .block(*from)
+                    .terminator()
+                    .kind()
+                    .for_each_successor(|_| successors += 1);
+
+                // What holds on one edge says nothing about the others.
+                if successors != 1 || vouched.contains_key(&end) {
+                    continue;
+                }
+
+                let values = met.into_iter().flatten().find(|(met, _)| met == from).map(|(_, values)| values);
+
+                let held = held
+                    .iter()
+                    .map(|condition| {
+                        replace(condition, &|term| {
+                            let (_, value) = values?.iter().find(|(name, _)| name == term)?;
+
+                            Some(value.clone())
+                        })
+                    })
+                    .collect::<Vec<_>>();
+
+                vouched.insert(end, held.clone());
+                pending.push((*from, held));
+            }
+        }
     }
 }
 
@@ -158,7 +224,7 @@ fn points_where(
                 };
 
                 if let (Some(contents), Some(owned)) = (values(&inputs[0], contents), values(&inputs[1], owned)) {
-                    points.push(CompletionPoint { location, contents, owned });
+                    points.push(CompletionPoint { block: *block, location, contents, owned });
                 }
             });
     }
